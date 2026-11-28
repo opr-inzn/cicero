@@ -274,7 +274,6 @@ private final class Channels: NSObject, SPUUpdaterDelegate {
         SUStandardVersionComparator.default.compareVersion(a, toVersion: b) == .orderedAscending
     }
 
-    // Sparkle's comparator finds 0.14.0-nightly.2 and 0.14.0-nightly.4 equal, so the nightly numbers are compared here.
     static func isOlderVersion(_ a: String, than b: String) -> Bool {
         func nightly(_ version: String) -> Int {
             version.firstMatch(of: /-nightly\.([0-9]+)$/).flatMap { Int($0.1) } ?? .max
