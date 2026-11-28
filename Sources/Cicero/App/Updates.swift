@@ -28,7 +28,9 @@ final class Updates {
     let isAvailable = Bundle.main.bundleURL.pathExtension == "app"
     private(set) var canCheckForUpdates = false
     private(set) var sessionInProgress = false
+    private(set) var sessionIsLong = false
     var locksTrack: Bool { sessionInProgress && readyVersion == nil }
+    var showsTrackLockedReason: Bool { locksTrack && sessionIsLong }
     static let trackLockedReason = "An update is in progress."
     private(set) var status: Status = .idle
     private(set) var readyVersion: String?
@@ -64,6 +66,7 @@ final class Updates {
     @ObservationIgnored private let controller: SPUStandardUpdaterController
     @ObservationIgnored private var observation: NSKeyValueObservation?
     @ObservationIgnored private var sessionObservation: NSKeyValueObservation?
+    @ObservationIgnored private var sessionChanges = 0
     @ObservationIgnored private var checkWhenReady = false
     @ObservationIgnored private var checkTrackWhenReady = false
     @ObservationIgnored private var installReady: (() -> Void)?
@@ -104,12 +107,16 @@ final class Updates {
         sessionObservation = controller.updater.observe(\.sessionInProgress, options: [.initial, .new]) { [weak self] _, _ in
             DispatchQueue.main.async {
                 guard let self else { return }
-                guard self.controller.updater.sessionInProgress else {
-                    self.sessionInProgress = false
+                self.sessionChanges += 1
+                self.sessionInProgress = self.controller.updater.sessionInProgress
+                guard self.sessionInProgress else {
+                    self.sessionIsLong = false
                     return self.checkIfWaiting()
                 }
+                let change = self.sessionChanges
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                    self.sessionInProgress = self.controller.updater.sessionInProgress
+                    guard change == self.sessionChanges else { return }
+                    self.sessionIsLong = self.controller.updater.sessionInProgress
                 }
             }
         }
@@ -145,8 +152,10 @@ final class Updates {
         let sessionOpen = controller.updater.sessionInProgress
         if checkWhenReady {
             checkWhenReady = false
-            if !sessionOpen { checkTrackWhenReady = false }
-            status = .checking
+            if !sessionOpen {
+                checkTrackWhenReady = false
+                status = .checking
+            }
             controller.checkForUpdates(nil)
         } else if checkTrackWhenReady, !sessionOpen {
             checkTrackWhenReady = false
@@ -203,10 +212,14 @@ final class Updates {
     }
 
     fileprivate func finished(error: Error?) {
+        let wasCheckingTrack = checkingNewTrack
         checkingNewTrack = false
         let removedInstaller = self.removedInstaller
         self.removedInstaller = false
-        guard let error = error as NSError? else { return }
+        guard let error = error as NSError? else {
+            if wasCheckingTrack, status == .checking { status = .idle }
+            return
+        }
         if removedInstaller, error.domain == SUSparkleErrorDomain, error.code == Int(SUError.installationError.rawValue) { return }
         if error.domain == SUSparkleErrorDomain, error.code == Int(SUError.noUpdateError.rawValue) {
             if status == .checking { status = .upToDate }
