@@ -278,8 +278,8 @@ private final class Channels: NSObject, SPUUpdaterDelegate {
         func nightly(_ version: String) -> Int {
             version.firstMatch(of: /-nightly\.([0-9]+)$/).flatMap { Int($0.1) } ?? .max
         }
-        let (baseA, baseB) = (baseVersion(a), baseVersion(b))
-        if baseA != baseB { return isOlder(baseA, than: baseB) }
+        let order = SUStandardVersionComparator.default.compareVersion(baseVersion(a), toVersion: baseVersion(b))
+        guard order == .orderedSame else { return order == .orderedAscending }
         return nightly(a) < nightly(b)
     }
 
