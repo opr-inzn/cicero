@@ -128,7 +128,7 @@ struct GeneralSettings: View {
                         .disabled(updates.locksTrack)
                 } label: {
                     Text("Update track")
-                    if updates.locksTrack { Text(Updates.trackLockedReason) }
+                    if updates.showsTrackLockedReason { Text(Updates.trackLockedReason) }
                 }
                 Toggle("Check for updates automatically", isOn: $updates.checksAutomatically)
                 Toggle(isOn: $updates.installsAutomatically) {
