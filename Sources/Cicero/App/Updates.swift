@@ -142,7 +142,6 @@ final class Updates {
 
     private func checkIfWaiting() {
         guard controller.updater.canCheckForUpdates else { return }
-        // Sparkle allows a check while its update window is open, but checkForUpdateInformation then does nothing and never answers.
         let sessionOpen = controller.updater.sessionInProgress
         if checkWhenReady {
             checkWhenReady = false
