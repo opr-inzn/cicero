@@ -3,11 +3,13 @@
 # runs it every 2 hours on the Mac that releases, and it works by hand too. It does nothing when main has no commits since the last
 # release or nightly, or when the last nightly is newer than CICERO_NIGHTLY_GAP_HOURS.
 # The version is the next one with -nightly.<n>: 0.14.0-nightly.3 after v0.13.0 and two nightlies of 0.14.0, or the version in
-# Resources/Info.plist when that isn't released yet. The notes are the "## Unreleased" section of CHANGELOG.md, else the subjects of
-# the commits since the last release. The version, the notes and help/version-history.md change in this copy only, for the build,
-# and are put back after it, so nothing is committed: the nightly's tag is main's commit.
+# Resources/Info.plist when that isn't released yet. The notes are one "## <version>" section for this nightly and each earlier
+# nightly of its version, newest first, each with only the items that were new in it (see nightly-notes.sh). The feed's item holds
+# them all, the app shows the ones newer than the version a user has, and the GitHub release only its own. The version, the notes and
+# help/version-history.md change in this copy only, for the build, and are put back after it, so nothing is committed: the nightly's
+# tag is main's commit.
 #   ./scripts/nightly.sh            build and publish a nightly
-#   ./scripts/nightly.sh --dry-run  say which version and notes it would publish, and stop
+#   ./scripts/nightly.sh --dry-run  say which version and notes (all the sections) it would publish, and stop
 #   SPARKLE_KEY_FILE                sign the update with the key in this file, not the keychain's (see make-appcast.sh)
 #   CICERO_NIGHTLY_GAP_HOURS        do nothing when the last nightly was published less than this many hours ago (default 0)
 set -euo pipefail
@@ -51,8 +53,7 @@ fi
 LAST_N=$(git tag -l "v$BASE-nightly.*" | sed -n "s/^v${BASE//./\\.}-nightly\.\([0-9][0-9]*\)$/\1/p" | sort -n | tail -1)
 VERSION="$BASE-nightly.$(( ${LAST_N:-0} + 1 ))"
 
-NOTES=$(awk '$0 == "## Unreleased" { found = 1; next } found && /^## / { exit } found' CHANGELOG.md | sed '/./,$!d')
-[[ -n "${NOTES//[[:space:]]/}" ]] || NOTES=$(git log --no-merges --reverse --format='- %s' "$LAST..HEAD")
+NOTES=$(./scripts/nightly-notes.sh "$VERSION")
 
 echo "Cicero $VERSION, from $(git rev-parse --short HEAD) on main, $(git rev-list --count "$LAST..HEAD") commits after $LAST. Its notes:"
 echo "$NOTES"
@@ -60,7 +61,7 @@ echo "$NOTES"
 
 trap 'git checkout -q -- Resources/Info.plist CHANGELOG.md help/version-history.md' EXIT
 WITH_NOTES=$(mktemp -t cicero-changelog)
-NOTES="$NOTES" VERSION="$VERSION" awk '!done && /^## [0-9]/ { print "## " ENVIRON["VERSION"] "\n\n" ENVIRON["NOTES"] "\n"; done = 1 } { print }' \
+NOTES="$NOTES" awk '!done && /^## [0-9]/ { print ENVIRON["NOTES"] "\n"; done = 1 } { print }' \
     CHANGELOG.md > "$WITH_NOTES"
 cat "$WITH_NOTES" > CHANGELOG.md
 rm "$WITH_NOTES"
