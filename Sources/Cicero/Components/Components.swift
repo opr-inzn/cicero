@@ -759,6 +759,7 @@ struct PopUpPicker<Value: Hashable>: NSViewRepresentable {
             }
         }
         button.selectItem(at: options.firstIndex { $0.value == selection } ?? -1)
+        button.isEnabled = context.environment.isEnabled
         if let accessibilityLabel { button.setAccessibilityLabel(accessibilityLabel) }
         context.coordinator.onChoose = { index in
             guard options.indices.contains(index) else { return }

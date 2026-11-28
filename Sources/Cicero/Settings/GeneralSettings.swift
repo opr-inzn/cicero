@@ -125,8 +125,10 @@ struct GeneralSettings: View {
                 LabeledContent {
                     PopUpPicker(options: Updates.Track.allCases.map { (title: $0.title, value: $0) }, selection: $updates.track,
                                 accessibilityLabel: "Update track")
+                        .disabled(updates.locksTrack)
                 } label: {
                     Text("Update track")
+                    if updates.locksTrack { Text(Updates.trackLockedReason) }
                 }
                 Toggle("Check for updates automatically", isOn: $updates.checksAutomatically)
                 Toggle(isOn: $updates.installsAutomatically) {
