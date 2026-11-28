@@ -29,7 +29,7 @@ final class Updates {
     private(set) var canCheckForUpdates = false
     private(set) var sessionInProgress = false
     var locksTrack: Bool { sessionInProgress && readyVersion == nil }
-    static let trackLockedReason = "Finish or close the update first."
+    static let trackLockedReason = "An update is in progress."
     private(set) var status: Status = .idle
     private(set) var readyVersion: String?
     private(set) var readyNotes: ReleaseNotes?
