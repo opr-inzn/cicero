@@ -67,6 +67,9 @@ final class Updates {
     @ObservationIgnored private var latest: [Track: Release] = [:]
     @ObservationIgnored private var checkingNewTrack = false
     @ObservationIgnored private var removedInstaller = false
+    @ObservationIgnored private var installerStopping = false
+    @ObservationIgnored private var waitingForInstaller = false
+    nonisolated private static let installerLabel = "\(Bundle.main.bundleIdentifier ?? "")-sparkle-updater"
 
     init() {
         let channels = Channels()
@@ -82,6 +85,7 @@ final class Updates {
         }
         track = Channels.getsNightlies ? .nightly : .stable
         channels.owner = self
+        driver.owner = self
         #if CICERO_DEV
         if let preview = ProcessInfo.processInfo.environment["CICERO_PREVIEW_UPDATE"], !preview.isEmpty {
             readyVersion = preview
@@ -145,11 +149,42 @@ final class Updates {
             status = .checking
             updater.checkForUpdates()
         } else if checkTrackWhenReady, !updater.sessionInProgress {
+            guard !installerStopping else { return waitForInstaller() }
             checkTrackWhenReady = false
             checkingNewTrack = true
             status = .checking
             updater.checkForUpdateInformation()
         }
+    }
+
+    private func waitForInstaller() {
+        guard !waitingForInstaller else { return }
+        waitingForInstaller = true
+        Task { [weak self] in
+            await Task.detached {
+                let deadline = Date.now + 5
+                while Date.now < deadline, Updates.installerListed() { try? await Task.sleep(for: .milliseconds(200)) }
+            }.value
+            guard let self else { return }
+            self.waitingForInstaller = false
+            self.installerStopping = false
+            self.checkIfWaiting()
+        }
+    }
+
+    nonisolated private static func installerListed() -> Bool {
+        let list = Process()
+        list.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        list.arguments = ["list", installerLabel]
+        list.standardOutput = FileHandle.nullDevice
+        list.standardError = FileHandle.nullDevice
+        guard (try? list.run()) != nil else { return false }
+        list.waitUntilExit()
+        return list.terminationStatus == 0
+    }
+
+    fileprivate func installerWillStop() {
+        installerStopping = true
     }
 
     private func trackChanged() {
@@ -215,15 +250,16 @@ final class Updates {
         }
     }
 
-    private func dropReadyUpdate() {
+    fileprivate func dropReadyUpdate() {
         readyVersion = nil
         readyNotes = nil
         installReady = nil
         showsReadyNotes = false
         removedInstaller = true
+        installerStopping = true
         let remove = Process()
         remove.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-        remove.arguments = ["remove", "\(Bundle.main.bundleIdentifier ?? "")-sparkle-updater"]
+        remove.arguments = ["remove", Self.installerLabel]
         try? remove.run()
         remove.waitUntilExit()
     }
@@ -274,44 +310,106 @@ final class Updates {
 }
 
 private final class UserDriver: SPUStandardUserDriver {
-    private var showsNightly = false
+    weak var owner: Updates?
+    private var nightly: String?
+    private var step = 0
     private var end: (() -> Void)?
+    private var hidesInstallerError = false
+
+    private var stopsNightly: Bool { nightly != nil && owner?.track == .stable }
 
     func endNightlySession() {
-        guard showsNightly, let end else { return }
-        end()
+        guard nightly != nil else { return }
+        end?()
     }
 
-    private func once<T>(_ reply: @escaping (T) -> Void, ending value: T) -> (T) -> Void {
-        var replied = false
-        let wrapped: (T) -> Void = { [weak self] answer in
-            guard !replied else { return }
-            replied = true
-            self?.end = nil
+    private func once<T>(_ reply: @escaping (T) -> Void) -> (T) -> Void {
+        step += 1
+        end = nil
+        let current = step
+        return { [weak self] answer in
+            guard let self, self.step == current else { return }
+            self.step += 1
+            self.end = nil
             reply(answer)
         }
-        end = { wrapped(value) }
-        return wrapped
     }
 
     override func showUpdateFound(with appcastItem: SUAppcastItem, state: SPUUserUpdateState, reply: @escaping (SPUUserUpdateChoice) -> Void) {
-        showsNightly = appcastItem.channel == "nightly"
-        super.showUpdateFound(with: appcastItem, state: state, reply: once(reply, ending: .dismiss))
+        nightly = appcastItem.channel == "nightly" ? appcastItem.versionString : nil
+        hidesInstallerError = false
+        let answer = once(reply)
+        if state.stage == .notDownloaded {
+            end = { answer(.dismiss) }
+        } else {
+            let installing = state.stage == .installing
+            end = { [weak self] in self?.skip(appcastItem.versionString, installing: installing, with: answer) }
+        }
+        guard !stopsNightly else { end?(); return }
+        super.showUpdateFound(with: appcastItem, state: state, reply: answer)
+    }
+
+    private func skip(_ version: String, installing: Bool, with answer: (SPUUserUpdateChoice) -> Void) {
+        let keys = ["SUSkippedVersion", "SUSkippedMajorVersion", "SUSkippedMajorSubreleaseVersion"]
+        let old = keys.map { UserDefaults.standard.string(forKey: $0) }
+        if installing { owner?.installerWillStop() }
+        answer(.skip)
+        DispatchQueue.main.async {
+            let defaults = UserDefaults.standard
+            guard defaults.string(forKey: keys[0]) == version || defaults.string(forKey: keys[2]) == version else { return }
+            for (key, value) in zip(keys, old) { defaults.set(value, forKey: key) }
+        }
     }
 
     override func showDownloadInitiated(cancellation: @escaping () -> Void) {
-        let cancel = once({ (_: Void) in cancellation() }, ending: ())
+        let cancel = once { (_: Void) in cancellation() }
+        end = { cancel(()) }
         super.showDownloadInitiated(cancellation: { cancel(()) })
+        if stopsNightly { end?() }
+    }
+
+    override func showDownloadDidStartExtractingUpdate() {
+        step += 1
+        end = { [weak self] in self?.dropInstaller() }
+        super.showDownloadDidStartExtractingUpdate()
+        if stopsNightly { end?() }
     }
 
     override func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) {
-        super.showReady(toInstallAndRelaunch: once(reply, ending: .skip))
+        let answer = once(reply)
+        end = { [weak self] in
+            self?.owner?.installerWillStop()
+            answer(.skip)
+        }
+        super.showReady(toInstallAndRelaunch: answer)
+        if stopsNightly { end?() }
+    }
+
+    override func showInstallingUpdate(withApplicationTerminated applicationTerminated: Bool, retryTerminatingApplication: @escaping () -> Void) {
+        step += 1
+        end = applicationTerminated ? nil : { [weak self] in self?.dropInstaller() }
+        super.showInstallingUpdate(withApplicationTerminated: applicationTerminated, retryTerminatingApplication: retryTerminatingApplication)
+        if stopsNightly { end?() }
+    }
+
+    override func showUpdaterError(_ error: any Error, acknowledgement: @escaping () -> Void) {
+        let error = error as NSError
+        let hide = hidesInstallerError && error.domain == SUSparkleErrorDomain && error.code == Int(SUError.installationError.rawValue)
+        hidesInstallerError = false
+        guard !hide else { return acknowledgement() }
+        super.showUpdaterError(error, acknowledgement: acknowledgement)
     }
 
     override func dismissUpdateInstallation() {
         end = nil
-        showsNightly = false
+        nightly = nil
         super.dismissUpdateInstallation()
+    }
+
+    private func dropInstaller() {
+        end = nil
+        hidesInstallerError = true
+        owner?.dropReadyUpdate()
     }
 }
 
