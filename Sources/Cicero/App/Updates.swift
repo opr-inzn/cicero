@@ -274,6 +274,16 @@ private final class Channels: NSObject, SPUUpdaterDelegate {
         SUStandardVersionComparator.default.compareVersion(a, toVersion: b) == .orderedAscending
     }
 
+    // Sparkle's comparator finds 0.14.0-nightly.2 and 0.14.0-nightly.4 equal, so the nightly numbers are compared here.
+    static func isOlderVersion(_ a: String, than b: String) -> Bool {
+        func nightly(_ version: String) -> Int {
+            version.firstMatch(of: /-nightly\.([0-9]+)$/).flatMap { Int($0.1) } ?? .max
+        }
+        let (baseA, baseB) = (baseVersion(a), baseVersion(b))
+        if baseA != baseB { return isOlder(baseA, than: baseB) }
+        return nightly(a) < nightly(b)
+    }
+
     static var getsNightlies: Bool {
         if UserDefaults.standard.object(forKey: key) != nil { return UserDefaults.standard.bool(forKey: key) }
         return isNightly(version)
@@ -328,7 +338,20 @@ private final class Channels: NSObject, SPUUpdaterDelegate {
     }
 
     private static func notes(_ item: SUAppcastItem) -> ReleaseNotes? {
-        item.itemDescription.flatMap { ReleaseNotes.sources("## \(item.displayVersionString)\n\($0)").first?.notes }
+        guard let description = item.itemDescription else { return nil }
+        let sections = ReleaseNotes.sources(description)
+        guard !sections.isEmpty else {
+            return ReleaseNotes.sources("## \(item.displayVersionString)\n\(description)").first?.notes
+        }
+        let newer = sections.filter { isOlderVersion(version, than: $0.version) }
+            .sorted { isOlderVersion($1.version, than: $0.version) }
+        guard let newest = newer.first else { return nil }
+        var merged = ReleaseNotes.Source(version: newest.version)
+        for section in newer {
+            merged.paragraphs += section.paragraphs.filter { !merged.paragraphs.contains($0) }
+            merged.items += section.items.filter { !merged.items.contains($0) }
+        }
+        return merged.notes
     }
 
     private static func release(_ item: SUAppcastItem) -> Updates.Release? {
