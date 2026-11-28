@@ -27,6 +27,9 @@ final class Updates {
 
     let isAvailable = Bundle.main.bundleURL.pathExtension == "app"
     private(set) var canCheckForUpdates = false
+    private(set) var sessionInProgress = false
+    var locksTrack: Bool { sessionInProgress && readyVersion == nil }
+    static let trackLockedReason = "Finish or close the update first."
     private(set) var status: Status = .idle
     private(set) var readyVersion: String?
     private(set) var readyNotes: ReleaseNotes?
@@ -60,6 +63,7 @@ final class Updates {
     @ObservationIgnored private let channels = Channels()
     @ObservationIgnored private let controller: SPUStandardUpdaterController
     @ObservationIgnored private var observation: NSKeyValueObservation?
+    @ObservationIgnored private var sessionObservation: NSKeyValueObservation?
     @ObservationIgnored private var checkWhenReady = false
     @ObservationIgnored private var checkTrackWhenReady = false
     @ObservationIgnored private var installReady: (() -> Void)?
@@ -97,6 +101,18 @@ final class Updates {
                 self.checkIfWaiting()
             }
         }
+        sessionObservation = controller.updater.observe(\.sessionInProgress, options: [.initial, .new]) { [weak self] _, _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                guard self.controller.updater.sessionInProgress else {
+                    self.sessionInProgress = false
+                    return self.checkIfWaiting()
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                    self.sessionInProgress = self.controller.updater.sessionInProgress
+                }
+            }
+        }
     }
 
     func checkForUpdates() {
@@ -126,12 +142,14 @@ final class Updates {
 
     private func checkIfWaiting() {
         guard controller.updater.canCheckForUpdates else { return }
+        // Sparkle allows a check while its update window is open, but checkForUpdateInformation then does nothing and never answers.
+        let sessionOpen = controller.updater.sessionInProgress
         if checkWhenReady {
             checkWhenReady = false
-            checkTrackWhenReady = false
+            if !sessionOpen { checkTrackWhenReady = false }
             status = .checking
             controller.checkForUpdates(nil)
-        } else if checkTrackWhenReady {
+        } else if checkTrackWhenReady, !sessionOpen {
             checkTrackWhenReady = false
             checkingNewTrack = true
             status = .checking
