@@ -2,7 +2,8 @@
 # Writes build/appcast.xml, the feed Sparkle reads for updates, for build/Cicero-<version>.dmg (made by
 # release.sh). The DMG is signed with the EdDSA key whose public half is SUPublicEDKey in Info.plist, and
 # that version's section of CHANGELOG.md becomes the release notes. A nightly's notes are its section and the sections of the
-# earlier nightlies of its version right below it (nightly.sh writes them), with their headings. publish.sh runs this and uploads the
+# earlier nightlies of its version right below it (nightly.sh writes them), with their headings, after its own items once more with no
+# heading: apps up to 0.14.0-nightly.4 show only those, and later ones skip text above the first heading. publish.sh runs this and uploads the
 # feed to the latest stable release, so https://github.com/opr-inzn/cicero/releases/latest/download/appcast.xml
 # (SUFeedURL) always describes the latest version.
 #
@@ -34,6 +35,8 @@ BUILT=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" build/Cicero.app/Cont
 if [[ "$VERSION" =~ -nightly\.[0-9]+$ ]]; then
     NOTES=$(awk -v v="$VERSION" -v base="## ${VERSION%%-nightly.*}-nightly." \
         '$0 == "## " v { found = 1 } found && /^## / && index($0, base) != 1 { exit } found' CHANGELOG.md)
+    OWN=$(awk -v v="$VERSION" '$0 == "## " v { found = 1; next } found && /^## / { exit } found' CHANGELOG.md)
+    NOTES="$OWN"$'\n\n'"$NOTES"
 else
     NOTES=$(awk -v v="$VERSION" '$0 == "## " v { found = 1; next } found && /^## / { exit } found' CHANGELOG.md)
 fi
