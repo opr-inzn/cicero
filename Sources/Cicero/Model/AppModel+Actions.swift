@@ -958,7 +958,7 @@ extension AppModel {
                 guard let set = data.sets.first(where: { $0.id == id }), data.canMove(set: id, into: parentID) else { return false }
                 if set.parentID != parentID { anyChanges = true }
             case .smartSet(let id):
-                guard let smart = data.smartSets.first(where: { $0.id == id }) else { return false }
+                guard let smart = data.smartSets.first(where: { $0.id == id }), parentID.map(data.canHoldFolders) ?? true else { return false }
                 if smart.parentID != parentID { anyChanges = true }
             default:
                 return false
@@ -990,7 +990,11 @@ extension AppModel {
         }
         guard !moving.isEmpty else { return }
         let targetRow = destination < shown.count ? shown[destination] : nil
-        let targetParentID: UUID? = targetRow?.parentKey.flatMap { key in
+        let rowAbove = destination > 0 ? shown[destination - 1] : nil
+        let movingParents = Set(moving.map(\.parentKey))
+        let parentKey = movingParents.count == 1 && rowAbove?.parentKey == movingParents.first && targetRow?.parentKey != rowAbove?.parentKey
+            ? rowAbove?.parentKey : targetRow?.parentKey
+        let targetParentID: UUID? = parentKey.flatMap { key in
             key.hasPrefix("set.") ? UUID(uuidString: String(key.dropFirst(4))) : nil
         }
         let movingKeys = moving.map(\.key)

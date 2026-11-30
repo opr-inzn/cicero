@@ -7,7 +7,7 @@ struct OpenedFiles {
     var paths: Set<String>
     var target: SidebarItem?
     var note: AddNote
-    var folderAssignments: [(parentID: UUID, rootName: String, groups: [(relativePath: String, paths: Set<String>)])] = []
+    var folderAssignments: [(parentID: UUID, rootName: String?, groups: [(relativePath: String, paths: Set<String>, names: Set<String>)])] = []
 }
 
 struct AddNote {
@@ -134,7 +134,11 @@ extension AppModel {
         let readFolders = readFolders
         Task {
             let structures = await Task.detached(priority: .userInitiated) {
-                sources.map { (name: $0.lastPathComponent, groups: FolderCopy.fontStructure(in: $0)) }
+                sources.map { source in
+                    let groups = FolderCopy.fontStructure(in: source)
+                    let names = groups.map { Set(AddedDuplicates.faces(of: $0.fontPaths).values.joined().map(\.postScriptName)) }
+                    return (name: source.lastPathComponent, groups: groups, names: names)
+                }
             }.value
             let nonEmpty = structures.filter { !$0.groups.isEmpty }
             guard !nonEmpty.isEmpty else {
@@ -144,15 +148,16 @@ extension AppModel {
             }
             var allPaths: [String] = []
             var seen = Set<String>()
-            var assignments: [(parentID: UUID, rootName: String, groups: [(relativePath: String, paths: Set<String>)])] = []
+            let keepsFlat = !data.canHoldFolders(setID)
+            var assignments: [(parentID: UUID, rootName: String?, groups: [(relativePath: String, paths: Set<String>, names: Set<String>)])] = []
             for entry in nonEmpty {
-                var mappedGroups: [(relativePath: String, paths: Set<String>)] = []
-                for group in entry.groups {
+                var mappedGroups: [(relativePath: String, paths: Set<String>, names: Set<String>)] = []
+                for (group, names) in zip(entry.groups, entry.names) {
                     let paths = group.fontPaths.map { libraryPath(of: $0, folders: readFolders) }
                     for path in paths where seen.insert(path).inserted { allPaths.append(path) }
-                    mappedGroups.append((group.relativePath, Set(paths)))
+                    mappedGroups.append((group.relativePath, Set(paths), names))
                 }
-                assignments.append((setID, entry.name, mappedGroups))
+                assignments.append((setID, keepsFlat ? nil : entry.name, mappedGroups))
             }
             addCheckingDuplicates(allPaths) { model, paths, note in
                 model.awaitingScan.append(OpenedFiles(scan: model.rescan(), paths: paths, target: .set(setID), note: note, folderAssignments: assignments))
@@ -517,11 +522,13 @@ extension AppModel {
         }
         if !opened.folderAssignments.isEmpty {
             let installedCopies = data.records.installedCopies
-            func matchingFamilies(_ originalPaths: Set<String>) -> [Family] {
+            func matchingFamilies(_ originalPaths: Set<String>, names: Set<String>) -> [Family] {
                 let copyPaths = Set(installedCopies.filter { originalPaths.contains($0.value) }.keys)
                 let wanted = originalPaths.union(copyPaths)
                 return families.filter { family in
-                    family.faces.contains { wanted.contains($0.face.path) || $0.otherCopies.contains(where: wanted.contains) }
+                    family.faces.contains {
+                        wanted.contains($0.face.path) || $0.otherCopies.contains(where: wanted.contains) || names.contains($0.face.postScriptName)
+                    }
                 }
             }
             func ensureChildSet(named name: String, parentID: UUID) -> UUID {
@@ -533,13 +540,13 @@ extension AppModel {
             }
             var firstCreated: UUID?
             for assignment in opened.folderAssignments where data.sets.contains(where: { $0.id == assignment.parentID }) {
-                let rootID = ensureChildSet(named: assignment.rootName, parentID: assignment.parentID)
+                let rootID = assignment.rootName.map { ensureChildSet(named: $0, parentID: assignment.parentID) } ?? assignment.parentID
                 if firstCreated == nil { firstCreated = rootID }
                 for group in assignment.groups {
-                    let groupFamilies = matchingFamilies(group.paths)
+                    let groupFamilies = matchingFamilies(group.paths, names: group.names)
                     guard !groupFamilies.isEmpty else { continue }
                     var targetID = rootID
-                    if !group.relativePath.isEmpty {
+                    if assignment.rootName != nil, !group.relativePath.isEmpty {
                         for part in group.relativePath.split(separator: "/") {
                             targetID = ensureChildSet(named: String(part), parentID: targetID)
                         }

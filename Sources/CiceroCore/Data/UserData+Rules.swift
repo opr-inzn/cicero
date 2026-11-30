@@ -101,7 +101,7 @@ extension UserData {
     public mutating func addSet(named name: String, parentID: UUID? = nil, families: [String] = [], styles: [String: [String]] = [:]) -> UUID? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        let parent = parentID.flatMap { id in sets.contains { $0.id == id } ? id : nil }
+        let parent = parentID.flatMap { canHoldFolders($0) ? $0 : nil }
         let set = FontSet(name: trimmed, parentID: parent, families: families, styles: styles)
         sets.append(set)
         sidebar.hidden.remove(SidebarPreferences.setsSectionKey)
@@ -196,9 +196,18 @@ extension UserData {
         return prefix.isEmpty ? smart.name : "\(prefix) / \(smart.name)"
     }
 
+    public func canHoldFolders(_ id: UUID) -> Bool {
+        sets.first { $0.id == id }?.apps.isEmpty ?? false
+    }
+
+    public func canLinkApps(toSet id: UUID) -> Bool {
+        guard let set = sets.first(where: { $0.id == id }) else { return false }
+        return set.parentID == nil && !sets.contains { $0.parentID == id } && !smartSets.contains { $0.parentID == id }
+    }
+
     public func canMove(set id: UUID, into parentID: UUID?) -> Bool {
         guard let parentID else { return true }
-        guard parentID != id, sets.contains(where: { $0.id == parentID }) else { return false }
+        guard parentID != id, canHoldFolders(parentID), sets.first(where: { $0.id == id })?.apps.isEmpty == true else { return false }
         return !descendants(ofSet: id).contains(parentID)
     }
 
@@ -211,7 +220,7 @@ extension UserData {
     }
 
     public mutating func moveSmartSets(_ ids: Set<UUID>, to parentID: UUID?) {
-        if let parentID, !sets.contains(where: { $0.id == parentID }) { return }
+        if let parentID, !canHoldFolders(parentID) { return }
         for index in smartSets.indices where ids.contains(smartSets[index].id) {
             smartSets[index].parentID = parentID
         }
@@ -253,8 +262,12 @@ extension UserData {
                 current = sets.first { $0.id == parent }?.parentID
             }
         }
+        let appFolders = Set(sets.filter { !$0.apps.isEmpty }.map(\.id))
+        for index in sets.indices where sets[index].parentID != nil {
+            if !sets[index].apps.isEmpty || appFolders.contains(sets[index].parentID!) { sets[index].parentID = nil }
+        }
         for index in smartSets.indices {
-            if let parent = smartSets[index].parentID, !valid.contains(parent) {
+            if let parent = smartSets[index].parentID, !valid.contains(parent) || appFolders.contains(parent) {
                 smartSets[index].parentID = nil
             }
         }

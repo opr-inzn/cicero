@@ -323,16 +323,25 @@ private struct SidebarContent: View {
         if model.isEditingSidebar {
             return section == .folders ? rows.filter { $0.depth == 0 } : rows
         }
+        let parents = Dictionary(model.data.sets.map { ($0.id, $0.parentID) }, uniquingKeysWith: { first, _ in first })
+        func chainVisible(from id: UUID?) -> Bool {
+            var seen = Set<UUID>()
+            var current = id
+            while let set = current, seen.insert(set).inserted {
+                guard model.isVisible("set.\(set)") else { return false }
+                current = parents[set] ?? nil
+            }
+            return true
+        }
         return rows.filter { row in
             guard model.isVisible(row.key) else { return false }
             switch row.item {
             case .subfolder(let id, _):
                 return model.isVisible("folder.\(id)")
             case .set(let id):
-                return model.data.ancestorIDs(ofSet: id).allSatisfy { model.isVisible("set.\($0)") }
-            case .smartSet(let id):
-                guard let parent = model.data.smartSets.first(where: { $0.id == id })?.parentID else { return true }
-                return model.isVisible("set.\(parent)") && model.data.ancestorIDs(ofSet: parent).allSatisfy { model.isVisible("set.\($0)") }
+                return chainVisible(from: parents[id] ?? nil)
+            case .smartSet:
+                return chainVisible(from: row.parentKey.flatMap { $0.hasPrefix("set.") ? UUID(uuidString: String($0.dropFirst(4))) : nil })
             default:
                 return true
             }
@@ -672,15 +681,17 @@ private struct SidebarRowMenu: View {
         let single = rows.count == 1 ? sets.first.flatMap { id in model.data.sets.first { $0.id == id } } : nil
         Button("Activate", systemImage: "checkmark.seal") { model.activateFonts(in: rows) }
         Button("Activate Temporarily", systemImage: "clock") { model.activateFontsTemporarily(in: rows.map(\.item)) }
-        if let single {
+        if let single, !single.apps.isEmpty || model.data.canLinkApps(toSet: single.id) {
             Button(single.apps.isEmpty ? "Activate with Apps" : "Edit Apps", systemImage: "app.badge.checkmark") { model.ask { $0.editingAppsForSet = single.id } }
         }
         Button("Deactivate", systemImage: "xmark.seal") { model.deactivateFonts(in: rows.map(\.item)) }
         Divider()
         if rows.count == 1 {
             if let single {
-                Button("New Folder", systemImage: "folder.badge.plus") {
-                    model.prompt("New Folder", confirm: "Create") { model.addSet(named: $0, parentID: single.id) }
+                if single.apps.isEmpty {
+                    Button("New Folder", systemImage: "folder.badge.plus") {
+                        model.prompt("New Folder", confirm: "Create") { model.addSet(named: $0, parentID: single.id) }
+                    }
                 }
                 Button("Rename", systemImage: "pencil") { highlight.renaming = .set(single.id) }
             } else if let id = smartSets.first, let smartSet = model.data.smartSets.first(where: { $0.id == id }) {

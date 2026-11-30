@@ -64,7 +64,7 @@ public struct FolderTree: Equatable, Sendable {
             for face in family.faces {
                 var paths = [face.face.path]
                 for copy in face.copies { paths.append(copy.face.path) }
-                for root in roots {
+                for root in roots where face.folderIDs.contains(root.id) {
                     var hit: Set<String> = []
                     for path in paths {
                         guard let rel = relativeDirectory(of: path, prefixes: root.prefixes), !rel.isEmpty else { continue }

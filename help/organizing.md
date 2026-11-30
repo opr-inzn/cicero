@@ -88,6 +88,15 @@ Right-click a location in the sidebar:
 - **Fonts in This Location**: **Inactive**, the usual choice, where its fonts are off until you turn them on; **Active**, where Cicero keeps them all on (see [Keep a location’s fonts on](activating.md#keep-a-locations-fonts-on)); or active in an app that loads them by itself, like **Active in Adobe Apps** (see [Your own folder that an app loads](activating.md#your-own-folder-that-an-app-loads)).
 - **Remove Location from Library**: Cicero stops listing it. The files stay where they are. Dragging the location out of the sidebar does the same, with **Undo** in the note at the bottom of the window. To remove several at once, select them in the sidebar and right-click one of them, or select them in **Preferences → Locations** and click **−**.
 - **Export Fonts**: copies its fonts into a folder or a ZIP archive. See [Export fonts](export-and-backup.md#export-fonts).
+- **Show Subfolders**: shows or hides the folders inside it.
+
+### Folders inside a location
+
+Click the arrow next to a location to see the folders inside it that have fonts, with the names they have in the Finder. Each one lists its own fonts and those of the folders inside it. Right-click one for **Reveal in Finder** and **Export Fonts**. To put font files in it, select it and drop the files on the list of fonts. This works when **When you add font files** in Preferences → General is set to copy or move them.
+
+The folders inside a location are on or off as the location is: choose **Fonts in This Location** on the location itself. Cicero’s Library, which has a folder for each family, doesn’t show them at first: turn on **Show Subfolders** in its menu to see them.
+
+If you add a folder that’s already inside a location, Cicero shows it there. If you add a folder that holds locations you added before, they become its subfolders, when they’re on or off the same way. A location that’s on or off another way stays a location of its own, so none of your fonts turn on or off.
 
 ### Proofing
 
@@ -167,12 +176,23 @@ A folder is a list of families you put together by hand, like the fonts for one 
 ### Add and remove fonts
 
 - Drag families onto the folder in the sidebar.
+- Or drag font files from the Finder onto the folder. Drag a Finder folder onto it, and Cicero makes a folder inside it with the same name, with a folder for each folder in it that has fonts. On an app folder, the fonts go into the app folder itself.
 - Or right-click families and choose **Add to Folder**, then the folder. A checkmark shows the folders they’re already in; choose a checked folder to take them out again.
 - To add a single style, open the family’s font page and drag the style’s row from **Styles** onto the folder, or right-click the style and choose **Add Style to Folder**, then the folder, or **New Folder with Style**. A checkmark shows the folders that have the style; choose a checked folder to take it out. Activating, deactivating and exporting the folder then take only the styles it has, and so does an [app folder](activating.md#turn-fonts-on-with-an-app).
 
+### Put folders inside folders
+
+A folder can hold other folders and smart folders, like a folder for each job inside a folder for the client.
+
+- Drag a folder onto another folder. To take it out again, drag it onto the **Folders** title.
+- Or right-click it and choose **Move To**, then the folder, or **Top Level**.
+- Or right-click a folder and choose **New Folder** to make one inside it.
+
+Click the arrow next to a folder to show or hide what’s inside it. A folder lists its own fonts and those of the folders inside it, so **Activate** turns them all on, and a smart folder rule **Folder is in** finds them all. App folders can’t go inside a folder, and can’t hold folders.
+
 ### Rename or delete a folder
 
-Right-click the folder and choose **Rename Folder** or **Delete Folder**, or drag the folder out of the sidebar to delete it, with **Undo** in the note at the bottom of the window. Deleting a folder keeps its fonts in your library. Smart folder rules that use the folder are removed.
+Right-click the folder and choose **Rename Folder** or **Delete Folder**, or drag the folder out of the sidebar to delete it, with **Undo** in the note at the bottom of the window. Deleting a folder keeps its fonts in your library. It also deletes the folders and smart folders inside it. Smart folder rules that use the folder are removed.
 
 ### Turn a folder’s fonts on or off
 
@@ -207,7 +227,7 @@ To change it later, right-click it and choose **Edit Smart Folder**. To remove i
 | Note | contains, doesn’t contain | Text in the family’s [note](#notes) |
 | Has Note | Yes, No | Whether the family has a [note](#notes) |
 | Folder | is in, isn’t in | One of your folders |
-| Location | is in, isn’t in | One of your locations, Proofing, Adobe Fonts, or Added Fonts |
+| Location | is in, isn’t in | One of your locations or a folder inside one, Proofing, Adobe Fonts, or Added Fonts |
 | Status | is, is not | Active, Partly Active, Inactive, Active in Adobe Apps Only or Installed with macOS. **Active in Adobe Apps Only** is for the fonts only Adobe apps load: those in [Adobe apps’ folders](activating.md#fonts-in-adobe-apps-folders) and [Adobe Fonts](activating.md#adobe-fonts) that Adobe apps turned on by themselves |
 | Kind | is, is not | Italic, for a family with italic styles, Monospaced or Variable |
 | Format | is, is not | OpenType PostScript, OpenType TrueType, Font Collection, Datafork TrueType and others |

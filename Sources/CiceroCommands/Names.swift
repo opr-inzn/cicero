@@ -50,12 +50,12 @@ enum Names {
         if let id = UUID(uuidString: typed), let set = data.sets.first(where: { $0.id == id }) { return set }
         let key = fold(typed)
         let exactName = data.sets.filter { fold($0.name) == key }
-        if exactName.count == 1 { return exactName[0] }
         let normalizedPath = typed.split(separator: "/").map { fold(String($0)) }.joined(separator: "/")
         let byPath = data.sets.filter { set in
             data.path(ofSet: set.id).split(separator: "/").map { fold(String($0)) }.joined(separator: "/") == normalizedPath
         }
         if byPath.count == 1 { return byPath[0] }
+        if byPath.isEmpty, exactName.count == 1 { return exactName[0] }
         let ambiguous = !byPath.isEmpty ? byPath : exactName
         if ambiguous.count > 1 {
             let paths = ambiguous.map { data.path(ofSet: $0.id) }

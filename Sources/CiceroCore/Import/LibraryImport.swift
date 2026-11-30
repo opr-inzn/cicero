@@ -112,7 +112,7 @@ public enum LibraryImport {
             var nextSeen = seen
             nextSeen.insert(id)
             let parent = ensureFolder(folder.parentID, seen: nextSeen)
-            if let existing = data.sets.first(where: { $0.parentID == parent && $0.name == folder.name }) {
+            if let existing = data.sets.first(where: { $0.parentID == parent && $0.name == folder.name && $0.apps.isEmpty }) {
                 setIDs[id] = existing.id
                 return existing.id
             }
@@ -159,8 +159,11 @@ public enum LibraryImport {
                     if !summary.missingApps.contains(name) { summary.missingApps.append(name) }
                 }
             }
+            func takesApps(_ existing: FontSet) -> Bool {
+                linked.isEmpty || !existing.apps.isEmpty || data.canLinkApps(toSet: existing.id)
+            }
             let flatExistingIndex = set.path.flatMap { path in
-                path != set.name ? data.sets.firstIndex(where: { $0.parentID == nil && $0.name == path }) : nil
+                path != set.name ? data.sets.firstIndex(where: { $0.parentID == nil && $0.name == path && takesApps($0) }) : nil
             }
             let changed: Bool
             if let index = flatExistingIndex {
@@ -176,8 +179,9 @@ public enum LibraryImport {
                 summary.emptySets.append(set.path ?? set.name)
                 continue
             } else {
-                let parent = ensureFolder(set.parentID)
-                if let index = data.sets.firstIndex(where: { $0.parentID == parent && $0.name == set.name }) {
+                let parent = set.isApplicationSet ? nil : ensureFolder(set.parentID)
+                let name = set.isApplicationSet ? set.path ?? set.name : set.name
+                if let index = data.sets.firstIndex(where: { $0.parentID == parent && $0.name == name && takesApps($0) }) {
                     let before = data.sets[index]
                     data.sets[index].add(families: whole)
                     for (family, names) in styles { for name in names { data.sets[index].add(style: name, of: family) } }
@@ -187,7 +191,7 @@ public enum LibraryImport {
                     setIDs[set.id] = data.sets[index].id
                     changed = data.sets[index] != before
                 } else {
-                    let new = FontSet(name: set.name, parentID: parent, families: whole, styles: styles, apps: linked)
+                    let new = FontSet(name: name, parentID: parent, families: whole, styles: styles, apps: linked)
                     data.sets.append(new)
                     setIDs[set.id] = new.id
                     changed = true

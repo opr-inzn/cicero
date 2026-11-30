@@ -165,10 +165,11 @@ For example, `cicero status Helvetica --system-fonts`. The options don’t chang
 | `cicero tag add Proofs <families…>`, `tag remove` | gives families the tag, or takes it off them |
 | `cicero tag rename Proofs "Proofs 2026"` | renames a tag. The families that have it keep it. Stops when another tag has that name |
 | `cicero tag delete Proofs <tags…>` | deletes tags: they come off every family. The fonts stay |
-| `cicero folder create "Client A"` | makes a folder. Nothing changes when there’s a folder of that name |
+| `cicero folder create "Client A"` | makes a folder. Nothing changes when there’s a folder of that name in the same place |
+| `cicero folder create "Job 12" --parent "Client A"` | makes a folder inside another. Name a folder inside a folder by its path, like `"Client A / Job 12"` |
 | `cicero folder add "Client A" <families…>`, `folder remove` | puts every style of the families in the folder, or takes them out |
-| `cicero folder rename "Client A" "Client B"` | renames a folder. Stops when another folder has that name |
-| `cicero folder delete "Client A" <folders…>` | deletes folders. Their fonts stay in the library, on or off as they are |
+| `cicero folder rename "Client A" "Client B"` | renames a folder. Stops when another folder in the same place has that name |
+| `cicero folder delete "Client A" <folders…>` | deletes folders, and the folders and smart folders inside them. Their fonts stay in the library, on or off as they are |
 | `cicero rate <families…> --stars 5` | gives the families 5 stars, as the stars in the Info panel. `--stars 0` takes the rating away |
 | `cicero note Inter "Licensed for the website"` | writes the family’s note, in place of the note there was. `""` takes the note away |
 | `cicero note Inter "Second proof approved" --append` | adds the text after the note, on a new line |
@@ -232,7 +233,7 @@ Every change answers `{ "schema": 1, "changed": ["Inter"], "unchanged": ["Roboto
 - `status`: `familyCount`, `styleCount`, `activeFamilyCount`, `lastScan`, `hidden` (the fonts this answer leaves out: `systemFonts`, `adobeFonts`, `proofingFonts`), `locations` (`id`, `name`, `path`), `problems` (`kind`: `installedTwice`, `missing`, `unreadable`, `external`, `duplicates` or `sharedNames`; `message`; `paths`).
 - `coverage`: `family`, `style`, `set` or `text`, `covered`, `missingCount`, `missing` (`character`, `unicode` like `"U+0151"`).
 - `compare`: `png` (the picture’s full path), `width` and `height` (in pixels), `text`, `size`, and `samples`, from the top of the picture: `family`, `style`, `postScriptName`, `path`, `missingCount`, `missing` (as for `coverage`), and `unreadable: true` when Cicero can’t read the font’s file.
-- `list tags`: `name`, `color`, `familyCount`. `list folders`: `id`, `name`, `familyCount`. `list locations`: `id`, `name`, `path`. `list foundries`: `name`, `familyCount`. `list coverage`: `id`, `name`, `group` (`latin`, `adobeLatin`, `google`, `unicode`, `custom`), `characterCount`.
+- `list tags`: `name`, `color`, `familyCount`. `list folders`: `id`, `name`, `parent` (the id of the folder it’s in, left out for a folder at the top), `path` (`"Client A / Job 12"`), `familyCount` (with the folders inside it), `ownFamilyCount` (without). `list locations`: `id`, `name`, `path`. `list foundries`: `name`, `familyCount`. `list coverage`: `id`, `name`, `group` (`latin`, `adobeLatin`, `google`, `unicode`, `custom`), `characterCount`.
 
 ### Errors
 
