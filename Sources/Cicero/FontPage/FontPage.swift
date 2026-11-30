@@ -413,7 +413,7 @@ private struct TypeTester: View {
                         Text("Custom").tag(StyleChoice.custom)
                     }
                     Divider()
-                    Label("Add Another Style", systemImage: "plus").tag(StyleChoice.addAnother)
+                    Label("Add Sample", systemImage: "plus").tag(StyleChoice.addAnother)
                 }
                 .labelsHidden()
             }
@@ -519,7 +519,7 @@ private struct TesterPill: View {
                 .labelsHidden()
                 if family.faces.count > 1 {
                     Divider()
-                    Button("Add Another Style", systemImage: "plus", action: add)
+                    Button("Add Sample", systemImage: "plus", action: add)
                         .disabled(!canAdd)
                 }
             } label: {
