@@ -276,9 +276,8 @@ private struct TypeTester: View {
         let outside = Set(family.faces.map(\.id)).subtracting(whole.faces.map(\.id))
         VStack(alignment: .leading, spacing: 0) {
             TesterControls {
-                if testers.isEmpty {
-                    stylePicker(face: face, isAdjusted: !variations.isEmpty, canAdd: canAdd)
-                }
+                stylePicker(face: face, isAdjusted: !variations.isEmpty, canAdd: canAdd,
+                            taken: testers.isEmpty ? [] : Set(shown.dropFirst()).union(outside))
                 sliders
                 buttons(hasAxes: !face.face.axes.isEmpty)
             }
@@ -293,14 +292,15 @@ private struct TypeTester: View {
             } else {
                 ForEach(Array(testers.enumerated()), id: \.element.id) { index, tester in
                     let style = index == 0 ? face : family.faces.first { $0.id == tester.style } ?? family.regular
-                    let isCustom = index == 0 && !variations.isEmpty
                     VStack(alignment: .leading, spacing: 0) {
-                        TesterPill(family: family, face: style, isCustom: isCustom,
-                                   taken: Set(shown.indices.filter { $0 != index }.map { shown[$0] }).union(outside),
-                                   canAdd: canAdd,
-                                   choose: { choose($0, at: index) }, add: { addTester(after: index) },
-                                   remove: { removeTester(at: index) })
-                            .padding(.top, 16)
+                        if index > 0 {
+                            TesterPill(family: family, face: style,
+                                       taken: Set(shown.indices.filter { $0 != index }.map { shown[$0] }).union(outside),
+                                       canAdd: canAdd,
+                                       choose: { choose($0, at: index) }, add: { addTester(after: index) },
+                                       remove: { removeTester(at: index) })
+                                .padding(.top, 16)
+                        }
                         ReadingFonts(paths: [style.face.path]) {
                             TesterText(family: family, face: style.face,
                                        font: font(style, weight: index == 0 ? weight : style.face.styleWeight,
@@ -480,7 +480,7 @@ private struct TypeTester: View {
     }
 
     @ViewBuilder
-    private func stylePicker(face: LibraryFace, isAdjusted: Bool, canAdd: Bool) -> some View {
+    private func stylePicker(face: LibraryFace, isAdjusted: Bool, canAdd: Bool, taken: Set<FaceID>) -> some View {
         if family.faces.count > 1 {
             ZStack {
                 Picker("Style", selection: .constant(0)) { Text(longestStyleTitle).tag(0) }
@@ -488,7 +488,10 @@ private struct TypeTester: View {
                     .hidden()
                     .accessibilityHidden(true)
                 Picker("Style", selection: choice(face: face, isAdjusted: isAdjusted)) {
-                    ForEach(family.faces) { Text($0.face.styleName).tag(StyleChoice.style($0.id)) }
+                    ForEach(family.faces) {
+                        Text($0.face.styleName).tag(StyleChoice.style($0.id))
+                            .disabled(taken.contains($0.id))
+                    }
                     if isAdjusted {
                         Divider()
                         Text("Custom").tag(StyleChoice.custom)
@@ -564,7 +567,7 @@ private struct TypeTester: View {
             isAdjusted ? .custom : .style(face.id)
         } set: { choice in
             if choice == .addAnother {
-                addTester(after: 0)
+                addTester(after: max(shownTesters().count - 1, 0))
             } else {
                 self.choose(choice, at: 0)
             }
@@ -581,7 +584,6 @@ private enum StyleChoice: Hashable {
 private struct TesterPill: View {
     let family: Family
     let face: LibraryFace
-    let isCustom: Bool
     let taken: Set<FaceID>
     let canAdd: Bool
     let choose: (StyleChoice) -> Void
@@ -592,12 +594,8 @@ private struct TesterPill: View {
         HStack(spacing: 6) {
             Menu {
                 ForEach(family.faces) { style in
-                    Toggle(style.face.styleName, isOn: Binding { !isCustom && style.id == face.id } set: { if $0 { choose(.style(style.id)) } })
+                    Toggle(style.face.styleName, isOn: Binding { style.id == face.id } set: { if $0 { choose(.style(style.id)) } })
                         .disabled(taken.contains(style.id))
-                }
-                if isCustom {
-                    Divider()
-                    Toggle("Custom", isOn: .constant(true))
                 }
                 if family.faces.count > 1 {
                     Divider()
@@ -605,7 +603,7 @@ private struct TesterPill: View {
                         .disabled(!canAdd)
                 }
             } label: {
-                StyleMenuLabel(title: isCustom ? "Custom" : face.face.styleName)
+                StyleMenuLabel(title: face.face.styleName)
             }
             .menuStyle(.button)
             .buttonStyle(.borderless)
