@@ -482,16 +482,24 @@ private struct SampleCaption: View {
                 .disabled(model.isCompareFull)
             }
         } label: {
-            // One text, as a menu's label puts an image of its own first. Grey here only, as on the menu the grey would reach its items' icons too.
-            Text("\(sample.face.face.styleName) \(Image(systemName: "chevron.down"))")
-                .foregroundStyle(.secondary)
-                .tint(.secondary)
+            StyleMenuLabel(title: sample.face.face.styleName)
         }
         .menuStyle(.button)
         .buttonStyle(.borderless)
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Choose the style to compare")
+    }
+}
+
+struct StyleMenuLabel: View {
+    let title: String
+
+    var body: some View {
+        // One text, as a menu's label puts an image of its own first. Grey here only, as on the menu the grey would reach its items' icons too.
+        Text("\(title) \(Image(systemName: "chevron.down"))")
+            .foregroundStyle(.secondary)
+            .tint(.secondary)
     }
 }
 

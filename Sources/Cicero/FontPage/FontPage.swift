@@ -254,27 +254,139 @@ private struct TypeTester: View {
     @AppStorage("typeTester.alignment") private var alignment = Self.savedAlignment
     @AppStorage("typeTester.tracking") private var tracking = Self.savedTracking
     @State private var ownScript: OwnScriptText?
+    @State private var ownScripts: [UUID: OwnScriptText] = [:]
     @State private var caseChange: CaseChange?
+    @Bindable private var textStore = TesterTextStore.shared
+    private var testerStore: StyleTesterStore { .shared }
+
+    private struct Shown: Equatable {
+        let family: String
+        let face: FaceID
+    }
 
     var body: some View {
         let (face, weight) = model.previewStyle(of: family)
         let variations = model.variations(for: family, face: face.id)
-        VStack(spacing: 0) {
+        let testers = testerStore.testers(of: family)
+        VStack(alignment: .leading, spacing: 0) {
             TesterControls {
-                stylePicker(face: face, isAdjusted: !variations.isEmpty)
+                if testers.isEmpty {
+                    stylePicker(face: face, isAdjusted: !variations.isEmpty)
+                }
                 sliders
                 buttons(hasAxes: !face.face.axes.isEmpty)
             }
             .padding(.top, 12)
-            ReadingFonts(paths: [face.face.path]) {
-                TesterText(family: family, face: face.face,
-                           font: FontLoader.shared.font(face.face, size: size, weight: weight, variations: variations,
-                                                        features: model.features(for: family)),
-                           size: size, tracking: tracking, alignment: alignment, caseChange: caseChange, ownScript: $ownScript)
+            if testers.isEmpty {
+                ReadingFonts(paths: [face.face.path]) {
+                    TesterText(family: family, face: face.face, font: font(face, weight: weight, variations: variations),
+                               size: size, tracking: tracking, alignment: alignment, caseChange: caseChange, isCompact: false,
+                               savedText: $textStore.text, savedGlyphs: $textStore.glyphs, ownScript: $ownScript)
+                }
+                .frame(minHeight: 320)
+            } else {
+                ForEach(Array(testers.enumerated()), id: \.element.id) { index, tester in
+                    let style = index == 0 ? face : family.faces.first { $0.id == tester.style } ?? family.regular
+                    let isCustom = index == 0 && !variations.isEmpty
+                    VStack(alignment: .leading, spacing: 0) {
+                        TesterPill(family: family, face: style, isCustom: isCustom,
+                                   canAdd: family.faces.contains { face in !testers.contains { $0.style == face.id } },
+                                   choose: { choose($0, at: index) }, add: { addTester(after: index) },
+                                   remove: { removeTester(at: index) })
+                            .padding(.top, 16)
+                        ReadingFonts(paths: [style.face.path]) {
+                            TesterText(family: family, face: style.face,
+                                       font: font(style, weight: index == 0 ? weight : style.face.styleWeight,
+                                                  variations: index == 0 ? variations : [:]),
+                                       size: size, tracking: tracking, alignment: alignment, caseChange: caseChange, isCompact: true,
+                                       savedText: testerText(tester.id), savedGlyphs: testerGlyphs(tester.id),
+                                       ownScript: Binding { ownScripts[tester.id] } set: { ownScripts[tester.id] = $0 })
+                        }
+                    }
+                }
             }
-            .frame(minHeight: 320)
         }
         .padding(.horizontal, 24)
+        .onChange(of: Shown(family: family.id, face: face.id), initial: true) { old, new in
+            if old == new || old.family != new.family {
+                restoreFirstStyle()
+            } else {
+                keepFirstStyle(new.face)
+            }
+        }
+    }
+
+    private func font(_ style: LibraryFace, weight: Double, variations: [String: Double]) -> CTFont {
+        FontLoader.shared.font(style.face, size: size, weight: weight, variations: variations, features: model.features(for: family))
+    }
+
+    private func testerText(_ id: UUID) -> Binding<String> {
+        Binding { testerStore.testers(of: family).first { $0.id == id }?.text ?? "" } set: { text in
+            testerStore.change(id, of: family) { $0.text = text }
+        }
+    }
+
+    private func testerGlyphs(_ id: UUID) -> Binding<[SampleGlyphRun]> {
+        Binding { testerStore.testers(of: family).first { $0.id == id }?.glyphs ?? [] } set: { glyphs in
+            testerStore.change(id, of: family) { $0.glyphs = glyphs }
+        }
+    }
+
+    private func showOnPage(_ id: FaceID) {
+        model.pageStyleID = id == model.unchosenStyle(of: family).face.id ? nil : id
+    }
+
+    private func restoreFirstStyle() {
+        guard let first = testerStore.testers(of: family).first, first.style != model.previewStyle(of: family).face.id else { return }
+        showOnPage(first.style)
+        model.familyAxes[family.id] = nil
+    }
+
+    private func keepFirstStyle(_ face: FaceID) {
+        guard let first = testerStore.testers(of: family).first, first.style != face else { return }
+        testerStore.change(first.id, of: family) { $0.style = face }
+    }
+
+    private func choose(_ choice: StyleChoice, at index: Int) {
+        guard case .style(let id) = choice else { return }
+        if index == 0 {
+            showOnPage(id)
+            model.familyAxes[family.id] = nil
+        } else {
+            let testers = testerStore.testers(of: family)
+            guard testers.indices.contains(index) else { return }
+            testerStore.change(testers[index].id, of: family) { $0.style = id }
+        }
+    }
+
+    private func addTester(after index: Int) {
+        var testers = testerStore.testers(of: family)
+        if testers.isEmpty {
+            testers = [StyleTester(style: model.previewStyle(of: family).face.id, text: textStore.text, glyphs: textStore.glyphs)]
+        }
+        guard testers.indices.contains(index),
+              let style = family.faces.first(where: { face in !testers.contains { $0.style == face.id } }) else { return }
+        testers.insert(StyleTester(style: style.id, text: testers[index].text, glyphs: testers[index].glyphs), at: index + 1)
+        testerStore.set(testers, of: family.id)
+    }
+
+    private func removeTester(at index: Int) {
+        var testers = testerStore.testers(of: family)
+        guard testers.indices.contains(index) else { return }
+        let removed = testers.remove(at: index)
+        ownScripts[removed.id] = nil
+        if index == 0, let first = testers.first {
+            showOnPage(first.style)
+            model.familyAxes[family.id] = nil
+        }
+        if testers.count == 1, let last = testers.first {
+            textStore.text = last.text
+            textStore.glyphs = last.glyphs
+            if let own = ownScripts[last.id] { ownScript = own }
+            ownScripts = [:]
+            testers = []
+        }
+        testerStore.set(testers, of: family.id)
     }
 
     @ViewBuilder
@@ -291,6 +403,8 @@ private struct TypeTester: View {
                         Divider()
                         Text("Custom").tag(StyleChoice.custom)
                     }
+                    Divider()
+                    Label("Add Another Style", systemImage: "plus").tag(StyleChoice.addAnother)
                 }
                 .labelsHidden()
             }
@@ -357,9 +471,11 @@ private struct TypeTester: View {
         Binding {
             isAdjusted ? .custom : .style(face.id)
         } set: { choice in
-            guard case .style(let id) = choice else { return }
-            model.pageStyleID = id == model.unchosenStyle(of: family).face.id ? nil : id
-            model.familyAxes[family.id] = nil
+            if choice == .addAnother {
+                addTester(after: 0)
+            } else {
+                self.choose(choice, at: 0)
+            }
         }
     }
 }
@@ -367,6 +483,51 @@ private struct TypeTester: View {
 private enum StyleChoice: Hashable {
     case style(FaceID)
     case custom
+    case addAnother
+}
+
+private struct TesterPill: View {
+    let family: Family
+    let face: LibraryFace
+    let isCustom: Bool
+    let canAdd: Bool
+    let choose: (StyleChoice) -> Void
+    let add: () -> Void
+    let remove: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Menu {
+                Picker("Style", selection: Binding(get: { isCustom ? .custom : StyleChoice.style(face.id) }, set: choose)) {
+                    ForEach(family.faces) { Text($0.face.styleName).tag(StyleChoice.style($0.id)) }
+                    if isCustom {
+                        Divider()
+                        Text("Custom").tag(StyleChoice.custom)
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+                Divider()
+                Button("Add Another Style", systemImage: "plus", action: add)
+                    .disabled(!canAdd)
+            } label: {
+                StyleMenuLabel(title: isCustom ? "Custom" : face.face.styleName)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.borderless)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Choose which style to preview")
+            Button("Remove", systemImage: "xmark.circle.fill", action: remove)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .help("Remove this style")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(.fill.tertiary, in: .capsule)
+    }
 }
 
 private struct AxesButton: View {
@@ -507,15 +668,12 @@ private struct TesterText: View {
     let tracking: Double
     let alignment: SampleAlignment
     let caseChange: CaseChange?
+    let isCompact: Bool
+    @Binding var savedText: String
+    @Binding var savedGlyphs: [SampleGlyphRun]
     @Binding var ownScript: OwnScriptText?
-    @Bindable private var store = TesterTextStore.shared
     @State private var decided: (face: FaceID, sample: String?)?
     @State private var typed: String?
-
-    private var text: String {
-        get { store.text }
-        nonmutating set { store.text = newValue }
-    }
 
     var body: some View {
         let (text, glyphs, defaultText) = shownText
@@ -532,7 +690,7 @@ private struct TesterText: View {
                          showMessage: { model.showToast($0) }) {
                 FamilyMenu(families: [family], model: model)
             }
-                .frame(minHeight: 280)
+                .frame(minHeight: isCompact ? nil : 280)
                 .padding(.top, Self.padding + lowered)
                 .padding(.bottom, Self.padding - lowered)
                 .padding(.horizontal, -24)
@@ -547,13 +705,13 @@ private struct TesterText: View {
                 .contentShape(.rect)
                 .contextMenu { FamilyMenu(families: [family], model: model) }
                 .onAppear {
-                    if self.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        self.text = Self.defaultText
-                        store.glyphs = []
+                    if savedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        savedText = Self.defaultText
+                        savedGlyphs = []
                     }
                 }
                 .onChange(of: face.id, initial: true) { decided = (face.id, freshSample) }
-                .onChange(of: store.text) { _, new in if new != typed { decided = (face.id, freshSample) } }
+                .onChange(of: savedText) { _, new in if new != typed { decided = (face.id, freshSample) } }
                 .onChange(of: text.wrappedValue) { SampleSources.shared.stop(at: .tester) }
                 .onDisappear { SampleSources.shared.stop(at: .tester) }
             if let article {
@@ -564,18 +722,18 @@ private struct TesterText: View {
     }
 
     private var freshSample: String? {
-        let sample = model.scriptSamples.text(text, for: face, long: true)
-        return sample == text ? nil : sample
+        let sample = model.scriptSamples.text(savedText, for: face, long: true)
+        return sample == savedText ? nil : sample
     }
 
     private var shownText: (text: Binding<String>, glyphs: Binding<[SampleGlyphRun]>, defaultText: String) {
         let decided = decided.flatMap { $0.face == face.id ? $0 : nil }
         guard let sample = decided.map(\.sample) ?? freshSample else {
-            let text = Binding { store.text } set: {
+            let text = Binding { savedText } set: {
                 typed = $0
-                store.text = $0
+                savedText = $0
             }
-            return (text, $store.glyphs, Self.defaultText)
+            return (text, $savedGlyphs, Self.defaultText)
         }
         let family = family.id
         func own() -> OwnScriptText? { ownScript.flatMap { $0.family == family ? $0 : nil } }
@@ -624,6 +782,52 @@ struct OwnScriptText {
     let family: String
     let text: String
     let glyphs: [SampleGlyphRun]
+}
+
+struct StyleTester: Codable, Identifiable {
+    var id = UUID()
+    var style: FaceID
+    var text: String
+    var glyphs: [SampleGlyphRun]
+}
+
+@Observable
+private final class StyleTesterStore {
+    static let shared = StyleTesterStore()
+    private static let key = "typeTester.styles"
+    private static let keptFamilies = 50
+
+    private struct Saved: Codable {
+        let family: String
+        var testers: [StyleTester]
+    }
+
+    private var families: [Saved] {
+        didSet { SavedSoon.set(families.isEmpty ? nil : try? JSONEncoder().encode(families), forKey: Self.key) }
+    }
+
+    private init() {
+        families = UserDefaults.standard.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([Saved].self, from: $0) } ?? []
+    }
+
+    func testers(of family: Family) -> [StyleTester] {
+        let testers = (families.first { $0.family == family.id }?.testers ?? []).filter { tester in
+            family.faces.contains { $0.id == tester.style }
+        }
+        return testers.count > 1 ? testers : []
+    }
+
+    func set(_ testers: [StyleTester], of family: String) {
+        var rest = families.filter { $0.family != family }
+        if testers.count > 1 { rest.insert(Saved(family: family, testers: testers), at: 0) }
+        families = Array(rest.prefix(Self.keptFamilies))
+    }
+
+    func change(_ id: UUID, of family: Family, _ change: (inout StyleTester) -> Void) {
+        guard let index = families.firstIndex(where: { $0.family == family.id }),
+              let tester = families[index].testers.firstIndex(where: { $0.id == id }) else { return }
+        change(&families[index].testers[tester])
+    }
 }
 
 @Observable
