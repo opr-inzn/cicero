@@ -119,7 +119,9 @@ struct AxisControls: View {
             model.familyAxes[family.id] = nil
             return
         }
-        let taken = Set(StyleTesterStore.shared.shown(in: family, whole: model.library.family(family.id) ?? family).dropFirst().map(\.style))
+        let whole = model.library.family(family.id) ?? family
+        let shown = StyleTesterStore.shared.shown(in: family, whole: whole)
+        let taken = shown.isEmpty ? [] : Set(shown.dropFirst().map(\.style)).union(Set(family.faces.map(\.id)).subtracting(whole.faces.map(\.id)))
         if model.openFamilyID == family.id, let other = otherStyle(at: position, axes: axes, besides: style, taken: taken) {
             model.pageStyleID = other.id
             model.familyAxes[family.id] = nil
