@@ -256,6 +256,7 @@ private struct TypeTester: View {
     @State private var ownScript: OwnScriptText?
     @State private var ownScripts: [UUID: OwnScriptText] = [:]
     @State private var caseChange: CaseChange?
+    @State private var pin: FaceID?
     @Bindable private var textStore = TesterTextStore.shared
     private var testerStore: StyleTesterStore { .shared }
 
@@ -316,6 +317,7 @@ private struct TypeTester: View {
         .onChange(of: Shown(family: family.id, pinned: model.pageStyleID, faces: family.faces.map(\.id), whole: whole.faces.map(\.id)),
                   initial: true) { old, new in
             guard model.openFamilyID == family.id else { return }
+            if old.family != new.family { pin = nil }
             if old.family == new.family, old.pinned != new.pinned, old.faces == new.faces, old.whole == new.whole {
                 follow()
             } else {
@@ -364,37 +366,49 @@ private struct TypeTester: View {
 
     private func tidy() {
         let saved = testerStore.saved(of: family.id)
-        guard !saved.isEmpty else { return }
         let testers = testerStore.testers(of: whole)
-        guard let first = testers.first else {
-            if !isLocationView { testerStore.set([], of: family.id) }
-            model.pageStyleID = nil
-            return
-        }
         // A location view shows only some of a family's styles: the others are still in the library, so their testers and texts must not be deleted here.
-        if !isLocationView {
-            if first.id != saved[0].id { model.familyAxes[family.id] = nil }
-            if testers.count < 2 {
-                textStore.text = first.text
-                textStore.glyphs = first.glyphs
-                ownScript = ownScripts[first.id]
-                ownScripts = [:]
+        if !saved.isEmpty, !isLocationView {
+            if let first = testers.first {
+                if first.id != saved[0].id { model.familyAxes[family.id] = nil }
+                if testers.count < 2 {
+                    textStore.text = first.text
+                    textStore.glyphs = first.glyphs
+                    ownScript = ownScripts[first.id]
+                    ownScripts = [:]
+                    testerStore.set([], of: family.id)
+                    pin = nil
+                    showOnPage(first.style)
+                    return
+                }
+                if testers.map(\.id) != saved.map(\.id) { testerStore.set(testers, of: family.id) }
+            } else {
                 testerStore.set([], of: family.id)
-                showOnPage(first.style)
-                return
             }
-            if testers.map(\.id) != saved.map(\.id) { testerStore.set(testers, of: family.id) }
         }
-        if let first = shownTesters().first, model.pageStyleID != first.style { model.pageStyleID = first.style }
+        if let first = shownTesters().first {
+            pinPage(to: first.style)
+        } else if let pinned = pin {
+            pin = nil
+            guard model.pageStyleID == pinned else { return }
+            if family.faces.contains(where: { $0.id == pinned }) { showOnPage(pinned) } else { model.pageStyleID = nil }
+        }
+    }
+
+    private func pinPage(to style: FaceID) {
+        pin = style
+        if model.pageStyleID != style { model.pageStyleID = style }
     }
 
     private func follow() {
         var testers = shownTesters()
-        guard let first = testers.first else { return }
-        let page = model.previewStyle(of: family).face.id
-        guard page != first.style, model.pageStyleID == nil || model.pageStyleID == page,
+        guard let first = testers.first else {
+            if let id = model.pageStyleID, id == model.unchosenStyle(of: family).face.id { model.pageStyleID = nil }
+            return
+        }
+        guard let page = model.pageStyleID, page != first.style, family.faces.contains(where: { $0.id == page }),
               whole.faces.contains(where: { $0.id == page }) else {
-            if model.pageStyleID != first.style { model.pageStyleID = first.style }
+            pinPage(to: first.style)
             return
         }
         if let other = testers.indices.dropFirst().first(where: { testers[$0].style == page }) {
@@ -402,7 +416,7 @@ private struct TypeTester: View {
         }
         testers[0].style = page
         testerStore.set(testers, of: family.id)
-        model.pageStyleID = page
+        pin = page
     }
 
     private func choose(_ choice: StyleChoice, at index: Int) {
@@ -424,7 +438,7 @@ private struct TypeTester: View {
         }
         testers[index].style = id
         testerStore.set(testers, of: family.id)
-        model.pageStyleID = testers[0].style
+        pinPage(to: testers[0].style)
     }
 
     private func addTester(after index: Int) {
@@ -441,7 +455,7 @@ private struct TypeTester: View {
         ownScripts[added.id] = ownScripts[testers[index].id]
         testers.insert(added, at: index + 1)
         testerStore.set(testers, of: family.id)
-        model.pageStyleID = testers[0].style
+        pinPage(to: testers[0].style)
     }
 
     private func removeTester(at index: Int) {
@@ -456,10 +470,11 @@ private struct TypeTester: View {
             ownScript = ownScripts[last.id]
             ownScripts = [:]
             testerStore.set([], of: family.id)
+            pin = nil
             showOnPage(last.style)
         } else {
             testerStore.set(testers, of: family.id)
-            model.pageStyleID = testers[0].style
+            pinPage(to: testers[0].style)
         }
     }
 

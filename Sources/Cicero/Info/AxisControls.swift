@@ -120,9 +120,7 @@ struct AxisControls: View {
             return
         }
         if model.openFamilyID == family.id, let other = otherStyle(at: position, axes: axes, besides: style) {
-            let automatic = model.automaticStyle(of: family)
-            let isAutomatic = automatic.face.id == other.id && Self.isSame(place(of: automatic.face, weight: automatic.weight), position, on: axes)
-            model.pageStyleID = isAutomatic ? nil : other.id
+            model.pageStyleID = other.id
             model.familyAxes[family.id] = nil
             return
         }
