@@ -1068,7 +1068,7 @@ private struct StyleRows: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableWidth = $0 }
         .padding(.horizontal, 24)
-        .padding(.top, 12)
+        .padding(.top, 20)
     }
 
     private static func width(fitting texts: [String], in font: NSFont, minimum: CGFloat = 56, maximum: CGFloat = .infinity) -> CGFloat {
