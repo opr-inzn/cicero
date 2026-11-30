@@ -250,7 +250,7 @@ struct CharacterSetsRow: View {
     @Environment(AppModel.self) private var model
     let face: FontFace
     @State private var loaded: Loaded<Prepared>?
-    @State private var showsMissing: CharacterSetDefinition?
+    @State private var showsSets = false
 
     private struct Key: Hashable {
         let face: FileFace
@@ -280,27 +280,12 @@ struct CharacterSetsRow: View {
                         .foregroundStyle(.secondary)
                 }
                 if !prepared.incomplete.isEmpty {
-                    Menu {
-                        ForEach(prepared.incomplete, id: \.name) { group in
-                            Section(group.name) {
-                                ForEach(group.sets, id: \.set.id) { entry in
-                                    Button("\(entry.set.name) (\(entry.missing.plain) missing)") { showsMissing = entry.set }
-                                }
-                            }
+                    Button("Show Missing") { showsSets = true }
+                        .controlSize(.small)
+                        .padding(.top, 2)
+                        .popover(isPresented: $showsSets, arrowEdge: .leading) {
+                            MissingSetList(ranges: prepared.ranges, groups: prepared.incomplete)
                         }
-                    } label: {
-                        // One text, as a menu's label puts an image of its own first.
-                        Text("Show Missing \(Image(systemName: "chevron.down"))")
-                            .accessibilityLabel("Show Missing")
-                    }
-                    .menuStyle(.button)
-                    .menuIndicator(.hidden)
-                    .controlSize(.small)
-                    .fixedSize()
-                    .padding(.top, 2)
-                    .popover(item: $showsMissing, arrowEdge: .leading) { set in
-                        MissingCharacterList(missing: prepared.ranges.missing(sorted: set.scalars))
-                    }
                 }
             } else {
                 SamplePlaceholder(size: 13).frame(width: 180)
@@ -349,6 +334,45 @@ struct CharacterSetsRow: View {
         guard let series = model.characterSetCatalog.groups.first(where: { $0.id == CharacterSetCatalog.latinSeriesID })?.sets else { return nil }
         let level = has.first { $0.groupID == CharacterSetCatalog.latinSeriesID }?.level ?? -1
         return series.first { $0.level == level + 1 }
+    }
+}
+
+private struct MissingSetList: View {
+    let ranges: ScalarRanges
+    let groups: [(name: String, sets: [(set: CharacterSetDefinition, missing: Int)])]
+    @State private var showsMissing: String?
+
+    var body: some View {
+        List {
+            ForEach(groups, id: \.name) { group in
+                Section(group.name) {
+                    ForEach(group.sets, id: \.set.id) { entry in
+                        row(entry.set, missing: entry.missing)
+                    }
+                }
+            }
+        }
+        .listStyle(.plain)
+        .popoverListInsets(bottom: 10)
+        .frame(width: 320, height: 420)
+    }
+
+    private func row(_ set: CharacterSetDefinition, missing: Int) -> some View {
+        let shows = Binding(get: { showsMissing == set.id }, set: { if !$0, showsMissing == set.id { showsMissing = nil } })
+        return Button { showsMissing = set.id } label: {
+            HStack {
+                Text(set.name).lineLimit(1)
+                Spacer(minLength: 0)
+                Text("\(missing.plain) missing").foregroundStyle(.secondary).fixedSize()
+                MissingArrow()
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(StillButtonStyle())
+        .help("Show the characters \(set.name) needs")
+        .popover(isPresented: shows, arrowEdge: .trailing) {
+            MissingCharacterList(missing: ranges.missing(sorted: set.scalars))
+        }
     }
 }
 
