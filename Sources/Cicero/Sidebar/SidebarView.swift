@@ -1137,7 +1137,8 @@ private struct SidebarRowReparentTarget: NSViewRepresentable {
             isOver(false)
             guard canDrop() else { return false }
             perform()
-            return true
+            // Reported as not done: AppKit's list then ends the drag as a cancel, and crashes closing the dragged rows' gap for a drop on a view inside it.
+            return false
         }
     }
 }
