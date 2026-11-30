@@ -290,6 +290,7 @@ private struct TypeTester: View {
                     let isCustom = index == 0 && !variations.isEmpty
                     VStack(alignment: .leading, spacing: 0) {
                         TesterPill(family: family, face: style, isCustom: isCustom,
+                                   taken: Set(testers.indices.filter { $0 != index }.map { $0 == 0 ? face.id : testers[$0].style }),
                                    canAdd: family.faces.contains { face in !testers.contains { $0.style == face.id } },
                                    choose: { choose($0, at: index) }, add: { addTester(after: index) },
                                    remove: { removeTester(at: index) })
@@ -343,7 +344,11 @@ private struct TypeTester: View {
     }
 
     private func keepFirstStyle(_ face: FaceID) {
-        guard let first = testerStore.testers(of: family).first, first.style != face else { return }
+        let testers = testerStore.testers(of: family)
+        guard let first = testers.first, first.style != face else { return }
+        if let other = testers.dropFirst().first(where: { $0.style == face }) {
+            testerStore.change(other.id, of: family) { $0.style = first.style }
+        }
         testerStore.change(first.id, of: family) { $0.style = face }
     }
 
@@ -354,7 +359,8 @@ private struct TypeTester: View {
             model.familyAxes[family.id] = nil
         } else {
             let testers = testerStore.testers(of: family)
-            guard testers.indices.contains(index) else { return }
+            guard testers.indices.contains(index), !testers.contains(where: { $0.style == id }),
+                  id != model.previewStyle(of: family).face.id else { return }
             testerStore.change(testers[index].id, of: family) { $0.style = id }
         }
     }
@@ -493,6 +499,7 @@ private struct TesterPill: View {
     let family: Family
     let face: LibraryFace
     let isCustom: Bool
+    let taken: Set<FaceID>
     let canAdd: Bool
     let choose: (StyleChoice) -> Void
     let add: () -> Void
@@ -502,7 +509,7 @@ private struct TesterPill: View {
         HStack(spacing: 6) {
             Menu {
                 Picker("Style", selection: Binding(get: { isCustom ? .custom : StyleChoice.style(face.id) }, set: choose)) {
-                    ForEach(family.faces) { Text($0.face.styleName).tag(StyleChoice.style($0.id)) }
+                    ForEach(family.faces) { Text($0.face.styleName).tag(StyleChoice.style($0.id)).disabled(taken.contains($0.id)) }
                     if isCustom {
                         Divider()
                         Text("Custom").tag(StyleChoice.custom)
@@ -818,8 +825,9 @@ private final class StyleTesterStore {
     }
 
     func testers(of family: Family) -> [StyleTester] {
+        var shown = Set<FaceID>()
         let testers = (families.first { $0.family == family.id }?.testers ?? []).filter { tester in
-            family.faces.contains { $0.id == tester.style }
+            family.faces.contains { $0.id == tester.style } && shown.insert(tester.style).inserted
         }
         return testers.count > 1 && family.faces.count > 1 ? testers : []
     }
