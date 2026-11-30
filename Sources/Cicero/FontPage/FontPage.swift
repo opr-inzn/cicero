@@ -277,7 +277,8 @@ private struct TypeTester: View {
         VStack(alignment: .leading, spacing: 0) {
             TesterControls {
                 stylePicker(face: face, isAdjusted: !variations.isEmpty, canAdd: canAdd,
-                            taken: testers.isEmpty ? [] : Set(shown.dropFirst()).union(outside))
+                            taken: testers.isEmpty ? [] : Set(shown.dropFirst()).union(outside),
+                            selection: choice(face: face, isAdjusted: !variations.isEmpty))
                 sliders
                 buttons(hasAxes: !face.face.axes.isEmpty)
             }
@@ -294,12 +295,19 @@ private struct TypeTester: View {
                     let style = index == 0 ? face : family.faces.first { $0.id == tester.style } ?? family.regular
                     VStack(alignment: .leading, spacing: 0) {
                         if index > 0 {
-                            TesterPill(family: family, face: style,
-                                       taken: Set(shown.indices.filter { $0 != index }.map { shown[$0] }).union(outside),
-                                       canAdd: canAdd,
-                                       choose: { choose($0, at: index) }, add: { addTester(after: index) },
-                                       remove: { removeTester(at: index) })
-                                .padding(.top, 16)
+                            HStack(spacing: 6) {
+                                stylePicker(face: style, isAdjusted: false, canAdd: canAdd,
+                                            taken: Set(shown.indices.filter { $0 != index }.map { shown[$0] }).union(outside),
+                                            selection: Binding { .style(style.id) } set: { choice in
+                                                if choice == .addAnother { addTester(after: index) } else { choose(choice, at: index) }
+                                            })
+                                Button("Remove", systemImage: "xmark.circle.fill") { removeTester(at: index) }
+                                    .labelStyle(.iconOnly)
+                                    .buttonStyle(.borderless)
+                                    .foregroundStyle(.secondary)
+                                    .help("Remove this style")
+                            }
+                            .padding(.top, 16)
                         }
                         ReadingFonts(paths: [style.face.path]) {
                             TesterText(family: family, face: style.face,
@@ -477,14 +485,15 @@ private struct TypeTester: View {
     }
 
     @ViewBuilder
-    private func stylePicker(face: LibraryFace, isAdjusted: Bool, canAdd: Bool, taken: Set<FaceID>) -> some View {
+    private func stylePicker(face: LibraryFace, isAdjusted: Bool, canAdd: Bool, taken: Set<FaceID>,
+                             selection: Binding<StyleChoice>) -> some View {
         if family.faces.count > 1 {
             ZStack {
                 Picker("Style", selection: .constant(0)) { Text(longestStyleTitle).tag(0) }
                     .labelsHidden()
                     .hidden()
                     .accessibilityHidden(true)
-                Picker("Style", selection: choice(face: face, isAdjusted: isAdjusted)) {
+                Picker("Style", selection: selection) {
                     ForEach(family.faces) {
                         Text($0.face.styleName).tag(StyleChoice.style($0.id))
                             .selectionDisabled(taken.contains($0.id))
@@ -576,47 +585,6 @@ private enum StyleChoice: Hashable {
     case style(FaceID)
     case custom
     case addAnother
-}
-
-private struct TesterPill: View {
-    let family: Family
-    let face: LibraryFace
-    let taken: Set<FaceID>
-    let canAdd: Bool
-    let choose: (StyleChoice) -> Void
-    let add: () -> Void
-    let remove: () -> Void
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Menu {
-                ForEach(family.faces) { style in
-                    Toggle(style.face.styleName, isOn: Binding { style.id == face.id } set: { if $0 { choose(.style(style.id)) } })
-                        .disabled(taken.contains(style.id))
-                }
-                if family.faces.count > 1 {
-                    Divider()
-                    Button("Add Sample", systemImage: "plus", action: add)
-                        .disabled(!canAdd)
-                }
-            } label: {
-                StyleMenuLabel(title: face.face.styleName)
-            }
-            .menuStyle(.button)
-            .buttonStyle(.borderless)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("Choose which style to preview")
-            Button("Remove", systemImage: "xmark.circle.fill", action: remove)
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
-                .help("Remove this style")
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(.fill.tertiary, in: .capsule)
-    }
 }
 
 private struct AxesButton: View {
