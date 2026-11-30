@@ -1099,9 +1099,7 @@ private struct SidebarRowReparentTarget: NSViewRepresentable {
     var perform: () -> Void
 
     func makeNSView(context: Context) -> TargetView {
-        let view = TargetView()
-        view.registerForDraggedTypes([NSPasteboard.PasteboardType(UTType.ciceroSidebarRow.identifier)])
-        return view
+        TargetView()
     }
 
     func updateNSView(_ view: TargetView, context: Context) {
@@ -1117,28 +1115,15 @@ private struct SidebarRowReparentTarget: NSViewRepresentable {
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-        override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-            let allowed = canDrop()
-            isOver(allowed)
-            return allowed ? .move : []
-        }
-
-        override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
-            let allowed = canDrop()
-            isOver(allowed)
-            return allowed ? .move : []
-        }
-
-        override func draggingExited(_ sender: (any NSDraggingInfo)?) { isOver(false) }
-
-        override func draggingEnded(_ sender: any NSDraggingInfo) { isOver(false) }
-
-        override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-            isOver(false)
-            guard canDrop() else { return false }
-            perform()
-            // Reported as not done: AppKit's list then ends the drag as a cancel, and crashes closing the dragged rows' gap for a drop on a view inside it.
-            return false
+        static func under(_ point: NSPoint, in outline: NSOutlineView) -> (target: TargetView, row: Int)? {
+            let inList = outline.convert(point, from: nil)
+            let row = outline.row(at: inList)
+            guard row >= 0, let rowView = outline.rowView(atRow: row, makeIfNecessary: false) else { return nil }
+            func find(_ view: NSView) -> TargetView? {
+                if let target = view as? TargetView, target.bounds.contains(target.convert(point, from: nil)) { return target }
+                return view.subviews.lazy.compactMap(find).first
+            }
+            return find(rowView).map { ($0, row) }
         }
     }
 }
@@ -1485,6 +1470,15 @@ final class SidebarDrag {
 
 private enum SidebarDataSource {
     private typealias Validate = @convention(c) (AnyObject, Selector, NSOutlineView, AnyObject, AnyObject?, Int) -> NSDragOperation
+    private typealias Accept = @convention(c) (AnyObject, Selector, NSOutlineView, AnyObject, AnyObject?, Int) -> Bool
+    private static weak var shownReparent: SidebarRowReparentTarget.TargetView?
+
+    private static func showReparent(_ target: SidebarRowReparentTarget.TargetView?) {
+        guard shownReparent !== target else { return }
+        shownReparent?.isOver(false)
+        shownReparent = target
+        target?.isOver(true)
+    }
     private typealias Began = @convention(c) (AnyObject, Selector, NSOutlineView, NSDraggingSession, NSPoint, NSArray) -> Void
     private typealias Ended = @convention(c) (AnyObject, Selector, NSOutlineView, NSDraggingSession, NSPoint, NSDragOperation) -> Void
     private typealias Moved = @convention(c) (NSOutlineView, Selector, AnyObject?, NSPoint) -> Void
@@ -1508,9 +1502,35 @@ private enum SidebarDataSource {
         let swiftUIValidate = unsafeBitCast(method_getImplementation(validateMethod), to: Validate.self)
         let validateAnswer: @convention(block) (AnyObject, NSOutlineView, AnyObject, AnyObject?, Int) -> NSDragOperation = { source, outline, info, item, index in
             // As a drag leaves, AppKit asks about a drop at child index -2, its nowhere, which SwiftUI's data source looks up as a row and stops Cicero.
-            index == -2 ? [] : swiftUIValidate(source, validate, outline, info, item, index)
+            guard index != -2 else {
+                showReparent(nil)
+                return []
+            }
+            if let info = info as? NSDraggingInfo, let (target, row) = SidebarRowReparentTarget.TargetView.under(info.draggingLocation, in: outline),
+               target.canDrop() {
+                showReparent(target)
+                outline.setDropItem(outline.item(atRow: row), dropChildIndex: NSOutlineViewDropOnItemIndex)
+                return .move
+            }
+            showReparent(nil)
+            return swiftUIValidate(source, validate, outline, info, item, index)
         }
         replace(type, validate, method: validateMethod, with: imp_implementationWithBlock(validateAnswer))
+
+        let accept = #selector(NSOutlineViewDataSource.outlineView(_:acceptDrop:item:childIndex:))
+        if let acceptMethod = class_getInstanceMethod(type, accept) {
+            let swiftUIAccept = unsafeBitCast(method_getImplementation(acceptMethod), to: Accept.self)
+            let acceptAnswer: @convention(block) (AnyObject, NSOutlineView, AnyObject, AnyObject?, Int) -> Bool = { source, outline, info, item, index in
+                showReparent(nil)
+                if index == NSOutlineViewDropOnItemIndex, let info = info as? NSDraggingInfo,
+                   let (target, _) = SidebarRowReparentTarget.TargetView.under(info.draggingLocation, in: outline), target.canDrop() {
+                    target.perform()
+                    return true
+                }
+                return swiftUIAccept(source, accept, outline, info, item, index)
+            }
+            replace(type, accept, method: acceptMethod, with: imp_implementationWithBlock(acceptAnswer))
+        }
 
         let update = #selector(NSOutlineViewDataSource.outlineView(_:updateDraggingItemsForDrag:))
         if let updateMethod = class_getInstanceMethod(type, update) {
@@ -1535,6 +1555,7 @@ private enum SidebarDataSource {
             let swiftUIEnd = unsafeBitCast(method_getImplementation(endMethod), to: Ended.self)
             let endAnswer: @convention(block) (AnyObject, NSOutlineView, NSDraggingSession, NSPoint, NSDragOperation) -> Void = { source, outline, session, point, operation in
                 swiftUIEnd(source, end, outline, session, point, operation)
+                showReparent(nil)
                 sidebarDrag(of: outline)?.ended(at: point, operation: operation)
             }
             replace(type, end, method: endMethod, with: imp_implementationWithBlock(endAnswer))
