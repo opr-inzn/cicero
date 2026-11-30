@@ -462,7 +462,6 @@ private struct TypeTester: View {
         guard testers.indices.contains(index) else { return }
         let removed = testers.remove(at: index)
         ownScripts[removed.id] = nil
-        if index == 0 { model.familyAxes[family.id] = nil }
         if testers.count == 1, let last = testers.first {
             textStore.text = last.text
             textStore.glyphs = last.glyphs
@@ -488,7 +487,7 @@ private struct TypeTester: View {
                 Picker("Style", selection: choice(face: face, isAdjusted: isAdjusted)) {
                     ForEach(family.faces) {
                         Text($0.face.styleName).tag(StyleChoice.style($0.id))
-                            .disabled(taken.contains($0.id))
+                            .selectionDisabled(taken.contains($0.id))
                     }
                     if isAdjusted {
                         Divider()
