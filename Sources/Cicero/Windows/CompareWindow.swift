@@ -50,7 +50,7 @@ struct CompareWindow: View {
                 // In a scroll view, as the samples are: a window draws a line under its toolbar while nothing scrolls under it.
                 ScrollView {
                     EmptyState("Nothing to Compare", systemImage: "square.on.square",
-                               description: Text("Add families from anywhere in your library, choose Fonts\u{00A0}→\u{00A0}Compare with families selected, or drop families here.")) {
+                               description: Text("Add families from anywhere in your library, drop them here, or select families and choose\u{00A0}Fonts\u{00A0}→\u{00A0}Compare.")) {
                         Button("Add Families") { isAdding = true }
                     }
                     .containerRelativeFrame([.horizontal, .vertical])
