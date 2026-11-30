@@ -302,8 +302,9 @@ private struct TypeTester: View {
                                                 if choice == .addAnother { addTester(after: index) } else { choose(choice, at: index) }
                                             })
                                 .fixedSize(horizontal: true, vertical: false)
-                                Button("Remove", systemImage: "xmark.circle.fill") { removeTester(at: index) }
+                                Button("Remove", systemImage: "xmark") { removeTester(at: index) }
                                     .labelStyle(.iconOnly)
+                                    .imageScale(.small)
                                     .buttonStyle(.borderless)
                                     .foregroundStyle(.secondary)
                                     .help("Remove this style")

@@ -457,8 +457,9 @@ private struct SampleCaption: View {
             }
             Text(sample.family.name).fontWeight(.semibold)
             styleMenu
-            Button("Remove", systemImage: "xmark.circle.fill") { model.removeFromCompare(sample.id) }
+            Button("Remove", systemImage: "xmark") { model.removeFromCompare(sample.id) }
                 .labelStyle(.iconOnly)
+                .imageScale(.small)
                 .buttonStyle(.borderless)
                 .foregroundStyle(.secondary)
                 .help("Remove from Compare")
