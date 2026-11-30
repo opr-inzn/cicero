@@ -119,7 +119,8 @@ struct AxisControls: View {
             model.familyAxes[family.id] = nil
             return
         }
-        if model.openFamilyID == family.id, let other = otherStyle(at: position, axes: axes, besides: style) {
+        let taken = Set(StyleTesterStore.shared.shown(in: family, whole: model.library.family(family.id) ?? family).dropFirst().map(\.style))
+        if model.openFamilyID == family.id, let other = otherStyle(at: position, axes: axes, besides: style, taken: taken) {
             model.pageStyleID = other.id
             model.familyAxes[family.id] = nil
             return
@@ -131,10 +132,10 @@ struct AxisControls: View {
         FontLoader.variation(of: FontLoader.shared.font(style.face, size: preview.size, weight: weight))
     }
 
-    private func otherStyle(at position: [String: Double], axes: [AxisRange], besides style: LibraryFace) -> LibraryFace? {
+    private func otherStyle(at position: [String: Double], axes: [AxisRange], besides style: LibraryFace, taken: Set<FaceID>) -> LibraryFace? {
         let known = axes.filter { axis in style.face.axes.contains { $0.tag == axis.tag } }
         return family.faces.first { other in
-            guard other.id != style.id, other.id.path == style.id.path,
+            guard other.id != style.id, !taken.contains(other.id), other.id.path == style.id.path,
                   Self.isSame(position, other.face.axes.reduce(into: [:]) { $0[$1.tag] = $1.value }, on: known)
             else { return false }
             return Self.isSame(position, place(of: other, weight: other.face.styleWeight), on: axes)

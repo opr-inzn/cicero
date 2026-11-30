@@ -347,9 +347,7 @@ private struct TypeTester: View {
     private var isLocationView: Bool { model.shownLocation != nil }
 
     private func shownTesters() -> [StyleTester] {
-        let testers = testerStore.testers(of: whole)
-        guard testers.count > 1, testers.allSatisfy({ tester in family.faces.contains { $0.id == tester.style } }) else { return [] }
-        return testers
+        testerStore.shown(in: family, whole: whole)
     }
 
     private var keepsSaved: Bool { isLocationView && !testerStore.saved(of: family.id).isEmpty && shownTesters().isEmpty }
@@ -886,7 +884,7 @@ struct StyleTester: Codable, Identifiable {
 }
 
 @Observable
-private final class StyleTesterStore {
+final class StyleTesterStore {
     static let shared = StyleTesterStore()
     private static let key = "typeTester.styles"
     private static let keptFamilies = 50
@@ -911,6 +909,12 @@ private final class StyleTesterStore {
     func testers(of family: Family) -> [StyleTester] {
         var shown = Set<FaceID>()
         return saved(of: family.id).filter { tester in family.faces.contains { $0.id == tester.style } && shown.insert(tester.style).inserted }
+    }
+
+    func shown(in family: Family, whole: Family) -> [StyleTester] {
+        let testers = testers(of: whole)
+        guard testers.count > 1, testers.allSatisfy({ tester in family.faces.contains { $0.id == tester.style } }) else { return [] }
+        return testers
     }
 
     func set(_ testers: [StyleTester], of family: String) {
