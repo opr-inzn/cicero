@@ -9,6 +9,8 @@ Each version’s notes here become its release notes on the [releases page](http
 - **Wikipedia texts, waiting and errors:** while Cicero gets a text, the preview text shows “Getting a text from Wikipedia…”. If it can’t get one, a message at the bottom of the window says why: no internet connection, or Wikipedia didn’t answer.
 - **Long samples wrap:** when a sample is too wide to show two fonts side by side, it wraps onto more lines. Set the space between the lines with **Leading** in the preview options.
 - **Quit and backups:** if a backup, restore or import starts while Cicero waits to quit for a font change, Cicero no longer quits in the middle of it. It stays open and says what it is still doing.
+- **Language support, clearer:** in the Info panel, **Show All** under Languages now marks each language with a green check if the font has all its letters, or a gray check if some rare letters are missing, like the capital ẞ in German. A key under the list explains the two checks. Click a language with a gray check to see the letters it misses.
+- **Missing characters, one click away:** in the Info panel, **Show Missing** under Coverage now opens a list instead of a menu. Each set shows how many characters it misses, and you click it to see them. Under Unicode Blocks, an arrow marks each block that is not complete.
 
 ## 0.13.0
 
