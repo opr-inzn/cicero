@@ -21,10 +21,46 @@ enum LetterShapes {
         case (.missing, .measured(let l)):
             if l.foot > serif { return .serif }
             if l.reach < plain { return .sansSerif }
+        case (.missing, .missing):
+            if isSymbol(font) { return .symbol }
         default:
             break
         }
         return nil
+    }
+
+    private static func isSymbol(_ font: CTFont) -> Bool {
+        var letters = 0
+        var symbols = 0
+        for range in CharacterMap.characters(of: font).ranges {
+            if isPrivateUse(range) {
+                symbols += Int(range.upperBound - range.lowerBound) + 1
+                continue
+            }
+            for value in range {
+                guard let scalar = Unicode.Scalar(value) else { continue }
+                let properties = scalar.properties
+                if properties.isWhitespace || properties.generalCategory == .control { continue }
+                if properties.isAlphabetic {
+                    letters += 1
+                    if letters >= 10 { return false }
+                } else {
+                    switch properties.generalCategory {
+                    case .mathSymbol, .currencySymbol, .modifierSymbol, .otherSymbol, .privateUse:
+                        symbols += 1
+                    default:
+                        break
+                    }
+                }
+            }
+        }
+        return symbols >= 10 && symbols >= letters * 3
+    }
+
+    private static func isPrivateUse(_ range: ClosedRange<UInt32>) -> Bool {
+        range.lowerBound >= 0xE000 && range.upperBound <= 0xF8FF
+            || range.lowerBound >= 0xF0000 && range.upperBound <= 0xFFFFD
+            || range.lowerBound >= 0x100000 && range.upperBound <= 0x10FFFD
     }
 
     static func isMonospaced(_ font: CTFont) -> Bool {
@@ -71,7 +107,7 @@ enum LetterShapes {
             let box = path.boundingBoxOfPath
             guard box.height > 50, box.width > 0 else { return nil }
             let outline = Outline(path.flattened(threshold: 1))
-            // A stem, or a stem drawn in two overlapping parts; an outline or inline letter has more.
+            // A stem, or a stem drawn in two overlapping parts. An outline or inline letter has more.
             guard outline.contours <= 2 else { return nil }
             func y(_ fraction: CGFloat) -> CGFloat { box.minY + box.height * fraction }
 

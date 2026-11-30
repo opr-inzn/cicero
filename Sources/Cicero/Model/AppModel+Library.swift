@@ -43,7 +43,6 @@ struct SidebarRow: Identifiable, Hashable {
     var title: String
     var icon: String
     var item: SidebarItem
-    var badge = 0
     var color: TagColor?
     var depth = 0
     var hasChildren = false
@@ -72,6 +71,7 @@ struct VisibleKey: Equatable {
     var similar: String?
     var similarStyle: FaceID?
     var document: DocumentList?
+    var externalSimilar: DocumentList?
     var measurementRevision: Int
 }
 
@@ -102,10 +102,17 @@ extension AppModel {
     func family(_ id: String) -> Family? { library.family(id).map(shown) }
 
     var shownPlace: SidebarItem? {
-        guard documentList == nil, similarFamilyID == nil, selectedItems.count == 1, let first = selectedItems.first else { return nil }
+        guard documentList == nil, similarFamilyID == nil, externalSimilar == nil, selectedItems.count == 1, let first = selectedItems.first else { return nil }
         switch first {
         case .folder, .subfolder: return first
         default: return nil
+        }
+    }
+
+    var shownLocation: UUID? {
+        switch shownPlace {
+        case .folder(let id), .subfolder(let id, _): id
+        default: nil
         }
     }
 
@@ -241,7 +248,8 @@ extension AppModel {
         VisibleKey(
             fingerprint: library.fingerprint, selection: selectedItems, search: appliedSearch, tokens: searchTokens,
             dataRevision: dataRevision, coverageRevision: listDependsOnCoverage ? coverageRevision : 0, guessRevision: guessRevision,
-            similar: similarFamilyID, similarStyle: similarStyleID, document: documentList, measurementRevision: similarFamilyID == nil ? 0 : measurementRevision
+            similar: similarFamilyID, similarStyle: similarStyleID, document: documentList, externalSimilar: externalSimilar,
+            measurementRevision: similarFamilyID == nil ? 0 : measurementRevision
         )
     }
 
@@ -289,6 +297,9 @@ extension AppModel {
         if let list = documentList {
             return list.families.compactMap { library.family($0) }.filter { data.lists($0) && matches($0) }
         }
+        if let list = externalSimilar {
+            return list.families.compactMap { library.family($0) }.filter { data.lists($0) && matches($0) }
+        }
         if let id = similarFamilyID {
             guard let family = library.family(id), data.lists(family) else { return [] }
             let kind = similarStyle.map(family.kind(of:))
@@ -307,22 +318,35 @@ extension AppModel {
         return selectedItems == [.recent] ? Family.latestFirst(listed) : listed
     }
 
-    var hasOwnOrder: Bool { similarFamilyID != nil || selectedItems == [.recent] }
+    var hasOwnOrder: Bool { similarFamilyID != nil || externalSimilar != nil || selectedItems == [.recent] }
 
     func searchSuggestions(for typed: String) -> [Family] {
         let query = SearchQuery(typed)
         guard !query.isEmpty else { return [] }
-        var ranks: [String: Int] = [:]
-        let found = listedFamilies { family in
-            guard let rank = query.suggestionRank(of: family.name.lowercased()) else { return false }
-            ranks[family.id] = rank
-            return true
+        let candidates = listedFamilies(where: { _ in true })
+        if !hasOwnOrder && documentList == nil {
+            var prefix: [Family] = []
+            var other: [Family] = []
+            for family in candidates {
+                guard let rank = query.suggestionRank(of: family.name.lowercased()) else { continue }
+                if rank == 0 {
+                    prefix.append(family)
+                    if prefix.count >= 8 { return prefix }
+                } else if other.count < 8 {
+                    other.append(family)
+                }
+            }
+            return Array((prefix + other).prefix(8))
         }
-        let sorted = found.sorted { a, b in
-            let ranked = (ranks[a.id] ?? 1, ranks[b.id] ?? 1)
-            return ranked.0 != ranked.1 ? ranked.0 < ranked.1 : a.name.localizedStandardCompare(b.name) == .orderedAscending
+        var found: [(family: Family, rank: Int)] = []
+        for family in candidates {
+            guard let rank = query.suggestionRank(of: family.name.lowercased()) else { continue }
+            found.append((family, rank))
         }
-        return Array(sorted.prefix(8))
+        found.sort { a, b in
+            a.rank != b.rank ? a.rank < b.rank : a.family.name.localizedStandardCompare(b.family.name) == .orderedAscending
+        }
+        return found.prefix(8).map(\.family)
     }
 
     func compareCandidates(for typed: String) -> [Family] {
@@ -337,12 +361,18 @@ extension AppModel {
 
     var familyFilters: FamilyFilters {
         let guess = classificationGuess()
+        let snapshot = coverage.snapshot()
+        let revision = coverageRevision
         return FamilyFilters(
             library: library, data: data, classificationGuess: { guess($0)?.classification },
             coverage: CoverageAnswers(
                 characterSet: { [unowned self] in self.characterSet($0) },
-                missingCount: { [unowned self] in self.missingCount($0, $1) },
-                supports: { [unowned self] in self.supports($0, language: $1) }
+                missingCount: { [unowned self] set, family in
+                    self.characterSetLookup.missingCount(set, face: family.regular.id, revision: revision) {
+                        snapshot.coverage(of: family.regular.id)?.scalars
+                    }
+                },
+                supports: { family, id in snapshot.coverage(of: family.regular.id).map { $0.support(for: id) != nil } }
             )
         )
     }

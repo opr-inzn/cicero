@@ -31,6 +31,10 @@ struct CompareWindow: View {
     @State private var viewport: CGSize = .zero
     @FocusState private var focused: Bool
 
+    private var minViewport: CGSize {
+        if #unavailable(macOS 26) { viewport } else { .zero }
+    }
+
     var body: some View {
         let entries = model.compareEntries.compactMap { entry in
             model.family(entry.familyID).map { family in
@@ -46,7 +50,7 @@ struct CompareWindow: View {
                 // In a scroll view, as the samples are: a window draws a line under its toolbar while nothing scrolls under it.
                 ScrollView {
                     EmptyState("Nothing to Compare", systemImage: "square.on.square",
-                               description: Text("Add families from anywhere in your library, choose Fonts → Compare with families selected, or drop families here.")) {
+                               description: Text("Add families from anywhere in your library, drop them here, or select families and choose\u{00A0}Fonts\u{00A0}→\u{00A0}Compare.")) {
                         Button("Add Families") { isAdding = true }
                     }
                     .containerRelativeFrame([.horizontal, .vertical])
@@ -56,16 +60,16 @@ struct CompareWindow: View {
                     Group {
                         switch layout {
                         case .stacked: StackedLayout(samples: samples)
-                        case .overlay: OverlayLayout(samples: samples)
+                        case .overlay: OverlayLayout(samples: samples, viewportWidth: viewport.width)
                         }
                     }
                     .padding(24)
                     // As big as the window at least, so samples smaller than it sit at its top left: macOS 15 centres them in a scroll view of both axes, whatever its alignment anchor.
-                    .frame(minWidth: viewport.width, minHeight: viewport.height, alignment: .topLeading)
+                    .frame(minWidth: minViewport.width, minHeight: minViewport.height, alignment: .topLeading)
                 }
                 .defaultScrollAnchor(.topLeading, for: .alignment)
                 .onScrollGeometryChange(for: CGSize.self, of: \.containerSize) { _, size in
-                    if #unavailable(macOS 26) { viewport = size }
+                    viewport = size
                 }
             }
         }
@@ -88,7 +92,7 @@ struct CompareWindow: View {
             ToolbarCapsule { AddFamiliesButton(isPresented: $isAdding) }
             ToolbarCapsule(spaced: true) {
                 ToolbarPicker("Layout", values: CompareLayout.allCases, selection: $layout, title: \.title,
-                              help: "One row per font, or every font over each other")
+                              help: "Show styles in separate rows or layered on top of each other")
             }
             ToolbarCapsule(spaced: true) {
                 PreviewOptionsButton(own: OwnPreviewOptions(text: $savedText.value, placeholder: Self.placeholder, size: $size, sizeRange: Self.sizes))
@@ -136,6 +140,7 @@ private struct AddFamilies: View {
         VStack(spacing: 0) {
             TextField("Search", text: $text, prompt: Text("Search"))
                 .textFieldStyle(.roundedBorder)
+                .noAutoFill()
                 .focused($isFocused)
                 // The field can keep an action from before the last search: `current` is read when it's pressed.
                 .onSubmit { if let current { toggle(current) } }
@@ -168,7 +173,7 @@ private struct AddFamilies: View {
             }
             if isFull {
                 Divider()
-                Text("Compare holds up to \(AppModel.compareLimit.plain) styles. Take one out to add another.")
+                Text("Compare holds up to \(AppModel.compareLimit.plain) styles. Remove one to add another.")
                     .font(.callout)
                     .foregroundStyle(Color(Color.secondary.resolve(in: environment)))
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -305,11 +310,12 @@ private struct StackedLayout: View {
 
 private struct OverlayLayout: View {
     let samples: [CompareSample]
+    let viewportWidth: CGFloat
 
     var body: some View {
         let ascent = CompareSample.topAscent(of: samples)
         let descent = samples.map(\.line.descent).max() ?? 0
-        let stems = samples.map { FirstStem.x(in: $0.line.line) ?? 0 }
+        let stems = samples.map { FirstStem.x(in: $0.line.line, text: $0.line.text) ?? 0 }
         let starts = stems.map { (stems.max() ?? 0) - $0 }
         let overhang = zip(samples, starts).map { max(0, $0.line.overhang - $1) }.max() ?? 0
         let width = (zip(samples, starts).map { $0.line.width + $1 }.max() ?? 0) + 2
@@ -333,7 +339,7 @@ private struct OverlayLayout: View {
                 chip(sample)
                     .background(Color.canvas, in: .capsule)
             }
-            .frame(width: max(width, 480), alignment: .leading)
+            .frame(width: max(viewportWidth - 48, 480), alignment: .leading)
         }
     }
 
@@ -451,8 +457,9 @@ private struct SampleCaption: View {
             }
             Text(sample.family.name).fontWeight(.semibold)
             styleMenu
-            Button("Remove", systemImage: "xmark.circle.fill") { model.removeFromCompare(sample.id) }
+            Button("Remove", systemImage: "xmark") { model.removeFromCompare(sample.id) }
                 .labelStyle(.iconOnly)
+                .imageScale(.small)
                 .buttonStyle(.borderless)
                 .foregroundStyle(.secondary)
                 .help("Remove from Compare")
@@ -469,23 +476,31 @@ private struct SampleCaption: View {
             .labelsHidden()
             if sample.family.faces.count > 1 {
                 Divider()
-                Button("Another Style", systemImage: "plus") {
+                Button("Add Sample", systemImage: "plus") {
                     let shown = model.compareEntries.filter { $0.familyID == sample.family.id }.map { $0.style ?? automatic }
                     model.compareAnotherStyle(of: sample.id, besides: Set(shown))
                 }
                 .disabled(model.isCompareFull)
             }
         } label: {
-            // One text, as a menu's label puts an image of its own first; grey here only, as on the menu the grey would reach its items' icons too.
-            Text("\(sample.face.face.styleName) \(Image(systemName: "chevron.down"))")
-                .foregroundStyle(.secondary)
-                .tint(.secondary)
+            StyleMenuLabel(title: sample.face.face.styleName)
         }
         .menuStyle(.button)
         .buttonStyle(.borderless)
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Choose the style to compare")
+    }
+}
+
+struct StyleMenuLabel: View {
+    let title: String
+
+    var body: some View {
+        // One text, as a menu's label puts an image of its own first. Grey here only, as on the menu the grey would reach its items' icons too.
+        Text("\(title) \(Image(systemName: "chevron.down"))")
+            .foregroundStyle(.secondary)
+            .tint(.secondary)
     }
 }
 
@@ -500,7 +515,7 @@ private struct TintMenu: View {
             .frame(width: 8, height: 8)
             .padding(3)
             .overlay {
-                TintMenuArea(tints: CompareSample.tints.map { (title: $0.title, image: NSImage.menuDot(resolved($0.color))) },
+                TintMenuArea(tints: CompareSample.tints.map { (title: $0.title, color: resolved($0.color)) },
                              chosen: sample.tintIndex) { model.setCompareTint($0, of: sample.id) }
             }
             .padding(-3)
@@ -513,7 +528,7 @@ private struct TintMenu: View {
 }
 
 private struct TintMenuArea: NSViewRepresentable {
-    let tints: [(title: String, image: NSImage)]
+    let tints: [(title: String, color: NSColor)]
     let chosen: Int
     let choose: (Int) -> Void
 
@@ -527,7 +542,7 @@ private struct TintMenuArea: NSViewRepresentable {
 }
 
 private final class TintMenuView: NSView {
-    var tints: [(title: String, image: NSImage)] = []
+    var tints: [(title: String, color: NSColor)] = []
     var chosen = 0
     var choose: (Int) -> Void = { _ in }
 
@@ -548,7 +563,7 @@ private final class TintMenuView: NSView {
             let item = NSMenuItem(title: tint.title, action: #selector(chooseTint(_:)), keyEquivalent: "")
             item.target = self
             item.tag = index
-            item.image = tint.image
+            item.image = NSImage.menuDot(tint.color)
             item.state = index == chosen ? .on : .off
             menu.addItem(item)
         }

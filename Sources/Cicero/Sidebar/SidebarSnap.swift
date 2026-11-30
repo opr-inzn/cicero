@@ -64,10 +64,11 @@ enum SidebarSnap {
         let previous = class_getInstanceMethod(type, selector).map { unsafeBitCast(method_getImplementation($0), to: Constrain.self) }
         let answer: @convention(block) (AnyObject, NSSplitView, CGFloat, Int) -> CGFloat = { delegate, splitView, proposed, index in
             let position = previous?(delegate, selector, splitView, proposed, index) ?? proposed
-            guard index == 0, let sidebar = splitView.arrangedSubviews.first,
+            guard index == 0, let fit = objc_getAssociatedObject(splitView, fitKey) as? SidebarFit,
+                  let sidebar = splitView.arrangedSubviews.first,
                   position >= sidebar.frame.minX + SidebarWidth.hiding else { return position }
             var snapped = position
-            if let fit = objc_getAssociatedObject(splitView, fitKey) as? SidebarFit, let narrowing = fit.narrowing {
+            if let narrowing = fit.narrowing {
                 let whole = sidebar.frame.maxX - narrowing
                 if abs(position - whole) < distance { snapped = whole }
             }
@@ -89,7 +90,7 @@ enum SidebarWidth {
     static let minimum: CGFloat = 210
     static let ideal: CGFloat = 240
     static let maximum: CGFloat = 340
-    // Under about 75 pt, where AppKit hides the sidebar; above that AppKit leaves it at its own 148 pt, so a drag from here up stops at `minimum` instead.
+    // Under about 75 pt, where AppKit hides the sidebar. Above that AppKit leaves it at its own 148 pt, so a drag from here up stops at `minimum` instead.
     static let hiding: CGFloat = 60
 
     static func keep(in splitView: NSSplitView) {

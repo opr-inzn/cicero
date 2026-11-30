@@ -13,12 +13,16 @@ extension AppModel {
         let key = SimilarKey(fingerprint: library.fingerprint, measurementRevision: measurementRevision, dataRevision: dataRevision,
                              guessRevision: guessRevision)
         if let cached = similarCache, cached.key == key { return cached.table }
-        let measurements = measurements
-        let table = SimilarFonts(families: library.families.filter(data.lists), measurements: { measurements.measurements(of: $0.regular.face.id) },
-                                 embeddings: { measurements.embedding(of: $0.regular.face.id) },
-                                 styleMeasurements: { measurements.measurements(of: $0.id) },
-                                 styleEmbeddings: { measurements.embedding(of: $0.id) },
-                                 classification: similarClassifier())
+        let snapshot = measurements.snapshot()
+        let table = SimilarFonts(families: library.families.filter(data.lists), measurements: { snapshot.measurements(of: $0.regular.face.id) },
+                                 embeddings: { snapshot.embedding(of: $0.regular.face.id) },
+                                 styleMeasurements: { snapshot.measurements(of: $0.id) },
+                                 styleEmbeddings: { snapshot.embedding(of: $0.id) },
+                                 tags: { snapshot.tags(of: $0.regular.face.id) },
+                                 styleTags: { snapshot.tags(of: $0.id) },
+                                 tagNames: measurements.tagNames,
+                                 classification: similarClassifier(),
+                                 decorativeClassifications: [data.name(of: .script), data.name(of: .ornamental)])
         similarCache = (key, table)
         return table
     }
@@ -76,18 +80,24 @@ extension AppModel {
     }
 
     func showSimilar(to family: Family, style: LibraryFace?) {
-        if similarFamilyID == nil, documentList == nil {
+        if similarFamilyID == nil, documentList == nil, externalSimilar == nil {
             listReturn = selectedItems
             listReturnPage = openFamilyID
         }
         clearSearch()
         selection = nil
         documentList = nil
+        externalSimilar = nil
         similarFamilyID = family.id
         similarStyleID = style?.id
         openFamilyID = nil
         selectedIDs = [family.id]
         jumpTargets = [family.id]
+    }
+
+    func endExternalSimilar() {
+        guard externalSimilar != nil else { return }
+        returnFromList()
     }
 
     func endSimilar() {
@@ -112,6 +122,7 @@ extension AppModel {
         if selection == nil { selection = .all }
         similarFamilyID = nil
         documentList = nil
+        externalSimilar = nil
         if let page, library.family(page) != nil { openFamilyID = page }
     }
 }

@@ -7,6 +7,12 @@ struct SmartSetEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: SmartSet
     @State private var openedAsNew: Bool?
+    @State private var summaryCache = MatchSummaryCache()
+
+    private final class MatchSummaryCache {
+        var key: (matchAll: Bool, rules: [SmartRule], fingerprint: Int, revision: Int, coverageRevision: Int, guessRevision: Int)?
+        var summary = ""
+    }
 
     init(original: SmartSet) {
         self.original = original
@@ -67,10 +73,19 @@ struct SmartSetEditor: View {
     }
 
     private var matchSummary: String {
+        let key = (draft.matchAll, draft.rules, model.library.fingerprint, model.dataRevision, model.coverageRevision, model.guessRevision)
+        if let cached = summaryCache.key, cached.matchAll == key.0, cached.rules == key.1,
+           cached.fingerprint == key.2, cached.revision == key.3,
+           cached.coverageRevision == key.4, cached.guessRevision == key.5 {
+            return summaryCache.summary
+        }
         let test = model.matcher(for: draft)
         let data = model.data
         let count = model.library.families.count { data.lists($0) && test($0) }
-        return count == 1 ? "1 family matches" : "\(count.plain) families match"
+        let summary = count == 1 ? "1 family matches" : "\(count.plain) families match"
+        summaryCache.key = key
+        summaryCache.summary = summary
+        return summary
     }
 }
 
@@ -87,15 +102,17 @@ private struct RuleRow: View {
                 ForEach(fields, id: \.self) { Text($0.title).tag($0) }
             }
             .fixedSize()
-            Picker("Comparison", selection: $rule.comparison) {
+            Picker("Comparison", selection: comparison) {
                 ForEach(rule.field.comparisons, id: \.self) { Text($0.title(for: rule.field)).tag($0) }
             }
             .fixedSize()
             value
             Spacer(minLength: 0)
             rowButton("Remove Rule", icon: "minus.circle", action: remove)
+                .fixedSize()
                 .disabled(!canRemove)
             rowButton("Add Rule", icon: "plus.circle", action: add)
+                .fixedSize()
         }
         .labelsHidden()
     }
@@ -140,6 +157,16 @@ private struct RuleRow: View {
 
     private var fields: [SmartRule.Field] {
         SmartRule.Field.offered.contains(rule.field) ? SmartRule.Field.offered : SmartRule.Field.offered + [rule.field]
+    }
+
+    private var comparison: Binding<SmartRule.Comparison> {
+        Binding(get: { rule.comparison }, set: { new in
+            guard new != rule.comparison else { return }
+            rule.comparison = new
+            if rule.field == .foundry, new != .contains, !model.foundryNames.contains(rule.value) {
+                rule.value = model.foundryNames.first ?? ""
+            }
+        })
     }
 
     private var field: Binding<SmartRule.Field> {
@@ -193,7 +220,7 @@ private struct RuleRow: View {
         case .classification:
             options(model.classificationNames.map { ($0, $0) })
         case .tag:
-            options(model.data.tags.map { ($0, $0) }, empty: "No tags yet", colors: model.data.tagColors)
+            options(model.data.orderedTags.map { ($0, $0) }, empty: "No tags yet", colors: model.data.tagColors)
         case .rating:
             options([("0", "No Rating")] + (1...5).reversed().map { (String($0), Rating.stars($0)) })
         case .set:
@@ -213,7 +240,7 @@ private struct RuleRow: View {
         case .embedding:
             options(Embedding.allCases.map { ($0.rawValue, $0.title) })
         case .added, .lastActivated:
-            number(unit: "days", in: 1...3650)
+            number(unit: Int(rule.value) == 1 ? "day" : "days", in: 1...3650)
         case .timesActivated:
             number(in: 0...99_999)
         case .language:
@@ -250,7 +277,7 @@ private struct RuleRow: View {
                     }
                 }
             }
-            .fixedSize()
+            .frame(maxWidth: 260, alignment: .leading)
         }
     }
 
@@ -283,7 +310,7 @@ private struct RuleRow: View {
                 }
             }
         }
-        .fixedSize()
+        .frame(maxWidth: 260, alignment: .leading)
     }
 
     private static func statusTitle(_ value: String) -> String {
@@ -323,6 +350,7 @@ private struct LanguagePicker: View {
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
             VStack(spacing: 8) {
                 TextField("Search", text: $search, prompt: Text("Search"))
+                    .noAutoFill()
                     .textFieldStyle(.roundedBorder)
                 List(languages, selection: Binding<String?>(
                     get: { selection },
@@ -394,17 +422,15 @@ private extension SmartRule.Comparison {
         switch (field, self) {
         case (.set, .is), (.folder, .is): "is in"
         case (.set, .isNot), (.folder, .isNot): "isn’t in"
-        case (.language, .is), (.feature, .is): "is supported"
-        case (.language, .isNot), (.feature, .isNot): "isn’t supported"
-        case (.characterSet, .is): "includes"
-        case (.characterSet, .isNot): "doesn’t include"
+        case (.language, .is), (.feature, .is), (.characterSet, .is): "includes"
+        case (.language, .isNot), (.feature, .isNot), (.characterSet, .isNot): "doesn’t include"
         case (.hasNote, .is): "Yes"
         case (.hasNote, .isNot): "No"
         case (_, .contains): "contains"
         case (_, .doesNotContain): "doesn’t contain"
         case (_, .beginsWith): "begins with"
         case (_, .is): "is"
-        case (_, .isNot): "is not"
+        case (_, .isNot): "isn’t"
         case (_, .greaterThan): "is more than"
         case (_, .lessThan): "is less than"
         case (_, .inLast): "is in the last"

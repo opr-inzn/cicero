@@ -54,6 +54,7 @@ final class AppModel {
     }
     @ObservationIgnored private var storedLibrary = Library.empty
     @ObservationIgnored private var restoring: SavedLibraryRead?
+    @ObservationIgnored private var rebuildScanID: Int?
     private(set) var hasScanned = false
     private(set) var scanProgress: ScanProgress?
     private(set) var problems: [Problem] = []
@@ -87,7 +88,7 @@ final class AppModel {
             }
             store.save(data)
             // The activation records at once: macOS has the change already, and a Cicero that stopped in that moment (killed, crashed, the Mac switched off) would find fonts on that it didn't know it had turned on, and those on until it quits left on.
-            if data.records != oldValue.records { store.flush() }
+            if data.records != oldValue.records { store.flushAsync() }
             if data.sidebar == oldValue.sidebar || data.differs(besidesSidebar: oldValue) { dataRevision &+= 1 }
             if data.foundryOverrides != oldValue.foundryOverrides || data.foundryRenames != oldValue.foundryRenames
                 || data.classifications != oldValue.classifications || data.classificationOverrides != oldValue.classificationOverrides
@@ -97,7 +98,8 @@ final class AppModel {
             }
             if !data.showSystemFonts, oldValue.showSystemFonts { deselect { $0 == .system } }
             if data.customCharacterSets != oldValue.customCharacterSets { characterSetLookup.reset() }
-            if data.tags != oldValue.tags || data.familyTags != oldValue.familyTags || data.tagColors != oldValue.tagColors {
+            if data.tags != oldValue.tags || data.familyTags != oldValue.familyTags || data.tagColors != oldValue.tagColors
+                || data.sidebar.order["tags"] != oldValue.sidebar.order["tags"] {
                 refreshTagDots()
             }
             if data.showAdobeAppFolders != oldValue.showAdobeAppFolders { rescan() }
@@ -117,6 +119,7 @@ final class AppModel {
             }
             if guessesClassifications {
                 guessClassifications()
+                refreshLetterGuesses()
             } else {
                 guesser.forget()
             }
@@ -127,7 +130,7 @@ final class AppModel {
     private(set) var asksAboutGuessing = false
     var showsGuessingQuestion = false
     static let asksAboutGuessingKey = ClassificationGuesses.askingKey
-    private(set) var tagDots: [String: [TagColor]] = [:]
+    private(set) var tagDots: [String: [TagDot]] = [:]
 
     // MARK: Navigation
 
@@ -135,6 +138,7 @@ final class AppModel {
         didSet {
             if selection != nil, similarFamilyID != nil { similarFamilyID = nil }
             if selection != nil, documentList != nil { documentList = nil }
+            if selection != nil, externalSimilar != nil { externalSimilar = nil }
             let items: Set<SidebarItem> = selection.map { [$0] } ?? []
             if selectedItems != items { selectedItems = items }
             guard oldValue != selection else { return }
@@ -176,7 +180,11 @@ final class AppModel {
     static let sortColumnKey = "fontList.sortColumn"
     static let sortsAscendingKey = "fontList.sortAscending"
     var documentList: DocumentList?
+    var externalSimilar: DocumentList? {
+        didSet { if externalSimilar != oldValue { keepsOwnOrder = true } }
+    }
     var jumpTargets: Set<String>?
+    var scrollsToTop = 0
     var searchText = "" {
         didSet {
             scheduleSearch()
@@ -187,17 +195,18 @@ final class AppModel {
     private(set) var searchTokens: [SearchToken] = []
     @ObservationIgnored var lastTyped = ""
     var isEditingSidebar = false
-    var isInfoPresented = false
-    var infoFits = true {
-        didSet { if infoFits != oldValue { infoForced = false } }
+    enum InfoPanelState { case hidden, shown, forced }
+    private var infoPanel = InfoPanelState.hidden
+    var isInfoPresented: Bool {
+        get { infoPanel != .hidden }
+        set { infoPanel = newValue ? (infoPanel == .forced ? .forced : .shown) : .hidden }
     }
-    private var infoForced = false
+    var infoFits = true {
+        didSet { if infoFits != oldValue, infoPanel == .forced { infoPanel = .shown } }
+    }
     var isInfoShown: Bool {
-        get { isInfoPresented && (infoFits || infoForced) }
-        set {
-            isInfoPresented = newValue
-            infoForced = newValue && !infoFits
-        }
+        get { infoPanel == .forced || infoPanel == .shown && infoFits }
+        set { infoPanel = newValue ? (infoFits ? .shown : .forced) : .hidden }
     }
     var infoTab: InfoTab = .info
     var shownInfoTab: InfoTab { infoTab == .axes && inspectedFamily?.isVariable != true ? .info : infoTab }
@@ -234,11 +243,10 @@ final class AppModel {
     var earlierImportPrompt: EarlierImportPrompt? {
         didSet { showHeldToast() }
     }
-    var mayOfferEarlierImportCopy = false
     @ObservationIgnored var documentMatchesCache: (report: UUID, fingerprint: Int, matches: [DocumentFontMatch])?
     private(set) var toast: String?
     private(set) var toastUndo: (() -> Void)?
-    @ObservationIgnored private var heldToast: String?
+    @ObservationIgnored private var heldToasts: [(message: String, undo: (() -> Void)?)] = []
 
     // MARK: Compare
 
@@ -256,15 +264,19 @@ final class AppModel {
     @ObservationIgnored private var rescanTask: Task<Void, Never>?
     @ObservationIgnored private var coverageTask: Task<Void, Never>?
     @ObservationIgnored private var measurementTask: Task<Void, Never>?
+    @ObservationIgnored private var letterGuessTask: Task<Void, Never>?
+    @ObservationIgnored private var letterGuessesPending = false
+    @ObservationIgnored private var measuredAtRefresh = 0
     @ObservationIgnored private var coverageRun = 0
     @ObservationIgnored private var measurementRun = 0
+    @ObservationIgnored private var pendingPrompts: [(overActivationSheets: Bool, show: (AppModel) -> Void)] = []
+    @ObservationIgnored private var watchingPrompts = false
     @ObservationIgnored private var problemsTask: Task<Void, Never>?
     @ObservationIgnored private var searchTask: Task<Void, Never>?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     // Operations run one at a time, or their changes to the records would overwrite each other.
     @ObservationIgnored private var operation: Task<Void, Never>?
     @ObservationIgnored private var lastScan = Date.distantPast
-    @ObservationIgnored private var movingAtLaunch = false
     @ObservationIgnored private var scanCount = 0
     @ObservationIgnored private var revealProgress: Task<Void, Never>?
     @ObservationIgnored private var latestProgress: ScanProgress?
@@ -278,6 +290,7 @@ final class AppModel {
         self?.fontsChanged(changed.map(ScanScope.files) ?? .everything)
     }
     @ObservationIgnored private var pendingScope: ScanScope?
+    @ObservationIgnored private var heldScope: ScanScope?
     @ObservationIgnored private var runningScan: (id: Int, scope: ScanScope, check: Bool)?
     @ObservationIgnored private var changedDuringScan: Set<String> = []
     @ObservationIgnored private var fontdChangedDuringScan = false
@@ -333,7 +346,6 @@ final class AppModel {
             if store.flush(durably: true) { AppFolderMoves.remove(support: locations.support) }
         }
         if data.fontLibraryPath.isEmpty { data.fontLibraryPath = locations.defaultFontLibrary.path }
-        mayOfferEarlierImportCopy = FontExplorerImport.earlierImportLocation(in: data).map { !Self.declinedEarlierImport($0) } ?? false
         if guessesClassifications { classificationGuesses = guesser.guesses }
         refreshTagDots()
         restoreGroups()
@@ -352,7 +364,7 @@ final class AppModel {
         let center = NotificationCenter.default
         center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, !self.movingAtLaunch, self.runningOperations == 0, Date().timeIntervalSince(self.lastScan) > 60,
+                guard let self, self.runningOperations == 0, Date().timeIntervalSince(self.lastScan) > 60,
                       self.runningScan.map({ $0.scope != .everything }) ?? true
                 else { return }
                 self.rescan(check: true)
@@ -375,7 +387,6 @@ final class AppModel {
         let migrating = needsFontLibraryMigration
         let renaming = launchEngine.hasFormerInactiveFolders
         let reassembling = launchEngine.hasLibraryMove
-        movingAtLaunch = migrating || renaming || reassembling
         enqueue { model in
             if reassembling { await model.engine.finishLibraryMove(libraryPath: model.data.fontLibraryPath, records: model.data.records) }
             model.data.records = await model.engine.reconcileTemporary(model.data.records)
@@ -387,7 +398,6 @@ final class AppModel {
             if migrating { await model.migrateFontLibrary() }
             let emptied = await model.engine.emptyInactiveFolder(model.data.records)
             model.data.records = emptied.records
-            model.movingAtLaunch = false
             let renames = model.engine.renamesLater
             if !renames.isEmpty { model.renameBackLater(renames) }
             if migrating || renaming || reassembling || tidied.removed > 0 || emptied.moved > 0 { model.rescan(check: true) }
@@ -398,10 +408,15 @@ final class AppModel {
 
     private func moveFormerInactiveFolders() async {
         let moved = await engine.moveFormerInactiveFolders(data.records)
+        var data = self.data
         data.records = moved.records
         data.fontFiles = ActivationEngine.paths(data.fontFiles, following: moved.moves)
+        self.data = data
         // The notes on the moves go only once they're saved, so a launch that stops in between, or a save that fails, still has them.
-        if store.flush(durably: true) { engine.forgetInactiveFolderMoves() }
+        let store = store
+        if await Task.detached(priority: .utility, operation: { store.flush(durably: true) }).value {
+            engine.forgetInactiveFolderMoves()
+        }
     }
 
     private var needsFontLibraryMigration: Bool {
@@ -415,9 +430,14 @@ final class AppModel {
         var engine = self.engine
         engine.fontLibrary = data.fontLibraryLocation == nil ? URL(fileURLWithPath: data.fontLibraryPath, isDirectory: true) : nil
         if let moved = await engine.moveFromFormerPlace(records: data.records) {
+            var data = self.data
             data.records = moved.records
             data.fontLibraryPath = locations.defaultFontLibrary.path
-            if store.flush(durably: true) { engine.forgetLibraryMove() }
+            self.data = data
+            let store = store
+            if await Task.detached(priority: .utility, operation: { store.flush(durably: true) }).value {
+                engine.forgetLibraryMove()
+            }
         }
         var checked = data
         checked.keepFormerFontLibraryAsLocation(hasFonts: fontLibraryHasFonts)
@@ -432,12 +452,16 @@ final class AppModel {
 
     private func restoreLibrary() {
         let scanner = scanner, records = data.records, folders = data.folders, coverage = coverage
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard coverage.loadSaved(removingOldFile: true) else { return }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.coverageRevision &+= 1
+                self.characterSetLookup.reset()
+            }
+        }
         restoring = SavedLibraryRead {
-            let coverageRead = DispatchGroup()
-            DispatchQueue.global(qos: .userInteractive).async(group: coverageRead) { coverage.loadSaved(removingOldFile: true) }
-            let library = scanner.savedLibrary(records: records, folders: folders)
-            coverageRead.wait()
-            return library
+            scanner.savedLibrary(records: records, folders: folders)
         }
     }
 
@@ -473,6 +497,8 @@ final class AppModel {
         #endif
         store.flush()
         scanner.flush()
+        coverage.flush()
+        measurements.flush()
         appLock?.release()
     }
 
@@ -488,25 +514,34 @@ final class AppModel {
     }
 
     @discardableResult
-    private func rescan(_ scope: ScanScope, check: Bool) -> Int {
-        if let running = runningScan, running.scope.walksFolders, !scope.walksAll {
-            pendingScope = nil
-            switch scope {
-            case .files(let changes): changedDuringScan.formUnion(changes)
+    func rescanFontd(except: Set<String> = []) -> Int {
+        rescan(.fontd(except: except), check: false)
+    }
+
+    @discardableResult
+    private func rescan(_ asked: ScanScope, check: Bool) -> Int {
+        let merged = [heldScope, pendingScope].compactMap(\.self).reduce(asked) { $0.adding($1) }
+        heldScope = nil
+        pendingScope = nil
+        rescanTask?.cancel()
+        if let running = runningScan, running.scope.walksFolders, !merged.walksAll {
+            switch merged {
+            case .files(let changes):
+                if changes.isEmpty { return running.id }
+                changedDuringScan.formUnion(changes)
             case .fontd(let except):
                 changedDuringScan.formUnion(except)
                 fontdChangedDuringScan = true
             case .everything: break
             }
-            return running.id
+            return running.id + 1
         }
-        var scope = scope.adding(.files(changedDuringScan))
+        var scope = merged.adding(.files(changedDuringScan))
         if fontdChangedDuringScan { scope = scope.adding(.fontd(except: [])) }
         changedDuringScan = []
         fontdChangedDuringScan = false
         if let running = runningScan { scope = scope.adding(running.scope) }
         let check = check && runningScan?.check != false
-        pendingScope = nil
         scanTask?.cancel()
         if scope == .everything { lastScan = Date() }
         scanCount += 1
@@ -588,7 +623,11 @@ final class AppModel {
 
     private func fontsChanged(_ scope: ScanScope) {
         if runningOperations > 0 {
-            if changeSeenBeforeScan == nil { changeSeenBeforeScan = scanCount }
+            if case .fontd = scope {
+                if changeSeenBeforeScan == nil { changeSeenBeforeScan = scanCount }
+            } else {
+                heldScope = heldScope.map { $0.adding(scope) } ?? scope
+            }
             return
         }
         var scope = scope
@@ -618,11 +657,24 @@ final class AppModel {
     }
 
     func rebuildFontList() {
+        coverageTask?.cancel()
+        measurementTask?.cancel()
+        letterGuessTask?.cancel()
+        letterGuessTask = nil
+        letterGuessesPending = false
+        coverageRun &+= 1
+        measurementRun &+= 1
+        coverageProgress = nil
+        measurementProgress = nil
         scanner.clearCache()
         coverage.clearCache()
         measurements.clearCache()
+        coverageRevision &+= 1
+        measurementRevision &+= 1
+        letterGuesses = [:]
+        guessRevision &+= 1
         SampleWidths.shared.clearSaved()
-        rescan()
+        rebuildScanID = rescan()
     }
 
     private func apply(_ new: Library, scan id: Int) {
@@ -633,19 +685,20 @@ final class AppModel {
         defer { measuring.end(detail: "\(library.families.count) families") }
         #endif
         let first = !hasScanned
+        let rebuilding = rebuildScanID.map { id >= $0 } ?? false
         hasScanned = true
+        if rebuilding { rebuildScanID = nil }
         defer { guessClassifications() }
         // Looking for gone added files every time touches their folder, which may be one macOS asks about, like Downloads.
         if !store.isReadOnly, !new.goneFiles.isEmpty || !data.missingFontFiles.isEmpty { data.noteGoneFiles(new.goneFiles) }
-        guard first || new.fingerprint != library.fingerprint else { return endScan(id) }
+        guard first || rebuilding || new.fingerprint != library.fingerprint else { return endScan(id) }
+        let previousFaces = first ? [] : library.families.map(\.regular.face.id)
+        let previousMeasured = first ? [] : measurements.measuredFaceIDs(of: library.families)
         let known = Set(library.families.lazy.flatMap(\.faces).map(\.face.path))
         if !store.isReadOnly { data.recordActivations(from: library, to: new) }
         let offline = library.offlinePaths
         library = new
-        if !store.isReadOnly {
-            relocateSubfolderPolicies(in: new)
-            activateAddedFonts(knowing: known, offline: offline)
-        }
+        if !store.isReadOnly { activateAddedFonts(knowing: known, offline: offline) }
         fixGoneSubfolderSelection(in: new)
         endScan(id)
         if first {
@@ -661,30 +714,12 @@ final class AppModel {
         pageContents.forget(paths: new.changedPaths)
         scanner.tookChanges(new.changedPaths)
         FontLoader.shared.prefetch(visibleFamilies.prefix(Self.readAheadFirst).map(\.regular.face))
-        updateCoverage()
-        updateProblems()
-    }
-
-    private func relocateSubfolderPolicies(in library: Library) {
-        var changed = false
-        var updated = data.folders
-        for index in updated.indices {
-            let folder = updated[index]
-            guard !folder.subfolders.isEmpty, let tree = library.folderTrees[folder.id] else { continue }
-            let missing = folder.subfolders.filter { tree.nodes[$0.key] == nil && $0.value.fileID != nil }
-            guard !missing.isEmpty else { continue }
-            var byInode: [UInt64: String] = [:]
-            for rel in tree.nodes.keys {
-                if let inode = FolderPath.fileID(of: folder.path + "/" + rel) { byInode[inode] = rel }
-            }
-            for (oldRel, policy) in missing {
-                guard let inode = policy.fileID, let newRel = byInode[inode], updated[index].subfolders[newRel] == nil else { continue }
-                updated[index].subfolders.removeValue(forKey: oldRel)
-                updated[index].subfolders[newRel] = policy
-                changed = true
-            }
+        if first || rebuilding || !new.changedPaths.isEmpty || previousFaces != new.families.map(\.regular.face.id) {
+            updateCoverage()
+        } else if previousMeasured != measurements.measuredFaceIDs(of: new.families) {
+            updateMeasurements()
         }
-        if changed { data.folders = updated }
+        updateProblems()
     }
 
     private func fixGoneSubfolderSelection(in library: Library) {
@@ -703,18 +738,12 @@ final class AppModel {
     }
 
     private func activateAddedFonts(knowing known: Set<String>, offline: Set<String>) {
-        let active = data.folders.filter(\.hasActivePolicy)
+        let active = data.folders.filter(\.isActive)
         guard !active.isEmpty, !known.isEmpty || !offline.isEmpty else { return }
-        let roots = active.map { (folder: $0, prefixes: FolderPath.prefixes(of: $0)) }
-        let targets = library.families.flatMap(\.faces).filter { face in
+        keepOn(faces(in: active).filter { face in
             let path = face.face.path
-            guard !locations.isInInactiveFolder(path), !known.contains(path),
-                  !offline.contains(path) || data.records.inPlace.contains(path) else { return false }
-            return roots.contains { root in
-                root.prefixes.contains(where: path.hasPrefix) && root.folder.policy(forPath: path).isActive
-            }
-        }
-        keepOn(targets)
+            return !known.contains(path) && (!offline.contains(path) || data.records.inPlace.contains(path))
+        })
     }
 
     private func updateCoverage() {
@@ -753,12 +782,14 @@ final class AppModel {
         let run = measurementRun
         let families = library.families
         let measurements = measurements
+        measuredAtRefresh = 0
         let report: @Sendable (Int, Int) -> Void = { [weak self] done, total in
             guard let self else { return }
             Task { @MainActor in
                 guard self.measurementRun == run else { return }
                 self.measurementProgress = WorkProgress(done: done, total: total)
-                if done == total || done % 200 == 0 {
+                if done == total || done - self.measuredAtRefresh >= 200 {
+                    self.measuredAtRefresh = done
                     self.measurementRevision &+= 1
                     self.refreshLetterGuesses()
                 }
@@ -849,10 +880,18 @@ final class AppModel {
 
     var isWorking: Bool { queuedOperations > 0 || commandRequests?.isAnswering == true }
 
-    func finishWork(within limit: Duration) async {
+    var quitWaitMessage: String? {
+        if let job { return job.waitMessage }
+        return isWorking ? "Cicero is still changing fonts. Try again when it’s done" : nil
+    }
+
+    func finishWork(within limit: Duration) async -> Bool {
         commandRequests?.stop()
         let deadline = ContinuousClock.now + limit
         while isWorking, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
+        guard isWorking || job != nil else { return true }
+        commandRequests?.start()
+        return false
     }
 
     func holdScans() {
@@ -865,9 +904,13 @@ final class AppModel {
 
     private func endOperation() {
         runningOperations -= 1
-        if let seen = changeSeenBeforeScan, runningOperations == 0 {
-            changeSeenBeforeScan = nil
-            if scanCount == seen { rescan() }
+        guard runningOperations == 0 else { return }
+        let missedFontd = changeSeenBeforeScan.map { $0 == scanCount } ?? false
+        changeSeenBeforeScan = nil
+        if missedFontd {
+            rescan()
+        } else if let held = heldScope {
+            rescan(held, check: true)
         }
     }
 
@@ -930,22 +973,26 @@ final class AppModel {
 
     func showToast(_ message: String, undo: (() -> Void)? = nil) {
         let message = message.isEmpty || ".!?…".contains(message.last!) ? message : message + "."
-        if importing != nil || earlierImportPrompt != nil { return heldToast = message }
+        if importing != nil || earlierImportPrompt != nil {
+            if undo != nil || !heldToasts.contains(where: { $0.message == message && $0.undo == nil }) { heldToasts.append((message, undo)) }
+            return
+        }
         toast = message
         toastUndo = undo
         toastTask?.cancel()
         toastTask = Task { [weak self] in
             try? await Task.sleep(for: undo == nil ? .seconds(3) : Self.undoTime)
-            guard !Task.isCancelled else { return }
-            self?.toast = nil
-            self?.toastUndo = nil
+            guard !Task.isCancelled, let self else { return }
+            self.toast = nil
+            self.toastUndo = nil
+            self.showHeldToast()
         }
     }
 
     private func showHeldToast() {
-        guard importing == nil, earlierImportPrompt == nil, let held = heldToast else { return }
-        heldToast = nil
-        showToast(held)
+        guard importing == nil, earlierImportPrompt == nil, toast == nil, !heldToasts.isEmpty else { return }
+        let held = heldToasts.removeFirst()
+        showToast(held.message, undo: held.undo)
     }
 
     func undoToast() {
@@ -954,15 +1001,17 @@ final class AppModel {
         toast = nil
         toastUndo = nil
         undo?()
+        showHeldToast()
     }
 
     // MARK: Groups
 
     private func refreshTagDots() {
-        var dots: [String: [TagColor]] = [:]
+        var dots: [String: [TagDot]] = [:]
+        let order = data.orderedTags
         for family in data.familyTags.keys {
-            let colors = data.tags(of: family).compactMap { data.tagColors[$0] }
-            if !colors.isEmpty { dots[family] = colors }
+            let tags = data.tags(of: family, in: order).map { TagDot(name: $0, color: data.tagColors[$0]) }
+            if !tags.isEmpty { dots[family] = tags }
         }
         if dots != tagDots { tagDots = dots }
     }
@@ -979,12 +1028,56 @@ final class AppModel {
         refreshGroups()
     }
 
-    func ask(overActivationSheets: Bool = false, _ show: @escaping (AppModel) -> Void) {
+    func ask(overActivationSheets: Bool = false, next: Bool = false, _ show: @escaping (AppModel) -> Void) {
         guard isAsking(overActivationSheets: overActivationSheets) else { return show(self) }
-        Task {
-            while isAsking(overActivationSheets: overActivationSheets) { try? await Task.sleep(for: .milliseconds(200)) }
-            show(self)
+        pendingPrompts.insert((overActivationSheets, show), at: next ? 0 : pendingPrompts.endIndex)
+        watchPrompts()
+    }
+
+    private func watchPrompts() {
+        guard !watchingPrompts, !pendingPrompts.isEmpty else { return }
+        watchingPrompts = true
+        withObservationTracking {
+            observePromptStates()
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.watchingPrompts = false
+                self.drainPrompts()
+            }
         }
+    }
+
+    private func drainPrompts() {
+        while let index = pendingPrompts.firstIndex(where: { !isAsking(overActivationSheets: $0.overActivationSheets) }) {
+            let next = pendingPrompts.remove(at: index)
+            next.show(self)
+        }
+        if !pendingPrompts.isEmpty { watchPrompts() }
+    }
+
+    private func observePromptStates() {
+        _ = installPrompt != nil
+        _ = documentFonts != nil
+        _ = manyActivationPrompt != nil
+        _ = movingOutPrompt != nil
+        _ = copySwitchPrompt != nil
+        _ = duplicatePrompt != nil
+        _ = replacePrompt != nil
+        _ = openAppsReplacePrompt != nil
+        _ = trashPlan != nil
+        _ = textPrompt != nil
+        _ = newTagRequest != nil
+        _ = editingSmartSet != nil
+        _ = editingAppsForSet != nil
+        _ = editingCharacterSet != nil
+        _ = deletingCharacterSets.isEmpty
+        _ = isClearingCaches
+        _ = importing != nil
+        _ = earlierImportPrompt != nil
+        _ = showsGuessingQuestion
+        _ = showsBackupSheet
+        _ = restorePrompt != nil
     }
 
     var isShowingPrompt: Bool { isAsking(overActivationSheets: false) }
@@ -1025,12 +1118,27 @@ final class AppModel {
     }
 
     private func refreshLetterGuesses() {
-        let found = ClassificationGuesses.letters(of: library.families, measurements: measurements)
-        guard found != letterGuesses else { return }
-        letterGuesses = found
         guard guessesClassifications else { return }
-        guessRevision &+= 1
-        refreshGroups()
+        guard letterGuessTask == nil else {
+            letterGuessesPending = true
+            return
+        }
+        letterGuessesPending = false
+        let families = library.families
+        let measurements = measurements
+        letterGuessTask = Task { [weak self] in
+            let found = await Task.detached(priority: .utility) {
+                ClassificationGuesses.letters(of: families, measurements: measurements)
+            }.value
+            guard let self, !Task.isCancelled else { return }
+            self.letterGuessTask = nil
+            if self.guessesClassifications, found != self.letterGuesses {
+                self.letterGuesses = found
+                self.guessRevision &+= 1
+                self.refreshGroups()
+            }
+            if self.letterGuessesPending { self.refreshLetterGuesses() }
+        }
     }
 
     private func refreshGroups() {

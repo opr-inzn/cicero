@@ -8,32 +8,28 @@ struct CiceroApp: App {
     @State private var model: AppModel
     @State private var preview = PreviewSettings()
     @State private var updates: Updates
-    @State private var menuBarItem: MenuBarItem
+    @State private var promptWatcher: PromptWatcher
 
     init() {
-        #if CICERO_MEASURE
-        Measurements.time("noteLaunch") { WhatsNew.shared.noteLaunch() }
-        #else
-        WhatsNew.shared.noteLaunch()
-        #endif
+        // AppKit reads NSAutoFillSystemInsertMenuEnabled only once and keeps the answer, so it must be off here, before any window or menu, or AutoFill is in every text context menu.
+        UserDefaults.standard.register(defaults: ["NSUseAnimatedFocusRing": false, "NSAutoFillSystemInsertMenuEnabled": false])
         let model = AppModel()
         let updates = Updates()
-        let menuBarItem = MenuBarItem(model: model)
+        let promptWatcher = PromptWatcher(model: model)
         _model = State(initialValue: model)
         _updates = State(initialValue: updates)
-        _menuBarItem = State(initialValue: menuBarItem)
+        _promptWatcher = State(initialValue: promptWatcher)
         AppDelegate.launchModel = model
         NotificationCenter.default.addObserver(forName: NSApplication.didFinishLaunchingNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
-                Appearance.applySaved()
                 model.start()
                 LibraryFocus.shared.start()
                 model.appSets.start(model)
                 model.openDocumentFonts.start(model)
-                menuBarItem.start()
+                promptWatcher.start()
                 // After the lock's message, SwiftUI doesn't open the Library window at launch by itself.
                 if LaunchWait.showedMessage {
-                    DispatchQueue.main.async { menuBarItem.openWindow?(id: WindowID.main) }
+                    DispatchQueue.main.async { promptWatcher.openWindow?(id: WindowID.main) }
                 }
             }
         }
@@ -44,10 +40,12 @@ struct CiceroApp: App {
             MainWindow()
                 .environment(model)
                 .environment(preview)
+                .environment(updates)
                 .frame(minWidth: 960, minHeight: 600)
                 .onAppear {
                     TextEditingKeys.install()
                     SearchTokenTint.install()
+                    SearchFolding.install()
                     model.start()
                     ApplicationsFolder.checkAtLaunch(model: model)
                     delegate.model = model
@@ -60,7 +58,7 @@ struct CiceroApp: App {
         }
         .defaultSize(width: 1440, height: 900)
         .handlesExternalEvents(matching: ["*"])
-        .commands { CiceroCommands(model: model, updates: updates, menuBarItem: menuBarItem) }
+        .commands { CiceroCommands(model: model, updates: updates, promptWatcher: promptWatcher) }
 
         Window("Character Toolbox", id: WindowID.toolbox) {
             ToolboxWindow()
@@ -102,9 +100,8 @@ struct CiceroApp: App {
 struct CiceroCommands: Commands {
     let model: AppModel
     let updates: Updates
-    let menuBarItem: MenuBarItem
+    let promptWatcher: PromptWatcher
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.openSettings) private var openSettings
     @FocusedBinding(\.compareSize) private var compareSize
     @FocusedValue(\.focusSearch) private var focusSearch
 
@@ -112,15 +109,20 @@ struct CiceroCommands: Commands {
 
     var body: some Commands {
         // The menu bar's commands are made at launch and have these even while no window is open.
-        let _ = menuBarItem.connect(openWindow: openWindow, openSettings: openSettings)
+        let _ = promptWatcher.connect(openWindow: openWindow)
         CommandGroup(replacing: .appInfo) {
             Button("About Cicero", systemImage: "info.circle") {
                 NSApp.orderFrontStandardAboutPanel(options: [.credits: Self.credits])
             }
-            Button("Check for Updates", systemImage: "arrow.triangle.2.circlepath") { updates.checkForUpdates() }
-                .disabled(!updates.isAvailable)
+            if updates.readyVersion != nil {
+                Button("Restart to Update", systemImage: "arrow.down.circle") { updates.installReadyUpdate() }
+                    .disabled(model.job != nil)
+            } else {
+                Button("Check for Updates", systemImage: "arrow.triangle.2.circlepath") { updates.checkForUpdates() }
+                    .disabled(!updates.isAvailable)
+            }
             if CommandLineTool.State.shared.installed {
-                Button("Cicero CLI installed", systemImage: "checkmark") { CommandLineTool.install(model: model) }
+                Button("Cicero CLI Installed", systemImage: "checkmark") { CommandLineTool.install(model: model) }
             } else {
                 Button("Install Cicero CLI", systemImage: "terminal") { CommandLineTool.install(model: model) }
                     .disabled(CommandLineTool.State.shared.isInstalling)
@@ -198,7 +200,7 @@ struct CiceroCommands: Commands {
                 .keyboardShortcut(.return, modifiers: [.command, .option])
                 .disabled(!selection.contains(where: \.hasTemporarilyActivatable))
             Button("Deactivate", systemImage: "xmark.seal") { model.deactivate(selection) }
-                .keyboardShortcut(.delete, modifiers: [])
+                .keyboardShortcut(DevBuild.deleteKeyShortcut(modifiers: []))
                 .disabled(!selection.contains(where: \.hasDeactivatable))
             Divider()
             Button("Open", systemImage: "macwindow") { model.openFamilyID = selection.first?.id }
@@ -215,7 +217,7 @@ struct CiceroCommands: Commands {
                 .keyboardShortcut("r", modifiers: [.command, .shift])
                 .disabled(selection.isEmpty)
             Button("Move to Trash", systemImage: "trash") { model.requestTrash(selection) }
-                .keyboardShortcut(.delete, modifiers: .command)
+                .keyboardShortcut(DevBuild.deleteKeyShortcut(modifiers: .command))
                 .disabled(selection.isEmpty)
             Divider()
             Button("Compare", systemImage: "rectangle.split.1x2") {
@@ -273,8 +275,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var waiting: [URL] = []
     private var addsFonts = false
 
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // Before SwiftUI opens any window, so macOS 26 builds glass and window chrome in the saved appearance.
+        Appearance.applySaved()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         if model == nil { model = Self.launchModel }
+        PlainTyping.install()
         UsageStatistics.sendLaunch()
         PreferencesItem.keepNamed()
         WindowList.start()
@@ -290,8 +298,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         guard model.isWorking else { return .terminateNow }
         Task {
-            await model.finishWork(within: .seconds(30))
-            sender.reply(toApplicationShouldTerminate: true)
+            let finished = await model.finishWork(within: .seconds(30))
+            if !finished, let message = model.quitWaitMessage {
+                NSApp.bringForward()
+                model.showToast(message)
+            }
+            sender.reply(toApplicationShouldTerminate: finished)
         }
         return .terminateLater
     }
@@ -426,5 +438,16 @@ enum WindowList {
         case let id? where id.contains("Settings"): return PreferencesItem.title
         default: return window.title.isEmpty ? nil : window.title
         }
+    }
+}
+
+enum DevBuild {
+    static func deleteKeyShortcut(modifiers: EventModifiers) -> KeyboardShortcut? {
+        #if CICERO_DEV
+        // A dev build runs on the developer's real library, where one stray Delete deactivates or trashes every selected font.
+        nil
+        #else
+        KeyboardShortcut(.delete, modifiers: modifiers)
+        #endif
     }
 }

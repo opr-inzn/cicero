@@ -36,7 +36,7 @@ enum ApplicationsFolder {
         alert.messageText = "Move Cicero to the Applications Folder?"
         alert.informativeText = "App folders, opening at login and updates work only when Cicero is in the Applications folder."
         alert.addButton(withTitle: "Move to Applications Folder")
-        alert.addButton(withTitle: "Do Not Move")
+        alert.addButton(withTitle: "Don’t Move")
         if !forOpenAtLogin {
             alert.showsSuppressionButton = true
             alert.suppressionButton?.title = "Don’t ask again"
@@ -46,6 +46,13 @@ enum ApplicationsFolder {
             UserDefaults.standard.set(true, forKey: dontAskKey)
         }
         guard response == .alertFirstButtonReturn else { return }
+        if let message = AppDelegate.launchModel?.quitWaitMessage {
+            let wait = NSAlert()
+            wait.messageText = "Couldn’t Move Cicero to the Applications Folder"
+            wait.informativeText = message + "."
+            wait.runModal()
+            return
+        }
         do {
             try move(forOpenAtLogin: forOpenAtLogin)
         } catch {
@@ -76,17 +83,18 @@ enum ApplicationsFolder {
         }
         if forOpenAtLogin { UserDefaults.standard.set(true, forKey: openAtLoginKey) }
         let processes = [ProcessInfo.processInfo.processIdentifier] + replaced.map(\.processIdentifier)
-        try relaunch(move.destination, detaching: move.diskImageToDetach, after: processes)
-        NSApp.terminate(nil)
+        let relaunching = try relaunch(move.destination, detaching: move.diskImageToDetach, after: processes)
+        NSApp.terminateFromRunLoop(ifCancelled: { relaunching.terminate() })
     }
 
-    private static func relaunch(_ app: URL, detaching diskImage: URL?, after processes: [pid_t]) throws {
+    private static func relaunch(_ app: URL, detaching diskImage: URL?, after processes: [pid_t]) throws -> Process {
         let script = """
             app=$1 image=$2
             shift 2
             for pid in "$@"; do
-                for _ in $(seq 300); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+                for _ in $(seq 600); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
             done
+            for pid in "$@"; do kill -0 "$pid" 2>/dev/null && exit 0; done
             [ -z "$image" ] || /usr/bin/hdiutil detach "$image" -quiet
             /usr/bin/open "$app"
             """
@@ -94,6 +102,7 @@ enum ApplicationsFolder {
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         process.arguments = ["-c", script, "sh", app.path, diskImage?.path ?? ""] + processes.map(String.init)
         try process.run()
+        return process
     }
 
     private static func isDiskImage(_ volume: URL) -> Bool {

@@ -9,7 +9,6 @@ struct SpecimenList: View {
     @State private var anchor = SelectionAnchor()
     @FocusState private var focused: Bool
     @State private var visibleHeight: CGFloat = 0
-    @State private var position = ScrollPosition(idType: String.self)
 
     var body: some View {
         let pinned = model.similarFamilyID.flatMap { id in families.first?.id == id ? families.first : nil }
@@ -20,7 +19,7 @@ struct SpecimenList: View {
                     ForEach(groups) { group in
                         Section {
                             ForEach(group.families) { family in
-                                Specimen(family: family, isSelected: model.selectedIDs.contains(family.id), model: model)
+                                Specimen(family: family, model: model)
                                     .modifier(FamilyItem(family: family, order: FamilyOrder(families), model: model, anchor: $anchor) { focused = true })
                                     .onAppear { prefetchStyles(near: family) }
                             }
@@ -31,22 +30,23 @@ struct SpecimenList: View {
                 }
                 .scrollTargetLayout()
                 .cardsPadding(infoShown: infoShown, scale: scale, top: pinned == nil)
+                .scrollTopAnchor()
                 .modifier(DeselectsOnEmptyClick(model: model, height: visibleHeight) { focused = true })
             }
             .modifier(PinnedBar(isShown: pinned != nil, infoShown: infoShown, scale: scale) {
                 if let pinned {
-                    Specimen(family: pinned, isSelected: model.selectedIDs.contains(pinned.id), model: model)
+                    Specimen(family: pinned, model: model)
                         .modifier(FamilyItem(family: pinned, order: FamilyOrder(families), model: model, anchor: $anchor) { focused = true })
                 }
             })
             .visibleHeight($visibleHeight)
-            .modifier(KeepsTopOnResize(position: $position))
+            .modifier(KeepsTopOnResize(proxy: proxy))
             .background(Color.canvas)
             .focusable()
             .focused($focused)
             .focusEffectDisabled()
             .modifier(TakesStartFocus(focused: $focused))
-            .modifier(FamilyKeys(order: FamilyOrder(families), anchor: $anchor, proxy: proxy, position: $position, layout: .specimens, pinned: pinned?.id))
+            .modifier(FamilyKeys(order: FamilyOrder(families), anchor: $anchor, proxy: proxy, layout: .specimens, pinned: pinned?.id))
         }
     }
 
@@ -60,17 +60,17 @@ struct SpecimenList: View {
 private struct Specimen: View {
     @Environment(PreviewSettings.self) private var preview
     let family: Family
-    let isSelected: Bool
     let model: AppModel
 
     static let styleLimit = 14
 
     var body: some View {
+        let isSelected = model.selectedIDs.contains(family.id)
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(family.name).font(.headline).lineLimit(1).truncationMode(.middle)
-                    TagDots(colors: model.tagColors(of: family)).centredOnName()
+                    TagDots(dots: model.tagDots(of: family)).centredOnName()
                     StatusTag(family: family).centredOnName()
                     VariableTag(family: family).centredOnName()
                     NoteMark(note: model.note(of: family)).centredOnName()

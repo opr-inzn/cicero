@@ -15,6 +15,8 @@ struct BackupSheet: View {
     @State private var fonts: [BackupFont]?
     @State private var progress: BackupProgress?
     @State private var task: Task<Void, Never>?
+    @State private var runID = UUID()
+    @State private var isStopping = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -28,12 +30,15 @@ struct BackupSheet: View {
             if let progress {
                 VStack(alignment: .leading, spacing: 4) {
                     switch progress {
+                    case _ where isStopping:
+                        ProgressView()
+                        Text("Stopping…")
                     case .copying(let done, let total):
                         ProgressView(value: Double(done), total: Double(max(total, 1)))
-                        Text("Copying fonts, \(done.plain) of \(total.plain)")
+                        Text("Copying fonts, \(done.plain) of \(total.plain)…")
                     case .compressing:
                         ProgressView()
-                        Text("Compressing")
+                        Text("Compressing…")
                     }
                 }
                 .progressViewStyle(.linear)
@@ -44,9 +49,11 @@ struct BackupSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) {
-                    task?.cancel()
-                    dismiss()
+                    guard let task else { return dismiss() }
+                    isStopping = true
+                    task.cancel()
                 }
+                .disabled(isStopping)
                 Button("Back Up") { backUp() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(progress != nil || (includeFonts && fonts == nil))
@@ -54,11 +61,12 @@ struct BackupSheet: View {
         }
         .padding(20)
         .frame(width: 520)
+        .interactiveDismissDisabled(progress != nil)
         .task { fonts = await model.backupInventory() }
     }
 
     private var fontsDetail: String {
-        guard let fonts else { return "Counting" }
+        guard let fonts else { return "Counting…" }
         if fonts.isEmpty { return "There are no font files in your library." }
         let size = fonts.reduce(Int64(0)) { $0 + $1.size }
         return "\(fonts.count == 1 ? "1 file" : "\(fonts.count.plain) files"), \(size.formatted(.byteCount(style: .file)))"
@@ -74,13 +82,25 @@ struct BackupSheet: View {
         guard panel.runModal() == .OK, let destination = panel.url else { return }
         let fonts = fonts ?? []
         let include = includeFonts && !fonts.isEmpty
+        let run = UUID()
+        runID = run
         progress = include ? .copying(done: 0, total: fonts.count) : .compressing
         task = Task {
+            defer {
+                task = nil
+                if isStopping { dismiss() }
+            }
             do {
                 try await model.backUp(to: destination, fonts: fonts, includeFonts: include) { step in
-                    Task { @MainActor in progress = step }
+                    Task { @MainActor in
+                        if runID == run, task != nil { progress = step }
+                    }
                 }
-                if !Task.isCancelled { NSWorkspace.shared.activateFileViewerSelecting([destination]) }
+                guard !Task.isCancelled else {
+                    dismiss()
+                    return
+                }
+                NSWorkspace.shared.activateFileViewerSelecting([destination])
                 model.showToast(include ? "Backed up your library and \(fonts.count == 1 ? "1 font file" : "\(fonts.count.plain) font files")" : "Backed up your library")
                 dismiss()
             } catch is CancellationError {

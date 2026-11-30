@@ -67,7 +67,7 @@ extension AppModel {
             panel.canChooseFiles = false
             panel.canChooseDirectories = true
             panel.allowsMultipleSelection = false
-            panel.message = "Choose FontBase’s folder from another Mac, the one in Library/Application Support in a home folder."
+            panel.message = "Choose FontBase’s library (the FontBase folder in Library/Application Support)."
         }
         guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
         let origin = panel.urls.count == 1 ? "“\(panel.urls[0].lastPathComponent)”" : "\(panel.urls.count) collections"
@@ -94,11 +94,17 @@ extension AppModel {
                 showToast(job?.waitMessage ?? "")
             case .success(let library) where library.isEmpty:
                 library.discard()
-                showToast(source == .fontBook ? "No collections Cicero can import" : "Nothing in it Cicero can import")
+                showToast(source == .fontBook ? "No collections Cicero can import" : "Nothing found to import")
             case .success(let library):
                 let waits = source == .fontBase && urls.count == 1 && FontBaseImport.isThisMacs(urls[0])
                 let prompt = ImportPrompt(library: library, origin: origin, urls: urls, waitsForQuit: waits)
-                if importing != nil { importing = prompt } else { ask { $0.importing = prompt } }
+                ask { model in
+                    if let job = model.job {
+                        prompt.library.discard()
+                        return model.showToast(job.waitMessage)
+                    }
+                    model.importing = prompt
+                }
             case .failure:
                 switch source {
                 case .fontExplorer: showToast("That isn’t a FontExplorer X library or backup")
@@ -130,9 +136,12 @@ extension AppModel {
     // MARK: Importing
 
     static func stoppedCopying(_ count: Int, on: Int = 0, appName: String = "", again: String) -> String {
-        let files = count == 1 ? "font file" : "\(count.plain) font files"
-        guard on > 0 else { return "Stopped. The \(files) copied in so far stay, off: \(again)" }
-        return "Stopped. The \(files) copied in so far stay, \(on.plain) of them on, as in \(appName): \(again)"
+        if count == 1 {
+            guard on > 0 else { return "Stopped. The font file copied so far stays inactive. \(again)" }
+            return "Stopped. The font file copied so far stays active, as in \(appName). \(again)"
+        }
+        guard on > 0 else { return "Stopped. The \(count.plain) font files copied so far stay inactive. \(again)" }
+        return "Stopped. The \(count.plain) font files copied so far stay in your library (\(on.plain) active, as in \(appName)). \(again)"
     }
 
     func performImport(_ prompt: ImportPrompt, choices: ImportChoices, stage: @escaping @Sendable (ImportStage) -> Void) async -> ImportSummary? {
@@ -158,7 +167,7 @@ extension AppModel {
         if Task.isCancelled {
             let onCount = keepOn ? Set(on.compactMap { installed.placed[$0] }).intersection(installed.new).count { importEngine.isOn($0) } : 0
             if !installed.new.isEmpty {
-                showToast(Self.stoppedCopying(installed.new.count, on: onCount, appName: imported.source.appName, again: "import again to finish"))
+                showToast(Self.stoppedCopying(installed.new.count, on: onCount, appName: imported.source.appName, again: "Import again to finish"))
             }
             return nil
         }
@@ -179,10 +188,18 @@ extension AppModel {
                 case .finding: break
                 }
             }
-            var updated = model.data
+            let found = scanned ?? model.library
             let copiedInOn = Set(on.compactMap { installed.placed[$0] })
-            var (result, faces) = LibraryImport.apply(imported, choices: choices, to: &updated, library: scanned ?? model.library,
-                                                      paths: paths, copiedInOn: copiedInOn)
+            let baseData = model.data
+            let copiedPaths = paths
+            let applied = await Task.detached(priority: .userInitiated) {
+                var updated = baseData
+                let (result, faces) = LibraryImport.apply(imported, choices: choices, to: &updated, library: found,
+                                                          paths: copiedPaths, copiedInOn: copiedInOn)
+                return (updated: updated, result: result, faces: faces)
+            }.value
+            var updated = applied.updated
+            var (result, faces) = (applied.result, applied.faces)
             let copies = Set(installed.placed.values)
             faces = faces.map { $0.copy(among: copies) }
             let copiedInOnNow = copiedInOn.intersection(installed.new)
@@ -196,14 +213,23 @@ extension AppModel {
             model.rescan()
             let takingOver = Set(stale.compactMap { installed.placed[$0] }).subtracting(faces.map(\.face.path))
             let more = takingOver.isEmpty ? []
-                : (scanned ?? model.library).families.flatMap(\.faces).filter { takingOver.contains($0.face.path) && $0.canActivate }
+                : found.families.flatMap(\.faces).filter { takingOver.contains($0.face.path) && $0.canActivate }
             if !faces.isEmpty || !more.isEmpty { model.performActivation(faces + more, named: turnedOn + more) }
             result.activated = turnedOn.count
             if choices.removeCopies {
-                let found = scanned ?? model.library
-                result.removedCopies = LibraryImport.removeCopies(imported) { origin in
-                    installed.placed[origin] != nil || !found.faces(inFiles: [origin]).isEmpty
-                }
+                let placed = installed.placed
+                result.removedCopies = await Task.detached(priority: .userInitiated) {
+                    var knownPaths = Set<String>()
+                    for family in found.families {
+                        for face in family.faces {
+                            knownPaths.insert(face.face.path)
+                            knownPaths.formUnion(face.otherCopies)
+                        }
+                    }
+                    return LibraryImport.removeCopies(imported) { origin in
+                        placed[origin] != nil || knownPaths.contains(origin)
+                    }
+                }.value
             }
             summary = result
         }

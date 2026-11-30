@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
+    @Environment(Updates.self) private var updates
     @State private var pendingSelection: Set<SidebarItem>?
     @State private var pace = SelectionPace()
     @State private var highlight = SidebarHighlight()
@@ -18,7 +19,7 @@ struct SidebarView: View {
             SidebarContent(highlight: highlight, drag: drag, fit: fit)
         }
         .listStyle(.sidebar)
-        .outsideFileDrops(isOver: { highlight.filesOver = $0 }) { urls in
+        .outsideFileDrops(isOver: { if highlight.filesOver != $0 { highlight.filesOver = $0 } }) { urls in
             highlight.filesOver = false
             model.openOnSidebar(urls)
         }
@@ -29,6 +30,10 @@ struct SidebarView: View {
                     .padding(4)
                     .allowsHitTesting(false)
             }
+        }
+        .softBottomScrollEdge(updates.offeredVersion != nil)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            SidebarUpdateButton()
         }
         .background { SidebarSnapReader(fit: fit) }
         .onChange(of: shown, initial: true) { highlight.selected = shown }
@@ -46,6 +51,7 @@ struct SidebarView: View {
         pace.last = now
         pace.commit?.cancel()
         let items = model.sidebarSelection(items, from: pendingSelection ?? model.selectedItems)
+        highlight.selected = items
         guard !resting else {
             pendingSelection = nil
             return model.selectSidebarItems(items)
@@ -57,6 +63,128 @@ struct SidebarView: View {
             pendingSelection = nil
             model.selectSidebarItems(items)
         }
+    }
+}
+
+private struct SidebarUpdateButton: View {
+    @Environment(AppModel.self) private var model
+    @Environment(Updates.self) private var updates
+    @Environment(\.appearsActive) private var appearsActive
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var hoverTask: Task<Void, Never>?
+
+    var body: some View {
+        ZStack {
+            if updates.offeredVersion != nil {
+                let busy = model.job != nil || updates.switching != nil
+                button(busy: busy)
+                    .pointerStyle(.link)
+                    .disabled(busy)
+                    .onHover { over in
+                        hoverTask?.cancel()
+                        if over {
+                            hoverTask = Task {
+                                try? await Task.sleep(for: .milliseconds(150))
+                                guard !Task.isCancelled else { return }
+                                updates.showsReadyNotes = true
+                            }
+                        } else {
+                            updates.showsReadyNotes = false
+                        }
+                    }
+                    .onDisappear {
+                        hoverTask?.cancel()
+                        updates.showsReadyNotes = false
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, 16)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.default, value: updates.offeredVersion)
+    }
+
+    @ViewBuilder
+    private func button(busy: Bool) -> some View {
+        let label = Label(updates.switching?.short ?? "Restart to Update", systemImage: "arrow.down.circle")
+            .font(.callout.weight(.medium))
+            .lineLimit(1)
+            .foregroundStyle(appearsActive && !busy ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+        if #available(macOS 26, *) {
+            Button { updates.restartToUpdate() } label: { label }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
+                .controlSize(.large)
+                .id(colorScheme)
+                .id(appearsActive)
+                .overlay {
+                    if !appearsActive {
+                        Capsule().stroke(.separator, lineWidth: 0.5)
+                    }
+                }
+        } else {
+            Button { updates.restartToUpdate() } label: {
+                label
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .glass(in: .capsule)
+        }
+    }
+}
+
+struct UpdateNotesCard: View {
+    let version: String
+    let notes: ReleaseNotes?
+    let downloaded: Bool
+    let busy: Bool
+
+    private static let maxItems = 6
+
+    private var heading: String {
+        let state = downloaded ? "Update \(version) downloaded." : "Update \(version) is available."
+        if busy { return "\(state) Cicero can restart when the current task is done." }
+        return downloaded ? "\(state) Click to restart and install." : "\(state) Click to download it and restart."
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(heading)
+                .font(.headline)
+            if let notes {
+                ForEach(notes.paragraphs.indices, id: \.self) { index in
+                    Text(notes.paragraphs[index])
+                        .font(.callout)
+                }
+                if !notes.items.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(Array(notes.items.prefix(Self.maxItems).enumerated()), id: \.offset) { _, item in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Circle()
+                                    .fill(.secondary)
+                                    .frame(width: 4, height: 4)
+                                    .alignmentGuide(.firstTextBaseline) { $0.height / 2 + 3 }
+                                Text(item)
+                                    .font(.callout)
+                            }
+                        }
+                    }
+                    let extra = notes.items.count - Self.maxItems
+                    if extra > 0 {
+                        Text(extra == 1 ? "Plus 1 more change." : "Plus \(extra) more changes.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .padding(EdgeInsets(top: 13, leading: 14, bottom: 14, trailing: 14))
+        .frame(width: 340, alignment: .leading)
+        .background(Color.canvas, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(.separator, lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.18), radius: 16, y: 6)
     }
 }
 
@@ -76,44 +204,48 @@ private struct SidebarContent: View {
 
     var body: some View {
         let editing = model.isEditingSidebar
+        let coverageGroups = model.characterSetGroups
+        let indent = chevronRoom(coverageGroups, editing: editing)
         Section {
-            movableRows(model.libraryRows, in: "library", section: nil)
+            movableRows(model.libraryRows, in: "library", section: nil, indent: indent)
         } header: {
             header
         }
         .notCollapsible()
         ForEach(model.sections) { section in
             if editing || model.isVisible(section.key) {
-                let groups = section == .characterSets ? model.characterSetGroups : []
+                let groups = section == .characterSets ? coverageGroups : []
                 let rows = section == .characterSets ? [] : model.rows(for: section)
-                // Not `Section(isExpanded:)`: the list's chevron would push the header's + aside.
-                Section {
-                    if model.isExpanded(section) {
-                        if section == .classifications && model.asksAboutGuessing && !editing {
-                            OrganizeRow()
-                        }
-                        if section == .characterSets {
-                            characterSetGroups(groups)
-                        } else {
-                            movableRows(rows, in: section.rawValue, section: section)
-                        }
-                        if editing && rows.isEmpty && groups.isEmpty {
-                            Text("Nothing here yet")
-                                .foregroundStyle(.tertiary)
-                                .selectionDisabled()
-                        }
+                Section(isExpanded: expansion(section)) {
+                    if section == .classifications && model.asksAboutGuessing && !editing {
+                        OrganizeRow().padding(.leading, -indent)
+                    }
+                    if section == .characterSets {
+                        characterSetGroups(groups)
+                    } else {
+                        movableRows(rows, in: section.rawValue, section: section, indent: indent)
+                    }
+                    if editing && rows.isEmpty && groups.isEmpty {
+                        Text("Nothing here yet")
+                            .foregroundStyle(.tertiary)
+                            .padding(.leading, -indent)
+                            .selectionDisabled()
                     }
                 } header: {
                     sectionHeader(section)
                 }
-                .notCollapsible()
             }
         }
     }
 
-    private func movableRows(_ rows: [SidebarRow], in list: String, section: SidebarSection?) -> some View {
+    private func movableRows(_ rows: [SidebarRow], in list: String, section: SidebarSection?, indent: CGFloat) -> some View {
         let shownRows = shown(rows, in: section)
-        return ForEach(shownRows) { row($0, section: section) }
+        let items = shownRows.map(\.item)
+        let index = Dictionary(shownRows.enumerated().map { ($1.key, $0) }, uniquingKeysWith: { first, _ in first })
+        return ForEach(shownRows) { shownRow in
+            let i = index[shownRow.key] ?? 0
+            row(shownRow, section: section, previous: i > 0 ? items[i - 1] : nil, next: i + 1 < items.count ? items[i + 1] : nil, indent: indent)
+        }
             .onMove { source, destination in
                 var transaction = Transaction(animation: nil)
                 transaction.disablesAnimations = true
@@ -144,9 +276,9 @@ private struct SidebarContent: View {
                 get: { model.isGroupExpanded(group.id) },
                 set: { model.setGroupExpanded(group.id, $0) }
             )) {
-                movableRows(group.rows, in: key(group.id), section: .characterSets)
+                movableRows(group.rows, in: key(group.id), section: .characterSets, indent: 0)
             } label: {
-                // In a selectable list only the chevron toggles a group: a tap, not a button, so the title doesn't dim while pressed; coloured here, or the list greys it while another window is in front.
+                // In a selectable list only the chevron toggles a group: a tap, not a button, so the title doesn't dim while pressed. Coloured here, or the list greys it while another window is in front.
                 Label {
                     Text(group.title).lineLimit(1).sidebarTitle(group.title, key: key(group.id), fit: fit)
                 } icon: {
@@ -171,7 +303,6 @@ private struct SidebarContent: View {
                         if group.rows.contains(where: { model.isVisible($0.key) }) {
                             Button("Hide from Sidebar", systemImage: "eye.slash") { model.hideGroup(group.id) }
                         }
-                        EditSidebarButton(model: model)
                     }
             }
         }
@@ -181,7 +312,8 @@ private struct SidebarContent: View {
         draggedGroup = group
         Task {
             while NSEvent.pressedMouseButtons & 1 != 0 { try? await Task.sleep(for: .milliseconds(100)) }
-            draggedGroup = nil
+            try? await Task.sleep(for: .milliseconds(250))
+            if draggedGroup == group { draggedGroup = nil }
             groupDropTarget = nil
         }
         return GroupDrag(group: group)
@@ -225,7 +357,7 @@ private struct SidebarContent: View {
         }
         .padding(.trailing, 10)
         // Behind a header inside the list, so the outline view is among its superviews.
-        .background(OutlineViewSetup(drag: drag) { model.dragOutOfSidebar($0) })
+        .background(OutlineViewSetup(drag: drag, highlight: highlight, isPageOpen: { [model] in model.openFamilyID != nil }, isEditing: { [model] in model.isEditingSidebar }, reselect: { [model] in if model.openFamilyID != nil { model.openFamilyID = nil } else { model.scrollsToTop += 1 } }) { [model] in model.dragOutOfSidebar($0) })
     }
 
     @ViewBuilder
@@ -262,14 +394,15 @@ private struct SidebarContent: View {
     private func addButton(_ section: SidebarSection) -> some View {
         switch section {
         case .folders:
-            plus("Add a folder of fonts") { model.presentAddFolderPanel() }
+            plus("Add a location") { model.presentAddFolderPanel() }
         case .sets:
             Menu {
                 Button("New Folder", systemImage: "folder") { model.prompt("New Folder", confirm: "Create") { model.addSet(named: $0) } }
                 Button("New Smart Folder", systemImage: "gearshape") { model.ask { $0.editingSmartSet = SmartSet(name: "") } }
                 Button("New App Folder", systemImage: "app.badge.checkmark") { model.newApplicationSet() }
             } label: {
-                Image(systemName: "plus")
+                Label("New folder, smart folder or app folder", systemImage: "plus")
+                    .labelStyle(.iconOnly)
             }
             .menuStyle(.button)
             .menuIndicator(.hidden)
@@ -289,7 +422,10 @@ private struct SidebarContent: View {
     }
 
     private func plus(_ help: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: "plus") }
+        Button(action: action) {
+            Label(help, systemImage: "plus")
+                .labelStyle(.iconOnly)
+        }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
             .help(help)
@@ -303,8 +439,16 @@ private struct SidebarContent: View {
 
     // MARK: Rows
 
+    // The list indents every row as far as a disclosure chevron only while a row with a chevron, a coverage group, is in it, not inside a closed section.
+    private func chevronRoom(_ coverageGroups: [(id: String, title: String, rows: [SidebarRow])], editing: Bool) -> CGFloat {
+        let coverage = SidebarSection.characterSets
+        let hasGroup = (editing || model.isVisible(coverage.key)) && model.isExpanded(coverage)
+            && coverageGroups.contains { !shown($0.rows).isEmpty }
+        return hasGroup ? 14 : 0
+    }
+
     @ViewBuilder
-    private func row(_ row: SidebarRow, section: SidebarSection?) -> some View {
+    private func row(_ row: SidebarRow, section: SidebarSection?, previous: SidebarItem?, next: SidebarItem?, indent: CGFloat) -> some View {
         let hidden = !model.isVisible(row.key) || (section.map { !model.isVisible($0.key) } ?? false)
         let content = HStack(spacing: 4) {
             if model.isEditingSidebar { checkbox(row.key, row.title).disabled(!row.canHide) }
@@ -324,9 +468,9 @@ private struct SidebarContent: View {
             }
         }
         .padding(.leading, CGFloat(row.depth) * 14)
-        .badge(row.badge > 0 ? Text(row.badge.plain) : nil)
         .opacity(model.isEditingSidebar && hidden ? 0.45 : 1)
-        .listRowBackground(SidebarRowBackground(item: row.item, highlight: highlight))
+        .padding(.leading, -indent)
+        .listRowBackground(SidebarRowBackground(item: row.item, previous: previous, next: next, highlight: highlight))
         .tag(row.item)
         .moveDisabled(!row.canMove)
         .contextMenu { SidebarRowMenu(row: row, model: model, highlight: highlight) }
@@ -361,7 +505,7 @@ private struct SidebarContent: View {
             content
                 .background(FontDropTarget(isOver: { isOver in
                     setDropTarget(isOver, for: row)
-                }, files: .init(isOver: { highlight.filesOver = $0 }) { urls in
+                }, files: .init(isOver: { if highlight.filesOver != $0 { highlight.filesOver = $0 } }) { urls in
                     highlight.filesOver = false
                     model.openOnSidebar(urls)
                 }) { drags in
@@ -415,13 +559,13 @@ private struct SidebarRowMenu: View {
             tagItems(rows.compactMap { if case .tag(let name) = $0.item { name } else { nil } })
         case .foundry(let name):
             if rows.count == 1 {
-                Button("Rename Foundry", systemImage: "pencil") {
+                Button("Rename", systemImage: "pencil") {
                     model.prompt("Rename Foundry", text: name, confirm: "Rename") { model.renameFoundry(name, to: $0) }
                 }
             }
         case .classification(let name):
             if rows.count == 1 {
-                Button("Rename Classification", systemImage: "pencil") {
+                Button("Rename", systemImage: "pencil") {
                     model.prompt("Rename Classification", text: name, confirm: "Rename") { model.renameClassification(name, to: $0) }
                 }
             }
@@ -450,12 +594,11 @@ private struct SidebarRowMenu: View {
             Divider()
             Button("Export Fonts", systemImage: "square.and.arrow.up") { model.exportFonts(in: exported) }
         }
-        Divider()
         let shown = rows.filter { $0.canHide && model.isVisible($0.key) }
         if !shown.isEmpty {
+            Divider()
             Button("Hide from Sidebar", systemImage: "eye.slash") { model.hide(shown.map(\.key)) }
         }
-        EditSidebarButton(model: model)
     }
 
     private var noun: String {
@@ -475,9 +618,7 @@ private struct SidebarRowMenu: View {
         if rows.count == 1, let only = rows.first {
             switch only.item {
             case .folder(let id):
-                Button("Rename Location", systemImage: "pencil") {
-                    model.prompt("Rename Location", text: model.folderName(id), confirm: "Rename") { model.renameFolder(id, to: $0) }
-                }
+                Button("Rename", systemImage: "pencil") { highlight.renaming = .folder(id) }
                 switch id {
                 case WatchedFolder.adobeFontsID:
                     Button("Manage in Creative Cloud", systemImage: "arrow.up.forward.app") { CreativeCloud.open() }
@@ -496,16 +637,8 @@ private struct SidebarRowMenu: View {
                         }
                     }
                 }
-            case .subfolder(let id, let rel):
+            case .subfolder:
                 revealButton([only.item])
-                if let folder = model.folder(id) {
-                    Divider()
-                    SubfolderActivationPicker(folder: folder, relativePath: rel, parentName: model.subfolderParentName(of: rel, in: id)) {
-                        model.prompt("Active in Specific App", confirm: "OK", requiresText: true) {
-                            model.setActivation(ofSubfolder: rel, in: id, policy: FolderPolicy(isActive: false, appName: $0))
-                        }
-                    }
-                }
             default:
                 EmptyView()
             }
@@ -515,7 +648,7 @@ private struct SidebarRowMenu: View {
         let removable = rows.compactMap { if case .folder(let id) = $0.item, model.isRemovableFolder(id) { id } else { nil } }
         if !removable.isEmpty {
             if rows.count > 1 { Divider() }
-            Button(removable.count == 1 ? "Remove Location from Library" : "Remove Locations from Library", systemImage: "folder.badge.minus") {
+            Button(removable.count == 1 ? "Remove Location" : "Remove Locations", systemImage: "folder.badge.minus") {
                 model.removeFolders(Set(removable))
             }
         }
@@ -536,17 +669,20 @@ private struct SidebarRowMenu: View {
         let smartSets = Set(rows.compactMap { if case .smartSet(let id) = $0.item { id } else { nil } })
         let kind = sets.isEmpty ? "Smart Folder" : "Folder"
         let kinds = rows.count == 1 ? kind : kind + "s"
-        Button("Activate \(kinds)", systemImage: "checkmark.seal") { model.activateFonts(in: rows) }
+        let single = rows.count == 1 ? sets.first.flatMap { id in model.data.sets.first { $0.id == id } } : nil
+        Button("Activate", systemImage: "checkmark.seal") { model.activateFonts(in: rows) }
         Button("Activate Temporarily", systemImage: "clock") { model.activateFontsTemporarily(in: rows.map(\.item)) }
-        Button("Deactivate \(kinds)", systemImage: "xmark.seal") { model.deactivateFonts(in: rows.map(\.item)) }
+        if let single {
+            Button(single.apps.isEmpty ? "Activate with Apps" : "Edit Apps", systemImage: "app.badge.checkmark") { model.ask { $0.editingAppsForSet = single.id } }
+        }
+        Button("Deactivate", systemImage: "xmark.seal") { model.deactivateFonts(in: rows.map(\.item)) }
         Divider()
         if rows.count == 1 {
-            if let id = sets.first, let set = model.data.sets.first(where: { $0.id == id }) {
+            if let single {
                 Button("New Folder", systemImage: "folder.badge.plus") {
-                    model.prompt("New Folder", confirm: "Create") { model.addSet(named: $0, parentID: id) }
+                    model.prompt("New Folder", confirm: "Create") { model.addSet(named: $0, parentID: single.id) }
                 }
-                Button("Rename Folder", systemImage: "pencil") { model.prompt("Rename Folder", text: set.name, confirm: "Rename") { model.renameSet(id, to: $0) } }
-                Button(set.apps.isEmpty ? "Activate with Apps" : "Edit Apps", systemImage: "app.badge.checkmark") { model.ask { $0.editingAppsForSet = id } }
+                Button("Rename", systemImage: "pencil") { highlight.renaming = .set(single.id) }
             } else if let id = smartSets.first, let smartSet = model.data.smartSets.first(where: { $0.id == id }) {
                 Button("Edit Smart Folder", systemImage: "slider.horizontal.3") { model.ask { $0.editingSmartSet = smartSet } }
             }
@@ -580,7 +716,7 @@ private struct SidebarRowMenu: View {
     @ViewBuilder
     private func tagItems(_ names: [String]) -> some View {
         if names.count == 1, let name = names.first {
-            Button("Rename Tag", systemImage: "pencil") { model.prompt("Rename Tag", text: name, confirm: "Rename") { model.renameTag(name, to: $0) } }
+            Button("Rename", systemImage: "pencil") { highlight.renaming = .tag(name) }
         }
         Menu {
             Toggle("None", isOn: Binding(
@@ -657,6 +793,7 @@ final class SidebarHighlight {
     var dropTarget: SidebarItem?
     var filesOver = false
     var foldersHeaderTargeted = false
+    var renaming: SidebarItem?
     @ObservationIgnored private var springTarget: SidebarItem?
     @ObservationIgnored private var springTask: Task<Void, Never>?
 
@@ -684,7 +821,7 @@ private struct OrganizeRow: View {
 
     var body: some View {
         Button { model.ask { $0.showsGuessingQuestion = true } } label: {
-            Label { Text("Organize").fontWeight(.semibold).foregroundStyle(Color.solar) } icon: {
+            Label { Text("Classify Fonts").fontWeight(.semibold).foregroundStyle(Color.solar) } icon: {
                 Image(systemName: "character.magnify").foregroundStyle(Color.solar)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -692,35 +829,180 @@ private struct OrganizeRow: View {
         }
         .buttonStyle(.plain)
         .selectionDisabled()
-        .help("Let Cicero classify fonts that don’t say what they are")
+        .help("Let Cicero classify fonts without a classification")
     }
 }
 
 private struct SidebarLabel: View {
+    @Environment(\.appearsActive) private var appearsActive
     let row: SidebarRow
     let highlight: SidebarHighlight
     let fit: SidebarFit
 
     var body: some View {
         let style: AnyShapeStyle = highlight.dropTarget == row.item ? AnyShapeStyle(.white)
-            : highlight.selected.contains(row.item) ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.primary)
+            : highlight.selected.contains(row.item) ? AnyShapeStyle((row.color?.color ?? .accentColor).opacity(appearsActive ? 1 : 0.45))
+            : appearsActive ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary)
         // On the symbol too: a sidebar styles symbols itself. A tag's dot keeps its own colour.
-        Label { Text(row.title).lineLimit(1).foregroundStyle(style).sidebarTitle(row.title, key: row.key, fit: fit) } icon: { SidebarIcon(row: row).foregroundStyle(style) }
+        Label {
+            if highlight.renaming == row.item {
+                SidebarRenameField(row: row, highlight: highlight)
+            } else {
+                Text(row.title).lineLimit(1).foregroundStyle(style).sidebarTitle(row.title, key: row.key, fit: fit)
+            }
+        } icon: { SidebarIcon(row: row).foregroundStyle(style).opacity(row.color != nil && !appearsActive ? 0.45 : 1) }
+    }
+}
+
+private struct SidebarRenameField: View {
+    @Environment(AppModel.self) private var model
+    let row: SidebarRow
+    let highlight: SidebarHighlight
+    @State private var name: String
+
+    init(row: SidebarRow, highlight: SidebarHighlight) {
+        self.row = row
+        self.highlight = highlight
+        _name = State(initialValue: row.title)
+    }
+
+    var body: some View {
+        RenameTextField(text: $name, onCommit: commit, onCancel: { highlight.renaming = nil })
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func commit() {
+        guard highlight.renaming == row.item else { return }
+        highlight.renaming = nil
+        switch row.item {
+        case .set(let id): model.renameSet(id, to: name)
+        case .folder(let id): model.renameFolder(id, to: name)
+        case .tag(let old): model.renameTag(old, to: name)
+        default: break
+        }
+    }
+}
+
+private struct RenameTextField: NSViewRepresentable {
+    @Binding var text: String
+    let onCommit: () -> Void
+    let onCancel: () -> Void
+
+    func makeNSView(context: Context) -> FittingTextField {
+        let field = FittingTextField(string: text)
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .exterior
+        field.font = .systemFont(ofSize: NSFont.systemFontSize)
+        field.lineBreakMode = .byClipping
+        field.cell?.isScrollable = true
+        field.delegate = context.coordinator
+        return field
+    }
+
+    func updateNSView(_ field: FittingTextField, context: Context) {
+        context.coordinator.parent = self
+        if field.currentEditor() == nil, field.stringValue != text { field.stringValue = text }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView field: FittingTextField, context: Context) -> CGSize? {
+        let size = field.fittingSize(for: text)
+        return CGSize(width: min(size.width, proposal.width ?? size.width), height: size.height)
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var parent: RenameTextField
+
+        init(parent: RenameTextField) { self.parent = parent }
+
+        func controlTextDidChange(_ note: Notification) {
+            guard let field = note.object as? NSTextField else { return }
+            parent.text = field.stringValue
+        }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            if selector == #selector(NSResponder.cancelOperation(_:)) {
+                parent.onCancel()
+                return true
+            }
+            return false
+        }
+
+        func controlTextDidEndEditing(_ note: Notification) {
+            parent.onCommit()
+        }
+    }
+}
+
+private final class FittingTextField: NSTextField {
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard window != nil else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let window = self.window else { return }
+            window.makeFirstResponder(self)
+        }
+    }
+
+    func fittingSize(for text: String) -> CGSize {
+        let measure = NSTextFieldCell(textCell: text.isEmpty ? " " : text)
+        measure.font = font
+        let size = measure.cellSize
+        return CGSize(width: ceil(size.width) + 6, height: ceil(size.height))
+    }
+}
+
+private extension SidebarItem {
+    var isLibrary: Bool {
+        switch self {
+        case .all, .active, .inactive, .temporary, .recent, .system, .problems: true
+        default: false
+        }
+    }
+
+    var isRenamable: Bool {
+        switch self {
+        case .set, .tag, .folder: true
+        default: false
+        }
     }
 }
 
 private struct SidebarRowBackground: View {
     let item: SidebarItem
+    let previous: SidebarItem?
+    let next: SidebarItem?
     let highlight: SidebarHighlight
 
     var body: some View {
         let isTarget = highlight.dropTarget == item
         let isSelected = highlight.selected.contains(item)
-        if isTarget || isSelected {
+        if isTarget {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(isTarget ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.quaternary))
+                .fill(Color.accentColor)
+                .padding(.horizontal, 10)
+        } else if isSelected {
+            let joinsAbove = joins(previous)
+            let joinsBelow = joins(next)
+            UnevenRoundedRectangle(topLeadingRadius: joinsAbove ? 0 : 8, bottomLeadingRadius: joinsBelow ? 0 : 8,
+                                   bottomTrailingRadius: joinsBelow ? 0 : 8, topTrailingRadius: joinsAbove ? 0 : 8,
+                                   style: .continuous)
+                // Not .quaternary, which turns white on a selected row once a text field inside the sidebar takes focus.
+                .fill(Color.sidebarSelection)
+                .overlay(alignment: .top) {
+                    if joinsAbove {
+                        Rectangle().fill(Color.selectionSeparator).frame(height: 1).padding(.horizontal, 10)
+                    }
+                }
                 .padding(.horizontal, 10)
         }
+    }
+
+    private func joins(_ neighbour: SidebarItem?) -> Bool {
+        guard let neighbour else { return false }
+        return highlight.selected.contains(neighbour) && highlight.dropTarget != neighbour
     }
 }
 
@@ -849,16 +1131,17 @@ private struct SidebarRowReparentTarget: NSViewRepresentable {
 }
 
 private struct GroupDragSource: ViewModifier {
-    let payload: () -> GroupDrag
+    let payload: @MainActor () -> GroupDrag
 
     func body(content: Content) -> some View {
         if #available(macOS 26, *) {
             content.draggable(payload())
         } else {
+            let make = payload
             // On macOS 15 a title dragged with `draggable` never leaves the list.
             content.onDrag {
                 let provider = NSItemProvider()
-                provider.register(payload())
+                provider.register(MainActor.assumeIsolated { make() })
                 return provider
             }
         }
@@ -923,20 +1206,32 @@ private struct GroupDrop: ViewModifier {
 
 private struct OutlineViewSetup: NSViewRepresentable {
     let drag: SidebarDrag
+    let highlight: SidebarHighlight
+    let isPageOpen: () -> Bool
+    let isEditing: () -> Bool
+    let reselect: () -> Void
     let hide: ([SidebarRow]) -> Void
 
     func makeNSView(context: Context) -> NSView {
         drag.hide = hide
-        return Marker(drag: drag)
+        return Marker(drag: drag, highlight: highlight, isPageOpen: isPageOpen, isEditing: isEditing, reselect: reselect)
     }
 
     func updateNSView(_ nsView: NSView, context: Context) { drag.hide = hide }
 
     private final class Marker: NSView {
         let drag: SidebarDrag
+        let highlight: SidebarHighlight
+        let isPageOpen: () -> Bool
+        let isEditing: () -> Bool
+        let reselect: () -> Void
 
-        init(drag: SidebarDrag) {
+        init(drag: SidebarDrag, highlight: SidebarHighlight, isPageOpen: @escaping () -> Bool, isEditing: @escaping () -> Bool, reselect: @escaping () -> Void) {
             self.drag = drag
+            self.highlight = highlight
+            self.isPageOpen = isPageOpen
+            self.isEditing = isEditing
+            self.reselect = reselect
             super.init(frame: .zero)
         }
 
@@ -953,7 +1248,96 @@ private struct OutlineViewSetup: NSViewRepresentable {
             outline.refusesFirstResponder = true
             // Without the answers, a row dragged out of the list stops Cicero.
             if SidebarDataSource.answer(for: outline, drag: drag) { outline.draggingDestinationFeedbackStyle = .gap }
+            SidebarDoubleClick.install(on: outline, highlight: highlight, isEditing: isEditing)
+            // A click on the row already selected doesn't reach the list's selection at all.
+            if !outline.gestureRecognizers.contains(where: { $0 is ReselectClick }) {
+                let click = ReselectClick()
+                click.delaysPrimaryMouseButtonEvents = false
+                click.onReselect = reselect
+                click.isReselectable = { [highlight, isPageOpen] in highlight.selected.count == 1 && (isPageOpen() || highlight.selected.allSatisfy(\.isLibrary)) }
+                outline.addGestureRecognizer(click)
+            }
             SidebarDrag.prepare(in: outline)
+        }
+    }
+}
+
+private final class SidebarDoubleClick {
+    private static let key = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+    private weak var outline: NSOutlineView?
+    private nonisolated(unsafe) var monitor: Any?
+    var highlight: SidebarHighlight?
+    var isEditing: () -> Bool = { false }
+
+    static func install(on outline: NSOutlineView, highlight: SidebarHighlight, isEditing: @escaping () -> Bool) {
+        let handler = (objc_getAssociatedObject(outline, key) as? SidebarDoubleClick) ?? {
+            let created = SidebarDoubleClick(outline: outline)
+            objc_setAssociatedObject(outline, key, created, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            return created
+        }()
+        handler.highlight = highlight
+        handler.isEditing = isEditing
+    }
+
+    private init(outline: NSOutlineView) {
+        self.outline = outline
+        // Local monitor instead of NSClickGestureRecognizer: NSOutlineView keeps mouseUp in its tracking loop, and trackpads follow mouseUp with pressure events.
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            self?.handle(event)
+            return event
+        }
+    }
+
+    deinit {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+    }
+
+    private func handle(_ event: NSEvent) {
+        guard event.clickCount == 2, !isEditing(),
+              let outline, let window = outline.window, event.window === window, window.isKeyWindow,
+              event.modifierFlags.isDisjoint(with: [.command, .shift, .control, .option]) else { return }
+        let point = outline.convert(event.locationInWindow, from: nil)
+        guard outline.visibleRect.contains(point) else { return }
+        if let superview = outline.superview,
+           let hit = outline.hitTest(superview.convert(event.locationInWindow, from: nil)),
+           hit is NSButton || hit is NSTextView {
+            return
+        }
+        let row = outline.row(at: point)
+        guard row >= 0, let item = outline.item(atRow: row),
+              outline.delegate?.outlineView?(outline, isGroupItem: item) != true else { return }
+        let start = NSEvent.mouseLocation
+        RunLoop.main.perform(inModes: [.default]) { [weak self, weak outline] in
+            MainActor.assumeIsolated {
+                guard let self, let outline, !self.isEditing(), outline.window?.isKeyWindow == true,
+                      hypot(NSEvent.mouseLocation.x - start.x, NSEvent.mouseLocation.y - start.y) < 6,
+                      outline.selectedRowIndexes == IndexSet(integer: row),
+                      let highlight = self.highlight, highlight.renaming == nil,
+                      highlight.selected.count == 1, let selected = highlight.selected.first, selected.isRenamable
+                else { return }
+                highlight.renaming = selected
+            }
+        }
+    }
+}
+
+private final class ReselectClick: NSClickGestureRecognizer {
+    var onReselect: () -> Void = {}
+    var isReselectable: () -> Bool = { false }
+
+    override func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        // Never recognized, so it can't hold back the double click that renames.
+        state = .failed
+        guard event.clickCount == 1, let outline = view as? NSOutlineView, outline.window?.isKeyWindow == true, isReselectable(),
+              event.modifierFlags.isDisjoint(with: [.command, .shift, .control, .option]) else { return }
+        let row = outline.row(at: outline.convert(event.locationInWindow, from: nil))
+        guard row >= 0, outline.selectedRowIndexes == IndexSet(integer: row) else { return }
+        let start = event.locationInWindow
+        // The outline view tracks the mouse until it goes up and keeps that event, so this recognizer never ends: look once the press is over.
+        RunLoop.main.perform(inModes: [.default]) { [onReselect] in
+            guard let up = NSApp.currentEvent, up.type == .leftMouseUp, hypot(up.locationInWindow.x - start.x, up.locationInWindow.y - start.y) < 4 else { return }
+            onReselect()
         }
     }
 }
@@ -1061,7 +1445,9 @@ final class SidebarDrag {
         let rows = session == nil ? [] : rows.filter(\.canHide)
         session = nil
         self.rows = []
+        pictures = []
         lastAsked = nil
+        if NSCursor.current == NSCursor.disappearingItem { NSCursor.arrow.set() }
         // With the button still down, Escape ended the drag.
         guard !rows.isEmpty, operation.isEmpty, NSEvent.pressedMouseButtons & 1 == 0, !listFrame.contains(point) else { return }
         hide(rows)
@@ -1081,12 +1467,15 @@ private enum SidebarDataSource {
     private typealias SessionEnded = @convention(c) (NSOutlineView, Selector, NSDraggingSession, NSPoint, NSDragOperation) -> Void
     private typealias Update = @convention(c) (AnyObject, Selector, NSOutlineView, AnyObject) -> Void
     private typealias SessionMoved = @convention(c) (NSOutlineView, Selector, NSDraggingSession, NSPoint) -> Void
+    private typealias OutlineCellFrame = @convention(c) (NSOutlineView, Selector, Int) -> NSRect
     private static var answering: Set<ObjectIdentifier> = []
+    private static var hidingDisclosure: Set<ObjectIdentifier> = []
     private static let dragKey = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
 
     static func answer(for outline: NSOutlineView, drag: SidebarDrag) -> Bool {
         objc_setAssociatedObject(outline, dragKey, drag, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         followMoves(of: outline)
+        hideGroupDisclosure(in: outline)
         guard let source = outline.dataSource, let type = object_getClass(source) else { return false }
         if answering.contains(ObjectIdentifier(type)) { return true }
 
@@ -1097,7 +1486,7 @@ private enum SidebarDataSource {
             // As a drag leaves, AppKit asks about a drop at child index -2, its nowhere, which SwiftUI's data source looks up as a row and stops Cicero.
             index == -2 ? [] : swiftUIValidate(source, validate, outline, info, item, index)
         }
-        method_setImplementation(validateMethod, imp_implementationWithBlock(validateAnswer))
+        replace(type, validate, method: validateMethod, with: imp_implementationWithBlock(validateAnswer))
 
         let update = #selector(NSOutlineViewDataSource.outlineView(_:updateDraggingItemsForDrag:))
         if let updateMethod = class_getInstanceMethod(type, update) {
@@ -1107,7 +1496,7 @@ private enum SidebarDataSource {
                 // SwiftUI draws the dragged rows again as the drag comes over the list, with a white symbol.
                 if let info = info as? NSDraggingInfo { sidebarDrag(of: outline)?.redraw(info, in: outline) }
             }
-            method_setImplementation(updateMethod, imp_implementationWithBlock(updateAnswer))
+            replace(type, update, method: updateMethod, with: imp_implementationWithBlock(updateAnswer))
         }
 
         let begin = #selector(NSOutlineViewDataSource.outlineView(_:draggingSession:willBeginAt:forItems:))
@@ -1118,16 +1507,22 @@ private enum SidebarDataSource {
                 swiftUIBegin(source, begin, outline, session, point, items)
                 sidebarDrag(of: outline)?.began(session, count: items.count, in: outline)
             }
-            method_setImplementation(beginMethod, imp_implementationWithBlock(beginAnswer))
+            replace(type, begin, method: beginMethod, with: imp_implementationWithBlock(beginAnswer))
             let swiftUIEnd = unsafeBitCast(method_getImplementation(endMethod), to: Ended.self)
             let endAnswer: @convention(block) (AnyObject, NSOutlineView, NSDraggingSession, NSPoint, NSDragOperation) -> Void = { source, outline, session, point, operation in
                 swiftUIEnd(source, end, outline, session, point, operation)
                 sidebarDrag(of: outline)?.ended(at: point, operation: operation)
             }
-            method_setImplementation(endMethod, imp_implementationWithBlock(endAnswer))
+            replace(type, end, method: endMethod, with: imp_implementationWithBlock(endAnswer))
         }
         answering.insert(ObjectIdentifier(type))
         return true
+    }
+
+    private static func replace(_ type: AnyClass, _ selector: Selector, method: Method, with implementation: IMP) {
+        if !class_addMethod(type, selector, implementation, method_getTypeEncoding(method)) {
+            method_setImplementation(method, implementation)
+        }
     }
 
     private static func followMoves(of outline: NSOutlineView) {
@@ -1139,10 +1534,7 @@ private enum SidebarDataSource {
             appKit(outline, move, image, point)
             sidebarDrag(of: outline)?.moved(to: point)
         }
-        let implementation = imp_implementationWithBlock(moved)
-        if !class_addMethod(type, move, implementation, method_getTypeEncoding(inherited)) {
-            method_setImplementation(inherited, implementation)
-        }
+        replace(type, move, method: inherited, with: imp_implementationWithBlock(moved))
         // macOS 26 tells a drag's source of its moves this way, and there SwiftUI's outline view has the method itself.
         let movedTo = #selector(NSDraggingSource.draggingSession(_:movedTo:))
         if let own = class_getInstanceMethod(type, movedTo) {
@@ -1151,7 +1543,7 @@ private enum SidebarDataSource {
                 swiftUIMoved(outline, movedTo, session, point)
                 sidebarDrag(of: outline)?.moved(to: point)
             }
-            method_setImplementation(own, imp_implementationWithBlock(sessionMoved))
+            replace(type, movedTo, method: own, with: imp_implementationWithBlock(sessionMoved))
         } else {
             let sessionMoved: @convention(block) (NSOutlineView, NSDraggingSession, NSPoint) -> Void = { outline, session, point in
                 sidebarDrag(of: outline)?.moved(to: point)
@@ -1171,12 +1563,37 @@ private enum SidebarDataSource {
                     appKitEnd(outline, end, session, point, operation)
                 }
             }
-            let endImplementation = imp_implementationWithBlock(ended)
-            if !class_addMethod(type, end, endImplementation, method_getTypeEncoding(inheritedEnd)) {
-                method_setImplementation(inheritedEnd, endImplementation)
-            }
+            replace(type, end, method: inheritedEnd, with: imp_implementationWithBlock(ended))
         }
         answering.insert(ObjectIdentifier(type))
+    }
+
+    private static func hideGroupDisclosure(in outline: NSOutlineView) {
+        if let type = object_getClass(outline), !hidingDisclosure.contains(ObjectIdentifier(type)),
+           let inherited = class_getInstanceMethod(type, #selector(NSOutlineView.frameOfOutlineCell(atRow:))) {
+            let selector = #selector(NSOutlineView.frameOfOutlineCell(atRow:))
+            let appKit = unsafeBitCast(method_getImplementation(inherited), to: OutlineCellFrame.self)
+            let frame: @convention(block) (NSOutlineView, Int) -> NSRect = { outline, row in
+                // An empty frame keeps AppKit from making the section header's hover chevron, which would cover the header's +.
+                if sidebarDrag(of: outline) != nil, let item = outline.item(atRow: row), outline.delegate?.outlineView?(outline, isGroupItem: item) == true { return .zero }
+                return appKit(outline, selector, row)
+            }
+            replace(type, selector, method: inherited, with: imp_implementationWithBlock(frame))
+            hidingDisclosure.insert(ObjectIdentifier(type))
+        }
+        // AppKit made the chevron before this ran and keeps a pointer to it: removing it ourselves crashes when AppKit recycles it, so let AppKit drop it on a layout pass.
+        DispatchQueue.main.async { [weak outline] in
+            guard let outline else { return }
+            var rows = IndexSet()
+            outline.enumerateAvailableRowViews { rowView, row in
+                if rowView.subviews.contains(where: { $0.identifier == NSOutlineView.showHideButtonIdentifier }) { rows.insert(row) }
+            }
+            guard !rows.isEmpty else { return }
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0
+                outline.noteHeightOfRows(withIndexesChanged: rows)
+            }
+        }
     }
 
     private static func sidebarDrag(of outline: NSOutlineView) -> SidebarDrag? {

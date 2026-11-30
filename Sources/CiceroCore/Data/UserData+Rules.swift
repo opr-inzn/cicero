@@ -164,8 +164,9 @@ extension UserData {
         return (families.union(styles.keys), styles)
     }
 
-    public func contains(style: String, of family: String, inSetSubtree id: UUID) -> Bool {
-        subtreeSets(of: id).contains { $0.contains(style: style, of: family) }
+    public func lookup(ofSetSubtree id: UUID) -> FontSet.Lookup {
+        let members = members(ofSet: id)
+        return FontSet.Lookup(families: members.families.subtracting(members.styles.keys), styles: members.styles)
     }
 
     public func ancestorIDs(ofSet id: UUID) -> [UUID] {
@@ -279,7 +280,7 @@ extension UserData {
         for outerIndex in indices {
             let outer = folders[outerIndex]
             guard !removed.contains(outer.id), outer.id != libraryID else { continue }
-            for inner in folders where inner.id != outer.id && inner.id != libraryID && !removed.contains(inner.id) {
+            for inner in folders where inner.id != outer.id && inner.id != libraryID && !removed.contains(inner.id) && inner.isSwitched(like: outer) {
                 guard let rel = FolderPath.relativePath(of: inner.url, inside: outer.url) else { continue }
                 absorb(inner, into: outerIndex, relativePath: rel)
                 removed.insert(inner.id)
@@ -295,16 +296,6 @@ extension UserData {
 
     public mutating func absorb(_ inner: WatchedFolder, into outerIndex: Int, relativePath rel: String) {
         let outerID = folders[outerIndex].id
-        let inherited = folders[outerIndex].policy(forSubfolder: rel)
-        if inner.isActive != inherited.isActive || inner.appName != inherited.appName {
-            folders[outerIndex].subfolders[rel] = FolderPolicy(isActive: inner.isActive, appName: inner.appName, fileID: FolderPath.fileID(of: inner.path))
-        }
-        for (subRel, policy) in inner.subfolders {
-            let combined = "\(rel)/\(subRel)"
-            if folders[outerIndex].subfolders[combined] == nil {
-                folders[outerIndex].subfolders[combined] = policy
-            }
-        }
         let innerPrefix = inner.id.uuidString + "/"
         let innerExact = inner.id.uuidString
         for setIndex in smartSets.indices {

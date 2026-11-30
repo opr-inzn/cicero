@@ -421,10 +421,11 @@ private struct FamilyQuickLook: View {
                 HStack(spacing: 6) {
                     Button("Previous", systemImage: "chevron.left") { _ = model.quickLook.step(-1) }
                         .help("Show the previous family")
-                    Text("\((index + 1).plain) of \(count.plain)").monospacedDigit()
+                    Text("\((index + 1).plain) of \(count.plain)").monospacedDigit().lineLimit(1)
                     Button("Next", systemImage: "chevron.right") { _ = model.quickLook.step(1) }
                         .help("Show the next family")
                 }
+                .fixedSize()
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
                 Divider().frame(height: 16)
@@ -460,7 +461,7 @@ private struct FamilyQuickLook: View {
     private var status: String {
         let labels = Set(family.faces.map(\.state.label))
         if labels.count == 1, let label = labels.first { return label }
-        return family.activeCount == family.faces.count ? "Active" : "\(family.activeCount) of \(family.faces.count) active"
+        return family.activeCount == family.faces.count ? "Active" : "\(family.activeCount.plain) of \(family.faces.count.plain) active"
     }
 }
 

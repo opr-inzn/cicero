@@ -17,7 +17,7 @@ public struct DocumentFont: Hashable, Sendable {
 
     public var displayName: String {
         if let family, let style { return "\(family) \(style)" }
-        return family ?? postScriptName ?? "Unnamed font"
+        return family ?? postScriptName ?? "Unnamed Font"
     }
 }
 
@@ -35,7 +35,7 @@ public enum DocumentFonts {
         case "pdf":
             fonts = try pdf(url)
         case "ai":
-            // An Illustrator file saved with PDF compatibility is a PDF; its XMP lists the fonts either way.
+            // An Illustrator file saved with PDF compatibility is a PDF. Its XMP lists the fonts either way.
             fonts = ((try? pdf(url)) ?? []) + xmp(try data(url))
         case "idml":
             fonts = try idml(url)
@@ -80,7 +80,7 @@ public enum DocumentFonts {
         var collector = PDFFontCollector()
         for number in stride(from: 1, through: document.numberOfPages, by: 1) {
             guard let page = document.page(at: number)?.dictionary else { continue }
-            collector.resources(of: page)
+            collector.resources(of: resourcesOwner(of: page))
             var annotations: CGPDFArrayRef?
             if CGPDFDictionaryGetArray(page, "Annots", &annotations), let annotations {
                 for index in 0..<CGPDFArrayGetCount(annotations) {
@@ -97,6 +97,18 @@ public enum DocumentFonts {
             }
         }
         return collector.fonts
+    }
+
+    static func resourcesOwner(of page: CGPDFDictionaryRef) -> CGPDFDictionaryRef {
+        var owner = page
+        var resources: CGPDFDictionaryRef?
+        var parent: CGPDFDictionaryRef?
+        // A page can leave out its Resources and inherit them from a Pages node above it.
+        for _ in 0..<64 where !CGPDFDictionaryGetDictionary(owner, "Resources", &resources) {
+            guard CGPDFDictionaryGetDictionary(owner, "Parent", &parent), let parent else { break }
+            owner = parent
+        }
+        return owner
     }
 
     static func withoutSubsetTag(_ name: String) -> String {

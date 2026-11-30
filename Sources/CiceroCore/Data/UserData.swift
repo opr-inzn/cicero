@@ -4,7 +4,7 @@ public struct UserData: Codable, Equatable, Sendable {
     // Raised with each key an older build would drop when it saves: an older build then leaves the file alone, rather than lose what only newer ones know.
     public static let currentVersion = 3
     public static let newerVersionMessage = "This library was saved by a newer version of Cicero. Update Cicero to make changes."
-    public static let unreadableMessage = "Cicero can’t read its saved data, so it saves no changes. Check the disk, then open Cicero again"
+    public static let unreadableMessage = "Cicero can’t read its saved data, so changes won’t be saved. Check the disk, then reopen Cicero."
 
     public var version = currentVersion
     public var isFromNewerVersion: Bool { version > Self.currentVersion }
@@ -49,13 +49,6 @@ public struct UserData: Codable, Equatable, Sendable {
     public var records = ActivationRecords()
 
     public init() {}
-
-    public static var newLibrary: UserData {
-        var data = UserData()
-        data.licenseStatusesAdded = false
-        data.updateLicenseTags()
-        return data
-    }
 
     public static let licenseTags: [(name: String, color: TagColor)] = [
         ("Licensed", .green), ("Unlicensed", .red), ("Open Source", .blue), ("Trial", .orange),
@@ -224,9 +217,17 @@ public struct UserData: Codable, Equatable, Sendable {
         }
     }
 
+    public var orderedTags: [String] {
+        sidebar.ordered(tags, in: "tags") { "tag.\($0)" }
+    }
+
     public func tags(of family: String) -> [String] {
+        tags(of: family, in: orderedTags)
+    }
+
+    public func tags(of family: String, in order: [String]) -> [String] {
         guard let names = familyTags[family], !names.isEmpty else { return [] }
-        return tags.filter(names.contains)
+        return order.filter(names.contains)
     }
 }
 
@@ -249,24 +250,11 @@ public enum TagColor: String, Codable, CaseIterable, Sendable {
     }
 }
 
-public struct FolderPolicy: Codable, Hashable, Sendable {
-    public var isActive: Bool
-    public var appName: String?
-    public var fileID: UInt64?
-
-    public init(isActive: Bool = false, appName: String? = nil, fileID: UInt64? = nil) {
-        self.isActive = isActive
-        self.appName = appName
-        self.fileID = fileID
-    }
-}
-
 public struct WatchedFolder: Codable, Hashable, Identifiable, Sendable {
     public var id: UUID
     public var path: String
     public var appName: String?
     public var isActive: Bool
-    public var subfolders: [String: FolderPolicy]
     public var showsSubfolders: Bool?
     public var customName: String?
 
@@ -276,17 +264,15 @@ public struct WatchedFolder: Codable, Hashable, Identifiable, Sendable {
     public static let adobeFontsID = UUID(uuidString: "00000000-0000-0000-0000-0000AD0BEF00")!
     public static let addedFilesID = UUID(uuidString: "00000000-0000-0000-0000-0000000ADDED")!
 
-    public init(id: UUID = UUID(), path: String, appName: String? = nil, isActive: Bool = false,
-                subfolders: [String: FolderPolicy] = [:], showsSubfolders: Bool? = nil) {
+    public init(id: UUID = UUID(), path: String, appName: String? = nil, isActive: Bool = false, showsSubfolders: Bool? = nil) {
         self.id = id
         self.path = path
         self.appName = appName
         self.isActive = isActive
-        self.subfolders = subfolders
         self.showsSubfolders = showsSubfolders
     }
 
-    private enum CodingKeys: String, CodingKey { case id, path, appName, isActive, subfolders, showsSubfolders }
+    private enum CodingKeys: String, CodingKey { case id, path, appName, isActive, showsSubfolders }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -294,42 +280,11 @@ public struct WatchedFolder: Codable, Hashable, Identifiable, Sendable {
         path = try container.decode(String.self, forKey: .path)
         appName = try container.decodeIfPresent(String.self, forKey: .appName)
         isActive = try container.decodeIfPresent(Bool.self, forKey: .isActive) ?? false
-        subfolders = try container.decodeIfPresent([String: FolderPolicy].self, forKey: .subfolders) ?? [:]
         showsSubfolders = try container.decodeIfPresent(Bool.self, forKey: .showsSubfolders)
     }
 
-    public func relativeSubfolder(ofPath filePath: String) -> String? {
-        for prefix in FolderPath.prefixes(of: self) where filePath.hasPrefix(prefix) {
-            let relative = String(filePath.dropFirst(prefix.count))
-            guard let slash = relative.lastIndex(of: "/") else { return "" }
-            return String(relative[..<slash])
-        }
-        return nil
-    }
-
-    public func policy(forPath filePath: String) -> (isActive: Bool, appName: String?) {
-        guard !subfolders.isEmpty, let dir = relativeSubfolder(ofPath: filePath), !dir.isEmpty else {
-            return (isActive, appName)
-        }
-        return policy(forSubfolder: dir)
-    }
-
-    public func policy(forSubfolder relativePath: String) -> (isActive: Bool, appName: String?) {
-        if let own = subfolders[relativePath] { return (own.isActive, own.appName) }
-        return inheritedPolicy(forSubfolder: relativePath)
-    }
-
-    public func inheritedPolicy(forSubfolder relativePath: String) -> (isActive: Bool, appName: String?) {
-        var current = relativePath
-        while let slash = current.lastIndex(of: "/") {
-            current = String(current[..<slash])
-            if let policy = subfolders[current] { return (policy.isActive, policy.appName) }
-        }
-        return (isActive, appName)
-    }
-
-    public var hasActivePolicy: Bool {
-        isActive || subfolders.values.contains(where: \.isActive)
+    public func isSwitched(like other: WatchedFolder) -> Bool {
+        isActive == other.isActive && appName == other.appName
     }
 
     public var url: URL { URL(fileURLWithPath: path, isDirectory: true) }
@@ -402,8 +357,22 @@ public struct FontSet: Codable, Hashable, Identifiable, Sendable {
         apps = try c.decodeIfPresent([LinkedApp].self, forKey: .apps) ?? []
     }
 
+    public struct Lookup: Sendable {
+        public let families: Set<String>
+        public let styles: [String: Set<String>]
+
+        public func contains(style: String, of family: String) -> Bool {
+            families.contains(family) || (styles[family]?.contains(style) ?? false)
+        }
+    }
+
+    public func lookup() -> Lookup {
+        Lookup(families: Set(families), styles: styles.mapValues(Set.init))
+    }
+
     public var memberFamilies: [String] {
-        families + styles.filter { !$0.value.isEmpty && !families.contains($0.key) }.keys.sorted()
+        let existing = Set(families)
+        return families + styles.filter { !$0.value.isEmpty && !existing.contains($0.key) }.keys.sorted()
     }
 
     public func contains(style: String, of family: String) -> Bool {
@@ -411,7 +380,8 @@ public struct FontSet: Codable, Hashable, Identifiable, Sendable {
     }
 
     public mutating func add(families names: [String]) {
-        for name in names where !families.contains(name) { families.append(name) }
+        var existing = Set(families)
+        for name in names where existing.insert(name).inserted { families.append(name) }
         for name in names { styles[name] = nil }
     }
 

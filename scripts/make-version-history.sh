@@ -2,7 +2,7 @@
 # Writes help/version-history.md, which Help → Version History opens on GitHub: the released versions' sections of
 # CHANGELOG.md, newest first, as one page of text. Not "## Unreleased", nor the note above the first version. Links
 # relative to CHANGELOG.md are made relative to help/: help/privacy.md → privacy.md, docs/SPEC.md → ../docs/SPEC.md.
-# release.sh runs it; run it by hand after changing an earlier version's notes.
+# release.sh runs it. Run it by hand after changing an earlier version's notes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -19,7 +19,6 @@ OUT=help/version-history.md
         keep {
             line = $0
             out = ""
-            # Each link target: as it is when it is a web address or an anchor, else relative to help/.
             while (match(line, /\]\([^)]+\)/)) {
                 target = substr(line, RSTART + 2, RLENGTH - 3)
                 if (target !~ /^[a-z]+:/ && target !~ /^#/) {

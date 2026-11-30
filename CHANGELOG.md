@@ -1,6 +1,28 @@
 # Changelog
 
-Each version’s notes here become its release notes on the [releases page](https://github.com/opr-inzn/cicero/releases), and what Cicero shows in **What’s New** after an update. Only `## <version>` sections, their paragraphs and their `- ` items show there.
+Each version’s notes here become its release notes on the [releases page](https://github.com/opr-inzn/cicero/releases), and what Cicero shows in **Help → What’s New in Cicero**. Only `## <version>` sections, their paragraphs and their `- ` items show there.
+
+## Unreleased
+
+- **Several styles on a font page:** choose **Add Sample** in the style menu above the sample text to try your text in more styles of the family at once. Each style has its own text. The first keeps the style menu in the bar, and each one you add has the same menu above it, with a button next to it to remove it. Size, tracking, leading, alignment and case apply to all of them. Cicero keeps the styles of each family for the next time you open its page.
+- **Random sample texts:** in the preview text’s **Presets** menu, and when you Control-click the sample text on a font page, choose **Pangram** for a random pangram, or **Wikipedia** for a text from a random article in the language you choose. Your Mac’s languages show first, and the others are in **Other Languages**. On a font page, a line under a Wikipedia text names its article. Click it to open the article.
+- **Wikipedia texts, waiting and errors:** while Cicero gets a text, the preview text shows “Getting a text from Wikipedia…”. If it can’t get one, a message at the bottom of the window says why: no internet connection, or Wikipedia didn’t answer.
+- **Long samples wrap:** when a sample is too wide to show two fonts side by side, it wraps onto more lines. Set the space between the lines with **Leading** in the preview options.
+- **Quit and backups:** if a backup, restore or import starts while Cicero waits to quit for a font change, Cicero no longer quits in the middle of it. It stays open and says what it is still doing.
+- **Language support, clearer:** in the Info panel, **Show All** under Languages now marks each language with a green check if the font has all its letters, or a gray check if some rare letters are missing, like the capital ẞ in German. A key under the list explains the two checks. Click a language with a gray check to see the letters it misses.
+- **Missing characters, one click away:** in the Info panel, **Show Missing** under Coverage now opens a list instead of a menu. Each set shows how many characters it misses, and you click it to see them. Under Unicode Blocks, an arrow marks each block that is not complete.
+
+## 0.13.0
+
+- **A new app icon:** Cicero’s icon is now a map of glyphs, blue in Light Mode and dark in Dark Mode.
+- **Find a look-alike for a font a PDF is missing:** when a PDF carries a font that isn’t in your library, click **Show Similar** next to it to see the families in your library that look most like it.
+- **Better classification:** Cicero guesses more fonts’ classifications correctly, from their letters, their names and the fonts like them.
+- **Rename in the sidebar:** double-click a folder, tag or location, or choose **Rename**, to change its name in place, as in the Finder.
+- **Duplicates is one table:** the extra copies are already selected. Change the selection with the checkboxes, then click **Move Files to Trash**. Each font always keeps at least one file. Duplicates now lists only files that are exactly the same.
+- **Updates install themselves:** with **Install updates automatically** on in Settings → General, Cicero downloads a new version in the background and installs it when you quit. When an update is ready, a **Restart to Update** button shows at the bottom of the sidebar.
+- **Try new features first:** choose **Update track → Nightly** in Settings → General to get a new version most days, before it’s finished.
+- **Conflicts:** every group is now one table, with one bar to move the selected files to the Trash.
+- Performance improvements and bug fixes: Cicero is faster with large libraries, freezes and crashes less, and text fields no longer correct or complete what you type.
 
 ## 0.12.1
 

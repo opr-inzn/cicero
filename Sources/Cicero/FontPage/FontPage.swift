@@ -38,9 +38,7 @@ struct FontPage: View {
                     Header(family: family)
                     Divider()
                     TypeTester(family: family)
-                    if family.faces.count > 1 {
-                        StyleRows(family: family)
-                    }
+                    StyleRows(family: family)
                     // Not the styles in this lazy stack: their rows, far taller than glyph rows, made it lay the page out again and again at full CPU.
                     LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
                         if let shown {
@@ -66,7 +64,8 @@ struct FontPage: View {
                     Color.canvas.frame(height: 2).background(Color.canvas.ignoresSafeArea(edges: .top))
                 }
             }
-            .onAppear { [keeper] in keeper.scrollTo = { position.scrollTo(y: $0) } }
+            .onAppear { [keeper, _position] in keeper.scrollTo = { _position.wrappedValue.scrollTo(y: $0) } }
+            .onDisappear { [keeper] in keeper.scrollTo = nil }
             // The font list under this page in the navigation stack keeps the focus, and defaultFocus counts only when the window opens.
             .task { focused = true }
             .task(id: FileFace(family.regular.face)) {
@@ -155,7 +154,7 @@ private struct Header: View {
                 if hasAdobeFonts {
                     if let page = CreativeCloud.page(for: family) {
                         Button("Manage in Adobe Fonts") { NSWorkspace.shared.open(page) }
-                            .help("Opens the family’s page on Adobe Fonts, where you turn it on and off")
+                            .help("Open the family’s page on Adobe Fonts to activate or deactivate it")
                     } else {
                         Button("Manage in Creative Cloud") { CreativeCloud.open() }
                     }
@@ -188,9 +187,9 @@ private struct Header: View {
 
     private var lockedReason: String {
         switch family.faces.first?.state.source {
-        case .macOS: "Installed with macOS, so it can’t be turned off"
-        case .allUsers: "Installed for all users; an administrator has to remove it"
-        case .app: "Comes with an app, which manages it"
+        case .macOS: "Installed with macOS, so it can’t be deactivated"
+        case .allUsers: "Installed for all users; only an administrator can deactivate or remove it"
+        case .app: "Installed and managed by another app"
         default: "Managed outside Cicero"
         }
     }
@@ -255,67 +254,292 @@ private struct TypeTester: View {
     @AppStorage("typeTester.alignment") private var alignment = Self.savedAlignment
     @AppStorage("typeTester.tracking") private var tracking = Self.savedTracking
     @State private var ownScript: OwnScriptText?
+    @State private var ownScripts: [UUID: OwnScriptText] = [:]
     @State private var caseChange: CaseChange?
+    @State private var pin: FaceID?
+    @Bindable private var textStore = TesterTextStore.shared
+    private var testerStore: StyleTesterStore { .shared }
+
+    private struct Shown: Equatable {
+        let family: String
+        let pinned: FaceID?
+        let faces: [FaceID]
+        let whole: [FaceID]
+    }
 
     var body: some View {
         let (face, weight) = model.previewStyle(of: family)
         let variations = model.variations(for: family, face: face.id)
-        VStack(spacing: 0) {
+        let testers = shownTesters()
+        let shown = [face.id] + testers.dropFirst().map(\.style)
+        let canAdd = canAdd(besides: shown)
+        let outside = Set(family.faces.map(\.id)).subtracting(whole.faces.map(\.id))
+        VStack(alignment: .leading, spacing: 0) {
             TesterControls {
-                stylePicker(face: face, isAdjusted: !variations.isEmpty)
+                stylePicker(isAdjusted: !variations.isEmpty, canAdd: canAdd,
+                            taken: testers.isEmpty ? [] : Set(shown.dropFirst()).union(outside),
+                            selection: choice(face: face, isAdjusted: !variations.isEmpty))
                 sliders
                 buttons(hasAxes: !face.face.axes.isEmpty)
             }
             .padding(.top, 12)
-            ReadingFonts(paths: [face.face.path]) {
-                TesterText(family: family, face: face.face,
-                           font: FontLoader.shared.font(face.face, size: size, weight: weight, variations: variations,
-                                                        features: model.features(for: family)),
-                           size: size, tracking: tracking, alignment: alignment, caseChange: caseChange, ownScript: $ownScript)
+            if testers.isEmpty {
+                ReadingFonts(paths: [face.face.path]) {
+                    TesterText(family: family, face: face.face, font: font(face, weight: weight, variations: variations),
+                               size: size, tracking: tracking, alignment: alignment, caseChange: caseChange, tester: nil,
+                               isFirst: true, savedText: $textStore.text, savedGlyphs: $textStore.glyphs, ownScript: $ownScript)
+                }
+                .frame(minHeight: 320)
+            } else {
+                ForEach(Array(testers.enumerated()), id: \.element.id) { index, tester in
+                    let style = index == 0 ? face : family.faces.first { $0.id == tester.style } ?? family.regular
+                    VStack(alignment: .leading, spacing: 0) {
+                        if index > 0 {
+                            HStack(spacing: 6) {
+                                stylePicker(isAdjusted: false, canAdd: canAdd,
+                                            taken: Set(shown.indices.filter { $0 != index }.map { shown[$0] }).union(outside),
+                                            selection: Binding { .style(style.id) } set: { choice in
+                                                if choice == .addAnother { addTester(after: index) } else { choose(choice, at: index) }
+                                            })
+                                .fixedSize(horizontal: true, vertical: false)
+                                Button("Remove", systemImage: "xmark") { removeTester(at: index) }
+                                    .labelStyle(.iconOnly)
+                                    .imageScale(.small)
+                                    .buttonStyle(.borderless)
+                                    .foregroundStyle(.secondary)
+                                    .help("Remove this style")
+                            }
+                            .padding(.top, 16)
+                        }
+                        ReadingFonts(paths: [style.face.path]) {
+                            TesterText(family: family, face: style.face,
+                                       font: font(style, weight: index == 0 ? weight : style.face.styleWeight,
+                                                  variations: index == 0 ? variations : [:]),
+                                       size: size, tracking: tracking, alignment: alignment, caseChange: caseChange, tester: tester.id,
+                                       isFirst: index == 0, savedText: testerText(tester.id), savedGlyphs: testerGlyphs(tester.id),
+                                       ownScript: Binding { ownScripts[tester.id] } set: { ownScripts[tester.id] = $0 })
+                        }
+                    }
+                }
             }
-            .frame(minHeight: 320)
         }
         .padding(.horizontal, 24)
+        .onChange(of: Shown(family: family.id, pinned: model.pageStyleID, faces: family.faces.map(\.id), whole: whole.faces.map(\.id)),
+                  initial: true) { old, new in
+            guard model.openFamilyID == family.id else { return }
+            if old.family != new.family { pin = nil }
+            if old.family == new.family, old.pinned != new.pinned, old.faces == new.faces, old.whole == new.whole {
+                follow()
+            } else {
+                tidy()
+            }
+        }
+    }
+
+    private func font(_ style: LibraryFace, weight: Double, variations: [String: Double]) -> CTFont {
+        FontLoader.shared.font(style.face, size: size, weight: weight, variations: variations, features: model.features(for: family))
+    }
+
+    private func testerText(_ id: UUID) -> Binding<String> {
+        Binding { testerStore.testers(of: family).first { $0.id == id }?.text ?? "" } set: { text in
+            testerStore.change(id, of: family) { $0.text = text }
+        }
+    }
+
+    private func testerGlyphs(_ id: UUID) -> Binding<[SampleGlyphRun]> {
+        Binding { testerStore.testers(of: family).first { $0.id == id }?.glyphs ?? [] } set: { glyphs in
+            testerStore.change(id, of: family) { $0.glyphs = glyphs }
+        }
+    }
+
+    private var whole: Family { model.library.family(family.id) ?? family }
+
+    private var isLocationView: Bool { model.shownLocation != nil }
+
+    private func shownTesters() -> [StyleTester] {
+        testerStore.shown(in: family, whole: whole)
+    }
+
+    private var keepsSaved: Bool { isLocationView && !testerStore.saved(of: family.id).isEmpty && shownTesters().isEmpty }
+
+    private func canAdd(besides shown: [FaceID]) -> Bool {
+        guard !keepsSaved else { return false }
+        let ids = Set(whole.faces.map(\.id))
+        return shown.allSatisfy(ids.contains) && family.faces.contains { ids.contains($0.id) && !shown.contains($0.id) }
+    }
+
+    private func showOnPage(_ id: FaceID) {
+        model.pageStyleID = id == model.unchosenStyle(of: family).face.id ? nil : id
+    }
+
+    private func tidy() {
+        let saved = testerStore.saved(of: family.id)
+        let testers = testerStore.testers(of: whole)
+        // A location view shows only some of a family's styles: the others are still in the library, so their testers and texts must not be deleted here.
+        if !saved.isEmpty, !isLocationView {
+            if let first = testers.first {
+                if first.id != saved[0].id { model.familyAxes[family.id] = nil }
+                if testers.count < 2 {
+                    textStore.text = first.text
+                    textStore.glyphs = first.glyphs
+                    ownScript = ownScripts[first.id]
+                    ownScripts = [:]
+                    testerStore.set([], of: family.id)
+                    pin = nil
+                    showOnPage(first.style)
+                    return
+                }
+                if testers.map(\.id) != saved.map(\.id) { testerStore.set(testers, of: family.id) }
+            } else {
+                testerStore.set([], of: family.id)
+            }
+        }
+        if let first = shownTesters().first {
+            pinPage(to: first.style)
+        } else if let pinned = pin {
+            pin = nil
+            guard model.pageStyleID == pinned else { return }
+            if family.faces.contains(where: { $0.id == pinned }) { showOnPage(pinned) } else { model.pageStyleID = nil }
+        }
+    }
+
+    private func pinPage(to style: FaceID) {
+        pin = style
+        if model.pageStyleID != style { model.pageStyleID = style }
+    }
+
+    private func follow() {
+        var testers = shownTesters()
+        guard let first = testers.first else {
+            let unchosen = model.unchosenStyle(of: family)
+            if let id = model.pageStyleID, id == unchosen.face.id, unchosen.weight == unchosen.face.face.styleWeight { model.pageStyleID = nil }
+            return
+        }
+        guard let page = model.pageStyleID, page != first.style, family.faces.contains(where: { $0.id == page }),
+              whole.faces.contains(where: { $0.id == page }) else {
+            pinPage(to: first.style)
+            return
+        }
+        if let other = testers.indices.dropFirst().first(where: { testers[$0].style == page }) {
+            testers[other].style = first.style
+        }
+        testers[0].style = page
+        testerStore.set(testers, of: family.id)
+        pin = page
+    }
+
+    private func choose(_ choice: StyleChoice, at index: Int) {
+        guard case .style(let id) = choice else { return }
+        var testers = shownTesters()
+        guard !testers.isEmpty else {
+            let page = model.previewStyle(of: family).face.id
+            guard id != page || !model.variations(for: family, face: page).isEmpty else { return }
+            showOnPage(id)
+            model.familyAxes[family.id] = nil
+            return
+        }
+        guard testers.indices.contains(index), whole.faces.contains(where: { $0.id == id }),
+              !testers.indices.contains(where: { $0 != index && testers[$0].style == id }) else { return }
+        if index == 0 {
+            model.familyAxes[family.id] = nil
+        } else if testers[index].style == id {
+            return
+        }
+        testers[index].style = id
+        testerStore.set(testers, of: family.id)
+        pinPage(to: testers[0].style)
+    }
+
+    private func addTester(after index: Int) {
+        guard !keepsSaved else { return }
+        var testers = shownTesters()
+        if testers.isEmpty {
+            testers = [StyleTester(style: model.previewStyle(of: family).face.id, text: textStore.text, glyphs: textStore.glyphs)]
+            ownScripts = [testers[0].id: ownScript].compactMapValues { $0 }
+        }
+        let ids = Set(whole.faces.map(\.id))
+        guard testers.indices.contains(index), testers.allSatisfy({ ids.contains($0.style) }),
+              let style = family.faces.first(where: { face in ids.contains(face.id) && !testers.contains { $0.style == face.id } }) else { return }
+        let added = StyleTester(style: style.id, text: testers[index].text, glyphs: testers[index].glyphs)
+        ownScripts[added.id] = ownScripts[testers[index].id]
+        testers.insert(added, at: index + 1)
+        testerStore.set(testers, of: family.id)
+        pinPage(to: testers[0].style)
+    }
+
+    private func removeTester(at index: Int) {
+        var testers = shownTesters()
+        guard testers.indices.contains(index) else { return }
+        let removed = testers.remove(at: index)
+        ownScripts[removed.id] = nil
+        if testers.count == 1, let last = testers.first {
+            textStore.text = last.text
+            textStore.glyphs = last.glyphs
+            ownScript = ownScripts[last.id]
+            ownScripts = [:]
+            testerStore.set([], of: family.id)
+            pin = nil
+            showOnPage(last.style)
+        } else {
+            testerStore.set(testers, of: family.id)
+            pinPage(to: testers[0].style)
+        }
     }
 
     @ViewBuilder
-    private func stylePicker(face: LibraryFace, isAdjusted: Bool) -> some View {
+    private func stylePicker(isAdjusted: Bool, canAdd: Bool, taken: Set<FaceID>,
+                             selection: Binding<StyleChoice>) -> some View {
         if family.faces.count > 1 {
             ZStack {
                 Picker("Style", selection: .constant(0)) { Text(longestStyleTitle).tag(0) }
                     .labelsHidden()
                     .hidden()
                     .accessibilityHidden(true)
-                Picker("Style", selection: choice(face: face, isAdjusted: isAdjusted)) {
-                    ForEach(family.faces) { Text($0.face.styleName).tag(StyleChoice.style($0.id)) }
+                Picker("Style", selection: selection) {
+                    ForEach(family.faces) {
+                        Text($0.face.styleName).tag(StyleChoice.style($0.id))
+                            .selectionDisabled(taken.contains($0.id))
+                    }
                     if isAdjusted {
                         Divider()
                         Text("Custom").tag(StyleChoice.custom)
                     }
+                    if canAdd {
+                        Divider()
+                        Label("Add Sample", systemImage: "plus").tag(StyleChoice.addAnother)
+                    }
                 }
                 .labelsHidden()
             }
-            .fixedSize()
-            .help("Which style to show; until you pick one, it is the regular style, or a style the search names, like Italic")
+            .frame(maxWidth: 220, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .help("Choose which style to preview (defaults to Regular, or a style matched by your search)")
             .layoutValue(key: TesterControls.RoleKey.self, value: .menu)
         }
     }
 
+    private static var longestStyleCache: [String: (count: Int, title: String)] = [:]
+
     private var longestStyleTitle: String {
+        if let cached = Self.longestStyleCache[family.id], cached.count == family.faces.count { return cached.title }
         let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
         var titles = family.faces.map(\.face.styleName)
         if family.faces.contains(where: { !$0.face.axes.isEmpty }) { titles.append("Custom") }
-        return titles.max { ($0 as NSString).size(withAttributes: [.font: font]).width < ($1 as NSString).size(withAttributes: [.font: font]).width } ?? ""
+        let title = titles.max { ($0 as NSString).size(withAttributes: [.font: font]).width < ($1 as NSString).size(withAttributes: [.font: font]).width } ?? ""
+        if Self.longestStyleCache.count >= 64 { Self.longestStyleCache.removeAll(keepingCapacity: true) }
+        Self.longestStyleCache[family.id] = (family.faces.count, title)
+        return title
     }
 
     @ViewBuilder
     private var sliders: some View {
         slider("Size", symbol: "textformat", $size, range: 12...240, unit: " pt")
+            .help("Font size in points")
         slider("Tracking", symbol: "arrow.left.and.right.text.vertical", $tracking, range: -10...40, step: 0.5, unit: "%")
-            .help("The space added between letters, in percent of the em, on top of the font’s kerning")
+            .help("Extra space between letters, as a percentage of the em, added to the font’s kerning")
         slider("Leading", symbol: "arrow.up.and.down.text.horizontal",
                Binding { preview.lineSpacing } set: { preview.lineSpacing = $0 }, range: PreviewSettings.lineSpacings, step: 5, unit: "%")
-            .help("The distance between lines, in percent of the size")
+            .help("Line spacing, as a percentage of the font size")
     }
 
     private func slider(_ title: String, symbol: String, _ value: Binding<Double>, range: ClosedRange<Double>, step: Double = 1,
@@ -327,7 +551,9 @@ private struct TypeTester: View {
                 .foregroundStyle(.secondary)
                 .fixedSize()
                 .layoutValue(key: TesterControls.RoleKey.self, value: .label)
-            ValueSlider(value: value, range: range, step: step).frame(minWidth: 80, idealWidth: 80, maxWidth: .infinity)
+            ValueSlider(value: value, range: range, step: step)
+                .accessibilityLabel(title)
+                .frame(minWidth: 80, idealWidth: 80, maxWidth: .infinity)
                 .layoutValue(key: TesterControls.RoleKey.self, value: .slider)
             ValueField(title, value: value, range: range, step: step, unit: unit, alignment: .leading)
                 .layoutValue(key: TesterControls.RoleKey.self, value: .value)
@@ -348,9 +574,11 @@ private struct TypeTester: View {
         Binding {
             isAdjusted ? .custom : .style(face.id)
         } set: { choice in
-            guard case .style(let id) = choice else { return }
-            model.pageStyleID = id == model.unchosenStyle(of: family).face.id ? nil : id
-            model.familyAxes[family.id] = nil
+            if choice == .addAnother {
+                addTester(after: max(shownTesters().count - 1, 0))
+            } else {
+                self.choose(choice, at: 0)
+            }
         }
     }
 }
@@ -358,6 +586,7 @@ private struct TypeTester: View {
 private enum StyleChoice: Hashable {
     case style(FaceID)
     case custom
+    case addAnother
 }
 
 private struct AxesButton: View {
@@ -371,7 +600,7 @@ private struct AxesButton: View {
         } label: {
             Label("Axes", systemImage: "slider.horizontal.3")
         }
-        .help("Move the style’s axes, in the Info panel")
+        .help("Adjust the style’s variable axes in the Info panel")
     }
 }
 
@@ -404,7 +633,7 @@ private struct TesterControls: Layout {
             return CGSize(width: proposed ?? width(of: row, cache), height: height(of: row, cache))
         }
         let (top, bottom) = twoRows(cache)
-        return CGSize(width: max(proposed ?? 0, width(of: top, cache), width(of: bottom, cache)),
+        return CGSize(width: proposed ?? max(width(of: top, cache), width(of: bottom, cache)),
                       height: height(of: top, cache) + 10 + height(of: bottom, cache))
     }
 
@@ -421,7 +650,7 @@ private struct TesterControls: Layout {
         let buttons = top.filter { cache.roles[$0] == .button }
         var x = bounds.minX
         for index in top {
-            if index == buttons.first { x = bounds.maxX - width(of: buttons, cache) }
+            if index == buttons.first { x = max(x, bounds.maxX - width(of: buttons, cache)) }
             subviews[index].place(at: CGPoint(x: x, y: bounds.minY + topHeight / 2), anchor: .leading,
                                   proposal: ProposedViewSize(cache.sizes[index]))
             x += cache.sizes[index].width + 16
@@ -498,15 +727,13 @@ private struct TesterText: View {
     let tracking: Double
     let alignment: SampleAlignment
     let caseChange: CaseChange?
+    let tester: UUID?
+    let isFirst: Bool
+    @Binding var savedText: String
+    @Binding var savedGlyphs: [SampleGlyphRun]
     @Binding var ownScript: OwnScriptText?
-    @Bindable private var store = TesterTextStore.shared
     @State private var decided: (face: FaceID, sample: String?)?
     @State private var typed: String?
-
-    private var text: String {
-        get { store.text }
-        nonmutating set { store.text = newValue }
-    }
 
     var body: some View {
         let (text, glyphs, defaultText) = shownText
@@ -515,40 +742,59 @@ private struct TesterText: View {
         let room = Self.room(for: text.wrappedValue, glyphs: shownGlyphs(glyphs.wrappedValue), in: font, kerning: kerning,
                              lineHeight: lineHeightPoints)
         let lowered = Self.lowered(in: font, room: room)
-        SampleEditor(text: text, glyphs: glyphs, defaultText: defaultText, family: family.id, face: face, font: font,
-                     kerning: kerning, lineHeight: lineHeightPoints, alignment: alignment.paragraph, margin: 24,
-                     roomAbove: room.above, roomBelow: room.below, caseChange: caseChange) {
-            FamilyMenu(families: [family], model: model)
-        }
-            .frame(minHeight: 280)
-            .padding(.top, Self.padding + lowered)
-            .padding(.bottom, Self.padding - lowered)
-            .padding(.horizontal, -24)
-            .contentShape(.rect)
-            .contextMenu { FamilyMenu(families: [family], model: model) }
-            .onAppear {
-                if self.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    self.text = Self.defaultText
-                    store.glyphs = []
-                }
+        let isLoading = SampleSources.shared.loading == .tester(tester)
+        let article = isLoading ? nil : SampleSources.shared.source(of: text.wrappedValue)
+        VStack(alignment: .leading, spacing: 0) {
+            SampleEditor(text: text, glyphs: glyphs, defaultText: defaultText, family: family.id, face: face, font: font,
+                         kerning: kerning, lineHeight: lineHeightPoints, alignment: alignment.paragraph, margin: 24,
+                         roomAbove: room.above, roomBelow: room.below, caseChange: caseChange, isFirstTester: isFirst,
+                         place: .tester(tester), showMessage: { model.showToast($0) }) {
+                FamilyMenu(families: [family], model: model)
             }
-            .onChange(of: face.id, initial: true) { decided = (face.id, freshSample) }
-            .onChange(of: store.text) { _, new in if new != typed { decided = (face.id, freshSample) } }
+                .frame(minHeight: tester == nil ? 280 : nil)
+                .padding(.top, Self.padding + lowered)
+                .padding(.bottom, Self.padding - lowered)
+                .padding(.horizontal, -24)
+                .opacity(isLoading ? 0 : 1)
+                .overlay {
+                    if isLoading {
+                        Text("Getting a text from Wikipedia…")
+                            .font(.title3)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .contentShape(.rect)
+                .contextMenu { FamilyMenu(families: [family], model: model) }
+                .onAppear {
+                    if savedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        savedText = Self.defaultText
+                        savedGlyphs = []
+                    }
+                }
+                .onChange(of: face.id, initial: true) { decided = (face.id, freshSample) }
+                .onChange(of: savedText) { _, new in if new != typed { decided = (face.id, freshSample) } }
+                .onChange(of: text.wrappedValue) { SampleSources.shared.stop(at: .tester(tester)) }
+                .onDisappear { SampleSources.shared.stop(at: .tester(tester)) }
+            if let article {
+                WikipediaCredit(article: article)
+                    .padding(.bottom, 12)
+            }
+        }
     }
 
     private var freshSample: String? {
-        let sample = model.scriptSamples.text(text, for: face, long: true)
-        return sample == text ? nil : sample
+        let sample = model.scriptSamples.text(savedText, for: face, long: true)
+        return sample == savedText ? nil : sample
     }
 
     private var shownText: (text: Binding<String>, glyphs: Binding<[SampleGlyphRun]>, defaultText: String) {
         let decided = decided.flatMap { $0.face == face.id ? $0 : nil }
         guard let sample = decided.map(\.sample) ?? freshSample else {
-            let text = Binding { store.text } set: {
+            let text = Binding { savedText } set: {
                 typed = $0
-                store.text = $0
+                savedText = $0
             }
-            return (text, $store.glyphs, Self.defaultText)
+            return (text, $savedGlyphs, Self.defaultText)
         }
         let family = family.id
         func own() -> OwnScriptText? { ownScript.flatMap { $0.family == family ? $0 : nil } }
@@ -599,6 +845,60 @@ struct OwnScriptText {
     let glyphs: [SampleGlyphRun]
 }
 
+struct StyleTester: Codable, Identifiable {
+    var id = UUID()
+    var style: FaceID
+    var text: String
+    var glyphs: [SampleGlyphRun]
+}
+
+@Observable
+final class StyleTesterStore {
+    static let shared = StyleTesterStore()
+    private static let key = "typeTester.styles"
+    private static let keptFamilies = 50
+
+    private struct Saved: Codable {
+        let family: String
+        var testers: [StyleTester]
+    }
+
+    private var families: [Saved] {
+        didSet { SavedSoon.set(families.isEmpty ? nil : try? JSONEncoder().encode(families), forKey: Self.key) }
+    }
+
+    private init() {
+        families = UserDefaults.standard.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([Saved].self, from: $0) } ?? []
+    }
+
+    func saved(of family: String) -> [StyleTester] {
+        families.first { $0.family == family }?.testers ?? []
+    }
+
+    func testers(of family: Family) -> [StyleTester] {
+        var shown = Set<FaceID>()
+        return saved(of: family.id).filter { tester in family.faces.contains { $0.id == tester.style } && shown.insert(tester.style).inserted }
+    }
+
+    func shown(in family: Family, whole: Family) -> [StyleTester] {
+        let testers = testers(of: whole)
+        guard testers.count > 1, testers.allSatisfy({ tester in family.faces.contains { $0.id == tester.style } }) else { return [] }
+        return testers
+    }
+
+    func set(_ testers: [StyleTester], of family: String) {
+        var rest = families.filter { $0.family != family }
+        if testers.count > 1 { rest.insert(Saved(family: family, testers: testers), at: 0) }
+        families = Array(rest.prefix(Self.keptFamilies))
+    }
+
+    func change(_ id: UUID, of family: Family, _ change: (inout StyleTester) -> Void) {
+        guard let index = families.firstIndex(where: { $0.family == family.id }),
+              let tester = families[index].testers.firstIndex(where: { $0.id == id }) else { return }
+        change(&families[index].testers[tester])
+    }
+}
+
 @Observable
 private final class TesterTextStore {
     static let shared = TesterTextStore()
@@ -606,43 +906,17 @@ private final class TesterTextStore {
     private static let glyphsKey = "typeTester.glyphs"
 
     var text: String {
-        didSet { saveSoon() }
+        didSet { SavedSoon.set(text, forKey: Self.key) }
     }
     var glyphs: [SampleGlyphRun] {
-        didSet { saveSoon() }
+        didSet { SavedSoon.set(glyphs.isEmpty ? nil : try? JSONEncoder().encode(glyphs), forKey: Self.glyphsKey) }
     }
-
-    @ObservationIgnored private var pendingSave: Task<Void, Never>?
 
     private init() {
         let text = (UserDefaults.standard.string(forKey: Self.key) ?? TesterText.defaultText) as NSString
         self.text = text as String
         let saved = UserDefaults.standard.data(forKey: Self.glyphsKey).flatMap { try? JSONDecoder().decode([SampleGlyphRun].self, from: $0) }
         glyphs = (saved ?? []).filter { $0.isIn(text) }
-        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { TesterTextStore.shared.save() }
-        }
-    }
-
-    // Not with each letter: SwiftUI draws every view with an @AppStorage again whenever anything is saved to the defaults, whatever the key.
-    private func saveSoon() {
-        pendingSave?.cancel()
-        pendingSave = Task {
-            try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled else { return }
-            save()
-        }
-    }
-
-    private func save() {
-        pendingSave?.cancel()
-        pendingSave = nil
-        UserDefaults.standard.set(text, forKey: Self.key)
-        if glyphs.isEmpty {
-            UserDefaults.standard.removeObject(forKey: Self.glyphsKey)
-        } else if let data = try? JSONEncoder().encode(glyphs) {
-            UserDefaults.standard.set(data, forKey: Self.glyphsKey)
-        }
     }
 }
 
@@ -684,11 +958,31 @@ private struct StyleRows: View {
     @Environment(AppModel.self) private var model
     let family: Family
     @State private var tableWidth: CGFloat?
+    @State private var metricsCache = MetricsCache()
     private static let gap: CGFloat = 24
     private static let narrowestPreview: CGFloat = 200
 
-    var body: some View {
-        let model = self.model
+    private struct Metrics {
+        let axes: [(tag: String, name: String, width: CGFloat)]
+        let statusWidth: CGFloat
+        let showsWeight: Bool
+        let showsFormat: Bool
+        let styleIdealWidth: CGFloat
+        let others: CGFloat
+        let gaps: CGFloat
+    }
+
+    private final class MetricsCache {
+        var key: (id: String, faces: [FaceID], states: [FaceState])?
+        var metrics: Metrics?
+    }
+
+    private func metrics() -> Metrics {
+        let ids = family.faces.map(\.id)
+        let states = family.faces.map(\.state)
+        if let key = metricsCache.key, key.id == family.id, key.faces == ids, key.states == states, let cached = metricsCache.metrics {
+            return cached
+        }
         let headerFont = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .semibold)
         let axes = family.styleAxes.map { (tag: $0.tag, name: $0.name, width: Self.width(fitting: [$0.name], in: headerFont)) }
         let statuses = family.faces.flatMap { style in
@@ -699,8 +993,23 @@ private struct StyleRows: View {
         let showsFormat = Set(family.faces.map { ($0.face.path as NSString).pathExtension.lowercased() }).count > 1
         let others = [statusWidth, showsWeight ? 56 : 0, showsFormat ? 56 : 0].reduce(0, +) + axes.map(\.width).reduce(0, +)
         let gaps = CGFloat(2 + (showsWeight ? 1 : 0) + (showsFormat ? 1 : 0) + axes.count) * Self.gap
-        let styleRoom = tableWidth.map { $0 - Self.narrowestPreview - others - gaps } ?? 240
-        let styleWidth = Self.width(fitting: family.faces.map(\.face.styleName), in: .preferredFont(forTextStyle: .body), minimum: 140, maximum: max(140, styleRoom))
+        let styleIdealWidth = Self.width(fitting: family.faces.map(\.face.styleName), in: .preferredFont(forTextStyle: .body), minimum: 140, maximum: .greatestFiniteMagnitude)
+        let result = Metrics(axes: axes, statusWidth: statusWidth, showsWeight: showsWeight, showsFormat: showsFormat,
+                             styleIdealWidth: styleIdealWidth, others: others, gaps: gaps)
+        metricsCache.key = (family.id, ids, states)
+        metricsCache.metrics = result
+        return result
+    }
+
+    var body: some View {
+        let model = self.model
+        let m = metrics()
+        let axes = m.axes
+        let statusWidth = m.statusWidth
+        let showsWeight = m.showsWeight
+        let showsFormat = m.showsFormat
+        let styleRoom = tableWidth.map { $0 - Self.narrowestPreview - m.others - m.gaps } ?? 240
+        let styleWidth = min(m.styleIdealWidth, max(140, styleRoom))
         // Not lazy: in a lazy stack, rows each as high as their own font's line moved the page below, and with it the glyph row `TopRowKeeper` keeps at the top.
         VStack(spacing: 0) {
             row(styleWidth: styleWidth, statusWidth: statusWidth, showsWeight: showsWeight, showsFormat: showsFormat) {
@@ -760,7 +1069,7 @@ private struct StyleRows: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableWidth = $0 }
         .padding(.horizontal, 24)
-        .padding(.top, 12)
+        .padding(.top, 20)
     }
 
     private static func width(fitting texts: [String], in font: NSFont, minimum: CGFloat = 56, maximum: CGFloat = .infinity) -> CGFloat {

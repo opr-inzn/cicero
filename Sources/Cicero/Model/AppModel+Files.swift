@@ -28,8 +28,8 @@ extension AppModel {
         panel.allowedContentTypes = Self.fontTypes
         panel.prompt = installsAddedFiles ? "Install" : "Add"
         panel.message = switch data.installMethod {
-        case .copy: "Choose font files. They’re copied into \(installPlace) and turned on. The originals stay where they are."
-        case .move: "Choose font files. They’re moved into \(installPlace) and turned on."
+        case .copy: "Choose font files. They’re copied into \(installPlace) and activated. The originals stay where they are."
+        case .move: "Choose font files. They’re moved into \(installPlace) and activated."
         case .inPlace: "Choose font files. They’re listed in your library where they are, without being activated."
         case .ask: "Choose font files. Cicero asks whether to copy them into \(installPlace), move them there or leave them where they are."
         }
@@ -52,7 +52,7 @@ extension AppModel {
     }
 
     var targetForAddedFiles: SidebarItem? {
-        guard openFamilyID == nil, similarFamilyID == nil, documentList == nil, selectedItems.count == 1, let selection else { return nil }
+        guard openFamilyID == nil, similarFamilyID == nil, documentList == nil, externalSimilar == nil, selectedItems.count == 1, let selection else { return nil }
         switch selection {
         case .set(let id): return data.sets.contains { $0.id == id } ? selection : nil
         case .tag(let name): return data.tags.contains(name) ? selection : nil
@@ -77,8 +77,7 @@ extension AppModel {
             guard library.unavailableFolders[id] == nil, let folder = data.folders.first(where: { $0.id == id }) else { return nil }
             let url = folder.url.appendingPathComponent(rel, isDirectory: true)
             guard FileManager.default.isWritableFile(atPath: url.path) else { return nil }
-            let policy = folder.policy(forSubfolder: rel)
-            return DropLocation(id: id, name: (rel as NSString).lastPathComponent, folder: url, isActive: policy.isActive, app: policy.appName)
+            return DropLocation(id: id, name: (rel as NSString).lastPathComponent, folder: url, isActive: folder.isActive, app: folder.appName)
         default:
             return nil
         }
@@ -90,17 +89,27 @@ extension AppModel {
 
     func openOnSidebar(_ urls: [URL]) {
         let urls = urls.filter(\.isFileURL).map(\.standardizedFileURL)
-        let folders = urls.filter { url in
-            var isDirectory: ObjCBool = false
-            return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
-                && !NSWorkspace.shared.isFilePackage(atPath: url.path)
+        guard !urls.isEmpty else { return }
+        Task {
+            let (folders, rest) = await Task.detached(priority: .userInitiated) {
+                var folders: [URL] = []
+                var rest: [URL] = []
+                for url in urls {
+                    let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+                    if values?.isDirectory == true && values?.isPackage != true {
+                        folders.append(url)
+                    } else {
+                        rest.append(url)
+                    }
+                }
+                return (folders, rest)
+            }.value
+            if !folders.isEmpty {
+                addFolders(folders)
+                if rest.isEmpty, folders.count == 1, let folder = data.folders.first(where: { $0.path == folders[0].path }) { selection = .folder(folder.id) }
+            }
+            if !rest.isEmpty { open(rest) }
         }
-        let rest = urls.filter { !folders.contains($0) }
-        if !folders.isEmpty {
-            addFolders(folders)
-            if rest.isEmpty, folders.count == 1, let folder = data.folders.first(where: { $0.path == folders[0].path }) { selection = .folder(folder.id) }
-        }
-        if !rest.isEmpty { open(rest) }
     }
 
     func dropFiles(_ urls: [URL], on item: SidebarItem) {
@@ -164,57 +173,77 @@ extension AppModel {
     }
 
     private func open(_ urls: [URL], target: SidebarItem?) {
-        let fm = FileManager.default
-        var folders: [URL] = []
-        var files: [String] = []
-        var documents: [URL] = []
-        // Web fonts are left out: Adobe apps don't see them in a Fonts folder, and set blank text in them used in place.
-        var webFonts: Set<String> = []
-        let imports = importFiles(among: urls.filter(\.isFileURL).map(\.standardizedFileURL))
+        let fileURLs = urls.filter(\.isFileURL).map(\.standardizedFileURL)
+        let imports = importFiles(among: fileURLs)
+        let candidates = fileURLs.filter { !imports.contains($0) }
         let readFolders = readFolders
-        for url in urls where url.isFileURL && !imports.contains(url.standardizedFileURL) {
-            let url = url.standardizedFileURL
-            var isDirectory: ObjCBool = false
-            guard fm.fileExists(atPath: url.path, isDirectory: &isDirectory) else { continue }
-            let pathExtension = url.pathExtension.lowercased()
-            if isDirectory.boolValue {
-                if !NSWorkspace.shared.isFilePackage(atPath: url.path) { folders.append(url) }
-            } else if FontFormat.fileExtensions.contains(pathExtension), case let path = libraryPath(of: url.path, folders: readFolders), !files.contains(path) {
-                files.append(path)
-            } else if DocumentFonts.fileExtensions.contains(pathExtension) {
-                documents.append(url)
-            } else if ["woff", "woff2"].contains(pathExtension) {
-                webFonts.insert(pathExtension.uppercased())
+        let totalCount = urls.count
+        Task {
+            let classified = await Task.detached(priority: .userInitiated) { () -> (folders: [URL], files: [String], seen: Set<String>, documents: [URL], webFonts: Set<String>) in
+                let realFolders = readFolders.compactMap { folder in Self.realPath(folder).map { (folder, $0) } }
+                let lookup = PathLookup(addedFiles: [], libraryPaths: [], folders: readFolders, realFolders: realFolders)
+                let fm = FileManager.default
+                var folders: [URL] = []
+                var files: [String] = []
+                var seen = Set<String>()
+                var documents: [URL] = []
+                // Web fonts are left out: Adobe apps don't see them in a Fonts folder, and set blank text in them used in place.
+                var webFonts: Set<String> = []
+                for url in candidates {
+                    var isDirectory: ObjCBool = false
+                    guard fm.fileExists(atPath: url.path, isDirectory: &isDirectory) else { continue }
+                    let pathExtension = url.pathExtension.lowercased()
+                    if isDirectory.boolValue {
+                        let isPackage = (try? url.resourceValues(forKeys: [.isPackageKey]))?.isPackage == true
+                        if !isPackage { folders.append(url) }
+                    } else if FontFormat.fileExtensions.contains(pathExtension) {
+                        let path = lookup.libraryPath(of: url.path)
+                        if seen.insert(path).inserted { files.append(path) }
+                    } else if DocumentFonts.fileExtensions.contains(pathExtension) {
+                        documents.append(url)
+                    } else if ["woff", "woff2"].contains(pathExtension) {
+                        webFonts.insert(pathExtension.uppercased())
+                    }
+                }
+                return (folders, files, seen, documents, webFonts)
+            }.value
+            let folders = classified.folders
+            let files = classified.files
+            let seenFiles = classified.seen
+            let documents = classified.documents
+            let webFonts = classified.webFonts
+            if let document = documents.first { findFonts(in: document) }
+            guard !folders.isEmpty || !files.isEmpty else {
+                guard documents.isEmpty, imports.isEmpty else { return }
+                if !webFonts.isEmpty { return showToast("Cicero doesn’t support web fonts like \(webFonts.sorted().listed())") }
+                return showToast(totalCount == 1 ? "That isn’t a font Cicero can read" : "Those aren’t fonts Cicero can read")
             }
-        }
-        if let document = documents.first { findFonts(in: document) }
-        guard !folders.isEmpty || !files.isEmpty else {
-            guard documents.isEmpty, imports.isEmpty else { return }
-            if !webFonts.isEmpty { return showToast("Cicero doesn’t use web fonts like \(webFonts.sorted().listed())") }
-            return showToast(urls.count == 1 ? "That isn’t a font Cicero can read" : "Those aren’t fonts Cicero can read")
-        }
-        var method: InstallMethod?
-        var location: DropLocation?
-        switch target {
-        case .folder(let id):
-            if id == WatchedFolder.addedFilesID { method = .inPlace } else { location = dropLocation(for: target!) }
-        case .subfolder:
-            location = dropLocation(for: target!)
-        default:
-            break
-        }
-        let opened = folders.filter { WatchedFolder.detectAppName(forPath: $0.path) == nil }
-        guard (method ?? data.installMethod) != .inPlace, !opened.isEmpty else {
-            return add(files, folders: folders, method: method, location: location, target: target)
-        }
-        Task { [files] in
-            var files = files
+            var method: InstallMethod?
+            var location: DropLocation?
+            switch target {
+            case .folder(let id):
+                if id == WatchedFolder.addedFilesID { method = .inPlace } else { location = dropLocation(id) }
+            case .subfolder(let id, let rel):
+                location = dropLocation(for: .subfolder(id, rel))
+            default:
+                break
+            }
+            let opened = folders.filter { WatchedFolder.detectAppName(forPath: $0.path) == nil }
+            guard (method ?? data.installMethod) != .inPlace, !opened.isEmpty else {
+                return add(files, folders: folders, method: method, location: location, target: target)
+            }
+            var expandedFiles = files
+            var seen = seenFiles
             let found = await Task.detached(priority: .userInitiated) { opened.flatMap(LibraryScanner.fontFiles(in:)) }.value
-            for path in found.map({ libraryPath(of: $0, folders: readFolders) }) where !files.contains(path) { files.append(path) }
-            guard !files.isEmpty || opened.count < folders.count else {
+            let lookup = pathLookup()
+            for raw in found {
+                let path = lookup.libraryPath(of: raw)
+                if seen.insert(path).inserted { expandedFiles.append(path) }
+            }
+            guard !expandedFiles.isEmpty || opened.count < folders.count else {
                 return showToast(opened.count == 1 ? "There are no fonts Cicero can read in “\(opened[0].lastPathComponent)”" : "There are no fonts Cicero can read in those folders")
             }
-            add(files, folders: folders.filter { !opened.contains($0) }, method: method, location: location, target: target)
+            add(expandedFiles, folders: folders.filter { !opened.contains($0) }, method: method, location: location, target: target)
         }
     }
 
@@ -233,7 +262,8 @@ extension AppModel {
 
     func addCheckingDuplicates(_ paths: [String], method: InstallMethod? = nil, into location: DropLocation? = nil,
                                then: @escaping (AppModel, Set<String>, AddNote) -> Void) {
-        let new = paths.filter { !isListed($0) }
+        let lookup = pathLookup()
+        let new = paths.filter { !lookup.isListed($0) }
         guard !new.isEmpty, data.duplicateHandling != .addCopy else { return addFontFiles(paths, method: method, into: location, then: then) }
         let library = library
         Task {
@@ -282,14 +312,15 @@ extension AppModel {
                 model.addFontFiles(paths, resolving: duplicates, choices: choices, method: method, into: location, then: then,
                                    askedAboutOpenApps: true)
             }
-            return ask { $0.openAppsReplacePrompt = prompt }
+            return ask(next: true) { $0.openAppsReplacePrompt = prompt }
         }
         let left = Set(skipped.flatMap(\.paths)).subtracting(duplicates.filter { choices[$0.id] != .skip }.flatMap(\.paths))
             .union(replacements.map(\.added))
-        let offAdded = movableFiles(among: paths).filter { !library.activePaths.contains($0) }
+        let lookup = pathLookup()
+        let offAdded = lookup.movableFiles(among: paths).filter { !library.activePaths.contains($0) }
         if method == nil, data.installMethod == .ask,
-           case let asked = paths.filter({ !left.contains($0) && (!isListed($0) || offAdded.contains($0)) }), !asked.isEmpty {
-            let prompt = InstallPrompt(files: asked, offersMove: asked.contains { !isInReadFolder($0) }, location: location) { model, method in
+           case let asked = paths.filter({ !left.contains($0) && (!lookup.isListed($0) || offAdded.contains($0)) }), !asked.isEmpty {
+            let prompt = InstallPrompt(files: asked, offersMove: asked.contains { !lookup.isInReadFolder($0) }, location: location) { model, method in
                 model.addFontFiles(paths, resolving: duplicates, choices: choices, method: method, into: location, then: then,
                                    askedAboutOpenApps: true)
             }
@@ -300,12 +331,12 @@ extension AppModel {
         let paths = paths.filter { !left.contains($0) }
         let existing = Set(skipped.flatMap { $0.styles.map(\.face.path) })
         let skipNote = Self.skipNote(skipped)
-        let movable = movableFiles(among: paths)
+        let movable = lookup.movableFiles(among: paths)
         let installing = !installs ? [] : paths.filter { path in
-            !isListed(path) || movable.contains(path) && !library.activePaths.contains(path)
+            !lookup.isListed(path) || movable.contains(path) && !library.activePaths.contains(path)
         }
         let moving = method == .move
-        let new = installs ? [] : paths.filter { !isListed($0) }
+        let new = installs ? [] : paths.filter { !lookup.isListed($0) }
         if !new.isEmpty {
             data.fontFiles += new
             data.sidebar.hidden.remove(SidebarSection.folders.key)
@@ -388,19 +419,49 @@ extension AppModel {
         return skipped.count > 2 ? "Skipped \(names) already in your library" : "Skipped \(names), already in your library"
     }
 
-    private func isListed(_ path: String) -> Bool {
-        if data.fontFiles.contains(path) || isInReadFolder(path) { return true }
-        return library.families.contains { $0.faces.contains { $0.face.path == path || $0.otherCopies.contains(path) } }
+    nonisolated private struct PathLookup: Sendable {
+        let addedFiles: Set<String>
+        let libraryPaths: Set<String>
+        let folders: [String]
+        let realFolders: [(folder: String, real: String)]
+
+        func libraryPath(of path: String) -> String {
+            guard !folders.contains(where: { path.hasPrefix($0 + "/") }), let real = AppModel.realPath(path) else { return path }
+            for (folder, realFolder) in realFolders where real.hasPrefix(realFolder + "/") {
+                return folder + real.dropFirst(realFolder.count)
+            }
+            return path
+        }
+
+        func isInReadFolder(_ path: String) -> Bool {
+            let normalized = libraryPath(of: path)
+            return folders.contains { normalized.hasPrefix($0 + "/") }
+        }
+
+        func isListed(_ path: String) -> Bool {
+            addedFiles.contains(path) || libraryPaths.contains(path) || isInReadFolder(path)
+        }
+
+        func movableFiles(among paths: [String]) -> Set<String> {
+            Set(paths.filter { addedFiles.contains($0) && !isInReadFolder($0) })
+        }
     }
 
-    private func isInReadFolder(_ path: String) -> Bool {
+    private func pathLookup() -> PathLookup {
         let folders = readFolders
-        let path = libraryPath(of: path, folders: folders)
-        return folders.contains { path.hasPrefix($0 + "/") }
+        let realFolders = folders.compactMap { folder in Self.realPath(folder).map { (folder, $0) } }
+        var libraryPaths = Set<String>()
+        for family in library.families {
+            for face in family.faces {
+                libraryPaths.insert(face.face.path)
+                libraryPaths.formUnion(face.otherCopies)
+            }
+        }
+        return PathLookup(addedFiles: Set(data.fontFiles), libraryPaths: libraryPaths, folders: folders, realFolders: realFolders)
     }
 
     private var readFolders: [String] {
-        [locations.userFonts.path, locations.allUsersFonts.path] + locations.inactiveFolders.map(\.path) + data.scannedFolders().map(\.path)
+        [locations.userFonts.path, locations.allUsersFonts.path] + locations.allInactiveFolders.map(\.path) + data.scannedFolders().map(\.path)
     }
 
     func libraryPath(of path: String, folders: [String]) -> String {
@@ -412,15 +473,14 @@ extension AppModel {
         return path
     }
 
-    private static func realPath(_ path: String) -> String? {
+    nonisolated private static func realPath(_ path: String) -> String? {
         guard let real = realpath(path, nil) else { return nil }
         defer { free(real) }
         return String(cString: real)
     }
 
     func movableFiles(among paths: [String]) -> Set<String> {
-        let added = Set(data.fontFiles)
-        return Set(paths.filter { added.contains($0) && !isInReadFolder($0) })
+        pathLookup().movableFiles(among: paths)
     }
 
     func showOpenedFiles(after id: Int) {
@@ -444,9 +504,12 @@ extension AppModel {
         }
         let families = found.filter(data.lists)
         guard !families.isEmpty else {
+            let singular = found.count == 1
             return say(found[0].state == .system
-                ? "That font comes with macOS, and system fonts are hidden (Preferences → General)"
-                : "That font is from Adobe Fonts, which are hidden (Preferences → General)")
+                ? (singular ? "That font comes with macOS, and system fonts are hidden (Preferences → General)"
+                            : "Those fonts come with macOS, and system fonts are hidden (Preferences → General)")
+                : (singular ? "That font is from Adobe Fonts, which are hidden (Preferences → General)"
+                            : "Those fonts are from Adobe Fonts, which are hidden (Preferences → General)"))
         }
         let names = FontNames.describe(families: families.map(\.name)) ?? ""
         let joins = { (place: String) in

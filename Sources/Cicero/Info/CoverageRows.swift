@@ -4,8 +4,13 @@ import SwiftUI
 struct LanguagesRow: View {
     @Environment(AppModel.self) private var model
     let face: FontFace
-    @State private var loaded: Loaded<FaceCoverage>?
+    @State private var loaded: Loaded<Prepared>?
     @State private var showsAll = false
+
+    private struct Prepared {
+        let coverage: FaceCoverage
+        let languages: [Language]
+    }
 
     private static let preferred: [String] = Locale.preferredLanguages.compactMap {
         Locale(identifier: $0).language.languageCode?.identifier(.alpha3)
@@ -14,8 +19,8 @@ struct LanguagesRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("Languages").font(.caption).foregroundStyle(.secondary)
-            if let coverage = loaded?.value {
-                let languages = ranked(coverage.supportedLanguages.compactMap(model.languages.language))
+            if let prepared = loaded?.value {
+                let languages = prepared.languages
                 if languages.isEmpty {
                     Text("None").font(.callout)
                 } else {
@@ -24,16 +29,24 @@ struct LanguagesRow: View {
                         .controlSize(.small)
                         .padding(.top, 2)
                         .popover(isPresented: $showsAll, arrowEdge: .leading) {
-                            LanguageList(languages: languages, coverage: coverage)
+                            LanguageList(languages: languages, coverage: prepared.coverage)
                         }
                 }
             } else {
                 SamplePlaceholder(size: 13).frame(width: 180)
             }
         }
-        .loading($loaded, for: FileFace(face), cached: { [face] in model.coverage.coverage(of: face.id) }) { [face] in
-            await model.coverage.coverage(computing: face)
+        .loading($loaded, for: FileFace(face), cached: { [face] in
+            model.coverage.coverage(of: face.id).map(prepare)
+        }) { [face] in
+            async let coverage = model.coverage.coverage(computing: face)
+            await model.languages.load()
+            return prepare(await coverage)
         }
+    }
+
+    private func prepare(_ coverage: FaceCoverage) -> Prepared {
+        Prepared(coverage: coverage, languages: ranked(coverage.supportedLanguages.compactMap(model.languages.language)))
     }
 
     private func ranked(_ languages: [Language]) -> [Language] {
@@ -48,7 +61,7 @@ struct LanguagesRow: View {
 
     private func summary(_ languages: [Language]) -> String {
         let sample = languages.prefix(5).map(\.name).listed()
-        return languages.count <= 5 ? sample : "\(languages.count) languages, including \(sample)"
+        return languages.count <= 5 ? sample : "\(languages.count.plain) languages, including \(sample)"
     }
 }
 
@@ -58,34 +71,73 @@ private struct LanguageList: View {
     let coverage: FaceCoverage
     @State private var query = ""
     @State private var showsMissing: String?
+    @State private var cache = SearchCache()
+
+    private struct Results {
+        var scripts: [(name: String, languages: [Language])]
+        var unsupported: [(language: Language, missingCount: Int)]
+    }
+
+    private final class SearchCache {
+        var query: String?
+        var results: Results?
+        var missingCounts: [String: Int] = [:]
+        var missingRare: [String: [UInt32]] = [:]
+        var scalars: ScalarRanges?
+        var unsupportedBySpeakers: [Language]?
+        var hasRareGaps: Bool?
+    }
 
     var body: some View {
-        let shown = query.isEmpty ? languages : languages.filter(matches)
-        let unsupported = query.isEmpty ? [] : unsupportedMatches
-        let scripts = Dictionary(grouping: shown) { $0.scripts.first ?? "Other" }
-        List {
-            ForEach(scripts.keys.sorted { (scripts[$0]?.count ?? 0) > (scripts[$1]?.count ?? 0) }, id: \.self) { script in
-                Section("\(script) (\((scripts[script]?.count ?? 0).plain))") {
-                    ForEach(scripts[script] ?? []) { language in
-                        HStack {
-                            Text(language.name)
-                            if let autonym = language.autonym, autonym != language.name {
-                                Text(autonym).foregroundStyle(.secondary)
+        VStack(spacing: 0) {
+            list
+            if hasRareGaps {
+                Divider()
+                HStack(spacing: 14) {
+                    HStack(spacing: 4) { Self.check(full: true); Text("All letters") }.foregroundStyle(.green)
+                    HStack(spacing: 4) { Self.check(full: false); Text("Some rare letters missing") }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(nsColor: .controlBackgroundColor))
+            }
+        }
+        .frame(width: 320, height: 420)
+    }
+
+    private var list: some View {
+        let results = searchResults()
+        return List {
+            ForEach(results.scripts, id: \.name) { script in
+                Section("\(script.name) (\(script.languages.count.plain))") {
+                    ForEach(script.languages) { language in
+                        let rare = coverage.support(for: language.id) == .full ? [] : missingRare(language)
+                        if rare.isEmpty {
+                            HStack {
+                                names(language)
+                                Self.check(full: true)
+                                MissingArrow().hidden()
                             }
-                            Spacer()
-                            if coverage.support(for: language.id) == .full {
-                                Image(systemName: "checkmark").foregroundStyle(.green).help("Fully supported, including less common characters")
-                            } else {
-                                Image(systemName: "checkmark").foregroundStyle(.secondary).help("Supported, without some less common characters")
+                        } else {
+                            gapRow(language, help: "Show the rare letters the font lacks for \(language.name)") { rare } trailing: {
+                                Self.check(full: false)
                             }
                         }
                     }
                 }
             }
-            if !unsupported.isEmpty {
-                Section("Not Supported (\(unsupported.count.plain))") {
-                    ForEach(unsupported, id: \.language.id) { entry in
-                        unsupportedRow(entry.language, missing: entry.missing)
+            if !results.unsupported.isEmpty {
+                Section("Not Supported (\(results.unsupported.count.plain))") {
+                    ForEach(results.unsupported, id: \.language.id) { entry in
+                        gapRow(entry.language, help: "Show the characters the font needs for \(entry.language.name)") {
+                            model.languages.missing(entry.language.id, in: coverage.scalars)
+                        } trailing: {
+                            Text("\(entry.missingCount.plain) missing").foregroundStyle(.secondary).fixedSize()
+                        }
                     }
                 }
             }
@@ -95,10 +147,57 @@ private struct LanguageList: View {
         .topBar {
             TextField("Search", text: $query, prompt: Text("Search languages"))
                 .textFieldStyle(.roundedBorder)
+                .noAutoFill()
                 .padding([.horizontal, .top], 10)
                 .padding(.bottom, 6)
         }
-        .frame(width: 320, height: 420)
+    }
+
+    private var hasRareGaps: Bool {
+        if let has = cache.hasRareGaps { return has }
+        let has = languages.contains { coverage.support(for: $0.id) == .base }
+        cache.hasRareGaps = has
+        return has
+    }
+
+    private func searchResults() -> Results {
+        if cache.scalars != coverage.scalars {
+            cache.query = nil
+            cache.results = nil
+            cache.missingCounts = [:]
+            cache.missingRare = [:]
+            cache.unsupportedBySpeakers = nil
+            cache.hasRareGaps = nil
+            cache.scalars = coverage.scalars
+        }
+        if cache.query == query, let results = cache.results { return results }
+        let shown = query.isEmpty ? languages : languages.filter(matches)
+        let grouped = Dictionary(grouping: shown) { $0.scripts.first ?? "Other" }
+        let scripts = grouped.keys.sorted { (grouped[$0]?.count ?? 0) > (grouped[$1]?.count ?? 0) }.map {
+            (name: $0, languages: grouped[$0] ?? [])
+        }
+        let unsupported: [(language: Language, missingCount: Int)]
+        if query.isEmpty {
+            unsupported = []
+        } else {
+            let candidates = cache.unsupportedBySpeakers ?? {
+                let list = model.languages.languages.filter { coverage.support(for: $0.id) == nil }.sorted { $0.speakers > $1.speakers }
+                cache.unsupportedBySpeakers = list
+                return list
+            }()
+            unsupported = candidates.filter(matches).map { language in
+                let missing = cache.missingCounts[language.id] ?? {
+                    let count = model.languages.missingCount(language.id, in: coverage.scalars)
+                    cache.missingCounts[language.id] = count
+                    return count
+                }()
+                return (language, missing)
+            }
+        }
+        let results = Results(scripts: scripts, unsupported: unsupported)
+        cache.query = query
+        cache.results = results
+        return results
     }
 
     private func matches(_ language: Language) -> Bool {
@@ -106,29 +205,43 @@ private struct LanguageList: View {
             || language.scripts.contains { $0.localizedCaseInsensitiveContains(query) }
     }
 
-    private var unsupportedMatches: [(language: Language, missing: [UInt32])] {
-        model.languages.languages
-            .filter { coverage.support(for: $0.id) == nil && matches($0) }
-            .sorted { $0.speakers > $1.speakers }
-            .map { ($0, model.languages.missing($0.id, in: coverage.scalars)) }
+    private func names(_ language: Language) -> some View {
+        HStack {
+            Text(language.name).lineLimit(1).layoutPriority(1)
+            if let autonym = language.autonym, autonym != language.name {
+                Text(autonym).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
     }
 
-    private func unsupportedRow(_ language: Language, missing: [UInt32]) -> some View {
-        let shows = Binding(get: { showsMissing == language.id }, set: { if !$0 { showsMissing = nil } })
-        return HStack {
-            Text(language.name)
-            if let autonym = language.autonym, autonym != language.name {
-                Text(autonym).foregroundStyle(.secondary)
+    private func missingRare(_ language: Language) -> [UInt32] {
+        if let missing = cache.missingRare[language.id] { return missing }
+        let missing = model.languages.missingRare(language.id, in: coverage.scalars)
+        cache.missingRare[language.id] = missing
+        return missing
+    }
+
+    private static func check(full: Bool) -> some View {
+        Image(systemName: "checkmark")
+            .foregroundStyle(full ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
+            .accessibilityLabel(full ? "All letters" : "Some rare letters missing")
+    }
+
+    private func gapRow(_ language: Language, help: String, missing: @escaping () -> [UInt32], @ViewBuilder trailing: () -> some View) -> some View {
+        let shows = Binding(get: { showsMissing == language.id }, set: { if !$0, showsMissing == language.id { showsMissing = nil } })
+        return Button { showsMissing = language.id } label: {
+            HStack {
+                names(language)
+                trailing()
+                MissingArrow()
             }
-            Spacer()
-            Text("\(missing.count.plain) missing").foregroundStyle(.secondary)
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+            .contentShape(.rect)
         }
-        .contentShape(.rect)
-        .onTapGesture { showsMissing = language.id }
-        .help("Show the characters the font needs for \(language.name)")
+        .buttonStyle(StillButtonStyle())
+        .help(help)
         .popover(isPresented: shows, arrowEdge: .trailing) {
-            MissingCharacterList(missing: missing)
+            MissingCharacterList(missing: missing())
         }
     }
 }
@@ -136,54 +249,59 @@ private struct LanguageList: View {
 struct CharacterSetsRow: View {
     @Environment(AppModel.self) private var model
     let face: FontFace
-    @State private var loaded: Loaded<ScalarRanges>?
-    @State private var showsMissing: CharacterSetDefinition?
+    @State private var loaded: Loaded<Prepared>?
+    @State private var showsSets = false
+
+    private struct Key: Hashable {
+        let face: FileFace
+        let customSets: [CharacterSetDefinition]
+    }
+
+    private struct Prepared {
+        let ranges: ScalarRanges
+        let supported: [CharacterSetDefinition]
+        let nextLatin: (name: String, missing: Int)?
+        let incomplete: [(name: String, sets: [(set: CharacterSetDefinition, missing: Int)])]
+    }
 
     var body: some View {
+        let key = Key(face: FileFace(face), customSets: model.customCharacterSets)
         VStack(alignment: .leading, spacing: 2) {
             Text("Coverage").font(.caption).foregroundStyle(.secondary)
-            if let ranges = loaded?.value {
-                let has = supported(by: ranges)
+            if let prepared = loaded?.value {
+                let has = prepared.supported
                 Text(has.isEmpty ? "None" : has.map(\.name).listed())
                     .font(.callout)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
-                if let next = nextLatin(after: has) {
-                    let missing = ranges.missingCount(sorted: next.scalars)
-                    Text(missing == 1 ? "\(next.name) needs 1 more character" : "\(next.name) needs \(missing.plain) more characters")
+                if let next = prepared.nextLatin {
+                    Text(next.missing == 1 ? "\(next.name) needs 1 more character" : "\(next.name) needs \(next.missing.plain) more characters")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                let incomplete = incompleteSets(in: ranges)
-                if !incomplete.isEmpty {
-                    Menu {
-                        ForEach(incomplete, id: \.name) { group in
-                            Section(group.name) {
-                                ForEach(group.sets, id: \.set.id) { entry in
-                                    Button("\(entry.set.name) (\(entry.missing.plain) missing)") { showsMissing = entry.set }
-                                }
-                            }
+                if !prepared.incomplete.isEmpty {
+                    Button("Show Missing") { showsSets = true }
+                        .controlSize(.small)
+                        .padding(.top, 2)
+                        .popover(isPresented: $showsSets, arrowEdge: .leading) {
+                            MissingSetList(ranges: prepared.ranges, groups: prepared.incomplete)
                         }
-                    } label: {
-                        // One text, as a menu's label puts an image of its own first.
-                        Text("Show Missing \(Image(systemName: "chevron.down"))")
-                    }
-                    .menuStyle(.button)
-                    .menuIndicator(.hidden)
-                    .controlSize(.small)
-                    .fixedSize()
-                    .padding(.top, 2)
-                    .popover(item: $showsMissing, arrowEdge: .leading) { set in
-                        MissingCharacterList(missing: ranges.missing(sorted: set.scalars))
-                    }
                 }
             } else {
                 SamplePlaceholder(size: 13).frame(width: 180)
             }
         }
-        .loading($loaded, for: FileFace(face), cached: { [face] in model.coverage.coverage(of: face.id)?.scalars }) { [face] in
-            await model.coverage.coverage(computing: face).scalars
+        .loading($loaded, for: key, cached: { [face] in
+            model.coverage.coverage(of: face.id).map { prepare($0.scalars) }
+        }) { [face] in
+            prepare(await model.coverage.coverage(computing: face).scalars)
         }
+    }
+
+    private func prepare(_ ranges: ScalarRanges) -> Prepared {
+        let has = supported(by: ranges)
+        let next = nextLatin(after: has).map { (name: $0.name, missing: ranges.missingCount(sorted: $0.scalars)) }
+        return Prepared(ranges: ranges, supported: has, nextLatin: next, incomplete: incompleteSets(in: ranges))
     }
 
     private func supported(by ranges: ScalarRanges) -> [CharacterSetDefinition] {
@@ -219,6 +337,51 @@ struct CharacterSetsRow: View {
     }
 }
 
+private struct MissingSetList: View {
+    let ranges: ScalarRanges
+    let groups: [(name: String, sets: [(set: CharacterSetDefinition, missing: Int)])]
+    @State private var showsMissing: String?
+
+    var body: some View {
+        List {
+            ForEach(groups, id: \.name) { group in
+                Section(group.name) {
+                    ForEach(group.sets, id: \.set.id) { entry in
+                        row(entry.set, missing: entry.missing)
+                    }
+                }
+            }
+        }
+        .listStyle(.plain)
+        .popoverListInsets(bottom: 10)
+        .frame(width: 320, height: 420)
+    }
+
+    private func row(_ set: CharacterSetDefinition, missing: Int) -> some View {
+        let shows = Binding(get: { showsMissing == set.id }, set: { if !$0, showsMissing == set.id { showsMissing = nil } })
+        return Button { showsMissing = set.id } label: {
+            HStack {
+                Text(set.name).lineLimit(1)
+                Spacer(minLength: 0)
+                Text("\(missing.plain) missing").foregroundStyle(.secondary).fixedSize()
+                MissingArrow()
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(StillButtonStyle())
+        .help("Show the characters \(set.name) needs")
+        .popover(isPresented: shows, arrowEdge: .trailing) {
+            MissingCharacterList(missing: ranges.missing(sorted: set.scalars))
+        }
+    }
+}
+
+private struct MissingArrow: View {
+    var body: some View {
+        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
+    }
+}
+
 private struct MissingCharacterList: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -243,10 +406,10 @@ private struct MissingCharacterList: View {
         .popoverListInsets(top: 2, bottom: 14)
         .bottomBar {
             // StillPushButtonStyle on the list's background, as the default button's fill is see-through and the rows showed through its label.
-            Button("Copy Characters", systemImage: "doc.on.doc", action: copy)
+            Button(missing.count == 1 ? "Copy Character" : "Copy Characters", systemImage: "doc.on.doc", action: copy)
                 .buttonStyle(StillPushButtonStyle())
                 .background(Self.background, in: .rect(cornerRadius: 6))
-                .help("Copies the \(missing.count == 1 ? "character" : "\(missing.count.plain) characters"), with a space between each")
+                .help(missing.count == 1 ? "Copy the missing character" : "Copy the \(missing.count.plain) missing characters, separated by spaces")
                 .padding(.bottom, Self.barBottom)
                 .frame(maxWidth: .infinity)
                 .background {
@@ -314,7 +477,8 @@ struct UnicodeBlocksRow: View {
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                 if partial > 0 {
-                    Text(partial == 1 ? "1 more block partly covered" : "\(partial.plain) more blocks partly covered")
+                    let word = partial == 1 ? "block" : "blocks"
+                    Text(complete.isEmpty ? "\(partial.plain) \(word) partly covered" : "\(partial.plain) more \(word) partly covered")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -357,6 +521,7 @@ private struct BlockList: View {
                         Text(entry.block.name)
                         Spacer()
                         Text("\(entry.has.plain) of \(entry.block.scalars.count.plain)").monospacedDigit().foregroundStyle(.secondary)
+                        MissingArrow().opacity(entry.isComplete ? 0 : 1)
                     }
                     ProgressView(value: Double(entry.has), total: Double(max(entry.block.scalars.count, 1)))
                         .progressViewStyle(.linear)

@@ -162,10 +162,4 @@ public enum FolderPath {
         let matches = zip(dirParts, itemParts).allSatisfy { String($0).caseInsensitiveCompare(String($1)) == .orderedSame }
         return matches ? itemParts.dropFirst(dirParts.count).joined(separator: "/") : nil
     }
-
-    public static func fileID(of path: String) -> UInt64? {
-        var info = stat()
-        guard stat(path, &info) == 0 else { return nil }
-        return info.st_ino
-    }
 }

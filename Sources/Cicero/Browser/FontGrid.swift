@@ -13,7 +13,6 @@ struct FontGrid: View {
     @FocusState private var focused: Bool
     @State private var gridRoom = GridRoom(width: 0, infoShown: 0)
     @State private var visibleHeight: CGFloat = 0
-    @State private var position = ScrollPosition(idType: String.self)
     @State private var shown: Shown?
 
     static let spacing: CGFloat = 12
@@ -23,9 +22,24 @@ struct FontGrid: View {
     static let sampleHeightPerWidth: CGFloat = 0.36
 
     struct Measure {
+        private struct Key: Hashable {
+            var sample: String
+            var size: Double
+        }
+        private static var cache: [Key: Measure] = [:]
+
         var above: CGFloat
         var below: CGFloat
         var width: CGFloat
+
+        static func of(_ sample: String, size: Double) -> Measure {
+            let key = Key(sample: sample, size: size)
+            if let cached = cache[key] { return cached }
+            let value = Measure(sample, size: size)
+            if cache.count >= 32 { cache.removeAll(keepingCapacity: true) }
+            cache[key] = value
+            return value
+        }
 
         init(_ sample: String, size: Double) {
             let line = CTLineCreateWithAttributedString(NSAttributedString(string: sample, attributes: [.font: NSFont.systemFont(ofSize: size)]))
@@ -39,7 +53,7 @@ struct FontGrid: View {
 
         func fit(size: Double, ratio: CGFloat?, restingTile: CGFloat, drawn: Double) -> SampleFit {
             let room = minimumWidth(size: size, ratio: ratio) - padding * 2 - 8
-            return SampleFit(width: min(room, restingTile - padding * 2 - 8), factor: drawn / size)
+            return SampleFit(width: max(1, min(room, restingTile - padding * 2 - 8)), factor: drawn / size)
         }
 
         var baselineBelowCentre: CGFloat { (above - below) / 2 }
@@ -59,11 +73,13 @@ struct FontGrid: View {
     }
 
     var body: some View {
-        let shown = shown ?? Shown(text: sampleText, ratio: SampleWidths.shared.listRatio)
-        let measure = Measure(shown.text, size: preview.size)
+        let known = shown ?? SampleWidths.shared.ratio(forText: sampleText).map { Shown(text: sampleText, ratio: $0) }
+        let shown = known ?? Shown(text: sampleText, ratio: SampleWidths.shared.listRatio)
+        let measure = Measure.of(shown.text, size: preview.size)
         let ratio = shown.ratio
         let (count, tile, restingTile) = layout(minimum: measure.minimumWidth(size: preview.size, ratio: ratio))
-        let sampleHeight = max(measure.height(size: preview.size), restingTile * Self.sampleHeightPerWidth)
+        let wraps = count == 1
+        let sampleHeight = wraps ? measure.height(size: preview.size) : max(measure.height(size: preview.size), restingTile * Self.sampleHeightPerWidth)
         let factor = tile != restingTile ? tile / restingTile : nil
         let fit = measure.fit(size: preview.size, ratio: ratio, restingTile: restingTile,
                               drawn: factor.map { GridScale.drawn(preview.size, factor: $0) } ?? preview.size)
@@ -77,7 +93,8 @@ struct FontGrid: View {
                     ForEach(groups) { group in
                         Section {
                             ForEach(group.families) { family in
-                                Tile(family: family, sampleText: shown.text, sampleHeight: sampleHeight, baselineBelowCentre: measure.baselineBelowCentre, fit: fit, isSelected: model.selectedIDs.contains(family.id), model: model)
+                                Tile(family: family, sampleText: shown.text, sampleHeight: sampleHeight, baselineBelowCentre: measure.baselineBelowCentre, fit: fit,
+                                     wraps: wraps, model: model)
                                     .modifier(FamilyItem(family: family, order: FamilyOrder(families), model: model, anchor: $anchor) { focused = true })
                                     .onAppear { ReadAhead.around(family, in: families) }
                             }
@@ -87,18 +104,22 @@ struct FontGrid: View {
                     }
                 }
                 .scrollTargetLayout()
+                .opacity(known == nil ? 0 : 1)
                 .frame(width: rowWidth)
                 // As wide as the scroll view leaves, never the tiles': measured from the tiles, a grid as wide as before the Info panel opened kept its columns and pushed the window's panes aside.
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 .onGeometryChange(for: GridRoom.self) { [infoShown] in GridRoom(width: $0.size.width, infoShown: infoShown) } action: { gridRoom = $0 }
                 .cardsPadding(infoShown: infoShown, scale: scale, top: pinned == nil)
+                .scrollTopAnchor()
                 .modifier(DeselectsOnEmptyClick(model: model, height: visibleHeight) { focused = true })
             }
             .modifier(PinnedBar(isShown: pinned != nil, infoShown: infoShown, scale: scale) {
                 if let pinned {
-                    Tile(family: pinned, sampleText: shown.text, sampleHeight: measure.height(size: preview.size), baselineBelowCentre: measure.baselineBelowCentre, fit: fit, isSelected: model.selectedIDs.contains(pinned.id), model: model)
+                    Tile(family: pinned, sampleText: shown.text, sampleHeight: measure.height(size: preview.size), baselineBelowCentre: measure.baselineBelowCentre, fit: fit,
+                         wraps: false, model: model)
                         .modifier(FamilyItem(family: pinned, order: FamilyOrder(families), model: model, anchor: $anchor) { focused = true })
                         .frame(width: rowWidth)
+                        .opacity(known == nil ? 0 : 1)
                 }
             })
             .visibleHeight($visibleHeight)
@@ -106,17 +127,21 @@ struct FontGrid: View {
             .onChange(of: factor, initial: true) { GridScale.shared.factor = factor }
             .onChange(of: isCovered, initial: true) { coveredHidden = isCovered ? SidebarRoom.shared.hiddenWidth : nil }
             .onDisappear { GridScale.shared.factor = nil }
-            .modifier(KeepsTopOnResize(position: $position))
+            .modifier(KeepsTopOnResize(proxy: proxy))
             .background(Color.canvas)
             .focusable()
             .focused($focused)
             .focusEffectDisabled()
             .modifier(TakesStartFocus(focused: $focused))
-            .modifier(FamilyKeys(order: FamilyOrder(families), anchor: $anchor, proxy: proxy, position: $position, layout: .grid(columns: count, groups: FamilyGroup.starts(groups)), pinned: pinned?.id))
+            .modifier(FamilyKeys(order: FamilyOrder(families), anchor: $anchor, proxy: proxy, layout: .grid(columns: count, groups: FamilyGroup.starts(groups)), pinned: pinned?.id))
         }
     }
 
-    private var sampleInputs: Int {
+    private var sampleInputs: Int { Self.sampleInputs(model: model, preview: preview) }
+
+    private var sampleText: String { Self.sampleText(preview) }
+
+    static func sampleInputs(model: AppModel, preview: PreviewSettings) -> Int {
         var hasher = Hasher()
         hasher.combine(model.library.fingerprint)
         hasher.combine(model.data.showSystemFonts)
@@ -125,35 +150,43 @@ struct FontGrid: View {
         return hasher.finalize()
     }
 
-    private var sampleText: String {
+    static func sampleText(_ preview: PreviewSettings) -> String {
         preview.sampleText.isEmpty ? PreviewSettings.tileSample : preview.sampleText
     }
 
-    private func measureSamples(_ inputs: Int) async {
-        let text = sampleText
-        if SampleWidths.shared.hasMeasured(inputs) {
-            shown = Shown(text: text, ratio: SampleWidths.shared.listRatio)
-            return
-        }
+    static func samples(model: AppModel, text: String, priority: TaskPriority) async -> [SampleWidths.Sample] {
         let families = model.library.families, data = model.data
         let axes = model.familyAxes.mapValues { (face: $0.face, values: $0.values) }
-        let samples = await Task.detached(priority: .userInitiated) {
+        return await Task.detached(priority: priority) {
             SampleWidths.measured(of: families.filter(data.lists)).map { family in
                 let (style, weight) = family.previewStyle(for: SearchQuery(""))
                 let variations = axes[family.id].flatMap { $0.face == style.id ? $0.values : nil } ?? [:]
                 return SampleWidths.Sample(face: style.face, text: text, weight: weight, variations: variations, features: [])
             }
         }.value
+    }
+
+    private func measureSamples(_ inputs: Int) async {
+        let text = sampleText
+        if let ratio = SampleWidths.shared.ratio(for: inputs) {
+            shown = Shown(text: text, ratio: ratio)
+            return
+        }
+        if let shown, shown.text != text {
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+        }
+        let samples = await Self.samples(model: model, text: text, priority: .userInitiated)
         guard !Task.isCancelled else { return }
         let meanwhile = Task {
             try? await Task.sleep(for: .milliseconds(300))
-            if !Task.isCancelled { shown = Shown(text: text, ratio: SampleWidths.shared.listRatio) }
+            if !Task.isCancelled { shown = Shown(text: text, ratio: SampleWidths.shared.ratio(forText: text) ?? SampleWidths.shared.listRatio) }
         }
         defer { meanwhile.cancel() }
         // A `Task` isn't cancelled with the one that made it: left to run, it would show this text after newer text.
         let scriptSamples = model.scriptSamples
         let ratio = await withTaskCancellationHandler {
-            await SampleWidths.shared.measure(inputs, samples: samples, scriptSamples: scriptSamples)
+            await SampleWidths.shared.measure(inputs, text: text, samples: samples, scriptSamples: scriptSamples)
         } onCancel: {
             meanwhile.cancel()
         }
@@ -167,7 +200,7 @@ struct FontGrid: View {
         let resting = gridWidth + Self.infoPanelNarrowing(shown: gridRoom.infoShown, scale: scale) - hidden
         guard gridWidth > 0, resting > 0 else { return (1, minimum, minimum) }
         let count = min(Self.mostColumns, max(1, Int((resting + Self.spacing) / (minimum + Self.spacing))))
-        let width = { (row: CGFloat) in (row - Self.spacing * CGFloat(count - 1)) / CGFloat(count) }
+        let width = { (row: CGFloat) in max(1, (row - Self.spacing * CGFloat(count - 1)) / CGFloat(count)) }
         return (count, width(gridWidth), width(resting))
     }
 
@@ -188,7 +221,7 @@ final class GridScale {
     var factor: CGFloat?
 
     static func drawn(_ size: Double, factor: CGFloat) -> Double {
-        (size * factor + 1e-6).rounded(.down)
+        max(1, (size * factor + 1e-6).rounded(.down))
     }
 
     static func chosen(drawing drawn: Double, factor: CGFloat) -> Double {
@@ -314,10 +347,11 @@ private struct Tile: View {
     let sampleHeight: CGFloat
     let baselineBelowCentre: CGFloat
     let fit: SampleFit
-    let isSelected: Bool
+    let wraps: Bool
     let model: AppModel
 
     var body: some View {
+        let isSelected = model.selectedIDs.contains(family.id)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
                 StatusTag(family: family)
@@ -330,29 +364,43 @@ private struct Tile: View {
             let sample = SampleWidths.Sample(face: style.face, text: sampleText, weight: weight,
                                              variations: model.variations(for: family, face: style.id), features: model.searchFeatures)
             let text = model.scriptSamples.text(sample.text, for: style.face)
-            Color.clear
-                .frame(maxWidth: .infinity)
-                .frame(height: sampleHeight)
-                .alignmentGuide(.firstTextBaseline) { $0.height / 2 + baselineBelowCentre }
-                .overlay(alignment: Alignment(horizontal: .center, vertical: .firstTextBaseline)) {
-                    FontText(
-                        text: text, face: style.face,
-                        size: preview.size, weight: weight, variations: sample.variations, features: sample.features,
-                        scale: { fit.scale(sample, text: text, in: $0) }, showsPlaceholder: true
-                    )
-                    .foregroundStyle(Color.ink)
-                    .minimumScaleFactor(0.4)
-                    // Its whole line, though that's higher than the sample: proposed less, it shrank to fit, drawn below the baseline it reported.
-                    .fixedSize(horizontal: false, vertical: true)
+            if wraps {
+                FontText(
+                    text: text, face: style.face,
+                    size: preview.size, weight: weight, variations: sample.variations, features: sample.features,
+                    lineLimit: nil, lineHeight: preview.size * fit.factor * preview.gridLineSpacing / 100, scale: { _ in fit.factor },
+                    showsPlaceholder: true
+                )
+                .foregroundStyle(Color.ink)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, minHeight: sampleHeight)
+            } else {
+                Color.clear
                     .frame(maxWidth: .infinity)
-                }
+                    .frame(height: sampleHeight)
+                    .alignmentGuide(.firstTextBaseline) { $0.height / 2 + baselineBelowCentre }
+                    .overlay(alignment: Alignment(horizontal: .center, vertical: .firstTextBaseline)) {
+                        FontText(
+                            text: text, face: style.face,
+                            size: preview.size, weight: weight, variations: sample.variations, features: sample.features,
+                            scale: { fit.scale(sample, text: text, in: $0) }, showsPlaceholder: true
+                        )
+                        .foregroundStyle(Color.ink)
+                        .minimumScaleFactor(0.4)
+                        // Its whole line, though that's higher than the sample: proposed less, it shrank to fit, drawn below the baseline it reported.
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity)
+                    }
+            }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
                     Text(family.name)
                         .font(.callout.weight(.medium))
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    TagDots(colors: model.tagColors(of: family))
+                    TagDots(dots: model.tagDots(of: family))
                     let note = model.note(of: family), rating = model.rating(of: family)
                     if note != nil || rating != nil {
                         Spacer(minLength: 8)

@@ -30,7 +30,7 @@ public struct CoreTextRegistrar: FontRegistrar {
             CTFontManagerRegisterFontURLs(urls as CFArray, scope, true, handler)
         }
         if result.timedOut, !result.failed.isEmpty {
-            // fontd may still turn on the files it hadn't by then; they're taken back without waiting, as fontd may not be answering.
+            // fontd may still turn on the files it hadn't by then. They're taken back without waiting, as fontd may not be answering.
             let late = urls.filter { result.failed.contains($0.path(percentEncoded: false)) }
             DispatchQueue.global(qos: .utility).async {
                 CTFontManagerUnregisterFontURLs(late as CFArray, scope) { _, _ in true }
@@ -255,6 +255,7 @@ public struct TrashPlan: Sendable, Identifiable {
     public var removedFamilies: [String]
     public var includesCopies: Bool
     public var spareCopiesOf: Library?
+    public var leavesOnlyAdobeFonts = false
 
     public init(title: String, paths: [String], otherFamilies: [String], protectedCount: Int, removedFamilies: [String],
                 includesCopies: Bool = true, spareCopiesOf: Library? = nil) {
@@ -301,7 +302,7 @@ public struct ActivationEngine: Sendable {
         let targets = Self.uniqueByPath(faces.map { currentVersion(of: installedCopy(of: $0, records: records), records: records) })
             .filter(\.canActivate)
         Self.stopKeepingOff(targets.map(\.face.path))
-        // A session registration of the same file would shadow the permanent one; one of a file in a Fonts folder ends only once the file is on there (below), as ending it first would take the file off macOS's list of fonts it has off, and leave it off.
+        // A session registration of the same file would shadow the permanent one. One of a file in a Fonts folder ends only once the file is on there (below), as ending it first would take the file off macOS's list of fonts it has off, and leave it off.
         let temporary = targets.map(\.face.path).filter { records.temporary[$0] != nil }
         let sessionOnly = temporary.filter { !isInsideFontsFolder($0) }
         let stuckInSession = sessionOnly.isEmpty ? [] : await registrar.unregister(sessionOnly.map(Self.url), scope: .session)
@@ -342,7 +343,7 @@ public struct ActivationEngine: Sendable {
         }
         let inFontsFolders = (toRegister.map(\.path) + copies.filter { !$0.isNew }.map(\.destination)).filter(isInsideFontsFolder)
         var stillOff = inFontsFolders.isEmpty ? [] : await registrar.setEnabled(inFontsFolders.map(Self.url), true)
-        // One that was on for a while seems on either way; with its session registration ended, it's on only if it went on.
+        // One that was on for a while seems on either way. With its session registration ended, it's on only if it went on.
         let wereTemporary = temporary.filter { isInsideFontsFolder($0) && !stillOff.contains($0) }
         if !wereTemporary.isEmpty {
             _ = await registrar.unregister(wereTemporary.map(Self.url), scope: .session)
@@ -651,17 +652,15 @@ public struct ActivationEngine: Sendable {
                 }
             }
         }
-        for path in leaving where !failed.contains(path) {
-            do {
-                try moveOutOfAppFolder(path, records: &records)
-                succeeded += 1
-            } catch {
-                failed.append(path)
-            }
+        let movingOut = leaving.filter { !failed.contains($0) }
+        if !movingOut.isEmpty {
+            let movedOut = moveOutOfAppFolders(movingOut, records: &records)
+            succeeded += movedOut.succeeded
+            failed += movedOut.failed
         }
         let done = Set(inFontsFolder + persistent + session + leaving).subtracting(failed)
         let message = failed.isEmpty && succeeded == 0 && !locked.isEmpty
-            ? "These fonts are managed by macOS or another app"
+            ? (locked.count == 1 ? "This font is managed by macOS or another app" : "These fonts are managed by macOS or another app")
             : Self.message("Deactivated", "deactivate", succeeded: succeeded, failed: failed.count + locked.count,
                            done: Self.names(of: faces, in: done), undone: Self.names(of: faces, in: Set(failed + locked)))
         return ActivationResult(records: records, succeeded: succeeded, failed: failed + locked, message: message)
@@ -703,8 +702,8 @@ public struct ActivationEngine: Sendable {
         let succeeded = Set(persistent + session + returning).subtracting(failed).count
         let app = faces.lazy.compactMap(\.app).first.map(FaceState.appDescription) ?? "the app"
         let message = failed.isEmpty
-            ? "On in \(app) only"
-            : Self.message("Done", "move", succeeded: succeeded, failed: failed.count)
+            ? "Active in \(app) only"
+            : Self.message("Updated", "update", succeeded: succeeded, failed: failed.count)
         return ActivationResult(records: records, succeeded: succeeded, failed: failed, message: message)
     }
 
@@ -749,7 +748,7 @@ public struct ActivationEngine: Sendable {
         var records = records
         // Checked again right before trashing, as a copy may have gone since the plan was made.
         if let library = plan.spareCopiesOf {
-            var copies = SpareCopies(library)
+            var copies = SpareCopies(library, countingAdobeFonts: plan.leavesOnlyAdobeFonts)
             guard copies.areSpare(Set(plan.paths)) else {
                 let message = plan.paths.count == 1 ? "Kept the file: it holds the only copy of a font" : "Kept the files: some hold the only copy of a font"
                 return ActivationResult(records: records, succeeded: 0, failed: plan.paths, message: message)
@@ -869,7 +868,7 @@ public struct ActivationEngine: Sendable {
         var records = records
         let path = face.face.path
         let name = FontNames.describe([face])
-        guard !isInFontLibrary(path) else { return ActivationResult(records: records, succeeded: 0, failed: [], message: "\(name ?? "The font") is in Cicero’s Library") }
+        guard !isInFontLibrary(path) else { return ActivationResult(records: records, succeeded: 0, failed: [], message: "\(name ?? "The font") is already in Cicero’s Library") }
         let place = installsIntoFontLibrary && fontLibrary != nil ? "Cicero’s Library" : "your Fonts folder"
         let failure = ActivationResult(records: records, succeeded: 0, failed: [path], message: "Couldn’t copy \(name ?? "the font") into \(place)")
         guard let copy = try? placeCopy(of: path, family: face.face.familyName) else { return failure }
@@ -1113,11 +1112,41 @@ public struct ActivationEngine: Sendable {
         return !isIdenticalCopy(copy, of: original)
     }
 
-    private func moveOutOfAppFolder(_ path: String, records: inout ActivationRecords) throws {
-        let destination = Self.uniqueURL(for: Self.url(path).lastPathComponent, in: try locations.inactiveFolderForNewFiles())
-        try AppFolderMoves.note(moved: destination.path, origin: path, support: locations.support)
-        try move(Self.url(path), to: destination)
-        records.appFolderOrigins[destination.path] = path
+    private func moveOutOfAppFolders(_ paths: [String], records: inout ActivationRecords) -> (succeeded: Int, failed: [String]) {
+        guard let inactive = try? locations.inactiveFolderForNewFiles() else { return (0, paths) }
+        var reserved = Set<String>()
+        var plan: [(origin: String, destination: URL)] = []
+        for path in paths {
+            let name = Self.url(path).lastPathComponent
+            var destination = Self.uniqueURL(for: name, in: inactive)
+            let stem = (name as NSString).deletingPathExtension
+            let ext = (name as NSString).pathExtension
+            var number = 2
+            while reserved.contains(destination.path.lowercased()) {
+                let next = ext.isEmpty ? "\(stem) \(number)" : "\(stem) \(number).\(ext)"
+                destination = Self.uniqueURL(for: next, in: inactive)
+                number += 1
+            }
+            reserved.insert(destination.path.lowercased())
+            plan.append((origin: path, destination: destination))
+        }
+        do {
+            try AppFolderMoves.note(plan.map { (moved: $0.destination.path, origin: $0.origin) }, support: locations.support)
+        } catch {
+            return (0, paths)
+        }
+        var succeeded = 0
+        var failed: [String] = []
+        for item in plan {
+            do {
+                try move(Self.url(item.origin), to: item.destination)
+                records.appFolderOrigins[item.destination.path] = item.origin
+                succeeded += 1
+            } catch {
+                failed.append(item.origin)
+            }
+        }
+        return (succeeded, failed)
     }
 
     func hasGoneAppFolder(_ path: String, records: ActivationRecords) -> Bool {

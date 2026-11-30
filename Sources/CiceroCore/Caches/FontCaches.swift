@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import Synchronization
 
 public enum SystemFontCaches {
     public enum Scope: Sendable {
@@ -21,14 +22,8 @@ public enum SystemFontCaches {
         case .allUsers:
             // Run in Cicero, not by osascript, so the password dialog names Cicero.
             let script = "do shell script \"/usr/bin/atsutil databases -remove; /usr/bin/killall fontd || true\" with prompt \"Cicero wants to clear the macOS font caches for all users.\" with administrator privileges"
-            let error = await MainActor.run { () -> (number: Int?, message: String)? in
-                var error: NSDictionary?
-                guard let script = NSAppleScript(source: script) else { return (nil, "Couldn’t compile the script") }
-                _ = script.executeAndReturnError(&error)
-                return error.map { ($0[NSAppleScript.errorNumber] as? Int, $0[NSAppleScript.errorMessage] as? String ?? "") }
-            }
-            if let error {
-                throw error.number == -128 ? Failure.cancelled : Failure.failed(error.message)
+            if let error = await AppleScript.run(script) {
+                throw error.number == -128 ? Failure.cancelled : Failure.failed(error.message.isEmpty ? "Couldn’t prepare the cache-clearing command." : error.message)
             }
         }
     }
@@ -156,11 +151,15 @@ extension Process {
         let errors = Pipe()
         process.standardError = errors
         process.standardOutput = FileHandle.nullDevice
+        let cancelled = Mutex(false)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 DispatchQueue.global(qos: .utility).async {
                     do {
-                        try process.run()
+                        try cancelled.withLock { cancelled in
+                            if cancelled { throw CancellationError() }
+                            try process.run()
+                        }
                     } catch {
                         continuation.resume(throwing: error)
                         return
@@ -172,7 +171,10 @@ extension Process {
                 }
             }
         } onCancel: {
-            if process.isRunning { process.terminate() }
+            cancelled.withLock { cancelled in
+                cancelled = true
+                if process.isRunning { process.terminate() }
+            }
         }
     }
 }

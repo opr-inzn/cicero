@@ -204,7 +204,8 @@ public enum WriteRunner {
             let set = try Names.folder(folder, in: context.data)
             let members = context.data.members(ofSet: set.id).families
             let families = context.listedFamilies.filter { members.contains($0.id) }
-            return (families.flatMap { family in family.faces.filter { context.data.contains(style: $0.face.postScriptName, of: family.id, inSetSubtree: set.id) } }, "“\(set.name)”")
+            let lookup = context.data.lookup(ofSetSubtree: set.id)
+            return (families.flatMap { family in family.faces.filter { lookup.contains(style: $0.face.postScriptName, of: family.id) } }, "“\(set.name)”")
         }
         if let tag {
             let name = try Names.tag(tag, in: context.data)

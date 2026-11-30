@@ -37,7 +37,7 @@ struct AxisControls: View {
                         Button("Reset All") { model.familyAxes[family.id] = nil }
                             .buttonStyle(.borderless)
                             .disabled(moved.isEmpty)
-                            .help("Back to the style’s own place on every axis")
+                            .help("Reset all axes to the style’s default values")
                     }
                 }
             }
@@ -52,7 +52,7 @@ struct AxisControls: View {
                         .disabled(shown.isEmpty)
                 } footer: {
                     if isOpen {
-                        Text("The font asks apps not to show these, but they change its letters too.")
+                        Text("These axes are marked hidden by the font, but they still affect its glyphs.")
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -72,33 +72,38 @@ struct AxisControls: View {
                     .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(isOpen ? 90 : 0))
                 Text("Hidden Axes")
-                Text(moved > 0 ? "\(count.plain) · \(moved.plain) moved" : count.plain).foregroundStyle(.secondary)
+                Text(moved > 0 ? "\(count.plain) · \(moved.plain) adjusted" : count.plain).foregroundStyle(.secondary)
                 Spacer()
             }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
-        .help(isOpen ? "Hide the axes the font hides" : "Show the axes the font hides")
+        .help(isOpen ? "Collapse hidden axes" : "Show hidden axes")
     }
 
     private func row(_ axis: AxisRange, axes: [AxisRange], style: LibraryFace, weight: Double, moved: [String: Double],
                      drawn: [String: Double]) -> some View {
-        let value = Binding { moved[axis.tag] ?? drawn[axis.tag] ?? axis.defaultValue } set: {
-            set(axis.tag, to: $0, axes: axes, on: style, weight: weight, moved: moved)
+        let low = min(axis.minimum, axis.maximum)
+        let high = max(axis.minimum, axis.maximum)
+        let range = low...high
+        let family = family
+        let value = Binding {
+            model.variations(for: family, face: style.id)[axis.tag] ?? drawn[axis.tag] ?? axis.defaultValue
+        } set: {
+            set(axis.tag, to: $0, axes: axes, on: style, weight: weight, moved: model.variations(for: family, face: style.id))
         }
-        let range = axis.minimum...axis.maximum
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Text(axis.name).lineLimit(1)
                 Text(axis.tag).foregroundStyle(.secondary)
                 Spacer(minLength: 4)
-                ValueField(axis.name, value: value, range: range, step: axis.step)
+                ValueField(axis.name, value: value, range: range, step: axis.step, scope: family.id)
             }
             ValueSlider(value: value, range: range, step: axis.step)
                 .accessibilityLabel(axis.name)
         }
-        .help("\(axis.name) (\(axis.tag)), from \(Self.number(axis.minimum)) to \(Self.number(axis.maximum)), \(Self.number(axis.defaultValue)) by default")
+        .help("\(axis.name) (\(axis.tag)), from \(Self.number(low)) to \(Self.number(high)), \(Self.number(axis.defaultValue)) by default")
     }
 
     private static func number(_ value: Double) -> String {
@@ -114,10 +119,11 @@ struct AxisControls: View {
             model.familyAxes[family.id] = nil
             return
         }
-        if model.openFamilyID == family.id, let other = otherStyle(at: position, axes: axes, besides: style) {
-            let automatic = model.automaticStyle(of: family)
-            let isAutomatic = automatic.face.id == other.id && Self.isSame(place(of: automatic.face, weight: automatic.weight), position, on: axes)
-            model.pageStyleID = isAutomatic ? nil : other.id
+        let whole = model.library.family(family.id) ?? family
+        let shown = StyleTesterStore.shared.shown(in: family, whole: whole)
+        let taken = shown.isEmpty ? [] : Set(shown.dropFirst().map(\.style)).union(Set(family.faces.map(\.id)).subtracting(whole.faces.map(\.id)))
+        if model.openFamilyID == family.id, let other = otherStyle(at: position, axes: axes, besides: style, taken: taken) {
+            model.pageStyleID = other.id
             model.familyAxes[family.id] = nil
             return
         }
@@ -128,10 +134,10 @@ struct AxisControls: View {
         FontLoader.variation(of: FontLoader.shared.font(style.face, size: preview.size, weight: weight))
     }
 
-    private func otherStyle(at position: [String: Double], axes: [AxisRange], besides style: LibraryFace) -> LibraryFace? {
+    private func otherStyle(at position: [String: Double], axes: [AxisRange], besides style: LibraryFace, taken: Set<FaceID>) -> LibraryFace? {
         let known = axes.filter { axis in style.face.axes.contains { $0.tag == axis.tag } }
         return family.faces.first { other in
-            guard other.id != style.id, other.id.path == style.id.path,
+            guard other.id != style.id, !taken.contains(other.id), other.id.path == style.id.path,
                   Self.isSame(position, other.face.axes.reduce(into: [:]) { $0[$1.tag] = $1.value }, on: known)
             else { return false }
             return Self.isSame(position, place(of: other, weight: other.face.styleWeight), on: axes)
@@ -147,7 +153,7 @@ struct AxisControls: View {
 
 extension AxisRange {
     var step: Double {
-        let span = maximum - minimum
+        let span = abs(maximum - minimum)
         return span > 20 ? 1 : span > 2 ? 0.1 : 0.01
     }
 }

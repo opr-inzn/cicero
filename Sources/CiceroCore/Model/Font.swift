@@ -76,7 +76,7 @@ public enum Embedding: String, CaseIterable, Codable, Sendable {
     public var rank: Int { Self.allCases.firstIndex(of: self)! }
 
     public init(fsType: UInt16) {
-        // Files from before version 3 of the OS/2 table can set more than one; the least restrictive applies.
+        // Files from before version 3 of the OS/2 table can set more than one. The least restrictive applies.
         self = fsType & 0x0008 != 0 ? .editable
             : fsType & 0x0004 != 0 ? .previewAndPrint
             : fsType & 0x0002 != 0 ? .restricted
@@ -794,16 +794,18 @@ extension Classification {
         if faces.contains(where: { $0.face.isMonospaced }) { return .monospaced }
         if let byClass = Classification(familyClass: judged(faces)[0].familyClass) { return byClass }
         let name = name.lowercased()
+        let words = Set(name.split { !$0.isLetter }.map(String.init))
         let hints: [(Classification, [String])] = [
             (.monospaced, ["mono", "code"]),
             (.ornamental, ["stencil", "inline", "outline", "fraktur", "blackletter"]),
             (.sansSerif, ["sans", "grotesk", "grotesque", "gothic"]),
-            (.serif, ["serif", "slab", "garamond", "antiqua"]),
-            (.script, ["script", "brush", "hand"]),
+            (.serif, ["serif", "slab", "garamond", "antiqua", "didone", "old style", "oldstyle", "transitional"]),
+            (.script, ["script", "brush", "hand", "calligraph"]),
             // Symbol fonts' letters, when they have any, are often plain.
-            (.symbol, ["symbol", "dingbat", "emoji"]),
+            (.symbol, ["symbol", "dingbat", "emoji", "wingding", "webding", "pictogram", "braille"]),
         ]
-        for (classification, words) in hints where words.contains(where: name.contains) { return classification }
+        for (classification, hints) in hints where hints.contains(where: name.contains) { return classification }
+        if words.contains("icons") { return .symbol }
         let judged = judged(faces)
         func agreed(_ answers: [Classification?]) -> Classification? {
             let found = Set(answers.compactMap { $0 })

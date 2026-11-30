@@ -13,12 +13,13 @@ final class CommandRequests {
     init(model: AppModel) {
         self.model = model
         support = model.locations.support
+        Requests.tidy(support: support)
     }
 
     func start() {
+        guard source == nil else { return }
         let folder = Requests.folder(support: support)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        Requests.tidy(support: support)
         let descriptor = open(folder.path, O_EVTONLY)
         guard descriptor >= 0 else { return }
         let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor, eventMask: .write, queue: .main)
@@ -42,6 +43,7 @@ final class CommandRequests {
         let beat = Task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: Requests.beat)
+                guard !Task.isCancelled else { break }
                 Requests.stillAnswering(taken.id, support: support)
             }
         }
@@ -58,13 +60,14 @@ final class CommandRequests {
         let answer: JSON
         if let request = taken.request {
             if request.command.needsLibrary {
-                while !model.hasScanned, model.lastEndedScan == 0 { try? await Task.sleep(for: .milliseconds(100)) }
+                let deadline = ContinuousClock.now + .seconds(300)
+                while !model.hasScanned, model.lastEndedScan == 0, ContinuousClock.now < deadline, source != nil,
+                      request.sender?.isRunning != false {
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
             }
             let environment = ToolEnvironment(locations: model.locations, defaults: .standard, resources: nil, registrar: CoreTextRegistrar())
-            do {
-                let proofing = request.command.needsLibrary ? try await LibraryContext.scanForProofing(model.data, shown: request.shown, environment: environment) : nil
-                let context = LibraryContext(library: proofing ?? model.library, data: model.data, shown: request.shown, environment: environment)
-                // Asked again after the wait for the library: a change the user cancelled meanwhile must never be made.
+            func refuseIfNotWanted() throws {
                 if let sender = request.sender, !sender.isRunning { throw CommandError(.failed, "The command stopped, so nothing changed.") }
                 guard !model.store.isReadOnly || request.command == .rescan else { throw CommandError(.failed, model.store.readOnlyMessage) }
                 // A restore replaces the setup with the backup's when it ends, and a change made meanwhile would be lost.
@@ -72,8 +75,16 @@ final class CommandRequests {
                     throw CommandError(.busy, "Cicero is restoring a backup. Nothing changed. Try again when it’s done.")
                 }
                 guard model.hasScanned || !request.command.needsLibrary else {
-                    throw CommandError(.failed, "Cicero couldn’t read the library. Try again in a moment.")
+                    throw model.lastEndedScan == 0 ? CommandError(.busy, "Cicero is still reading the library. Nothing changed. Try again in a moment.")
+                        : CommandError(.failed, "Cicero couldn’t read the library. Try again in a moment.")
                 }
+            }
+            do {
+                try refuseIfNotWanted()
+                let proofing = request.command.needsLibrary ? try await LibraryContext.scanForProofing(model.data, shown: request.shown, environment: environment) : nil
+                let context = LibraryContext(library: proofing ?? model.library, data: model.data, shown: request.shown, environment: environment)
+                // Asked again after the proofing scan: a change the user cancelled meanwhile must never be made.
+                try refuseIfNotWanted()
                 answer = try await WriteRunner.run(request, in: context, writer: AppRequestWriter(model: model))
             } catch let error as CommandError {
                 answer = error.json
@@ -112,9 +123,9 @@ final class AppRequestWriter: Writer {
     }
 
     func activate(_ faces: [LibraryFace], untilQuit: Bool) async throws -> ActivationResult {
-        let operation = model.expect(faces, at: .on)
-        return try await withCheckedThrowingContinuation { continuation in
+        try await withCheckedThrowingContinuation { continuation in
             let queued = model.enqueue { model in
+                let operation = model.expect(faces, at: .on)
                 let result = untilQuit
                     ? await model.engine.activateTemporarily(faces, records: model.data.records)
                     : await model.engine.activate(faces, method: .inPlace, records: model.data.records)
@@ -131,9 +142,9 @@ final class AppRequestWriter: Writer {
     }
 
     func deactivate(_ faces: [LibraryFace]) async throws -> ActivationResult {
-        let operation = model.expect(faces, at: .off)
-        return try await withCheckedThrowingContinuation { continuation in
+        try await withCheckedThrowingContinuation { continuation in
             let queued = model.enqueue { model in
+                let operation = model.expect(faces, at: .off)
                 let result = await model.engine.deactivate(faces, records: model.data.records)
                 model.finish(result, operation: operation, undo: model.undo(restoring: faces, failed: result.failed))
                 continuation.resume(returning: result)

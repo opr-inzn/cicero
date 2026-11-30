@@ -5,6 +5,14 @@ import SwiftUI
 extension Color {
     static let canvas = Color(nsColor: .textBackgroundColor)
     static let ink = Color(nsColor: .textColor)
+    static let sidebarSelection = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? .white.withAlphaComponent(0.067)
+            : .black.withAlphaComponent(0.046)
+    })
+    static let selectionSeparator = Color(nsColor: NSColor(name: nil) { appearance in
+        .black.withAlphaComponent(appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 0.25 : 0.06)
+    })
     static let variable = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .systemGreen : NSColor(srgbRed: 0.16, green: 0.55, blue: 0.24, alpha: 1)
     })
@@ -94,7 +102,7 @@ struct FontLine: View {
             let text = text.isEmpty ? " " : text
             let scheme = colorScheme
             let scale = displayScale
-            let line = Self.line(of: font, in: height, scale: scale)
+            let line = Self.line(of: font, text: text, in: height, scale: scale)
             // A line can be much taller than the row (Zapfino's is 57.5 pt in a row of 22), and its swashes reach further.
             let room = UnclippedText(font: font).room
             let top = min(0, line.top - room.top), bottom = max(height, line.top + line.height + room.bottom)
@@ -131,15 +139,22 @@ struct FontLine: View {
         }
     }
 
-    private static func line(of font: CTFont, in height: CGFloat, scale: CGFloat) -> (top: CGFloat, height: CGFloat, baseline: CGFloat) {
+    private static func line(of font: CTFont, text: String, in height: CGFloat, scale: CGFloat) -> (top: CGFloat, height: CGFloat, baseline: CGFloat) {
         let pixel = { (value: CGFloat) in (value * scale).rounded(.down) / scale }
-        let ascent = CTFontGetAscent(font).rounded()
-        let line = pixel(ascent + CTFontGetDescent(font))
+        var ascent = CTFontGetAscent(font).rounded(), descent = CTFontGetDescent(font)
+        let ink = CTLineGetBoundsWithOptions(CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font])), .useGlyphPathBounds)
+        // Some fonts draw far past their own ascent, as FH Asfalt, whose capitals are 1.6 times as tall.
+        if ink.maxY > ascent + 0.5 || -ink.minY > descent + 0.5 {
+            ascent = ink.maxY.rounded()
+            descent = -ink.minY
+        }
+        let line = pixel(ascent + descent)
         let top = pixel((height - line) / 2)
         return (top, line, top + ascent)
     }
 
     private static func draw(_ text: String, font: CTFont, in context: inout GraphicsContext, x: CGFloat, width: CGFloat, baseline: CGFloat) {
+        guard width > 0 else { return }
         let color = Color.ink.resolve(in: context.environment).cgColor
         let attributes: [NSAttributedString.Key: Any] = [.font: font, NSAttributedString.Key(kCTForegroundColorAttributeName as String): color]
         let shown = NSMutableAttributedString(string: text, attributes: attributes)
@@ -267,12 +282,12 @@ struct ActivationSwitch: View {
 
     private var help: String {
         if family.state == .system { return "Installed with macOS" }
-        if family.isAdobeFonts { return "From Adobe Fonts, which Creative Cloud turns on and off" }
+        if family.isAdobeFonts { return "From Adobe Fonts, managed in Creative Cloud" }
         guard let app = family.app.map(FaceState.appDescription) else { return family.hasActive ? "Deactivate" : "Activate" }
         return switch model.position(of: family) {
-        case .app: "On in \(app) only. Click to turn on in every app."
-        case .on: "On in every app. Click to turn off, \(app) included."
-        case .off: "Off. Click to turn on in \(app) only."
+        case .app: "Active in \(app) only. Click to activate in all apps."
+        case .on: "Active in all apps. Click to deactivate everywhere, including \(app)."
+        case .off: "Inactive. Click to activate in \(app) only."
         }
     }
 
@@ -353,11 +368,11 @@ struct StatusTag: View {
     private var help: String {
         switch (family.temporaryScope, family.state) {
         case (.untilQuit, _): "Active until Cicero quits"
-        case (.whileAppsRun, _): "Active while its app is open"
+        case (.whileAppsRun, _): "Active while its apps are open"
         case (nil, .appOnly) where family.isAdobeFonts: "From Adobe Fonts, managed in Creative Cloud. Active in Adobe apps only."
         case (nil, _) where family.isAdobeFonts: "From Adobe Fonts, managed in Creative Cloud"
-        case (nil, .appOnly("Adobe")): "Active in Adobe apps only, from a folder they load fonts from by themselves"
-        case (nil, .appOnly(let app)): "Active in \(app) only, from a folder it loads fonts from by itself"
+        case (nil, .appOnly("Adobe")): "Active in Adobe apps only, from a folder they load automatically"
+        case (nil, .appOnly(let app)): "Active in \(app) only, from a folder it loads automatically"
         case (nil, _): ""
         }
     }
@@ -428,7 +443,8 @@ struct ValueSlider: View {
     private var drawn: some View {
         GeometryReader { geometry in
             let travel = max(geometry.size.width - knob, 1)
-            let fraction = (min(max(value, range.lowerBound), range.upperBound) - range.lowerBound) / (range.upperBound - range.lowerBound)
+            let span = range.upperBound - range.lowerBound
+            let fraction = span > 0 ? (min(max(value, range.lowerBound), range.upperBound) - range.lowerBound) / span : 0
             ZStack(alignment: .leading) {
                 Capsule().fill(.quaternary).frame(height: 4)
                 Capsule().fill(isEnabled ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
@@ -467,17 +483,21 @@ struct ValueField: View {
     var step: Double = 1
     var unit = ""
     var alignment = HorizontalAlignment.trailing
+    var scope: AnyHashable? = nil
     @State private var text = ""
-    @State private var owner: Binding<Double>?
+    @State private var edited = false
+    @State private var owner: (binding: Binding<Double>, range: ClosedRange<Double>, step: Double)?
     @FocusState private var isFocused: Bool
 
-    init(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, step: Double = 1, unit: String = "", alignment: HorizontalAlignment = .trailing) {
+    init(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, step: Double = 1, unit: String = "",
+         alignment: HorizontalAlignment = .trailing, scope: AnyHashable? = nil) {
         self.title = title
         _value = value
         self.range = range
         self.step = step
         self.unit = unit
         self.alignment = alignment
+        self.scope = scope
         // The number from the start, not once it appears: a field measured before it's on screen, as `TesterControls` does, would measure as wide as its title, which it shows while empty.
         _text = State(initialValue: Self.formatted(value.wrappedValue, step: step))
     }
@@ -500,21 +520,38 @@ struct ValueField: View {
             }
         }
         .monospacedDigit()
-        .onAppear { text = formatted(value) }
-        .onChange(of: value) { text = formatted($1) }
+        .onAppear {
+            edited = false
+            text = formatted(value)
+        }
+        .onChange(of: scope) { _, _ in
+            if edited { commit() }
+            owner = isFocused ? ($value, range, step) : nil
+            edited = false
+            text = formatted(value)
+        }
+        .onChange(of: value) { _, new in
+            edited = false
+            text = formatted(new)
+        }
         .onChange(of: isFocused) {
             if $1 {
-                owner = $value
+                owner = ($value, range, step)
             } else {
-                commit()
+                if edited { commit() }
                 owner = nil
+                edited = false
+                text = formatted(value)
             }
         }
     }
 
     @ViewBuilder
     private var number: some View {
-        let field = TextField(title, text: $text)
+        let field = TextField(title, text: Binding(get: { text }, set: {
+            if $0 != text { edited = true }
+            text = $0
+        }))
             .labelsHidden()
             .textFieldStyle(.plain)
             .focused($isFocused)
@@ -538,16 +575,18 @@ struct ValueField: View {
     }
 
     private func commit() {
-        let target = owner ?? $value
-        guard text != formatted(target.wrappedValue) else { return }
+        let target = owner ?? ($value, range, step)
+        edited = false
+        guard text != Self.formatted(target.binding.wrappedValue, step: target.step) else { return }
         if let typed { set(typed, on: target) } else { text = formatted(value) }
     }
 
-    private func set(_ new: Double, on target: Binding<Double>? = nil) {
-        let target = target ?? owner ?? $value
-        let new = min(max((new / step).rounded() * step, range.lowerBound), range.upperBound)
+    private func set(_ new: Double, on target: (binding: Binding<Double>, range: ClosedRange<Double>, step: Double)? = nil) {
+        let target = target ?? owner ?? ($value, range, step)
+        edited = false
+        let clamped = min(max((new / target.step).rounded() * target.step, target.range.lowerBound), target.range.upperBound)
         // Within a thousandth of a step: rounding to the step can leave the same number a hair apart.
-        if abs(new - target.wrappedValue) > step / 1000 { target.wrappedValue = new }
+        if abs(clamped - target.binding.wrappedValue) > target.step / 1000 { target.binding.wrappedValue = clamped }
         text = formatted(value)
     }
 
@@ -698,52 +737,10 @@ struct FolderActivationPicker: View {
     }
 }
 
-struct SubfolderActivationPicker: View {
-    let folder: WatchedFolder
-    let relativePath: String
-    let parentName: String
-    let askForApp: () -> Void
-    @Environment(AppModel.self) private var model
-
-    private static let inherit = "\u{0}inherit", active = "\u{0}active", specificApp = "\u{0}app"
-
-    var body: some View {
-        let own = folder.subfolders[relativePath]
-        let inherited = folder.inheritedPolicy(forSubfolder: relativePath)
-        let inheritedLabel = inherited.isActive ? "Active" : inherited.appName.map { "Active in \(FaceState.appDescription($0))" } ?? "Inactive"
-        Picker(selection: Binding(
-            get: {
-                guard let own else { return Self.inherit }
-                return own.isActive ? Self.active : own.appName ?? ""
-            },
-            set: { choice in
-                switch choice {
-                case Self.inherit: model.setActivation(ofSubfolder: relativePath, in: folder.id, policy: nil)
-                case Self.specificApp: askForApp()
-                case Self.active: model.setActivation(ofSubfolder: relativePath, in: folder.id, policy: FolderPolicy(isActive: true))
-                default: model.setActivation(ofSubfolder: relativePath, in: folder.id, policy: FolderPolicy(isActive: false, appName: choice.isEmpty ? nil : choice))
-                }
-            }
-        )) {
-            Text("Same as “\(parentName)” (\(inheritedLabel))").tag(Self.inherit)
-            Divider()
-            Text("Inactive").tag("")
-            Text("Active").tag(Self.active)
-            Text("Active in Adobe Apps").tag("Adobe")
-            if let app = own?.appName, app != "Adobe" {
-                Text("Active in \(FaceState.appDescription(app))").tag(app)
-            }
-            Divider()
-            Text("Active in Specific App").tag(Self.specificApp)
-        } label: {
-            Label("Fonts in This Folder", systemImage: "switch.2")
-        }
-    }
-}
-
 struct PopUpPicker<Value: Hashable>: NSViewRepresentable {
     let options: [(title: String, value: Value)]
     @Binding var selection: Value
+    var accessibilityLabel: String? = nil
 
     func makeNSView(context: Context) -> NSPopUpButton {
         let button = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -757,10 +754,17 @@ struct PopUpPicker<Value: Hashable>: NSViewRepresentable {
         let titles = options.map(\.title)
         if button.itemTitles != titles {
             button.removeAllItems()
-            button.addItems(withTitles: titles)
+            for title in titles {
+                button.menu?.addItem(NSMenuItem(title: title, action: nil, keyEquivalent: ""))
+            }
         }
         button.selectItem(at: options.firstIndex { $0.value == selection } ?? -1)
-        context.coordinator.onChoose = { index in selection = options[index].value }
+        button.isEnabled = context.environment.isEnabled
+        if let accessibilityLabel { button.setAccessibilityLabel(accessibilityLabel) }
+        context.coordinator.onChoose = { index in
+            guard options.indices.contains(index) else { return }
+            selection = options[index].value
+        }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSPopUpButton, context: Context) -> CGSize? {
@@ -798,7 +802,10 @@ struct IconSegments<Value: Hashable>: NSViewRepresentable {
 
     func updateNSView(_ control: NSSegmentedControl, context: Context) {
         control.selectedSegment = options.firstIndex { $0.value == selection } ?? -1
-        context.coordinator.onChoose = { index in selection = options[index].value }
+        context.coordinator.onChoose = { index in
+            guard options.indices.contains(index) else { return }
+            selection = options[index].value
+        }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSegmentedControl, context: Context) -> CGSize? {
@@ -887,28 +894,6 @@ final class SegmentTarget: NSObject {
 }
 
 extension View {
-    @ViewBuilder func fadingTopBar(@ViewBuilder _ bar: () -> some View) -> some View {
-        let fade: CGFloat = 18
-        let fadingBar = bar()
-            .background(.background)
-            .overlay(alignment: .bottom) {
-                Rectangle()
-                    .fill(.background)
-                    .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom))
-                    .frame(height: fade)
-                    .offset(y: fade)
-                    .allowsHitTesting(false)
-            }
-        if #available(macOS 26, *) {
-            scrollEdgeEffectHidden(true, for: .top)
-                .contentMargins(.top, fade, for: .scrollContent)
-                .safeAreaBar(edge: .top, spacing: 0) { fadingBar }
-        } else {
-            contentMargins(.top, fade, for: .scrollContent)
-                .safeAreaInset(edge: .top, spacing: 0) { fadingBar }
-        }
-    }
-
     func formFooter() -> some View {
         padding(.top, -4)
     }
@@ -940,22 +925,33 @@ struct FlowLayout: Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout [Child]) -> CGSize {
         let width = proposal.width ?? .infinity
-        let lines = lines(of: cache, width: width)
+        let fitted = fittedChildren(cache, subviews: subviews, width: width)
+        let lines = lines(of: fitted, width: width)
         let widest = lines.map(\.width).max() ?? 0
         let height = lines.map(\.height).reduce(0, +) + lineSpacing * CGFloat(max(lines.count - 1, 0))
         return CGSize(width: min(widest, width), height: height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout [Child]) {
+        let fitted = fittedChildren(cache, subviews: subviews, width: bounds.width)
         var y = bounds.minY
-        for line in lines(of: cache, width: bounds.width) {
+        for line in lines(of: fitted, width: bounds.width) {
             var x = bounds.minX
             for index in line.children {
-                let child = cache[index]
+                let child = fitted[index]
                 subviews[index].place(at: CGPoint(x: x, y: y + line.baseline - child.baseline), proposal: ProposedViewSize(child.size))
                 x += child.size.width + spacing
             }
             y += line.height + lineSpacing
+        }
+    }
+
+    private func fittedChildren(_ cache: [Child], subviews: Subviews, width: CGFloat) -> [Child] {
+        guard width.isFinite, width > 0 else { return cache }
+        return cache.enumerated().map { index, child in
+            guard child.size.width > width else { return child }
+            let dimensions = subviews[index].dimensions(in: ProposedViewSize(width: width, height: nil))
+            return Child(size: CGSize(width: min(dimensions.width, width), height: dimensions.height), baseline: dimensions[.firstTextBaseline])
         }
     }
 
@@ -1010,25 +1006,40 @@ struct PreviewOptionsButton: View {
 
 private struct PreviewOptions: View {
     @Environment(PreviewSettings.self) private var preview
+    @Environment(AppModel.self) private var model
     let own: OwnPreviewOptions?
+    private var sources: SampleSources { .shared }
 
     var body: some View {
         @Bindable var preview = preview
         let text = own?.text ?? $preview.sampleText
+        let waiting = own == nil && sources.loading == .presets
         Form {
             Section {
-                TextField("Preview Text", text: text, prompt: Text(own?.placeholder ?? "Preview Text"))
+                TextField("Preview Text", text: waiting ? .constant("") : text,
+                          prompt: Text(waiting ? "Getting a text from Wikipedia…" : own?.placeholder ?? "Preview text"))
                     .labelsHidden()
+                    .noAutoFill()
+                    .disabled(waiting)
                 HStack {
                     Menu("Presets\u{200A}") {
-                        ForEach(preview.savedPresets, id: \.self) { sample in
-                            Button(Self.title(of: sample)) { text.wrappedValue = sample }
+                        if own == nil {
+                            Section("Random") {
+                                RandomTextMenu(place: .presets, current: { text.wrappedValue }, wholeParagraph: false,
+                                               apply: { choose($0, in: text) }, showMessage: { [model] in model.showToast($0) })
+                            }
                         }
                         if !preview.savedPresets.isEmpty {
-                            Divider()
+                            Section("Saved") {
+                                ForEach(preview.savedPresets, id: \.self) { sample in
+                                    Button(Self.title(of: sample)) { choose(sample, in: text) }
+                                }
+                            }
                         }
-                        ForEach(PreviewSettings.presets, id: \.self) { sample in
-                            Button(sample) { text.wrappedValue = sample }
+                        Section {
+                            ForEach(PreviewSettings.presets, id: \.self) { sample in
+                                Button(sample) { choose(sample, in: text) }
+                            }
                         }
                     }
                     .menuStyle(.button)
@@ -1037,16 +1048,16 @@ private struct PreviewOptions: View {
                     Spacer()
                     if preview.isSavedPreset(text.wrappedValue) {
                         Button("Remove Preset") { preview.savedPresets.removeAll { $0 == text.wrappedValue } }
-                            .help("Takes the preview text out of Presets")
+                            .help("Remove the current preview text from Presets")
                     } else {
                         Button("Save as Preset") { preview.savedPresets.append(text.wrappedValue) }
                             .disabled(!preview.canSavePreset(text.wrappedValue))
-                            .help("Adds the preview text to Presets")
+                            .help("Save the current preview text as a preset")
                     }
                 }
                 // ß in capitals is SS, as the text is set in every font, not all of which have ẞ.
                 LabeledContent("Case") {
-                    CaseButtons { text.wrappedValue = $0.apply(to: text.wrappedValue) }
+                    CaseButtons { choose($0.apply(to: text.wrappedValue), in: text) }
                 }
             }
             Section {
@@ -1062,12 +1073,22 @@ private struct PreviewOptions: View {
                 } else {
                     row("Size", $preview.size, range: PreviewSettings.sizes, unit: " pt")
                 }
+                if own == nil {
+                    row("Leading", $preview.gridLineSpacing, range: PreviewSettings.lineSpacings, step: 5, unit: "%")
+                        .help("Line spacing, as a percentage of the font size, when a sample takes more than one line")
+                }
             }
         }
+        .onChange(of: text.wrappedValue) { if own == nil { sources.stop(at: .presets) } }
         .formStyle(.grouped)
         .popoverFormMargins()
         .frame(width: 340)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func choose(_ sample: String, in text: Binding<String>) {
+        if own == nil { sources.stop(at: .presets) }
+        text.wrappedValue = sample
     }
 
     private static func title(of preset: String) -> String {
@@ -1085,6 +1106,11 @@ private struct PreviewOptions: View {
 }
 
 extension View {
+    // Unmarked, a field is one AppKit's AutoFill guesses could take a name or an address: on its first use after launch, AutoFill's empty suggestions window flashed over the rest of the field's popover.
+    func noAutoFill() -> some View {
+        textContentType(NSTextContentType(rawValue: "none"))
+    }
+
     @ViewBuilder func popoverFormMargins() -> some View {
         if #available(macOS 26, *) {
             self
@@ -1096,15 +1122,20 @@ extension View {
 }
 
 struct WindowTitleTint: ViewModifier {
-    @Environment(\.appearsActive) private var appearsActive
     @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
-        if appearsActive && colorScheme == .dark {
+        if colorScheme == .dark {
             content.foregroundStyle(Color.ink.opacity(0.92))
         } else {
-            content.foregroundStyle(.primary.opacity(appearsActive ? 0.83 : 0.34))
+            content.foregroundStyle(.primary.opacity(0.83))
         }
+    }
+}
+
+struct WindowSubtitleTint: ViewModifier {
+    func body(content: Content) -> some View {
+        content.foregroundStyle(.secondary)
     }
 }
 
@@ -1116,6 +1147,6 @@ struct InfoButton: View {
             Label("Info", systemImage: "info.circle")
         }
         .toggleStyle(.toolbar)
-        .help("Info")
+        .help(model.isInfoShown ? "Hide Info" : "Show Info")
     }
 }

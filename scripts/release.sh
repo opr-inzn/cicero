@@ -31,15 +31,25 @@ fi
 
 if [[ $# -ge 1 ]]; then
     plutil -replace CFBundleShortVersionString -string "$1" Resources/Info.plist
-    BUILD=$(( $(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' Resources/Info.plist) + 1 ))
+    CURRENT_BUILD=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' Resources/Info.plist)
+    BASE="${CURRENT_BUILD%%.*}"
+    if [[ "$1" =~ -nightly\.([0-9]+)$ ]]; then
+        NIGHTLY_NUM="${BASH_REMATCH[1]}"
+        FEED=${CICERO_FEED_URL:-https://github.com/opr-inzn/cicero/releases/latest/download/appcast.xml}
+        if FEED_TEXT=$(curl -fsSL --max-time 30 "$FEED" 2>/dev/null); then
+            STABLE=$(awk '/<item>/{b=""} {b=b $0} /<\/item>/{if (b !~ /<sparkle:channel>/) print b}' <<<"$FEED_TEXT" |
+                sed -n 's|.*<sparkle:version>\([0-9.]*\)</sparkle:version>.*|\1|p' | sort -V | tail -1)
+            [[ -n "$STABLE" ]] && BASE="$STABLE"
+        fi
+        BUILD="$BASE.$NIGHTLY_NUM"
+    else
+        BUILD=$(( BASE + 1 ))
+    fi
     plutil -replace CFBundleVersion -string "$BUILD" Resources/Info.plist
 fi
 VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resources/Info.plist)
-# Before building and notarizing, which take a while: a build installed copies would never be offered isn't worth it.
 ./scripts/check-version.sh
-# The app has CHANGELOG.md in it and shows this version's notes in What's New after the update, so they go in first.
 grep -qx "## $VERSION" CHANGELOG.md || { echo "Add a \"## $VERSION\" section to CHANGELOG.md first: What's New shows it." >&2; exit 1; }
-# Help → Version History opens help/version-history.md on GitHub, which has this version's notes once it's committed.
 ./scripts/make-version-history.sh
 echo "Releasing Cicero $VERSION, signed by $IDENTITY"
 

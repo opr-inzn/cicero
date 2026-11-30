@@ -7,7 +7,7 @@ New to Cicero? Start with [Getting started](getting-started.md). To open this gu
 ## Contents
 
 1. **[Getting started](getting-started.md)**\
-   [Install Cicero](getting-started.md#install-cicero) · [Move it to Applications](getting-started.md#move-cicero-to-applications) · [Find your way around](getting-started.md#find-your-way-around) · [Add your fonts](getting-started.md#add-your-fonts) · [Coming from FontExplorer X, FontBase or Font Book](getting-started.md#coming-from-fontexplorer-x-fontbase-or-font-book) · [The menu bar](getting-started.md#cicero-in-the-menu-bar) · [Keep Cicero up to date](getting-started.md#keep-cicero-up-to-date)
+   [Install Cicero](getting-started.md#install-cicero) · [Move it to Applications](getting-started.md#move-cicero-to-applications) · [Find your way around](getting-started.md#find-your-way-around) · [Add your fonts](getting-started.md#add-your-fonts) · [Coming from FontExplorer X, FontBase or Font Book](getting-started.md#coming-from-fontexplorer-x-fontbase-or-font-book) · [Close Cicero’s windows](getting-started.md#close-ciceros-windows) · [Keep Cicero up to date](getting-started.md#keep-cicero-up-to-date)
 2. **[Browsing and previewing](browsing.md)**\
    [List, grid and specimens](browsing.md#choose-a-view) · [Search](browsing.md#search) · [Similar fonts](browsing.md#find-similar-fonts) · [Select fonts](browsing.md#select-fonts) · [Quick Look](browsing.md#take-a-quick-look) · [Font pages](browsing.md#open-a-font-page) · [Ligatures](browsing.md#see-a-fonts-ligatures) · [The Info panel](browsing.md#see-a-fonts-details) · [Features](browsing.md#try-opentype-features) · [Variable axes](browsing.md#try-variable-axes) · [Preview Options](browsing.md#change-the-preview-text-and-size) · [Compare](browsing.md#compare-fonts)
 3. **[Activating fonts](activating.md)**\
@@ -17,7 +17,7 @@ New to Cicero? Start with [Getting started](getting-started.md). To open this gu
 5. **[Character sets and languages](character-sets.md)**\
    [Character sets](character-sets.md#character-sets) · [Your own sets](character-sets.md#make-your-own-coverage-set) · [Character Toolbox](character-sets.md#the-character-toolbox) · [Languages](character-sets.md#how-cicero-decides-a-font-supports-a-language)
 6. **[Conflicts](problems.md)**\
-   [Installed Twice](problems.md#installed-twice) · [Missing Files](problems.md#missing-files) · [Damaged or Unreadable Files](problems.md#damaged-or-unreadable-files) · [Fonts on External Disks](problems.md#fonts-on-external-disks) · [Duplicates](problems.md#duplicates) · [Shared Style Names](problems.md#shared-style-names)
+   [Extra Copies](problems.md#extra-copies) · [Missing Files](problems.md#missing-files) · [Damaged or Unreadable Files](problems.md#damaged-or-unreadable-files) · [Unavailable Fonts](problems.md#unavailable-fonts) · [Shared Style Names](problems.md#shared-style-names)
 7. **[Export, backup and restore](export-and-backup.md)**\
    [Export fonts](export-and-backup.md#export-fonts) · [Back up](export-and-backup.md#back-up-your-library) · [Restore](export-and-backup.md#restore-a-backup)
 8. **[Troubleshooting](troubleshooting.md)**\

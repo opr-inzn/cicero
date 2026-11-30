@@ -15,7 +15,7 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
     let added: Date
     let year: Int
     let rating: Int
-    let tags: [TagColor]
+    let tags: [TagDot]
     var position = 0
     let libraryPosition: Int
 
@@ -33,7 +33,7 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
         let foundryName: (Family) -> String?
         let classificationName: (Family) -> String
         let ratings: [String: Int]
-        let tagDots: [String: [TagColor]]
+        let tagDots: [String: [TagDot]]
 
         @MainActor init(_ model: AppModel) {
             library = model.library
@@ -229,12 +229,12 @@ struct FontList: View {
     @AppStorage("fontList.columnOrder") private var columnOrder = ""
     @State private var anchor = SelectionAnchor()
     @State private var resizing: (column: FontListColumn, start: [FontListColumn: CGFloat])?
+    @State private var dragWidths: [FontListColumn: CGFloat]?
     @State private var fitting: FontListColumn?
     @State private var moving: (column: FontListColumn, start: CGFloat, offset: CGFloat)?
     @FocusState private var focused: Bool
     @State private var visibleWidth: CGFloat = 900
     @State private var visibleHeight: CGFloat = 0
-    @State private var position = ScrollPosition(idType: String.self)
 
     var body: some View {
         let columns = shownColumns
@@ -247,34 +247,36 @@ struct FontList: View {
             ScrollView {
                 // A lazy stack, not a Table: a Table makes every row's cells whenever an accessibility client, like a password manager's autofill, walks the window.
                 LazyVStack(spacing: 0) {
-                    // The rows themselves, not Array(rows.enumerated()), which copied every row at each update.
                     ForEach(rows) { row in
                         FontListRow(row: row, columns: columns, widths: widths, isStriped: !row.position.isMultiple(of: 2),
-                                    isSelected: model.selectedIDs.contains(row.id), model: model, moving: moved)
+                                    model: model, moving: moved,
+                                    previous: row.position > 0 ? rows[row.position - 1].id : nil,
+                                    next: row.position + 1 < rows.count ? rows[row.position + 1].id : nil)
                             .modifier(FamilyItem(family: row.family, order: FamilyOrder(families), model: model, anchor: $anchor) { focused = true })
                             .onAppear { ReadAhead.around(row.family, in: families) }
                     }
                 }
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 .scrollTargetLayout()
                 .padding(.bottom, 8)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { visibleWidth = $0 }
+                .scrollTopAnchor()
                 .modifier(DeselectsOnEmptyClick(model: model, height: visibleHeight) { focused = true })
             }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.width - $0.contentInsets.leading - $0.contentInsets.trailing } action: { _, width in
+                if width > 0 { visibleWidth = width }
+            }
             .topBar {
-                header(columns: columns, widths: widths, sort: sort)
+                header(columns: columns, widths: widths, sort: sort).topBarTint()
             }
             .hardTopScrollEdge()
             .visibleHeight($visibleHeight)
-            .modifier(KeepsTopOnResize(position: $position))
+            .modifier(KeepsTopOnResize(proxy: proxy))
             .background(Color.canvas)
             .focusable()
             .focused($focused)
             .focusEffectDisabled()
             .modifier(TakesStartFocus(focused: $focused))
-            .modifier(FamilyKeys(order: FamilyOrder(families), anchor: $anchor, proxy: proxy, position: $position))
-            .onKeyPress(keys: [.upArrow, .downArrow]) { press in
-                move(press.key == .downArrow ? 1 : -1, in: families, extending: press.modifiers.contains(.shift), proxy: proxy)
-            }
+            .modifier(FamilyKeys(order: FamilyOrder(families), anchor: $anchor, proxy: proxy))
         }
         .onChange(of: model.shownSort, initial: true) {
             if let column = model.shownSort, column.canHide, allColumns.contains(column), !shownColumns.contains(column) { setShown(true, column) }
@@ -383,6 +385,11 @@ struct FontList: View {
         for (column, width) in savedWidths where column.defaultWidth != nil {
             widths[column] = max(column.minimumWidth, width)
         }
+        if let dragWidths {
+            for (column, width) in dragWidths where column.defaultWidth != nil {
+                widths[column] = max(column.minimumWidth, width)
+            }
+        }
         return widths
     }
 
@@ -482,7 +489,13 @@ struct FontList: View {
 
     @ViewBuilder
     private func divider(between left: FontListColumn, and right: FontListColumn, in columns: [FontListColumn], widths: [FontListColumn: CGFloat]) -> some View {
-        let endResize = { resizing = nil }
+        let endResize = {
+            if let dragWidths {
+                setWidths(dragWidths)
+                self.dragWidths = nil
+            }
+            resizing = nil
+        }
         if resizeEdge(right, in: columns) == .leading, resizeEdge(left, in: columns) == .leading {
             let givers = Array(columns.drop { $0 != right })
             ColumnDivider(resize: { resize(left, by: $0, takingFrom: givers, widths: widths) }, endResize: endResize) { fitting = left }
@@ -503,31 +516,33 @@ struct FontList: View {
 
     private func resize(_ column: FontListColumn, by change: CGFloat, widths: [FontListColumn: CGFloat]) {
         if resizing?.column != column {
-            setWidths(widths)
+            dragWidths = widths
             resizing = (column, widths)
         }
         guard let start = resizing?.start else { return }
         let room = max(0, (start[.preview] ?? 0) - FontListColumn.preview.minimumWidth)
-        setWidths([column: (start[column] ?? column.minimumWidth) + min(change, room)])
+        var next = dragWidths ?? start
+        next[column] = max(column.minimumWidth, ((start[column] ?? column.minimumWidth) + min(change, room)).rounded())
+        dragWidths = next
     }
 
     private func resize(_ column: FontListColumn, by change: CGFloat, takingFrom givers: [FontListColumn], widths: [FontListColumn: CGFloat]) {
         if resizing?.column != column {
-            setWidths(widths)
+            dragWidths = widths
             resizing = (column, widths)
         }
         guard let start = resizing?.start else { return }
         let width = start[column] ?? column.minimumWidth
         var needed = max(change, column.minimumWidth - width)
-        var result: [FontListColumn: CGFloat] = [:]
+        var next = dragWidths ?? start
         for giver in givers.reversed() {
             let available = (start[giver] ?? giver.minimumWidth) - giver.minimumWidth
             let taken = needed > 0 ? min(needed, max(0, available)) : needed
-            result[giver] = (start[giver] ?? giver.minimumWidth) - taken
+            next[giver] = max(giver.minimumWidth, ((start[giver] ?? giver.minimumWidth) - taken).rounded())
             needed -= taken
         }
-        result[column] = width + max(change, column.minimumWidth - width) - needed
-        setWidths(result)
+        next[column] = max(column.minimumWidth, (width + max(change, column.minimumWidth - width) - needed).rounded())
+        dragWidths = next
     }
 
     private func widest(_ column: FontListColumn, in rows: [FontRow]) -> [FontRow] {
@@ -591,14 +606,6 @@ struct FontList: View {
         }.sorted().joined(separator: ",")
         if text != columnWidths { columnWidths = text }
     }
-
-    private func move(_ step: Int, in families: [Family], extending: Bool, proxy: ScrollViewProxy) -> KeyPress.Result {
-        guard let target = FamilySelection.step(step, in: families.map(\.id), selection: &model.selectedIDs, anchor: &anchor, extending: extending) else {
-            return .ignored
-        }
-        proxy.scrollTo(target)
-        return .handled
-    }
 }
 
 private struct HeaderCell: View {
@@ -629,17 +636,24 @@ private struct HeaderCell: View {
             .onEnded { _ in endMove() }, isEnabled: isMovable)
         .onChange(of: isMoving) { _, now in if !now { endMove() } }
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(column.comparator != nil ? .isButton : [])
+        .accessibilityValue(column == sortColumn ? (ascending ? "Ascending" : "Descending") : "")
         .accessibilityAction { if column.comparator != nil { sort() } }
     }
 }
 
-private struct ColumnDivider: View {
+struct ColumnDivider: View {
     let resize: (CGFloat) -> Void
     let endResize: () -> Void
     let fit: () -> Void
     @GestureState private var isResizing = false
     @State private var isOver = false
+
+    init(resize: @escaping (CGFloat) -> Void, endResize: @escaping () -> Void, fit: @escaping () -> Void) {
+        self.resize = resize
+        self.endResize = endResize
+        self.fit = fit
+    }
 
     var body: some View {
         Rectangle().fill(.separator).frame(width: 1, height: 16)
@@ -687,14 +701,17 @@ private struct FontListRow: View {
     let columns: [FontListColumn]
     let widths: [FontListColumn: CGFloat]
     let isStriped: Bool
-    let isSelected: Bool
+    var isSelected: Bool? = nil
     let model: AppModel
     let moving: MovingColumn?
+    var previous: FontRow.ID? = nil
+    var next: FontRow.ID? = nil
 
     static let spacing: CGFloat = 12
-    static let inset: CGFloat = 12
+    static let inset = ListRowBackground.contentInset
 
     var body: some View {
+        let selected = isSelected ?? model.selectedIDs.contains(row.id)
         HStack(spacing: Self.spacing) {
             ForEach(columns) { column in
                 let isMoving = moving?.column == column
@@ -707,11 +724,9 @@ private struct FontListRow: View {
         .padding(.horizontal, Self.inset)
         .frame(height: 30)
         .background {
-            if isSelected {
-                RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.25)).padding(.horizontal, 4)
-            } else if isStriped {
-                Rectangle().fill(.quaternary.opacity(0.35))
-            }
+            ListRowBackground(isSelected: selected, isStriped: isStriped,
+                              joinsAbove: selected && (previous.map(model.selectedIDs.contains) ?? false),
+                              joinsBelow: selected && (next.map(model.selectedIDs.contains) ?? false))
         }
     }
 
@@ -724,7 +739,7 @@ private struct FontListRow: View {
         case .name:
             HStack(spacing: 6) {
                 Text(row.name).lineLimit(1).truncationMode(.middle)
-                TagDots(colors: row.tags)
+                TagDots(dots: row.tags)
                 StatusTag(family: family)
                 VariableTag(family: family)
             }
@@ -759,7 +774,7 @@ private struct FontListRow: View {
                 Image(systemName: "checkmark").foregroundStyle(.secondary).accessibilityLabel("Has all of \(column.title(model))")
             case .missing(let missing, _):
                 Text("\(missing.plain) missing").foregroundStyle(.secondary).lineLimit(1)
-                    .accessibilityLabel("\(missing.plain) missing from \(column.title(model))")
+                    .accessibilityLabel("\(missing.plain) \(missing == 1 ? "character" : "characters") missing from \(column.title(model))")
             default:
                 EmptyView()
             }

@@ -16,6 +16,9 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
     let roomAbove: CGFloat
     let roomBelow: CGFloat
     var caseChange: CaseChange?
+    var isFirstTester = true
+    let place: SampleSources.Place
+    let showMessage: (String) -> Void
     @ViewBuilder let menu: () -> MenuContent
 
     func makeCoordinator() -> Coordinator { Coordinator(text: $text, glyphs: $glyphs, defaultText: defaultText) }
@@ -61,14 +64,25 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         update(view, context: context)
         if caseChange != coordinator.caseChange {
             coordinator.caseChange = caseChange
-            if let caseChange { (view as? SampleTextView)?.convert(caseChange.conversion, in: font) }
+            let focused = view.window?.firstResponder
+            if let caseChange, focused === view || (isFirstTester && !(focused is SampleTextView)) {
+                let conversion = caseChange.conversion
+                let font = font
+                DispatchQueue.main.async { [weak view] in
+                    (view as? SampleTextView)?.convert(conversion, in: font)
+                }
+            }
         }
     }
 
+    static func dismantleNSView(_ view: NSTextView, coordinator: Coordinator) {
+        (view as? SampleTextView)?.tearDown()
+    }
+
     func sizeThatFits(_ proposal: ProposedViewSize, nsView view: NSTextView, context: Context) -> CGSize? {
-        guard let width = proposal.width, width.isFinite, let manager = view.textLayoutManager, let container = view.textContainer
+        guard let width = proposal.width, width.isFinite, width > 0, let manager = view.textLayoutManager, let container = view.textContainer
         else { return nil }
-        let lineWidth = width - 2 * margin
+        let lineWidth = max(1, width - 2 * margin)
         if container.size.width != lineWidth { container.size = NSSize(width: lineWidth, height: .greatestFiniteMagnitude) }
         var bottom: CGFloat = 0
         manager.enumerateTextLayoutFragments(from: manager.documentRange.location, options: [.ensuresLayout, .ensuresExtraLineFragment]) {
@@ -79,8 +93,8 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
     }
 
     private func setMenu(of view: NSTextView) {
-        (view as? SampleTextView)?.makeMenu = { [menu] in
-            NSHostingMenu(rootView: SampleMenu(view: view, content: menu()))
+        (view as? SampleTextView)?.makeMenu = { [weak view, menu, place, showMessage] in
+            view.map { NSHostingMenu(rootView: SampleMenu(view: $0, place: place, showMessage: showMessage, content: menu())) }
         }
     }
 
@@ -95,6 +109,7 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         let restyles = style != coordinator.style || storage.length != coordinator.styledLength
         // Only on a change, not on every keystroke, which would upset typing with an input method.
         guard restyles || glyphStyle != coordinator.glyphStyle || glyphs != coordinator.markedGlyphs else { return }
+        guard !view.hasMarkedText() else { return }
         coordinator.style = style
         coordinator.glyphStyle = glyphStyle
         coordinator.markedGlyphs = glyphs
@@ -137,7 +152,7 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
             paragraph.maximumLineHeight = lineHeight
             paragraph.alignment = alignment
             var attributes: [NSAttributedString.Key: Any] = [.font: font as NSFont, .paragraphStyle: paragraph, .foregroundColor: NSColor.textColor]
-            // A kern of 0 means no kerning at all, so pairs like Va stood apart; and not tracking, which breaks ligatures apart once it isn't 0.
+            // A kern of 0 means no kerning at all, so pairs like Va stood apart, and not tracking, which breaks ligatures apart once it isn't 0.
             if kerning != 0 { attributes[.kern] = kerning }
             return attributes
         }
@@ -184,6 +199,7 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         func textStorage(_ storage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions, range: NSRange,
                          changeInLength: Int) {
             guard editedMask.contains(.editedCharacters), !isSettingText else { return }
+            styledLength = storage.length
             if storage.string != text.wrappedValue { text.wrappedValue = storage.string }
             let pasted = storage.sampleGlyphs()
             markedGlyphs = pasted
@@ -234,7 +250,7 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
 
 private final class SampleTextView: NSTextView {
     var content: NSTextContentStorage?
-    var makeMenu: (() -> NSMenu)?
+    var makeMenu: (() -> NSMenu?)?
     var roomAbove: CGFloat = 0 {
         didSet {
             guard roomAbove != oldValue else { return }
@@ -243,6 +259,11 @@ private final class SampleTextView: NSTextView {
         }
     }
     private var shownMenu: NSMenu?
+
+    func tearDown() {
+        makeMenu = nil
+        shownMenu = nil
+    }
 
     override var textContainerOrigin: NSPoint { NSPoint(x: textContainerInset.width, y: roomAbove) }
 
@@ -281,6 +302,23 @@ private final class SampleTextView: NSTextView {
                                           restrictedToTypesFrom allowedTypes: [NSPasteboard.PasteboardType]?) -> NSPasteboard.PasteboardType? {
         if availableTypes.contains(.sampleClip), allowedTypes?.contains(.sampleClip) ?? true { return .sampleClip }
         return super.preferredPasteboardType(from: availableTypes, restrictedToTypesFrom: allowedTypes)
+    }
+
+    func replaceText(with string: String) {
+        guard let window, let storage = textStorage else { return }
+        if hasMarkedText() {
+            inputContext?.discardMarkedText()
+            unmarkText()
+        }
+        if !(window.firstResponder is NSText) { window.makeFirstResponder(self) }
+        let all = NSRange(location: 0, length: storage.length)
+        breakUndoCoalescing()
+        guard shouldChangeText(in: all, replacementString: string) else { return }
+        let attributes = typingAttributes.filter { $0.key != .sampleGlyph && $0.key != .glyphInfo }
+        storage.replaceCharacters(in: all, with: NSAttributedString(string: string, attributes: attributes))
+        didChangeText()
+        breakUndoCoalescing()
+        setSelectedRange(NSRange(location: storage.length, length: 0))
     }
 
     func convert(_ conversion: CaseConversion, in font: CTFont) {
@@ -344,6 +382,8 @@ private final class SampleTextView: NSTextView {
 
 private struct SampleMenu<Content: View>: View {
     weak var view: NSTextView?
+    let place: SampleSources.Place
+    let showMessage: (String) -> Void
     let content: Content
 
     var body: some View {
@@ -353,6 +393,12 @@ private struct SampleMenu<Content: View>: View {
         Button("Copy", systemImage: "doc.on.doc") { view?.copy(nil) }
             .disabled(!hasSelection)
         Button("Paste", systemImage: "doc.on.clipboard") { view?.paste(nil) }
+        Divider()
+        RandomTextMenu(place: place, current: { view?.window == nil ? nil : view?.string }, wholeParagraph: true,
+                       apply: { (view as? SampleTextView)?.replaceText(with: $0) }, showMessage: showMessage)
+        if let article = SampleSources.shared.source(of: view?.string ?? "") {
+            Button("Open “\(article.title)” on Wikipedia", systemImage: "safari") { NSWorkspace.shared.open(article.url) }
+        }
         Divider()
         content
     }
@@ -375,6 +421,12 @@ nonisolated private final class SampleLayoutManager: NSTextLayoutManager {
 
 nonisolated private final class UnclippedFragment: NSTextLayoutFragment {
     private var raise: CGFloat { (textLayoutManager as? SampleLayoutManager)?.raise ?? 0 }
+    private var cachedSurface: (raise: CGFloat, lines: Int, base: CGRect, bounds: CGRect)?
+
+    override func invalidateLayout() {
+        cachedSurface = nil
+        super.invalidateLayout()
+    }
 
     override func draw(at point: CGPoint, in context: CGContext) {
         super.draw(at: CGPoint(x: point.x, y: point.y - raise), in: context)
@@ -382,7 +434,12 @@ nonisolated private final class UnclippedFragment: NSTextLayoutFragment {
 
     override var renderingSurfaceBounds: CGRect {
         let raise = raise
-        return textLineFragments.reduce(super.renderingSurfaceBounds.offsetBy(dx: 0, dy: -raise)) { bounds, line in
+        let base = super.renderingSurfaceBounds
+        let lines = textLineFragments
+        if let cached = cachedSurface, cached.raise == raise, cached.lines == lines.count, cached.base == base {
+            return cached.bounds
+        }
+        let bounds = lines.reduce(base.offsetBy(dx: 0, dy: -raise)) { bounds, line in
             let string = line.attributedString.attributedSubstring(from: line.characterRange)
             let ink = CTLineGetBoundsWithOptions(CTLineCreateWithAttributedString(string), .useGlyphPathBounds)
             guard !ink.isNull, !ink.isEmpty else { return bounds }
@@ -391,5 +448,7 @@ nonisolated private final class UnclippedFragment: NSTextLayoutFragment {
             let glyphs = CGRect(x: x + ink.minX, y: baseline - ink.maxY, width: ink.width, height: ink.height)
             return bounds.union(glyphs.insetBy(dx: -2, dy: -2))
         }
+        cachedSurface = (raise, lines.count, base, bounds)
+        return bounds
     }
 }

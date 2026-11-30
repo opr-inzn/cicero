@@ -27,17 +27,20 @@ extension AppModel {
     func offerEarlierImportCopy() {
         guard job == nil, importing == nil,
               let folder = FontExplorerImport.earlierImportLocation(in: data), !Self.declinedEarlierImport(folder)
-        else { return mayOfferEarlierImportCopy = false }
-        let files = earlierImportFiles(in: folder)
-        guard !files.isEmpty else { return mayOfferEarlierImportCopy = false }
-        let onCount = library.faces(inFiles: Set(files)).filter { isOnWhereItIs($0) }.count
+        else { return }
+        let candidates = earlierImportCandidates(in: folder)
+        guard !candidates.isEmpty else { return }
         let smartSets = data.smartSets.filter { $0.rules.contains { $0.field == .folder && $0.value == folder.id.uuidString } }.map(\.name)
         let engine = importEngine
         let intoFontLibrary = data.installsIntoFontLibrary
         Task {
-            defer { mayOfferEarlierImportCopy = false }
-            let copying = await Task.detached(priority: .userInitiated) { engine.copyPlan(files).toCopy.count }.value
-            guard job == nil, importing == nil, FontExplorerImport.earlierImportLocation(in: data)?.id == folder.id else { return }
+            let (files, copying) = await Task.detached(priority: .userInitiated) {
+                let existing = candidates.filter { FileManager.default.fileExists(atPath: $0) }
+                let copying = existing.isEmpty ? 0 : engine.copyPlan(existing).toCopy.count
+                return (existing, copying)
+            }.value
+            guard !files.isEmpty, job == nil, importing == nil, FontExplorerImport.earlierImportLocation(in: data)?.id == folder.id else { return }
+            let onCount = library.faces(inFiles: Set(files)).filter { isOnWhereItIs($0) }.count
             let prompt = EarlierImportPrompt(folder: folder, name: data.folderNames[folder.id.uuidString] ?? folder.displayName,
                                              files: files, copying: copying, countedForFontLibrary: intoFontLibrary,
                                              onCount: onCount, smartSets: smartSets)
@@ -48,10 +51,14 @@ extension AppModel {
         }
     }
 
-    private func earlierImportFiles(in folder: WatchedFolder) -> [String] {
+    private func earlierImportCandidates(in folder: WatchedFolder) -> [String] {
         let prefix = folder.path + "/"
         return Set(faces(in: [folder]).flatMap { [$0.face.path] + $0.otherCopies })
-            .filter { $0.hasPrefix(prefix) && FileManager.default.fileExists(atPath: $0) }.sorted()
+            .filter { $0.hasPrefix(prefix) }.sorted()
+    }
+
+    private func earlierImportFiles(in folder: WatchedFolder) -> [String] {
+        earlierImportCandidates(in: folder).filter { FileManager.default.fileExists(atPath: $0) }
     }
 
     func isOnWhereItIs(_ face: LibraryFace) -> Bool {
@@ -75,7 +82,7 @@ extension AppModel {
         defer { releaseScans() }
         let installed = await importEngine.installOff(files, on: onFiles) { done, total in stage(.copying(done: done, total: total)) }
         if Task.isCancelled {
-            if !installed.new.isEmpty { showToast(Self.stoppedCopying(installed.new.count, again: "Cicero offers the rest at the next launch")) }
+            if !installed.new.isEmpty { showToast(Self.stoppedCopying(installed.new.count, again: "Cicero will offer the rest on the next launch")) }
             return nil
         }
         // Every file has to be in: a location whose fonts aren't all copied would lose some as it goes.
@@ -83,7 +90,7 @@ extension AppModel {
         guard missing.isEmpty else {
             for path in installed.new { try? FileManager.default.removeItem(atPath: path) }
             showToast(missing.count == 1 ? "Couldn’t copy “\((missing[0] as NSString).lastPathComponent)”, so nothing changed"
-                : "Couldn’t copy \(missing.count) font files, so nothing changed")
+                : "Couldn’t copy \(missing.count.plain) font files, so nothing changed")
             return nil
         }
         stage(.starting)

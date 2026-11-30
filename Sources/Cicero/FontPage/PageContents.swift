@@ -74,7 +74,6 @@ final class PageContents {
     private var ready: [FaceID: PageContent] = [:]
     private var recent: [FaceID] = []
     private var loading: [FaceID: (generation: Int, task: Task<PageContent, Never>)] = [:]
-    private var generation = 0
     private static let kept = 24
 
     init(coverage: CoverageIndex) {
@@ -100,11 +99,11 @@ final class PageContents {
     private func task(for face: FontFace) -> Task<PageContent, Never> {
         let version = FontLoader.shared.generation(of: face.path)
         if let under = loading[face.id], under.generation == version { return under.task }
+        loading[face.id]?.task.cancel()
         let coverage = coverage
-        let started = generation
         let task = Task {
             let content = await Self.read(face, version: version, coverage: coverage)
-            guard started == generation, loading[face.id]?.generation == version else { return content }
+            guard !Task.isCancelled, loading[face.id]?.generation == version else { return content }
             loading[face.id] = nil
             keep(content, for: face.id)
             return content
@@ -115,8 +114,10 @@ final class PageContents {
 
     func forget(paths: Set<String>) {
         guard !paths.isEmpty else { return }
-        generation += 1
-        loading = [:]
+        for (id, entry) in loading where paths.contains(id.path) {
+            entry.task.cancel()
+            loading[id] = nil
+        }
         for id in recent where paths.contains(id.path) { ready[id] = nil }
         recent.removeAll { paths.contains($0.path) }
     }
@@ -173,7 +174,7 @@ final class PageFeatures {
         if let under = loading[key] { return under }
         let task = Task {
             let features = await Task.detached(priority: .userInitiated) { FontFeatureGroup.load(for: face) }.value
-            if loading[key] != nil {
+            if !Task.isCancelled, loading[key] != nil {
                 loading[key] = nil
                 ready[key] = features
             }
@@ -184,6 +185,7 @@ final class PageFeatures {
     }
 
     func forget() {
+        for task in loading.values { task.cancel() }
         ready = [:]
         loading = [:]
     }

@@ -13,6 +13,7 @@ struct ImportSheet: View {
     @State private var isRereading = false
     @State private var rereading: Task<Void, Never>?
     @State private var copies: Copies?
+    @State private var candidates: [(path: String, source: String)] = []
     @State private var isLooking = true
     @State private var estimate = CopyTimeEstimate(intoFontsFolder: true)
     @State private var choseFontLibrary = false
@@ -41,7 +42,7 @@ struct ImportSheet: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
                 }
-                .frame(height: contentHeight.map { min($0, 640 - headerHeight - 70) })
+                .frame(height: contentHeight.map { min($0, max(0, 640 - headerHeight - 70)) })
                 .disabled(stage != nil)
                 Divider()
                 footer
@@ -50,6 +51,11 @@ struct ImportSheet: View {
         .frame(width: 600)
         .interactiveDismissDisabled(stage != nil)
         .onAppear { appIsOpen = isAppRunning }
+        .onDisappear { rereading?.cancel() }
+        .onChange(of: prompt.id) {
+            copies = nil
+            candidates = []
+        }
         .task(id: "\(prompt.id) \(model.data.installsIntoFontLibrary)") { await findCopies() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { note in
             if isOtherApp(note), stage == nil, summary == nil { appIsOpen = isAppRunning }
@@ -141,7 +147,7 @@ struct ImportSheet: View {
     private var sections: some View {
         if library.fontFolder != nil || !library.otherFiles.isEmpty {
             section("Fonts") {
-                Text(toCopy.isEmpty ? "They’re in your library already. \(appName)’s own files stay where they are."
+                Text(copies != nil && toCopy.isEmpty ? "They’re in your library already. \(appName)’s own files stay where they are."
                     : "They’re copied into \(model.installPlace). \(appName)’s own files stay where they are.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -213,11 +219,11 @@ struct ImportSheet: View {
                              isOn: $choices.history)
                 }
                 if !library.active.isEmpty {
-                    checkbox("Activate the fonts that were active", detail: activateDetail, isOn: $choices.activate)
+                    checkbox("Activate previously active fonts", detail: activateDetail, isOn: $choices.activate)
                 }
                 if !library.leftoverCopies.isEmpty, !isWaiting {
-                    checkbox("Remove \(appName)’s copies", detail: "\(count(library.leftoverCopies.count, "copy", "copies")) it left in "
-                        + "\(commonFolder(library.leftoverCopies)), to the Trash, so those fonts aren’t on twice.",
+                    checkbox("Remove \(appName)’s copies", detail: "Moves \(count(library.leftoverCopies.count, "copy", "copies")) left in "
+                        + "\(commonFolder(library.leftoverCopies)) to the Trash so those fonts aren’t active twice.",
                              isOn: $choices.removeCopies)
                 }
             }
@@ -242,13 +248,13 @@ struct ImportSheet: View {
     private var footer: some View {
         HStack(spacing: 12) {
             if let stage {
-                ImportProgress(stage: stage, starting: "Importing", estimate: estimate, stacked: false)
+                ImportProgress(stage: stage, starting: "Importing…", estimate: estimate, stacked: false)
             } else if isRereading {
                 ProgressView().controlSize(.small)
-                Text("Reading \(appName)’s library").font(.callout).foregroundStyle(.secondary)
-            } else if isLooking, !candidates.isEmpty {
+                Text("Reading \(appName)’s library…").font(.callout).foregroundStyle(.secondary)
+            } else if isLooking, library.fontFolder != nil || !library.otherFiles.isEmpty {
                 ProgressView().controlSize(.small)
-                Text("Looking for fonts in your library already").font(.callout).foregroundStyle(.secondary)
+                Text("Checking for fonts already in your library…").font(.callout).foregroundStyle(.secondary)
             } else {
                 Text("Your current setup is saved first, in ~/Library/Application Support/Cicero/Backups.")
                     .font(.callout)
@@ -263,7 +269,7 @@ struct ImportSheet: View {
             .disabled(stage.map { !$0.canStop } ?? false)
             Button("Import") { start() }
                 .keyboardShortcut(.defaultAction)
-                .disabled(stage != nil || !hasChoice || isWaiting)
+                .disabled(stage != nil || !hasChoice || isWaiting || (isLooking && (library.fontFolder != nil || !library.otherFiles.isEmpty)))
         }
         .padding(16)
     }
@@ -346,8 +352,8 @@ struct ImportSheet: View {
 
     private var activateDetail: String {
         let office = model.data.installsIntoFontLibrary ? " Microsoft Office can’t use fonts in Cicero’s Library." : ""
-        let quit = prompt.waitsForQuit ? "" : " Quit \(appName) first, so they aren’t on twice."
-        return "\(count(library.active.count, "style")), \(toCopy.isEmpty ? "activated" : "activated once they’re copied")." + office + quit
+        let quit = prompt.waitsForQuit ? "" : " Quit \(appName) first so they aren’t active twice."
+        return "\(count(library.active.count, "style")), \(copies != nil && toCopy.isEmpty ? "activated" : "activated once they’re copied")." + office + quit
     }
 
     private var copyingCount: Int {
@@ -378,14 +384,6 @@ struct ImportSheet: View {
         return Set(candidates.map(\.path)).subtracting(copies.inAlready).subtracting(copies.sameAs.keys)
     }
 
-    private var candidates: [(path: String, source: String)] {
-        var data = model.data
-        var all = choices
-        all.fontFolder = true
-        all.otherFiles = true
-        return LibraryImport.fontFiles(library, choices: all, data: &data, locations: model.locations)
-    }
-
     private struct Copies {
         var inAlready: Set<String> = []
         var sameAs: [String: String] = [:]
@@ -394,10 +392,22 @@ struct ImportSheet: View {
     private func findCopies() async {
         isLooking = true
         let engine = model.importEngine
-        let files = candidates
-        let work = Task.detached(priority: .userInitiated) { engine.copyPlan(files.map(\.source)) }
-        let plan = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+        let library = library
+        let baseData = model.data
+        let locations = model.locations
+        var all = choices
+        all.fontFolder = true
+        all.otherFiles = true
+        let work = Task.detached(priority: .userInitiated) {
+            var data = baseData
+            let files = LibraryImport.fontFiles(library, choices: all, data: &data, locations: locations)
+            let plan = engine.copyPlan(files.map(\.source))
+            return (files: files, plan: plan)
+        }
+        let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
         guard !Task.isCancelled else { return }
+        let files = result.files, plan = result.plan
+        candidates = files
         let paths = Dictionary(files.map { ($0.source, $0.path) }, uniquingKeysWith: { first, _ in first })
         copies = Copies(inAlready: Set(files.filter { plan.inAlready[$0.source] != nil }.map(\.path)),
                         sameAs: Dictionary(files.compactMap { file in plan.sameAs[file.source].flatMap { paths[$0] }.map { (file.path, $0) } },
@@ -406,6 +416,7 @@ struct ImportSheet: View {
     }
 
     private func alreadyNote(total: Int, copying: Int, same: Int) -> String {
+        guard copies != nil else { return "" }
         let inAlready = total - copying - same
         if copying + same == 0, total > 0 { return ", in your library already" }
         var parts: [String] = []
@@ -428,7 +439,7 @@ struct ImportSheet: View {
         let folders = Dictionary(grouping: library.otherFiles) { ($0 as NSString).deletingLastPathComponent }
             .sorted { $0.value.count != $1.value.count ? $0.value.count > $1.value.count : $0.key < $1.key }
             .map { ($0.key as NSString).abbreviatingWithTildeInPath }
-        let named = folders.count > 3 ? folders.prefix(2) + ["\(folders.count - 2) other folders"] : folders
+        let named = folders.count > 3 ? folders.prefix(2) + ["\((folders.count - 2).plain) other folders"] : folders
         let copying = library.otherFiles.count(where: toCopy.contains)
         let same = library.otherFiles.count { copies?.sameAs[$0] != nil }
         return "\(named.listed()) (\(count(library.otherFiles.count, "font file"))\(alreadyNote(total: library.otherFiles.count, copying: copying, same: same)))"
@@ -448,7 +459,7 @@ struct ImportSheet: View {
         switch smart.rules.count {
         case 0: "No rules"
         case 1: "1 rule"
-        default: "\(smart.rules.count) rules, \(smart.matchAll ? "all" : "any") of them"
+        default: "\(smart.rules.count.plain) rules, \(smart.matchAll ? "all" : "any") of them"
         }
     }
 
@@ -501,8 +512,8 @@ struct ImportSheet: View {
             lines.append("\(count(summary.activated, "style")) activated, as \(one ? "it was" : "they were") in \(appName).")
             if prompt.source == .fontBase {
                 lines.append(one
-                    ? "When FontBase opens, it activates it again, from a copy of its own, so it’s on twice. Deactivate it in FontBase to stop that."
-                    : "When FontBase opens, it activates them again, from copies of its own, so they’re on twice. Deactivate them in FontBase to stop that.")
+                    ? "When FontBase opens, it activates it again from its own copy, so it’s active twice. Deactivate it in FontBase to prevent this."
+                    : "When FontBase opens, it activates them again from its own copies, so they’re active twice. Deactivate them in FontBase to prevent this.")
             }
         }
         if summary.removedCopies > 0 {

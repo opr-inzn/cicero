@@ -34,15 +34,25 @@ public final class LanguageCatalog: Sendable {
 
     public init(contentsOf url: URL?) {
         loaded.enter()
-        DispatchQueue.global(qos: .userInitiated).async { [self] in
+        DispatchQueue.global(qos: .userInteractive).async { [self] in
             let storage = Storage(contentsOf: url)
             self.storage.withLock { $0 = storage }
             loaded.leave()
         }
     }
 
+    public func load() async {
+        if storage.withLock({ $0 != nil }) { return }
+        await withCheckedContinuation { continuation in
+            loaded.notify(queue: DispatchQueue.global(qos: .userInitiated)) {
+                continuation.resume()
+            }
+        }
+    }
+
     public var languages: [Language] { store.languages }
     public var version: String? { store.version }
+    var currentBySpeakers: [Language] { store.currentBySpeakers }
 
     public func language(_ id: String) -> Language? {
         let store = store
@@ -63,13 +73,27 @@ public final class LanguageCatalog: Sendable {
         return store.requirements.missing(position, in: scalars)
     }
 
+    public func missingCount(_ id: String, in scalars: ScalarRanges) -> Int {
+        let store = store
+        guard let position = store.order.positions[id] else { return 0 }
+        return store.requirements.missingCount(position, in: scalars)
+    }
+
+    public func missingRare(_ id: String, in scalars: ScalarRanges) -> [UInt32] {
+        let store = store
+        guard let position = store.order.positions[id] else { return [] }
+        return store.requirements.missingRare(position, in: scalars)
+    }
+
     private var store: Storage {
+        if let ready = storage.withLock({ $0 }) { return ready }
         loaded.wait()
         return storage.withLock { $0! }
     }
 
     private struct Storage: Sendable {
         let languages: [Language]
+        let currentBySpeakers: [Language]
         let version: String?
         let order: LanguageOrder
         let requirements: LanguageRequirements
@@ -80,7 +104,7 @@ public final class LanguageCatalog: Sendable {
                 file = try? JSONDecoder().decode(LanguageFile.self, from: data)
             }
             let rows = (file?.languages ?? []).sorted { $0.iso < $1.iso }
-            languages = rows.map { row in
+            let languages = rows.map { row in
                 var scripts: [String] = []
                 for orthography in row.orthographies where !scripts.contains(orthography.script) {
                     scripts.append(orthography.script)
@@ -91,6 +115,8 @@ public final class LanguageCatalog: Sendable {
                     sampleCharacters: (row.orthographies.first?.base ?? "").map(String.init).joined(separator: " ")
                 )
             }
+            self.languages = languages
+            currentBySpeakers = languages.filter(\.isCurrent).sorted { $0.speakers > $1.speakers }
             version = file?.version
             order = LanguageOrder(ids: languages.map(\.id))
             requirements = LanguageRequirements(rows: rows)
@@ -199,6 +225,19 @@ struct LanguageRequirements: Sendable {
     func missing(_ position: Int, in scalars: ScalarRanges) -> [UInt32] {
         orthographies[position]
             .map { scalars.missing(sorted: $0.base.map { universe[Int($0)] }) }
+            .min { $0.count < $1.count } ?? []
+    }
+
+    func missingCount(_ position: Int, in scalars: ScalarRanges) -> Int {
+        orthographies[position]
+            .map { scalars.missingCount(sorted: $0.base.map { universe[Int($0)] }) }
+            .min() ?? 0
+    }
+
+    func missingRare(_ position: Int, in scalars: ScalarRanges) -> [UInt32] {
+        orthographies[position]
+            .filter { scalars.missingCount(sorted: $0.base.map { universe[Int($0)] }) == 0 }
+            .map { scalars.missing(sorted: $0.auxiliary.map { universe[Int($0)] }) }
             .min { $0.count < $1.count } ?? []
     }
 
