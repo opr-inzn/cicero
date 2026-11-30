@@ -261,8 +261,9 @@ private struct TypeTester: View {
 
     private struct Shown: Equatable {
         let family: String
-        let face: FaceID
+        let pinned: FaceID?
         let faces: [FaceID]
+        let whole: [FaceID]
     }
 
     var body: some View {
@@ -312,18 +313,13 @@ private struct TypeTester: View {
             }
         }
         .padding(.horizontal, 24)
-        .onChange(of: Shown(family: family.id, face: face.id, faces: family.faces.map(\.id)), initial: true) { old, new in
+        .onChange(of: Shown(family: family.id, pinned: model.pageStyleID, faces: family.faces.map(\.id), whole: whole.faces.map(\.id)),
+                  initial: true) { old, new in
             guard model.openFamilyID == family.id else { return }
-            if old.family == new.family, old.face != new.face, new.faces.contains(old.face) {
-                if old.faces != new.faces, let first = shownTesters().first, first.style == old.face {
-                    model.pageStyleID = first.style
-                    tidy()
-                } else {
-                    _ = aligned(to: new.face)
-                }
+            if old.family == new.family, old.pinned != new.pinned, old.faces == new.faces, old.whole == new.whole {
+                follow()
             } else {
                 tidy()
-                restoreFirstStyle()
             }
         }
     }
@@ -346,7 +342,7 @@ private struct TypeTester: View {
 
     private var whole: Family { model.library.family(family.id) ?? family }
 
-    private var isLocationView: Bool { family.faces.map(\.id) != whole.faces.map(\.id) }
+    private var isLocationView: Bool { model.shownLocation != nil }
 
     private func shownTesters() -> [StyleTester] {
         let testers = testerStore.testers(of: whole)
@@ -366,73 +362,76 @@ private struct TypeTester: View {
         model.pageStyleID = id == model.unchosenStyle(of: family).face.id ? nil : id
     }
 
-    private func restoreFirstStyle() {
-        guard let first = shownTesters().first, first.style != model.previewStyle(of: family).face.id else { return }
-        showOnPage(first.style)
-    }
-
-    @discardableResult
-    private func tidy() -> [StyleTester] {
+    private func tidy() {
         let saved = testerStore.saved(of: family.id)
-        guard !saved.isEmpty else { return [] }
-        // A location view shows only some of a family's styles: the others are still in the library, so their testers and texts must not be deleted here.
-        guard !isLocationView else { return shownTesters() }
-        var testers = testerStore.testers(of: whole)
+        guard !saved.isEmpty else { return }
+        let testers = testerStore.testers(of: whole)
         guard let first = testers.first else {
-            testerStore.set([], of: family.id)
-            return []
+            if !isLocationView { testerStore.set([], of: family.id) }
+            model.pageStyleID = nil
+            return
         }
-        if first.id != saved[0].id { model.familyAxes[family.id] = nil }
-        if first.id != saved[0].id || testers.count < 2 { showOnPage(first.style) }
-        if testers.count < 2 {
-            textStore.text = first.text
-            textStore.glyphs = first.glyphs
-            ownScript = ownScripts[first.id]
-            ownScripts = [:]
-            testers = []
+        // A location view shows only some of a family's styles: the others are still in the library, so their testers and texts must not be deleted here.
+        if !isLocationView {
+            if first.id != saved[0].id { model.familyAxes[family.id] = nil }
+            if testers.count < 2 {
+                textStore.text = first.text
+                textStore.glyphs = first.glyphs
+                ownScript = ownScripts[first.id]
+                ownScripts = [:]
+                testerStore.set([], of: family.id)
+                showOnPage(first.style)
+                return
+            }
+            if testers.map(\.id) != saved.map(\.id) { testerStore.set(testers, of: family.id) }
         }
-        if testers.map(\.id) != saved.map(\.id) { testerStore.set(testers, of: family.id) }
-        return testers
+        if let first = shownTesters().first, model.pageStyleID != first.style { model.pageStyleID = first.style }
     }
 
-    private func aligned(to face: FaceID) -> [StyleTester] {
-        var testers = tidy()
-        guard let first = testers.first, first.style != face else { return testers }
-        if let other = testers.indices.dropFirst().first(where: { testers[$0].style == face }) {
+    private func follow() {
+        var testers = shownTesters()
+        guard let first = testers.first else { return }
+        let page = model.previewStyle(of: family).face.id
+        guard page != first.style, model.pageStyleID == nil || model.pageStyleID == page,
+              whole.faces.contains(where: { $0.id == page }) else {
+            if model.pageStyleID != first.style { model.pageStyleID = first.style }
+            return
+        }
+        if let other = testers.indices.dropFirst().first(where: { testers[$0].style == page }) {
             testers[other].style = first.style
         }
-        testers[0].style = face
+        testers[0].style = page
         testerStore.set(testers, of: family.id)
-        return testers
+        model.pageStyleID = page
     }
 
     private func choose(_ choice: StyleChoice, at index: Int) {
         guard case .style(let id) = choice else { return }
-        let page = model.previewStyle(of: family).face.id
-        var testers = aligned(to: page)
-        if index == 0 {
+        var testers = shownTesters()
+        guard !testers.isEmpty else {
+            let page = model.previewStyle(of: family).face.id
             guard id != page || !model.variations(for: family, face: page).isEmpty else { return }
-        } else {
-            guard testers.indices.contains(index), testers[index].style != id else { return }
-        }
-        if !testers.isEmpty {
-            guard testers.indices.contains(index), whole.faces.contains(where: { $0.id == id }),
-                  !testers.indices.contains(where: { $0 != index && testers[$0].style == id }) else { return }
-            testers[index].style = id
-            testerStore.set(testers, of: family.id)
-        }
-        if index == 0 {
             showOnPage(id)
             model.familyAxes[family.id] = nil
+            return
         }
+        guard testers.indices.contains(index), whole.faces.contains(where: { $0.id == id }),
+              !testers.indices.contains(where: { $0 != index && testers[$0].style == id }) else { return }
+        if index == 0 {
+            model.familyAxes[family.id] = nil
+        } else if testers[index].style == id {
+            return
+        }
+        testers[index].style = id
+        testerStore.set(testers, of: family.id)
+        model.pageStyleID = testers[0].style
     }
 
     private func addTester(after index: Int) {
         guard !keepsSaved else { return }
-        var testers = aligned(to: model.previewStyle(of: family).face.id)
-        let page = model.previewStyle(of: family).face.id
+        var testers = shownTesters()
         if testers.isEmpty {
-            testers = [StyleTester(style: page, text: textStore.text, glyphs: textStore.glyphs)]
+            testers = [StyleTester(style: model.previewStyle(of: family).face.id, text: textStore.text, glyphs: textStore.glyphs)]
             ownScripts = [testers[0].id: ownScript].compactMapValues { $0 }
         }
         let ids = Set(whole.faces.map(\.id))
@@ -442,25 +441,26 @@ private struct TypeTester: View {
         ownScripts[added.id] = ownScripts[testers[index].id]
         testers.insert(added, at: index + 1)
         testerStore.set(testers, of: family.id)
+        model.pageStyleID = testers[0].style
     }
 
     private func removeTester(at index: Int) {
-        var testers = aligned(to: model.previewStyle(of: family).face.id)
+        var testers = shownTesters()
         guard testers.indices.contains(index) else { return }
         let removed = testers.remove(at: index)
         ownScripts[removed.id] = nil
-        if index == 0, let first = testers.first {
-            showOnPage(first.style)
-            model.familyAxes[family.id] = nil
-        }
+        if index == 0 { model.familyAxes[family.id] = nil }
         if testers.count == 1, let last = testers.first {
             textStore.text = last.text
             textStore.glyphs = last.glyphs
             ownScript = ownScripts[last.id]
             ownScripts = [:]
-            testers = []
+            testerStore.set([], of: family.id)
+            showOnPage(last.style)
+        } else {
+            testerStore.set(testers, of: family.id)
+            model.pageStyleID = testers[0].style
         }
-        testerStore.set(testers, of: family.id)
     }
 
     @ViewBuilder
