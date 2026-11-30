@@ -13,9 +13,9 @@ now, and the table of styles under it shows only the family's name in each.
 **How.**
 - The font page starts as now: one tester, with the style menu in the bar above it.
 - The style menu gets **Add Sample** at its end, as in Compare. It adds a tester for a style not shown yet.
-- The first tester keeps the style menu in the bar. Each tester you add has a pill above it, as in Compare: its style,
-  a menu to change it (with Add Sample too), and a button to remove it. The size, tracking, leading, alignment and
-  case in the bar stay the same for all testers.
+- The first tester keeps the style menu in the bar. Each tester you add has the same style menu above it (with Add
+  Sample too), and a button to remove it next to the menu. The size, tracking, leading, alignment and case in the bar
+  stay the same for all testers.
 - Each tester keeps its own text. Remove all but one, and the page is as before.
 - Cicero keeps the testers of each family, so they're there when you open its font page again.
 - Only styles of the family on the page. To set other families side by side, use Compare.
