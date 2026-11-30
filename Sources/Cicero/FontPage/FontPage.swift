@@ -403,7 +403,8 @@ private struct TypeTester: View {
     private func follow() {
         var testers = shownTesters()
         guard let first = testers.first else {
-            if let id = model.pageStyleID, id == model.unchosenStyle(of: family).face.id { model.pageStyleID = nil }
+            let unchosen = model.unchosenStyle(of: family)
+            if let id = model.pageStyleID, id == unchosen.face.id, unchosen.weight == unchosen.face.face.styleWeight { model.pageStyleID = nil }
             return
         }
         guard let page = model.pageStyleID, page != first.style, family.faces.contains(where: { $0.id == page }),
