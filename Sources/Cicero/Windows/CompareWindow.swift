@@ -475,23 +475,31 @@ private struct SampleCaption: View {
             .labelsHidden()
             if sample.family.faces.count > 1 {
                 Divider()
-                Button("Add Another Style", systemImage: "plus") {
+                Button("Add Sample", systemImage: "plus") {
                     let shown = model.compareEntries.filter { $0.familyID == sample.family.id }.map { $0.style ?? automatic }
                     model.compareAnotherStyle(of: sample.id, besides: Set(shown))
                 }
                 .disabled(model.isCompareFull)
             }
         } label: {
-            // One text, as a menu's label puts an image of its own first. Grey here only, as on the menu the grey would reach its items' icons too.
-            Text("\(sample.face.face.styleName) \(Image(systemName: "chevron.down"))")
-                .foregroundStyle(.secondary)
-                .tint(.secondary)
+            StyleMenuLabel(title: sample.face.face.styleName)
         }
         .menuStyle(.button)
         .buttonStyle(.borderless)
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Choose the style to compare")
+    }
+}
+
+struct StyleMenuLabel: View {
+    let title: String
+
+    var body: some View {
+        // One text, as a menu's label puts an image of its own first. Grey here only, as on the menu the grey would reach its items' icons too.
+        Text("\(title) \(Image(systemName: "chevron.down"))")
+            .foregroundStyle(.secondary)
+            .tint(.secondary)
     }
 }
 
