@@ -280,8 +280,8 @@ private struct TypeTester: View {
             if testers.isEmpty {
                 ReadingFonts(paths: [face.face.path]) {
                     TesterText(family: family, face: face.face, font: font(face, weight: weight, variations: variations),
-                               size: size, tracking: tracking, alignment: alignment, caseChange: caseChange, isCompact: false,
-                               savedText: $textStore.text, savedGlyphs: $textStore.glyphs, ownScript: $ownScript)
+                               size: size, tracking: tracking, alignment: alignment, caseChange: caseChange, tester: nil,
+                               isFirst: true, savedText: $textStore.text, savedGlyphs: $textStore.glyphs, ownScript: $ownScript)
                 }
                 .frame(minHeight: 320)
             } else {
@@ -298,8 +298,8 @@ private struct TypeTester: View {
                             TesterText(family: family, face: style.face,
                                        font: font(style, weight: index == 0 ? weight : style.face.styleWeight,
                                                   variations: index == 0 ? variations : [:]),
-                                       size: size, tracking: tracking, alignment: alignment, caseChange: caseChange, isCompact: true,
-                                       savedText: testerText(tester.id), savedGlyphs: testerGlyphs(tester.id),
+                                       size: size, tracking: tracking, alignment: alignment, caseChange: caseChange, tester: tester.id,
+                                       isFirst: index == 0, savedText: testerText(tester.id), savedGlyphs: testerGlyphs(tester.id),
                                        ownScript: Binding { ownScripts[tester.id] } set: { ownScripts[tester.id] = $0 })
                         }
                     }
@@ -308,7 +308,8 @@ private struct TypeTester: View {
         }
         .padding(.horizontal, 24)
         .onChange(of: Shown(family: family.id, face: face.id), initial: true) { old, new in
-            if old == new || old.family != new.family {
+            guard model.openFamilyID == family.id else { return }
+            if old == new || old.family != new.family || !family.faces.contains(where: { $0.id == old.face }) {
                 restoreFirstStyle()
             } else {
                 keepFirstStyle(new.face)
@@ -339,7 +340,6 @@ private struct TypeTester: View {
     private func restoreFirstStyle() {
         guard let first = testerStore.testers(of: family).first, first.style != model.previewStyle(of: family).face.id else { return }
         showOnPage(first.style)
-        model.familyAxes[family.id] = nil
     }
 
     private func keepFirstStyle(_ face: FaceID) {
@@ -363,10 +363,13 @@ private struct TypeTester: View {
         var testers = testerStore.testers(of: family)
         if testers.isEmpty {
             testers = [StyleTester(style: model.previewStyle(of: family).face.id, text: textStore.text, glyphs: textStore.glyphs)]
+            ownScripts = [testers[0].id: ownScript].compactMapValues { $0 }
         }
         guard testers.indices.contains(index),
               let style = family.faces.first(where: { face in !testers.contains { $0.style == face.id } }) else { return }
-        testers.insert(StyleTester(style: style.id, text: testers[index].text, glyphs: testers[index].glyphs), at: index + 1)
+        let added = StyleTester(style: style.id, text: testers[index].text, glyphs: testers[index].glyphs)
+        ownScripts[added.id] = ownScripts[testers[index].id]
+        testers.insert(added, at: index + 1)
         testerStore.set(testers, of: family.id)
     }
 
@@ -382,7 +385,7 @@ private struct TypeTester: View {
         if testers.count == 1, let last = testers.first {
             textStore.text = last.text
             textStore.glyphs = last.glyphs
-            if let own = ownScripts[last.id] { ownScript = own }
+            ownScript = ownScripts[last.id]
             ownScripts = [:]
             testers = []
         }
@@ -507,9 +510,11 @@ private struct TesterPill: View {
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
-                Divider()
-                Button("Add Another Style", systemImage: "plus", action: add)
-                    .disabled(!canAdd)
+                if family.faces.count > 1 {
+                    Divider()
+                    Button("Add Another Style", systemImage: "plus", action: add)
+                        .disabled(!canAdd)
+                }
             } label: {
                 StyleMenuLabel(title: isCustom ? "Custom" : face.face.styleName)
             }
@@ -668,7 +673,8 @@ private struct TesterText: View {
     let tracking: Double
     let alignment: SampleAlignment
     let caseChange: CaseChange?
-    let isCompact: Bool
+    let tester: UUID?
+    let isFirst: Bool
     @Binding var savedText: String
     @Binding var savedGlyphs: [SampleGlyphRun]
     @Binding var ownScript: OwnScriptText?
@@ -682,21 +688,22 @@ private struct TesterText: View {
         let room = Self.room(for: text.wrappedValue, glyphs: shownGlyphs(glyphs.wrappedValue), in: font, kerning: kerning,
                              lineHeight: lineHeightPoints)
         let lowered = Self.lowered(in: font, room: room)
-        let article = SampleSources.shared.loading == .tester ? nil : SampleSources.shared.source(of: text.wrappedValue)
+        let isLoading = SampleSources.shared.loading == .tester(tester)
+        let article = isLoading ? nil : SampleSources.shared.source(of: text.wrappedValue)
         VStack(alignment: .leading, spacing: 0) {
             SampleEditor(text: text, glyphs: glyphs, defaultText: defaultText, family: family.id, face: face, font: font,
                          kerning: kerning, lineHeight: lineHeightPoints, alignment: alignment.paragraph, margin: 24,
-                         roomAbove: room.above, roomBelow: room.below, caseChange: caseChange,
-                         showMessage: { model.showToast($0) }) {
+                         roomAbove: room.above, roomBelow: room.below, caseChange: caseChange, isFirstTester: isFirst,
+                         place: .tester(tester), showMessage: { model.showToast($0) }) {
                 FamilyMenu(families: [family], model: model)
             }
-                .frame(minHeight: isCompact ? nil : 280)
+                .frame(minHeight: tester == nil ? 280 : nil)
                 .padding(.top, Self.padding + lowered)
                 .padding(.bottom, Self.padding - lowered)
                 .padding(.horizontal, -24)
-                .opacity(SampleSources.shared.loading == .tester ? 0 : 1)
+                .opacity(isLoading ? 0 : 1)
                 .overlay {
-                    if SampleSources.shared.loading == .tester {
+                    if isLoading {
                         Text("Getting a text from Wikipedia…")
                             .font(.title3)
                             .foregroundStyle(.secondary)
@@ -712,8 +719,8 @@ private struct TesterText: View {
                 }
                 .onChange(of: face.id, initial: true) { decided = (face.id, freshSample) }
                 .onChange(of: savedText) { _, new in if new != typed { decided = (face.id, freshSample) } }
-                .onChange(of: text.wrappedValue) { SampleSources.shared.stop(at: .tester) }
-                .onDisappear { SampleSources.shared.stop(at: .tester) }
+                .onChange(of: text.wrappedValue) { SampleSources.shared.stop(at: .tester(tester)) }
+                .onDisappear { SampleSources.shared.stop(at: .tester(tester)) }
             if let article {
                 WikipediaCredit(article: article)
                     .padding(.bottom, 12)
@@ -814,7 +821,7 @@ private final class StyleTesterStore {
         let testers = (families.first { $0.family == family.id }?.testers ?? []).filter { tester in
             family.faces.contains { $0.id == tester.style }
         }
-        return testers.count > 1 ? testers : []
+        return testers.count > 1 && family.faces.count > 1 ? testers : []
     }
 
     func set(_ testers: [StyleTester], of family: String) {

@@ -4,7 +4,10 @@ import Observation
 
 @Observable
 final class SampleSources {
-    enum Place { case presets, tester }
+    enum Place: Equatable {
+        case presets
+        case tester(UUID?)
+    }
 
     static let shared = SampleSources()
     private static let recentKey = "sampleSources.recentLanguages"

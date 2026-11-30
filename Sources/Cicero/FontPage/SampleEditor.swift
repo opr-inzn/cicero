@@ -16,6 +16,8 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
     let roomAbove: CGFloat
     let roomBelow: CGFloat
     var caseChange: CaseChange?
+    var isFirstTester = true
+    let place: SampleSources.Place
     let showMessage: (String) -> Void
     @ViewBuilder let menu: () -> MenuContent
 
@@ -62,7 +64,8 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         update(view, context: context)
         if caseChange != coordinator.caseChange {
             coordinator.caseChange = caseChange
-            if let caseChange {
+            let focused = view.window?.firstResponder
+            if let caseChange, focused === view || (isFirstTester && !(focused is SampleTextView)) {
                 let conversion = caseChange.conversion
                 let font = font
                 DispatchQueue.main.async { [weak view] in
@@ -90,8 +93,8 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
     }
 
     private func setMenu(of view: NSTextView) {
-        (view as? SampleTextView)?.makeMenu = { [weak view, menu, showMessage] in
-            view.map { NSHostingMenu(rootView: SampleMenu(view: $0, showMessage: showMessage, content: menu())) }
+        (view as? SampleTextView)?.makeMenu = { [weak view, menu, place, showMessage] in
+            view.map { NSHostingMenu(rootView: SampleMenu(view: $0, place: place, showMessage: showMessage, content: menu())) }
         }
     }
 
@@ -379,6 +382,7 @@ private final class SampleTextView: NSTextView {
 
 private struct SampleMenu<Content: View>: View {
     weak var view: NSTextView?
+    let place: SampleSources.Place
     let showMessage: (String) -> Void
     let content: Content
 
@@ -390,7 +394,7 @@ private struct SampleMenu<Content: View>: View {
             .disabled(!hasSelection)
         Button("Paste", systemImage: "doc.on.clipboard") { view?.paste(nil) }
         Divider()
-        RandomTextMenu(place: .tester, current: { view?.window == nil ? nil : view?.string }, wholeParagraph: true,
+        RandomTextMenu(place: place, current: { view?.window == nil ? nil : view?.string }, wholeParagraph: true,
                        apply: { (view as? SampleTextView)?.replaceText(with: $0) }, showMessage: showMessage)
         if let article = SampleSources.shared.source(of: view?.string ?? "") {
             Button("Open “\(article.title)” on Wikipedia", systemImage: "safari") { NSWorkspace.shared.open(article.url) }
