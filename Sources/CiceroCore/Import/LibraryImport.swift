@@ -105,18 +105,23 @@ public enum LibraryImport {
 
         var setIDs: [String: UUID] = [:]
         let foldersByID = Dictionary(imported.sets.filter(\.isFolder).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        func placed(_ name: String, under parent: UUID?) -> (parent: UUID?, name: String) {
+            guard let parent, data.ancestorIDs(ofSet: parent).count + 1 >= UserData.folderLevels,
+                  let holder = data.sets.first(where: { $0.id == parent }) else { return (parent, name) }
+            return (holder.parentID, "\(holder.name) / \(name)")
+        }
         func ensureFolder(_ id: String?, seen: Set<String> = []) -> UUID? {
             guard let id, !seen.contains(id) else { return nil }
             if let existing = setIDs[id] { return existing }
             guard let folder = foldersByID[id] else { return nil }
             var nextSeen = seen
             nextSeen.insert(id)
-            let parent = ensureFolder(folder.parentID, seen: nextSeen)
-            if let existing = data.sets.first(where: { $0.parentID == parent && $0.name == folder.name && $0.apps.isEmpty }) {
+            let spot = placed(folder.name, under: ensureFolder(folder.parentID, seen: nextSeen))
+            if let existing = data.sets.first(where: { $0.parentID == spot.parent && $0.name == spot.name && $0.apps.isEmpty }) {
                 setIDs[id] = existing.id
                 return existing.id
             }
-            let created = FontSet(name: folder.name, parentID: parent)
+            let created = FontSet(name: spot.name, parentID: spot.parent)
             data.sets.append(created)
             setIDs[id] = created.id
             return created.id
@@ -179,8 +184,8 @@ public enum LibraryImport {
                 summary.emptySets.append(set.path ?? set.name)
                 continue
             } else {
-                let parent = set.isApplicationSet ? nil : ensureFolder(set.parentID)
-                let name = set.isApplicationSet ? set.path ?? set.name : set.name
+                let spot = set.isApplicationSet ? (parent: nil, name: set.path ?? set.name) : placed(set.name, under: ensureFolder(set.parentID))
+                let parent = spot.parent, name = spot.name
                 if let index = data.sets.firstIndex(where: { $0.parentID == parent && $0.name == name && takesApps($0) }) {
                     let before = data.sets[index]
                     data.sets[index].add(families: whole)
@@ -244,9 +249,9 @@ public enum LibraryImport {
                 summary.skippedSmartSets.append(smart.path ?? smart.name)
                 continue
             }
-            let parent = ensureFolder(smart.parentID)
-            guard !data.smartSets.contains(where: { $0.parentID == parent && $0.name == smart.name }) else { continue }
-            data.smartSets.append(SmartSet(name: smart.name, parentID: parent, matchAll: smart.matchAll, rules: rules))
+            let spot = placed(smart.name, under: ensureFolder(smart.parentID))
+            guard !data.smartSets.contains(where: { $0.parentID == spot.parent && $0.name == spot.name }) else { continue }
+            data.smartSets.append(SmartSet(name: spot.name, parentID: spot.parent, matchAll: smart.matchAll, rules: rules))
             summary.smartSets += 1
         }
 

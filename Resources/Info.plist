@@ -89,6 +89,16 @@
 				<string>public.data</string>
 			</array>
 			<key>UTTypeDescription</key>
+			<string>Cicero Sidebar Folder</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.maximilianinzinger.cicero.sidebar-row</string>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
 			<string>Cicero Font Style</string>
 			<key>UTTypeIdentifier</key>
 			<string>com.maximilianinzinger.cicero.font-style</string>

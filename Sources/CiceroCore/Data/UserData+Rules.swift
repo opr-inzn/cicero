@@ -205,13 +205,15 @@ extension UserData {
     }
 
     public func levels(inSet id: UUID) -> Int {
+        var children: [UUID: [UUID]] = [:]
+        for set in sets { if let parent = set.parentID { children[parent, default: []].append(set.id) } }
+        let holdingSmart = Set(smartSets.compactMap(\.parentID))
         var deepest = 1
         var queue = [(id, 1)]
         var seen: Set<UUID> = [id]
         while let (current, level) = queue.popLast() {
-            deepest = max(deepest, level)
-            for set in sets where set.parentID == current && seen.insert(set.id).inserted { queue.append((set.id, level + 1)) }
-            if smartSets.contains(where: { $0.parentID == current }) { deepest = max(deepest, level + 1) }
+            deepest = max(deepest, holdingSmart.contains(current) ? level + 1 : level)
+            for child in children[current] ?? [] where seen.insert(child).inserted { queue.append((child, level + 1)) }
         }
         return deepest
     }
@@ -223,9 +225,10 @@ extension UserData {
 
     public func canMove(set id: UUID, into parentID: UUID?) -> Bool {
         guard let parentID else { return true }
-        guard parentID != id, canHoldFolders(parentID), sets.first(where: { $0.id == id })?.apps.isEmpty == true else { return false }
-        guard ancestorIDs(ofSet: parentID).count + 1 + levels(inSet: id) <= Self.folderLevels else { return false }
-        return !descendants(ofSet: id).contains(parentID)
+        guard parentID != id, sets.first(where: { $0.id == id })?.apps.isEmpty == true,
+              sets.first(where: { $0.id == parentID })?.apps.isEmpty == true else { return false }
+        let above = ancestorIDs(ofSet: parentID)
+        return !above.contains(id) && above.count + 1 + levels(inSet: id) <= Self.folderLevels
     }
 
     public mutating func moveSets(_ ids: Set<UUID>, to parentID: UUID?) {

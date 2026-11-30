@@ -223,7 +223,8 @@ private struct SidebarContent: View {
                     if section == .characterSets {
                         characterSetGroups(groups)
                     } else {
-                        movableRows(rows, in: section.rawValue, section: section, indent: indent)
+                        let hasChevrons = !editing && rows.contains(where: \.hasChildren)
+                        movableRows(rows, in: section.rawValue, section: section, indent: hasChevrons ? indent - 14 : indent)
                     }
                     if editing && rows.isEmpty && groups.isEmpty {
                         Text("Nothing here yet")
@@ -1372,7 +1373,7 @@ final class SidebarDrag {
         let provider = NSItemProvider()
         switch row.item {
         case .set, .smartSet:
-            provider.registerDataRepresentation(forTypeIdentifier: UTType.ciceroSidebarRow.identifier, visibility: .ownProcess) { completion in
+            provider.registerDataRepresentation(forTypeIdentifier: UTType.ciceroSidebarRow.identifier, visibility: .all) { completion in
                 completion(Data(), nil)
                 return nil
             }

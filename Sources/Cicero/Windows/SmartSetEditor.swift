@@ -152,6 +152,10 @@ private struct RuleRow: View {
             }
         }
         result += own.map { ($0.uuidString, model.folderName($0)) }
+        if rule.value.contains("/"), !result.contains(where: { $0.id == rule.value }),
+           let slash = rule.value.firstIndex(of: "/"), let id = UUID(uuidString: String(rule.value[..<slash])) {
+            result.append((rule.value, "\(model.folderName(id)) / \(rule.value[rule.value.index(after: slash)...].replacingOccurrences(of: "/", with: " / "))"))
+        }
         return result
     }
 
