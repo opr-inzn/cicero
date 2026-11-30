@@ -82,6 +82,12 @@ Closing every window leaves Cicero running, so app folders and Adobe documents' 
     hold nothing: Activate with Apps is offered only for a folder at the top with nothing inside
     (`UserData.canLinkApps`), and nothing goes into an app folder (`canHoldFolders`); a library with an app folder
     inside a folder, or anything inside an app folder, has them moved to the top as it's read (`repairHierarchy`).
+    Folders go at most 5 levels deep, the top one included (`UserData.folderLevels`): a folder at the 5th level holds
+    no folders or smart folders, so New Folder isn't offered there and a drag or Move To that would go deeper isn't
+    taken. A library with deeper ones, from a FontExplorer X import or a file, has them moved up into the folder at the
+    4th level as it's read, named with the folders they were in ("Job / Proofs"); fonts from a Finder folder dropped
+    deeper than that go into the folder at the 5th level. A location shows its subfolders to the same depth: one at the
+    5th level has no chevron and lists the fonts of every folder inside it, and so does the Location rule's list.
     Deleting a folder deletes the folders and smart folders inside it too, with Undo. Font files dropped from the
     Finder on a folder's row go into it; a Finder folder dropped there becomes a folder inside it, of the same name,
     with a folder for each of its folders that has fonts (`AppModel.addFoldersIntoSet`), and on an app folder its

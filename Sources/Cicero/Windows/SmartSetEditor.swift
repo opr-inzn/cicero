@@ -145,7 +145,7 @@ private struct RuleRow: View {
                         guard let node = tree.nodes[rel] else { continue }
                         let indent = String(repeating: "    ", count: depth)
                         result.append(("\(folder.id.uuidString)/\(rel)", indent + node.name))
-                        appendNodes(node.children, depth: depth + 1)
+                        if depth < UserData.folderLevels - 1 { appendNodes(node.children, depth: depth + 1) }
                     }
                 }
                 appendNodes(tree.rootChildren, depth: 1)

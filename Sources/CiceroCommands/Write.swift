@@ -143,6 +143,9 @@ public enum WriteRunner {
             if let parent, !parent.apps.isEmpty {
                 throw CommandError.invalid("“\(parent.name)” is an app folder, which can’t hold folders. Nothing changed.")
             }
+            if let parent, !writer.data.canHoldFolders(parent.id) {
+                throw CommandError.invalid("“\(writer.data.path(ofSet: parent.id))” is \(UserData.folderLevels) levels deep, the most there can be. Nothing changed.")
+            }
             if let existing = writer.data.sets.first(where: { $0.parentID == parent?.id && Names.fold($0.name) == Names.fold(trimmed) }) {
                 return changes(changed: [], unchanged: [writer.data.path(ofSet: existing.id)])
             }

@@ -565,7 +565,8 @@ extension AppModel {
             }
             if let outer = data.folders.first(where: { $0.id != libraryID && FolderPath.relationship(between: $0.url, and: url) == .contains }),
                let rel = FolderPath.relativePath(of: url, inside: outer.url) {
-                alreadyInside = (url.lastPathComponent, data.named(outer).displayName, outer.id, rel)
+                let shown = rel.split(separator: "/").prefix(UserData.folderLevels - 1).joined(separator: "/")
+                alreadyInside = (url.lastPathComponent, data.named(outer).displayName, outer.id, shown)
                 continue
             }
             let newFolder = WatchedFolder(path: path)
@@ -1271,7 +1272,7 @@ extension AppModel {
                 for rel in paths {
                     guard let node = tree.nodes[rel] else { continue }
                     let key = "folder.\(id)/\(rel)"
-                    let hasChildren = !node.children.isEmpty
+                    let hasChildren = !node.children.isEmpty && depth < UserData.folderLevels - 1
                     let expanded = hasChildren && isSubfolderExpanded(id, rel)
                     result.append(SidebarRow(
                         key: key, title: node.name, icon: "folder", item: .subfolder(id, rel),

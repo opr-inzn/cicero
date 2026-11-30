@@ -326,6 +326,7 @@ public enum LibraryImport {
                 .filter { ($0.canActivate || copiedInOn.contains($0.face.path)) && seen.insert($0.face.id).inserted }
         }
         summary.notFound = notFound.count
+        data.repairHierarchy()
         return (summary, activate)
     }
 }

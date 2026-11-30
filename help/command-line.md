@@ -166,7 +166,7 @@ For example, `cicero status Helvetica --system-fonts`. The options don’t chang
 | `cicero tag rename Proofs "Proofs 2026"` | renames a tag. The families that have it keep it. Stops when another tag has that name |
 | `cicero tag delete Proofs <tags…>` | deletes tags: they come off every family. The fonts stay |
 | `cicero folder create "Client A"` | makes a folder. Nothing changes when there’s a folder of that name in the same place |
-| `cicero folder create "Job 12" --parent "Client A"` | makes a folder inside another. Name a folder inside a folder by its path, like `"Client A / Job 12"` |
+| `cicero folder create "Job 12" --parent "Client A"` | makes a folder inside another, up to 5 levels deep. Name a folder inside a folder by its path, like `"Client A / Job 12"` |
 | `cicero folder add "Client A" <families…>`, `folder remove` | puts every style of the families in the folder, or takes them out |
 | `cicero folder rename "Client A" "Client B"` | renames a folder. Stops when another folder in the same place has that name |
 | `cicero folder delete "Client A" <folders…>` | deletes folders, and the folders and smart folders inside them. Their fonts stay in the library, on or off as they are |

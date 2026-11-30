@@ -101,7 +101,8 @@ extension UserData {
     public mutating func addSet(named name: String, parentID: UUID? = nil, families: [String] = [], styles: [String: [String]] = [:]) -> UUID? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        let parent = parentID.flatMap { canHoldFolders($0) ? $0 : nil }
+        if let parentID, !canHoldFolders(parentID) { return nil }
+        let parent = parentID
         let set = FontSet(name: trimmed, parentID: parent, families: families, styles: styles)
         sets.append(set)
         sidebar.hidden.remove(SidebarPreferences.setsSectionKey)
@@ -196,8 +197,23 @@ extension UserData {
         return prefix.isEmpty ? smart.name : "\(prefix) / \(smart.name)"
     }
 
+    public static let folderLevels = 5
+
     public func canHoldFolders(_ id: UUID) -> Bool {
-        sets.first { $0.id == id }?.apps.isEmpty ?? false
+        guard sets.first(where: { $0.id == id })?.apps.isEmpty == true else { return false }
+        return ancestorIDs(ofSet: id).count + 1 < Self.folderLevels
+    }
+
+    public func levels(inSet id: UUID) -> Int {
+        var deepest = 1
+        var queue = [(id, 1)]
+        var seen: Set<UUID> = [id]
+        while let (current, level) = queue.popLast() {
+            deepest = max(deepest, level)
+            for set in sets where set.parentID == current && seen.insert(set.id).inserted { queue.append((set.id, level + 1)) }
+            if smartSets.contains(where: { $0.parentID == current }) { deepest = max(deepest, level + 1) }
+        }
+        return deepest
     }
 
     public func canLinkApps(toSet id: UUID) -> Bool {
@@ -208,6 +224,7 @@ extension UserData {
     public func canMove(set id: UUID, into parentID: UUID?) -> Bool {
         guard let parentID else { return true }
         guard parentID != id, canHoldFolders(parentID), sets.first(where: { $0.id == id })?.apps.isEmpty == true else { return false }
+        guard ancestorIDs(ofSet: parentID).count + 1 + levels(inSet: id) <= Self.folderLevels else { return false }
         return !descendants(ofSet: id).contains(parentID)
     }
 
@@ -270,6 +287,33 @@ extension UserData {
             if let parent = smartSets[index].parentID, !valid.contains(parent) || appFolders.contains(parent) {
                 smartSets[index].parentID = nil
             }
+        }
+        flattenDeepFolders()
+    }
+
+    private mutating func flattenDeepFolders() {
+        let names = Dictionary(sets.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let last = Self.folderLevels - 1
+        func moved(name: String, chain: [UUID]) -> (parent: UUID, name: String)? {
+            guard chain.count > last else { return nil }
+            let tail = chain[last...].compactMap { names[$0] } + [name]
+            return (chain[last - 1], tail.joined(separator: " / "))
+        }
+        let setMoves = sets.indices.compactMap { index in
+            moved(name: sets[index].name, chain: ancestorIDs(ofSet: sets[index].id)).map { (index, $0) }
+        }
+        let smartMoves = smartSets.indices.compactMap { index in
+            smartSets[index].parentID.flatMap { parent in
+                moved(name: smartSets[index].name, chain: ancestorIDs(ofSet: parent) + [parent]).map { (index, $0) }
+            }
+        }
+        for (index, move) in setMoves {
+            sets[index].parentID = move.parent
+            sets[index].name = move.name
+        }
+        for (index, move) in smartMoves {
+            smartSets[index].parentID = move.parent
+            smartSets[index].name = move.name
         }
     }
 

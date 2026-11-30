@@ -92,7 +92,7 @@ Right-click a location in the sidebar:
 
 ### Folders inside a location
 
-Click the arrow next to a location to see the folders inside it that have fonts, with the names they have in the Finder. Each one lists its own fonts and those of the folders inside it. Right-click one for **Reveal in Finder** and **Export Fonts**. To put font files in it, select it and drop the files on the list of fonts. This works when **When you add font files** in Preferences → General is set to copy or move them.
+Click the arrow next to a location to see the folders inside it that have fonts, with the names they have in the Finder. Each one lists its own fonts and those of the folders inside it. The sidebar shows 5 levels: a folder at the 5th level lists the fonts of every folder inside it. Right-click one for **Reveal in Finder** and **Export Fonts**. To put font files in it, select it and drop the files on the list of fonts. This works when **When you add font files** in Preferences → General is set to copy or move them.
 
 The folders inside a location are on or off as the location is: choose **Fonts in This Location** on the location itself. Cicero’s Library, which has a folder for each family, doesn’t show them at first: turn on **Show Subfolders** in its menu to see them.
 
@@ -188,7 +188,7 @@ A folder can hold other folders and smart folders, like a folder for each job in
 - Or right-click it and choose **Move To**, then the folder, or **Top Level**.
 - Or right-click a folder and choose **New Folder** to make one inside it.
 
-Click the arrow next to a folder to show or hide what’s inside it. A folder lists its own fonts and those of the folders inside it, so **Activate** turns them all on, and a smart folder rule **Folder is in** finds them all. App folders can’t go inside a folder, and can’t hold folders.
+Click the arrow next to a folder to show or hide what’s inside it. A folder lists its own fonts and those of the folders inside it, so **Activate** turns them all on, and a smart folder rule **Folder is in** finds them all. App folders can’t go inside a folder, and can’t hold folders. Folders go up to 5 levels deep: a folder at the 5th level can’t hold folders. A FontExplorer X import with deeper sets puts them in the folder at the 4th level, with the folders they were in in their names.
 
 ### Rename or delete a folder
 

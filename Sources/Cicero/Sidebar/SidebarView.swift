@@ -688,7 +688,7 @@ private struct SidebarRowMenu: View {
         Divider()
         if rows.count == 1 {
             if let single {
-                if single.apps.isEmpty {
+                if model.data.canHoldFolders(single.id) {
                     Button("New Folder", systemImage: "folder.badge.plus") {
                         model.prompt("New Folder", confirm: "Create") { model.addSet(named: $0, parentID: single.id) }
                     }
