@@ -276,7 +276,7 @@ private struct TypeTester: View {
         let outside = Set(family.faces.map(\.id)).subtracting(whole.faces.map(\.id))
         VStack(alignment: .leading, spacing: 0) {
             TesterControls {
-                stylePicker(face: face, isAdjusted: !variations.isEmpty, canAdd: canAdd,
+                stylePicker(isAdjusted: !variations.isEmpty, canAdd: canAdd,
                             taken: testers.isEmpty ? [] : Set(shown.dropFirst()).union(outside),
                             selection: choice(face: face, isAdjusted: !variations.isEmpty))
                 sliders
@@ -296,7 +296,7 @@ private struct TypeTester: View {
                     VStack(alignment: .leading, spacing: 0) {
                         if index > 0 {
                             HStack(spacing: 6) {
-                                stylePicker(face: style, isAdjusted: false, canAdd: canAdd,
+                                stylePicker(isAdjusted: false, canAdd: canAdd,
                                             taken: Set(shown.indices.filter { $0 != index }.map { shown[$0] }).union(outside),
                                             selection: Binding { .style(style.id) } set: { choice in
                                                 if choice == .addAnother { addTester(after: index) } else { choose(choice, at: index) }
@@ -486,7 +486,7 @@ private struct TypeTester: View {
     }
 
     @ViewBuilder
-    private func stylePicker(face: LibraryFace, isAdjusted: Bool, canAdd: Bool, taken: Set<FaceID>,
+    private func stylePicker(isAdjusted: Bool, canAdd: Bool, taken: Set<FaceID>,
                              selection: Binding<StyleChoice>) -> some View {
         if family.faces.count > 1 {
             ZStack {
