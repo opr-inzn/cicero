@@ -5,6 +5,21 @@ Nothing here is promised; the order changes as Cicero does. What's done is in th
 
 ## Next
 
+### Several styles on a font page
+
+**What.** Try your text in more than one style of a family at once, on its font page. The type tester shows one style
+now, and the table of styles under it shows only the family's name in each.
+
+**How.**
+- The font page starts as now: one tester, with the style menu in the bar above it.
+- The style menu gets **Add Another Style** at its end, as in Compare. It adds a tester for a style not shown yet.
+- With more than one tester, each has a pill above it, as in Compare: its style, a menu to change it (with Add Another
+  Style too), and a button to remove it. The style menu leaves the bar, and the size, tracking, leading, alignment and
+  case in the bar stay the same for all testers.
+- Each tester keeps its own text. Remove all but one, and the page is as before.
+- Cicero keeps the testers of each family, so they're there when you open its font page again.
+- Only styles of the family on the page. To set other families side by side, use Compare.
+
 ### Subfolders in Locations and Folders
 
 **What.** Show the folders inside a location under its row, and let folders hold other folders. A location is one row
