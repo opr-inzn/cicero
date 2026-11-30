@@ -10,11 +10,30 @@ struct GeneralSettings: View {
     @State private var isClearingCaches = false
     @State private var loginItem = LoginItem.status
     @State private var isBackingUp = false
+    @AppStorage("settings.hidesStarBanner") private var hidesStarBanner = false
 
     var body: some View {
         @Bindable var model = model
         @Bindable var updates = updates
         Form {
+            if !hidesStarBanner {
+                Section {
+                    HStack(spacing: 10) {
+                        Image(systemName: "star.fill")
+                            .foregroundStyle(.yellow)
+                            .imageScale(.large)
+                        Text("Do you like Cicero? Give it a star on GitHub.")
+                        Spacer()
+                        Button("Star on GitHub") { NSWorkspace.shared.open(URL(string: "https://github.com/opr-inzn/cicero")!) }
+                        Button("Hide", systemImage: "xmark") { hidesStarBanner = true }
+                            .labelStyle(.iconOnly)
+                            .imageScale(.small)
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(.secondary)
+                            .help("Hide")
+                    }
+                }
+            }
             Section {
                 Picker("Appearance", selection: $appearance) {
                     ForEach(Appearance.allCases) { Text($0.title).tag($0) }
