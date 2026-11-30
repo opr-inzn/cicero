@@ -79,6 +79,12 @@ public final class LanguageCatalog: Sendable {
         return store.requirements.missingCount(position, in: scalars)
     }
 
+    public func missingRare(_ id: String, in scalars: ScalarRanges) -> [UInt32] {
+        let store = store
+        guard let position = store.order.positions[id] else { return [] }
+        return store.requirements.missingRare(position, in: scalars)
+    }
+
     private var store: Storage {
         if let ready = storage.withLock({ $0 }) { return ready }
         loaded.wait()
@@ -226,6 +232,13 @@ struct LanguageRequirements: Sendable {
         orthographies[position]
             .map { scalars.missingCount(sorted: $0.base.map { universe[Int($0)] }) }
             .min() ?? 0
+    }
+
+    func missingRare(_ position: Int, in scalars: ScalarRanges) -> [UInt32] {
+        orthographies[position]
+            .filter { scalars.missingCount(sorted: $0.base.map { universe[Int($0)] }) == 0 }
+            .map { scalars.missing(sorted: $0.auxiliary.map { universe[Int($0)] }) }
+            .min { $0.count < $1.count } ?? []
     }
 
     func support(in scalars: ScalarRanges) -> LanguageBits {

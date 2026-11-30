@@ -82,29 +82,49 @@ private struct LanguageList: View {
         var query: String?
         var results: Results?
         var missingCounts: [String: Int] = [:]
+        var missingRare: [String: [UInt32]] = [:]
+        var scalars: ScalarRanges?
         var unsupportedBySpeakers: [Language]?
+        var hasRareGaps: Bool?
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            list
+            if hasRareGaps {
+                Divider()
+                HStack(spacing: 14) {
+                    HStack(spacing: 4) { Self.check(full: true); Text("All letters") }.foregroundStyle(.green)
+                    HStack(spacing: 4) { Self.check(full: false); Text("Some rare letters missing") }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(nsColor: .controlBackgroundColor))
+            }
+        }
+        .frame(width: 320, height: 420)
+    }
+
+    private var list: some View {
         let results = searchResults()
-        List {
+        return List {
             ForEach(results.scripts, id: \.name) { script in
                 Section("\(script.name) (\(script.languages.count.plain))") {
                     ForEach(script.languages) { language in
-                        HStack {
-                            Text(language.name)
-                            if let autonym = language.autonym, autonym != language.name {
-                                Text(autonym).foregroundStyle(.secondary)
+                        let rare = coverage.support(for: language.id) == .full ? [] : missingRare(language)
+                        if rare.isEmpty {
+                            HStack {
+                                names(language)
+                                Self.check(full: true)
+                                MissingArrow().hidden()
                             }
-                            Spacer()
-                            if coverage.support(for: language.id) == .full {
-                                Image(systemName: "checkmark").foregroundStyle(.green)
-                                    .accessibilityLabel("Fully supported")
-                                    .help("Fully supported, including less common characters")
-                            } else {
-                                Image(systemName: "checkmark").foregroundStyle(.secondary)
-                                    .accessibilityLabel("Partially supported")
-                                    .help("Supported, without some less common characters")
+                        } else {
+                            gapRow(language, help: "Show the rare letters the font lacks for \(language.name)") { rare } trailing: {
+                                Self.check(full: false)
                             }
                         }
                     }
@@ -113,7 +133,11 @@ private struct LanguageList: View {
             if !results.unsupported.isEmpty {
                 Section("Not Supported (\(results.unsupported.count.plain))") {
                     ForEach(results.unsupported, id: \.language.id) { entry in
-                        unsupportedRow(entry.language, missingCount: entry.missingCount)
+                        gapRow(entry.language, help: "Show the characters the font needs for \(entry.language.name)") {
+                            model.languages.missing(entry.language.id, in: coverage.scalars)
+                        } trailing: {
+                            Text("\(entry.missingCount.plain) missing").foregroundStyle(.secondary).fixedSize()
+                        }
                     }
                 }
             }
@@ -127,10 +151,25 @@ private struct LanguageList: View {
                 .padding([.horizontal, .top], 10)
                 .padding(.bottom, 6)
         }
-        .frame(width: 320, height: 420)
+    }
+
+    private var hasRareGaps: Bool {
+        if let has = cache.hasRareGaps { return has }
+        let has = languages.contains { coverage.support(for: $0.id) == .base }
+        cache.hasRareGaps = has
+        return has
     }
 
     private func searchResults() -> Results {
+        if cache.scalars != coverage.scalars {
+            cache.query = nil
+            cache.results = nil
+            cache.missingCounts = [:]
+            cache.missingRare = [:]
+            cache.unsupportedBySpeakers = nil
+            cache.hasRareGaps = nil
+            cache.scalars = coverage.scalars
+        }
         if cache.query == query, let results = cache.results { return results }
         let shown = query.isEmpty ? languages : languages.filter(matches)
         let grouped = Dictionary(grouping: shown) { $0.scripts.first ?? "Other" }
@@ -166,24 +205,43 @@ private struct LanguageList: View {
             || language.scripts.contains { $0.localizedCaseInsensitiveContains(query) }
     }
 
-    private func unsupportedRow(_ language: Language, missingCount: Int) -> some View {
-        let shows = Binding(get: { showsMissing == language.id }, set: { if !$0 { showsMissing = nil } })
-        return HStack {
-            Text(language.name)
+    private func names(_ language: Language) -> some View {
+        HStack {
+            Text(language.name).lineLimit(1).layoutPriority(1)
             if let autonym = language.autonym, autonym != language.name {
-                Text(autonym).foregroundStyle(.secondary)
+                Text(autonym).foregroundStyle(.secondary).lineLimit(1)
             }
-            Spacer()
-            Text("\(missingCount.plain) missing").foregroundStyle(.secondary)
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+            Spacer(minLength: 0)
         }
-        .contentShape(.rect)
-        .onTapGesture { showsMissing = language.id }
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { showsMissing = language.id }
-        .help("Show the characters the font needs for \(language.name)")
+    }
+
+    private func missingRare(_ language: Language) -> [UInt32] {
+        if let missing = cache.missingRare[language.id] { return missing }
+        let missing = model.languages.missingRare(language.id, in: coverage.scalars)
+        cache.missingRare[language.id] = missing
+        return missing
+    }
+
+    private static func check(full: Bool) -> some View {
+        Image(systemName: "checkmark")
+            .foregroundStyle(full ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
+            .accessibilityLabel(full ? "All letters" : "Some rare letters missing")
+    }
+
+    private func gapRow(_ language: Language, help: String, missing: @escaping () -> [UInt32], @ViewBuilder trailing: () -> some View) -> some View {
+        let shows = Binding(get: { showsMissing == language.id }, set: { if !$0, showsMissing == language.id { showsMissing = nil } })
+        return Button { showsMissing = language.id } label: {
+            HStack {
+                names(language)
+                trailing()
+                MissingArrow()
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(StillButtonStyle())
+        .help(help)
         .popover(isPresented: shows, arrowEdge: .trailing) {
-            MissingCharacterList(missing: model.languages.missing(language.id, in: coverage.scalars))
+            MissingCharacterList(missing: missing())
         }
     }
 }
@@ -291,6 +349,12 @@ struct CharacterSetsRow: View {
         guard let series = model.characterSetCatalog.groups.first(where: { $0.id == CharacterSetCatalog.latinSeriesID })?.sets else { return nil }
         let level = has.first { $0.groupID == CharacterSetCatalog.latinSeriesID }?.level ?? -1
         return series.first { $0.level == level + 1 }
+    }
+}
+
+private struct MissingArrow: View {
+    var body: some View {
+        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
     }
 }
 
@@ -433,6 +497,7 @@ private struct BlockList: View {
                         Text(entry.block.name)
                         Spacer()
                         Text("\(entry.has.plain) of \(entry.block.scalars.count.plain)").monospacedDigit().foregroundStyle(.secondary)
+                        MissingArrow().opacity(entry.isComplete ? 0 : 1)
                     }
                     ProgressView(value: Double(entry.has), total: Double(max(entry.block.scalars.count, 1)))
                         .progressViewStyle(.linear)
