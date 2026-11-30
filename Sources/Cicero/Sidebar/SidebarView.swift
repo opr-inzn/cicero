@@ -391,7 +391,7 @@ private struct SidebarContent: View {
                         isOver: { highlight.foldersHeaderTargeted = $0 },
                         perform: {
                             highlight.foldersHeaderTargeted = false
-                            model.moveFolderItems(drag.draggedItems, to: nil)
+                            drag.afterDrop { model.moveFolderItems($0, to: nil) }
                         }
                     )
                 }
@@ -506,7 +506,7 @@ private struct SidebarContent: View {
                         isOver: { isOver in setDropTarget(isOver, for: row) },
                         perform: {
                             clearDropTarget(for: row)
-                            model.moveFolderItems(drag.draggedItems, to: setID)
+                            drag.afterDrop { model.moveFolderItems($0, to: setID) }
                         }
                     )
                     .padding(.vertical, 5)
@@ -1361,8 +1361,14 @@ final class SidebarDrag {
     private var session: NSDraggingSession?
     private var listFrame = NSRect.zero
     private var pictures: [NSImage?] = []
+    private var dropped: (() -> Void)?
 
     var draggedItems: [SidebarItem] { session == nil ? [] : rows.map(\.item) }
+
+    func afterDrop(_ change: @escaping ([SidebarItem]) -> Void) {
+        let items = draggedItems
+        dropped = { change(items) }
+    }
 
     func provider(for row: SidebarRow) -> NSItemProvider {
         let now = ContinuousClock.now
@@ -1454,6 +1460,11 @@ final class SidebarDrag {
     }
 
     func ended(at point: NSPoint, operation: NSDragOperation) {
+        if let dropped {
+            self.dropped = nil
+            // Only once the drag is over: AppKit closes the dragged rows' gap by the rows as they were, and crashes if they changed before.
+            DispatchQueue.main.async(execute: dropped)
+        }
         let rows = session == nil ? [] : rows.filter(\.canHide)
         session = nil
         self.rows = []
