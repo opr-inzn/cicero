@@ -369,7 +369,8 @@ private struct TypeTester: View {
     }
 
     private func showOnPage(_ id: FaceID) {
-        model.pageStyleID = id == model.unchosenStyle(of: family).face.id ? nil : id
+        let unchosen = model.unchosenStyle(of: family)
+        model.pageStyleID = id == unchosen.face.id && unchosen.weight == unchosen.face.face.styleWeight ? nil : id
     }
 
     private func tidy() {
