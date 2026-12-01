@@ -530,6 +530,7 @@ private struct SidebarRowMenu: View {
         let exported = rows.filter { model.canExport($0.item) }
         if !own.isEmpty {
             Button("Activate", systemImage: "checkmark.seal") { model.activateFonts(in: own) }
+            Button("Activate Temporarily", systemImage: "clock") { model.activateFontsTemporarily(in: own.map(\.item)) }
             if rows.count == 1, case .folder(let id) = own[0].item {
                 Button(model.linkedApps(of: id).isEmpty ? "Activate with Apps" : "Edit Apps", systemImage: "app.badge.checkmark") { model.ask { $0.editingApps = id } }
             }

@@ -31,7 +31,7 @@ Right-click a folder or smart folder in the sidebar and choose **Activate Folder
 
 ### Turn on a location’s fonts
 
-Right-click a location in the sidebar and choose **Activate** to turn on every font in it, or **Deactivate** to turn them off. They stay where they are, whatever you chose next to **When you add font files**.
+Right-click a location in the sidebar and choose **Activate** to turn on every font in it, **Activate Temporarily** to turn them on until Cicero quits, or **Deactivate** to turn them off. They stay where they are, whatever you chose next to **When you add font files**.
 
 To have the fonts of every location you add go on by themselves, choose **Activate Fonts** next to **When you add a location** in **Preferences → Locations**. Fonts you put in a location later then go on by themselves too, and a font you turn off stays off, also when the folder is on a disk you unplug and connect again. Fonts already in a location keep their state when you change this. With **Activate Fonts** chosen, removing a location turns off the fonts Cicero turned on in it.
 
@@ -109,7 +109,7 @@ To try a font without installing it, turn it on until Cicero quits:
 
 - Choose **Fonts → Activate Temporarily** (⌥⌘↩).
 - Or right-click a family, or a style on its font page, and choose **Activate Temporarily**.
-- Or right-click a folder or smart folder in the sidebar and choose **Activate Temporarily**, for every font in it.
+- Or right-click a location, folder or smart folder in the sidebar and choose **Activate Temporarily**, for every font in it.
 
 When the fonts are already on, for good or until Cicero quits, these items are dimmed or left out.
 
