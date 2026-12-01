@@ -2,7 +2,7 @@ import Foundation
 
 public struct UserData: Codable, Equatable, Sendable {
     // Raised with each key an older build would drop when it saves: an older build then leaves the file alone, rather than lose what only newer ones know.
-    public static let currentVersion = 3
+    public static let currentVersion = 4
     public static let newerVersionMessage = "This library was saved by a newer version of Cicero. Update Cicero to make changes."
     public static let unreadableMessage = "Cicero can’t read its saved data, so changes won’t be saved. Check the disk, then reopen Cicero."
 
