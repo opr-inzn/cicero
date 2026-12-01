@@ -7,24 +7,23 @@ struct FoldersSettings: View {
 
     var body: some View {
         @Bindable var model = model
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(spacing: 14) {
             locations
-            Divider()
-                .padding(.vertical, 16)
-            Text("Activation")
-                .font(.headline)
-            HStack(spacing: 8) {
-                Text("Fonts in new locations:")
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Fonts in new locations")
+                    Text("Also for fonts that come into a location later.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
                 PopUpPicker(options: [(title: "Inactive", value: false), (title: "Active", value: true)],
                             selection: $model.data.activatesLocationFonts, accessibilityLabel: "Fonts in new locations")
                     .fixedSize()
             }
-            .padding(.top, 10)
-            Text("For a location you add, and for fonts that come into a location later. Fonts already in a location keep their state.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 8)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(.fill.quaternary, in: .rect(cornerRadius: 12, style: .continuous))
         }
         .padding(20)
     }
