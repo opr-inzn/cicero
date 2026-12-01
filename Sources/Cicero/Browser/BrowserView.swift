@@ -335,7 +335,7 @@ private struct EmptyBrowser: View {
                        description: Text("Fonts added to your Mac appear here for a week."))
         case .set:
             EmptyState("Empty Folder", systemImage: "folder",
-                       description: Text("Drag fonts onto the folder in the sidebar, or right-click\na font and choose Add to Folder."))
+                       description: Text("Drag fonts onto the folder in the sidebar,\nor right-click a font and choose Add to Folder."))
         case .smartSet(let id):
             EmptyState("No Matching Fonts", systemImage: "gearshape",
                        description: Text("No fonts in your library match this smart folder’s rules.")) {
@@ -351,7 +351,7 @@ private struct EmptyBrowser: View {
                        description: Text("None of the fonts in your library include every character in \(model.characterSet(id)?.name ?? "this coverage set")."))
         case .tag:
             EmptyState("No Tagged Fonts", systemImage: "tag",
-                       description: Text("Drag fonts onto \(model.selectedItems.count > 1 ? "a" : "the") tag in the sidebar, or right-click\na font and choose Tags."))
+                       description: Text("Drag fonts onto \(model.selectedItems.count > 1 ? "a" : "the") tag in the sidebar,\nor right-click a font and choose Tags."))
         case .classification:
             EmptyState("No Fonts", systemImage: "textformat",
                        description: Text("Drag fonts onto \(model.selectedItems.count > 1 ? "a" : "the") classification in the sidebar, or\nright-click a font and choose Classification."))
