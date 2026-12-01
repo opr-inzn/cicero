@@ -378,15 +378,19 @@ private struct TypeTester: View {
         // A location view shows only some of a family's styles: clean it only against the library's whole family, so testers and texts of styles still in the library are never deleted.
         if !saved.isEmpty, !isLocationView || model.library.family(family.id) != nil {
             if let first = testers.first {
-                if first.id != saved[0].id { model.familyAxes[family.id] = nil }
+                if first.id != saved[0].id, model.familyAxes[family.id]?.face == saved[0].style { model.familyAxes[family.id] = nil }
                 if testers.count < 2 {
                     textStore.text = first.text
                     textStore.glyphs = first.glyphs
                     ownScript = ownScripts[first.id]
                     ownScripts = [:]
                     testerStore.set([], of: family.id)
-                    pin = nil
-                    showOnPage(first.style)
+                    if family.faces.contains(where: { $0.id == first.style }) {
+                        pin = nil
+                        showOnPage(first.style)
+                    } else {
+                        unpin()
+                    }
                     return
                 }
                 if testers.map(\.id) != saved.map(\.id) { testerStore.set(testers, of: family.id) }
@@ -396,11 +400,16 @@ private struct TypeTester: View {
         }
         if let first = shownTesters().first {
             pinPage(to: first.style)
-        } else if let pinned = pin {
-            pin = nil
-            guard model.pageStyleID == pinned else { return }
-            if family.faces.contains(where: { $0.id == pinned }) { showOnPage(pinned) } else { model.pageStyleID = nil }
+        } else {
+            unpin()
         }
+    }
+
+    private func unpin() {
+        guard let pinned = pin else { return }
+        pin = nil
+        guard model.pageStyleID == pinned else { return }
+        if family.faces.contains(where: { $0.id == pinned }) { showOnPage(pinned) } else { model.pageStyleID = nil }
     }
 
     private func pinPage(to style: FaceID) {
