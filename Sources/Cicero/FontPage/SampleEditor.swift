@@ -16,7 +16,6 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
     let roomAbove: CGFloat
     let roomBelow: CGFloat
     var caseChange: CaseChange?
-    var isFirstTester = true
     let place: SampleSources.Place
     let showMessage: (String) -> Void
     @ViewBuilder let menu: () -> MenuContent
@@ -65,7 +64,7 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         if caseChange != coordinator.caseChange {
             coordinator.caseChange = caseChange
             let focused = view.window?.firstResponder
-            if let caseChange, focused === view || (isFirstTester && !(focused is SampleTextView)) {
+            if let caseChange, focused === view || !(focused is SampleTextView) {
                 let conversion = caseChange.conversion
                 let font = font
                 DispatchQueue.main.async { [weak view] in

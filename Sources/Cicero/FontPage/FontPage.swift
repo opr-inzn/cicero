@@ -287,7 +287,7 @@ private struct TypeTester: View {
                 ReadingFonts(paths: [face.face.path]) {
                     TesterText(family: family, face: face.face, font: font(face, weight: weight, variations: variations),
                                size: size, tracking: tracking, alignment: alignment, caseChange: caseChange, tester: nil,
-                               isFirst: true, savedText: $textStore.text, savedGlyphs: $textStore.glyphs, ownScript: $ownScript)
+                               savedText: $textStore.text, savedGlyphs: $textStore.glyphs, ownScript: $ownScript)
                 }
                 .frame(minHeight: 320)
             } else {
@@ -316,7 +316,7 @@ private struct TypeTester: View {
                                        font: font(style, weight: index == 0 ? weight : style.face.styleWeight,
                                                   variations: index == 0 ? variations : [:]),
                                        size: size, tracking: tracking, alignment: alignment, caseChange: caseChange, tester: tester.id,
-                                       isFirst: index == 0, savedText: testerText(tester.id), savedGlyphs: testerGlyphs(tester.id),
+                                       savedText: testerText(tester.id), savedGlyphs: testerGlyphs(tester.id),
                                        ownScript: Binding { ownScripts[tester.id] } set: { ownScripts[tester.id] = $0 })
                         }
                     }
@@ -728,7 +728,6 @@ private struct TesterText: View {
     let alignment: SampleAlignment
     let caseChange: CaseChange?
     let tester: UUID?
-    let isFirst: Bool
     @Binding var savedText: String
     @Binding var savedGlyphs: [SampleGlyphRun]
     @Binding var ownScript: OwnScriptText?
@@ -747,7 +746,7 @@ private struct TesterText: View {
         VStack(alignment: .leading, spacing: 0) {
             SampleEditor(text: text, glyphs: glyphs, defaultText: defaultText, family: family.id, face: face, font: font,
                          kerning: kerning, lineHeight: lineHeightPoints, alignment: alignment.paragraph, margin: 24,
-                         roomAbove: room.above, roomBelow: room.below, caseChange: caseChange, isFirstTester: isFirst,
+                         roomAbove: room.above, roomBelow: room.below, caseChange: caseChange,
                          place: .tester(tester), showMessage: { model.showToast($0) }) {
                 FamilyMenu(families: [family], model: model)
             }
