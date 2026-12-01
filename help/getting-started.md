@@ -57,7 +57,7 @@ Keep fonts you don’t always need in folders of your own, and add those folders
 1. Choose **File → Add Location** (⇧⌘O), or click **+** next to **Locations** in the sidebar.
 2. Pick one or more folders and click **Add**.
 
-Their fonts show up in your library without being activated: they’re listed under **Inactive** until you turn them on. See [Locations](organizing.md#locations).
+Their fonts show up in your library without being activated: they’re listed under **Inactive** until you turn them on. To have them activated as you add them, choose **Activate Fonts** next to **When you add a location** in **Preferences → Locations**. See [Locations](organizing.md#locations).
 
 You can add single font files too, without adding the folder they’re in:
 

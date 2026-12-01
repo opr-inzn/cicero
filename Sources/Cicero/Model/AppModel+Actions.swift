@@ -1041,7 +1041,7 @@ extension AppModel {
             data.sidebar = before.sidebar
             self.data = data
             if !locations.isEmpty {
-                self.rescan()
+                self.rescanQuietly(locations.compactMap { if case .folder(let id) = $0.item { id } else { nil } })
                 self.turnOnAgain(keptOn)
             }
         }
