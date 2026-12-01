@@ -77,7 +77,7 @@ Add folders of fonts to see their fonts in your library. They’re listed under 
 
 Choose **File → Add Location** (⇧⌘O), click **+** next to **Locations**, or click **+** in **Preferences → Locations**, and pick a folder of fonts. You can pick several folders at once. Or drag folders from the Finder onto the sidebar.
 
-Its fonts stay off, unless you chose **Active** next to **Fonts in new locations** in **Preferences → Locations**.
+Its fonts stay off, unless you chose **Activate Fonts** next to **When you add a location** in **Preferences → Locations**.
 
 A folder called “Fonts” is shown with the name of the folder it’s in, like “Projects Fonts”.
 

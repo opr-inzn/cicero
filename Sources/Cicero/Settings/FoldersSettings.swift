@@ -10,10 +10,10 @@ struct FoldersSettings: View {
         VStack(spacing: 14) {
             locations
             HStack(spacing: 12) {
-                Text("Fonts in new locations")
+                Text("When you add a location")
                 Spacer()
-                PopUpPicker(options: [(title: "Inactive", value: false), (title: "Active", value: true)],
-                            selection: $model.data.activatesLocationFonts, accessibilityLabel: "Fonts in new locations")
+                PopUpPicker(options: [(title: "Leave Fonts Inactive", value: false), (title: "Activate Fonts", value: true)],
+                            selection: $model.data.activatesLocationFonts, accessibilityLabel: "When you add a location")
                     .fixedSize()
             }
             .padding(.horizontal, 14)
