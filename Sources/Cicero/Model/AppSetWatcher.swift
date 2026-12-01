@@ -57,7 +57,7 @@ final class AppSetWatcher {
         guard now != running, let model else { return }
         let changed = now.symmetricDifference(running)
         running = now
-        let linked = Set(model.data.sets.flatMap(\.apps).map(\.bundleID)).union(requested.keys)
+        let linked = Set((model.data.sets.flatMap(\.apps) + model.data.folders.flatMap(\.apps)).map(\.bundleID)).union(requested.keys)
         requested = requested.filter { now.contains($0.key) }
         if !changed.isDisjoint(with: linked) { scheduleSync(after: .zero) }
     }
@@ -155,10 +155,15 @@ final class AppSetWatcher {
         }
         guard !apps.isEmpty else { return }
         let appSets = model.data.sets.filter { !$0.apps.isEmpty }.map { (apps: Set($0.apps.map(\.bundleID)), lookup: $0.lookup()) }
+        var inLocations: [String: Set<String>] = [:]
+        for folder in model.data.folders where !folder.apps.isEmpty {
+            let paths = Set(model.faces(in: .folder(folder.id)).map(\.face.path))
+            for app in folder.apps { inLocations[app.bundleID, default: []].formUnion(paths) }
+        }
         for family in model.library.families {
             for face in family.faces {
                 for app in apps[face.face.path] ?? [] {
-                    let inSet = appSets.contains { entry in
+                    let inSet = inLocations[app]?.contains(face.face.path) == true || appSets.contains { entry in
                         entry.apps.contains(app) && entry.lookup.contains(style: face.face.postScriptName, of: family.id)
                     }
                     if !inSet { requested[app, default: []].insert(face.face.postScriptName) }
@@ -188,6 +193,11 @@ final class AppSetWatcher {
                 for face in family.faces where lookup.contains(style: face.face.postScriptName, of: name) { want(face, for: apps) }
             }
         }
+        for folder in model.data.folders where !folder.apps.isEmpty {
+            let apps = Set(folder.apps.map(\.bundleID)).intersection(running)
+            guard !apps.isEmpty else { continue }
+            for face in model.faces(in: .folder(folder.id)) { want(face, for: apps) }
+        }
         if !requested.isEmpty {
             for face in model.library.families.lazy.flatMap(\.faces) {
                 let apps = Set(requested.filter { $0.value.contains(face.face.postScriptName) }.keys).intersection(running)
@@ -216,7 +226,7 @@ final class AppSetWatcher {
     private func appNames(wanting wanted: [String: Set<String>]) -> String {
         let ids = wanted.values.reduce(into: Set<String>()) { $0.formUnion($1) }
         var seen = Set<String>()
-        var names = (model?.data.sets ?? []).flatMap(\.apps).filter { ids.contains($0.bundleID) && seen.insert($0.bundleID).inserted }.map(\.name)
+        var names = ((model?.data.sets ?? []).flatMap(\.apps) + (model?.data.folders ?? []).flatMap(\.apps)).filter { ids.contains($0.bundleID) && seen.insert($0.bundleID).inserted }.map(\.name)
         for app in NSWorkspace.shared.runningApplications {
             guard let id = app.bundleIdentifier, ids.contains(id), seen.insert(id).inserted else { continue }
             names.append(app.localizedName ?? id)

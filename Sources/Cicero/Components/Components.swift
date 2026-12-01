@@ -705,38 +705,6 @@ extension View {
     }
 }
 
-struct FolderActivationPicker: View {
-    let folder: WatchedFolder
-    let askForApp: () -> Void
-    @Environment(AppModel.self) private var model
-
-    private static let active = "\u{0}active", specificApp = "\u{0}app"
-
-    var body: some View {
-        Picker(selection: Binding(
-            get: { folder.isActive ? Self.active : folder.appName ?? "" },
-            set: { choice in
-                switch choice {
-                case Self.specificApp: askForApp()
-                case Self.active: model.setActivation(ofFolder: folder.id, active: true, app: nil)
-                default: model.setActivation(ofFolder: folder.id, active: false, app: choice.isEmpty ? nil : choice)
-                }
-            }
-        )) {
-            Text("Inactive").tag("")
-            Text("Active").tag(Self.active)
-            Text("Active in Adobe Apps").tag("Adobe")
-            if let app = folder.appName, app != "Adobe" {
-                Text("Active in \(FaceState.appDescription(app))").tag(app)
-            }
-            Divider()
-            Text("Active in Specific App").tag(Self.specificApp)
-        } label: {
-            Label("Fonts in This Location", systemImage: "switch.2")
-        }
-    }
-}
-
 struct PopUpPicker<Value: Hashable>: NSViewRepresentable {
     let options: [(title: String, value: Value)]
     @Binding var selection: Value

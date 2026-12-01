@@ -2,7 +2,7 @@ import Foundation
 
 public struct UserData: Codable, Equatable, Sendable {
     // Raised with each key an older build would drop when it saves: an older build then leaves the file alone, rather than lose what only newer ones know.
-    public static let currentVersion = 2
+    public static let currentVersion = 3
     public static let newerVersionMessage = "This library was saved by a newer version of Cicero. Update Cicero to make changes."
     public static let unreadableMessage = "Cicero can’t read its saved data, so changes won’t be saved. Check the disk, then reopen Cicero."
 
@@ -46,6 +46,7 @@ public struct UserData: Codable, Equatable, Sendable {
     public var showAdobeAppFolders = true
     public var showCreativeCloudFonts = true
     public var activatesDocumentFonts = false
+    public var activatesLocationFonts = false
     public var records = ActivationRecords()
 
     public init() {}
@@ -125,6 +126,7 @@ public struct UserData: Codable, Equatable, Sendable {
             ?? d.showAdobeAppFolders
         showCreativeCloudFonts = try value(.showCreativeCloudFonts, d.showCreativeCloudFonts)
         activatesDocumentFonts = try value(.activatesDocumentFonts, d.activatesDocumentFonts)
+        activatesLocationFonts = try value(.activatesLocationFonts, d.activatesLocationFonts)
         records = try value(.records, d.records)
     }
 
@@ -252,7 +254,7 @@ public struct WatchedFolder: Codable, Hashable, Identifiable, Sendable {
     public var id: UUID
     public var path: String
     public var appName: String?
-    public var isActive: Bool
+    public var apps: [LinkedApp]
     public var customName: String?
 
     public static let inactiveFolderID = UUID(uuidString: "00000000-0000-0000-0000-0000000DEAD0")!
@@ -261,21 +263,21 @@ public struct WatchedFolder: Codable, Hashable, Identifiable, Sendable {
     public static let adobeFontsID = UUID(uuidString: "00000000-0000-0000-0000-0000AD0BEF00")!
     public static let addedFilesID = UUID(uuidString: "00000000-0000-0000-0000-0000000ADDED")!
 
-    public init(id: UUID = UUID(), path: String, appName: String? = nil, isActive: Bool = false) {
+    public init(id: UUID = UUID(), path: String, appName: String? = nil, apps: [LinkedApp] = []) {
         self.id = id
         self.path = path
         self.appName = appName
-        self.isActive = isActive
+        self.apps = apps
     }
 
-    private enum CodingKeys: String, CodingKey { case id, path, appName, isActive }
+    private enum CodingKeys: String, CodingKey { case id, path, appName, apps }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
         path = try container.decode(String.self, forKey: .path)
         appName = try container.decodeIfPresent(String.self, forKey: .appName)
-        isActive = try container.decodeIfPresent(Bool.self, forKey: .isActive) ?? false
+        apps = try container.decodeIfPresent([LinkedApp].self, forKey: .apps) ?? []
     }
 
     public var url: URL { URL(fileURLWithPath: path, isDirectory: true) }

@@ -32,7 +32,7 @@ or New Folder in a folder's menu. A folder lists its own families and those of t
 Folder turns them all on. Backups from before load as a flat list; FontExplorer X imports keep their nesting.
 
 **Open.**
-- Whether a location's subfolder can be on in another way than the location (Fonts in This Location), and whether the
+- Whether a location's subfolder can be on in another way than the location, and whether the
   Font Library, with a folder per family, shows its subfolders at all.
 - What can go inside a folder: smart folders and app folders too, or folders only; and whether deleting a folder
   deletes the ones inside it or moves them up.

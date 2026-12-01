@@ -71,11 +71,13 @@ The item they’re over lights up in the accent color. To drop several families 
 
 ## Locations
 
-Add folders of fonts to see their fonts in your library without activating them. They’re listed under **Locations** in the sidebar. Cicero watches these folders, so fonts you add to them or take out show up or go away by themselves.
+Add folders of fonts to see their fonts in your library. They’re listed under **Locations** in the sidebar. Cicero watches these folders, so fonts you add to them or take out show up or go away by themselves.
 
 ### Add a location
 
 Choose **File → Add Location** (⇧⌘O), click **+** next to **Locations**, or click **+** in **Preferences → Locations**, and pick a folder of fonts. You can pick several folders at once. Or drag folders from the Finder onto the sidebar.
+
+Its fonts stay off, unless you chose **Active** next to **Fonts in new locations** in **Preferences → Locations**.
 
 A folder called “Fonts” is shown with the name of the folder it’s in, like “Projects Fonts”.
 
@@ -85,7 +87,8 @@ Right-click a location in the sidebar:
 
 - **Rename Location**: gives it a name of your own in Cicero, in the sidebar, Preferences and Conflicts. The folder on disk keeps its name, so apps that load fonts from it still find it. **Proofing**, **Adobe Fonts** and **Added Fonts** can be renamed too. Leave the name empty to go back to the folder’s own.
 - **Reveal in Finder**
-- **Fonts in This Location**: **Inactive**, the usual choice, where its fonts are off until you turn them on; **Active**, where Cicero keeps them all on (see [Keep a location’s fonts on](activating.md#keep-a-locations-fonts-on)); or active in an app that loads them by itself, like **Active in Adobe Apps** (see [Your own folder that an app loads](activating.md#your-own-folder-that-an-app-loads)).
+- **Activate** and **Deactivate**: turns every font in it on or off (see [Turn on a location’s fonts](activating.md#turn-on-a-locations-fonts)).
+- **Activate with Apps**: turns its fonts on while one of the apps you choose is open (see [Turn fonts on with an app](activating.md#turn-fonts-on-with-an-app)). It says **Edit Apps** once the location has some.
 - **Remove Location from Library**: Cicero stops listing it. The files stay where they are. Dragging the location out of the sidebar does the same, with **Undo** in the note at the bottom of the window. To remove several at once, select them in the sidebar and right-click one of them, or select them in **Preferences → Locations** and click **−**.
 - **Export Fonts**: copies its fonts into a folder or a ZIP archive. See [Export fonts](export-and-backup.md#export-fonts).
 

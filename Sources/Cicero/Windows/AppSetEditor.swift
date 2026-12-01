@@ -4,21 +4,22 @@ import ServiceManagement
 import SwiftUI
 
 struct AppSetEditor: View {
-    let setID: UUID
+    let id: UUID
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var loginItem = LoginItem.status
     @State private var selection: Set<String> = []
 
     var body: some View {
-        let set = model.data.sets.first { $0.id == setID }
+        let apps = model.linkedApps(of: id)
+        let noun = model.appsOwnerNoun(id)
         VStack(alignment: .leading, spacing: 14) {
-            Text("Activate “\(set?.name ?? "")” with Apps").font(.title2.bold())
-            Text("When one of these apps opens, Cicero activates this folder’s inactive fonts and deactivates them when the app quits. Fonts you activated yourself stay active. This works while Cicero is open.")
+            Text("Activate “\(model.appsOwnerName(id))” with Apps").font(.title2.bold())
+            Text("When one of these apps opens, Cicero activates this \(noun)’s inactive fonts and deactivates them when the app quits. Fonts you activated yourself stay active. This works while Cicero is open.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             List(selection: $selection) {
-                ForEach(Array((set?.apps ?? []).enumerated()), id: \.element.bundleID) { index, app in
+                ForEach(Array(apps.enumerated()), id: \.element.bundleID) { index, app in
                     HStack(spacing: 8) {
                         Image(nsImage: NSWorkspace.shared.icon(forFile: app.path))
                             .resizable()
@@ -33,14 +34,14 @@ struct AppSetEditor: View {
                 }
             }
             .overlay {
-                if set?.apps.isEmpty ?? true {
+                if apps.isEmpty {
                     Text("No apps yet").foregroundStyle(.secondary)
                 }
             }
             .inCard(
-                add: CardListButton(title: "Add App", help: "Add the apps that need this folder’s fonts") { model.presentAppPicker(for: setID) },
+                add: CardListButton(title: "Add App", help: "Add the apps that need this \(noun)’s fonts") { model.presentAppPicker(for: id) },
                 remove: CardListButton(title: "Remove Apps", help: "Remove the selected apps") {
-                    for bundleID in selection { model.removeApp(bundleID, from: setID) }
+                    for bundleID in selection { model.removeApp(bundleID, from: id) }
                     selection = []
                 },
                 canRemove: !selection.isEmpty

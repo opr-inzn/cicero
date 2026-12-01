@@ -29,9 +29,11 @@ Every app lists the fonts that are on in its font menu, so hundreds at once can 
 
 Right-click a folder or smart folder in the sidebar and choose **Activate Folder** or **Activate Smart Folder** to turn on every font in it. **Activate Temporarily** there turns them on until Cicero quits, and **Deactivate Folder** or **Deactivate Smart Folder** turns them off again. Like any activation, they go on where their files are; see [Copy or use in place](#copy-or-use-in-place).
 
-### Keep a location’s fonts on
+### Turn on a location’s fonts
 
-Choose **Active** for one of your locations, next to it in **Preferences → Locations** or under **Fonts in This Location** when you right-click it in the sidebar, and Cicero turns on every font in it. They stay where they are, whatever you chose next to **When you add font files**. Fonts you put in the folder later go on by themselves, and a font you turn off stays off, also when the folder is on a disk you unplug and connect again. Choose **Inactive** again, or remove the location, and Cicero turns off the fonts it turned on.
+Right-click a location in the sidebar and choose **Activate** to turn on every font in it, or **Deactivate** to turn them off. They stay where they are, whatever you chose next to **When you add font files**.
+
+To have the fonts of every location you add go on by themselves, choose **Active** next to **Fonts in new locations** in **Preferences → Locations**. Fonts you put in a location later then go on by themselves too, and a font you turn off stays off, also when the folder is on a disk you unplug and connect again. Fonts already in a location keep their state when you change this. While it’s **Active**, removing a location turns off the fonts Cicero turned on in it.
 
 ## Copy or use in place
 
@@ -199,10 +201,6 @@ The family’s right-click menu has the same choices: **Activate in All Apps**, 
 - When the folder syncs with iCloud Drive, Dropbox, Google Drive, OneDrive or another cloud service, or is on a server, moving a file out of it takes the file away for everyone who shares the folder. So Cicero asks first: **Move and Deactivate**, **Keep On in Adobe Apps**, which turns the font off in every other app and leaves the file where it is, or **Cancel**. To stop the question, check **Don’t ask again**, or turn off **Ask before moving fonts out of shared folders** in **Preferences → General**.
 - Some app folders, like InDesign’s, are owned by the system, and Cicero can’t move files out of them. Their fonts can’t be turned off everywhere.
 
-### Your own folder that an app loads
-
-If an app loads fonts from a folder of yours, tell Cicero, so it shows those fonts as active in that app and gives them the same switch. Right-click the folder under **Locations** in the sidebar and choose **Active in Adobe Apps**, or **Active in Specific App** to type the app’s name, under **Fonts in This Location**. The same choices are next to it in **Preferences → Locations**.
-
 ## Turn on the fonts a document uses
 
 To see which fonts a document needs, and turn on the ones you have:
@@ -241,7 +239,7 @@ To make one:
 2. Click **+** under the list and choose one or more apps.
 3. Click **Done**, then drag the fonts you need onto the folder.
 
-To give apps to a folder you already have, right-click it and choose **Activate with Apps** (**Edit Apps** once it has some). In that window, “Open” marks apps that are running. To take apps out, select them and click **−**.
+To give apps to a folder or a location you already have, right-click it and choose **Activate with Apps** (**Edit Apps** once it has some). In that window, “Open” marks apps that are running. To take apps out, select them and click **−**.
 
 A few rules:
 

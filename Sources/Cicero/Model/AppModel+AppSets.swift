@@ -11,34 +11,52 @@ extension AppModel {
             self.data.sets.append(set)
             self.data.sidebar.hidden.remove(SidebarSection.sets.key)
             self.selection = .set(set.id)
-            self.ask { $0.editingAppsForSet = set.id }
+            self.ask { $0.editingApps = set.id }
         }
     }
 
-    func presentAppPicker(for setID: UUID) {
+    func linkedApps(of id: UUID) -> [LinkedApp] {
+        data.sets.first { $0.id == id }?.apps ?? data.folders.first { $0.id == id }?.apps ?? []
+    }
+
+    func appsOwnerName(_ id: UUID) -> String {
+        data.sets.first { $0.id == id }?.name ?? data.folders.first { $0.id == id }.map { data.named($0).displayName } ?? ""
+    }
+
+    func appsOwnerNoun(_ id: UUID) -> String {
+        data.folders.contains { $0.id == id } ? "location" : "folder"
+    }
+
+    func presentAppPicker(for id: UUID) {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.application]
         panel.allowsMultipleSelection = true
         panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
         panel.prompt = "Add"
-        panel.message = "Choose the apps that need this folder’s fonts."
+        panel.message = "Choose the apps that need this \(appsOwnerNoun(id))’s fonts."
         guard panel.runModal() == .OK else { return }
-        addApps(panel.urls, to: setID)
+        addApps(panel.urls, to: id)
     }
 
-    func addApps(_ urls: [URL], to setID: UUID) {
-        guard let index = data.sets.firstIndex(where: { $0.id == setID }) else { return }
-        var apps = data.sets[index].apps
+    func addApps(_ urls: [URL], to id: UUID) {
+        var apps = linkedApps(of: id)
         for url in urls {
             guard let bundleID = Bundle(url: url)?.bundleIdentifier, !apps.contains(where: { $0.bundleID == bundleID }) else { continue }
             let name = (FileManager.default.displayName(atPath: url.path) as NSString).deletingPathExtension
             apps.append(LinkedApp(bundleID: bundleID, name: name, path: url.path))
         }
-        data.sets[index].apps = apps
+        setLinkedApps(apps, of: id)
     }
 
-    func removeApp(_ bundleID: String, from setID: UUID) {
-        guard let index = data.sets.firstIndex(where: { $0.id == setID }) else { return }
-        data.sets[index].apps.removeAll { $0.bundleID == bundleID }
+    func removeApp(_ bundleID: String, from id: UUID) {
+        setLinkedApps(linkedApps(of: id).filter { $0.bundleID != bundleID }, of: id)
+    }
+
+    private func setLinkedApps(_ apps: [LinkedApp], of id: UUID) {
+        if let index = data.sets.firstIndex(where: { $0.id == id }) {
+            data.sets[index].apps = apps
+        } else if let index = data.folders.firstIndex(where: { $0.id == id }) {
+            data.folders[index].apps = apps
+        }
     }
 }

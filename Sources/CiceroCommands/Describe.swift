@@ -16,6 +16,7 @@ struct Describer {
             for family in set.memberFamilies { folders[family, default: []].append(set) }
             for app in set.apps where appNames[app.bundleID] == nil { appNames[app.bundleID] = app.name }
         }
+        for app in context.data.folders.flatMap(\.apps) where appNames[app.bundleID] == nil { appNames[app.bundleID] = app.name }
         self.folders = folders
         self.appNames = appNames
     }

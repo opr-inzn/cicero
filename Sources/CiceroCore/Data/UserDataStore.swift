@@ -123,6 +123,7 @@ public final class UserDataStore: Sendable {
 
     public static func encoded(_ data: UserData) throws -> Data {
         var data = data
+        data.version = UserData.currentVersion
         // JSONEncoder refuses a date that isn't a finite number, and would then refuse every later save too.
         for (family, history) in data.activations where history.last.map({ !$0.timeIntervalSinceReferenceDate.isFinite }) == true {
             data.activations[family]?.last = nil

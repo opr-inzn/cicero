@@ -4,22 +4,39 @@ import SwiftUI
 struct FoldersSettings: View {
     @Environment(AppModel.self) private var model
     @State private var selection: Set<UUID> = []
-    @State private var namingFolder: WatchedFolder?
-    @State private var appName = ""
 
     var body: some View {
+        @Bindable var model = model
+        VStack(spacing: 16) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Fonts in new locations")
+                    Text("For a location you add, and for fonts that come into a location later. Fonts already in a location keep their state.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                PopUpPicker(options: [(title: "Inactive", value: false), (title: "Active", value: true)],
+                            selection: $model.data.activatesLocationFonts, accessibilityLabel: "Fonts in new locations")
+                    .fixedSize()
+            }
+            .padding(.horizontal, 4)
+            locations
+        }
+        .padding(20)
+    }
+
+    private var locations: some View {
         List(selection: $selection) {
             ForEach(Array(model.data.folders.enumerated()), id: \.element.id) { index, folder in
-                FolderRow(folder: folder, model: model) {
-                    appName = ""
-                    namingFolder = folder
-                }
-                .cardRow(index)
+                FolderRow(folder: folder, model: model)
+                    .cardRow(index)
             }
         }
         .overlay {
             if model.data.folders.isEmpty {
-                Text("Add a folder of fonts to browse them without activating them.")
+                Text(model.data.activatesLocationFonts ? "Add a folder of fonts to list and activate them." : "Add a folder of fonts to browse them without activating them.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -34,26 +51,12 @@ struct FoldersSettings: View {
             },
             canRemove: !selection.isEmpty
         )
-        .padding(20)
-        .alert(
-            "Active in Specific App",
-            isPresented: Binding(get: { namingFolder != nil }, set: { if !$0 { namingFolder = nil } }),
-            presenting: namingFolder
-        ) { folder in
-            TextField("App name", text: $appName, prompt: Text("App name"))
-            Button("Save") { model.setActivation(ofFolder: folder.id, active: false, app: appName) }
-                .disabled(appName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            Button("Cancel", role: .cancel) {}
-        } message: { folder in
-            Text("Cicero lists the fonts in “\(model.data.named(folder).displayName)” as active in that app, which loads them automatically.")
-        }
     }
 }
 
 private struct FolderRow: View {
     let folder: WatchedFolder
     let model: AppModel
-    let nameApp: () -> Void
 
     var body: some View {
         HStack(spacing: 10) {
@@ -70,9 +73,6 @@ private struct FolderRow: View {
                 status
             }
             Spacer()
-            FolderActivationPicker(folder: folder, askForApp: nameApp)
-            .labelsHidden()
-            .fixedSize()
         }
         .tag(folder.id)
     }
