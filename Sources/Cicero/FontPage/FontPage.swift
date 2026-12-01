@@ -756,7 +756,7 @@ private struct TesterText: View {
         VStack(alignment: .leading, spacing: 0) {
             SampleEditor(text: text, glyphs: glyphs, defaultText: defaultText, family: family.id, face: face, font: font,
                          kerning: kerning, lineHeight: lineHeightPoints, alignment: alignment.paragraph, margin: 24,
-                         roomAbove: room.above, roomBelow: room.below, caseChange: caseChange,
+                         roomAbove: room.above, roomBelow: room.below, caseChange: caseChange, isOnlySample: tester == nil,
                          place: .tester(tester), showMessage: { model.showToast($0) }) {
                 FamilyMenu(families: [family], model: model)
             }
