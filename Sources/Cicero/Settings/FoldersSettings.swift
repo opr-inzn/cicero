@@ -10,12 +10,7 @@ struct FoldersSettings: View {
         VStack(spacing: 14) {
             locations
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Fonts in new locations")
-                    Text("Also for fonts that come into a location later.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                Text("Fonts in new locations")
                 Spacer()
                 PopUpPicker(options: [(title: "Inactive", value: false), (title: "Active", value: true)],
                             selection: $model.data.activatesLocationFonts, accessibilityLabel: "Fonts in new locations")
