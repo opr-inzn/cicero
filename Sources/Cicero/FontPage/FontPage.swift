@@ -375,8 +375,8 @@ private struct TypeTester: View {
     private func tidy() {
         let saved = testerStore.saved(of: family.id)
         let testers = testerStore.testers(of: whole)
-        // A location view shows only some of a family's styles: the others are still in the library, so their testers and texts must not be deleted here.
-        if !saved.isEmpty, !isLocationView {
+        // A location view shows only some of a family's styles: clean it only against the library's whole family, so testers and texts of styles still in the library are never deleted.
+        if !saved.isEmpty, !isLocationView || model.library.family(family.id) != nil {
             if let first = testers.first {
                 if first.id != saved[0].id { model.familyAxes[family.id] = nil }
                 if testers.count < 2 {
