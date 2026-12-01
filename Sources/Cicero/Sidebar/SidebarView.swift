@@ -495,7 +495,7 @@ private struct SidebarRowMenu: View {
         default:
             EmptyView()
         }
-        let exported = rows.filter { model.canExport($0.item) }
+        let exported = isLocation ? [] : rows.filter { model.canExport($0.item) }
         if !exported.isEmpty {
             Divider()
             Button("Export Fonts", systemImage: "square.and.arrow.up") { model.exportFonts(in: exported) }
@@ -505,6 +505,10 @@ private struct SidebarRowMenu: View {
             Divider()
             Button("Hide from Sidebar", systemImage: "eye.slash") { model.hide(shown.map(\.key)) }
         }
+    }
+
+    private var isLocation: Bool {
+        if case .folder = row.item { true } else { false }
     }
 
     private var noun: String {
@@ -523,8 +527,22 @@ private struct SidebarRowMenu: View {
     private func locationItems(_ rows: [SidebarRow]) -> some View {
         let ids = rows.compactMap { if case .folder(let id) = $0.item { id } else { nil } }
         let own = rows.filter { if case .folder(let id) = $0.item { model.data.folders.contains { $0.id == id } } else { false } }
+        let exported = rows.filter { model.canExport($0.item) }
+        if !own.isEmpty {
+            Button("Activate", systemImage: "checkmark.seal") { model.activateFonts(in: own) }
+            if rows.count == 1, case .folder(let id) = own[0].item {
+                Button(model.linkedApps(of: id).isEmpty ? "Activate with Apps" : "Edit Apps", systemImage: "app.badge.checkmark") { model.ask { $0.editingApps = id } }
+            }
+            Button("Deactivate", systemImage: "xmark.seal") { model.deactivateFonts(in: own.map(\.item)) }
+            Divider()
+        }
         if ids.count == 1, let id = ids.first {
             Button("Rename", systemImage: "pencil") { highlight.renaming = .folder(id) }
+        }
+        if !exported.isEmpty {
+            Button("Export Fonts", systemImage: "square.and.arrow.up") { model.exportFonts(in: exported) }
+        }
+        if ids.count == 1, let id = ids.first {
             switch id {
             case WatchedFolder.adobeFontsID:
                 Button("Manage in Creative Cloud", systemImage: "arrow.up.forward.app") { CreativeCloud.open() }
@@ -536,17 +554,9 @@ private struct SidebarRowMenu: View {
         } else {
             revealButton(ids.filter { $0 != WatchedFolder.adobeFontsID })
         }
-        if !own.isEmpty {
-            Divider()
-            Button("Activate", systemImage: "checkmark.seal") { model.activateFonts(in: own) }
-            if rows.count == 1, case .folder(let id) = own[0].item {
-                Button(model.linkedApps(of: id).isEmpty ? "Activate with Apps" : "Edit Apps", systemImage: "app.badge.checkmark") { model.ask { $0.editingApps = id } }
-            }
-            Button("Deactivate", systemImage: "xmark.seal") { model.deactivateFonts(in: own.map(\.item)) }
-        }
         let removable = ids.filter(model.isRemovableFolder)
         if !removable.isEmpty {
-            if ids.count > 1 || !own.isEmpty { Divider() }
+            Divider()
             Button(removable.count == 1 ? "Remove Location" : "Remove Locations", systemImage: "folder.badge.minus") {
                 model.removeFolders(Set(removable))
             }
