@@ -461,6 +461,12 @@ private struct SidebarContent: View {
     // MARK: Rows
 
     // The list indents every row as far as a disclosure chevron only while a row with a chevron, a coverage group, is in it, not inside a closed section.
+    private static let systemArrow = (NSOutlineView().makeView(withIdentifier: NSOutlineView.disclosureButtonIdentifier, owner: nil) as? NSButton)?.image
+
+    private var disclosureArrow: Image {
+        if let arrow = Self.systemArrow { Image(nsImage: arrow).renderingMode(.template) } else { Image(systemName: "chevron.right") }
+    }
+
     private func chevronRoom(_ coverageGroups: [(id: String, title: String, rows: [SidebarRow])], editing: Bool) -> CGFloat {
         let coverage = SidebarSection.characterSets
         let hasGroup = (editing || model.isVisible(coverage.key)) && model.isExpanded(coverage)
@@ -477,8 +483,7 @@ private struct SidebarContent: View {
         }
         .overlay(alignment: .leading) {
             if row.hasChildren, !model.isEditingSidebar {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .medium))
+                disclosureArrow
                     .foregroundStyle(highlight.dropTarget == row.item ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
                     .rotationEffect(.degrees(row.isExpanded ? 90 : 0))
                     .transaction { $0.animation = nil }
