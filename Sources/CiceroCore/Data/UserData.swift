@@ -46,6 +46,7 @@ public struct UserData: Codable, Equatable, Sendable {
     public var showAdobeAppFolders = true
     public var showCreativeCloudFonts = true
     public var activatesDocumentFonts = false
+    public var activatesLocationFonts = false
     public var records = ActivationRecords()
 
     public init() {}
@@ -125,6 +126,7 @@ public struct UserData: Codable, Equatable, Sendable {
             ?? d.showAdobeAppFolders
         showCreativeCloudFonts = try value(.showCreativeCloudFonts, d.showCreativeCloudFonts)
         activatesDocumentFonts = try value(.activatesDocumentFonts, d.activatesDocumentFonts)
+        activatesLocationFonts = try value(.activatesLocationFonts, d.activatesLocationFonts)
         records = try value(.records, d.records)
         repairHierarchy()
         absorbNestedFolders()
@@ -254,7 +256,7 @@ public struct WatchedFolder: Codable, Hashable, Identifiable, Sendable {
     public var id: UUID
     public var path: String
     public var appName: String?
-    public var isActive: Bool
+    public var apps: [LinkedApp]
     public var showsSubfolders: Bool?
     public var customName: String?
 
@@ -264,27 +266,27 @@ public struct WatchedFolder: Codable, Hashable, Identifiable, Sendable {
     public static let adobeFontsID = UUID(uuidString: "00000000-0000-0000-0000-0000AD0BEF00")!
     public static let addedFilesID = UUID(uuidString: "00000000-0000-0000-0000-0000000ADDED")!
 
-    public init(id: UUID = UUID(), path: String, appName: String? = nil, isActive: Bool = false, showsSubfolders: Bool? = nil) {
+    public init(id: UUID = UUID(), path: String, appName: String? = nil, apps: [LinkedApp] = [], showsSubfolders: Bool? = nil) {
         self.id = id
         self.path = path
         self.appName = appName
-        self.isActive = isActive
+        self.apps = apps
         self.showsSubfolders = showsSubfolders
     }
 
-    private enum CodingKeys: String, CodingKey { case id, path, appName, isActive, showsSubfolders }
+    private enum CodingKeys: String, CodingKey { case id, path, appName, apps, showsSubfolders }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
         path = try container.decode(String.self, forKey: .path)
         appName = try container.decodeIfPresent(String.self, forKey: .appName)
-        isActive = try container.decodeIfPresent(Bool.self, forKey: .isActive) ?? false
+        apps = try container.decodeIfPresent([LinkedApp].self, forKey: .apps) ?? []
         showsSubfolders = try container.decodeIfPresent(Bool.self, forKey: .showsSubfolders)
     }
 
     public func isSwitched(like other: WatchedFolder) -> Bool {
-        isActive == other.isActive && appName == other.appName
+        appName == other.appName && Set(apps.map(\.bundleID)) == Set(other.apps.map(\.bundleID))
     }
 
     public var url: URL { URL(fileURLWithPath: path, isDirectory: true) }

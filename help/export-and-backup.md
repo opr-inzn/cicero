@@ -46,7 +46,7 @@ A bar shows how it’s going, and **Cancel** stops it. When it’s done, Cicero 
 - your folders (with the apps of app folders), smart folders and coverage sets
 - your tags, their colors, and which families have them
 - your ratings and notes, and how many times each family was activated and when last
-- your locations, and what you chose under **Fonts in This Location**
+- your locations, with their apps, and what you chose next to **When you add a location**
 - the font files you added one at a time, as **Added Fonts**
 - foundry names you changed, and the families you moved to another foundry
 - the sidebar: what’s hidden, the order, and which sections are open

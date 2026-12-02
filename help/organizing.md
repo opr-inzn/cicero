@@ -71,11 +71,13 @@ The item they’re over lights up in the accent color. To drop several families 
 
 ## Locations
 
-Add folders of fonts to see their fonts in your library without activating them. They’re listed under **Locations** in the sidebar. Cicero watches these folders, so fonts you add to them or take out show up or go away by themselves.
+Add folders of fonts to see their fonts in your library. They’re listed under **Locations** in the sidebar. Cicero watches these folders, so fonts you add to them or take out show up or go away by themselves.
 
 ### Add a location
 
 Choose **File → Add Location** (⇧⌘O), click **+** next to **Locations**, or click **+** in **Preferences → Locations**, and pick a folder of fonts. You can pick several folders at once. Or drag folders from the Finder onto the sidebar.
+
+Its fonts stay off, unless you chose **Activate Fonts** next to **When you add a location** in **Preferences → Locations**.
 
 A folder called “Fonts” is shown with the name of the folder it’s in, like “Projects Fonts”.
 
@@ -83,20 +85,21 @@ A folder called “Fonts” is shown with the name of the folder it’s in, like
 
 Right-click a location in the sidebar:
 
-- **Rename Location**: gives it a name of your own in Cicero, in the sidebar, Preferences and Conflicts. The folder on disk keeps its name, so apps that load fonts from it still find it. **Proofing**, **Adobe Fonts** and **Added Fonts** can be renamed too. Leave the name empty to go back to the folder’s own.
-- **Reveal in Finder**
-- **Fonts in This Location**: **Inactive**, the usual choice, where its fonts are off until you turn them on; **Active**, where Cicero keeps them all on (see [Keep a location’s fonts on](activating.md#keep-a-locations-fonts-on)); or active in an app that loads them by itself, like **Active in Adobe Apps** (see [Your own folder that an app loads](activating.md#your-own-folder-that-an-app-loads)).
-- **Remove Location from Library**: Cicero stops listing it. The files stay where they are. Dragging the location out of the sidebar does the same, with **Undo** in the note at the bottom of the window. To remove several at once, select them in the sidebar and right-click one of them, or select them in **Preferences → Locations** and click **−**.
+- **Activate** and **Deactivate**: turns every font in it on or off (see [Turn on a location’s fonts](activating.md#turn-on-a-locations-fonts)).
+- **Activate with Apps**: turns its fonts on while one of the apps you choose is open (see [Turn fonts on with an app](activating.md#turn-fonts-on-with-an-app)). It says **Edit Apps** once the location has some.
+- **Rename**: gives it a name of your own in Cicero, in the sidebar, Preferences and Conflicts. The folder on disk keeps its name, so apps that load fonts from it still find it. **Proofing**, **Adobe Fonts** and **Added Fonts** can be renamed too. Leave the name empty to go back to the folder’s own.
 - **Export Fonts**: copies its fonts into a folder or a ZIP archive. See [Export fonts](export-and-backup.md#export-fonts).
+- **Reveal in Finder**
 - **Show Subfolders**: shows or hides the folders inside it.
+- **Remove Location**: Cicero stops listing it. The files stay where they are. Dragging the location out of the sidebar does the same, with **Undo** in the note at the bottom of the window. To remove several at once, select them in the sidebar and right-click one of them, or select them in **Preferences → Locations** and click **−**.
 
 ### Folders inside a location
 
 Click the arrow next to a location to see the folders inside it that have fonts, with the names they have in the Finder. Each one lists its own fonts and those of the folders inside it. The sidebar shows 5 levels: a folder at the 5th level lists the fonts of every folder inside it. Right-click one for **Reveal in Finder** and **Export Fonts**. To put font files in it, select it and drop the files on the list of fonts. This works when **When you add font files** in Preferences → General is set to copy or move them.
 
-The folders inside a location are on or off as the location is: choose **Fonts in This Location** on the location itself. Cicero’s Library, which has a folder for each family, doesn’t show them at first: turn on **Show Subfolders** in its menu to see them.
+The folders inside a location have no **Activate** of their own: activate or deactivate the location itself. Cicero’s Library, which has a folder for each family, doesn’t show them at first: turn on **Show Subfolders** in its menu to see them.
 
-If you add a folder that’s already inside a location, Cicero shows it there. If you add a folder that holds locations you added before, they become its subfolders, when they’re on or off the same way. A location that’s on or off another way stays a location of its own, so none of your fonts turn on or off.
+If you add a folder that’s already inside a location, Cicero shows it there. If you add a folder that holds locations you added before, they become its subfolders, when they have the same apps. A location with other apps stays a location of its own, so none of your fonts turn on or off.
 
 ### Proofing
 
@@ -133,7 +136,7 @@ With **Copy into ~/Library/Fonts** (the setting at first) or **Move into ~/Libra
 - Choose **File → Add Fonts** (⌘O) and pick one or more font files.
 - Drag font files from the Finder onto the browser or a font page, or copy them in the Finder (⌘C) and paste them into the browser (⌘V). What happens depends on what the browser shows:
   - **a folder** or **a tag**: they join that folder, or get that tag, as well as being added as usual.
-  - **a location**: with **Copy** or **Move** next to **When you add font files**, they’re copied or moved into that location’s folder rather than your Fonts folder, and they’re on or off as the location’s fonts are. **Ask each time** offers **Copy Into** and **Move Into** the location. With **Leave files where they are**, they stay where they are, under **Added Fonts**. On **Proofing**, they go into the first of Adobe’s folders Cicero can write to, usually `/Library/Application Support/Adobe/Fonts`. **Adobe Fonts** doesn’t take files: they’re added as usual.
+  - **a location**: with **Copy** or **Move** next to **When you add font files**, they’re copied or moved into that location’s folder rather than your Fonts folder, and they’re activated if you chose **Activate Fonts** next to **When you add a location** in **Preferences → Locations**. **Ask each time** offers **Copy Into** and **Move Into** the location. With **Leave files where they are**, they stay where they are, under **Added Fonts**. On **Proofing**, they go into the first of Adobe’s folders Cicero can write to, usually `/Library/Application Support/Adobe/Fonts`. **Adobe Fonts** doesn’t take files: they’re added as usual.
   - **Added Fonts**: they’re listed where they are, whichever way you add fonts.
 
   The browser stays where it is and selects them there. It only goes elsewhere when they can’t show where you are: to **Added Fonts** for files left where they are, or, from anywhere but a folder, tag or location, to **All Fonts**.

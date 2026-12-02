@@ -55,6 +55,7 @@ final class AppModel {
     @ObservationIgnored private var storedLibrary = Library.empty
     @ObservationIgnored private var restoring: SavedLibraryRead?
     @ObservationIgnored private var rebuildScanID: Int?
+    @ObservationIgnored private var quietLocations: [UUID: Int] = [:]
     private(set) var hasScanned = false
     private(set) var scanProgress: ScanProgress?
     private(set) var problems: [Problem] = []
@@ -226,7 +227,7 @@ final class AppModel {
     var textPrompt: TextPrompt?
     var newTagRequest: NewTagRequest?
     var editingSmartSet: SmartSet?
-    var editingAppsForSet: UUID?
+    var editingApps: UUID?
     var editingCharacterSet: CustomCharacterSet?
     var deletingCharacterSets: [CustomCharacterSet] = []
     var isClearingCaches = false
@@ -513,6 +514,11 @@ final class AppModel {
         rescan(changes.map(ScanScope.files) ?? .everything, check: check)
     }
 
+    func rescanQuietly(_ ids: [UUID]) {
+        let scan = rescan()
+        for id in ids { quietLocations[id] = max(quietLocations[id] ?? scan, scan) }
+    }
+
     @discardableResult
     func rescanFontd(except: Set<String> = []) -> Int {
         rescan(.fontd(except: except), check: false)
@@ -684,6 +690,7 @@ final class AppModel {
         let measuring = Measurements.begin("apply")
         defer { measuring.end(detail: "\(library.families.count) families") }
         #endif
+        defer { quietLocations = quietLocations.filter { $0.value > id } }
         let first = !hasScanned
         let rebuilding = rebuildScanID.map { id >= $0 } ?? false
         hasScanned = true
@@ -738,8 +745,8 @@ final class AppModel {
     }
 
     private func activateAddedFonts(knowing known: Set<String>, offline: Set<String>) {
-        let active = data.folders.filter(\.isActive)
-        guard !active.isEmpty, !known.isEmpty || !offline.isEmpty else { return }
+        let active = data.activatesLocationFonts ? data.folders.filter { $0.appName == nil && quietLocations[$0.id] == nil } : []
+        guard !active.isEmpty, job != .restoring, !known.isEmpty || !offline.isEmpty else { return }
         keepOn(faces(in: active).filter { face in
             let path = face.face.path
             return !known.contains(path) && (!offline.contains(path) || data.records.inPlace.contains(path))
@@ -1069,7 +1076,7 @@ final class AppModel {
         _ = textPrompt != nil
         _ = newTagRequest != nil
         _ = editingSmartSet != nil
-        _ = editingAppsForSet != nil
+        _ = editingApps != nil
         _ = editingCharacterSet != nil
         _ = deletingCharacterSets.isEmpty
         _ = isClearingCaches
@@ -1086,7 +1093,7 @@ final class AppModel {
         let hosts = overActivationSheets ? false : installPrompt != nil || documentFonts != nil
         return hosts || manyActivationPrompt != nil || movingOutPrompt != nil || copySwitchPrompt != nil || duplicatePrompt != nil
             || replacePrompt != nil || openAppsReplacePrompt != nil || trashPlan != nil || textPrompt != nil || newTagRequest != nil
-            || editingSmartSet != nil || editingAppsForSet != nil || editingCharacterSet != nil || !deletingCharacterSets.isEmpty
+            || editingSmartSet != nil || editingApps != nil || editingCharacterSet != nil || !deletingCharacterSets.isEmpty
             || isClearingCaches || importing != nil || earlierImportPrompt != nil || showsGuessingQuestion || showsBackupSheet
             || restorePrompt != nil
     }

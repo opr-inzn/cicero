@@ -446,9 +446,9 @@ public struct LibraryBackup: Sendable {
             Dictionary(dictionary.map { (map($0.key), map($0.value)) }, uniquingKeysWith: { first, _ in first })
         }
         var data = contents.userData
-        data.folders = data.folders.map {
-            var folder = $0
-            folder.path = map($0.path)
+        data.folders = data.folders.map { folder in
+            var folder = folder
+            folder.path = map(folder.path)
             return folder
         }
         data.fontFiles = data.fontFiles.map(map)

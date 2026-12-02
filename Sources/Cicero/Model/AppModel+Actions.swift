@@ -537,7 +537,9 @@ extension AppModel {
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true
         panel.prompt = "Add"
-        panel.message = "Choose folders that contain fonts. They’re listed in your library without being activated."
+        panel.message = data.activatesLocationFonts
+            ? "Choose folders that contain fonts. They’re listed in your library and activated."
+            : "Choose folders that contain fonts. They’re listed in your library without being activated."
         guard panel.runModal() == .OK else { return }
         addFolders(panel.urls)
     }
@@ -666,14 +668,13 @@ extension AppModel {
             data.smartSets = before.smartSets
             data.sidebar = before.sidebar
             self.data = data
-            self.rescan()
+            self.rescanQuietly(removed.map(\.id))
             self.turnOnAgain(keptOn)
         }
     }
 
     func removingFolders(_ ids: Set<UUID>) -> [LibraryFace] {
-        let activeFolders = data.folders.filter { ids.contains($0.id) && $0.isActive }
-        let keptOn = turnOffKeptFonts(in: activeFolders, silently: true)
+        let keptOn = data.activatesLocationFonts ? turnOffKeptFonts(in: data.folders.filter { ids.contains($0.id) && $0.appName == nil }) : []
         let values = Set(ids.map(\.uuidString))
         let prefixes = ids.map { $0.uuidString + "/" }
         for index in data.smartSets.indices {
@@ -778,20 +779,6 @@ extension AppModel {
         }
     }
 
-    func setActivation(ofFolder id: UUID, active: Bool, app: String?) {
-        guard let index = data.folders.firstIndex(where: { $0.id == id }) else { return }
-        let folder = data.folders[index]
-        let trimmed = app?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !active, trimmed?.isEmpty == true { return }
-        let app = active ? nil : trimmed
-        guard folder.isActive != active || folder.appName != app else { return }
-        if folder.isActive && !active { turnOffKeptFonts(in: [folder]) }
-        data.folders[index].isActive = active
-        data.folders[index].appName = app
-        if active { keepOn(faces(in: [folder])) }
-        rescan()
-    }
-
     func faces(in folders: [WatchedFolder]) -> [LibraryFace] {
         let prefixes = folders.flatMap { FolderPath.prefixes(of: $0) }
         guard !prefixes.isEmpty else { return [] }
@@ -806,14 +793,9 @@ extension AppModel {
         performActivation(targets)
     }
 
-    @discardableResult
-    private func turnOffKeptFonts(in folders: [WatchedFolder], silently: Bool = false) -> [LibraryFace] {
+    private func turnOffKeptFonts(in folders: [WatchedFolder]) -> [LibraryFace] {
         let targets = faces(in: folders).filter { $0.canDeactivate && data.records.inPlace.contains($0.face.path) }
         guard !targets.isEmpty else { return [] }
-        guard silently else {
-            performDeactivation(targets)
-            return targets
-        }
         let operation = expect(targets, at: .off)
         enqueue { model in
             var result = await model.engine.deactivate(targets, records: model.data.records)
@@ -1251,7 +1233,7 @@ extension AppModel {
         }
         let rows = folders.map { folder -> SidebarRow in
             let icon = folder.id == WatchedFolder.addedFilesID ? "doc"
-                : library.unavailableFolders[folder.id] != nil ? "questionmark.folder" : "folder"
+                : library.unavailableFolders[folder.id] != nil ? "questionmark.folder" : folder.apps.isEmpty ? "folder" : "app.badge.checkmark"
             let tree = data.showsSubfolders(for: folder) && library.unavailableFolders[folder.id] == nil ? library.folderTrees[folder.id] : nil
             let hasChildren = !(tree?.isEmpty ?? true)
             return SidebarRow(
@@ -1466,7 +1448,7 @@ extension AppModel {
             data.sidebar = before.sidebar
             self.data = data
             if !locations.isEmpty {
-                self.rescan()
+                self.rescanQuietly(locations.compactMap { if case .folder(let id) = $0.item { id } else { nil } })
                 self.turnOnAgain(keptOn)
             }
         }

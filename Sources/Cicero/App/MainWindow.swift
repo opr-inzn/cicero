@@ -66,8 +66,8 @@ struct MainWindow: View {
         .sheet(item: $model.editingCharacterSet) { CharacterSetEditor(original: $0) }
         .confirmsCoverageSetDeletion($model.deletingCharacterSets)
         .sheet(item: $model.newTagRequest) { NewTagSheet(request: $0) }
-        .sheet(isPresented: Binding(get: { model.editingAppsForSet != nil }, set: { if !$0 { model.editingAppsForSet = nil } })) {
-            if let id = model.editingAppsForSet { AppSetEditor(setID: id) }
+        .sheet(isPresented: Binding(get: { model.editingApps != nil }, set: { if !$0 { model.editingApps = nil } })) {
+            if let id = model.editingApps { AppSetEditor(id: id) }
         }
         .backupSheet(isPresented: $model.showsBackupSheet)
         .restoreSheet(contents: $model.restorePrompt)

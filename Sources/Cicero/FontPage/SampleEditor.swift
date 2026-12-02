@@ -16,7 +16,7 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
     let roomAbove: CGFloat
     let roomBelow: CGFloat
     var caseChange: CaseChange?
-    var isFirstTester = true
+    var isOnlySample = true
     let place: SampleSources.Place
     let showMessage: (String) -> Void
     @ViewBuilder let menu: () -> MenuContent
@@ -65,11 +65,13 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         if caseChange != coordinator.caseChange {
             coordinator.caseChange = caseChange
             let focused = view.window?.firstResponder
-            if let caseChange, focused === view || (isFirstTester && !(focused is SampleTextView)) {
+            if let caseChange, focused === view || !(focused is SampleTextView) {
                 let conversion = caseChange.conversion
                 let font = font
+                let isTyping = focused === view
+                let takesFocus = isTyping || isOnlySample
                 DispatchQueue.main.async { [weak view] in
-                    (view as? SampleTextView)?.convert(conversion, in: font)
+                    (view as? SampleTextView)?.convert(conversion, in: font, inSelection: isTyping, takesFocus: takesFocus)
                 }
             }
         }
@@ -321,9 +323,9 @@ private final class SampleTextView: NSTextView {
         setSelectedRange(NSRange(location: storage.length, length: 0))
     }
 
-    func convert(_ conversion: CaseConversion, in font: CTFont) {
+    func convert(_ conversion: CaseConversion, in font: CTFont, inSelection: Bool, takesFocus: Bool) {
         guard let storage = textStorage else { return }
-        let selected = selectedRange()
+        let selected = inSelection ? selectedRange() : NSRange(location: selectedRange().location, length: 0)
         let range = selected.length > 0 ? selected : NSRange(location: 0, length: storage.length)
         let old = storage.attributedSubstring(from: range)
         var capitalSharpS: UniChar = 0x1E9E, glyph: CGGlyph = 0
@@ -339,7 +341,7 @@ private final class SampleTextView: NSTextView {
             }
         }
         // In the text, so that Undo, which goes to it, takes the change back, and typing carries on there.
-        window?.makeFirstResponder(self)
+        if takesFocus { window?.makeFirstResponder(self) }
         breakUndoCoalescing()
         guard shouldChangeText(in: range, replacementString: converted) else { return }
         storage.replaceCharacters(in: range, with: new)

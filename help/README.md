@@ -33,7 +33,7 @@ New to Cicero? Start with [Getting started](getting-started.md). To open this gu
 - **Style**: one font in a family, usually one file or one face in a font collection.
 - **Active**: on. macOS offers the font to every app. **Inactive** means the font is in your library but apps don’t see it.
 - **Library**: every font Cicero knows about: the ones macOS has on, the ones in your Fonts folder, and the ones in the locations and files you add.
-- **Location**: a folder of fonts you add to Cicero, on your Mac, a disk or a server. Its fonts are listed without being turned on.
+- **Location**: a folder of fonts you add to Cicero, on your Mac, a disk or a server. Its fonts are listed without being turned on, unless you choose otherwise in **Preferences → Locations**.
 - **Folder**: in the sidebar’s **Folders**, a list of families you put together, like the fonts for one project. The font files stay where they are. Elsewhere, a folder is one on your Mac, like your Fonts folder.
 - **Your Fonts folder**: `~/Library/Fonts`, the Fonts folder in your home folder’s Library.
 

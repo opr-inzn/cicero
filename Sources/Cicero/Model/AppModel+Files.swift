@@ -66,7 +66,7 @@ extension AppModel {
         let candidates = id == WatchedFolder.adobeAppsID ? WatchedFolder.appFontFolders() : data.folders.filter { $0.id == id }
         guard library.unavailableFolders[id] == nil,
               let folder = candidates.first(where: { FileManager.default.isWritableFile(atPath: $0.path) }) else { return nil }
-        return DropLocation(id: id, name: folderName(id), folder: folder.url, isActive: folder.isActive, app: folder.appName)
+        return DropLocation(id: id, name: folderName(id), folder: folder.url, isActive: id != WatchedFolder.adobeAppsID && folder.appName == nil && data.activatesLocationFonts, app: folder.appName)
     }
 
     func dropLocation(for item: SidebarItem) -> DropLocation? {
@@ -77,7 +77,7 @@ extension AppModel {
             guard library.unavailableFolders[id] == nil, let folder = data.folders.first(where: { $0.id == id }) else { return nil }
             let url = folder.url.appendingPathComponent(rel, isDirectory: true)
             guard FileManager.default.isWritableFile(atPath: url.path) else { return nil }
-            return DropLocation(id: id, name: (rel as NSString).lastPathComponent, folder: url, isActive: folder.isActive, app: folder.appName)
+            return DropLocation(id: id, name: (rel as NSString).lastPathComponent, folder: url, isActive: folder.appName == nil && data.activatesLocationFonts, app: folder.appName)
         default:
             return nil
         }
