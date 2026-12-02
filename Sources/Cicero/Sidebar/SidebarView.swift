@@ -478,14 +478,14 @@ private struct SidebarContent: View {
         .overlay(alignment: .leading) {
             if row.hasChildren, !model.isEditingSidebar {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 9, weight: .medium))
                     .foregroundStyle(highlight.dropTarget == row.item ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
                     .rotationEffect(.degrees(row.isExpanded ? 90 : 0))
                     .transaction { $0.animation = nil }
                     .frame(width: 16, height: 22)
                     .background(SidebarChevronHitTarget { model.toggleExpanded(for: row) })
                     .accessibilityLabel(row.isExpanded ? "Collapse" : "Expand")
-                    .offset(x: -16)
+                    .offset(x: -14)
             }
         }
         .padding(.leading, CGFloat(row.depth) * 14)
