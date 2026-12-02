@@ -229,7 +229,7 @@ extension AppModel {
         var byName: [String: [LibraryFace]] = [:]
         for face in library.families.lazy.flatMap(\.faces) where names.contains(face.face.postScriptName) {
             byID[face.id] = face
-            for copy in face.copies { byID[copy.face.id] = face }
+            for copy in face.everyCopy.dropFirst() where byID[copy.id] == nil { byID[copy.id] = copy }
             byName[face.face.familyName + "\u{0}" + face.face.postScriptName, default: []].append(face)
         }
         var seen = Set<FaceID>()
@@ -780,20 +780,30 @@ extension AppModel {
 
     func faces(in items: [SidebarItem], turningOn: Bool) -> [LibraryFace] {
         var seen = Set<FaceID>()
+        var claimed = Set<String>()
         return items.flatMap { item in
             guard case .folder(let id) = item, let folder = data.folders.first(where: { $0.id == id }) else { return faces(in: item) }
             return ownCopies(in: folder, turningOn: turningOn)
-        }.filter { seen.insert($0.id).inserted }
+        }.filter { face in
+            guard seen.insert(face.id).inserted else { return false }
+            guard turningOn else { return true }
+            let paths = [face.face.path] + face.copies.map(\.face.path)
+            guard claimed.isDisjoint(with: paths) else { return false }
+            claimed.formUnion(paths)
+            return true
+        }
     }
 
-    func ownCopies(in folder: WatchedFolder, turningOn: Bool) -> [LibraryFace] {
+    func ownCopies(in folder: WatchedFolder, turningOn: Bool, forApps: Bool = false) -> [LibraryFace] {
         families(in: .folder(folder.id)).flatMap(\.faces).flatMap { face -> [LibraryFace] in
             let own = face.copies(inside: folder.path, records: data.records, locations: locations)
             guard turningOn else { return own }
             let paths = Set(own.map(\.face.path))
-            let all = [FaceCopy(face: face.face, state: face.state)] + face.copies
-            guard let first = own.first, !all.contains(where: { $0.state.isActive && !paths.contains($0.face.path) }) else { return [] }
-            return [first]
+            let onElsewhere = face.everyCopy.contains { copy in
+                copy.state.isActive && !paths.contains(copy.face.path) && !(forApps && data.records.temporary[copy.face.path]?.scope == .whileAppsRun)
+            }
+            guard let first = own.first, !onElsewhere else { return [] }
+            return [forApps ? own.first(where: \.state.isActive) ?? first : first]
         }
     }
 

@@ -249,6 +249,11 @@ extension Family {
 }
 
 extension LibraryFace {
+    public var everyCopy: [LibraryFace] {
+        let all = [FaceCopy(self)] + copies
+        return [self] + copies.map { $0.libraryFace(among: all) }
+    }
+
     public func copies(inside folder: String, records: ActivationRecords, locations: Locations) -> [LibraryFace] {
         let prefix = folder + "/"
         func isInside(_ path: String) -> Bool { path.hasPrefix(prefix) && !locations.isInInactiveFolder(path) }
