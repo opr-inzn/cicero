@@ -331,7 +331,7 @@ private struct TypeTester: View {
             if old.family == new.family, old.pinned != new.pinned, old.faces == new.faces, old.whole == new.whole {
                 follow()
             } else {
-                tidy()
+                tidy(opening: old == new || old.family != new.family)
             }
         }
     }
@@ -373,13 +373,13 @@ private struct TypeTester: View {
         model.pageStyleID = id == unchosen.face.id && unchosen.weight == unchosen.face.face.styleWeight ? nil : id
     }
 
-    private func tidy() {
+    private func tidy(opening: Bool) {
         let saved = testerStore.saved(of: family.id)
         let testers = testerStore.testers(of: whole)
         // A location view shows only some of a family's styles: clean it only against the library's whole family, so testers and texts of styles still in the library are never deleted.
         if !saved.isEmpty, !isLocationView || model.library.family(family.id) != nil {
             if let first = testers.first {
-                if testers.count < 2, isLocationView, pin == nil { return }
+                if testers.count < 2, isLocationView, pin == nil, !opening { return }
                 if first.id != saved[0].id, model.familyAxes[family.id]?.face == saved[0].style { model.familyAxes[family.id] = nil }
                 if testers.count < 2 {
                     textStore.text = first.text
