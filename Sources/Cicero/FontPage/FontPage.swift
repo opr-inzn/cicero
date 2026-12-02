@@ -379,6 +379,7 @@ private struct TypeTester: View {
         // A location view shows only some of a family's styles: clean it only against the library's whole family, so testers and texts of styles still in the library are never deleted.
         if !saved.isEmpty, !isLocationView || model.library.family(family.id) != nil {
             if let first = testers.first {
+                if testers.count < 2, isLocationView, pin == nil { return }
                 if first.id != saved[0].id, model.familyAxes[family.id]?.face == saved[0].style { model.familyAxes[family.id] = nil }
                 if testers.count < 2 {
                     textStore.text = first.text
