@@ -157,7 +157,7 @@ final class AppSetWatcher {
         let appSets = model.data.sets.filter { !$0.apps.isEmpty }.map { (apps: Set($0.apps.map(\.bundleID)), lookup: $0.lookup()) }
         var inLocations: [String: Set<String>] = [:]
         for folder in model.data.folders where !folder.apps.isEmpty {
-            let paths = Set(model.faces(in: .folder(folder.id)).map(\.face.path))
+            let paths = Set(model.ownCopies(in: folder, turningOn: false).map(\.face.path))
             for app in folder.apps { inLocations[app.bundleID, default: []].formUnion(paths) }
         }
         for family in model.library.families {
@@ -196,7 +196,7 @@ final class AppSetWatcher {
         for folder in model.data.folders where !folder.apps.isEmpty {
             let apps = Set(folder.apps.map(\.bundleID)).intersection(running)
             guard !apps.isEmpty else { continue }
-            for face in model.faces(in: .folder(folder.id)) { want(face, for: apps) }
+            for face in model.ownCopies(in: folder, turningOn: true) { want(face, for: apps) }
         }
         if !requested.isEmpty {
             for face in model.library.families.lazy.flatMap(\.faces) {

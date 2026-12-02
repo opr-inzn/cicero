@@ -248,6 +248,22 @@ extension Family {
     }
 }
 
+extension LibraryFace {
+    public func copies(inside folder: String, records: ActivationRecords, locations: Locations) -> [LibraryFace] {
+        let prefix = folder + "/"
+        func isInside(_ path: String) -> Bool { path.hasPrefix(prefix) && !locations.isInInactiveFolder(path) }
+        let all = [FaceCopy(self)] + copies
+        let own = all.filter { copy in
+            isInside(copy.face.path) || copy.state.isActive && records.installedCopies[copy.face.path].map(isInside) == true
+        }
+        return own.sorted { a, b in
+            if (a.face.path == face.path) != (b.face.path == face.path) { return a.face.path == face.path }
+            if a.state.isActive != b.state.isActive { return a.state.isActive }
+            return a.face.id < b.face.id
+        }.map { $0.face.path == face.path ? self : $0.libraryFace(among: all) }
+    }
+}
+
 private extension LibraryFace {
     var adobeFontsCopy: LibraryFace? {
         if isAdobeFonts { return self }

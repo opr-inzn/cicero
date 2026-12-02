@@ -778,21 +778,40 @@ extension AppModel {
         return items.flatMap { faces(in: $0) }.filter { seen.insert($0.id).inserted }
     }
 
+    func faces(in items: [SidebarItem], turningOn: Bool) -> [LibraryFace] {
+        var seen = Set<FaceID>()
+        return items.flatMap { item in
+            guard case .folder(let id) = item, let folder = data.folders.first(where: { $0.id == id }) else { return faces(in: item) }
+            return ownCopies(in: folder, turningOn: turningOn)
+        }.filter { seen.insert($0.id).inserted }
+    }
+
+    func ownCopies(in folder: WatchedFolder, turningOn: Bool) -> [LibraryFace] {
+        families(in: .folder(folder.id)).flatMap(\.faces).flatMap { face -> [LibraryFace] in
+            let own = face.copies(inside: folder.path, records: data.records, locations: locations)
+            guard turningOn else { return own }
+            let paths = Set(own.map(\.face.path))
+            let all = [FaceCopy(face: face.face, state: face.state)] + face.copies
+            guard let first = own.first, !all.contains(where: { $0.state.isActive && !paths.contains($0.face.path) }) else { return [] }
+            return [first]
+        }
+    }
+
     func activateFonts(in rows: [SidebarRow]) {
-        let faces = faces(in: rows.map(\.item))
+        let faces = faces(in: rows.map(\.item), turningOn: true)
         let names = rows.map { "“\($0.title)”" }.listed()
-        guard !faces.isEmpty else { return showToast("There are no fonts in \(names)") }
+        guard !faces.isEmpty else { return showToast(self.faces(in: rows.map(\.item)).isEmpty ? "There are no fonts in \(names)" : "Already active") }
         activate(faces, title: names)
     }
 
     func activateFontsTemporarily(in items: [SidebarItem]) {
-        let faces = faces(in: items)
+        let faces = faces(in: items, turningOn: true)
         guard !faces.isEmpty else { return showToast("Nothing to activate") }
         activateTemporarily(faces)
     }
 
     func deactivateFonts(in items: [SidebarItem]) {
-        let faces = faces(in: items)
+        let faces = faces(in: items, turningOn: false)
         guard !faces.isEmpty else { return showToast("Nothing to deactivate") }
         deactivate(faces)
     }
