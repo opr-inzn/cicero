@@ -729,7 +729,7 @@ final class AppModel {
     }
 
     private func activateAddedFonts(knowing known: Set<String>, offline: Set<String>) {
-        let active = data.activatesLocationFonts ? data.folders.filter { $0.appName == nil && quietLocations[$0.id] == nil } : []
+        let active = data.activatesLocationFonts ? data.folders.filter { $0.appName == nil && $0.apps.isEmpty && quietLocations[$0.id] == nil } : []
         guard !active.isEmpty, job != .restoring, !known.isEmpty || !offline.isEmpty else { return }
         keepOn(faces(in: active).filter { face in
             let path = face.face.path
