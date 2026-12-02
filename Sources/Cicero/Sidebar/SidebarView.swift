@@ -271,13 +271,8 @@ private struct SidebarContent: View {
             )) {
                 movableRows(group.rows, in: key(group.id), section: .characterSets, indent: 0)
             } label: {
-                // In a selectable list only the chevron toggles a group: a tap, not a button, so the title doesn't dim while pressed. Coloured here, or the list greys it while another window is in front.
-                Label {
-                    Text(group.title).lineLimit(1).sidebarTitle(group.title, key: key(group.id), fit: fit)
-                } icon: {
-                    Image(systemName: "character.book.closed")
-                }
-                    .foregroundStyle(.primary)
+                // In a selectable list only the chevron toggles a group: a tap, not a button, so the title doesn't dim while pressed. SidebarGroupLabel sets its colour, or the list greys it on its own while another window is in front.
+                SidebarGroupLabel(title: group.title, key: key(group.id), fit: fit)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(.rect)
                     .onTapGesture {
@@ -717,6 +712,22 @@ private struct SidebarLabel: View {
                 Text(row.title).lineLimit(1).foregroundStyle(style).sidebarTitle(row.title, key: row.key, fit: fit)
             }
         } icon: { SidebarIcon(row: row).foregroundStyle(style).opacity(row.color != nil && !appearsActive ? 0.45 : 1) }
+    }
+}
+
+private struct SidebarGroupLabel: View {
+    @Environment(\.appearsActive) private var appearsActive
+    let title: String
+    let key: String
+    let fit: SidebarFit
+
+    var body: some View {
+        Label {
+            Text(title).lineLimit(1).sidebarTitle(title, key: key, fit: fit)
+        } icon: {
+            Image(systemName: "character.book.closed")
+        }
+            .foregroundStyle(appearsActive ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
     }
 }
 
