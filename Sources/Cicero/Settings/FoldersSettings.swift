@@ -56,7 +56,7 @@ private struct FolderRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: model.availability(ofFolder: folder.id) != nil ? "questionmark.folder" : "folder")
+            Image(systemName: model.availability(ofFolder: folder.id) != nil ? "questionmark.folder" : folder.apps.isEmpty ? "folder" : "app.badge.checkmark")
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.data.named(folder).displayName)
