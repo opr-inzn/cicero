@@ -1473,7 +1473,7 @@ final class SidebarDrag {
         let renderer = ImageRenderer(content: Label { Text(row.title).lineLimit(1) } icon: { SidebarIcon(row: row) }
             .font(.system(size: fontSize))
             .foregroundStyle(.primary)
-            .padding(.leading, leading)
+            .padding(.leading, leading + CGFloat(row.depth) * 14)
             .frame(width: size.width, height: size.height, alignment: .leading)
             .opacity(0.88)
             .environment(\.colorScheme, isDark ? .dark : .light))
