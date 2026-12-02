@@ -729,11 +729,13 @@ final class AppModel {
     }
 
     private func activateAddedFonts(knowing known: Set<String>, offline: Set<String>) {
-        let active = data.activatesLocationFonts ? data.folders.filter { $0.appName == nil && $0.apps.isEmpty && quietLocations[$0.id] == nil } : []
+        let linked = data.folders.filter { $0.appName != nil || !$0.apps.isEmpty }
+        let active = data.activatesLocationFonts ? data.folders.filter { !linked.contains($0) && quietLocations[$0.id] == nil } : []
         guard !active.isEmpty, job != .restoring, !known.isEmpty || !offline.isEmpty else { return }
+        let linkedPrefixes = linked.map { $0.path + "/" }
         keepOn(faces(in: active).filter { face in
             let path = face.face.path
-            return !known.contains(path) && (!offline.contains(path) || data.records.inPlace.contains(path))
+            return !known.contains(path) && (!offline.contains(path) || data.records.inPlace.contains(path)) && !linkedPrefixes.contains { path.hasPrefix($0) } && WatchedFolder.detectAppName(forPath: path) == nil
         })
     }
 
