@@ -90,14 +90,13 @@ Right-click a location in the sidebar:
 - **Rename**: gives it a name of your own in Cicero, in the sidebar, Preferences and Conflicts. The folder on disk keeps its name, so apps that load fonts from it still find it. **Proofing**, **Adobe Fonts** and **Added Fonts** can be renamed too. Leave the name empty to go back to the folder’s own.
 - **Export Fonts**: copies its fonts into a folder or a ZIP archive. See [Export fonts](export-and-backup.md#export-fonts).
 - **Reveal in Finder**
-- **Show Subfolders**: shows or hides the folders inside it.
 - **Remove Location**: Cicero stops listing it. The files stay where they are. Dragging the location out of the sidebar does the same, with **Undo** in the note at the bottom of the window. To remove several at once, select them in the sidebar and right-click one of them, or select them in **Preferences → Locations** and click **−**.
 
 ### Folders inside a location
 
 Click the arrow next to a location to see the folders inside it that have fonts, with the names they have in the Finder. Each one lists its own fonts and those of the folders inside it. The sidebar shows 5 levels: a folder at the 5th level lists the fonts of every folder inside it. Right-click one for **Reveal in Finder** and **Export Fonts**. To put font files in it, select it and drop the files on the list of fonts. This works when **When you add font files** in Preferences → General is set to copy or move them.
 
-The folders inside a location have no **Activate** of their own: activate or deactivate the location itself. Cicero’s Library, which has a folder for each family, doesn’t show them at first: turn on **Show Subfolders** in its menu to see them.
+The folders inside a location have no **Activate** of their own: activate or deactivate the location itself. Cicero’s Library, which has a folder for each family, doesn’t show them.
 
 If you add a folder that’s already inside a location, Cicero shows it there. If you add a folder that holds locations you added before, they become its subfolders, when they have the same apps. A location with other apps stays a location of its own, so none of your fonts turn on or off.
 

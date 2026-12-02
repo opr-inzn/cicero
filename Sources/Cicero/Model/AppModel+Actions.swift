@@ -759,26 +759,6 @@ extension AppModel {
         NSWorkspace.shared.open(url)
     }
 
-    func showsSubfolders(for id: UUID) -> Bool {
-        guard let folder = data.folders.first(where: { $0.id == id }) else { return false }
-        return data.showsSubfolders(for: folder)
-    }
-
-    func setShowsSubfolders(_ show: Bool, for id: UUID) {
-        guard let index = data.folders.firstIndex(where: { $0.id == id }) else { return }
-        data.folders[index].showsSubfolders = show
-        if !show {
-            let hadSubfolder = selectedItems.contains { if case .subfolder(let folderID, _) = $0 { folderID == id } else { false } }
-            if hadSubfolder {
-                let kept = Set(selectedItems.map { item -> SidebarItem in
-                    if case .subfolder(let folderID, _) = item, folderID == id { return .folder(id) }
-                    return item
-                })
-                selectSidebarItems(kept)
-            }
-        }
-    }
-
     func faces(in folders: [WatchedFolder]) -> [LibraryFace] {
         let prefixes = folders.flatMap { FolderPath.prefixes(of: $0) }
         guard !prefixes.isEmpty else { return [] }

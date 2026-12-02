@@ -601,7 +601,7 @@ private struct SidebarRowMenu: View {
         default:
             EmptyView()
         }
-        let exported = isLocation ? [] : rows.filter { model.canExport($0.item) }
+        let exported = hasOwnExport ? [] : rows.filter { model.canExport($0.item) }
         if !exported.isEmpty {
             Divider()
             Button("Export Fonts", systemImage: "square.and.arrow.up") { model.exportFonts(in: exported) }
@@ -613,8 +613,11 @@ private struct SidebarRowMenu: View {
         }
     }
 
-    private var isLocation: Bool {
-        if case .folder = row.item { true } else { false }
+    private var hasOwnExport: Bool {
+        switch row.item {
+        case .folder, .set, .smartSet: true
+        default: false
+        }
     }
 
     private var noun: String {
@@ -656,13 +659,7 @@ private struct SidebarRowMenu: View {
             case WatchedFolder.adobeAppsID, WatchedFolder.addedFilesID:
                 revealButton([.folder(id)])
             default:
-                if model.folder(id) != nil {
-                    revealButton([.folder(id)])
-                    Toggle("Show Subfolders", isOn: Binding(
-                        get: { model.showsSubfolders(for: id) },
-                        set: { model.setShowsSubfolders($0, for: id) }
-                    ))
-                }
+                if model.folder(id) != nil { revealButton([.folder(id)]) }
             }
         } else {
             revealButton(rows.map(\.item).filter { $0 != .folder(WatchedFolder.adobeFontsID) })
@@ -701,12 +698,12 @@ private struct SidebarRowMenu: View {
         Divider()
         if rows.count == 1 {
             if let single {
+                Button("Rename", systemImage: "pencil") { highlight.renaming = .set(single.id) }
                 if model.data.canHoldFolders(single.id) {
                     Button("New Folder", systemImage: "folder.badge.plus") {
                         model.prompt("New Folder", confirm: "Create") { model.addSet(named: $0, parentID: single.id) }
                     }
                 }
-                Button("Rename", systemImage: "pencil") { highlight.renaming = .set(single.id) }
             } else if let id = smartSets.first, let smartSet = model.data.smartSets.first(where: { $0.id == id }) {
                 Button("Edit Smart Folder", systemImage: "slider.horizontal.3") { model.ask { $0.editingSmartSet = smartSet } }
             }
@@ -731,6 +728,11 @@ private struct SidebarRowMenu: View {
                 }
             }
         }
+        let exported = rows.filter { model.canExport($0.item) }
+        if !exported.isEmpty {
+            Button("Export Fonts", systemImage: "square.and.arrow.up") { model.exportFonts(in: exported) }
+        }
+        Divider()
         Button("Delete \(kinds)", systemImage: "trash") {
             if !sets.isEmpty { model.deleteSets(sets) }
             if !smartSets.isEmpty { model.deleteSmartSets(smartSets) }
