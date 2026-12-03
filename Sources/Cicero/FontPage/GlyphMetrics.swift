@@ -79,6 +79,10 @@ struct GlyphMetrics: View {
 
     private static var screen: CGRect? { (NSApp.mainWindow?.screen ?? NSScreen.main)?.visibleFrame }
 
+    static func height(face: FontFace, glyph: CGGlyph, weight: Double, variations: [String: Double]) -> CGFloat {
+        Layout(face: face, glyph: glyph, behind: [], weight: weight, variations: variations).height
+    }
+
     static func popoverWidth(face: FontFace, glyph: CGGlyph?, behind: [CGGlyph] = [], weight: Double, variations: [String: Double]) -> CGFloat {
         guard let glyph else { return GlyphsSection.popoverWidth }
         let layout = Layout(face: face, glyph: glyph, behind: behind, weight: weight, variations: variations)

@@ -289,7 +289,12 @@ struct GlyphsSection: View {
                                      item: { .cell(cells[$0]) }, vector: { vector($0, style: style) }, hasOutline: { hasOutline($0, style: style) },
                                      copyVectors: { copyVectors($0, style: style) }, copyCharacters: { copyCharacters($0, style: style) },
                                      overlay: { overlay($0, solid: $1, style: style) },
-                                     selection: selection)
+                                     selection: selection,
+                                     metricsHeight: { index in
+                                         glyph(of: cells[index], style: style).map {
+                                             GlyphMetrics.height(face: style.face, glyph: $0, weight: style.weight, variations: style.variations)
+                                         }
+                                     })
         return GlyphGridRow(cells: cells.map { gridCell($0, in: font) }, columns: columns, face: style.face, generation: generation,
                             weight: style.weight, variations: style.variations, selected: selected, marked: marked, actions: actions)
     }
@@ -369,7 +374,6 @@ struct GlyphsSection: View {
                              showsSides: false)
                     .frame(maxWidth: .infinity)
             }
-            Text("\(items.count.plain) Glyphs").font(.callout)
             VStack {
                 Button("Copy Characters", systemImage: "doc.on.doc") { copyCharacters(items, style: style) }
                     .help("Copy the \(items.count.plain) glyphs’ characters, with a space between them")
