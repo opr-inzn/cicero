@@ -11,6 +11,7 @@ Each version’s notes here become its release notes on the [releases page](http
 - **Quit and backups:** if a backup, restore or import starts while Cicero waits to quit for a font change, Cicero no longer quits in the middle of it. It stays open and says what it is still doing.
 - **Language support, clearer:** in the Info panel, **Show All** under Languages now marks each language with a green check if the font has all its letters, or a gray check if some rare letters are missing, like the capital ẞ in German. A key under the list explains the two checks. Click a language with a gray check to see the letters it misses.
 - **Missing characters, one click away:** in the Info panel, **Show Missing** under Coverage now opens a list instead of a menu. Each set shows how many characters it misses, and you click it to see them. Under Unicode Blocks, an arrow marks each block that is not complete.
+- **Sharper glyphs in Glyphs:** a glyph you drag or copy from a font page now comes in as a larger SVG, so Glyphs 3 shows it sharp. In other apps it comes in 10 times bigger.
 
 ## 0.13.0
 
