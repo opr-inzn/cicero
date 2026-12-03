@@ -177,13 +177,21 @@ final class AppSetWatcher {
         var wanted: [String: Set<String>] = [:]
         var faces: [String: LibraryFace] = [:]
         var wantedNames = Set<String>()
+        let records = model.data.records
+        let session = ActivationEngine.currentSession()
+        func isOnForOpenApp(_ copy: LibraryFace) -> Bool {
+            guard let record = records.temporary[copy.face.path], record.scope == .whileAppsRun, record.session == session else { return false }
+            return !ActivationEngine.isProtected(copy.face.path) && !running.isDisjoint(with: record.apps ?? [])
+        }
         func want(_ face: LibraryFace, for apps: Set<String>) {
             guard !ActivationEngine.isProtected(face.face.path) else { return }
             wantedNames.insert(face.face.postScriptName)
             guard !dismissed.contains(face.face.postScriptName) else { return }
-            let path = face.copies.map(\.face.path).first { wanted[$0] != nil } ?? face.face.path
+            let copies = face.everyCopy
+            let chosen = copies.first { wanted[$0.face.path] != nil } ?? copies.first(where: isOnForOpenApp) ?? face
+            let path = chosen.face.path
+            if wanted[path] == nil || path == face.face.path { faces[path] = chosen }
             wanted[path, default: []].formUnion(apps)
-            if path == face.face.path { faces[path] = face }
         }
         for set in model.data.sets where !set.apps.isEmpty {
             let apps = Set(set.apps.map(\.bundleID)).intersection(running)
