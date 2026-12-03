@@ -155,15 +155,15 @@ final class AppSetWatcher {
         }
         guard !apps.isEmpty else { return }
         let appSets = model.data.sets.filter { !$0.apps.isEmpty }.map { (apps: Set($0.apps.map(\.bundleID)), lookup: $0.lookup()) }
-        var inLocations: [String: Set<String>] = [:]
+        var inLocations: [String: Set<FaceID>] = [:]
         for folder in model.data.folders where !folder.apps.isEmpty {
-            let paths = Set(model.ownCopies(in: folder, turningOn: false).flatMap { [$0.face.path] + $0.copies.map(\.face.path) })
-            for app in folder.apps { inLocations[app.bundleID, default: []].formUnion(paths) }
+            let copies = Set(model.ownCopies(in: folder, turningOn: false).flatMap { [$0.id] + $0.copies.map(\.face.id) })
+            for app in folder.apps { inLocations[app.bundleID, default: []].formUnion(copies) }
         }
         for family in model.library.families {
             for face in family.faces {
                 for app in apps[face.face.path] ?? [] {
-                    let inSet = inLocations[app]?.contains(face.face.path) == true || appSets.contains { entry in
+                    let inSet = inLocations[app]?.contains(face.id) == true || appSets.contains { entry in
                         entry.apps.contains(app) && entry.lookup.contains(style: face.face.postScriptName, of: family.id)
                     }
                     if !inSet { requested[app, default: []].insert(face.face.postScriptName) }
