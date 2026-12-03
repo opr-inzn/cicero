@@ -362,7 +362,8 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
         case passedOn
     }
 
-    override var isFlipped: Bool { true }
+    // Nonisolated, as a drag of many items asks it from a background thread while it places them.
+    nonisolated override var isFlipped: Bool { true }
 
     fileprivate func update(labels: [String], columns: Int, actions: GridRowActions, picture: @escaping (Int, CGSize, Bool, CGFloat) -> NSImage?) {
         let hadHelp = self.actions?.help != nil
