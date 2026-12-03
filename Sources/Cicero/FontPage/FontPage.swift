@@ -15,6 +15,7 @@ struct FontPage: View {
     @State private var solidTop = false
     @State private var glyphQuery = ""
     @State private var openCell = OpenCell()
+    @State private var glyphSelection = GlyphSelection()
 
     var body: some View {
         if let family = model.family(familyID) {
@@ -77,6 +78,14 @@ struct FontPage: View {
                 guard !Task.isCancelled else { return }
                 loaded = (face.id, content)
             }
+            .onChange(of: GlyphScope(face: shown?.face.id, generation: shown?.content.generation, query: glyphQuery)) {
+                glyphSelection.clear()
+            }
+            .onChange(of: glyphSelection.items) { _, items in
+                guard !items.isEmpty else { return }
+                openCell.cell = nil
+                focused = true
+            }
             .background(Color.canvas)
             .contextMenu { FamilyMenu(families: [family], model: model) }
             .focusable()
@@ -91,6 +100,11 @@ struct FontPage: View {
             .onKeyPress(phases: .down) { press in
                 // SwiftUI hands keys to this page before the sample text's NSTextView, which is inside it, so typing there would jump too.
                 guard !(NSApp.keyWindow?.firstResponder is NSTextView) else { return .ignored }
+                if press.modifiers.subtracting(.capsLock) == .command, press.characters.lowercased() == "a" {
+                    CellPopover.shared.close(animated: false)
+                    glyphSelection.selectAll(glyphsSection(family, shown)?.shownItems() ?? [])
+                    return .handled
+                }
                 guard press.modifiers.isDisjoint(with: [.command, .control]), let scalar = Self.typed(press.characters),
                       let glyphs = glyphsSection(family, shown), let row = glyphs.row(of: scalar)
                 else { return .ignored }
@@ -99,7 +113,9 @@ struct FontPage: View {
                 proxy.scrollTo(row, anchor: .center)
                 return .handled
             }
-            .onExitCommand { model.openFamilyID = nil }
+            .onExitCommand {
+                if glyphSelection.isEmpty { model.openFamilyID = nil } else { glyphSelection.clear() }
+            }
         }
     }
 
@@ -109,7 +125,14 @@ struct FontPage: View {
         return GlyphsSection(family: family, face: shown.face, columns: glyphColumns, sections: content.glyphs,
                              glyphCount: content.glyphCount, alternateCount: content.alternateCount, ligatures: content.ligatures,
                              ligatureCharacters: content.ligatureCharacters, alternates: content.alternates,
-                             generation: content.generation, query: $glyphQuery, open: openCell)
+                             generation: content.generation, query: $glyphQuery, open: openCell,
+                             selection: glyphSelection)
+    }
+
+    private struct GlyphScope: Equatable {
+        let face: FaceID?
+        let generation: Int?
+        let query: String
     }
 
     private static func typed(_ characters: String) -> UInt32? {

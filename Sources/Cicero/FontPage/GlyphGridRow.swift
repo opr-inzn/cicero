@@ -18,7 +18,10 @@ struct GridRowActions {
     let details: (Int) -> AnyView
     let closed: () -> Void
     let menu: (Int) -> [GridMenuItem]
-    let file: (Int) -> URL?
+    let item: (Int) -> GlyphItem
+    let vector: (GlyphItem) -> GlyphVector?
+    let copyVectors: ([GlyphItem]) -> Void
+    let selection: GlyphSelection
     var help: ((Int) -> String)?
 }
 
@@ -37,6 +40,7 @@ struct GlyphGridRow: View {
     let variations: [String: Double]
     var padding: CGFloat = 0
     let selected: Int?
+    var marked: Set<Int> = []
     let actions: GridRowActions
     @Environment(\.topRowKeeper) private var keeper
     @State private var rowID = UUID()
@@ -45,7 +49,7 @@ struct GlyphGridRow: View {
         let font = FontLoader.shared.font(face, size: GlyphsSection.glyphSize, weight: weight, variations: variations)
         let room = Self.room(for: cells, in: font)
         let drawing = GridRowDrawing(cells: cells, columns: columns, face: face, generation: generation, weight: weight,
-                                     variations: variations, padding: padding, selected: selected, room: room)
+                                     variations: variations, padding: padding, selected: selected, marked: marked, room: room)
         drawing.equatable()
             .accessibilityHidden(true)
             // The drawing reaches past the row, over the rows next to it, where it took their clicks: a font with tall glyphs, like STIX Two Math, reaches over whole rows.
@@ -190,6 +194,10 @@ final class CellPopover: NSObject, NSPopoverDelegate {
         shown.popover.close()
     }
 
+    func isShown(at event: NSEvent) -> Bool {
+        shown != nil || lastClosed?.event == event.timestamp
+    }
+
     func index(shownFrom row: GridRowEventView) -> Int? {
         shown.flatMap { $0.row === row ? $0.index : nil }
     }
@@ -229,6 +237,7 @@ private struct GridRowDrawing: View, Equatable {
     let variations: [String: Double]
     let padding: CGFloat
     let selected: Int?
+    var marked: Set<Int> = []
     let room: EdgeInsets
 
     private static let background: RoundedRectangle = .rect(cornerRadius: 6)
@@ -249,8 +258,9 @@ private struct GridRowDrawing: View, Equatable {
             let baseline = GlyphGridRow.baseline(in: side, font: font, scale: scale)
             for (index, cell) in cells.enumerated() {
                 let frame = frames[index].offsetBy(dx: room.leading, dy: room.top)
-                context.fill(Self.background.path(in: frame),
-                             with: .style(.quaternary.opacity(index == selected ? 0.9 : 0.35)))
+                let fill: AnyShapeStyle = index == selected ? AnyShapeStyle(.quaternary.opacity(0.9))
+                    : marked.contains(index) ? AnyShapeStyle(Color.accentColor.opacity(0.3)) : AnyShapeStyle(.quaternary.opacity(0.35))
+                context.fill(Self.background.path(in: frame), with: .style(fill))
                 context.withCGContext { cg in
                     switch cell.content {
                     case .text(let text):
@@ -419,7 +429,8 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
     }
 
     fileprivate func press(_ index: Int) -> Bool {
-        guard actions != nil, frames.indices.contains(index) else { return false }
+        guard let actions, frames.indices.contains(index) else { return false }
+        actions.selection.click(actions.item(index))
         if CellPopover.shared.index(shownFrom: self) != index { open(index) }
         return true
     }
@@ -444,7 +455,17 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
 
     override func mouseDown(with event: NSEvent) {
         let point = point(of: event)
-        if let index = index(at: point) {
+        let modifiers = event.modifierFlags.intersection([.command, .shift])
+        if let index = index(at: point), let actions, !modifiers.isEmpty {
+            let isOpen = CellPopover.shared.isShown(at: event)
+            if modifiers.contains(.shift) {
+                actions.selection.extend(to: actions.item(index), withOpen: isOpen)
+            } else {
+                actions.selection.toggle(actions.item(index), withOpen: isOpen)
+            }
+            CellPopover.shared.close()
+            press = .moved
+        } else if let index = index(at: point) {
             // A transient popover closes itself on a mouse down outside it, so this cell's popover may be closed already.
             let wasOpen = CellPopover.shared.index(shownFrom: self) == index || CellPopover.shared.closed(index, of: self, by: event)
             press = .cell(index, point, wasOpen: wasOpen)
@@ -460,12 +481,30 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
             let point = point(of: event)
             guard hypot(point.x - start.x, point.y - start.y) >= 3 else { return }
             press = .moved
-            guard frames.indices.contains(index), let file = actions?.file(index) else { return }
-            let frame = frames[index]
+            guard let actions, frames.indices.contains(index) else { return }
+            let pressed = actions.item(index)
+            let selection = actions.selection
+            let ordered = selection.items.contains(pressed) ? selection.ordered : []
+            let dragged = ordered.isEmpty ? [pressed] : ordered
+            let vectors = dragged.compactMap { item in actions.vector(item).map { (item, $0) } }
+            let files = GlyphVectors.files(vectors.map(\.1))
+            let frames = frames
             let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            let item = NSDraggingItem(pasteboardWriter: file as NSURL)
-            item.setDraggingFrame(frame, contents: picture?(index, frame.size, isDark, scale))
-            beginDraggingSession(with: [item], event: event, source: self)
+            let pressedPicture = picture?(index, frames[index].size, isDark, scale)
+            let items = zip(vectors.map(\.0), files).compactMap { item, file -> NSDraggingItem? in
+                guard let file else { return nil }
+                let dragging = NSDraggingItem(pasteboardWriter: file as NSURL)
+                if let shown = (0..<count).first(where: { actions.item($0) == item }) {
+                    let picture = shown == index ? pressedPicture : picture?(shown, frames[shown].size, isDark, scale)
+                    dragging.setDraggingFrame(frames[shown], contents: picture)
+                } else {
+                    dragging.setDraggingFrame(frames[index], contents: pressedPicture)
+                }
+                return dragging
+            }
+            guard !items.isEmpty else { return }
+            let session = beginDraggingSession(with: items, event: event, source: self)
+            if items.count > 1 { session.draggingFormation = .pile }
         case .passedOn:
             super.mouseDragged(with: event)
         case .moved, nil:
@@ -477,6 +516,7 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
         defer { press = nil }
         switch press {
         case .cell(let index, _, let wasOpen) where index == self.index(at: point(of: event)):
+            if let actions { actions.selection.click(actions.item(index)) }
             if !wasOpen {
                 open(index)
             } else if CellPopover.shared.index(shownFrom: self) == index {
@@ -490,7 +530,16 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
-        guard let index = index(at: point(of: event)), let items = actions?.menu(index), !items.isEmpty else { return nil }
+        guard let index = index(at: point(of: event)), let actions else { return nil }
+        let selection = actions.selection
+        let items: [GridMenuItem]
+        if selection.items.count > 1, selection.items.contains(actions.item(index)) {
+            let ordered = selection.ordered
+            items = [GridMenuItem(title: "Copy \(ordered.count.plain) Glyphs as Vectors") { actions.copyVectors(ordered) }]
+        } else {
+            items = actions.menu(index)
+        }
+        guard !items.isEmpty else { return nil }
         let menu = NSMenu()
         menu.autoenablesItems = false
         for item in items {
