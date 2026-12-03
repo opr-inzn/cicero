@@ -232,11 +232,20 @@ extension AppModel {
             for copy in face.everyCopy.dropFirst() where byID[copy.id] == nil { byID[copy.id] = copy }
             byName[face.face.familyName + "\u{0}" + face.face.postScriptName, default: []].append(face)
         }
+        let wanted = Set(earlier.map(\.id))
+        let installedCopies = data.records.installedCopies
         var seen = Set<FaceID>()
         return earlier.compactMap { old in
             let candidates = byName[old.face.familyName + "\u{0}" + old.face.postScriptName] ?? []
-            guard let current = byID[old.id] ?? candidates.first(where: { $0.id.index == old.id.index }) ?? candidates.first,
-                  seen.insert(current.id).inserted else { return nil }
+            guard let found = byID[old.id] ?? candidates.first(where: { $0.id.index == old.id.index }) ?? candidates.first else { return nil }
+            let turnedOn = EarlierState(old) == .off && !found.state.isActive
+                ? found.everyCopy.first { copy in
+                    copy.state.isActive && !wanted.contains(copy.id)
+                        && (installedCopies[copy.face.path] == found.face.path || installedCopies[found.face.path] == copy.face.path)
+                }
+                : nil
+            let current = turnedOn ?? found
+            guard seen.insert(current.id).inserted else { return nil }
             return (old, current)
         }
     }
