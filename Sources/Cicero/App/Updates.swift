@@ -380,6 +380,8 @@ private final class Channels: NSObject, SPUUpdaterDelegate {
             merged.paragraphs += section.paragraphs.filter { !merged.paragraphs.contains($0) }
             merged.items += section.items.filter { !merged.items.contains($0) }
         }
+        let smallFixes = "Small fixes and changes."
+        merged.items = merged.items.filter { $0 != smallFixes } + merged.items.filter { $0 == smallFixes }
         return merged.notes
     }
 

@@ -72,29 +72,45 @@ private struct SidebarUpdateButton: View {
     @Environment(\.appearsActive) private var appearsActive
     @Environment(\.colorScheme) private var colorScheme
     @State private var hoverTask: Task<Void, Never>?
+    @State private var isOver = false
 
     var body: some View {
         ZStack {
             if updates.offeredVersion != nil {
                 let busy = model.job != nil || updates.switching != nil
                 button(busy: busy)
-                    .pointerStyle(.link)
                     .disabled(busy)
-                    .onHover { over in
-                        hoverTask?.cancel()
-                        if over {
+                    // Set by hand, as the sidebar list's scroll view shows the arrow over .pointerStyle(.link).
+                    .onContinuousHover { phase in
+                        if case .active = phase {
+                            let entered = !isOver
+                            isOver = true
+                            updatePointer()
+                            guard entered else { return }
+                            hoverTask?.cancel()
                             hoverTask = Task {
                                 try? await Task.sleep(for: .milliseconds(150))
                                 guard !Task.isCancelled else { return }
                                 updates.showsReadyNotes = true
+                                // Again once the card has faded in, as its arrival resets the pointer to the arrow.
+                                try? await Task.sleep(for: .milliseconds(200))
+                                guard !Task.isCancelled else { return }
+                                updatePointer()
                             }
                         } else {
+                            isOver = false
+                            hoverTask?.cancel()
                             updates.showsReadyNotes = false
+                            updatePointer()
                         }
                     }
+                    .onChange(of: busy) { updatePointer() }
+                    .onChange(of: appearsActive) { updatePointer() }
                     .onDisappear {
+                        isOver = false
                         hoverTask?.cancel()
                         updates.showsReadyNotes = false
+                        updatePointer()
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.bottom, 16)
@@ -102,6 +118,14 @@ private struct SidebarUpdateButton: View {
             }
         }
         .animation(.default, value: updates.offeredVersion)
+    }
+
+    private func updatePointer() {
+        if isOver, appearsActive, model.job == nil, updates.switching == nil {
+            NSCursor.pointingHand.set()
+        } else if NSCursor.current == NSCursor.pointingHand {
+            NSCursor.arrow.set()
+        }
     }
 
     @ViewBuilder
@@ -181,7 +205,7 @@ struct UpdateNotesCard: View {
             }
         }
         .padding(EdgeInsets(top: 13, leading: 14, bottom: 14, trailing: 14))
-        .frame(width: 340, alignment: .leading)
+        .frame(width: 440, alignment: .leading)
         .background(Color.canvas, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(.separator, lineWidth: 0.5))
         .shadow(color: .black.opacity(0.18), radius: 16, y: 6)
