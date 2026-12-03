@@ -178,8 +178,9 @@ final class AppSetWatcher {
         var faces: [String: LibraryFace] = [:]
         var wantedNames = Set<String>()
         let records = model.data.records
+        let session = ActivationEngine.currentSession()
         func isOnForOpenApp(_ copy: LibraryFace) -> Bool {
-            guard let record = records.temporary[copy.face.path], record.scope == .whileAppsRun else { return false }
+            guard let record = records.temporary[copy.face.path], record.scope == .whileAppsRun, record.session == session else { return false }
             return !ActivationEngine.isProtected(copy.face.path) && !running.isDisjoint(with: record.apps ?? [])
         }
         func want(_ face: LibraryFace, for apps: Set<String>) {
