@@ -214,7 +214,8 @@ final class CellPopover: NSObject, NSPopoverDelegate {
             if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) {
                 if event.window != nil, event.window === shown.host.view.window { return event }
                 if let row = Self.selectingRow(at: event), row.cell(at: event) != nil { return event }
-                if !shown.isOverlay, let row = Self.clickedRow(at: event), let cell = row.cell(at: event), row !== shown.row || cell != shown.index {
+                if !shown.isOverlay, let from = shown.row, let row = Self.clickedRow(at: event), let cell = row.cell(at: event),
+                   row !== from || cell != shown.index, from.isNeighbor(shown.index, of: cell, in: row) {
                     return event
                 }
                 if !shown.isOverlay, let row = shown.row { self.lastClosed = (ObjectIdentifier(row), shown.index, event.timestamp) }
@@ -486,6 +487,13 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
         let frames = row.frames
         guard frames.indices.contains(index), let overlay = row.overlay(at: index) else { return CellPopover.shared.close() }
         CellPopover.shared.showOverlay(overlay, from: row, index: index, at: frames[index])
+    }
+
+    fileprivate func isNeighbor(_ index: Int, of cell: Int, in row: GridRowEventView) -> Bool {
+        let (own, other) = (frames, row.frames)
+        guard window != nil, window === row.window, own.indices.contains(index), other.indices.contains(cell) else { return false }
+        let a = convert(own[index], to: nil), b = row.convert(other[cell], to: nil)
+        return abs(a.midX - b.midX) < a.width * 1.5 && abs(a.midY - b.midY) < a.height * 1.5
     }
 
     fileprivate func edge(for index: Int, at rect: CGRect, height: CGFloat) -> NSRectEdge {
