@@ -780,16 +780,16 @@ extension AppModel {
 
     func faces(in items: [SidebarItem], turningOn: Bool) -> [LibraryFace] {
         var seen = Set<FaceID>()
-        var claimed = Set<String>()
+        var claimed = Set<FaceID>()
         return items.flatMap { item in
             guard case .folder(let id) = item, let folder = data.folders.first(where: { $0.id == id }) else { return faces(in: item) }
             return ownCopies(in: folder, turningOn: turningOn)
         }.filter { face in
             guard seen.insert(face.id).inserted else { return false }
             guard turningOn else { return true }
-            let paths = [face.face.path] + face.copies.map(\.face.path)
-            guard claimed.isDisjoint(with: paths) else { return false }
-            claimed.formUnion(paths)
+            let copies = [face.id] + face.copies.map(\.face.id)
+            guard claimed.isDisjoint(with: copies) else { return false }
+            claimed.formUnion(copies)
             return true
         }
     }
