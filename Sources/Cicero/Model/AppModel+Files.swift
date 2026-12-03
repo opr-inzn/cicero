@@ -64,7 +64,7 @@ extension AppModel {
         let candidates = id == WatchedFolder.adobeAppsID ? WatchedFolder.appFontFolders() : data.folders.filter { $0.id == id }
         guard library.unavailableFolders[id] == nil,
               let folder = candidates.first(where: { FileManager.default.isWritableFile(atPath: $0.path) }) else { return nil }
-        return DropLocation(id: id, name: folderName(id), folder: folder.url, isActive: id != WatchedFolder.adobeAppsID && folder.appName == nil && data.activatesLocationFonts, app: folder.appName)
+        return DropLocation(id: id, name: folderName(id), folder: folder.url, isActive: id != WatchedFolder.adobeAppsID && folder.appName == nil && folder.apps.isEmpty && data.activatesLocationFonts, app: folder.appName)
     }
 
     static var pastedFiles: [URL] {
