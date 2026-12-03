@@ -82,6 +82,7 @@ struct FontPage: View {
                 glyphSelection.clear()
             }
             .onChange(of: glyphSelection.items) { _, items in
+                if items.count < 2 { CellPopover.shared.closeOverlay() }
                 guard !items.isEmpty else { return }
                 openCell.cell = nil
                 focused = true

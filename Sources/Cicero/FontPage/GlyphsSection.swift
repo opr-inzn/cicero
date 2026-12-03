@@ -225,7 +225,8 @@ struct GlyphsSection: View {
             case .ligatures(let group, let category):
                 LigaturesSection(family: family.id, face: style.face, weight: style.weight, variations: style.variations,
                                  columns: columns, groups: [group], characters: ligatureCharacters, generation: generation,
-                                 selection: selection, vector: { vector($0, style: style) }, copyVectors: { copyVectors($0, style: style) },
+                                 selection: selection, vector: { vector($0, style: style) }, hasOutline: { hasOutline($0, style: style) }, copyVectors: { copyVectors($0, style: style) },
+                                 copyCharacters: { copyCharacters($0, style: style) }, overlay: { overlay($0, solid: $1, style: style) },
                                  firstIndex: index, category: category, after: previous, categories: categories, lifted: lifted)
             }
         }
@@ -285,8 +286,10 @@ struct GlyphsSection: View {
         let actions = GridRowActions(open: { open.cell = cells[$0] },
                                      details: { AnyView(details(cells[$0], style: style).environment(model).environment(preview)) },
                                      closed: { open.cell = nil }, menu: { copyMenu(cells[$0], style: style) },
-                                     item: { .cell(cells[$0]) }, vector: { vector($0, style: style) },
-                                     copyVectors: { copyVectors($0, style: style) }, selection: selection)
+                                     item: { .cell(cells[$0]) }, vector: { vector($0, style: style) }, hasOutline: { hasOutline($0, style: style) },
+                                     copyVectors: { copyVectors($0, style: style) }, copyCharacters: { copyCharacters($0, style: style) },
+                                     overlay: { overlay($0, solid: $1, style: style) },
+                                     selection: selection)
         return GlyphGridRow(cells: cells.map { gridCell($0, in: font) }, columns: columns, face: style.face, generation: generation,
                             weight: style.weight, variations: style.variations, selected: selected, marked: marked, actions: actions)
     }
@@ -298,7 +301,6 @@ struct GlyphsSection: View {
                 Group {
                     if let glyph = GlyphVectors.glyph(of: scalar, in: GlyphVectors.font(style.face, weight: style.weight, variations: style.variations)) {
                         GlyphMetrics(face: style.face, glyph: glyph, weight: style.weight, variations: style.variations)
-                            .frame(height: Self.metricsHeight)
                     } else {
                         character(scalar, style: style, size: 96)
                             .frame(minHeight: 130)
@@ -318,7 +320,6 @@ struct GlyphsSection: View {
             case .feature(let glyph):
                 GlyphMetrics(face: style.face, glyph: glyph.glyph, weight: style.weight, variations: style.variations)
                     .frame(maxWidth: .infinity)
-                    .frame(height: Self.metricsHeight)
                     .contentShape(.rect)
                     .onDrag { dragItem(cell, style: style) }
                 VStack(spacing: 0) {
@@ -339,7 +340,6 @@ struct GlyphsSection: View {
                 let names = alternate.listedNames
                 GlyphMetrics(face: style.face, glyph: alternate.glyph, weight: style.weight, variations: style.variations)
                     .frame(maxWidth: .infinity)
-                    .frame(height: Self.metricsHeight)
                     .contentShape(.rect)
                     .onDrag { dragItem(cell, style: style) }
                 VStack(spacing: 0) {
@@ -359,6 +359,66 @@ struct GlyphsSection: View {
         }
         .padding(Self.popoverPadding)
         .frame(width: GlyphMetrics.popoverWidth(face: style.face, glyph: glyph(of: cell, style: style), weight: style.weight, variations: style.variations))
+    }
+
+    private func overlay(_ items: [GlyphItem], solid: GlyphItem, style: Style) -> AnyView {
+        let glyphs = ([solid] + items.filter { $0 != solid }).compactMap { glyph(of: $0, style: style) }
+        return AnyView(VStack(spacing: 10) {
+            if let glyph = glyphs.first {
+                GlyphMetrics(face: style.face, glyph: glyph, weight: style.weight, variations: style.variations, behind: Array(glyphs.dropFirst()),
+                             showsSides: false)
+                    .frame(maxWidth: .infinity)
+            }
+            Text("\(items.count.plain) Glyphs").font(.callout)
+            VStack {
+                Button("Copy Characters", systemImage: "doc.on.doc") { copyCharacters(items, style: style) }
+                    .help("Copy the \(items.count.plain) glyphs’ characters, with a space between them")
+                Button("Copy as Vectors", systemImage: "doc.on.doc") {
+                    CellPopover.shared.close()
+                    copyVectors(items, style: style)
+                }
+                .disabled(!Self.hasOutline(glyphs, style: style))
+                .help("Copy the \(items.count.plain) glyphs’ outlines as SVG files")
+            }
+            .buttonStyle(StillPushButtonStyle())
+        }
+        .padding(Self.popoverPadding)
+        .frame(width: GlyphMetrics.popoverWidth(face: style.face, glyph: glyphs.first, behind: Array(glyphs.dropFirst()), weight: style.weight,
+                                                variations: style.variations)))
+    }
+
+    private func hasOutline(_ items: [GlyphItem], style: Style) -> Bool {
+        Self.hasOutline(items.compactMap { glyph(of: $0, style: style) }, style: style)
+    }
+
+    private static func hasOutline(_ glyphs: [CGGlyph], style: Style) -> Bool {
+        let font = GlyphVectors.font(style.face, weight: style.weight, variations: style.variations)
+        return glyphs.contains { CTFontCreatePathForGlyph(font, $0, nil).map { !$0.isEmpty } ?? false }
+    }
+
+    private func copyCharacters(_ items: [GlyphItem], style: Style) {
+        var text = ""
+        var runs: [SampleGlyphRun] = []
+        var isPlain = true
+        for item in items {
+            if !text.isEmpty { text += " " }
+            let clip = switch item {
+            case .cell(let cell): sampleClip(cell, style: style)
+            case .ligature(let tag, let ligature): LigaturesSection.sampleClip(ligature, tag: tag, family: family.id, face: style.face)
+            }
+            let location = (text as NSString).length
+            runs += clip.glyphs.map { SampleGlyphRun(location: location + $0.location, glyph: $0.glyph) }
+            text += clip.text
+            isPlain = isPlain && !clip.text.isEmpty && clip.text.unicodeScalars.allSatisfy { scalar in
+                !scalar.properties.isDefaultIgnorableCodePoint && scalar != "\u{2800}"
+                    && ![.spaceSeparator, .lineSeparator, .paragraphSeparator, .control, .format, .nonspacingMark, .enclosingMark, .spacingMark,
+                         .privateUse, .unassigned]
+                        .contains(scalar.properties.generalCategory)
+            }
+        }
+        SampleClip(text: text, glyphs: runs).copy()
+        CellPopover.shared.close()
+        model.showToast("\(isPlain && text.count <= 24 ? "“\(text)”" : "\(items.count.plain) glyphs’ characters") copied to clipboard")
     }
 
     private func copyMenu(_ cell: Cell, style: Style) -> [GridMenuItem] {
@@ -434,6 +494,13 @@ struct GlyphsSection: View {
         case .character(let scalar): GlyphVectors.glyph(of: scalar, in: GlyphVectors.font(style.face, weight: style.weight, variations: style.variations))
         case .feature(let glyph): glyph.glyph
         case .alternate(let alternate): alternate.glyph
+        }
+    }
+
+    private func glyph(of item: GlyphItem, style: Style) -> CGGlyph? {
+        switch item {
+        case .cell(let cell): glyph(of: cell, style: style)
+        case .ligature(_, let ligature): ligature.glyph
         }
     }
 

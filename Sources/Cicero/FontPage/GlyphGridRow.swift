@@ -20,7 +20,10 @@ struct GridRowActions {
     let menu: (Int) -> [GridMenuItem]
     let item: (Int) -> GlyphItem
     let vector: (GlyphItem) -> GlyphVector?
+    let hasOutline: ([GlyphItem]) -> Bool
     let copyVectors: ([GlyphItem]) -> Void
+    let copyCharacters: ([GlyphItem]) -> Void
+    let overlay: (_ items: [GlyphItem], _ solid: GlyphItem) -> AnyView
     let selection: GlyphSelection
     var help: ((Int) -> String)?
 }
@@ -152,24 +155,60 @@ final class CellPopover: NSObject, NSPopoverDelegate {
         weak var row: GridRowEventView?
         let index: Int
         let closed: () -> Void
+        let isOverlay: Bool
     }
 
     private var shown: Shown?
     private var lastClosed: (row: ObjectIdentifier, index: Int, event: TimeInterval)?
     private var monitor: Any?
+    private var observers: [NSObjectProtocol] = []
 
-    func show(_ content: AnyView, from row: GridRowEventView, index: Int, at rect: CGRect, closed: @escaping () -> Void) {
+    var showsOverlay: Bool { shown?.isOverlay ?? false }
+
+    func show(_ content: AnyView, from row: GridRowEventView, index: Int, at rect: CGRect, closed: @escaping () -> Void, isOverlay: Bool = false) {
         close(animated: false)
+        guard let window = row.window else { return }
         let host = NSHostingController(rootView: content)
         host.sizingOptions = .preferredContentSize
         let popover = NSPopover()
-        popover.behavior = .transient
+        // Not transient: a transient popover swallows a click on the rect it points to, so that glyph could not be ⌘-clicked.
+        popover.behavior = .applicationDefined
         popover.contentViewController = host
         popover.delegate = self
-        shown = Shown(popover: popover, host: host, row: row, index: index, closed: closed)
+        shown = Shown(popover: popover, host: host, row: row, index: index, closed: closed, isOverlay: isOverlay)
         popover.show(relativeTo: rect, of: row, preferredEdge: .minY)
-        monitor = monitor ?? NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel]) { [weak self] event in
+        let center = NotificationCenter.default
+        observers = [NSApplication.didResignActiveNotification, NSWindow.willCloseNotification, NSWindow.willMiniaturizeNotification,
+                     NSWindow.willBeginSheetNotification].map { name in
+            center.addObserver(forName: name, object: name == NSApplication.didResignActiveNotification ? nil : window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.close(animated: false) }
+            }
+        }
+        observers.append(center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] note in
+            let key = note.object.map { ObjectIdentifier($0 as AnyObject) }
+            MainActor.assumeIsolated {
+                guard let self, let shown = self.shown, let key else { return }
+                let own = [shown.row?.window, shown.host.view.window].compactMap { $0.map(ObjectIdentifier.init) }
+                if !own.contains(key) { self.close(animated: false) }
+            }
+        })
+        // Not bound to NSApp.mainMenu as an object: SwiftUI replaces the whole main menu when it rebuilds its commands.
+        observers.append(center.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { [weak self] note in
+            let menu = note.object.map { ObjectIdentifier($0 as AnyObject) }
+            MainActor.assumeIsolated {
+                guard let menu, menu == NSApp.mainMenu.map(ObjectIdentifier.init) else { return }
+                self?.close(animated: false)
+            }
+        })
+        monitor = monitor ?? NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel, .leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
             guard let self, let shown = self.shown else { return event }
+            if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) {
+                if event.window != nil, event.window === shown.host.view.window { return event }
+                if let row = Self.selectingRow(at: event), row.cell(at: event) != nil { return event }
+                if !shown.isOverlay, let row = shown.row { self.lastClosed = (ObjectIdentifier(row), shown.index, event.timestamp) }
+                self.close()
+                return event
+            }
             if event.type == .scrollWheel {
                 let page = shown.row?.enclosingScrollView
                 let isOnPopover = event.window != nil && event.window === shown.host.view.window
@@ -179,8 +218,10 @@ final class CellPopover: NSObject, NSPopoverDelegate {
                 page.scrollWheel(with: event)
                 return nil
             }
-            // The popover doesn't become the key window, so Escape would go to the page and take it back to the fonts.
-            guard event.keyCode == 53 else { return event }
+            // Escape would otherwise go to the page and take it back to the fonts.
+            guard event.keyCode == 53, let window = event.window ?? NSApp.keyWindow, window === shown.row?.window || window === shown.host.view.window else {
+                return event
+            }
             self.close()
             return nil
         }
@@ -192,6 +233,20 @@ final class CellPopover: NSObject, NSPopoverDelegate {
         shown.closed()
         shown.popover.animates = animated
         shown.popover.close()
+    }
+
+    func showOverlay(_ content: AnyView, from row: GridRowEventView, index: Int, at rect: CGRect) {
+        guard let window = row.window, let current = shown, current.popover.isShown, current.row?.window === window else {
+            return show(content, from: row, index: index, at: rect, closed: {}, isOverlay: true)
+        }
+        if !current.isOverlay { current.closed() }
+        current.host.rootView = content
+        shown = Shown(popover: current.popover, host: current.host, row: row, index: index, closed: {}, isOverlay: true)
+        current.popover.show(relativeTo: rect, of: row, preferredEdge: .minY)
+    }
+
+    func closeOverlay() {
+        if showsOverlay { close() }
     }
 
     func isShown(at event: NSEvent) -> Bool {
@@ -212,9 +267,15 @@ final class CellPopover: NSObject, NSPopoverDelegate {
         shown.popover.positioningRect = rect
     }
 
+    private static func selectingRow(at event: NSEvent) -> GridRowEventView? {
+        guard event.type == .leftMouseDown, !event.modifierFlags.isDisjoint(with: [.command, .shift]), !event.modifierFlags.contains(.control),
+              let content = event.window?.contentView else { return nil }
+        return content.hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow) as? GridRowEventView
+    }
+
     func popoverWillClose(_ notification: Notification) {
         guard let shown, notification.object as? NSPopover === shown.popover else { return }
-        if let row = shown.row, let event = NSApp.currentEvent {
+        if !shown.isOverlay, let row = shown.row, let event = NSApp.currentEvent {
             lastClosed = (ObjectIdentifier(row), shown.index, event.timestamp)
         }
         forget()
@@ -225,6 +286,8 @@ final class CellPopover: NSObject, NSPopoverDelegate {
         shown = nil
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
     }
 }
 
@@ -378,10 +441,30 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
             let frames = frames
             if changed || !frames.indices.contains(index) {
                 CellPopover.shared.close(animated: false)
+            } else if CellPopover.shared.showsOverlay {
+                if let overlay = overlay(at: index) {
+                    CellPopover.shared.update(overlay, at: frames[index])
+                } else {
+                    CellPopover.shared.close(animated: false)
+                }
             } else {
                 CellPopover.shared.update(actions.details(index), at: frames[index])
             }
         }
+    }
+
+    private func overlay(at index: Int) -> AnyView? {
+        guard let actions else { return nil }
+        let selected = actions.selection.ordered
+        guard selected.count > 1 else { return nil }
+        let clicked = actions.item(index)
+        return actions.overlay(selected, selected.contains(clicked) ? clicked : selected[0])
+    }
+
+    private func showOverlay(at index: Int) {
+        let frames = frames
+        guard frames.indices.contains(index), let overlay = overlay(at: index) else { return CellPopover.shared.close() }
+        CellPopover.shared.showOverlay(overlay, from: self, index: index, at: frames[index])
     }
 
     private func open(_ index: Int) {
@@ -432,7 +515,7 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
     fileprivate func press(_ index: Int) -> Bool {
         guard let actions, frames.indices.contains(index) else { return false }
         actions.selection.click(actions.item(index))
-        if CellPopover.shared.index(shownFrom: self) != index { open(index) }
+        if CellPopover.shared.showsOverlay || CellPopover.shared.index(shownFrom: self) != index { open(index) }
         return true
     }
 
@@ -446,6 +529,10 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
         frames.firstIndex { $0.contains(point) }
     }
 
+    fileprivate func cell(at event: NSEvent) -> Int? {
+        index(at: point(of: event))
+    }
+
     private func point(of event: NSEvent) -> CGPoint {
         convert(event.locationInWindow, from: nil)
     }
@@ -456,18 +543,23 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
 
     override func mouseDown(with event: NSEvent) {
         let point = point(of: event)
+        if event.modifierFlags.contains(.control), index(at: point) != nil, let menu = menu(for: event) {
+            press = nil
+            NSMenu.popUpContextMenu(menu, with: event, for: self)
+            return
+        }
         let modifiers = event.modifierFlags.intersection([.command, .shift])
-        if let index = index(at: point), let actions, !modifiers.isEmpty {
+        if let index = index(at: point), let actions, !modifiers.isEmpty, !event.modifierFlags.contains(.control) {
             let isOpen = CellPopover.shared.isShown(at: event)
             if modifiers.contains(.shift) {
                 actions.selection.extend(to: actions.item(index), withOpen: isOpen)
             } else {
                 actions.selection.toggle(actions.item(index), withOpen: isOpen)
             }
-            CellPopover.shared.close()
+            showOverlay(at: index)
             press = .moved
         } else if let index = index(at: point) {
-            // A transient popover closes itself on a mouse down outside it, so this cell's popover may be closed already.
+            // CellPopover closes the popover on a mouse down outside it before this view gets the event, so this cell's popover may be closed already.
             let wasOpen = CellPopover.shared.index(shownFrom: self) == index || CellPopover.shared.closed(index, of: self, by: event)
             press = .cell(index, point, wasOpen: wasOpen)
         } else {
@@ -536,7 +628,10 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
         let items: [GridMenuItem]
         if selection.items.count > 1, selection.items.contains(actions.item(index)) {
             let ordered = selection.ordered
-            items = [GridMenuItem(title: "Copy \(ordered.count.plain) Glyphs as Vectors") { actions.copyVectors(ordered) }]
+            items = [GridMenuItem(title: "Copy Characters") { actions.copyCharacters(ordered) },
+                     GridMenuItem(title: "Copy \(ordered.count.plain) Glyphs as Vectors", isEnabled: actions.hasOutline(ordered)) {
+                         actions.copyVectors(ordered)
+                     }]
         } else {
             items = actions.menu(index)
         }

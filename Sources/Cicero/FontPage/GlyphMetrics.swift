@@ -6,6 +6,8 @@ struct GlyphMetrics: View {
     let glyph: CGGlyph
     var weight: Double = 400
     var variations: [String: Double] = [:]
+    var behind: [CGGlyph] = []
+    var showsSides = true
 
     private static let labelRoom: CGFloat = 58
     private static let topRoom: CGFloat = 14
@@ -28,9 +30,12 @@ struct GlyphMetrics: View {
         let width: CGFloat
         let lines: [(value: CGFloat, names: [String])]
         let top: CGFloat, bottom: CGFloat, left: CGFloat, right: CGFloat
+        let scale: CGFloat
+        let height: CGFloat
 
-        init(face: FontFace, glyph: CGGlyph, weight: Double, variations: [String: Double]) {
-            units = CGFloat(CTFontGetUnitsPerEm(FontLoader.shared.font(face, size: 12, weight: weight, variations: variations)))
+        init(face: FontFace, glyph: CGGlyph, behind: [CGGlyph], weight: Double, variations: [String: Double]) {
+            let unitsPerEm = CGFloat(CTFontGetUnitsPerEm(FontLoader.shared.font(face, size: 12, weight: weight, variations: variations)))
+            units = unitsPerEm > 0 ? unitsPerEm : 1000
             font = FontLoader.shared.font(face, size: units, weight: weight, variations: variations)
             var glyph = glyph
             var bounds = CGRect.zero
@@ -53,29 +58,44 @@ struct GlyphMetrics: View {
             lines.sort { $0.value > $1.value }
             self.bounds = bounds
             self.lines = lines
-            top = max(bounds.isEmpty ? 0 : bounds.maxY, lines.map(\.value).max() ?? 0)
-            bottom = min(bounds.isEmpty ? 0 : bounds.minY, lines.map(\.value).min() ?? 0)
-            left = min(0, bounds.isEmpty ? 0 : bounds.minX)
-            right = max(width, bounds.isEmpty ? 0 : bounds.maxX)
+            var others = [CGRect](repeating: .zero, count: behind.count)
+            CTFontGetBoundingRectsForGlyphs(font, .horizontal, behind, &others, behind.count)
+            var advances = [CGSize](repeating: .zero, count: behind.count)
+            CTFontGetAdvancesForGlyphs(font, .horizontal, behind, &advances, behind.count)
+            let ink = ([bounds] + others).filter { !$0.isEmpty }.reduce(CGRect.null) { $0.union($1) }
+            let lineTop = lines.map(\.value).max() ?? 0, lineBottom = lines.map(\.value).min() ?? 0
+            top = max(ink.isNull ? 0 : ink.maxY, lineTop)
+            bottom = min(ink.isNull ? 0 : ink.minY, lineBottom)
+            let span = lineTop > 0 ? lineTop - lineBottom : CTFontGetAscent(font) + CTFontGetDescent(font)
+            scale = (GlyphsSection.metricsHeight - GlyphMetrics.topRoom - GlyphMetrics.bottomRoom) / max(span, units / 2, 1)
+            let tallest = (GlyphMetrics.screen?.height ?? 900) * 0.6
+            height = min(((top - bottom) * scale).rounded(.up) + GlyphMetrics.topRoom + GlyphMetrics.bottomRoom, max(tallest, GlyphsSection.metricsHeight))
+            let spans = [(bounds, width)] + zip(others, advances.map { $0.width.rounded() })
+            let edges = spans.map { box, advance in (min(0, box.isEmpty ? 0 : box.minX), max(advance, box.isEmpty ? 0 : box.maxX)) }
+            left = edges.map(\.0).min() ?? 0
+            right = edges.map(\.1).max() ?? 0
         }
     }
 
-    static func popoverWidth(face: FontFace, glyph: CGGlyph?, weight: Double, variations: [String: Double]) -> CGFloat {
+    private static var screen: CGRect? { (NSApp.mainWindow?.screen ?? NSScreen.main)?.visibleFrame }
+
+    static func popoverWidth(face: FontFace, glyph: CGGlyph?, behind: [CGGlyph] = [], weight: Double, variations: [String: Double]) -> CGFloat {
         guard let glyph else { return GlyphsSection.popoverWidth }
-        let layout = Layout(face: face, glyph: glyph, weight: weight, variations: variations)
-        let scale = (GlyphsSection.metricsHeight - topRoom - bottomRoom) / max(layout.top - layout.bottom, 1)
-        let wanted = (layout.right - layout.left) * scale + 2 * labelRoom + 2 * GlyphsSection.popoverPadding
-        return min(max(GlyphsSection.popoverWidth, wanted.rounded(.up)), GlyphsSection.widestPopover)
+        let layout = Layout(face: face, glyph: glyph, behind: behind, weight: weight, variations: variations)
+        let wanted = (layout.right - layout.left) * layout.scale + 2 * labelRoom + 2 * GlyphsSection.popoverPadding
+        let widest = max(GlyphsSection.widestPopover, (screen?.width ?? 0) - 80)
+        return min(max(GlyphsSection.popoverWidth, wanted.rounded(.up)), widest)
     }
 
     var body: some View {
+        let layout = Layout(face: face, glyph: glyph, behind: behind, weight: weight, variations: variations)
         Canvas { context, area in
-            let layout = Layout(face: face, glyph: glyph, weight: weight, variations: variations)
             let (font, bounds, width, lines) = (layout.font, layout.bounds, layout.width, layout.lines)
             let (top, bottom, left, right) = (layout.top, layout.bottom, layout.left, layout.right)
             var glyph = glyph
-            let scale = min((area.height - Self.topRoom - Self.bottomRoom) / max(top - bottom, 1),
-                            (area.width - 2 * Self.labelRoom) / max(right - left, 1))
+            var scale = layout.scale
+            if top > bottom { scale = min(scale, (area.height - Self.topRoom - Self.bottomRoom) / (top - bottom)) }
+            if right > left { scale = min(scale, (area.width - 2 * Self.labelRoom) / (right - left)) }
             let baseline = (Self.topRoom + (area.height - Self.topRoom - Self.bottomRoom + (top - bottom) * scale) / 2 + bottom * scale).rounded()
             let origin = ((area.width - (right - left) * scale) / 2 - left * scale).rounded()
             let label = Font.caption2.weight(.medium), light = Color.primary.opacity(0.15)
@@ -94,27 +114,35 @@ struct GlyphMetrics: View {
                                  at: CGPoint(x: area.width, y: labelY), anchor: below ? .topTrailing : .bottomTrailing)
                 }
             }
-            let leftX = origin.rounded() + 0.5, rightX = (origin + width * scale).rounded() + 0.5
-            for x in [leftX, rightX] {
-                context.stroke(Path { $0.move(to: CGPoint(x: x, y: 0)); $0.addLine(to: CGPoint(x: x, y: area.height)) }, with: .color(light), lineWidth: 1)
-            }
-            func number(_ value: CGFloat, at x: CGFloat, _ anchor: UnitPoint) {
-                context.draw(Text(Int(value.rounded()).plain).font(label).foregroundStyle(.secondary), at: CGPoint(x: x, y: area.height), anchor: anchor)
-            }
-            number(width, at: (leftX + rightX) / 2, .bottom)
-            if !bounds.isEmpty {
-                number(bounds.minX, at: leftX - 3, .bottomTrailing)
-                number(width - bounds.maxX, at: rightX + 3, .bottomLeading)
+            if showsSides {
+                let leftX = origin.rounded() + 0.5, rightX = (origin + width * scale).rounded() + 0.5
+                for x in [leftX, rightX] {
+                    context.stroke(Path { $0.move(to: CGPoint(x: x, y: 0)); $0.addLine(to: CGPoint(x: x, y: area.height)) }, with: .color(light), lineWidth: 1)
+                }
+                func number(_ value: CGFloat, at x: CGFloat, _ anchor: UnitPoint) {
+                    context.draw(Text(Int(value.rounded()).plain).font(label).foregroundStyle(.secondary), at: CGPoint(x: x, y: area.height), anchor: anchor)
+                }
+                number(width, at: (leftX + rightX) / 2, .bottom)
+                if !bounds.isEmpty {
+                    number(bounds.minX, at: leftX - 3, .bottomTrailing)
+                    number(width - bounds.maxX, at: rightX + 3, .bottomLeading)
+                }
             }
             let color = Color.ink.resolve(in: context.environment).cgColor
+            let alpha = max(0.03, min(0.35, 1 - pow(0.3, 1 / CGFloat(max(behind.count, 1)))))
             context.withCGContext { cg in
-                cg.setFillColor(color)
                 cg.translateBy(x: origin, y: baseline)
                 cg.scaleBy(x: scale, y: -scale)
                 var position = CGPoint.zero
+                cg.setFillColor(color.copy(alpha: color.alpha * alpha) ?? color)
+                for var other in behind {
+                    CTFontDrawGlyphs(font, &other, &position, 1, cg)
+                }
+                cg.setFillColor(color)
                 CTFontDrawGlyphs(font, &glyph, &position, 1, cg)
             }
         }
+        .frame(height: layout.height)
         .accessibilityHidden(true)
     }
 }

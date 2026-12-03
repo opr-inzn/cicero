@@ -14,7 +14,10 @@ struct LigaturesSection: View {
     let generation: Int
     let selection: GlyphSelection
     let vector: (GlyphItem) -> GlyphVector?
+    let hasOutline: ([GlyphItem]) -> Bool
     let copyVectors: ([GlyphItem]) -> Void
+    let copyCharacters: ([GlyphItem]) -> Void
+    let overlay: (_ items: [GlyphItem], _ solid: GlyphItem) -> AnyView
     let firstIndex: Int
     let category: String
     let after: String?
@@ -50,8 +53,8 @@ struct LigaturesSection: View {
         let actions = GridRowActions(open: { popover = (group.tag, shown[$0]) },
                                      details: { AnyView(details(shown[$0], in: group).environment(model)) },
                                      closed: { popover = nil }, menu: { menu(shown[$0], in: group) },
-                                     item: { .ligature(tag: group.tag, shown[$0]) }, vector: vector, copyVectors: copyVectors,
-                                     selection: selection, help: { shown[$0].text })
+                                     item: { .ligature(tag: group.tag, shown[$0]) }, vector: vector, hasOutline: hasOutline, copyVectors: copyVectors,
+                                     copyCharacters: copyCharacters, overlay: overlay, selection: selection, help: { shown[$0].text })
         let items = selection.items
         let marked = items.isEmpty ? [] : Set(shown.indices.filter { items.contains(.ligature(tag: group.tag, shown[$0])) })
         return GlyphGridRow(cells: shown.map { GridCell(content: .glyph($0.glyph), label: "Ligature of \($0.text)") }, columns: columns,
@@ -74,7 +77,6 @@ struct LigaturesSection: View {
         VStack(spacing: 10) {
             GlyphMetrics(face: face, glyph: ligature.glyph, weight: weight, variations: variations)
                 .frame(maxWidth: .infinity)
-                .frame(height: GlyphsSection.metricsHeight)
                 .contentShape(.rect)
                 .onDrag { dragItem(ligature) }
             Text(ligature.characters.compactMap(Unicode.Scalar.init).map { String(Character($0)) }.joined(separator: " + "))
@@ -114,8 +116,11 @@ struct LigaturesSection: View {
     }
 
     private func sampleClip(_ ligature: Ligature, in group: LigatureGroup) -> SampleClip {
-        SampleClip(text: ligature.text, glyph: SampleGlyph(family: family, characters: ligature.text, face: face,
-                                                           glyph: ligature.glyph, features: [group.tag]))
+        Self.sampleClip(ligature, tag: group.tag, family: family, face: face)
+    }
+
+    static func sampleClip(_ ligature: Ligature, tag: String, family: String, face: FontFace) -> SampleClip {
+        SampleClip(text: ligature.text, glyph: SampleGlyph(family: family, characters: ligature.text, face: face, glyph: ligature.glyph, features: [tag]))
     }
 
     private func copyVector(_ ligature: Ligature, in group: LigatureGroup) {
