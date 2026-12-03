@@ -422,7 +422,7 @@ struct GlyphsSection: View {
         }
         SampleClip(text: text, glyphs: runs).copy()
         CellPopover.shared.close()
-        model.showToast("\(isPlain && text.count <= 24 ? "“\(text)”" : "\(items.count.plain) glyphs’ characters") copied to clipboard")
+        model.showToast("\(isPlain && text.count <= 24 ? "“\(text)”" : "\(items.count.plain) glyphs") copied to clipboard")
     }
 
     private func copyMenu(_ cell: Cell, style: Style) -> [GridMenuItem] {
