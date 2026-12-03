@@ -4,6 +4,7 @@ import Foundation
 
 public struct GlyphOutline {
     public static let emSize: CGFloat = 100
+    public static let svgScale: CGFloat = 10
 
     public let path: CGPath
     public let frame: CGRect
@@ -36,7 +37,7 @@ public struct GlyphOutline {
         }
         let width = Self.number(frame.width), height = Self.number(frame.height)
         return """
-            <svg xmlns="http://www.w3.org/2000/svg" width="\(width)" height="\(height)" viewBox="\(Self.number(frame.minX)) \(Self.number(-frame.maxY)) \(width) \(height)">
+            <svg xmlns="http://www.w3.org/2000/svg" width="\(Self.number(frame.width * Self.svgScale))" height="\(Self.number(frame.height * Self.svgScale))" viewBox="\(Self.number(frame.minX)) \(Self.number(-frame.maxY)) \(width) \(height)">
             <path d="\(data)"/>
             </svg>
 
