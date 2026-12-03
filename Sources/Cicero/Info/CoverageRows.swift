@@ -542,6 +542,7 @@ private struct BlockList: View {
                     ProgressView(value: Double(entry.has), total: Double(max(entry.block.scalars.count, 1)))
                         .progressViewStyle(.linear)
                         .controlSize(.mini)
+                        .padding(.trailing, 8)
                 }
                 .contentShape(.rect)
             }
