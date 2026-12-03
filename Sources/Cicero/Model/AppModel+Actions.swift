@@ -229,7 +229,7 @@ extension AppModel {
         var byName: [String: [LibraryFace]] = [:]
         for face in library.families.lazy.flatMap(\.faces) where names.contains(face.face.postScriptName) {
             byID[face.id] = face
-            for copy in face.copies { byID[copy.face.id] = face }
+            for copy in face.everyCopy.dropFirst() where byID[copy.id] == nil { byID[copy.id] = copy }
             byName[face.face.familyName + "\u{0}" + face.face.postScriptName, default: []].append(face)
         }
         var seen = Set<FaceID>()
@@ -778,21 +778,50 @@ extension AppModel {
         return items.flatMap { faces(in: $0) }.filter { seen.insert($0.id).inserted }
     }
 
+    func faces(in items: [SidebarItem], turningOn: Bool) -> [LibraryFace] {
+        var seen = Set<FaceID>()
+        var claimed = Set<String>()
+        return items.flatMap { item in
+            guard case .folder(let id) = item, let folder = data.folders.first(where: { $0.id == id }) else { return faces(in: item) }
+            return ownCopies(in: folder, turningOn: turningOn)
+        }.filter { face in
+            guard seen.insert(face.id).inserted else { return false }
+            guard turningOn else { return true }
+            let paths = [face.face.path] + face.copies.map(\.face.path)
+            guard claimed.isDisjoint(with: paths) else { return false }
+            claimed.formUnion(paths)
+            return true
+        }
+    }
+
+    func ownCopies(in folder: WatchedFolder, turningOn: Bool, forApps: Bool = false) -> [LibraryFace] {
+        families(in: .folder(folder.id)).flatMap(\.faces).flatMap { face -> [LibraryFace] in
+            let own = face.copies(inside: folder.path, records: data.records, locations: locations)
+            guard turningOn else { return own }
+            let paths = Set(own.map(\.face.path))
+            let onElsewhere = face.everyCopy.contains { copy in
+                copy.state.isActive && !paths.contains(copy.face.path) && !(forApps && data.records.temporary[copy.face.path]?.scope == .whileAppsRun)
+            }
+            guard let first = own.first, !onElsewhere else { return [] }
+            return [forApps ? own.first(where: \.state.isActive) ?? first : first]
+        }
+    }
+
     func activateFonts(in rows: [SidebarRow]) {
-        let faces = faces(in: rows.map(\.item))
+        let faces = faces(in: rows.map(\.item), turningOn: true)
         let names = rows.map { "“\($0.title)”" }.listed()
-        guard !faces.isEmpty else { return showToast("There are no fonts in \(names)") }
+        guard !faces.isEmpty else { return showToast(self.faces(in: rows.map(\.item)).isEmpty ? "There are no fonts in \(names)" : "Already active") }
         activate(faces, title: names)
     }
 
     func activateFontsTemporarily(in items: [SidebarItem]) {
-        let faces = faces(in: items)
+        let faces = faces(in: items, turningOn: true)
         guard !faces.isEmpty else { return showToast("Nothing to activate") }
         activateTemporarily(faces)
     }
 
     func deactivateFonts(in items: [SidebarItem]) {
-        let faces = faces(in: items)
+        let faces = faces(in: items, turningOn: false)
         guard !faces.isEmpty else { return showToast("Nothing to deactivate") }
         deactivate(faces)
     }
