@@ -722,12 +722,13 @@ private struct SidebarGroupLabel: View {
     let fit: SidebarFit
 
     var body: some View {
+        let style: AnyShapeStyle = appearsActive ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary)
+        // On the symbol too: a sidebar styles symbols itself.
         Label {
-            Text(title).lineLimit(1).sidebarTitle(title, key: key, fit: fit)
+            Text(title).lineLimit(1).foregroundStyle(style).sidebarTitle(title, key: key, fit: fit)
         } icon: {
-            Image(systemName: "character.book.closed")
+            Image(systemName: "character.book.closed").foregroundStyle(style)
         }
-            .foregroundStyle(appearsActive ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
     }
 }
 
