@@ -45,6 +45,9 @@ struct MainWindow: View {
         .searchable(text: searchText, tokens: searchTokens, placement: .toolbar, prompt: "Search", token: tokenLabel)
         .searchSuggestions { SearchSuggestions() }
         .searchFocused($isSearchFocused)
+        .onSubmit(of: .search) {
+            if !model.searchText.isEmpty || !model.searchTokens.isEmpty { model.openFamilyID = nil }
+        }
         .environment(\.startFocus, startFocus)
         .focusedSceneValue(\.focusSearch, FocusSearchAction(id: ObjectIdentifier(startFocus)) { isSearchFocused = true })
         .toolbarGlassFollowsAppearance()
@@ -157,7 +160,7 @@ struct MainWindow: View {
             model.searchText
         } set: { text in
             guard text != model.searchText else { return }
-            if !model.searchText.hasPrefix(text) { model.openFamilyID = nil }
+            if text.count > model.searchText.count { model.openFamilyID = nil }
             model.searchText = text
         }
     }
