@@ -179,6 +179,10 @@ final class CellPopover: NSObject, NSPopoverDelegate {
             current.host.rootView = content
             shown = Shown(popover: current.popover, host: current.host, row: row, index: index, closed: closed, isOverlay: false)
             current.popover.show(relativeTo: rect, of: row, preferredEdge: row.edge(for: index, at: rect, height: current.host.view.fittingSize.height))
+            guard shown?.isPlaced == true else {
+                close(animated: false)
+                return false
+            }
             return true
         }
         close(animated: false)
@@ -296,7 +300,13 @@ final class CellPopover: NSObject, NSPopoverDelegate {
     }
 
     private static func canAnchor(_ rect: CGRect, in row: GridRowEventView) -> Bool {
-        row.window != nil && !row.isHiddenOrHasHiddenAncestor && !row.visibleRect.intersection(rect).isEmpty
+        let visible = row.visibleRect.intersection(rect)
+        guard let window = row.window, let content = window.contentView, !row.isHiddenOrHasHiddenAncestor, !visible.isEmpty else { return false }
+        let seen = row.convert(visible, to: nil).intersection(window.contentLayoutRect)
+        guard !seen.isEmpty else { return false }
+        let center = CGPoint(x: seen.midX, y: seen.midY)
+        // visibleRect still holds cells under the toolbar, where AppKit does not move a popover, and under a pinned glyph heading, so ask the hit test, which sees what covers a cell as a click would.
+        return content.hitTest(content.superview?.convert(center, from: nil) ?? center)?.isDescendant(of: row) == true
     }
 
     private static func selectingRow(at event: NSEvent) -> GridRowEventView? {
