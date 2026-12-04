@@ -15,7 +15,7 @@ extension AppModel {
         if !selected.isEmpty {
             exportFonts(selected, named: nil)
         } else {
-            exportFonts(visibleFamilies, named: selectedItems.count == 1 ? selectionTitle : nil)
+            exportFonts(visibleFamilies, named: selectedItems.count == 1 ? selectionTitle : nil, folders: exportFolders(for: Array(selectedItems)))
         }
     }
 
@@ -36,22 +36,25 @@ extension AppModel {
     }
 
     private func exportFolders(for items: [SidebarItem]) -> (Family, LibraryFace) -> [[String]] {
-        let roots = items.compactMap { item -> UUID? in
+        let chosen = Set(items.compactMap { item -> UUID? in
             guard case .set(let id) = item, data.sets.contains(where: { $0.id == id }) else { return nil }
             return id
-        }
-        guard roots.contains(where: { !data.descendants(ofSet: $0).isEmpty }) else { return { _, _ in [[]] } }
+        })
+        let roots = chosen.filter { data.ancestorIDs(ofSet: $0).allSatisfy { !chosen.contains($0) } }
+        guard roots.count > 1 || roots.contains(where: { !data.descendants(ofSet: $0).isEmpty }) else { return { _, _ in [[]] } }
         let names = Dictionary(data.sets.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-        let places = roots.flatMap { root in
-            data.subtreeSets(of: root).map { set in
+        var places: [String: [(folder: [String], lookup: FontSet.Lookup)]] = [:]
+        for root in data.sets.map(\.id) where roots.contains(root) {
+            for set in data.subtreeSets(of: root) {
                 let chain = data.ancestorIDs(ofSet: set.id) + [set.id]
-                let below = chain.drop(while: { $0 != root }).dropFirst()
-                return (folder: below.compactMap { names[$0] }, set: set)
+                let below = chain.drop(while: { $0 != root }).dropFirst(roots.count > 1 ? 0 : 1)
+                let place = (folder: below.compactMap { names[$0] }, lookup: set.lookup())
+                for family in set.memberFamilies { places[family, default: []].append(place) }
             }
         }
-        let loose = Set(faces(in: items.filter { item in !roots.contains { item == .set($0) } }).map(\.id))
+        let loose = Set(faces(in: items.filter { item in !chosen.contains { item == .set($0) } }).map(\.id))
         return { family, face in
-            var folders = places.filter { $0.set.contains(style: face.face.postScriptName, of: family.id) }.map(\.folder)
+            var folders = (places[family.id] ?? []).filter { $0.lookup.contains(style: face.face.postScriptName, of: family.id) }.map(\.folder)
             if loose.contains(face.id) || folders.isEmpty { folders.insert([], at: 0) }
             return folders
         }

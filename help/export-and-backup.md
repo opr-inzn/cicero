@@ -24,7 +24,7 @@ For **All Fonts**, **Active**, **Inactive**, **Temporary**, **Recents** or **Sys
 ### What’s in an export
 
 - A folder for each family, with its files. When you export one family, its files go straight into the folder.
-- When you export a folder that has folders inside it, they come along as folders too. A family in two of them is in both.
+- When you export a folder that has folders inside it, they come along as folders too. A family in two of them is in both. When you export several folders at once, each gets its own folder.
 - Each file once, even when it holds several styles or families. Only the file each style is using, not its other copies.
 - No fonts that come with macOS or an app, and no Adobe Fonts. The message afterwards says how many were left out.
 

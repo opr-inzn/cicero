@@ -30,6 +30,7 @@ public struct FontExportPlan: Sendable {
         var protectedCount = 0
         for family in families {
             var paths: [[String]: [String]] = [:]
+            var shown: [[String]: [String]] = [:]
             var order: [[String]] = []
             var exported = false
             for face in family.faces where including(family, face) {
@@ -39,13 +40,17 @@ public struct FontExportPlan: Sendable {
                     continue
                 }
                 exported = true
-                for folder in folders(family, face) where seen.insert(folder + [path]).inserted {
-                    if paths[folder] == nil { order.append(folder) }
-                    paths[folder, default: []].append(path)
+                for named in folders(family, face) {
+                    let folder = named.map { ActivationEngine.folderName(forFamily: $0) }
+                    // The same folder on a disk that ignores case, like the Mac's own.
+                    let key = folder.map { $0.lowercased() }
+                    guard seen.insert(key + [path]).inserted else { continue }
+                    if paths[key] == nil { order.append(key); shown[key] = folder }
+                    paths[key, default: []].append(path)
                 }
             }
             if exported { exportedFamilies.append(family.name) }
-            items += order.map { Item(family: family.name, folder: $0, paths: paths[$0] ?? []) }
+            items += order.map { Item(family: family.name, folder: shown[$0] ?? $0, paths: paths[$0] ?? []) }
         }
         self.items = items
         self.exportedFamilies = exportedFamilies
@@ -114,7 +119,7 @@ public struct FontExporter: Sendable {
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         let single = plan.items.count == 1 && plan.items[0].folder.isEmpty
         for item in plan.items {
-            let place = item.folder.reduce(folder) { $0.appendingPathComponent(folderName(for: $1), isDirectory: true) }
+            let place = item.folder.reduce(folder) { $0.appendingPathComponent($1, isDirectory: true) }
             let target = single ? folder : place.appendingPathComponent(folderName(for: item.family), isDirectory: true)
             try fm.createDirectory(at: target, withIntermediateDirectories: true)
             for path in item.paths {
