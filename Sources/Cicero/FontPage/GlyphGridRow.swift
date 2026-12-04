@@ -480,13 +480,31 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
 
     private func showOverlay(at index: Int) {
         var (row, index) = (self, index)
-        if let selection = actions?.selection, let item = actions?.item(index), !selection.items.contains(item), let first = selection.ordered.first,
-           let found = Self.row(showing: first, in: window?.contentView) {
+        if let selection = actions?.selection, let item = actions?.item(index), !selection.items.contains(item),
+           let found = firstVisible(of: selection.ordered) {
             (row, index) = found
         }
         let frames = row.frames
         guard frames.indices.contains(index), let overlay = row.overlay(at: index) else { return CellPopover.shared.close() }
         CellPopover.shared.showOverlay(overlay, from: row, index: index, at: frames[index])
+    }
+
+    private func firstVisible(of items: [GlyphItem]) -> (GridRowEventView, Int)? {
+        var visible: [GlyphItem: (GridRowEventView, Int)] = [:]
+        for row in Self.rows(in: window?.contentView) where !row.isHiddenOrHasHiddenAncestor {
+            guard let actions = row.actions else { continue }
+            let shown = row.visibleRect
+            for (index, frame) in row.frames.enumerated() where shown.intersects(frame) {
+                visible[actions.item(index)] = (row, index)
+            }
+        }
+        return items.lazy.compactMap { visible[$0] }.first
+    }
+
+    private static func rows(in view: NSView?) -> [GridRowEventView] {
+        guard let view else { return [] }
+        if let row = view as? GridRowEventView { return [row] }
+        return view.subviews.flatMap(rows(in:))
     }
 
     fileprivate func isNeighbor(_ index: Int, of cell: Int, in row: GridRowEventView) -> Bool {
