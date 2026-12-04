@@ -129,14 +129,16 @@ struct FontPage: View {
             .onExitCommand { escape() }
             .onChange(of: focused) { _, isFocused in if !isFocused { takeFocusBack() } }
             .onChange(of: model.searchText.isEmpty && model.searchTokens.isEmpty) { _, isEmpty in
-                if isEmpty, let esc = Self.escapeTime(NSApp.currentEvent) { searchClearedBy = esc }
+                if isEmpty, let esc = TextEditingKeys.recentEscape() { searchClearedBy = esc }
             }
             .onChange(of: isSearchFocused) { _, isFocused in
                 guard !isFocused else { return }
                 // Esc in the search field ends the search and leaves the focus with the window, where the page never sees a key: one Esc both clears the text and ends it.
-                let esc = Self.escapeTime(NSApp.currentEvent)
+                let esc = TextEditingKeys.recentEscape()
                 DispatchQueue.main.async {
-                    if let esc, esc != searchClearedBy, model.searchText.isEmpty, model.searchTokens.isEmpty { escape() } else { takeFocusBack() }
+                    guard model.openFamilyID == familyID else { return }
+                    if let esc, esc != searchClearedBy, model.searchText.isEmpty, model.searchTokens.isEmpty { escape() }
+                    if model.openFamilyID == familyID { takeFocusBack() }
                 }
             }
         }
@@ -144,11 +146,6 @@ struct FontPage: View {
 
     private func escape() {
         if glyphSelection.isEmpty { model.openFamilyID = nil } else { glyphSelection.clear() }
-    }
-
-    private static func escapeTime(_ event: NSEvent?) -> TimeInterval? {
-        guard let event, event.type == .keyDown, event.keyCode == 53 else { return nil }
-        return event.timestamp
     }
 
     private func takeFocusBack() {
