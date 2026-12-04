@@ -299,7 +299,7 @@ final class CellPopover: NSObject, NSPopoverDelegate {
         shown.popover.positioningRect = rect
     }
 
-    private static func canAnchor(_ rect: CGRect, in row: GridRowEventView) -> Bool {
+    fileprivate static func canAnchor(_ rect: CGRect, in row: GridRowEventView) -> Bool {
         let visible = row.visibleRect.intersection(rect)
         guard let window = row.window, let content = window.contentView, !row.isHiddenOrHasHiddenAncestor, !visible.isEmpty else { return false }
         let seen = row.convert(visible, to: nil).intersection(window.contentLayoutRect)
@@ -519,16 +519,11 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
     }
 
     private func firstVisible(of items: [GlyphItem]) -> (GridRowEventView, Int)? {
-        guard let window, let content = window.contentView else { return nil }
-        let wanted = Set(items), unobscured = window.contentLayoutRect
+        let wanted = Set(items)
         var visible: [GlyphItem: (GridRowEventView, Int)] = [:]
-        for row in Self.rows(in: content) where !row.isHiddenOrHasHiddenAncestor {
+        for row in Self.rows(in: window?.contentView) {
             guard let actions = row.actions else { continue }
-            let shown = row.visibleRect
-            for (index, frame) in row.frames.enumerated() where shown.intersects(frame) && wanted.contains(actions.item(index)) {
-                let center = row.convert(CGPoint(x: frame.midX, y: frame.midY), to: nil)
-                // visibleRect still holds cells under the toolbar and under a pinned glyph heading, so ask the hit test, which sees what covers a cell as a click would.
-                guard unobscured.contains(center), content.hitTest(content.superview?.convert(center, from: nil) ?? center)?.isDescendant(of: row) == true else { continue }
+            for (index, frame) in row.frames.enumerated() where wanted.contains(actions.item(index)) && CellPopover.canAnchor(frame, in: row) {
                 visible[actions.item(index)] = (row, index)
             }
         }
@@ -555,17 +550,6 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
         let room = screen.maxY - window.convertToScreen(convert(rect, to: nil)).maxY - 16
         let all = (0..<count).compactMap(heights).map { $0 + height - own }
         return all.filter { $0 <= room }.count * 2 >= all.count ? .minY : .maxY
-    }
-
-    private static func row(showing item: GlyphItem, in view: NSView?) -> (GridRowEventView, Int)? {
-        guard let view else { return nil }
-        if let row = view as? GridRowEventView, let actions = row.actions, let index = (0..<row.count).first(where: { actions.item($0) == item }) {
-            return (row, index)
-        }
-        for subview in view.subviews {
-            if let found = row(showing: item, in: subview) { return found }
-        }
-        return nil
     }
 
     private func open(_ index: Int) {
@@ -660,7 +644,7 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
                 selection.toggle(actions.item(index), withOpen: isOpen)
                 if isOpen, selection.items.count == 1, let left = selection.items.first, !selection.items.contains(actions.item(index)) {
                     selection.click(left)
-                    guard let (row, cell) = Self.row(showing: left, in: window?.contentView) else { return CellPopover.shared.close() }
+                    guard let (row, cell) = firstVisible(of: [left]) else { return CellPopover.shared.close() }
                     return row.open(cell)
                 }
             }
