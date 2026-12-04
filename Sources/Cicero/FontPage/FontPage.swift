@@ -4,6 +4,7 @@ import SwiftUI
 
 struct FontPage: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.isSearchFocused) private var isSearchFocused
     let familyID: String
     @State private var glyphColumns: Int?
     @State private var loaded: (face: FaceID, content: PageContent)?
@@ -16,6 +17,7 @@ struct FontPage: View {
     @State private var glyphQuery = ""
     @State private var openCell = OpenCell()
     @State private var glyphSelection = GlyphSelection()
+    @State private var searchClearedBy: TimeInterval?
 
     var body: some View {
         if let family = model.family(familyID) {
@@ -126,9 +128,32 @@ struct FontPage: View {
                 proxy.scrollTo(row, anchor: .center)
                 return .handled
             }
-            .onExitCommand {
-                if glyphSelection.isEmpty { model.openFamilyID = nil } else { glyphSelection.clear() }
+            .onExitCommand { escape() }
+            .onChange(of: focused) { _, isFocused in if !isFocused { takeFocusBack() } }
+            .onChange(of: model.searchText.isEmpty && model.searchTokens.isEmpty) { _, isEmpty in
+                if isEmpty, let esc = TextEditingKeys.recentEscape() { searchClearedBy = esc }
             }
+            .onChange(of: isSearchFocused) { _, isFocused in
+                guard !isFocused else { return }
+                // Esc in the search field ends the search and leaves the focus with the window, where the page never sees a key: one Esc both clears the text and ends it.
+                let esc = TextEditingKeys.recentEscape()
+                DispatchQueue.main.async {
+                    guard model.openFamilyID == familyID else { return }
+                    if let esc, esc != searchClearedBy, model.searchText.isEmpty, model.searchTokens.isEmpty { escape() }
+                    if model.openFamilyID == familyID { takeFocusBack() }
+                }
+            }
+        }
+    }
+
+    private func escape() {
+        if glyphSelection.isEmpty { model.openFamilyID = nil } else { glyphSelection.clear() }
+    }
+
+    private func takeFocusBack() {
+        DispatchQueue.main.async {
+            guard let window = TextEditingKeys.mainWindow, window.isKeyWindow, window.firstResponder === window else { return }
+            focused = true
         }
     }
 

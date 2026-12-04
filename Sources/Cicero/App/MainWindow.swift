@@ -49,6 +49,7 @@ struct MainWindow: View {
             if !model.searchText.isEmpty || !model.searchTokens.isEmpty { model.openFamilyID = nil }
         }
         .environment(\.startFocus, startFocus)
+        .environment(\.isSearchFocused, isSearchFocused)
         .focusedSceneValue(\.focusSearch, FocusSearchAction(id: ObjectIdentifier(startFocus)) { isSearchFocused = true })
         .toolbarGlassFollowsAppearance()
         .modifier(InfoPanelOverlay())
@@ -227,6 +228,7 @@ final class StartFocus {
 
 extension EnvironmentValues {
     @Entry var startFocus: StartFocus?
+    @Entry var isSearchFocused = false
 }
 
 struct TakesStartFocus: ViewModifier {
