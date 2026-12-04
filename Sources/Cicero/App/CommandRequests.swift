@@ -126,10 +126,11 @@ final class AppRequestWriter: Writer {
         try await withCheckedThrowingContinuation { continuation in
             let queued = model.enqueue { model in
                 let operation = model.expect(faces, at: .on)
+                let records = model.data.records
                 let result = untilQuit
-                    ? await model.engine.activateTemporarily(faces, records: model.data.records)
-                    : await model.engine.activate(faces, method: .inPlace, records: model.data.records)
-                model.finish(result, operation: operation, undo: model.undo(restoring: faces, failed: result.failed))
+                    ? await model.engine.activateTemporarily(faces, records: records)
+                    : await model.engine.activate(faces, method: .inPlace, records: records)
+                model.finish(result, operation: operation, undo: model.undo(restoring: faces, result: result, records: records))
                 continuation.resume(returning: result)
             }
             if !queued { continuation.resume(throwing: CommandError(.failed, model.store.readOnlyMessage)) }
@@ -145,8 +146,9 @@ final class AppRequestWriter: Writer {
         try await withCheckedThrowingContinuation { continuation in
             let queued = model.enqueue { model in
                 let operation = model.expect(faces, at: .off)
-                let result = await model.engine.deactivate(faces, records: model.data.records)
-                model.finish(result, operation: operation, undo: model.undo(restoring: faces, failed: result.failed))
+                let records = model.data.records
+                let result = await model.engine.deactivate(faces, records: records)
+                model.finish(result, operation: operation, undo: model.undo(restoring: faces, result: result, records: records))
                 continuation.resume(returning: result)
             }
             if !queued { continuation.resume(throwing: CommandError(.failed, model.store.readOnlyMessage)) }

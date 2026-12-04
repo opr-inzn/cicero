@@ -20,9 +20,10 @@ extension AppModel {
     func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil) {
         let operation = expect(faces, at: .on)
         enqueue { model in
-            var result = await model.engine.activate(faces, method: .inPlace, records: model.data.records)
+            let records = model.data.records
+            var result = await model.engine.activate(faces, method: .inPlace, records: records)
             if let named, result.failed.isEmpty { result.message = FontNames.describe(named).map { "\($0) activated" } ?? "" }
-            model.finish(result, operation: operation, undo: model.undo(restoring: named ?? faces, failed: result.failed))
+            model.finish(result, operation: operation, undo: model.undo(restoring: named ?? faces, result: result, records: records))
         }
     }
 
@@ -38,8 +39,9 @@ extension AppModel {
         }
         let operation = expect(targets, at: .on)
         enqueue { model in
-            let result = await model.engine.activateTemporarily(targets, records: model.data.records)
-            model.finish(result, operation: operation, undo: model.undo(restoring: targets, failed: result.failed))
+            let records = model.data.records
+            let result = await model.engine.activateTemporarily(targets, records: records)
+            model.finish(result, operation: operation, undo: model.undo(restoring: targets, result: result, records: records))
         }
     }
 
@@ -86,8 +88,9 @@ extension AppModel {
     func performDeactivation(_ faces: [LibraryFace]) {
         let operation = expect(faces, at: .off)
         enqueue { model in
-            let result = await model.engine.deactivate(faces, records: model.data.records)
-            model.finish(result, operation: operation, undo: model.undo(restoring: faces, failed: result.failed))
+            let records = model.data.records
+            let result = await model.engine.deactivate(faces, records: records)
+            model.finish(result, operation: operation, undo: model.undo(restoring: faces, result: result, records: records))
         }
     }
 
@@ -166,16 +169,9 @@ extension AppModel {
         }
     }
 
-    func undo(restoring faces: [LibraryFace], failed: [String]) -> (() -> Void)? {
-        let own = Set(faces.map(\.face.path))
-        let failed = Set(failed)
-        let installedCopies = data.records.installedCopies
-        let changed = faces.filter { face in
-            !failed.contains(face.face.path) && !face.copies.contains { copy in
-                failed.contains(copy.face.path) && !own.contains(copy.face.path)
-                    && (installedCopies[copy.face.path] == face.face.path || installedCopies[face.face.path] == copy.face.path)
-            }
-        }
+    func undo(restoring faces: [LibraryFace], result: ActivationResult, records: ActivationRecords) -> (() -> Void)? {
+        let failedFiles = FailedFiles(result, faces: faces, records: records)
+        let changed = faces.filter { failedFiles.paths(of: $0).isEmpty }
         guard !changed.isEmpty else { return nil }
         return { [weak self] in self?.restore(changed) }
     }
