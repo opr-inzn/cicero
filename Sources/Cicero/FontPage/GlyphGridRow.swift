@@ -557,17 +557,6 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
         return all.filter { $0 <= room }.count * 2 >= all.count ? .minY : .maxY
     }
 
-    private static func row(showing item: GlyphItem, in view: NSView?) -> (GridRowEventView, Int)? {
-        guard let view else { return nil }
-        if let row = view as? GridRowEventView, let actions = row.actions, let index = (0..<row.count).first(where: { actions.item($0) == item }) {
-            return (row, index)
-        }
-        for subview in view.subviews {
-            if let found = row(showing: item, in: subview) { return found }
-        }
-        return nil
-    }
-
     private func open(_ index: Int) {
         let frames = frames
         guard let actions, frames.indices.contains(index) else { return }
@@ -660,7 +649,7 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
                 selection.toggle(actions.item(index), withOpen: isOpen)
                 if isOpen, selection.items.count == 1, let left = selection.items.first, !selection.items.contains(actions.item(index)) {
                     selection.click(left)
-                    guard let (row, cell) = Self.row(showing: left, in: window?.contentView) else { return CellPopover.shared.close() }
+                    guard let (row, cell) = firstVisible(of: [left]) else { return CellPopover.shared.close() }
                     return row.open(cell)
                 }
             }
