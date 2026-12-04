@@ -39,6 +39,9 @@ extension AppModel {
     }
 
     func addApps(_ urls: [URL], to id: UUID) {
+        if let set = data.sets.first(where: { $0.id == id }), set.apps.isEmpty, !data.canLinkApps(toSet: id) {
+            return showToast("“\(set.name)” is inside a folder or holds folders, so it can’t have apps")
+        }
         var apps = linkedApps(of: id)
         for url in urls {
             guard let bundleID = Bundle(url: url)?.bundleIdentifier, !apps.contains(where: { $0.bundleID == bundleID }) else { continue }

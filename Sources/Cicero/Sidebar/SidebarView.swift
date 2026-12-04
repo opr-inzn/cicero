@@ -36,12 +36,26 @@ struct SidebarView: View {
             SidebarUpdateButton()
         }
         .background { SidebarSnapReader(fit: fit) }
+        .onAppear(perform: takeFolderDrops)
         .onChange(of: shown, initial: true) { highlight.selected = shown }
         .contextMenu { EditSidebarButton(model: model) }
         .onChange(of: model.selectedItems) {
             guard pendingSelection != nil else { return }
             pace.commit?.cancel()
             pendingSelection = nil
+        }
+    }
+
+    private func takeFolderDrops() {
+        drag.canReparent = { [model] items, parent in model.canDropFolderItems(items, onto: parent.map(SidebarItem.set)) }
+        drag.reparent = { [model] items, parent in model.moveFolderItems(items, to: parent) }
+        drag.showReparent = { [highlight] target in
+            highlight.foldersHeaderTargeted = target == .some(nil)
+            if case .some(.some(let id)) = target {
+                highlight.dropTarget = .set(id)
+            } else if case .set = highlight.dropTarget {
+                highlight.dropTarget = nil
+            }
         }
     }
 
@@ -263,7 +277,9 @@ private struct SidebarContent: View {
     }
 
     private func movableRows(_ rows: [SidebarRow], in list: String, section: SidebarSection?, indent: CGFloat) -> some View {
-        let shownRows = shown(rows)
+        let shownRows = shown(rows, in: section)
+        if section == .sets { drag.folderRows = shownRows }
+        let indent = !model.isEditingSidebar && shownRows.contains(where: \.hasChildren) ? indent - 14 : indent
         let items = shownRows.map(\.item)
         let index = Dictionary(shownRows.enumerated().map { ($1.key, $0) }, uniquingKeysWith: { first, _ in first })
         return ForEach(shownRows) { shownRow in
@@ -274,7 +290,18 @@ private struct SidebarContent: View {
                 var transaction = Transaction(animation: nil)
                 transaction.disablesAnimations = true
                 withTransaction(transaction) {
-                    model.moveSidebarItems(source, to: destination, shown: shownRows.map(\.key), all: rows.map(\.key), in: list)
+                    switch section {
+                    case .sets:
+                        drag.afterDrag {
+                            var transaction = Transaction(animation: nil)
+                            transaction.disablesAnimations = true
+                            withTransaction(transaction) { model.moveFolderRows(source, to: destination, shown: shownRows) }
+                        }
+                    case .folders:
+                        model.moveLocationRows(source, to: destination, shown: shownRows)
+                    default:
+                        model.moveSidebarItems(source, to: destination, shown: shownRows.map(\.key), all: rows.map(\.key), in: list)
+                    }
                 }
             }
     }
@@ -331,8 +358,33 @@ private struct SidebarContent: View {
         return GroupDrag(group: group)
     }
 
-    private func shown(_ rows: [SidebarRow]) -> [SidebarRow] {
-        model.isEditingSidebar ? rows : rows.filter { model.isVisible($0.key) }
+    private func shown(_ rows: [SidebarRow], in section: SidebarSection? = nil) -> [SidebarRow] {
+        if model.isEditingSidebar {
+            return section == .folders ? rows.filter { $0.depth == 0 } : rows
+        }
+        let parents = Dictionary(model.data.sets.map { ($0.id, $0.parentID) }, uniquingKeysWith: { first, _ in first })
+        func chainVisible(from id: UUID?) -> Bool {
+            var seen = Set<UUID>()
+            var current = id
+            while let set = current, seen.insert(set).inserted {
+                guard model.isVisible("set.\(set)") else { return false }
+                current = parents[set] ?? nil
+            }
+            return true
+        }
+        return rows.filter { row in
+            guard model.isVisible(row.key) else { return false }
+            switch row.item {
+            case .subfolder(let id, _):
+                return model.isVisible("folder.\(id)")
+            case .set(let id):
+                return chainVisible(from: parents[id] ?? nil)
+            case .smartSet:
+                return chainVisible(from: row.parentKey.flatMap { $0.hasPrefix("set.") ? UUID(uuidString: String($0.dropFirst(4))) : nil })
+            default:
+                return true
+            }
+        }
     }
 
     private func expansion(_ section: SidebarSection) -> Binding<Bool> {
@@ -356,14 +408,25 @@ private struct SidebarContent: View {
         .background(OutlineViewSetup(drag: drag, highlight: highlight, isPageOpen: { [model] in model.openFamilyID != nil }, isEditing: { [model] in model.isEditingSidebar }, reselect: { [model] in if model.openFamilyID != nil { model.openFamilyID = nil } else { model.scrollsToTop += 1 } }) { [model] in model.dragOutOfSidebar($0) })
     }
 
+    @ViewBuilder
     private func sectionHeader(_ section: SidebarSection) -> some View {
-        SectionHeader(title: section.title, key: section.key, fit: fit, isExpanded: expansion(section),
-                      isDimmed: model.isEditingSidebar && !model.isVisible(section.key)) {
+        let header = SectionHeader(title: section.title, key: section.key, fit: fit, isExpanded: expansion(section),
+                                   isDimmed: model.isEditingSidebar && !model.isVisible(section.key)) {
             if model.isEditingSidebar {
                 checkbox(section.key, section.title)
             }
         } trailing: {
             if !model.isEditingSidebar { addButton(section) }
+        }
+        if section == .sets {
+            header
+                .background {
+                    if highlight.foldersHeaderTargeted {
+                        RoundedRectangle(cornerRadius: 6).fill(.tint.opacity(0.2)).padding(.horizontal, -6)
+                    }
+                }
+        } else {
+            header
         }
     }
 
@@ -417,6 +480,12 @@ private struct SidebarContent: View {
     // MARK: Rows
 
     // The list indents every row as far as a disclosure chevron only while a row with a chevron, a coverage group, is in it, not inside a closed section.
+    private static let systemArrow = (NSOutlineView().makeView(withIdentifier: NSOutlineView.disclosureButtonIdentifier, owner: nil) as? NSButton)?.image
+
+    private var disclosureArrow: Image {
+        if let arrow = Self.systemArrow { Image(nsImage: arrow).renderingMode(.template) } else { Image(systemName: "chevron.right") }
+    }
+
     private func chevronRoom(_ coverageGroups: [(id: String, title: String, rows: [SidebarRow])], editing: Bool) -> CGFloat {
         let coverage = SidebarSection.characterSets
         let hasGroup = (editing || model.isVisible(coverage.key)) && model.isExpanded(coverage)
@@ -427,36 +496,78 @@ private struct SidebarContent: View {
     @ViewBuilder
     private func row(_ row: SidebarRow, section: SidebarSection?, previous: SidebarItem?, next: SidebarItem?, indent: CGFloat) -> some View {
         let hidden = !model.isVisible(row.key) || (section.map { !model.isVisible($0.key) } ?? false)
-        let content = HStack(spacing: 6) {
+        let content = HStack(spacing: 4) {
             if model.isEditingSidebar { checkbox(row.key, row.title).disabled(!row.canHide) }
             SidebarLabel(row: row, highlight: highlight, fit: fit)
         }
+        .overlay(alignment: .leading) {
+            if row.hasChildren, !model.isEditingSidebar {
+                disclosureArrow
+                    .foregroundStyle(highlight.dropTarget == row.item ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+                    .rotationEffect(.degrees(row.isExpanded ? 90 : 0))
+                    .transaction { $0.animation = nil }
+                    .frame(width: 16, height: 22)
+                    .background(SidebarChevronHitTarget { model.toggleExpanded(for: row) })
+                    .accessibilityLabel(row.isExpanded ? "Collapse" : "Expand")
+                    .offset(x: -14)
+            }
+        }
+        .padding(.leading, CGFloat(row.depth) * 14)
         .opacity(model.isEditingSidebar && hidden ? 0.45 : 1)
         .padding(.leading, -indent)
         .listRowBackground(SidebarRowBackground(item: row.item, previous: previous, next: next, highlight: highlight))
         .tag(row.item)
+        .moveDisabled(!row.canMove)
         .contextMenu { SidebarRowMenu(row: row, model: model, highlight: highlight) }
         // Asked for as the list starts dragging the row, which tells which rows a drag has.
         .itemProvider { drag.provider(for: row) }
-        // Only rows that take families, or styles of them, are drop targets: being one makes a row much slower to appear.
-        if model.takesFamilies(row.item) {
+        // Only rows that take families, files or child folders are drop targets: being one makes a row much slower to appear.
+        if case .set = row.item {
+            content
+                .background {
+                    FontDropTarget(isOver: { isOver in
+                        setDropTarget(isOver, for: row)
+                    }, files: .init(isOver: { isOver in
+                        setDropTarget(isOver, for: row)
+                    }) { urls in
+                        clearDropTarget(for: row)
+                        model.dropFiles(urls, on: row.item)
+                    }) { drags in
+                        clearDropTarget(for: row)
+                        _ = model.handleDrop(drags, on: row.item)
+                    }
+                }
+        } else if model.takesFamilies(row.item) {
             content
                 .background(FontDropTarget(isOver: { isOver in
-                    if isOver {
-                        if highlight.dropTarget != row.item { highlight.dropTarget = row.item }
-                    } else if highlight.dropTarget == row.item {
-                        highlight.dropTarget = nil
-                    }
+                    setDropTarget(isOver, for: row)
                 }, files: .init(isOver: { if highlight.filesOver != $0 { highlight.filesOver = $0 } }) { urls in
                     highlight.filesOver = false
                     model.openOnSidebar(urls)
                 }) { drags in
-                    highlight.dropTarget = nil
+                    clearDropTarget(for: row)
                     _ = model.handleDrop(drags, on: row.item)
                 })
         } else {
             content
         }
+    }
+
+    private func setDropTarget(_ isOver: Bool, for row: SidebarRow) {
+        if isOver {
+            if highlight.dropTarget != row.item { highlight.dropTarget = row.item }
+            if row.hasChildren && !row.isExpanded {
+                highlight.scheduleSpringLoad(for: row.item) { model.toggleExpanded(for: row) }
+            }
+        } else if highlight.dropTarget == row.item {
+            highlight.dropTarget = nil
+            highlight.cancelSpringLoad()
+        }
+    }
+
+    private func clearDropTarget(for row: SidebarRow) {
+        if highlight.dropTarget == row.item { highlight.dropTarget = nil }
+        highlight.cancelSpringLoad()
     }
 }
 
@@ -476,7 +587,7 @@ private struct SidebarRowMenu: View {
                 Button("Activate Permanently", systemImage: "checkmark.seal") { model.activateFonts(in: rows) }
                 Button("Deactivate", systemImage: "xmark.seal") { model.deactivateFonts(in: [row.item]) }
             }
-        case .folder:
+        case .folder, .subfolder:
             locationItems(rows)
         case .set, .smartSet:
             folderItems(rows)
@@ -514,7 +625,7 @@ private struct SidebarRowMenu: View {
         default:
             EmptyView()
         }
-        let exported = isLocation ? [] : rows.filter { model.canExport($0.item) }
+        let exported = hasOwnExport ? [] : rows.filter { model.canExport($0.item) }
         if !exported.isEmpty {
             Divider()
             Button("Export Fonts", systemImage: "square.and.arrow.up") { model.exportFonts(in: exported) }
@@ -526,13 +637,16 @@ private struct SidebarRowMenu: View {
         }
     }
 
-    private var isLocation: Bool {
-        if case .folder = row.item { true } else { false }
+    private var hasOwnExport: Bool {
+        switch row.item {
+        case .folder, .set, .smartSet: true
+        default: false
+        }
     }
 
     private var noun: String {
         switch row.item {
-        case .folder: "Locations"
+        case .folder, .subfolder: "Locations"
         case .set, .smartSet: "Folders"
         case .tag: "Tags"
         case .foundry: "Foundries"
@@ -567,14 +681,14 @@ private struct SidebarRowMenu: View {
             case WatchedFolder.adobeFontsID:
                 Button("Manage in Creative Cloud", systemImage: "arrow.up.forward.app") { CreativeCloud.open() }
             case WatchedFolder.adobeAppsID, WatchedFolder.addedFilesID:
-                revealButton(ids)
+                revealButton([.folder(id)])
             default:
-                if model.folder(id) != nil { revealButton(ids) }
+                if model.folder(id) != nil { revealButton([.folder(id)]) }
             }
         } else {
-            revealButton(ids.filter { $0 != WatchedFolder.adobeFontsID })
+            revealButton(rows.map(\.item).filter { $0 != .folder(WatchedFolder.adobeFontsID) })
         }
-        let removable = ids.filter(model.isRemovableFolder)
+        let removable = rows.compactMap { if case .folder(let id) = $0.item, model.isRemovableFolder(id) { id } else { nil } }
         if !removable.isEmpty {
             Divider()
             Button(removable.count == 1 ? "Remove Location" : "Remove Locations", systemImage: "folder.badge.minus") {
@@ -584,10 +698,10 @@ private struct SidebarRowMenu: View {
     }
 
     @ViewBuilder
-    private func revealButton(_ ids: [UUID]) -> some View {
-        if !ids.isEmpty {
+    private func revealButton(_ items: [SidebarItem]) -> some View {
+        if !items.isEmpty {
             Button("Reveal in Finder", systemImage: "finder") {
-                NSWorkspace.shared.activateFileViewerSelecting(ids.flatMap(model.finderURLs))
+                NSWorkspace.shared.activateFileViewerSelecting(items.flatMap(model.finderURLs(of:)))
             }
         }
     }
@@ -601,7 +715,7 @@ private struct SidebarRowMenu: View {
         let single = rows.count == 1 ? sets.first.flatMap { id in model.data.sets.first { $0.id == id } } : nil
         Button("Activate", systemImage: "checkmark.seal") { model.activateFonts(in: rows) }
         Button("Activate Temporarily", systemImage: "clock") { model.activateFontsTemporarily(in: rows.map(\.item)) }
-        if let single {
+        if let single, !single.apps.isEmpty || model.data.canLinkApps(toSet: single.id) {
             Button(single.apps.isEmpty ? "Activate with Apps" : "Edit Apps", systemImage: "app.badge.checkmark") { model.ask { $0.editingApps = single.id } }
         }
         Button("Deactivate", systemImage: "xmark.seal") { model.deactivateFonts(in: rows.map(\.item)) }
@@ -609,10 +723,40 @@ private struct SidebarRowMenu: View {
         if rows.count == 1 {
             if let single {
                 Button("Rename", systemImage: "pencil") { highlight.renaming = .set(single.id) }
+                if model.data.canHoldFolders(single.id) {
+                    Button("New Folder", systemImage: "folder.badge.plus") {
+                        model.prompt("New Folder", confirm: "Create") { model.addSet(named: $0, parentID: single.id) }
+                    }
+                }
             } else if let id = smartSets.first, let smartSet = model.data.smartSets.first(where: { $0.id == id }) {
                 Button("Edit Smart Folder", systemImage: "slider.horizontal.3") { model.ask { $0.editingSmartSet = smartSet } }
             }
         }
+        let items = rows.map(\.item)
+        let destinations = model.allRows(for: .sets).compactMap { candidate -> FontSet? in
+            guard case .set(let id) = candidate.item,
+                  let set = model.data.sets.first(where: { $0.id == id }),
+                  model.canDropFolderItems(items, onto: .set(id))
+            else { return nil }
+            return set
+        }
+        let hasNested = rows.contains { $0.depth > 0 }
+        if hasNested || !destinations.isEmpty {
+            Menu("Move To", systemImage: "folder") {
+                if hasNested {
+                    Button("Top Level") { model.moveFolderItems(items, to: nil) }
+                    if !destinations.isEmpty { Divider() }
+                }
+                ForEach(destinations) { dest in
+                    Button(model.data.path(ofSet: dest.id)) { model.moveFolderItems(items, to: dest.id) }
+                }
+            }
+        }
+        let exported = rows.filter { model.canExport($0.item) }
+        if !exported.isEmpty {
+            Button("Export Fonts", systemImage: "square.and.arrow.up") { model.exportFonts(in: exported) }
+        }
+        Divider()
         Button("Delete \(kinds)", systemImage: "trash") {
             if !sets.isEmpty { model.deleteSets(sets) }
             if !smartSets.isEmpty { model.deleteSmartSets(smartSets) }
@@ -698,7 +842,28 @@ final class SidebarHighlight {
     var selected: Set<SidebarItem> = []
     var dropTarget: SidebarItem?
     var filesOver = false
+    var foldersHeaderTargeted = false
     var renaming: SidebarItem?
+    @ObservationIgnored private var springTarget: SidebarItem?
+    @ObservationIgnored private var springTask: Task<Void, Never>?
+
+    func scheduleSpringLoad(for item: SidebarItem, expand: @escaping () -> Void) {
+        guard springTarget != item else { return }
+        springTarget = item
+        springTask?.cancel()
+        springTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(650))
+            guard !Task.isCancelled, self?.springTarget == item else { return }
+            self?.springTarget = nil
+            expand()
+        }
+    }
+
+    func cancelSpringLoad() {
+        springTarget = nil
+        springTask?.cancel()
+        springTask = nil
+    }
 }
 
 private struct OrganizeRow: View {
@@ -934,6 +1099,54 @@ private extension UTType {
     nonisolated static let ciceroSidebarGroup = UTType(exportedAs: "com.maximilianinzinger.cicero.sidebar-group")
 }
 
+private struct SidebarChevronHitTarget: NSViewRepresentable {
+    var toggle: () -> Void
+
+    func makeNSView(context: Context) -> HitView {
+        let view = HitView()
+        view.toggle = toggle
+        return view
+    }
+
+    func updateNSView(_ view: HitView, context: Context) {
+        view.toggle = toggle
+    }
+
+    final class HitView: NSView {
+        var toggle: () -> Void = {}
+        private static let targets = NSHashTable<HitView>.weakObjects()
+        private static var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window != nil {
+                Self.targets.add(self)
+                Self.installMonitor()
+            } else {
+                Self.targets.remove(self)
+            }
+        }
+
+        // The chevron is drawn outside the cell view's leading edge, so AppKit's cell hitTest rejects clicks on it.
+        private static func installMonitor() {
+            guard monitor == nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
+                guard let window = event.window, window.attachedSheet == nil else { return event }
+                for view in targets.allObjects {
+                    guard view.window === window, !view.isHiddenOrHasHiddenAncestor else { continue }
+                    if let clip = view.enclosingScrollView?.contentView,
+                       !clip.bounds.contains(clip.convert(event.locationInWindow, from: nil)) { continue }
+                    if view.bounds.contains(view.convert(event.locationInWindow, from: nil)) {
+                        view.toggle()
+                        return nil
+                    }
+                }
+                return event
+            }
+        }
+    }
+}
+
 private struct GroupDragSource: ViewModifier {
     let payload: @MainActor () -> GroupDrag
 
@@ -1153,6 +1366,91 @@ final class SidebarDrag {
     private var session: NSDraggingSession?
     private var listFrame = NSRect.zero
     private var pictures: [NSImage?] = []
+    private var dropped: (() -> Void)?
+
+    var draggedItems: [SidebarItem] { session == nil ? [] : rows.map(\.item) }
+
+    func afterDrop(_ change: @escaping ([SidebarItem]) -> Void) {
+        let items = draggedItems
+        afterDrag { change(items) }
+    }
+
+    func afterDrag(_ change: @escaping () -> Void) {
+        guard session != nil else { return change() }
+        dropped = change
+    }
+
+    var folderRows: [SidebarRow] = []
+    weak var section: AnyObject?
+    var canReparent: ([SidebarItem], UUID?) -> Bool = { _, _ in false }
+    var reparent: ([SidebarItem], UUID?) -> Void = { _, _ in }
+    var showReparent: (UUID??) -> Void = { _ in }
+    private var proposal: (row: AnyObject?, parent: UUID?)?
+    var droppedOnRow = false
+    private var feedback: NSTableView.DraggingDestinationFeedbackStyle?
+
+    func lineFeedback(in outline: NSOutlineView) {
+        guard !rows.isEmpty, rows.allSatisfy({ if case .set = $0.item { true } else if case .smartSet = $0.item { true } else { false } }) else { return }
+        feedback = outline.draggingDestinationFeedbackStyle
+        // With the gap the list opens under the pointer, the pointer is never on a row, so a folder couldn't be dropped into one.
+        outline.draggingDestinationFeedbackStyle = .regular
+    }
+
+    func restoreFeedback(in outline: NSOutlineView) {
+        guard let feedback else { return }
+        outline.draggingDestinationFeedbackStyle = feedback
+        self.feedback = nil
+    }
+
+    func keepsReparent(item: AnyObject?, index: Int) -> Bool {
+        guard index == NSOutlineViewDropOnItemIndex, let proposal else { return false }
+        return item === proposal.row
+    }
+
+    func proposeReparent(at point: NSPoint, in outline: NSOutlineView) -> Bool {
+        let inList = outline.convert(point, from: nil)
+        guard feedback != nil, let section, !draggedItems.isEmpty else { return endReparent() }
+        let sectionRow = outline.row(forItem: section)
+        // Not row(at:): while a drag holds a gap open in the list, it finds no row.
+        guard sectionRow >= 0, let row = (sectionRow...(sectionRow + folderRows.count)).first(where: { row in
+            let frame = outline.rect(ofRow: row)
+            return frame.minY <= inList.y && inList.y < frame.maxY
+        }) else { return endReparent() }
+        let rowItem = outline.item(atRow: row) as AnyObject?
+        var parent: UUID??
+        if row == sectionRow {
+            parent = .some(nil)
+        } else {
+            let frame = outline.rect(ofRow: row)
+            let child = row - sectionRow - 1
+            if abs(inList.y - frame.midY) < frame.height / 4, folderRows.indices.contains(child), case .set(let id) = folderRows[child].item {
+                parent = .some(id)
+            }
+        }
+        guard let parent, canReparent(draggedItems, parent) else { return endReparent() }
+        proposal = (rowItem, parent)
+        showReparent(.some(parent))
+        outline.setDropItem(rowItem, dropChildIndex: NSOutlineViewDropOnItemIndex)
+        return true
+    }
+
+    func acceptReparent() -> Bool {
+        guard let proposal else { return false }
+        let parent = proposal.parent
+        let change = reparent
+        afterDrop { change($0, parent) }
+        endReparent()
+        return true
+    }
+
+    @discardableResult
+    func endReparent() -> Bool {
+        if proposal != nil {
+            proposal = nil
+            showReparent(nil)
+        }
+        return false
+    }
 
     func provider(for row: SidebarRow) -> NSItemProvider {
         let now = ContinuousClock.now
@@ -1164,6 +1462,7 @@ final class SidebarDrag {
     }
 
     func began(_ session: NSDraggingSession, count: Int, in outline: NSOutlineView) {
+        droppedOnRow = false
         guard count <= rows.count, let frame = Self.frame(of: outline) else { return rows = [] }
         rows = Array(rows.suffix(count))
         self.session = session
@@ -1215,7 +1514,7 @@ final class SidebarDrag {
         let renderer = ImageRenderer(content: Label { Text(row.title).lineLimit(1) } icon: { SidebarIcon(row: row) }
             .font(.system(size: fontSize))
             .foregroundStyle(.primary)
-            .padding(.leading, leading)
+            .padding(.leading, leading + CGFloat(row.depth) * 14)
             .frame(width: size.width, height: size.height, alignment: .leading)
             .opacity(0.88)
             .environment(\.colorScheme, isDark ? .dark : .light))
@@ -1234,7 +1533,15 @@ final class SidebarDrag {
     }
 
     func ended(at point: NSPoint, operation: NSDragOperation) {
-        let rows = session == nil ? [] : rows.filter(\.canHide)
+        endReparent()
+        section = nil
+        let handled = dropped
+        if let dropped {
+            self.dropped = nil
+            // Only once the drag is over: AppKit closes the dragged rows' gap by the rows as they were, and crashes if they changed before.
+            DispatchQueue.main.async(execute: dropped)
+        }
+        let rows = session == nil || handled != nil ? [] : rows.filter(\.canHide)
         session = nil
         self.rows = []
         pictures = []
@@ -1253,6 +1560,9 @@ final class SidebarDrag {
 
 private enum SidebarDataSource {
     private typealias Validate = @convention(c) (AnyObject, Selector, NSOutlineView, AnyObject, AnyObject?, Int) -> NSDragOperation
+    private typealias Accept = @convention(c) (AnyObject, Selector, NSOutlineView, AnyObject, AnyObject?, Int) -> Bool
+    private typealias DraggingUpdated = @convention(c) (NSOutlineView, Selector, NSDraggingInfo) -> NSDragOperation
+    private typealias DraggingExited = @convention(c) (NSOutlineView, Selector, NSDraggingInfo?) -> Void
     private typealias Began = @convention(c) (AnyObject, Selector, NSOutlineView, NSDraggingSession, NSPoint, NSArray) -> Void
     private typealias Ended = @convention(c) (AnyObject, Selector, NSOutlineView, NSDraggingSession, NSPoint, NSDragOperation) -> Void
     private typealias Moved = @convention(c) (NSOutlineView, Selector, AnyObject?, NSPoint) -> Void
@@ -1276,9 +1586,27 @@ private enum SidebarDataSource {
         let swiftUIValidate = unsafeBitCast(method_getImplementation(validateMethod), to: Validate.self)
         let validateAnswer: @convention(block) (AnyObject, NSOutlineView, AnyObject, AnyObject?, Int) -> NSDragOperation = { source, outline, info, item, index in
             // As a drag leaves, AppKit asks about a drop at child index -2, its nowhere, which SwiftUI's data source looks up as a row and stops Cicero.
-            index == -2 ? [] : swiftUIValidate(source, validate, outline, info, item, index)
+            guard index != -2 else {
+                sidebarDrag(of: outline)?.endReparent()
+                return []
+            }
+            if sidebarDrag(of: outline)?.keepsReparent(item: item, index: index) == true { return .move }
+            return swiftUIValidate(source, validate, outline, info, item, index)
         }
         replace(type, validate, method: validateMethod, with: imp_implementationWithBlock(validateAnswer))
+
+        let accept = #selector(NSOutlineViewDataSource.outlineView(_:acceptDrop:item:childIndex:))
+        if let acceptMethod = class_getInstanceMethod(type, accept) {
+            let swiftUIAccept = unsafeBitCast(method_getImplementation(acceptMethod), to: Accept.self)
+            let acceptAnswer: @convention(block) (AnyObject, NSOutlineView, AnyObject, AnyObject?, Int) -> Bool = { source, outline, info, item, index in
+                if index == NSOutlineViewDropOnItemIndex, let drag = sidebarDrag(of: outline), drag.acceptReparent() {
+                    drag.droppedOnRow = true
+                    return true
+                }
+                return swiftUIAccept(source, accept, outline, info, item, index)
+            }
+            replace(type, accept, method: acceptMethod, with: imp_implementationWithBlock(acceptAnswer))
+        }
 
         let update = #selector(NSOutlineViewDataSource.outlineView(_:updateDraggingItemsForDrag:))
         if let updateMethod = class_getInstanceMethod(type, update) {
@@ -1298,11 +1626,14 @@ private enum SidebarDataSource {
             let beginAnswer: @convention(block) (AnyObject, NSOutlineView, NSDraggingSession, NSPoint, NSArray) -> Void = { source, outline, session, point, items in
                 swiftUIBegin(source, begin, outline, session, point, items)
                 sidebarDrag(of: outline)?.began(session, count: items.count, in: outline)
+                sidebarDrag(of: outline)?.section = items.firstObject.flatMap { outline.parent(forItem: $0) as AnyObject? }
+                sidebarDrag(of: outline)?.lineFeedback(in: outline)
             }
             replace(type, begin, method: beginMethod, with: imp_implementationWithBlock(beginAnswer))
             let swiftUIEnd = unsafeBitCast(method_getImplementation(endMethod), to: Ended.self)
             let endAnswer: @convention(block) (AnyObject, NSOutlineView, NSDraggingSession, NSPoint, NSDragOperation) -> Void = { source, outline, session, point, operation in
                 swiftUIEnd(source, end, outline, session, point, operation)
+                sidebarDrag(of: outline)?.restoreFeedback(in: outline)
                 sidebarDrag(of: outline)?.ended(at: point, operation: operation)
             }
             replace(type, end, method: endMethod, with: imp_implementationWithBlock(endAnswer))
@@ -1342,10 +1673,33 @@ private enum SidebarDataSource {
             }
             class_addMethod(type, movedTo, imp_implementationWithBlock(sessionMoved), "v@:@{CGPoint=dd}")
         }
+        let updated = #selector(NSDraggingDestination.draggingUpdated(_:))
+        if let inheritedUpdated = class_getInstanceMethod(type, updated) {
+            let appKitUpdated = unsafeBitCast(method_getImplementation(inheritedUpdated), to: DraggingUpdated.self)
+            let draggingUpdated: @convention(block) (NSOutlineView, NSDraggingInfo) -> NSDragOperation = { outline, info in
+                let operation = appKitUpdated(outline, updated, info)
+                // The list asks its data source only as the drop moves to another gap, near a row's edge, so a drop on a folder's middle is found here, on every move.
+                return sidebarDrag(of: outline)?.proposeReparent(at: info.draggingLocation, in: outline) == true ? .move : operation
+            }
+            replace(type, updated, method: inheritedUpdated, with: imp_implementationWithBlock(draggingUpdated))
+        }
+        let exited = #selector(NSDraggingDestination.draggingExited(_:))
+        if let inheritedExited = class_getInstanceMethod(type, exited) {
+            let appKitExited = unsafeBitCast(method_getImplementation(inheritedExited), to: DraggingExited.self)
+            let draggingExited: @convention(block) (NSOutlineView, NSDraggingInfo?) -> Void = { outline, info in
+                appKitExited(outline, exited, info)
+                sidebarDrag(of: outline)?.endReparent()
+            }
+            replace(type, exited, method: inheritedExited, with: imp_implementationWithBlock(draggingExited))
+        }
         let end = #selector(NSDraggingSource.draggingSession(_:endedAt:operation:))
         if let inheritedEnd = class_getInstanceMethod(type, end) {
             let appKitEnd = unsafeBitCast(method_getImplementation(inheritedEnd), to: SessionEnded.self)
             let ended: @convention(block) (NSOutlineView, NSDraggingSession, NSPoint, NSDragOperation) -> Void = { outline, session, point, operation in
+                // A drop on a row, not between rows, ends for AppKit as a cancel: it would close the dragged rows' gap at a row that doesn't exist and crash.
+                let drag = sidebarDrag(of: outline)
+                let operation: NSDragOperation = drag?.droppedOnRow == true ? [] : operation
+                drag?.droppedOnRow = false
                 // AppKit closes its gap after SwiftUI has put the dropped rows in place, which, animated, opens another gap the rows below slide into.
                 guard !operation.isEmpty else { return appKitEnd(outline, end, session, point, operation) }
                 NSAnimationContext.runAnimationGroup { context in

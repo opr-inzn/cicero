@@ -297,7 +297,7 @@ final class AppModel {
     @ObservationIgnored private var fontdChangedDuringScan = false
     @ObservationIgnored private var fontsFolderCheck: Task<Void, Never>?
     @ObservationIgnored var visibleCache: (key: VisibleKey, families: [Family], ids: Set<String>)?
-    @ObservationIgnored var locationOnlyCache: (fingerprint: Int, location: UUID, families: [String: Family])?
+    @ObservationIgnored var locationOnlyCache: (fingerprint: Int, place: SidebarItem, families: [String: Family])?
     @ObservationIgnored var visibleCountsCache: (key: VisibleKey, active: Int, appOnly: [String])?
     @ObservationIgnored var fontRowsCache: (key: FontRowsKey, rows: [FontRow], families: [Family])?
     @ObservationIgnored let characterSetLookup = CharacterSetLookup()
@@ -452,7 +452,7 @@ final class AppModel {
     }
 
     private func restoreLibrary() {
-        let scanner = scanner, records = data.records, coverage = coverage
+        let scanner = scanner, records = data.records, folders = data.folders, coverage = coverage
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard coverage.loadSaved(removingOldFile: true) else { return }
             Task { @MainActor [weak self] in
@@ -462,7 +462,7 @@ final class AppModel {
             }
         }
         restoring = SavedLibraryRead {
-            scanner.savedLibrary(records: records)
+            scanner.savedLibrary(records: records, folders: folders)
         }
     }
 
@@ -706,6 +706,7 @@ final class AppModel {
         let offline = library.offlinePaths
         library = new
         if !store.isReadOnly { activateAddedFonts(knowing: known, offline: offline) }
+        fixGoneSubfolderSelection(in: new)
         endScan(id)
         if first {
             offerEarlierImportCopy()
@@ -726,6 +727,21 @@ final class AppModel {
             updateMeasurements()
         }
         updateProblems()
+    }
+
+    private func fixGoneSubfolderSelection(in library: Library) {
+        let gone = selectedItems.filter { item in
+            guard case .subfolder(let id, let rel) = item else { return false }
+            return library.folderTrees[id]?.nodes[rel] == nil
+        }
+        guard !gone.isEmpty else { return }
+        var next = selectedItems.subtracting(gone)
+        for item in gone {
+            guard case .subfolder(let id, let rel) = item, data.folders.contains(where: { $0.id == id }) else { continue }
+            let fallback = FolderTree.ancestors(of: rel).reversed().first { library.folderTrees[id]?.nodes[$0] != nil }
+            next.insert(fallback.map { .subfolder(id, $0) } ?? .folder(id))
+        }
+        if next.isEmpty { selection = .all } else { selectSidebarItems(next) }
     }
 
     private func activateAddedFonts(knowing known: Set<String>, offline: Set<String>) {

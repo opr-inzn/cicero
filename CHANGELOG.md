@@ -12,6 +12,7 @@ Each version’s notes here become its release notes on the [releases page](http
 - **Sharper glyphs in Glyphs:** a glyph you drag or copy from a font page now comes in as a larger SVG, so Glyphs 3 shows it sharp. In other apps it comes in 10 times bigger.
 - **Several glyphs at once:** on a font page, ⌘-click glyphs to select them, or ⇧-click to select all glyphs between two. Press ⌘A to select all glyphs the filter shows, and Esc to clear the selection. Drag them to Finder or another app to get one SVG file for each glyph, or Control-click one and choose **Copy Glyphs as Vectors**.
 - **Several glyphs in one popup:** when you select two or more glyphs, a popup shows them on top of each other on the baseline. The glyph you clicked last is solid, and the others are see-through behind it. **Copy Characters** copies their characters with a space between them, and **Copy as Vectors** copies one SVG file for each glyph.
+- **Subfolders:** make folders inside your folders, or import them with their folders from FontExplorer X.
 
 ## 0.13.0
 

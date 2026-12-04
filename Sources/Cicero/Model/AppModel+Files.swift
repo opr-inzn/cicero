@@ -7,6 +7,7 @@ struct OpenedFiles {
     var paths: Set<String>
     var target: SidebarItem?
     var note: AddNote
+    var folderAssignments: [(parentID: UUID, rootName: String?, groups: [(relativePath: String, paths: Set<String>, names: Set<String>)])] = []
 }
 
 struct AddNote {
@@ -55,7 +56,8 @@ extension AppModel {
         switch selection {
         case .set(let id): return data.sets.contains { $0.id == id } ? selection : nil
         case .tag(let name): return data.tags.contains(name) ? selection : nil
-        case .folder(let id): return id == WatchedFolder.addedFilesID || dropLocation(id) != nil ? selection : nil
+        case .folder(let id): return id == WatchedFolder.addedFilesID || dropLocation(for: selection) != nil ? selection : nil
+        case .subfolder: return dropLocation(for: selection) != nil ? selection : nil
         default: return nil
         }
     }
@@ -65,6 +67,20 @@ extension AppModel {
         guard library.unavailableFolders[id] == nil,
               let folder = candidates.first(where: { FileManager.default.isWritableFile(atPath: $0.path) }) else { return nil }
         return DropLocation(id: id, name: folderName(id), folder: folder.url, isActive: id != WatchedFolder.adobeAppsID && data.activatesLocationFonts && !linkedToApps()(folder.path + "/"), app: folder.appName)
+    }
+
+    func dropLocation(for item: SidebarItem) -> DropLocation? {
+        switch item {
+        case .folder(let id):
+            return dropLocation(id)
+        case .subfolder(let id, let rel):
+            guard library.unavailableFolders[id] == nil, let folder = data.folders.first(where: { $0.id == id }) else { return nil }
+            let url = folder.url.appendingPathComponent(rel, isDirectory: true)
+            guard FileManager.default.isWritableFile(atPath: url.path) else { return nil }
+            return DropLocation(id: id, name: (rel as NSString).lastPathComponent, folder: url, isActive: folder.appName == nil && data.activatesLocationFonts, app: folder.appName)
+        default:
+            return nil
+        }
     }
 
     static var pastedFiles: [URL] {
@@ -93,6 +109,59 @@ extension AppModel {
                 if rest.isEmpty, folders.count == 1, let folder = data.folders.first(where: { $0.path == folders[0].path }) { selection = .folder(folder.id) }
             }
             if !rest.isEmpty { open(rest) }
+        }
+    }
+
+    func dropFiles(_ urls: [URL], on item: SidebarItem) {
+        let urls = urls.filter(\.isFileURL).map(\.standardizedFileURL)
+        let folders = urls.filter { url in
+            var isDirectory: ObjCBool = false
+            return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
+                && !NSWorkspace.shared.isFilePackage(atPath: url.path)
+        }
+        let rest = urls.filter { !folders.contains($0) }
+        switch item {
+        case .set(let setID):
+            if !rest.isEmpty { open(rest, into: item) }
+            if !folders.isEmpty { addFoldersIntoSet(folders, setID: setID) }
+        default:
+            openOnSidebar(urls)
+        }
+    }
+
+    private func addFoldersIntoSet(_ sources: [URL], setID: UUID) {
+        guard data.sets.contains(where: { $0.id == setID }) else { return }
+        let readFolders = readFolders
+        Task {
+            let structures = await Task.detached(priority: .userInitiated) {
+                sources.map { source in
+                    let groups = FolderCopy.fontStructure(in: source)
+                    let names = groups.map { Set(AddedDuplicates.faces(of: $0.fontPaths).values.joined().map(\.postScriptName)) }
+                    return (name: source.lastPathComponent, groups: groups, names: names)
+                }
+            }.value
+            let nonEmpty = structures.filter { !$0.groups.isEmpty }
+            guard !nonEmpty.isEmpty else {
+                return showToast(sources.count == 1
+                    ? "There are no fonts Cicero can read in “\(sources[0].lastPathComponent)”"
+                    : "There are no fonts Cicero can read in those folders")
+            }
+            var allPaths: [String] = []
+            var seen = Set<String>()
+            let keepsFlat = !data.canHoldFolders(setID)
+            var assignments: [(parentID: UUID, rootName: String?, groups: [(relativePath: String, paths: Set<String>, names: Set<String>)])] = []
+            for entry in nonEmpty {
+                var mappedGroups: [(relativePath: String, paths: Set<String>, names: Set<String>)] = []
+                for (group, names) in zip(entry.groups, entry.names) {
+                    let paths = group.fontPaths.map { libraryPath(of: $0, folders: readFolders) }
+                    for path in paths where seen.insert(path).inserted { allPaths.append(path) }
+                    mappedGroups.append((group.relativePath, Set(paths), names))
+                }
+                assignments.append((setID, keepsFlat ? nil : entry.name, mappedGroups))
+            }
+            addCheckingDuplicates(allPaths) { model, paths, note in
+                model.awaitingScan.append(OpenedFiles(scan: model.rescan(), paths: paths, target: .set(setID), note: note, folderAssignments: assignments))
+            }
         }
     }
 
@@ -156,8 +225,13 @@ extension AppModel {
             }
             var method: InstallMethod?
             var location: DropLocation?
-            if case .folder(let id) = target {
+            switch target {
+            case .folder(let id):
                 if id == WatchedFolder.addedFilesID { method = .inPlace } else { location = dropLocation(id) }
+            case .subfolder(let id, let rel):
+                location = dropLocation(for: .subfolder(id, rel))
+            default:
+                break
             }
             let opened = folders.filter { WatchedFolder.detectAppName(forPath: $0.path) == nil }
             guard (method ?? data.installMethod) != .inPlace, !opened.isEmpty else {
@@ -446,6 +520,50 @@ extension AppModel {
         let joins = { (place: String) in
             opened.note.installedAll ? self.showToast("\(names) installed and added to “\(place)”") : say("\(names) added to “\(place)”")
         }
+        if !opened.folderAssignments.isEmpty {
+            let installedCopies = data.records.installedCopies
+            func matchingFamilies(_ originalPaths: Set<String>, names: Set<String>) -> [Family] {
+                let copyPaths = Set(installedCopies.filter { originalPaths.contains($0.value) }.keys)
+                let wanted = originalPaths.union(copyPaths)
+                return families.filter { family in
+                    family.faces.contains {
+                        wanted.contains($0.face.path) || $0.otherCopies.contains(where: wanted.contains) || names.contains($0.face.postScriptName)
+                    }
+                }
+            }
+            func ensureChildSet(named name: String, parentID: UUID) -> UUID {
+                if let existing = data.sets.first(where: { $0.parentID == parentID && $0.name == name }) {
+                    data.sidebar.collapsed.remove("set.\(parentID)")
+                    return existing.id
+                }
+                return data.addSet(named: name, parentID: parentID) ?? parentID
+            }
+            var firstCreated: UUID?
+            for assignment in opened.folderAssignments where data.sets.contains(where: { $0.id == assignment.parentID }) {
+                let rootID = assignment.rootName.map { ensureChildSet(named: $0, parentID: assignment.parentID) } ?? assignment.parentID
+                if firstCreated == nil { firstCreated = rootID }
+                for group in assignment.groups {
+                    let groupFamilies = matchingFamilies(group.paths, names: group.names)
+                    guard !groupFamilies.isEmpty else { continue }
+                    var targetID = rootID
+                    if assignment.rootName != nil, !group.relativePath.isEmpty {
+                        for part in group.relativePath.split(separator: "/") {
+                            targetID = ensureChildSet(named: String(part), parentID: targetID)
+                        }
+                    }
+                    setMembership(true, for: groupFamilies, in: targetID)
+                }
+            }
+            if let firstCreated, let targetName = data.sets.first(where: { $0.id == opened.folderAssignments[0].parentID })?.name {
+                joins(targetName)
+                clearSearch()
+                selection = .set(firstCreated)
+                selectedIDs = [families[0].id]
+                openFamilyID = nil
+                jumpTargets = Set(families.map(\.id))
+                return
+            }
+        }
         switch opened.target {
         case .set(let id) where data.sets.contains { $0.id == id }:
             setMembership(true, for: families, in: id)
@@ -461,7 +579,12 @@ extension AppModel {
         let added = families.allSatisfy { $0.folderIDs.contains(WatchedFolder.addedFilesID) }
         var first = families[0]
         if let target = opened.target {
-            let joined = if case .folder(let id) = target { families.filter { $0.folderIDs.contains(id) } } else { families }
+            let joined: [Family] = switch target {
+            case .folder(let id): families.filter { $0.folderIDs.contains(id) }
+            case .subfolder(let id, let rel):
+                families.filter { library.folderTrees[id]?.nodes[rel]?.families.contains($0.id) == true }
+            default: families
+            }
             if let shown = joined.first {
                 first = shown
                 if !isShown(joined) { clearSearch() }

@@ -20,23 +20,6 @@ now, and the table of styles under it shows only the family's name in each.
 - Cicero keeps the testers of each family, so they're there when you open its font page again.
 - Only styles of the family on the page. To set other families side by side, use Compare.
 
-### Subfolders in Locations and Folders
-
-**What.** Show the folders inside a location under its row, and let folders hold other folders. A location is one row
-now, with the fonts of every folder inside it, and folders are one flat list: FontExplorer X's nested sets come in as
-"Folder / Sub / Set".
-
-**How.** A location's row opens to the folders inside it that have fonts, named as on disk, each listing its fonts and
-those of the folders inside it, with Reveal in Finder and Export Fonts. A folder gets a parent: drag one onto another,
-or New Folder in a folder's menu. A folder lists its own families and those of the folders inside it, so Activate
-Folder turns them all on. Backups from before load as a flat list; FontExplorer X imports keep their nesting.
-
-**Open.**
-- Whether a location's subfolder can be on in another way than the location, and whether the
-  Font Library, with a folder per family, shows its subfolders at all.
-- What can go inside a folder: smart folders and app folders too, or folders only; and whether deleting a folder
-  deletes the ones inside it or moves them up.
-
 ### Search licenses and descriptions
 
 **What.** Let the search field find words in each font's license, license URL and description, as `cicero find` does:

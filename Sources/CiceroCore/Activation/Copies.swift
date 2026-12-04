@@ -246,6 +246,13 @@ extension Family {
         guard faces.count < self.faces.count else { return self }
         return Family(name: self.id, faces: faces, state: LibraryScanner.familyState(of: faces), folderIDs: folderIDs, manufacturer: manufacturer)
     }
+
+    public func only(insidePrefixes prefixes: [String]) -> Family? {
+        let faces = faces.compactMap { $0.copy(insidePrefixes: prefixes) }
+        guard !faces.isEmpty else { return nil }
+        guard faces != self.faces else { return self }
+        return Family(name: self.id, faces: faces, state: LibraryScanner.familyState(of: faces), folderIDs: folderIDs, manufacturer: manufacturer)
+    }
 }
 
 extension LibraryFace {
@@ -275,5 +282,10 @@ private extension LibraryFace {
         guard let adobe = copies.first(where: { ActiveSource.isAdobeFonts($0.face.path) }) else { return nil }
         let others = [FaceCopy(self)] + copies.filter { $0.face.path != adobe.face.path }
         return LibraryFace(face: adobe.face, state: adobe.state, copies: others, dateAdded: dateAdded, app: adobe.app, folderIDs: folderIDs)
+    }
+
+    func copy(insidePrefixes prefixes: [String]) -> LibraryFace? {
+        let paths = [face.path] + copies.map(\.face.path)
+        return paths.contains { path in prefixes.contains(where: path.hasPrefix) } ? self : nil
     }
 }

@@ -589,16 +589,19 @@ struct Folder: AsyncParsableCommand {
         @Argument(help: "The folder’s name.")
         var name: String
 
+        @Option(help: "The folder to make it in: its name, path or id.", completion: .folders)
+        var parent: String?
+
         @OptionGroup var common: CommonOptions
 
         static let effect = Effect.adds
-        var change: WriteCommand { .folderCreate(name: name) }
+        var change: WriteCommand { .folderCreate(name: name, parent: parent) }
     }
 
     struct Add: Changing {
         static let configuration = CommandConfiguration(abstract: "Put families in a folder, every style of them.")
 
-        @Argument(help: "The folder: its name or id.", completion: .folders)
+        @Argument(help: "The folder: its name, path or id.", completion: .folders)
         var folder: String
 
         @Argument(help: "Families’ names.", completion: .families)
@@ -615,7 +618,7 @@ struct Folder: AsyncParsableCommand {
     struct Remove: Changing {
         static let configuration = CommandConfiguration(abstract: "Take families out of a folder.")
 
-        @Argument(help: "The folder: its name or id.", completion: .folders)
+        @Argument(help: "The folder: its name, path or id.", completion: .folders)
         var folder: String
 
         @Argument(help: "Families’ names.", completion: .families)
@@ -632,7 +635,7 @@ struct Folder: AsyncParsableCommand {
     struct Rename: Changing {
         static let configuration = CommandConfiguration(abstract: "Rename a folder. Its fonts stay in it.")
 
-        @Argument(help: "The folder: its name or id.", completion: .folders)
+        @Argument(help: "The folder: its name, path or id.", completion: .folders)
         var folder: String
 
         @Argument(help: "Its new name.")

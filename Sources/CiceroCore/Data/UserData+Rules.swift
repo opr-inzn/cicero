@@ -98,12 +98,15 @@ extension UserData {
     // MARK: Folders (sets)
 
     @discardableResult
-    public mutating func addSet(named name: String, families: [String] = [], styles: [String: [String]] = [:]) -> UUID? {
+    public mutating func addSet(named name: String, parentID: UUID? = nil, families: [String] = [], styles: [String: [String]] = [:]) -> UUID? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        let set = FontSet(name: trimmed, families: families, styles: styles)
+        if let parentID, !canHoldFolders(parentID) { return nil }
+        let parent = parentID
+        let set = FontSet(name: trimmed, parentID: parent, families: families, styles: styles)
         sets.append(set)
         sidebar.hidden.remove(SidebarPreferences.setsSectionKey)
+        if let parent { sidebar.collapsed.remove("set.\(parent)") }
         return set.id
     }
 
@@ -126,12 +129,245 @@ extension UserData {
         return true
     }
 
+    public func descendants(ofSet id: UUID) -> Set<UUID> {
+        var result = Set<UUID>()
+        var queue = [id]
+        while let current = queue.popLast() {
+            for set in sets where set.parentID == current && result.insert(set.id).inserted {
+                queue.append(set.id)
+            }
+        }
+        return result
+    }
+
+    public func subtreeSets(of id: UUID) -> [FontSet] {
+        var ids = descendants(ofSet: id)
+        ids.insert(id)
+        return sets.filter { ids.contains($0.id) }
+    }
+
+    public func subtreeSmartSets(of id: UUID) -> Set<UUID> {
+        var parents = descendants(ofSet: id)
+        parents.insert(id)
+        return Set(smartSets.filter { $0.parentID.map(parents.contains) == true }.map(\.id))
+    }
+
+    public func members(ofSet id: UUID) -> (families: Set<String>, styles: [String: Set<String>]) {
+        var families = Set<String>()
+        var styles: [String: Set<String>] = [:]
+        for set in subtreeSets(of: id) {
+            families.formUnion(set.families)
+            for (family, names) in set.styles where !names.isEmpty {
+                styles[family, default: []].formUnion(names)
+            }
+        }
+        for family in families { styles[family] = nil }
+        return (families.union(styles.keys), styles)
+    }
+
+    public func lookup(ofSetSubtree id: UUID) -> FontSet.Lookup {
+        let members = members(ofSet: id)
+        return FontSet.Lookup(families: members.families.subtracting(members.styles.keys), styles: members.styles)
+    }
+
+    public func ancestorIDs(ofSet id: UUID) -> [UUID] {
+        var byID: [UUID: FontSet] = [:]
+        for set in sets { byID[set.id] = set }
+        var chain: [UUID] = []
+        var seen: Set<UUID> = [id]
+        var current = byID[id]?.parentID
+        while let parent = current, seen.insert(parent).inserted, let node = byID[parent] {
+            chain.insert(parent, at: 0)
+            current = node.parentID
+        }
+        return chain
+    }
+
+    public func path(ofSet id: UUID) -> String {
+        guard let set = sets.first(where: { $0.id == id }) else { return "" }
+        let byID = Dictionary(sets.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let names = ancestorIDs(ofSet: id).compactMap { byID[$0] } + [set.name]
+        return names.joined(separator: " / ")
+    }
+
+    public func path(ofSmartSet id: UUID) -> String {
+        guard let smart = smartSets.first(where: { $0.id == id }) else { return "" }
+        guard let parentID = smart.parentID else { return smart.name }
+        let prefix = path(ofSet: parentID)
+        return prefix.isEmpty ? smart.name : "\(prefix) / \(smart.name)"
+    }
+
+    public static let folderLevels = 5
+
+    public func canHoldFolders(_ id: UUID) -> Bool {
+        guard sets.first(where: { $0.id == id })?.apps.isEmpty == true else { return false }
+        return ancestorIDs(ofSet: id).count + 1 < Self.folderLevels
+    }
+
+    public func levels(inSet id: UUID) -> Int {
+        var children: [UUID: [UUID]] = [:]
+        for set in sets { if let parent = set.parentID { children[parent, default: []].append(set.id) } }
+        let holdingSmart = Set(smartSets.compactMap(\.parentID))
+        var deepest = 1
+        var queue = [(id, 1)]
+        var seen: Set<UUID> = [id]
+        while let (current, level) = queue.popLast() {
+            deepest = max(deepest, holdingSmart.contains(current) ? level + 1 : level)
+            for child in children[current] ?? [] where seen.insert(child).inserted { queue.append((child, level + 1)) }
+        }
+        return deepest
+    }
+
+    public func canLinkApps(toSet id: UUID) -> Bool {
+        guard let set = sets.first(where: { $0.id == id }) else { return false }
+        return set.parentID == nil && !sets.contains { $0.parentID == id } && !smartSets.contains { $0.parentID == id }
+    }
+
+    public func canMove(set id: UUID, into parentID: UUID?) -> Bool {
+        guard let parentID else { return true }
+        guard parentID != id, sets.first(where: { $0.id == id })?.apps.isEmpty == true,
+              sets.first(where: { $0.id == parentID })?.apps.isEmpty == true else { return false }
+        let above = ancestorIDs(ofSet: parentID)
+        return !above.contains(id) && above.count + 1 + levels(inSet: id) <= Self.folderLevels
+    }
+
+    public mutating func moveSets(_ ids: Set<UUID>, to parentID: UUID?) {
+        if let parentID, !sets.contains(where: { $0.id == parentID }) { return }
+        for index in sets.indices where ids.contains(sets[index].id) && canMove(set: sets[index].id, into: parentID) {
+            sets[index].parentID = parentID
+        }
+        if let parentID { sidebar.collapsed.remove("set.\(parentID)") }
+    }
+
+    public mutating func moveSmartSets(_ ids: Set<UUID>, to parentID: UUID?) {
+        if let parentID, !canHoldFolders(parentID) { return }
+        for index in smartSets.indices where ids.contains(smartSets[index].id) {
+            smartSets[index].parentID = parentID
+        }
+        if let parentID { sidebar.collapsed.remove("set.\(parentID)") }
+    }
+
     public mutating func deleteSets(_ ids: Set<UUID>) {
-        let values = Set(ids.map(\.uuidString))
-        sets.removeAll { ids.contains($0.id) }
-        for id in ids { sidebar.forget("set.\(id)") }
+        var allSets = ids
+        var allSmartSets = Set<UUID>()
+        for id in ids {
+            allSets.formUnion(descendants(ofSet: id))
+            allSmartSets.formUnion(subtreeSmartSets(of: id))
+        }
+        let values = Set(allSets.map(\.uuidString))
+        sets.removeAll { allSets.contains($0.id) }
+        smartSets.removeAll { allSmartSets.contains($0.id) }
+        for id in allSets { sidebar.forget("set.\(id)") }
+        for id in allSmartSets { sidebar.forget("smartset.\(id)") }
         for index in smartSets.indices {
             smartSets[index].rules.removeAll { $0.field == .set && values.contains($0.value) }
+        }
+    }
+
+    public mutating func repairHierarchy() {
+        let valid = Set(sets.map(\.id))
+        for index in sets.indices {
+            if let parent = sets[index].parentID, !valid.contains(parent) || parent == sets[index].id {
+                sets[index].parentID = nil
+            }
+        }
+        for index in sets.indices {
+            var seen: Set<UUID> = [sets[index].id]
+            var current = sets[index].parentID
+            while let parent = current {
+                if !seen.insert(parent).inserted {
+                    sets[index].parentID = nil
+                    break
+                }
+                current = sets.first { $0.id == parent }?.parentID
+            }
+        }
+        let appFolders = Set(sets.filter { !$0.apps.isEmpty }.map(\.id))
+        for index in sets.indices where sets[index].parentID != nil {
+            if !sets[index].apps.isEmpty || appFolders.contains(sets[index].parentID!) { sets[index].parentID = nil }
+        }
+        for index in smartSets.indices {
+            if let parent = smartSets[index].parentID, !valid.contains(parent) || appFolders.contains(parent) {
+                smartSets[index].parentID = nil
+            }
+        }
+        flattenDeepFolders()
+    }
+
+    private mutating func flattenDeepFolders() {
+        let names = Dictionary(sets.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let last = Self.folderLevels - 1
+        func moved(name: String, chain: [UUID]) -> (parent: UUID, name: String)? {
+            guard chain.count > last else { return nil }
+            let tail = chain[last...].compactMap { names[$0] } + [name]
+            return (chain[last - 1], tail.joined(separator: " / "))
+        }
+        let setMoves = sets.indices.compactMap { index in
+            moved(name: sets[index].name, chain: ancestorIDs(ofSet: sets[index].id)).map { (index, $0) }
+        }
+        let smartMoves = smartSets.indices.compactMap { index in
+            smartSets[index].parentID.flatMap { parent in
+                moved(name: smartSets[index].name, chain: ancestorIDs(ofSet: parent) + [parent]).map { (index, $0) }
+            }
+        }
+        for (index, move) in setMoves {
+            sets[index].parentID = move.parent
+            sets[index].name = move.name
+        }
+        for (index, move) in smartMoves {
+            smartSets[index].parentID = move.parent
+            smartSets[index].name = move.name
+        }
+    }
+
+    // MARK: Locations
+
+    public func showsSubfolders(for folder: WatchedFolder) -> Bool {
+        if let explicit = folder.showsSubfolders { return explicit }
+        if folder.id == WatchedFolder.fontLibraryID || folder.id == WatchedFolder.adobeAppsID
+            || folder.id == WatchedFolder.adobeFontsID || folder.id == WatchedFolder.addedFilesID
+            || folder.id == WatchedFolder.inactiveFolderID {
+            return false
+        }
+        return folder.id != fontLibraryLocation?.id
+    }
+
+    public mutating func absorbNestedFolders() {
+        guard folders.count > 1 else { return }
+        let libraryID = fontLibraryLocation?.id
+        var removed = Set<UUID>()
+        let indices = folders.indices.sorted { folders[$0].path.count < folders[$1].path.count }
+        for outerIndex in indices {
+            let outer = folders[outerIndex]
+            guard !removed.contains(outer.id), outer.id != libraryID else { continue }
+            for inner in folders where inner.id != outer.id && inner.id != libraryID && !removed.contains(inner.id) && inner.isSwitched(like: outer) {
+                guard let rel = FolderPath.relativePath(of: inner.url, inside: outer.url) else { continue }
+                absorb(inner, into: outerIndex, relativePath: rel)
+                removed.insert(inner.id)
+            }
+        }
+        guard !removed.isEmpty else { return }
+        folders.removeAll { removed.contains($0.id) }
+        for id in removed {
+            folderNames[id.uuidString] = nil
+            sidebar.forget("folder.\(id)")
+        }
+    }
+
+    public mutating func absorb(_ inner: WatchedFolder, into outerIndex: Int, relativePath rel: String) {
+        let outerID = folders[outerIndex].id
+        let innerPrefix = inner.id.uuidString + "/"
+        let innerExact = inner.id.uuidString
+        for setIndex in smartSets.indices {
+            for ruleIndex in smartSets[setIndex].rules.indices where smartSets[setIndex].rules[ruleIndex].field == .folder {
+                let value = smartSets[setIndex].rules[ruleIndex].value
+                if value == innerExact {
+                    smartSets[setIndex].rules[ruleIndex].value = "\(outerID.uuidString)/\(rel)"
+                } else if value.hasPrefix(innerPrefix) {
+                    let tail = value.dropFirst(innerPrefix.count)
+                    smartSets[setIndex].rules[ruleIndex].value = "\(outerID.uuidString)/\(rel)/\(tail)"
+                }
+            }
         }
     }
 
