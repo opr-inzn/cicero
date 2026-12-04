@@ -157,8 +157,8 @@ struct MainWindow: View {
             model.searchText
         } set: { text in
             guard text != model.searchText else { return }
+            if !model.searchText.hasPrefix(text) { model.openFamilyID = nil }
             model.searchText = text
-            model.openFamilyID = nil
         }
     }
 
@@ -167,8 +167,8 @@ struct MainWindow: View {
             model.searchTokens
         } set: { tokens in
             guard tokens != model.searchTokens else { return }
+            if tokens.contains(where: { !model.searchTokens.contains($0) }) { model.openFamilyID = nil }
             model.setSearchTokens(tokens)
-            model.openFamilyID = nil
         }
     }
 
