@@ -155,15 +155,15 @@ final class AppSetWatcher {
         }
         guard !apps.isEmpty else { return }
         let appSets = model.data.sets.filter { !$0.apps.isEmpty }.map { (apps: Set($0.apps.map(\.bundleID)), lookup: model.data.lookup(ofSetSubtree: $0.id)) }
-        var inLocations: [String: Set<String>] = [:]
+        var inLocations: [String: Set<FaceID>] = [:]
         for folder in model.data.folders where !folder.apps.isEmpty {
-            let paths = Set(model.faces(in: .folder(folder.id)).map(\.face.path))
-            for app in folder.apps { inLocations[app.bundleID, default: []].formUnion(paths) }
+            let copies = Set(model.ownCopies(in: folder, turningOn: false).flatMap { [$0.id] + $0.copies.map(\.face.id) })
+            for app in folder.apps { inLocations[app.bundleID, default: []].formUnion(copies) }
         }
         for family in model.library.families {
             for face in family.faces {
                 for app in apps[face.face.path] ?? [] {
-                    let inSet = inLocations[app]?.contains(face.face.path) == true || appSets.contains { entry in
+                    let inSet = inLocations[app]?.contains(face.id) == true || appSets.contains { entry in
                         entry.apps.contains(app) && entry.lookup.contains(style: face.face.postScriptName, of: family.id)
                     }
                     if !inSet { requested[app, default: []].insert(face.face.postScriptName) }
@@ -177,12 +177,21 @@ final class AppSetWatcher {
         var wanted: [String: Set<String>] = [:]
         var faces: [String: LibraryFace] = [:]
         var wantedNames = Set<String>()
+        let records = model.data.records
+        let session = ActivationEngine.currentSession()
+        func isOnForOpenApp(_ copy: LibraryFace) -> Bool {
+            guard let record = records.temporary[copy.face.path], record.scope == .whileAppsRun, record.session == session else { return false }
+            return !ActivationEngine.isProtected(copy.face.path) && !running.isDisjoint(with: record.apps ?? [])
+        }
         func want(_ face: LibraryFace, for apps: Set<String>) {
             guard !ActivationEngine.isProtected(face.face.path) else { return }
             wantedNames.insert(face.face.postScriptName)
             guard !dismissed.contains(face.face.postScriptName) else { return }
-            wanted[face.face.path, default: []].formUnion(apps)
-            faces[face.face.path] = face
+            let copies = face.everyCopy
+            let chosen = copies.first { wanted[$0.face.path] != nil } ?? copies.first(where: isOnForOpenApp) ?? face
+            let path = chosen.face.path
+            if wanted[path] == nil || path == face.face.path { faces[path] = chosen }
+            wanted[path, default: []].formUnion(apps)
         }
         for set in model.data.sets where !set.apps.isEmpty {
             let apps = Set(set.apps.map(\.bundleID)).intersection(running)
@@ -193,10 +202,14 @@ final class AppSetWatcher {
                 for face in family.faces where lookup.contains(style: face.face.postScriptName, of: name) { want(face, for: apps) }
             }
         }
-        for folder in model.data.folders where !folder.apps.isEmpty {
+        let linked = model.data.folders.filter { !$0.apps.isEmpty }.compactMap { folder -> (apps: Set<String>, faces: [LibraryFace])? in
             let apps = Set(folder.apps.map(\.bundleID)).intersection(running)
-            guard !apps.isEmpty else { continue }
-            for face in model.faces(in: .folder(folder.id)) { want(face, for: apps) }
+            return apps.isEmpty ? nil : (apps, model.ownCopies(in: folder, turningOn: true, forApps: true))
+        }
+        for isOn in [true, false] {
+            for (apps, faces) in linked {
+                for face in faces where face.state.isActive == isOn { want(face, for: apps) }
+            }
         }
         if !requested.isEmpty {
             for face in model.library.families.lazy.flatMap(\.faces) {
@@ -212,12 +225,20 @@ final class AppSetWatcher {
 
     private func faces(inFiles paths: Set<String>) -> [LibraryFace] {
         guard let model, !paths.isEmpty else { return [] }
-        return model.library.families.flatMap(\.faces).filter { paths.contains($0.face.path) }
+        return Self.copies(inFiles: paths, in: model.library)
+    }
+
+    private static func copies(inFiles paths: Set<String>, in library: Library) -> [LibraryFace] {
+        var seen = Set<FaceID>()
+        return library.families.flatMap(\.faces)
+            .filter { face in paths.contains(face.face.path) || face.copies.contains { paths.contains($0.face.path) } }
+            .flatMap(\.everyCopy)
+            .filter { paths.contains($0.face.path) && seen.insert($0.id).inserted }
     }
 
     private static func namesByPath(for paths: Set<String>, in library: Library) -> [String: Set<String>] {
         var result: [String: Set<String>] = [:]
-        for face in library.families.lazy.flatMap(\.faces) where paths.contains(face.face.path) {
+        for face in copies(inFiles: paths, in: library) {
             result[face.face.path, default: []].insert(face.face.postScriptName)
         }
         return result

@@ -113,7 +113,7 @@ private struct LanguageList: View {
         let results = searchResults()
         return List {
             ForEach(results.scripts, id: \.name) { script in
-                Section("\(script.name) (\(script.languages.count.plain))") {
+                Section {
                     ForEach(script.languages) { language in
                         let rare = coverage.support(for: language.id) == .full ? [] : missingRare(language)
                         if rare.isEmpty {
@@ -128,10 +128,12 @@ private struct LanguageList: View {
                             }
                         }
                     }
+                } header: {
+                    PopoverSectionHeader(title: "\(script.name) (\(script.languages.count.plain))", isFirst: script.name == results.scripts.first?.name)
                 }
             }
             if !results.unsupported.isEmpty {
-                Section("Not Supported (\(results.unsupported.count.plain))") {
+                Section {
                     ForEach(results.unsupported, id: \.language.id) { entry in
                         gapRow(entry.language, help: "Show the characters the font needs for \(entry.language.name)") {
                             model.languages.missing(entry.language.id, in: coverage.scalars)
@@ -139,6 +141,8 @@ private struct LanguageList: View {
                             Text("\(entry.missingCount.plain) missing").foregroundStyle(.secondary).fixedSize()
                         }
                     }
+                } header: {
+                    PopoverSectionHeader(title: "Not Supported (\(results.unsupported.count.plain))", isFirst: results.scripts.isEmpty)
                 }
             }
         }
@@ -345,15 +349,17 @@ private struct MissingSetList: View {
     var body: some View {
         List {
             ForEach(groups, id: \.name) { group in
-                Section(group.name) {
+                Section {
                     ForEach(group.sets, id: \.set.id) { entry in
                         row(entry.set, missing: entry.missing)
                     }
+                } header: {
+                    PopoverSectionHeader(title: group.name, isFirst: group.name == groups.first?.name)
                 }
             }
         }
         .listStyle(.plain)
-        .popoverListInsets(bottom: 10)
+        .popoverListInsets(top: 0, bottom: 10)
         .frame(width: 320, height: 420)
     }
 
@@ -376,9 +382,18 @@ private struct MissingSetList: View {
     }
 }
 
+private struct PopoverSectionHeader: View {
+    let title: String
+    let isFirst: Bool
+
+    var body: some View {
+        Text(title).padding(.top, isFirst ? 0 : 12)
+    }
+}
+
 private struct MissingArrow: View {
     var body: some View {
-        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
+        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true).padding(.trailing, 8)
     }
 }
 
@@ -401,6 +416,7 @@ private struct MissingCharacterList: View {
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
             }
+            .padding(.trailing, 8)
         }
         .listStyle(.plain)
         .popoverListInsets(top: 2, bottom: 14)
@@ -526,6 +542,7 @@ private struct BlockList: View {
                     ProgressView(value: Double(entry.has), total: Double(max(entry.block.scalars.count, 1)))
                         .progressViewStyle(.linear)
                         .controlSize(.mini)
+                        .padding(.trailing, 8)
                 }
                 .contentShape(.rect)
             }

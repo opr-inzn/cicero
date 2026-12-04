@@ -4,6 +4,7 @@ import Foundation
 
 public struct GlyphOutline {
     public static let emSize: CGFloat = 100
+    public static let svgScale: CGFloat = 10
 
     public let path: CGPath
     public let frame: CGRect
@@ -36,7 +37,7 @@ public struct GlyphOutline {
         }
         let width = Self.number(frame.width), height = Self.number(frame.height)
         return """
-            <svg xmlns="http://www.w3.org/2000/svg" width="\(width)" height="\(height)" viewBox="\(Self.number(frame.minX)) \(Self.number(-frame.maxY)) \(width) \(height)">
+            <svg xmlns="http://www.w3.org/2000/svg" width="\(Self.number(frame.width * Self.svgScale))" height="\(Self.number(frame.height * Self.svgScale))" viewBox="\(Self.number(frame.minX)) \(Self.number(-frame.maxY)) \(width) \(height)">
             <path d="\(data)"/>
             </svg>
 
@@ -120,9 +121,22 @@ public struct GlyphOutline {
     }
 
     static func number(_ value: CGFloat) -> String {
-        let rounded = (value * 1000).rounded() / 1000
-        guard rounded != 0 else { return "0" }
-        var text = String(format: "%.3f", rounded)
+        let thousandths = (value * 1000).rounded()
+        guard thousandths != 0 else { return "0" }
+        if abs(thousandths) < 1e15 {
+            let whole = Int(abs(thousandths))
+            let text = (thousandths < 0 ? "-" : "") + String(whole / 1000)
+            var fraction = whole % 1000
+            guard fraction != 0 else { return text }
+            var digits = 3
+            while fraction % 10 == 0 {
+                fraction /= 10
+                digits -= 1
+            }
+            let shown = String(fraction)
+            return text + "." + String(repeating: "0", count: digits - shown.count) + shown
+        }
+        var text = String(format: "%.3f", thousandths / 1000)
         while text.hasSuffix("0") { text.removeLast() }
         if text.hasSuffix(".") { text.removeLast() }
         return text

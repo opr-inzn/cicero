@@ -45,7 +45,11 @@ struct MainWindow: View {
         .searchable(text: searchText, tokens: searchTokens, placement: .toolbar, prompt: "Search", token: tokenLabel)
         .searchSuggestions { SearchSuggestions() }
         .searchFocused($isSearchFocused)
+        .onSubmit(of: .search) {
+            if !model.searchText.isEmpty || !model.searchTokens.isEmpty { model.openFamilyID = nil }
+        }
         .environment(\.startFocus, startFocus)
+        .environment(\.isSearchFocused, isSearchFocused)
         .focusedSceneValue(\.focusSearch, FocusSearchAction(id: ObjectIdentifier(startFocus)) { isSearchFocused = true })
         .toolbarGlassFollowsAppearance()
         .modifier(InfoPanelOverlay())
@@ -157,8 +161,8 @@ struct MainWindow: View {
             model.searchText
         } set: { text in
             guard text != model.searchText else { return }
+            if text.count > model.searchText.count { model.openFamilyID = nil }
             model.searchText = text
-            model.openFamilyID = nil
         }
     }
 
@@ -167,8 +171,8 @@ struct MainWindow: View {
             model.searchTokens
         } set: { tokens in
             guard tokens != model.searchTokens else { return }
+            if tokens.contains(where: { !model.searchTokens.contains($0) }) { model.openFamilyID = nil }
             model.setSearchTokens(tokens)
-            model.openFamilyID = nil
         }
     }
 
@@ -224,6 +228,7 @@ final class StartFocus {
 
 extension EnvironmentValues {
     @Entry var startFocus: StartFocus?
+    @Entry var isSearchFocused = false
 }
 
 struct TakesStartFocus: ViewModifier {

@@ -20,9 +20,10 @@ extension AppModel {
     func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil) {
         let operation = expect(faces, at: .on)
         enqueue { model in
-            var result = await model.engine.activate(faces, method: .inPlace, records: model.data.records)
+            let records = model.data.records
+            var result = await model.engine.activate(faces, method: .inPlace, records: records)
             if let named, result.failed.isEmpty { result.message = FontNames.describe(named).map { "\($0) activated" } ?? "" }
-            model.finish(result, operation: operation, undo: model.undo(restoring: named ?? faces, failed: result.failed))
+            model.finish(result, operation: operation, undo: model.undo(restoring: named ?? faces, result: result, records: records))
         }
     }
 
@@ -38,8 +39,9 @@ extension AppModel {
         }
         let operation = expect(targets, at: .on)
         enqueue { model in
-            let result = await model.engine.activateTemporarily(targets, records: model.data.records)
-            model.finish(result, operation: operation, undo: model.undo(restoring: targets, failed: result.failed))
+            let records = model.data.records
+            let result = await model.engine.activateTemporarily(targets, records: records)
+            model.finish(result, operation: operation, undo: model.undo(restoring: targets, result: result, records: records))
         }
     }
 
@@ -86,8 +88,9 @@ extension AppModel {
     func performDeactivation(_ faces: [LibraryFace]) {
         let operation = expect(faces, at: .off)
         enqueue { model in
-            let result = await model.engine.deactivate(faces, records: model.data.records)
-            model.finish(result, operation: operation, undo: model.undo(restoring: faces, failed: result.failed))
+            let records = model.data.records
+            let result = await model.engine.deactivate(faces, records: records)
+            model.finish(result, operation: operation, undo: model.undo(restoring: faces, result: result, records: records))
         }
     }
 
@@ -166,9 +169,9 @@ extension AppModel {
         }
     }
 
-    func undo(restoring faces: [LibraryFace], failed: [String]) -> (() -> Void)? {
-        let failed = Set(failed)
-        let changed = faces.filter { !failed.contains($0.face.path) }
+    func undo(restoring faces: [LibraryFace], result: ActivationResult, records: ActivationRecords) -> (() -> Void)? {
+        let failedFiles = FailedFiles(result, faces: faces, records: records)
+        let changed = faces.filter { failedFiles.paths(of: $0).isEmpty }
         guard !changed.isEmpty else { return nil }
         return { [weak self] in self?.restore(changed) }
     }
@@ -229,14 +232,23 @@ extension AppModel {
         var byName: [String: [LibraryFace]] = [:]
         for face in library.families.lazy.flatMap(\.faces) where names.contains(face.face.postScriptName) {
             byID[face.id] = face
-            for copy in face.copies { byID[copy.face.id] = face }
+            for copy in face.everyCopy.dropFirst() where byID[copy.id] == nil { byID[copy.id] = copy }
             byName[face.face.familyName + "\u{0}" + face.face.postScriptName, default: []].append(face)
         }
+        let wanted = Set(earlier.map(\.id))
+        let installedCopies = data.records.installedCopies
         var seen = Set<FaceID>()
         return earlier.compactMap { old in
             let candidates = byName[old.face.familyName + "\u{0}" + old.face.postScriptName] ?? []
-            guard let current = byID[old.id] ?? candidates.first(where: { $0.id.index == old.id.index }) ?? candidates.first,
-                  seen.insert(current.id).inserted else { return nil }
+            guard let found = byID[old.id] ?? candidates.first(where: { $0.id.index == old.id.index }) ?? candidates.first else { return nil }
+            let turnedOn = EarlierState(old) == .off && !found.state.isActive
+                ? found.everyCopy.first { copy in
+                    copy.state.isActive && !wanted.contains(copy.id)
+                        && (installedCopies[copy.face.path] == found.face.path || installedCopies[found.face.path] == copy.face.path)
+                }
+                : nil
+            let current = turnedOn ?? found
+            guard seen.insert(current.id).inserted else { return nil }
             return (old, current)
         }
     }
@@ -1038,21 +1050,50 @@ extension AppModel {
         return items.flatMap { faces(in: $0) }.filter { seen.insert($0.id).inserted }
     }
 
+    func faces(in items: [SidebarItem], turningOn: Bool) -> [LibraryFace] {
+        var seen = Set<FaceID>()
+        var claimed = Set<FaceID>()
+        return items.flatMap { item in
+            guard case .folder(let id) = item, let folder = data.folders.first(where: { $0.id == id }) else { return faces(in: item) }
+            return ownCopies(in: folder, turningOn: turningOn)
+        }.filter { face in
+            guard seen.insert(face.id).inserted else { return false }
+            guard turningOn else { return true }
+            let copies = [face.id] + face.copies.map(\.face.id)
+            guard claimed.isDisjoint(with: copies) else { return false }
+            claimed.formUnion(copies)
+            return true
+        }
+    }
+
+    func ownCopies(in folder: WatchedFolder, turningOn: Bool, forApps: Bool = false) -> [LibraryFace] {
+        families(in: .folder(folder.id)).flatMap(\.faces).flatMap { face -> [LibraryFace] in
+            let own = face.copies(inside: folder.path, records: data.records, locations: locations)
+            guard turningOn else { return own }
+            let paths = Set(own.map(\.face.path))
+            let onElsewhere = face.everyCopy.contains { copy in
+                copy.state.isActive && !paths.contains(copy.face.path) && !(forApps && data.records.temporary[copy.face.path]?.scope == .whileAppsRun)
+            }
+            guard let first = own.first, !onElsewhere else { return [] }
+            return [forApps ? own.first(where: \.state.isActive) ?? first : first]
+        }
+    }
+
     func activateFonts(in rows: [SidebarRow]) {
-        let faces = faces(in: rows.map(\.item))
+        let faces = faces(in: rows.map(\.item), turningOn: true)
         let names = rows.map { "“\($0.title)”" }.listed()
-        guard !faces.isEmpty else { return showToast("There are no fonts in \(names)") }
+        guard !faces.isEmpty else { return showToast(self.faces(in: rows.map(\.item)).isEmpty ? "There are no fonts in \(names)" : "Already active") }
         activate(faces, title: names)
     }
 
     func activateFontsTemporarily(in items: [SidebarItem]) {
-        let faces = faces(in: items)
+        let faces = faces(in: items, turningOn: true)
         guard !faces.isEmpty else { return showToast("Nothing to activate") }
         activateTemporarily(faces)
     }
 
     func deactivateFonts(in items: [SidebarItem]) {
-        let faces = faces(in: items)
+        let faces = faces(in: items, turningOn: false)
         guard !faces.isEmpty else { return showToast("Nothing to deactivate") }
         deactivate(faces)
     }

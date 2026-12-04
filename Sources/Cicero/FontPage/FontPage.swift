@@ -4,6 +4,7 @@ import SwiftUI
 
 struct FontPage: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.isSearchFocused) private var isSearchFocused
     let familyID: String
     @State private var glyphColumns: Int?
     @State private var loaded: (face: FaceID, content: PageContent)?
@@ -15,6 +16,8 @@ struct FontPage: View {
     @State private var solidTop = false
     @State private var glyphQuery = ""
     @State private var openCell = OpenCell()
+    @State private var glyphSelection = GlyphSelection()
+    @State private var searchClearedBy: TimeInterval?
 
     var body: some View {
         if let family = model.family(familyID) {
@@ -77,11 +80,31 @@ struct FontPage: View {
                 guard !Task.isCancelled else { return }
                 loaded = (face.id, content)
             }
-            .background(Color.canvas)
+            .onChange(of: GlyphScope(face: shown?.face.id, generation: shown?.content.generation, query: glyphQuery)) {
+                glyphSelection.clear()
+            }
+            .onChange(of: glyphSelection.items) { _, items in
+                if items.count < 2 { CellPopover.shared.closeOverlay() }
+                guard !items.isEmpty else { return }
+                openCell.cell = nil
+            }
+            .onChange(of: glyphSelection.clicks) {
+                if let window = TextEditingKeys.mainWindow, window.firstResponder is NSTextView {
+                    window.makeFirstResponder(nil)
+                    focused = false
+                    DispatchQueue.main.async { focused = true }
+                } else {
+                    focused = true
+                }
+            }
+            // A focusable view behind the page, not the page itself, which hands the focus on to its first text field when the focus is set while it has it.
+            .background {
+                Color.canvas
+                    .focusable()
+                    .focused($focused)
+                    .focusEffectDisabled()
+            }
             .contextMenu { FamilyMenu(families: [family], model: model) }
-            .focusable()
-            .focused($focused)
-            .focusEffectDisabled()
             .defaultFocus($focused, true)
             .navigationTitle(family.name)
             .toolbar {
@@ -91,15 +114,46 @@ struct FontPage: View {
             .onKeyPress(phases: .down) { press in
                 // SwiftUI hands keys to this page before the sample text's NSTextView, which is inside it, so typing there would jump too.
                 guard !(NSApp.keyWindow?.firstResponder is NSTextView) else { return .ignored }
+                if press.modifiers.subtracting(.capsLock) == .command, press.characters.lowercased() == "a" {
+                    CellPopover.shared.close(animated: false)
+                    glyphSelection.selectAll(glyphsSection(family, shown)?.shownItems() ?? [])
+                    return .handled
+                }
                 guard press.modifiers.isDisjoint(with: [.command, .control]), let scalar = Self.typed(press.characters),
                       let glyphs = glyphsSection(family, shown), let row = glyphs.row(of: scalar)
                 else { return .ignored }
                 CellPopover.shared.close(animated: false)
+                glyphSelection.click(.cell(.character(scalar)))
                 openCell.cell = .character(scalar)
                 proxy.scrollTo(row, anchor: .center)
                 return .handled
             }
-            .onExitCommand { model.openFamilyID = nil }
+            .onExitCommand { escape() }
+            .onChange(of: focused) { _, isFocused in if !isFocused { takeFocusBack() } }
+            .onChange(of: model.searchText.isEmpty && model.searchTokens.isEmpty) { _, isEmpty in
+                if isEmpty, let esc = TextEditingKeys.recentEscape() { searchClearedBy = esc }
+            }
+            .onChange(of: isSearchFocused) { _, isFocused in
+                guard !isFocused else { return }
+                // Esc in the search field ends the search and leaves the focus with the window, where the page never sees a key: one Esc both clears the text and ends it.
+                let esc = TextEditingKeys.recentEscape()
+                DispatchQueue.main.async {
+                    guard model.openFamilyID == familyID else { return }
+                    if let esc, esc != searchClearedBy, model.searchText.isEmpty, model.searchTokens.isEmpty { escape() }
+                    if model.openFamilyID == familyID { takeFocusBack() }
+                }
+            }
+        }
+    }
+
+    private func escape() {
+        if glyphSelection.isEmpty { model.openFamilyID = nil } else { glyphSelection.clear() }
+    }
+
+    private func takeFocusBack() {
+        DispatchQueue.main.async {
+            guard let window = TextEditingKeys.mainWindow, window.isKeyWindow, window.firstResponder === window else { return }
+            focused = true
         }
     }
 
@@ -109,7 +163,14 @@ struct FontPage: View {
         return GlyphsSection(family: family, face: shown.face, columns: glyphColumns, sections: content.glyphs,
                              glyphCount: content.glyphCount, alternateCount: content.alternateCount, ligatures: content.ligatures,
                              ligatureCharacters: content.ligatureCharacters, alternates: content.alternates,
-                             generation: content.generation, query: $glyphQuery, open: openCell)
+                             generation: content.generation, query: $glyphQuery, open: openCell,
+                             selection: glyphSelection)
+    }
+
+    private struct GlyphScope: Equatable {
+        let face: FaceID?
+        let generation: Int?
+        let query: String
     }
 
     private static func typed(_ characters: String) -> UInt32? {
@@ -331,7 +392,7 @@ private struct TypeTester: View {
             if old.family == new.family, old.pinned != new.pinned, old.faces == new.faces, old.whole == new.whole {
                 follow()
             } else {
-                tidy()
+                tidy(opening: old == new || old.family != new.family)
             }
         }
     }
@@ -373,12 +434,13 @@ private struct TypeTester: View {
         model.pageStyleID = id == unchosen.face.id && unchosen.weight == unchosen.face.face.styleWeight ? nil : id
     }
 
-    private func tidy() {
+    private func tidy(opening: Bool) {
         let saved = testerStore.saved(of: family.id)
         let testers = testerStore.testers(of: whole)
         // A location view shows only some of a family's styles: clean it only against the library's whole family, so testers and texts of styles still in the library are never deleted.
         if !saved.isEmpty, !isLocationView || model.library.family(family.id) != nil {
             if let first = testers.first {
+                if testers.count < 2, isLocationView, pin == nil, !opening { return }
                 if first.id != saved[0].id, model.familyAxes[family.id]?.face == saved[0].style { model.familyAxes[family.id] = nil }
                 if testers.count < 2 {
                     textStore.text = first.text

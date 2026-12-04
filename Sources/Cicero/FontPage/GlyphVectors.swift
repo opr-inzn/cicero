@@ -34,6 +34,42 @@ enum GlyphVectors {
         NSPasteboard.general.writeObjects([item])
     }
 
+    static func copyFiles(_ vectors: [GlyphVector]) -> Int {
+        let files = files(vectors).compactMap { $0 }
+        guard !files.isEmpty else { return 0 }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.writeObjects(files.map { $0 as NSURL })
+        return files.count
+    }
+
+    static func files(_ vectors: [GlyphVector]) -> [URL?] {
+        let folder = filesFolder.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else {
+            return vectors.map { _ in nil }
+        }
+        var taken: Set<String> = []
+        let files = vectors.map { folder.appendingPathComponent(unique($0.name, taken: &taken)) }
+        var written = [Bool](repeating: false, count: files.count)
+        written.withUnsafeMutableBufferPointer { written in
+            DispatchQueue.concurrentPerform(iterations: files.count) { index in
+                written[index] = (try? Data(vectors[index].outline.svg.utf8).write(to: files[index])) != nil
+            }
+        }
+        return files.indices.map { written[$0] ? files[$0] : nil }
+    }
+
+    // A Mac disk ignores case in file names, so the glyphs A and a would be one file.
+    private static func unique(_ name: String, taken: inout Set<String>) -> String {
+        let file = name as NSString
+        var candidate = name
+        var number = 2
+        while !taken.insert(candidate.lowercased()).inserted {
+            candidate = "\(file.deletingPathExtension) \(number).\(file.pathExtension)"
+            number += 1
+        }
+        return candidate
+    }
+
     static func dragItem(_ outline: GlyphOutline?, style: String, fallback: String) -> NSItemProvider {
         dragFile(outline, style: style, fallback: fallback).map { NSItemProvider(object: $0 as NSURL) } ?? NSItemProvider()
     }
@@ -59,6 +95,17 @@ enum GlyphVectors {
         } catch {
             return nil
         }
+    }
+}
+
+struct GlyphVector {
+    let outline: GlyphOutline
+    let name: String
+
+    init?(_ outline: GlyphOutline?, style: String, fallback: String) {
+        guard let outline else { return nil }
+        self.outline = outline
+        name = outline.fileName(style: style, fallback: fallback)
     }
 }
 

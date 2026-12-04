@@ -18,6 +18,7 @@ struct GlyphsSection: View {
     let generation: Int
     @Binding var query: String
     let open: OpenCell
+    let selection: GlyphSelection
     @State private var layoutCache = LayoutCache()
 
     private typealias Cell = GlyphCell
@@ -39,6 +40,7 @@ struct GlyphsSection: View {
 
     private struct PreparedLayout {
         let items: [Item]
+        let order: [GlyphItem]
         let lifted: Set<Int>
         let isShort: Bool
         let isEmpty: Bool
@@ -127,6 +129,18 @@ struct GlyphsSection: View {
         let key = LayoutKey(faceID: face.id, generation: generation, query: query, columns: columns,
                             sectionCount: sections.count, ligatureCount: ligatures.count)
         if layoutCache.key == key, let cached = layoutCache.layout { return cached }
+        let layout = layout()
+        layoutCache.key = key
+        layoutCache.layout = layout
+        selection.order = layout.order
+        return layout
+    }
+
+    func shownItems() -> [GlyphItem] {
+        layout().order
+    }
+
+    private func layout() -> PreparedLayout {
         let filter = Filter(query)
         let shown = filtered(sections)
         let shownLigatures = filtered(ligatures)
@@ -144,11 +158,14 @@ struct GlyphsSection: View {
         }
         let items = items(preparedSections, shownLigatures)
         let lifted = Set(items.indices.filter { items[$0].isLocalizedForms })
-        let layout = PreparedLayout(items: items, lifted: lifted, isShort: !query.isEmpty && totalRows <= Self.shortRows,
-                                    isEmpty: shown.isEmpty && shownLigatures.isEmpty)
-        layoutCache.key = key
-        layoutCache.layout = layout
-        return layout
+        let order: [GlyphItem] = items.flatMap { item -> [GlyphItem] in
+            switch item {
+            case .section(let prepared): prepared.rows.flatMap(\.cells).map(GlyphItem.cell)
+            case .ligatures(let group, _): group.ligatures.map { .ligature(tag: group.tag, $0) }
+            }
+        }
+        return PreparedLayout(items: items, order: order, lifted: lifted, isShort: !query.isEmpty && totalRows <= Self.shortRows,
+                              isEmpty: shown.isEmpty && shownLigatures.isEmpty)
     }
 
     private static let shortRows = 60
@@ -208,6 +225,8 @@ struct GlyphsSection: View {
             case .ligatures(let group, let category):
                 LigaturesSection(family: family.id, face: style.face, weight: style.weight, variations: style.variations,
                                  columns: columns, groups: [group], characters: ligatureCharacters, generation: generation,
+                                 selection: selection, vector: { vector($0, style: style) }, hasOutline: { hasOutline($0, style: style) }, copyVectors: { copyVectors($0, style: style) },
+                                 copyCharacters: { copyCharacters($0, style: style) }, overlay: { overlay($0, solid: $1, style: style) },
                                  firstIndex: index, category: category, after: previous, categories: categories, lifted: lifted)
             }
         }
@@ -230,8 +249,8 @@ struct GlyphsSection: View {
             // Not a LazyVGrid per group, which made the page's lazy stack lay it out again at full CPU, nor a stack per group, which drew other groups' rows after a long jump.
             ForEach(rows.indices, id: \.self) { row in
                 let above = row == 0 ? 0 : Self.runGap
-                GlyphRow(open: open, cells: rows[row].cells) { selected in
-                    glyphRow(rows[row].cells, style: style, selected: selected)
+                GlyphRow(open: open, selection: selection, cells: rows[row].cells) { selected, marked in
+                    glyphRow(rows[row].cells, style: style, selected: selected, marked: marked)
                 }
                 .padding(.top, rows[row].label == nil ? 0 : above + Self.labelLine + Self.labelGap)
                 .overlay(alignment: .topLeading) {
@@ -261,15 +280,23 @@ struct GlyphsSection: View {
         return parts.joined(separator: " · ")
     }
 
-    private func glyphRow(_ cells: [Cell], style: Style, selected: Int?) -> GlyphGridRow {
+    private func glyphRow(_ cells: [Cell], style: Style, selected: Int?, marked: Set<Int>) -> GlyphGridRow {
         let font = FontLoader.shared.font(style.face, size: Self.glyphSize, weight: style.weight, variations: style.variations)
         let open = open
         let actions = GridRowActions(open: { open.cell = cells[$0] },
                                      details: { AnyView(details(cells[$0], style: style).environment(model).environment(preview)) },
                                      closed: { open.cell = nil }, menu: { copyMenu(cells[$0], style: style) },
-                                     file: { dragFile(cells[$0], style: style) })
+                                     item: { .cell(cells[$0]) }, vector: { vector($0, style: style) }, hasOutline: { hasOutline($0, style: style) },
+                                     copyVectors: { copyVectors($0, style: style) }, copyCharacters: { copyCharacters($0, style: style) },
+                                     overlay: { overlay($0, solid: $1, style: style) },
+                                     selection: selection,
+                                     metricsHeight: { index in
+                                         glyph(of: cells[index], style: style).map {
+                                             GlyphMetrics.height(face: style.face, glyph: $0, weight: style.weight, variations: style.variations)
+                                         }
+                                     })
         return GlyphGridRow(cells: cells.map { gridCell($0, in: font) }, columns: columns, face: style.face, generation: generation,
-                            weight: style.weight, variations: style.variations, selected: selected, actions: actions)
+                            weight: style.weight, variations: style.variations, selected: selected, marked: marked, actions: actions)
     }
 
     private func details(_ cell: Cell, style: Style) -> some View {
@@ -279,7 +306,6 @@ struct GlyphsSection: View {
                 Group {
                     if let glyph = GlyphVectors.glyph(of: scalar, in: GlyphVectors.font(style.face, weight: style.weight, variations: style.variations)) {
                         GlyphMetrics(face: style.face, glyph: glyph, weight: style.weight, variations: style.variations)
-                            .frame(height: Self.metricsHeight)
                     } else {
                         character(scalar, style: style, size: 96)
                             .frame(minHeight: 130)
@@ -299,7 +325,6 @@ struct GlyphsSection: View {
             case .feature(let glyph):
                 GlyphMetrics(face: style.face, glyph: glyph.glyph, weight: style.weight, variations: style.variations)
                     .frame(maxWidth: .infinity)
-                    .frame(height: Self.metricsHeight)
                     .contentShape(.rect)
                     .onDrag { dragItem(cell, style: style) }
                 VStack(spacing: 0) {
@@ -320,7 +345,6 @@ struct GlyphsSection: View {
                 let names = alternate.listedNames
                 GlyphMetrics(face: style.face, glyph: alternate.glyph, weight: style.weight, variations: style.variations)
                     .frame(maxWidth: .infinity)
-                    .frame(height: Self.metricsHeight)
                     .contentShape(.rect)
                     .onDrag { dragItem(cell, style: style) }
                 VStack(spacing: 0) {
@@ -340,6 +364,65 @@ struct GlyphsSection: View {
         }
         .padding(Self.popoverPadding)
         .frame(width: GlyphMetrics.popoverWidth(face: style.face, glyph: glyph(of: cell, style: style), weight: style.weight, variations: style.variations))
+    }
+
+    private func overlay(_ items: [GlyphItem], solid: GlyphItem, style: Style) -> AnyView {
+        let glyphs = ([solid] + items.filter { $0 != solid }).compactMap { glyph(of: $0, style: style) }
+        return AnyView(VStack(spacing: 10) {
+            if let glyph = glyphs.first {
+                GlyphMetrics(face: style.face, glyph: glyph, weight: style.weight, variations: style.variations, behind: Array(glyphs.dropFirst()),
+                             showsSides: false)
+                    .frame(maxWidth: .infinity)
+            }
+            VStack {
+                Button("Copy Characters", systemImage: "doc.on.doc") { copyCharacters(items, style: style) }
+                    .help("Copy the \(items.count.plain) glyphs’ characters, with a space between them")
+                Button("Copy as Vectors", systemImage: "doc.on.doc") {
+                    CellPopover.shared.close()
+                    copyVectors(items, style: style)
+                }
+                .disabled(!Self.hasOutline(glyphs, style: style))
+                .help("Copy the \(items.count.plain) glyphs’ outlines as SVG files")
+            }
+            .buttonStyle(StillPushButtonStyle())
+        }
+        .padding(Self.popoverPadding)
+        .frame(width: GlyphMetrics.popoverWidth(face: style.face, glyph: glyphs.first, behind: Array(glyphs.dropFirst()), weight: style.weight,
+                                                variations: style.variations)))
+    }
+
+    private func hasOutline(_ items: [GlyphItem], style: Style) -> Bool {
+        Self.hasOutline(items.compactMap { glyph(of: $0, style: style) }, style: style)
+    }
+
+    private static func hasOutline(_ glyphs: [CGGlyph], style: Style) -> Bool {
+        let font = GlyphVectors.font(style.face, weight: style.weight, variations: style.variations)
+        return glyphs.contains { CTFontCreatePathForGlyph(font, $0, nil).map { !$0.isEmpty } ?? false }
+    }
+
+    private func copyCharacters(_ items: [GlyphItem], style: Style) {
+        var text = ""
+        var runs: [SampleGlyphRun] = []
+        var isPlain = true
+        for item in items {
+            if !text.isEmpty { text += " " }
+            let clip = switch item {
+            case .cell(let cell): sampleClip(cell, style: style)
+            case .ligature(let tag, let ligature): LigaturesSection.sampleClip(ligature, tag: tag, family: family.id, face: style.face)
+            }
+            let location = (text as NSString).length
+            runs += clip.glyphs.map { SampleGlyphRun(location: location + $0.location, glyph: $0.glyph) }
+            text += clip.text
+            isPlain = isPlain && !clip.text.isEmpty && clip.text.unicodeScalars.allSatisfy { scalar in
+                !scalar.properties.isDefaultIgnorableCodePoint && scalar != "\u{2800}"
+                    && ![.spaceSeparator, .lineSeparator, .paragraphSeparator, .control, .format, .nonspacingMark, .enclosingMark, .spacingMark,
+                         .privateUse, .unassigned]
+                        .contains(scalar.properties.generalCategory)
+            }
+        }
+        SampleClip(text: text, glyphs: runs).copy()
+        CellPopover.shared.close()
+        model.showToast("\(isPlain && text.count <= 24 ? "“\(text)”" : "\(items.count.plain) glyphs") copied to clipboard")
     }
 
     private func copyMenu(_ cell: Cell, style: Style) -> [GridMenuItem] {
@@ -418,6 +501,13 @@ struct GlyphsSection: View {
         }
     }
 
+    private func glyph(of item: GlyphItem, style: Style) -> CGGlyph? {
+        switch item {
+        case .cell(let cell): glyph(of: cell, style: style)
+        case .ligature(_, let ligature): ligature.glyph
+        }
+    }
+
     private func outline(_ cell: Cell, style: Style) -> GlyphOutline? {
         GlyphVectors.outline(glyph(of: cell, style: style), face: style.face, weight: style.weight, variations: style.variations)
     }
@@ -426,8 +516,20 @@ struct GlyphsSection: View {
         GlyphVectors.dragItem(outline(cell, style: style), style: style.face.fullName, fallback: Self.fileFallback(cell))
     }
 
-    private func dragFile(_ cell: Cell, style: Style) -> URL? {
-        GlyphVectors.dragFile(outline(cell, style: style), style: style.face.fullName, fallback: Self.fileFallback(cell))
+    private func vector(_ item: GlyphItem, style: Style) -> GlyphVector? {
+        switch item {
+        case .cell(let cell):
+            GlyphVector(outline(cell, style: style), style: style.face.fullName, fallback: Self.fileFallback(cell))
+        case .ligature(_, let ligature):
+            GlyphVector(GlyphVectors.outline(ligature.glyph, face: style.face, weight: style.weight, variations: style.variations),
+                        style: style.face.fullName, fallback: LigaturesSection.fileFallback(ligature))
+        }
+    }
+
+    private func copyVectors(_ items: [GlyphItem], style: Style) {
+        let copied = GlyphVectors.copyFiles(items.compactMap { vector($0, style: style) })
+        guard copied > 0 else { return NSSound.beep() }
+        model.showToast(copied == 1 ? "1 glyph copied to clipboard as an SVG file" : "\(copied.plain) glyphs copied to clipboard as SVG files")
     }
 
     private static func fileFallback(_ cell: Cell) -> String {
@@ -568,11 +670,13 @@ final class OpenCell {
 
 private struct GlyphRow: View {
     let open: OpenCell
+    let selection: GlyphSelection
     let cells: [GlyphCell]
-    let row: (_ selected: Int?) -> GlyphGridRow
+    let row: (_ selected: Int?, _ marked: Set<Int>) -> GlyphGridRow
 
     var body: some View {
-        row(open.cell.flatMap { cells.firstIndex(of: $0) })
+        let items = selection.items
+        row(open.cell.flatMap { cells.firstIndex(of: $0) }, items.isEmpty ? [] : Set(cells.indices.filter { items.contains(.cell(cells[$0])) }))
     }
 }
 
