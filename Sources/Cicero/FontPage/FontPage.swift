@@ -110,6 +110,7 @@ struct FontPage: View {
                       let glyphs = glyphsSection(family, shown), let row = glyphs.row(of: scalar)
                 else { return .ignored }
                 CellPopover.shared.close(animated: false)
+                glyphSelection.click(.cell(.character(scalar)))
                 openCell.cell = .character(scalar)
                 proxy.scrollTo(row, anchor: .center)
                 return .handled
