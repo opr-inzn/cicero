@@ -85,13 +85,22 @@ struct FontPage: View {
                 if items.count < 2 { CellPopover.shared.closeOverlay() }
                 guard !items.isEmpty else { return }
                 openCell.cell = nil
-                focused = true
+                if let window = NSApp.keyWindow, window.firstResponder is NSTextView {
+                    window.makeFirstResponder(nil)
+                    focused = false
+                    DispatchQueue.main.async { focused = true }
+                } else {
+                    focused = true
+                }
             }
-            .background(Color.canvas)
+            // A focusable view behind the page, not the page itself, which hands the focus on to its first text field when the focus is set while it has it.
+            .background {
+                Color.canvas
+                    .focusable()
+                    .focused($focused)
+                    .focusEffectDisabled()
+            }
             .contextMenu { FamilyMenu(families: [family], model: model) }
-            .focusable()
-            .focused($focused)
-            .focusEffectDisabled()
             .defaultFocus($focused, true)
             .navigationTitle(family.name)
             .toolbar {
