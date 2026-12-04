@@ -50,6 +50,7 @@ final class GlyphSelection {
     }
 
     func selectAll(_ shown: [GlyphItem]) {
+        clicks += 1
         order = shown
         items = Set(shown)
         anchor = nil

@@ -87,7 +87,7 @@ struct FontPage: View {
                 openCell.cell = nil
             }
             .onChange(of: glyphSelection.clicks) {
-                if let window = NSApp.keyWindow, window.firstResponder is NSTextView {
+                if let window = TextEditingKeys.mainWindow, window.firstResponder is NSTextView {
                     window.makeFirstResponder(nil)
                     focused = false
                     DispatchQueue.main.async { focused = true }
