@@ -85,6 +85,8 @@ struct FontPage: View {
                 if items.count < 2 { CellPopover.shared.closeOverlay() }
                 guard !items.isEmpty else { return }
                 openCell.cell = nil
+            }
+            .onChange(of: glyphSelection.clicks) {
                 if let window = NSApp.keyWindow, window.firstResponder is NSTextView {
                     window.makeFirstResponder(nil)
                     focused = false
