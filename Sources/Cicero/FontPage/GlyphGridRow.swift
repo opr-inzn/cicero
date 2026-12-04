@@ -157,6 +157,8 @@ final class CellPopover: NSObject, NSPopoverDelegate {
         let index: Int
         let closed: () -> Void
         let isOverlay: Bool
+
+        var isPlaced: Bool { popover.isShown && host.view.window != nil }
     }
 
     private var shown: Shown?
@@ -166,16 +168,25 @@ final class CellPopover: NSObject, NSPopoverDelegate {
 
     var showsOverlay: Bool { shown?.isOverlay ?? false }
 
-    func show(_ content: AnyView, from row: GridRowEventView, index: Int, at rect: CGRect, closed: @escaping () -> Void, isOverlay: Bool = false) {
-        if !isOverlay, let current = shown, current.popover.isShown, let window = row.window, current.row?.window === window {
+    @discardableResult
+    func show(_ content: AnyView, from row: GridRowEventView, index: Int, at rect: CGRect, closed: @escaping () -> Void, isOverlay: Bool = false) -> Bool {
+        guard Self.canAnchor(rect, in: row) else {
+            close(animated: false)
+            return false
+        }
+        if !isOverlay, let current = shown, current.isPlaced, let window = row.window, current.row?.window === window {
             current.closed()
             current.host.rootView = content
             shown = Shown(popover: current.popover, host: current.host, row: row, index: index, closed: closed, isOverlay: false)
             current.popover.show(relativeTo: rect, of: row, preferredEdge: row.edge(for: index, at: rect, height: current.host.view.fittingSize.height))
-            return
+            guard shown?.isPlaced == true else {
+                close(animated: false)
+                return false
+            }
+            return true
         }
         close(animated: false)
-        guard let window = row.window else { return }
+        guard let window = row.window else { return false }
         let host = NSHostingController(rootView: content)
         host.sizingOptions = .preferredContentSize
         let popover = NSPopover()
@@ -186,6 +197,10 @@ final class CellPopover: NSObject, NSPopoverDelegate {
         let edge = isOverlay ? NSRectEdge.minY : row.edge(for: index, at: rect, height: host.view.fittingSize.height)
         shown = Shown(popover: popover, host: host, row: row, index: index, closed: closed, isOverlay: isOverlay)
         popover.show(relativeTo: rect, of: row, preferredEdge: edge)
+        guard shown?.isPlaced == true else {
+            forget()
+            return false
+        }
         let center = NotificationCenter.default
         observers = [NSApplication.didResignActiveNotification, NSWindow.willCloseNotification, NSWindow.willMiniaturizeNotification,
                      NSWindow.willBeginSheetNotification].map { name in
@@ -238,6 +253,7 @@ final class CellPopover: NSObject, NSPopoverDelegate {
             self.close()
             return nil
         }
+        return true
     }
 
     func close(animated: Bool = true) {
@@ -249,8 +265,9 @@ final class CellPopover: NSObject, NSPopoverDelegate {
     }
 
     func showOverlay(_ content: AnyView, from row: GridRowEventView, index: Int, at rect: CGRect) {
-        guard let window = row.window, let current = shown, current.popover.isShown, current.row?.window === window else {
-            return show(content, from: row, index: index, at: rect, closed: {}, isOverlay: true)
+        guard let window = row.window, Self.canAnchor(rect, in: row), let current = shown, current.isPlaced, current.row?.window === window else {
+            show(content, from: row, index: index, at: rect, closed: {}, isOverlay: true)
+            return
         }
         if !current.isOverlay { current.closed() }
         current.host.rootView = content
@@ -276,8 +293,20 @@ final class CellPopover: NSObject, NSPopoverDelegate {
 
     func update(_ content: AnyView?, at rect: CGRect) {
         guard let shown else { return }
+        // AppKit throws "window must exist" when positioningRect is set on a popover that has no window of its own.
+        guard shown.isPlaced, let row = shown.row, Self.canAnchor(rect, in: row) else { return close(animated: false) }
         if let content { shown.host.rootView = content }
         shown.popover.positioningRect = rect
+    }
+
+    private static func canAnchor(_ rect: CGRect, in row: GridRowEventView) -> Bool {
+        let visible = row.visibleRect.intersection(rect)
+        guard let window = row.window, let content = window.contentView, !row.isHiddenOrHasHiddenAncestor, !visible.isEmpty else { return false }
+        let seen = row.convert(visible, to: nil).intersection(window.contentLayoutRect)
+        guard !seen.isEmpty else { return false }
+        let center = CGPoint(x: seen.midX, y: seen.midY)
+        // visibleRect still holds cells under the toolbar, where AppKit does not move a popover, and under a pinned glyph heading, so ask the hit test, which sees what covers a cell as a click would.
+        return content.hitTest(content.superview?.convert(center, from: nil) ?? center)?.isDescendant(of: row) == true
     }
 
     private static func selectingRow(at event: NSEvent) -> GridRowEventView? {
@@ -519,7 +548,7 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
     private func open(_ index: Int) {
         let frames = frames
         guard let actions, frames.indices.contains(index) else { return }
-        CellPopover.shared.show(actions.details(index), from: self, index: index, at: frames[index], closed: actions.closed)
+        guard CellPopover.shared.show(actions.details(index), from: self, index: index, at: frames[index], closed: actions.closed) else { return }
         actions.open(index)
     }
 
