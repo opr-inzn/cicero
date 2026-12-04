@@ -14,6 +14,7 @@ public enum FontExportFormat: String, CaseIterable, Sendable {
 public struct FontExportPlan: Sendable {
     public struct Item: Sendable {
         public var family: String
+        public var folder: [String] = []
         public var paths: [String]
     }
 
@@ -21,25 +22,30 @@ public struct FontExportPlan: Sendable {
     public var exportedFamilies: [String]
     public var protectedCount: Int
 
-    public init(families: [Family], including: (Family, LibraryFace) -> Bool = { _, _ in true }) {
-        var seen = Set<String>()
+    public init(families: [Family], including: (Family, LibraryFace) -> Bool = { _, _ in true }, folders: (Family, LibraryFace) -> [[String]] = { _, _ in [[]] }) {
+        var seen = Set<[String]>()
+        var counted = Set<String>()
         var items: [Item] = []
         var exportedFamilies: [String] = []
         var protectedCount = 0
         for family in families {
-            var paths: [String] = []
+            var paths: [[String]: [String]] = [:]
+            var order: [[String]] = []
             var exported = false
             for face in family.faces where including(family, face) {
                 let path = face.face.path
                 if ActivationEngine.isProtected(path) {
-                    if seen.insert(path).inserted { protectedCount += 1 }
+                    if counted.insert(path).inserted { protectedCount += 1 }
                     continue
                 }
                 exported = true
-                if seen.insert(path).inserted { paths.append(path) }
+                for folder in folders(family, face) where seen.insert(folder + [path]).inserted {
+                    if paths[folder] == nil { order.append(folder) }
+                    paths[folder, default: []].append(path)
+                }
             }
             if exported { exportedFamilies.append(family.name) }
-            if !paths.isEmpty { items.append(Item(family: family.name, paths: paths)) }
+            items += order.map { Item(family: family.name, folder: $0, paths: paths[$0] ?? []) }
         }
         self.items = items
         self.exportedFamilies = exportedFamilies
@@ -106,8 +112,10 @@ public struct FontExporter: Sendable {
     private static func copy(_ plan: FontExportPlan, into folder: URL) throws {
         let fm = FileManager.default
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let single = plan.items.count == 1 && plan.items[0].folder.isEmpty
         for item in plan.items {
-            let target = plan.items.count == 1 ? folder : folder.appendingPathComponent(folderName(for: item.family), isDirectory: true)
+            let place = item.folder.reduce(folder) { $0.appendingPathComponent(folderName(for: $1), isDirectory: true) }
+            let target = single ? folder : place.appendingPathComponent(folderName(for: item.family), isDirectory: true)
             try fm.createDirectory(at: target, withIntermediateDirectories: true)
             for path in item.paths {
                 try Task.checkCancellation()
@@ -117,7 +125,9 @@ public struct FontExporter: Sendable {
         }
     }
 
-    static func folderName(for family: String) -> String {
-        family.replacingOccurrences(of: "/", with: ":")
+    static func folderName(for name: String) -> String {
+        let safe = name.replacingOccurrences(of: "/", with: ":")
+        // A folder named "." or ".." would put the copies outside the export, next to or above it.
+        return safe == "." || safe == ".." || safe.isEmpty ? "Untitled" : safe
     }
 }

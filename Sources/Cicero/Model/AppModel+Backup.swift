@@ -32,11 +32,33 @@ extension AppModel {
         let faces = Set(faces(in: items).map(\.id))
         var seen = Set<String>()
         let families = items.flatMap { families(in: $0) }.filter { seen.insert($0.id).inserted }
-        exportFonts(families, named: rows.count == 1 ? rows[0].title : nil) { faces.contains($1.id) }
+        exportFonts(families, named: rows.count == 1 ? rows[0].title : nil, including: { faces.contains($1.id) }, folders: exportFolders(for: items))
     }
 
-    func exportFonts(_ families: [Family], named name: String?, including: (Family, LibraryFace) -> Bool = { _, _ in true }) {
-        let plan = FontExportPlan(families: families, including: including)
+    private func exportFolders(for items: [SidebarItem]) -> (Family, LibraryFace) -> [[String]] {
+        let roots = items.compactMap { item -> UUID? in
+            guard case .set(let id) = item, data.sets.contains(where: { $0.id == id }) else { return nil }
+            return id
+        }
+        guard roots.contains(where: { !data.descendants(ofSet: $0).isEmpty }) else { return { _, _ in [[]] } }
+        let names = Dictionary(data.sets.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let places = roots.flatMap { root in
+            data.subtreeSets(of: root).map { set in
+                let chain = data.ancestorIDs(ofSet: set.id) + [set.id]
+                let below = chain.drop(while: { $0 != root }).dropFirst()
+                return (folder: below.compactMap { names[$0] }, set: set)
+            }
+        }
+        let loose = Set(faces(in: items.filter { item in !roots.contains { item == .set($0) } }).map(\.id))
+        return { family, face in
+            var folders = places.filter { $0.set.contains(style: face.face.postScriptName, of: family.id) }.map(\.folder)
+            if loose.contains(face.id) || folders.isEmpty { folders.insert([], at: 0) }
+            return folders
+        }
+    }
+
+    func exportFonts(_ families: [Family], named name: String?, including: (Family, LibraryFace) -> Bool = { _, _ in true }, folders: (Family, LibraryFace) -> [[String]] = { _, _ in [[]] }) {
+        let plan = FontExportPlan(families: families, including: including, folders: folders)
         guard !plan.isEmpty else {
             return showToast(families.isEmpty ? "No fonts to export" : "Fonts that come with macOS or an app can’t be exported")
         }
