@@ -85,7 +85,8 @@ struct FontPage: View {
                 if items.count < 2 { CellPopover.shared.closeOverlay() }
                 guard !items.isEmpty else { return }
                 openCell.cell = nil
-                focused = true
+                // SwiftUI moves the focus into the page's first text field when it is set to true while the page has it already, and typing then no longer jumps.
+                if !focused { focused = true }
             }
             .background(Color.canvas)
             .contextMenu { FamilyMenu(families: [family], model: model) }
