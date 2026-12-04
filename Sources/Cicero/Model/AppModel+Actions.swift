@@ -167,8 +167,15 @@ extension AppModel {
     }
 
     func undo(restoring faces: [LibraryFace], failed: [String]) -> (() -> Void)? {
+        let own = Set(faces.map(\.face.path))
         let failed = Set(failed)
-        let changed = faces.filter { !failed.contains($0.face.path) }
+        let installedCopies = data.records.installedCopies
+        let changed = faces.filter { face in
+            !failed.contains(face.face.path) && !face.copies.contains { copy in
+                failed.contains(copy.face.path) && !own.contains(copy.face.path)
+                    && (installedCopies[copy.face.path] == face.face.path || installedCopies[face.face.path] == copy.face.path)
+            }
+        }
         guard !changed.isEmpty else { return nil }
         return { [weak self] in self?.restore(changed) }
     }
