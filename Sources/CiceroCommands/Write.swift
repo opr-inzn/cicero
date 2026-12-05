@@ -83,7 +83,7 @@ public enum WriteRunner {
             }
             var context = context
             var unlisted: [String] = [], listed: [LibraryFace] = []
-            var unlistedFamilies = Set<String>()
+            var turningOn = Set<String>()
             for name in families {
                 let offMac = Names.onlineOnlyPaths(name, in: context)
                 unlisted += offMac
@@ -94,13 +94,14 @@ public enum WriteRunner {
                     family = nil
                 }
                 listed += family?.faces ?? []
-                if family == nil { unlistedFamilies.insert(Names.fold(name)) }
+                if !offMac.isEmpty || family?.faces.contains(where: { untilQuit ? $0.canActivateTemporarily : $0.canActivate }) == true {
+                    turningOn.insert(family?.id ?? Names.fold(name))
+                }
             }
             if !unlisted.isEmpty {
                 let cloud = Reachability.onlineOnly(among: unlisted + listed.map(\.face.path))
                 if !request.confirmed, !cloud.paths.isEmpty {
-                    let known = listed.filter(untilQuit ? \.canActivateTemporarily : \.canActivate)
-                    let count = Set(known.map(\.face.familyName)).count + unlistedFamilies.count
+                    let count = turningOn.count
                     throw onlineOnlyQuestion(cloud, also: writer.data.asksBeforeActivatingMany && count > UserData.manyFamilies ? manyNote(count) : "")
                 }
                 try await download(cloud.paths)
