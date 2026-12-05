@@ -77,7 +77,7 @@ extension AppModel {
             guard library.unavailableFolders[id] == nil, let folder = data.folders.first(where: { $0.id == id }) else { return nil }
             let url = folder.url.appendingPathComponent(rel, isDirectory: true)
             guard FileManager.default.isWritableFile(atPath: url.path) else { return nil }
-            return DropLocation(id: id, name: (rel as NSString).lastPathComponent, folder: url, isActive: folder.appName == nil && data.activatesLocationFonts, app: folder.appName)
+            return DropLocation(id: id, name: (rel as NSString).lastPathComponent, folder: url, isActive: data.activatesLocationFonts && !linkedToApps()(url.path + "/"), app: folder.appName)
         default:
             return nil
         }
