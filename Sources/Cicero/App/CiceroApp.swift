@@ -130,7 +130,7 @@ struct CiceroCommands: Commands {
             }
         }
         CommandGroup(after: .newItem) {
-            Button("Add Fonts", systemImage: "doc.badge.plus") { model.presentAddFontsPanel() }
+            Button("Add Fonts", systemImage: "doc.badge.plus") { model.presentAddFontsPanel(intoSelection: true) }
                 .keyboardShortcut(opensSelection ? nil : KeyboardShortcut("o"))
             Button("Add Location", systemImage: "folder.badge.plus") { model.presentAddFolderPanel() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
@@ -349,7 +349,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if addsFonts {
             addsFonts = false
             // Not while the main window is still appearing: the panel runs a loop of its own.
-            DispatchQueue.main.async { model.presentAddFontsPanel() }
+            DispatchQueue.main.async { model.presentAddFontsPanel(intoSelection: false) }
         }
     }
 }

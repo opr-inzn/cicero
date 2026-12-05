@@ -411,7 +411,7 @@ and rounded to the step; ↑/↓ step it, ten steps with ⇧), as does the font 
 ## Opening and adding files
 
 - Font files (otf ttf ttc otc dfont) come in three ways: File → Add Fonts ⌘O (an open panel for those
-  types), dropped from the Finder on the browser or a font page (outlined while files from outside Cicero are over
+  types, into the place a drop on the browser would go, `targetForAddedFiles`, which its prompt and message name; from the Dock icon's menu, as with no place), dropped from the Finder on the browser or a font page (outlined while files from outside Cicero are over
   it), and opened from the Finder: Info.plist declares the font types (Viewer, rank Default), and the main window
   scene handles external events. URLs arriving within 150 ms of each other for the same place are one batch (a drop on
   a folder is a batch of its own); until the first scan has ended, or a saved library is read, they wait for it. A batch with nothing to add says so: “Cicero doesn’t use web fonts like WOFF2” (“… like WOFF and

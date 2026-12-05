@@ -56,7 +56,7 @@ struct InstallSheet: View {
         return "How should Cicero add \(files) to “\(location.name)”?"
     }
 
-    private static func effect(of location: DropLocation, one: Bool) -> String {
+    static func effect(of location: DropLocation, one: Bool) -> String {
         let it = one ? "it" : "them"
         if location.isActive { return " and activates \(it)" }
         guard let app = location.app else { return " without activating \(it)" }
