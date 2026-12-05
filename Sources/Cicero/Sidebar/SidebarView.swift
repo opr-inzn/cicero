@@ -639,7 +639,7 @@ private struct SidebarRowMenu: View {
 
     private var hasOwnExport: Bool {
         switch row.item {
-        case .folder, .set, .smartSet: true
+        case .folder, .subfolder, .set, .smartSet: true
         default: false
         }
     }
