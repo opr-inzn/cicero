@@ -20,21 +20,46 @@ extension AppModel {
 
     // MARK: Adding
 
-    func presentAddFontsPanel() {
+    func presentAddFontsPanel(intoSelection: Bool) {
+        let target = intoSelection ? targetForAddedFiles : nil
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
         panel.allowedContentTypes = Self.fontTypes
-        panel.prompt = installsAddedFiles ? "Install" : "Add"
-        panel.message = switch data.installMethod {
-        case .copy: "Choose font files. They’re copied into \(installPlace) and activated. The originals stay where they are."
-        case .move: "Choose font files. They’re moved into \(installPlace) and activated."
-        case .inPlace: "Choose font files. They’re listed in your library where they are, without being activated."
-        case .ask: "Choose font files. Cicero asks whether to copy them into \(installPlace), move them there or leave them where they are."
-        }
+        (panel.prompt, panel.message) = addPanelText(for: target)
         guard panel.runModal() == .OK else { return }
-        open(panel.urls)
+        open(panel.urls, into: target)
+    }
+
+    private func addPanelText(for target: SidebarItem?) -> (prompt: String, message: String) {
+        let installs = installsAddedFiles ? "Install" : "Add"
+        let byMethod = switch data.installMethod {
+        case .copy: "They’re copied into \(installPlace) and activated. The originals stay where they are."
+        case .move: "They’re moved into \(installPlace) and activated."
+        case .inPlace: "They’re listed in your library where they are, without being activated."
+        case .ask: "Cicero asks whether to copy them into \(installPlace), move them there or leave them where they are."
+        }
+        switch target {
+        case .set(let id):
+            guard let name = data.sets.first(where: { $0.id == id })?.name else { break }
+            return (installs, "Choose font files to add to “\(name)”. \(byMethod)")
+        case .tag(let name):
+            return (installs, "Choose font files to add to “\(name)”. \(byMethod)")
+        case .folder(WatchedFolder.addedFilesID):
+            return ("Add", "Choose font files. They’re listed under \(folderName(WatchedFolder.addedFilesID)), where they are, without being activated.")
+        default:
+            guard let target, let location = dropLocation(for: target) else { break }
+            let effect = InstallSheet.effect(of: location, one: false)
+            let message = switch data.installMethod {
+            case .copy: "Choose font files. Cicero copies them into “\(location.name)”\(effect). The originals stay where they are."
+            case .move: "Choose font files. Cicero moves them into “\(location.name)”\(effect). The folders they were in stay."
+            case .inPlace: "Choose font files. \(byMethod)"
+            case .ask: "Choose font files. Cicero asks whether to copy them into “\(location.name)”, move them there or leave them where they are."
+            }
+            return ("Add", message)
+        }
+        return (installs, "Choose font files. \(byMethod)")
     }
 
     func open(_ urls: [URL], into target: SidebarItem? = nil) {
@@ -239,6 +264,15 @@ extension AppModel {
                 location = dropLocation(for: .subfolder(id, rel))
             default:
                 break
+            }
+            let namedPlace: String? = switch target {
+            case .folder(let id) where id != WatchedFolder.addedFilesID: folderName(id)
+            case .subfolder(_, let rel): (rel as NSString).lastPathComponent
+            default: nil
+            }
+            // Data loss: a place gone since it was named must never fall back to the Fonts folder, where Move would take the files from theirs.
+            if let namedPlace, location == nil, data.installMethod != .inPlace {
+                return showToast("“\(namedPlace)” isn’t available, so nothing was added")
             }
             let opened = folders.filter { WatchedFolder.detectAppName(forPath: $0.path) == nil }
             guard (method ?? data.installMethod) != .inPlace, !opened.isEmpty else {
