@@ -132,11 +132,12 @@ With **Copy into ~/Library/Fonts** (the setting at first) or **Move into ~/Libra
 
 ### Add font files
 
-- Choose **File → Add Fonts** (⌘O) and pick one or more font files.
-- Drag font files from the Finder onto the browser or a font page, or copy them in the Finder (⌘C) and paste them into the browser (⌘V). What happens depends on what the browser shows:
+- Choose **File → Add Fonts** (⌘O) and pick one or more font files, drag them from the Finder onto the browser or a font page, or copy them in the Finder (⌘C) and paste them into the browser (⌘V). What happens depends on what the browser shows, and the Add Fonts window says it before you pick the files:
   - **a folder** or **a tag**: they join that folder, or get that tag, as well as being added as usual.
   - **a location**: with **Copy** or **Move** next to **When you add font files**, they’re copied or moved into that location’s folder rather than your Fonts folder, and they’re activated if you chose **Activate Fonts** next to **When you add a location** in **Preferences → Locations**. **Ask each time** offers **Copy Into** and **Move Into** the location. With **Leave files where they are**, they stay where they are, under **Added Fonts**. On **Proofing**, they go into the first of Adobe’s folders Cicero can write to, usually `/Library/Application Support/Adobe/Fonts`. **Adobe Fonts** doesn’t take files: they’re added as usual.
   - **Added Fonts**: they’re listed where they are, whichever way you add fonts.
+
+  **Add Fonts** in the menu of Cicero’s icon in the Dock adds them as usual, whatever the browser shows.
 
   The browser stays where it is and selects them there. It only goes elsewhere when they can’t show where you are: to **Added Fonts** for files left where they are, or, from anywhere but a folder, tag or location, to **All Fonts**.
 - In the Finder, right-click a font file and choose **Open With → Cicero**. To have a double-click open fonts in Cicero, select a font file, choose **File → Get Info** in the Finder, pick Cicero under **Open with** and click **Change All**
