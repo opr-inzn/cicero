@@ -139,7 +139,7 @@ struct FontPage: View {
                 let esc = TextEditingKeys.recentEscape()
                 DispatchQueue.main.async {
                     guard model.openFamilyID == familyID else { return }
-                    if let esc, esc != searchClearedBy, model.searchText.isEmpty, model.searchTokens.isEmpty { escape() }
+                    if let esc, esc == TextEditingKeys.recentEscape(), esc != searchClearedBy, model.searchText.isEmpty, model.searchTokens.isEmpty { escape() }
                     if model.openFamilyID == familyID { takeFocusBack() }
                 }
             }
@@ -147,6 +147,7 @@ struct FontPage: View {
     }
 
     private func escape() {
+        TextEditingKeys.forgetEscape()
         if glyphSelection.isEmpty { model.openFamilyID = nil } else { glyphSelection.clear() }
     }
 
