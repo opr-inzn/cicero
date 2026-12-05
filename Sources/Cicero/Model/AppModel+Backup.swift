@@ -103,14 +103,16 @@ extension AppModel {
         await backup.inventory(of: library, records: data.records)
     }
 
-    func backUp(to destination: URL, fonts: [BackupFont], includeFonts: Bool, progress: @escaping @Sendable (BackupProgress) -> Void) async throws {
-        if includeFonts, !(await downloadFirst(fonts.map { ($0.path as NSString).expandingTildeInPath }, to: .backUp)) { throw CancellationError() }
-        guard startJob(.backingUp) else { throw CancellationError() }
+    func backUp(to destination: URL, fonts: [BackupFont], includeFonts: Bool, downloading: @escaping @MainActor (WorkProgress) -> Void,
+                progress: @escaping @Sendable (BackupProgress) -> Void) async throws -> Bool {
+        if includeFonts, !(await downloadFirst(fonts.map { ($0.path as NSString).expandingTildeInPath }, to: .backUp, progress: downloading)) { return false }
+        guard startJob(.backingUp) else { return false }
         defer { endJob(.backingUp) }
         // Replace in the save panel must never trash a font, even when the sheet hasn't counted them yet.
         let kept = FontExporter.keptPaths(in: library, data: data, locations: locations)
         try await backup.write(to: destination, userData: data, fonts: fonts, includeFonts: includeFonts, keeping: kept,
                                appVersion: appVersion, progress: progress)
+        return true
     }
 
     // MARK: Restore

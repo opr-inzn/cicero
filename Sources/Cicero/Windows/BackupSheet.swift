@@ -13,7 +13,7 @@ struct BackupSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var includeFonts = true
     @State private var fonts: [BackupFont]?
-    @State private var progress: BackupProgress?
+    @State private var step: Step?
     @State private var task: Task<Void, Never>?
     @State private var runID = UUID()
     @State private var isStopping = false
@@ -26,17 +26,20 @@ struct BackupSheet: View {
                     .foregroundStyle(.secondary)
             }
             DetailToggle("Include font files", detail: fontsDetail, isOn: $includeFonts)
-                .disabled(fonts?.isEmpty == true || progress != nil)
-            if let progress {
+                .disabled(fonts?.isEmpty == true || step != nil)
+            if let step {
                 VStack(alignment: .leading, spacing: 4) {
-                    switch progress {
+                    switch step {
                     case _ where isStopping:
                         ProgressView()
                         Text("Stopping…")
-                    case .copying(let done, let total):
+                    case .downloading(let download):
+                        ProgressView(value: Double(download.done), total: Double(max(download.total, 1)))
+                        Text(download.total == 1 ? "Downloading 1 font file…" : "Downloading \(download.done.plain) of \(download.total.plain) font files…")
+                    case .starting(.copying(let done, let total)), .backingUp(.copying(let done, let total)):
                         ProgressView(value: Double(done), total: Double(max(total, 1)))
                         Text("Copying fonts, \(done.plain) of \(total.plain)…")
-                    case .compressing:
+                    case .starting(.compressing), .backingUp(.compressing):
                         ProgressView()
                         Text("Compressing…")
                     }
@@ -56,12 +59,12 @@ struct BackupSheet: View {
                 .disabled(isStopping)
                 Button("Back Up") { backUp() }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(progress != nil || (includeFonts && fonts == nil))
+                    .disabled(step != nil || (includeFonts && fonts == nil))
             }
         }
         .padding(20)
         .frame(width: 520)
-        .interactiveDismissDisabled(progress != nil)
+        .interactiveDismissDisabled(step != nil)
         .task { fonts = await model.backupInventory() }
     }
 
@@ -84,17 +87,27 @@ struct BackupSheet: View {
         let include = includeFonts && !fonts.isEmpty
         let run = UUID()
         runID = run
-        progress = include ? .copying(done: 0, total: fonts.count) : .compressing
+        step = .starting(include ? .copying(done: 0, total: fonts.count) : .compressing)
         task = Task {
             defer {
                 task = nil
                 if isStopping { dismiss() }
             }
             do {
-                try await model.backUp(to: destination, fonts: fonts, includeFonts: include) { step in
-                    Task { @MainActor in
-                        if runID == run, task != nil { progress = step }
+                let done = try await model.backUp(to: destination, fonts: fonts, includeFonts: include) { download in
+                    guard runID == run, task != nil else { return }
+                    switch step {
+                    case .starting, .downloading: step = .downloading(download)
+                    case .backingUp, nil: break
                     }
+                } progress: { progress in
+                    Task { @MainActor in
+                        if runID == run, task != nil { step = .backingUp(progress) }
+                    }
+                }
+                guard done else {
+                    step = nil
+                    return
                 }
                 guard !Task.isCancelled else {
                     dismiss()
@@ -106,15 +119,21 @@ struct BackupSheet: View {
             } catch is CancellationError {
                 dismiss()
             } catch let refusal as KeptItemError {
-                progress = nil
+                step = nil
                 model.showToast(refusal.message)
             } catch let failure as LibraryBackup.Failure {
-                progress = nil
+                step = nil
                 model.showToast(failure.message)
             } catch {
-                progress = nil
+                step = nil
                 model.showToast("Couldn’t write the backup")
             }
         }
+    }
+
+    private enum Step: Equatable {
+        case starting(BackupProgress)
+        case downloading(WorkProgress)
+        case backingUp(BackupProgress)
     }
 }
