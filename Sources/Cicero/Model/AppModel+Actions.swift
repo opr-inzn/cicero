@@ -1083,15 +1083,17 @@ extension AppModel {
         let targetRow = destination < shown.count ? shown[destination] : nil
         let rowAbove = destination > 0 ? shown[destination - 1] : nil
         let movingParents = Set(moving.map(\.parentKey))
-        let parentKey = movingParents.count == 1 && rowAbove?.parentKey == movingParents.first && targetRow?.parentKey != rowAbove?.parentKey
-            ? rowAbove?.parentKey : targetRow?.parentKey
+        let staysBelowRowAbove = movingParents.count == 1 && rowAbove?.parentKey == movingParents.first
+            && targetRow?.parentKey != rowAbove?.parentKey && targetRow?.parentKey != rowAbove?.key
+        let parentKey = staysBelowRowAbove ? rowAbove?.parentKey : targetRow?.parentKey
         let targetParentID: UUID? = parentKey.flatMap { key in
             key.hasPrefix("set.") ? UUID(uuidString: String(key.dropFirst(4))) : nil
         }
         let movingKeys = moving.map(\.key)
         let movingSetIDs = Set(moving.compactMap { if case .set(let id) = $0.item { id } else { nil } })
         let movingSmartIDs = Set(moving.compactMap { if case .smartSet(let id) = $0.item { id } else { nil } })
-        guard movingSetIDs.allSatisfy({ data.canMove(set: $0, into: targetParentID) }) else { return }
+        guard movingSetIDs.allSatisfy({ data.canMove(set: $0, into: targetParentID) }),
+              movingSmartIDs.isEmpty || targetParentID.map(data.canHoldFolders) ?? true else { return }
         var updated = data
         updated.moveSets(movingSetIDs, to: targetParentID)
         updated.moveSmartSets(movingSmartIDs, to: targetParentID)
@@ -1100,7 +1102,11 @@ extension AppModel {
         }
         let targetList = targetParentID.map { "sets.\($0)" } ?? SidebarSection.sets.rawValue
         var siblings = orderedFolderChildKeys(of: targetParentID, in: updated).filter { !movingKeys.contains($0) }
-        if let targetKey = targetRow?.key, let insertAt = siblings.firstIndex(of: targetKey) {
+        let isSibling = { (row: SidebarRow) in row.parentKey == parentKey && !movingKeys.contains(row.key) }
+        if staysBelowRowAbove {
+            let above = shown[..<destination].last(where: isSibling).flatMap { siblings.firstIndex(of: $0.key) }
+            siblings.insert(contentsOf: movingKeys, at: above.map { $0 + 1 } ?? 0)
+        } else if let next = shown[destination...].first(where: isSibling), let insertAt = siblings.firstIndex(of: next.key) {
             siblings.insert(contentsOf: movingKeys, at: insertAt)
         } else {
             siblings.append(contentsOf: movingKeys)
