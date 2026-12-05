@@ -109,7 +109,7 @@ extension AppModel {
         await backup.inventory(of: library, records: data.records)
     }
 
-    func backUp(to destination: URL, fonts: [BackupFont], includeFonts: Bool, downloading: @escaping @MainActor (WorkProgress) -> Void,
+    func backUp(to destination: URL, fonts: [BackupFont], includeFonts: Bool, downloading: @escaping @MainActor (DownloadProgress) -> Void,
                 progress: @escaping @Sendable (BackupProgress) -> Void) async throws -> Bool {
         if includeFonts, !(await downloadFirst(fonts.map { ($0.path as NSString).expandingTildeInPath }, to: .backUp, progress: downloading)) { return false }
         guard startJob(.backingUp) else { return false }

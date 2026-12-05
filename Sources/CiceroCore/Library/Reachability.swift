@@ -111,7 +111,7 @@ final class DownloadCount: @unchecked Sendable {
         let size = sizes[path] ?? 0
         // As a share of the file's own size: a cloud service may count in other units than bytes.
         let observation = progress.observe(\.fractionCompleted, options: [.initial, .new]) { [weak self] progress, _ in
-            guard progress.totalUnitCount > 0 else { return }
+            guard progress.totalUnitCount > 0, progress.fractionCompleted.isFinite else { return }
             self?.set(path, Int64(min(max(progress.fractionCompleted, 0), 1) * Double(size)))
         }
         let replaced: (progress: Progress, observation: NSKeyValueObservation)?? = lock.withLock {
