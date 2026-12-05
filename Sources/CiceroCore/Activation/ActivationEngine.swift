@@ -299,8 +299,17 @@ public struct ActivationEngine: Sendable {
         var failed: [String] = []
         var toCopy: [(path: String, family: String)] = []
         var toRegister: [(path: String, record: Bool)] = []
-        let targets = Self.uniqueByPath(faces.map { currentVersion(of: installedCopy(of: $0, records: records), records: records) })
-            .filter(\.canActivate)
+        let chosen = faces.map { installedCopy(of: $0, records: records) }
+        let newest = chosen.map { currentVersion(of: $0, records: records) }
+        let going = Set(newest.filter(\.canActivate).map(\.face.path))
+        let targets = Self.uniqueByPath(zip(chosen, newest).map { old, new in
+            let path = new.face.path
+            guard needsCopy(new, method: method, records: records) else { return new }
+            let goingAnyway = ([old] + old.copies.map(\.libraryFace)).first { earlier in
+                earlier.face.path != path && going.contains(earlier.face.path) && records.installedCopies[earlier.face.path] == path
+            }
+            return goingAnyway ?? new
+        }).filter(\.canActivate)
         Self.stopKeepingOff(targets.map(\.face.path))
         // A session registration of the same file would shadow the permanent one. One of a file in a Fonts folder ends only once the file is on there (below), as ending it first would take the file off macOS's list of fonts it has off, and leave it off.
         let temporary = targets.map(\.face.path).filter { records.temporary[$0] != nil }
@@ -310,7 +319,7 @@ public struct ActivationEngine: Sendable {
         failed.append(contentsOf: stuckInSession.sorted())
         for face in targets where !stuckInSession.contains(face.face.path) {
             let path = face.face.path
-            if hasGoneAppFolder(path, records: records) {
+            if needsCopy(face, method: method, records: records) {
                 records.appFolderOrigins[path] = nil
                 toCopy.append((path, face.face.familyName))
             } else if records.appFolderOrigins[path] != nil {
@@ -319,15 +328,12 @@ public struct ActivationEngine: Sendable {
                 } catch {
                     failed.append(path)
                 }
-            } else if isInsideFontsFolder(path) {
-                toRegister.append((path, false))
-            } else if face.app != nil || isInFontLibrary(path) || method == .inPlace && !isInInactiveFolder(path) {
-                toRegister.append((path, true))
             } else {
-                toCopy.append((path, face.face.familyName))
+                toRegister.append((path, !isInsideFontsFolder(path)))
             }
         }
-        for path in toCopy.flatMap({ outdatedCopies(of: $0.path, records: records) }) where didTrash(Self.url(path)) {
+        let targetPaths = Set(targets.map(\.face.path))
+        for path in toCopy.flatMap({ outdatedCopies(of: $0.path, keeping: targetPaths, records: records) }) where didTrash(Self.url(path)) {
             records.installedCopies[path] = nil
             removeEmptyFolders(around: path)
         }
@@ -1057,13 +1063,26 @@ public struct ActivationEngine: Sendable {
         }.keys.min()
     }
 
-    private func outdatedCopies(of path: String, records: ActivationRecords) -> [String] {
+    private func needsCopy(_ face: LibraryFace, method: InstallMethod, records: ActivationRecords) -> Bool {
+        let path = face.face.path
+        if hasGoneAppFolder(path, records: records) { return true }
+        return records.appFolderOrigins[path] == nil && !isInsideFontsFolder(path)
+            && !(face.app != nil || isInFontLibrary(path) || method == .inPlace && !isInInactiveFolder(path))
+    }
+
+    private func outdatedCopies(of path: String, keeping targets: Set<String>, records: ActivationRecords) -> [String] {
         let candidates = records.installedCopies.filter { copy, origin in
-            origin == path && Self.hasChanged(path, since: copy) && !registrar.isActive(Self.url(copy))
+            origin == path && !targets.contains(copy) && Self.hasChanged(path, since: copy) && !registrar.isActive(Self.url(copy))
         }.keys.sorted()
+        guard !candidates.isEmpty else { return [] }
         // Not while the file can't be read: it can't be copied either, and its old copies would go with nothing in their place.
-        guard !candidates.isEmpty, !FontFileReader.faces(atPath: path).isEmpty else { return [] }
-        return candidates
+        let names = Set(FontFileReader.faces(atPath: path).map(\.postScriptName))
+        guard !names.isEmpty else { return [] }
+        // Never a copy with a style the new version lacks, or one that can't be read: it may be the only file of that style.
+        return candidates.filter { copy in
+            let held = FontFileReader.faces(atPath: copy).map(\.postScriptName)
+            return !held.isEmpty && held.allSatisfy(names.contains)
+        }
     }
 
     private func installedCopy(of face: LibraryFace, records: ActivationRecords) -> LibraryFace {
