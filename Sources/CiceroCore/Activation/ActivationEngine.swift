@@ -237,6 +237,7 @@ public struct ActivationResult: Sendable {
     public var placed: [String: String] = [:]
     public var renameLater: [String: String] = [:]
     public var trashed: [String: String] = [:]
+    public var switched: [String: String] = [:]
 
     public init(records: ActivationRecords, succeeded: Int, failed: [String], message: String) {
         self.records = records
@@ -299,8 +300,8 @@ public struct ActivationEngine: Sendable {
         var failed: [String] = []
         var toCopy: [(path: String, family: String)] = []
         var toRegister: [(path: String, record: Bool)] = []
-        let targets = Self.uniqueByPath(faces.map { currentVersion(of: installedCopy(of: $0, records: records), records: records) })
-            .filter(\.canActivate)
+        let chosen = faces.map { ($0.face.path, currentVersion(of: installedCopy(of: $0, records: records), records: records)) }
+        let targets = Self.uniqueByPath(chosen.map(\.1)).filter(\.canActivate)
         Self.stopKeepingOff(targets.map(\.face.path))
         // A session registration of the same file would shadow the permanent one. One of a file in a Fonts folder ends only once the file is on there (below), as ending it first would take the file off macOS's list of fonts it has off, and leave it off.
         let temporary = targets.map(\.face.path).filter { records.temporary[$0] != nil }
@@ -374,7 +375,9 @@ public struct ActivationEngine: Sendable {
         for copy in removed where isInInactiveFolder(copy.source) && !isInFontLibrary(copy.destination) {
             records.installedCopies[copy.destination] = nil
         }
-        return ActivationResult(records: records, succeeded: succeeded, failed: failed, message: message)
+        var result = ActivationResult(records: records, succeeded: succeeded, failed: failed, message: message)
+        result.switched = Self.switches(chosen)
+        return result
     }
 
     @concurrent
@@ -456,7 +459,8 @@ public struct ActivationEngine: Sendable {
         var done = Set<String>()
         var toRegister: [String] = []
         let session = Self.currentSession()
-        let targets = Self.uniqueByPath(faces.map { currentVersion(of: $0, records: records) })
+        let chosen = faces.map { ($0.face.path, currentVersion(of: $0, records: records)) }
+        let targets = Self.uniqueByPath(chosen.map(\.1))
         Self.stopKeepingOff(targets.map(\.face.path))
         // Never one of Creative Cloud's: one only Adobe apps load would be on in every app.
         for face in targets where !face.isAdobeFonts {
@@ -488,7 +492,13 @@ public struct ActivationEngine: Sendable {
             message = Self.message("Activated", "activate", succeeded: succeeded, failed: failed.count,
                                    undone: Self.names(of: targets, in: Set(failed)))
         }
-        return ActivationResult(records: records, succeeded: succeeded, failed: failed, message: message)
+        var result = ActivationResult(records: records, succeeded: succeeded, failed: failed, message: message)
+        result.switched = Self.switches(chosen)
+        return result
+    }
+
+    private static func switches(_ chosen: [(String, LibraryFace)]) -> [String: String] {
+        Dictionary(chosen.filter { $0.0 != $0.1.face.path }.map { ($0.0, $0.1.face.path) }, uniquingKeysWith: { first, _ in first })
     }
 
     @concurrent
