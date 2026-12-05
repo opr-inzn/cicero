@@ -553,11 +553,13 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
         return all.filter { $0 <= room }.count * 2 >= all.count ? .minY : .maxY
     }
 
-    private func open(_ index: Int) {
+    @discardableResult
+    private func open(_ index: Int) -> Bool {
         let frames = frames
-        guard let actions, frames.indices.contains(index) else { return }
-        guard CellPopover.shared.show(actions.details(index), from: self, index: index, at: frames[index], closed: actions.closed) else { return }
+        guard let actions, frames.indices.contains(index) else { return false }
+        guard CellPopover.shared.show(actions.details(index), from: self, index: index, at: frames[index], closed: actions.closed) else { return false }
         actions.open(index)
+        return true
     }
 
     override func viewDidMoveToWindow() {
@@ -644,9 +646,8 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
             } else {
                 selection.toggle(actions.item(index), withOpen: isOpen)
                 if isOpen, selection.items.count == 1, let left = selection.items.first, !selection.items.contains(actions.item(index)) {
-                    guard let (row, cell) = firstVisible(of: [left]) else { return CellPopover.shared.close() }
-                    selection.click(left)
-                    return row.open(cell)
+                    guard let (row, cell) = firstVisible(of: [left]), row.open(cell) else { return CellPopover.shared.close() }
+                    return selection.click(left)
                 }
             }
             showOverlay(at: index)
