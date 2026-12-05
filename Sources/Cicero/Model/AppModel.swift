@@ -71,6 +71,7 @@ final class AppModel {
     private(set) var ownFoldersWithFonts: Set<UUID> = []
     var downloads: [DownloadScope: WorkProgress] = [:]
     var isAskingToDownload = false
+    @ObservationIgnored var isTurningOnMembers = false
     @ObservationIgnored var downloadingPaths: [UUID: Set<String>] = [:]
     var fileDownloads: [UUID: DownloadProgress] = [:]
     @ObservationIgnored var fileDownloadTasks: [UUID: Task<[String], Never>] = [:]

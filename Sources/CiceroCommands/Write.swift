@@ -98,6 +98,16 @@ public enum WriteRunner {
                     turningOn.insert(family?.id ?? Names.fold(name))
                 }
             }
+            if families.isEmpty {
+                for (id, paths) in try onlineOnlyMembers(folder: folder, tag: tag, in: context) {
+                    unlisted += paths
+                    turningOn.insert(id)
+                }
+                if !unlisted.isEmpty {
+                    listed = try targets(families: [], folder: folder, tag: tag, in: context).faces
+                    turningOn.formUnion(listed.filter(untilQuit ? \.canActivateTemporarily : \.canActivate).map(\.face.familyName))
+                }
+            }
             if !unlisted.isEmpty {
                 let cloud = Reachability.onlineOnly(among: unlisted + listed.map(\.face.path))
                 if !request.confirmed, !cloud.paths.isEmpty {
@@ -266,6 +276,18 @@ public enum WriteRunner {
         guard !names.isEmpty else { throw CommandError.invalid("Give at least one family.") }
         var seen = Set<String>()
         return try names.map { try Names.family($0, in: context).id }.filter { seen.insert($0).inserted }
+    }
+
+    static func onlineOnlyMembers(folder: String?, tag: String?, in context: LibraryContext) throws -> [String: [String]] {
+        let members: Set<String>
+        if let folder {
+            members = context.data.members(ofSet: try Names.folder(folder, in: context.data).id).families
+        } else if let tag {
+            members = context.data.families(tagged: try Names.tag(tag, in: context.data))
+        } else {
+            return [:]
+        }
+        return context.library.onlineOnlyFamilies.filter { members.contains($0.key) && context.library.family($0.key) == nil }
     }
 
     static func targets(families: [String], folder: String?, tag: String?, in context: LibraryContext) throws -> (faces: [LibraryFace], title: String) {
