@@ -265,6 +265,15 @@ extension AppModel {
             default:
                 break
             }
+            let namedPlace: String? = switch target {
+            case .folder(let id) where id != WatchedFolder.addedFilesID: folderName(id)
+            case .subfolder(_, let rel): (rel as NSString).lastPathComponent
+            default: nil
+            }
+            // Data loss: a place gone since it was named must never fall back to the Fonts folder, where Move would take the files from theirs.
+            if let namedPlace, location == nil, data.installMethod != .inPlace {
+                return showToast("“\(namedPlace)” isn’t available, so nothing was added")
+            }
             let opened = folders.filter { WatchedFolder.detectAppName(forPath: $0.path) == nil }
             guard (method ?? data.installMethod) != .inPlace, !opened.isEmpty else {
                 return add(files, folders: folders, method: method, location: location, target: target)

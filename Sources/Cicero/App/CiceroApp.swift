@@ -130,7 +130,7 @@ struct CiceroCommands: Commands {
             }
         }
         CommandGroup(after: .newItem) {
-            Button("Add Fonts", systemImage: "doc.badge.plus") { model.presentAddFontsPanel(intoSelection: true) }
+            Button("Add Fonts", systemImage: "doc.badge.plus") { model.presentAddFontsPanel(intoSelection: LibraryFocus.shared.isKey) }
                 .keyboardShortcut(opensSelection ? nil : KeyboardShortcut("o"))
             Button("Add Location", systemImage: "folder.badge.plus") { model.presentAddFolderPanel() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
