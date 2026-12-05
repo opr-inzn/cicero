@@ -158,18 +158,19 @@ private struct OnlineOnlyBar: View {
 
     var body: some View {
         let count = relativePath.map { model.onlineOnlyCount(inSubfolder: $0, of: folderID) } ?? model.onlineOnlyCount(inFolder: folderID)
+        let scope = DownloadScope(folder: folderID, relativePath: relativePath)
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Image(systemName: "icloud.and.arrow.down")
                     .foregroundStyle(.secondary)
-                if let progress = model.downloads[folderID] {
+                if let progress = model.downloadProgress(in: scope) {
                     Text("Downloading \(progress.done.plain) of \(progress.total.plain)…")
                     Spacer()
                     ProgressView().controlSize(.small)
                 } else {
                     Text(count == 1 ? "1 font file here is online only, so it isn’t listed." : "\(count.plain) font files here are online only, so they aren’t listed.")
                     Spacer()
-                    Button("Download") { model.downloadOnlineOnlyFonts(inFolder: folderID) }
+                    Button("Download") { model.downloadOnlineOnlyFonts(in: scope) }
                         .controlSize(.small)
                         .help(count == 1
                             ? "Download it from the cloud service so it’s listed. To keep it on this Mac, make the folder available offline in the Finder."
@@ -269,11 +270,11 @@ private struct FolderOutOfReach: View {
                        description: Text(count == 1
                            ? "The font file here is online only: the cloud service keeps it off this Mac. Download it to see it. To keep it on this Mac, make the folder available offline in the Finder."
                            : "The \(count.plain) font files here are online only: the cloud service keeps them off this Mac. Download them to see them. To keep them on this Mac, make the folder available offline in the Finder.")) {
-                if let progress = model.downloads[folderID] {
+                if let progress = model.downloadProgress(in: DownloadScope(folder: folderID)) {
                     ProgressView("Downloading \(progress.done.plain) of \(progress.total.plain)…")
                         .controlSize(.small)
                 } else {
-                    Button("Download") { model.downloadOnlineOnlyFonts(inFolder: folderID) }
+                    Button("Download") { model.downloadOnlineOnlyFonts(in: DownloadScope(folder: folderID)) }
                 }
             }
         }

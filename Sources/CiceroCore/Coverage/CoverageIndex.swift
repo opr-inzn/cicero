@@ -94,9 +94,10 @@ public final class CoverageIndex: Sendable {
                 func addNext() {
                     guard !Task.isCancelled, let (face, stamp) = pending.next() else { return }
                     group.addTask(priority: .utility) {
+                        let wasOnlineOnly = Reachability.isOnlineOnly(face.path)
                         let coverage = self.compute(face)
                         // A file a cloud service took off the Mac reads as empty, which kept would stay after the file comes back with the same stamp.
-                        return (face.id, stamp, Reachability.isOnlineOnly(face.path) ? nil : coverage)
+                        return (face.id, stamp, wasOnlineOnly || Reachability.isOnlineOnly(face.path) ? nil : coverage)
                     }
                 }
                 for _ in 0..<max(2, ProcessInfo.processInfo.activeProcessorCount) { addNext() }
@@ -137,8 +138,9 @@ public final class CoverageIndex: Sendable {
         if let entry = state.withLock({ $0.entries[face.id] }), entry.stamp == stamp {
             return entry.coverage
         }
+        let wasOnlineOnly = Reachability.isOnlineOnly(face.path)
         let coverage = await Task.detached(priority: .userInitiated) { self.compute(face) }.value
-        if Reachability.isOnlineOnly(face.path) { return coverage }
+        if wasOnlineOnly || Reachability.isOnlineOnly(face.path) { return coverage }
         state.withLock {
             $0.entries[face.id] = Entry(stamp: stamp, coverage: coverage)
             $0.dirty = true

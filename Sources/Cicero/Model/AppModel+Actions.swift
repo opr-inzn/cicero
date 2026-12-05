@@ -756,20 +756,31 @@ extension AppModel {
     }
 
     func onlineOnlyCount(inSubfolder rel: String, of id: UUID) -> Int {
-        guard let folder = folder(id), let paths = library.onlineOnlyFiles[id] else { return 0 }
-        let prefixes = FolderPath.prefixes(of: folder, relativePath: rel)
-        return paths.count { path in prefixes.contains(where: path.hasPrefix) }
+        onlineOnlyFiles(in: DownloadScope(folder: id, relativePath: rel)).count
     }
 
-    func downloadOnlineOnlyFonts(inFolder id: UUID) {
-        let paths = library.onlineOnlyFiles[id] ?? []
-        guard !paths.isEmpty, downloads[id] == nil else { return }
+    private func onlineOnlyFiles(in scope: DownloadScope) -> [String] {
+        let paths = library.onlineOnlyFiles[scope.folder] ?? []
+        guard let rel = scope.relativePath else { return paths }
+        guard let folder = folder(scope.folder) else { return [] }
+        let prefixes = FolderPath.prefixes(of: folder, relativePath: rel)
+        return paths.filter { path in prefixes.contains(where: path.hasPrefix) }
+    }
+
+    func downloadProgress(in scope: DownloadScope) -> WorkProgress? {
+        if let progress = downloads[scope] { return progress }
+        return downloads.first { running, _ in running.contains(scope) }?.value
+    }
+
+    func downloadOnlineOnlyFonts(in scope: DownloadScope) {
+        let paths = onlineOnlyFiles(in: scope)
+        guard !paths.isEmpty, downloadProgress(in: scope) == nil else { return }
         guard isNotDownloading(paths) else { return showToast("Wait for the download to finish first") }
-        downloads[id] = WorkProgress(done: 0, total: paths.count)
+        downloads[scope] = WorkProgress(done: 0, total: paths.count)
         Task { [weak self] in
             guard let self else { return }
-            let (failed, stopped) = await trackedDownload(paths) { [weak self] done in self?.downloads[id]?.done = done }
-            downloads[id] = nil
+            let (failed, stopped) = await trackedDownload(paths) { [weak self] done in self?.downloads[scope]?.done = done }
+            downloads[scope] = nil
             if stopped {
                 showToast("Download stopped")
             } else if failed.isEmpty {
