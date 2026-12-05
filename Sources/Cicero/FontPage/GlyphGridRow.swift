@@ -273,6 +273,7 @@ final class CellPopover: NSObject, NSPopoverDelegate {
         current.host.rootView = content
         shown = Shown(popover: current.popover, host: current.host, row: row, index: index, closed: {}, isOverlay: true)
         current.popover.show(relativeTo: rect, of: row, preferredEdge: .minY)
+        if shown?.isPlaced != true { close(animated: false) }
     }
 
     func closeOverlay() {
@@ -643,8 +644,8 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
             } else {
                 selection.toggle(actions.item(index), withOpen: isOpen)
                 if isOpen, selection.items.count == 1, let left = selection.items.first, !selection.items.contains(actions.item(index)) {
-                    selection.click(left)
                     guard let (row, cell) = firstVisible(of: [left]) else { return CellPopover.shared.close() }
+                    selection.click(left)
                     return row.open(cell)
                 }
             }
