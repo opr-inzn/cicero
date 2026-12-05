@@ -797,6 +797,7 @@ extension AppModel {
     func downloadFirst(_ paths: [String], files noun: String = "Font File", to reason: DownloadReason, asking: () -> Void = {},
                        progress: (@MainActor (WorkProgress) -> Void)? = nil) async -> Bool {
         let online = await Task.detached { Reachability.onlineOnly(among: paths) }.value
+        guard !Task.isCancelled else { return false }
         guard !online.paths.isEmpty else { return true }
         asking()
         return await download(online, files: noun, to: reason, progress: progress)
