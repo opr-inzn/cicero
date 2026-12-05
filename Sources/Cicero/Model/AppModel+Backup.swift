@@ -15,7 +15,13 @@ extension AppModel {
         if !selected.isEmpty {
             exportFonts(selected, named: nil)
         } else {
-            exportFonts(visibleFamilies, named: selectedItems.count == 1 ? selectionTitle : nil, folders: exportFolders(for: Array(selectedItems)))
+            let items = Array(selectedItems)
+            var including: (Family, LibraryFace) -> Bool = { _, _ in true }
+            if items.contains(where: { if case .set = $0 { true } else { false } }) {
+                let faces = Set(faces(in: items).map(\.id))
+                including = { faces.contains($1.id) }
+            }
+            exportFonts(visibleFamilies, named: items.count == 1 ? selectionTitle : nil, including: including, folders: exportFolders(for: items))
         }
     }
 
