@@ -136,6 +136,7 @@ extension AppModel {
                     paths.append(path)
                 } else if stat(path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR {
                     let database = url.appendingPathComponent(FontExplorerImport.backupDatabase).path(percentEncoded: false)
+                    guard Reachability.listing({ FileManager.default.fileExists(atPath: database) }) else { continue }
                     paths += [database, database + "-wal", database + "-journal",
                               url.appendingPathComponent(FontExplorerImport.backupPreferences).path(percentEncoded: false)]
                 } else {
