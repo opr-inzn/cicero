@@ -87,7 +87,7 @@ final class CommandRequests {
                 let context = LibraryContext(library: proofing ?? model.library, data: model.data, shown: request.shown, environment: environment)
                 // Asked again after the proofing scan: a change the user cancelled meanwhile must never be made.
                 try refuseIfNotWanted()
-                answer = try await WriteRunner.run(request, in: context, writer: AppRequestWriter(model: model))
+                answer = try await WriteRunner.run(request, in: context, writer: AppRequestWriter(model: model, environment: environment))
             } catch let error as CommandError {
                 answer = error.json
             } catch {
@@ -105,9 +105,11 @@ final class CommandRequests {
 
 final class AppRequestWriter: Writer {
     let model: AppModel
+    let environment: ToolEnvironment
 
-    init(model: AppModel) {
+    init(model: AppModel, environment: ToolEnvironment) {
         self.model = model
+        self.environment = environment
     }
 
     var data: UserData { model.data }
@@ -139,10 +141,12 @@ final class AppRequestWriter: Writer {
         }
     }
 
-    @discardableResult func rescan() async -> Library? {
+    @discardableResult func rescan(shown: ShownFonts) async -> Library? {
         let id = model.rescanQuietly(model.data.folders.map(\.id))
         while model.lastEndedScan < id, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
-        return Task.isCancelled ? nil : model.library
+        if Task.isCancelled { return nil }
+        guard let proofing = try? await LibraryContext.scanForProofing(model.data, shown: shown, environment: environment) else { return model.library }
+        return Task.isCancelled ? nil : proofing
     }
 
     func deactivate(_ faces: [LibraryFace]) async throws -> ActivationResult {

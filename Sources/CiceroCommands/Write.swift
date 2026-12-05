@@ -52,7 +52,7 @@ public protocol Writer: AnyObject {
     func update(_ change: (inout UserData) -> Void)
     func activate(_ faces: [LibraryFace], untilQuit: Bool) async throws -> ActivationResult
     func deactivate(_ faces: [LibraryFace]) async throws -> ActivationResult
-    @discardableResult func rescan() async -> Library?
+    @discardableResult func rescan(shown: ShownFonts) async -> Library?
     var isApp: Bool { get }
     func renameTag(_ old: String, to new: String)
     func deleteTags(_ names: Set<String>)
@@ -72,7 +72,7 @@ public enum WriteRunner {
     public static func run(_ request: WriteRequest, in context: LibraryContext, writer: Writer) async throws -> JSON {
         switch request.command {
         case .rescan:
-            await writer.rescan()
+            await writer.rescan(shown: ShownFonts())
             return changes(changed: [], unchanged: [])
         case .activate(let families, let folder, let tag, let untilQuit):
             if untilQuit, !writer.isApp {
@@ -82,18 +82,29 @@ public enum WriteRunner {
                 throw CommandError.invalid("Give families, --folder or --tag: one of them.")
             }
             var context = context
-            var unlisted: [String] = [], listed: [String] = []
+            var unlisted: [String] = [], listed: [LibraryFace] = []
+            var unlistedFamilies = Set<String>()
             for name in families {
                 let offMac = Names.onlineOnlyPaths(name, in: context)
                 unlisted += offMac
-                let family = offMac.isEmpty ? try Names.family(name, in: context) : try? Names.family(name, in: context)
-                listed += family?.faces.map(\.face.path) ?? []
+                let family: Family?
+                do {
+                    family = try Names.family(name, in: context)
+                } catch let error as CommandError where error.code == .notFound && !offMac.isEmpty {
+                    family = nil
+                }
+                listed += family?.faces ?? []
+                if family == nil { unlistedFamilies.insert(Names.fold(name)) }
             }
-            let cloud = Reachability.onlineOnly(among: unlisted + listed)
-            if !unlisted.isEmpty, !cloud.paths.isEmpty {
-                if !request.confirmed { throw onlineOnlyQuestion(cloud) }
+            if !unlisted.isEmpty {
+                let cloud = Reachability.onlineOnly(among: unlisted + listed.map(\.face.path))
+                if !request.confirmed, !cloud.paths.isEmpty {
+                    let known = listed.filter(untilQuit ? \.canActivateTemporarily : \.canActivate)
+                    let count = Set(known.map(\.face.familyName)).count + unlistedFamilies.count
+                    throw onlineOnlyQuestion(cloud, also: writer.data.asksBeforeActivatingMany && count > UserData.manyFamilies ? manyNote(count) : "")
+                }
                 try await download(cloud.paths)
-                let library = await writer.rescan()
+                let library = await writer.rescan(shown: request.shown)
                 if Task.isCancelled { throw CommandError(.failed, "The command stopped, so nothing changed.") }
                 if let library { context = LibraryContext(library: library, data: writer.data, shown: request.shown, environment: context.environment) }
             }
@@ -102,7 +113,7 @@ public enum WriteRunner {
             let online = Reachability.onlineOnly(among: wanted.map(\.face.path))
             let many = ActivationQuestions.many(for: wanted, title: title, temporarily: untilQuit, data: writer.data)
             if !request.confirmed, !online.paths.isEmpty {
-                throw onlineOnlyQuestion(online, also: many.map { " Turning on \($0.families.plain) families at once can also slow apps down as they open." } ?? "")
+                throw onlineOnlyQuestion(online, also: many.map { manyNote($0.families) } ?? "")
             }
             if !request.confirmed, let prompt = many {
                 throw CommandError(.needsConfirmation, "Turning on \(prompt.families.plain) families asks first. Add --yes to turn them on.",
@@ -232,6 +243,10 @@ public enum WriteRunner {
                             question: .init(kind: "onlineOnly", title: count == 1 ? "Download 1 Font File?" : "Download \(count.plain) Font Files?",
                                             message: (count == 1 ? "It’s online only, so it isn’t on this Mac. To turn it on" : "They’re online only, so they aren’t on this Mac. To turn them on")
                                                 + ", Cicero downloads \(size)." + note))
+    }
+
+    private static func manyNote(_ families: Int) -> String {
+        " Turning on \(families.plain) families at once can also slow apps down as they open."
     }
 
     private static func download(_ paths: [String]) async throws {
