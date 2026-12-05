@@ -128,8 +128,8 @@ final class ClosedAppWriter: Writer {
         return result
     }
 
-    @discardableResult func rescan() async -> Library? {
-        try? await LibraryContext.load(environment, rescan: true).library
+    @discardableResult func rescan(shown: ShownFonts) async -> Library? {
+        try? await LibraryContext.load(environment, rescan: true, shown: shown).library
     }
 
     // Nothing turns without the note: a command stopped halfway would leave changes the records never learn of.
