@@ -797,14 +797,17 @@ extension AppModel {
         Task { go(await Task.detached { Reachability.onlineOnly(among: paths) }.value) }
     }
 
-    func downloadFirst(_ paths: [String], files noun: String = "Font File", to reason: DownloadReason, asking: () -> Void = {}) async -> Bool {
+    func downloadFirst(_ paths: [String], files noun: String = "Font File", to reason: DownloadReason, asking: () -> Void = {},
+                       progress: (@MainActor (WorkProgress) -> Void)? = nil) async -> Bool {
         let online = await Task.detached { Reachability.onlineOnly(among: paths) }.value
+        guard !Task.isCancelled else { return false }
         guard !online.paths.isEmpty else { return true }
         asking()
-        return await download(online, files: noun, to: reason)
+        return await download(online, files: noun, to: reason, progress: progress)
     }
 
-    private func download(_ online: (paths: [String], bytes: Int64), files noun: String, to reason: DownloadReason) async -> Bool {
+    private func download(_ online: (paths: [String], bytes: Int64), files noun: String, to reason: DownloadReason,
+                          progress: (@MainActor (WorkProgress) -> Void)? = nil) async -> Bool {
         guard !isAskingToDownload else {
             showToast("Answer the download question first")
             return false
@@ -833,7 +836,8 @@ extension AppModel {
             showToast("Wait for the download to finish first")
             return false
         }
-        let (failed, stopped) = await trackedDownload(online.paths)
+        progress?(WorkProgress(done: 0, total: count))
+        let (failed, stopped) = await trackedDownload(online.paths) { @MainActor done in progress?(WorkProgress(done: done, total: count)) }
         guard !Task.isCancelled else { return false }
         guard !stopped else {
             showToast("Download stopped")
