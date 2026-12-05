@@ -14,7 +14,7 @@ Each version’s notes here become its release notes on the [releases page](http
 - **Several glyphs in one popup:** when you select two or more glyphs, a popup shows them on top of each other on the baseline. The glyph you clicked last is solid, and the others are see-through behind it. **Copy Characters** copies their characters with a space between them, and **Copy as Vectors** copies one SVG file for each glyph.
 - **Subfolders:** make folders inside your folders, or import them with their folders from FontExplorer X.
 - **Export a folder with its subfolders:** **Export Fonts** on a folder keeps its subfolders as folders in the export, with each font in the folders it is in.
-- **No surprise downloads:** Cicero no longer makes macOS download online-only fonts from iCloud Drive, Dropbox or Google Drive on its own. When an action needs them, Cicero asks first and shows the download. The `cicero` command asks too, and downloads with `--yes`.
+- **No surprise downloads:** Cicero no longer makes macOS download online-only fonts from iCloud Drive, Dropbox or Google Drive on its own. When an action needs them, Cicero asks first and shows the download. Turning on a folder or a tag also asks to download its families that are online only, then turns them on with the rest. The `cicero` command asks too, and downloads with `--yes`.
 
 ## 0.13.0
 
