@@ -777,12 +777,15 @@ extension AppModel {
         guard !paths.isEmpty, downloadProgress(in: scope) == nil else { return }
         guard isNotDownloading(paths) else { return showToast("Wait for the download to finish first") }
         downloads[scope] = WorkProgress(done: 0, total: paths.count)
+        let wanted = Set(paths).filter { library.neverOnDisk.contains($0) || data.records.inPlace.contains($0) }
         Task { [weak self] in
             guard let self else { return }
             let (failed, stopped) = await trackedDownload(paths) { [weak self] state in
                 if self?.downloads[scope]?.done != state.files { self?.downloads[scope]?.done = state.files }
             }
             if failed.count < paths.count {
+                downloadedToTurnOn.formUnion(wanted.subtracting(failed))
+                turnOnDownloaded()
                 let scan = rescan(), deadline = ContinuousClock.now + .seconds(60)
                 while lastEndedScan < scan, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
             }

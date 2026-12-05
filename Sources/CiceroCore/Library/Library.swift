@@ -91,13 +91,15 @@ public struct Library: Sendable {
     public let offlineFamilies: Set<String>
     public let offlinePaths: Set<String>
     public let onlineOnlyFamilies: [String: [String]]
+    public let neverOnDisk: Set<String>
     public let goneFiles: Set<String>
     public let hasFacesOnUntilQuit: Bool
     public let folderTrees: [UUID: FolderTree]
 
     public init(families: [Family], unreadableFiles: [String], activePaths: Set<String>, fingerprint: Int, changedPaths: Set<String> = [],
                 unavailableFolders: [UUID: FolderAvailability] = [:], onlineOnlyFiles: [UUID: [String]] = [:], offlineFamilies: Set<String> = [],
-                offlinePaths: Set<String> = [], onlineOnlyFamilies: [String: [String]] = [:], goneFiles: Set<String> = [], folderTrees: [UUID: FolderTree] = [:]) {
+                offlinePaths: Set<String> = [], onlineOnlyFamilies: [String: [String]] = [:], neverOnDisk: Set<String> = [], goneFiles: Set<String> = [],
+                folderTrees: [UUID: FolderTree] = [:]) {
         self.families = families
         self.unreadableFiles = unreadableFiles
         self.activePaths = activePaths
@@ -108,6 +110,7 @@ public struct Library: Sendable {
         self.offlineFamilies = offlineFamilies
         self.offlinePaths = offlinePaths
         self.onlineOnlyFamilies = onlineOnlyFamilies
+        self.neverOnDisk = neverOnDisk
         self.goneFiles = goneFiles
         self.folderTrees = folderTrees
         var index: [String: Int] = [:]
@@ -154,7 +157,7 @@ public struct Library: Sendable {
         return Library(
             families: families, unreadableFiles: unreadableFiles, activePaths: activePaths, fingerprint: fingerprint,
             changedPaths: changedPaths, unavailableFolders: unavailableFolders, onlineOnlyFiles: onlineOnlyFiles,
-            offlineFamilies: offlineFamilies, offlinePaths: offlinePaths, onlineOnlyFamilies: onlineOnlyFamilies, goneFiles: goneFiles,
+            offlineFamilies: offlineFamilies, offlinePaths: offlinePaths, onlineOnlyFamilies: onlineOnlyFamilies, neverOnDisk: neverOnDisk, goneFiles: goneFiles,
             folderTrees: FolderTree.build(families: families, folders: folders)
         )
     }
@@ -928,6 +931,7 @@ public final class LibraryScanner: Sendable {
         a.families == b.families && a.unreadableFiles == b.unreadableFiles && a.activePaths == b.activePaths
             && a.unavailableFolders == b.unavailableFolders && a.onlineOnlyFiles == b.onlineOnlyFiles
             && a.offlineFamilies == b.offlineFamilies && a.offlinePaths == b.offlinePaths
+            && a.onlineOnlyFamilies == b.onlineOnlyFamilies && a.neverOnDisk == b.neverOnDisk
     }
 
     // MARK: Building
@@ -1015,10 +1019,22 @@ public final class LibraryScanner: Sendable {
             keepOffline(path, families: Set(file.faces.map(\.familyName).filter { !$0.hasPrefix(".") && !$0.isEmpty }))
         }
         // What was out of reach before stays so while its disk is away, also when the face cache doesn't know it (deleted, or from an older version).
-        let carried = state.withLock { state in state.restored.map(Self.offlineKnown) ?? state.offlineKnown }
+        let (carried, previous) = state.withLock { state in (state.restored.map(Self.offlineKnown) ?? state.offlineKnown, state.restored ?? state.last?.library) }
         for (path, families) in carried where found[path] == nil && files[path] == nil && reach.keeps(path) {
             keepOffline(path, families: families)
         }
+        // A file back on disk but not read yet, as while a cloud service still writes it, stays known, or the next scan would take it for a new font and turn it on.
+        for (path, families) in carried where found[path] != nil && files[path] == nil {
+            offlinePaths.insert(path)
+            offlineKnown[path] = families
+        }
+        let seenOnlineOnly = Set(previous.map { Array($0.onlineOnlyFiles.values.joined()) } ?? [])
+        var neverOnDisk = Set<String>()
+        for path in reach.onlineOnlyPaths where files[path] == nil && offlineKnown[path] == nil {
+            guard let previous, previous.neverOnDisk.contains(path) || !seenOnlineOnly.contains(path) else { continue }
+            neverOnDisk.insert(path)
+        }
+        for path in previous?.neverOnDisk ?? [] where found[path] != nil && files[path] == nil { neverOnDisk.insert(path) }
 
         var hasher = Hasher()
         for family in families {
@@ -1040,9 +1056,10 @@ public final class LibraryScanner: Sendable {
         hasher.combine(reach.folders)
         hasher.combine(reach.onlineOnly)
         hasher.combine(offline)
+        hasher.combine(neverOnDisk)
         let library = Library(families: families, unreadableFiles: unreadable, activePaths: activePaths, fingerprint: hasher.finalize(), changedPaths: [],
                               unavailableFolders: reach.folders, onlineOnlyFiles: reach.onlineOnly, offlineFamilies: offline, offlinePaths: offlinePaths,
-                              onlineOnlyFamilies: onlineOnlyFamilies.mapValues { $0.sorted() }, goneFiles: reach.goneFiles, folderTrees: FolderTree.build(families: families, folders: input.folders))
+                              onlineOnlyFamilies: onlineOnlyFamilies.mapValues { $0.sorted() }, neverOnDisk: neverOnDisk, goneFiles: reach.goneFiles, folderTrees: FolderTree.build(families: families, folders: input.folders))
         return (library, offlineKnown)
     }
 
@@ -1050,6 +1067,9 @@ public final class LibraryScanner: Sendable {
         var known: [String: Set<String>] = [:]
         for face in library.families.lazy.flatMap(\.faces) {
             for copy in [FaceCopy(face)] + face.copies { known[copy.face.path, default: []].insert(copy.face.familyName) }
+        }
+        for (name, paths) in library.onlineOnlyFamilies {
+            for path in paths { known[path, default: []].insert(name) }
         }
         for path in library.offlinePaths where known[path] == nil { known[path] = library.offlineFamilies }
         return known

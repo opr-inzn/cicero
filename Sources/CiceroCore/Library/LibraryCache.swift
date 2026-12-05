@@ -67,6 +67,12 @@ enum LibraryCache {
             writer.write(id)
             writer.write(volume)
         }
+        writer.write(UInt32(library.onlineOnlyFamilies.count))
+        for (name, paths) in library.onlineOnlyFamilies {
+            writer.write(name)
+            writer.write(paths)
+        }
+        writer.write(Array(library.neverOnDisk))
         return writer.data
     }
 
@@ -131,8 +137,18 @@ enum LibraryCache {
                     let id = try reader.uuid()
                     unavailable[id] = .disconnected(try reader.string())
                 }
+                var onlineOnlyFamilies: [String: [String]] = [:]
+                var neverOnDisk = Set<String>()
+                if reader.remaining > 0 {
+                    for _ in 0..<Int(try reader.u32()) {
+                        let name = try reader.string()
+                        onlineOnlyFamilies[name] = try reader.strings()
+                    }
+                    neverOnDisk = Set(try reader.strings())
+                }
                 return Library(families: families, unreadableFiles: unreadable, activePaths: activePaths, fingerprint: fingerprint,
-                               unavailableFolders: unavailable, onlineOnlyFiles: onlineOnly, offlineFamilies: offline, offlinePaths: offlinePaths)
+                               unavailableFolders: unavailable, onlineOnlyFiles: onlineOnly, offlineFamilies: offline, offlinePaths: offlinePaths,
+                               onlineOnlyFamilies: onlineOnlyFamilies, neverOnDisk: neverOnDisk)
             } catch {
                 return nil
             }
