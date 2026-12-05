@@ -161,9 +161,18 @@ struct MainWindow: View {
             model.searchText
         } set: { text in
             guard text != model.searchText else { return }
-            if text.count > model.searchText.count { model.openFamilyID = nil }
+            if !Self.isDeletion(text, from: model.searchText) { model.openFamilyID = nil }
             model.searchText = text
         }
+    }
+
+    private static func isDeletion(_ text: String, from old: String) -> Bool {
+        // One Backspace takes out one mark, as in "हिन्दी" or the accent of "é", so the count of Characters can stay the same.
+        let new = Array(text.decomposedStringWithCanonicalMapping.unicodeScalars)
+        let old = Array(old.decomposedStringWithCanonicalMapping.unicodeScalars)
+        guard new.count < old.count else { return false }
+        let head = zip(old, new).prefix { $0 == $1 }.count
+        return old.suffix(new.count - head).elementsEqual(new.dropFirst(head))
     }
 
     private var searchTokens: Binding<[SearchToken]> {
