@@ -518,9 +518,11 @@ final class AppModel {
         rescan(changes.map(ScanScope.files) ?? .everything, check: check)
     }
 
-    func rescanQuietly(_ ids: [UUID]) {
+    @discardableResult
+    func rescanQuietly(_ ids: [UUID]) -> Int {
         let scan = rescan()
         for id in ids { quietLocations[id] = max(quietLocations[id] ?? scan, scan) }
+        return scan
     }
 
     @discardableResult

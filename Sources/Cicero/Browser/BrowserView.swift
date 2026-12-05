@@ -165,12 +165,12 @@ private struct OnlineOnlyBar: View {
                 if let progress = model.downloads[folderID] {
                     Text("Downloading \(progress.done.plain) of \(progress.total.plain)…")
                     Spacer()
-                    ProgressView().controlSize(.small)
                 } else {
                     Text(count == 1 ? "1 font file here is online only, so it isn’t listed." : "\(count.plain) font files here are online only, so they aren’t listed.")
                     Spacer()
                     Button("Download") { model.downloadOnlineOnlyFonts(inFolder: folderID) }
                         .controlSize(.small)
+                        .accessibilityLabel("Download")
                         .help(count == 1
                             ? "Download it from the cloud service so it’s listed. To keep it on this Mac, make the folder available offline in the Finder."
                             : "Download them from the cloud service so they’re listed. To keep them on this Mac, make the folder available offline in the Finder.")
@@ -270,10 +270,11 @@ private struct FolderOutOfReach: View {
                            ? "The font file here is online only: the cloud service keeps it off this Mac. Download it to see it. To keep it on this Mac, make the folder available offline in the Finder."
                            : "The \(count.plain) font files here are online only: the cloud service keeps them off this Mac. Download them to see them. To keep them on this Mac, make the folder available offline in the Finder.")) {
                 if let progress = model.downloads[folderID] {
-                    ProgressView("Downloading \(progress.done.plain) of \(progress.total.plain)…")
-                        .controlSize(.small)
+                    Text("Downloading \(progress.done.plain) of \(progress.total.plain)…")
+                        .foregroundStyle(.secondary)
                 } else {
                     Button("Download") { model.downloadOnlineOnlyFonts(inFolder: folderID) }
+                        .accessibilityLabel("Download")
                 }
             }
         }

@@ -100,6 +100,7 @@ private struct FolderRow: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Button("Download") { model.downloadOnlineOnlyFonts(inFolder: folder.id) }
+                        .accessibilityLabel("Download")
                         .buttonStyle(.link)
                         .font(.caption)
                         .help(onlineOnly == 1 ? "Download it from the cloud service so it’s listed" : "Download them from the cloud service so they’re listed")

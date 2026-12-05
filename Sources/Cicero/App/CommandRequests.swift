@@ -139,9 +139,10 @@ final class AppRequestWriter: Writer {
         }
     }
 
-    func rescan() async {
-        let id = model.rescan()
-        while model.lastEndedScan < id { try? await Task.sleep(for: .milliseconds(100)) }
+    @discardableResult func rescan() async -> Library? {
+        let id = model.rescanQuietly(model.data.folders.map(\.id))
+        while model.lastEndedScan < id, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
+        return Task.isCancelled ? nil : model.library
     }
 
     func deactivate(_ faces: [LibraryFace]) async throws -> ActivationResult {

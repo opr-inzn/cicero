@@ -52,7 +52,7 @@ public protocol Writer: AnyObject {
     func update(_ change: (inout UserData) -> Void)
     func activate(_ faces: [LibraryFace], untilQuit: Bool) async throws -> ActivationResult
     func deactivate(_ faces: [LibraryFace]) async throws -> ActivationResult
-    func rescan() async
+    @discardableResult func rescan() async -> Library?
     var isApp: Bool { get }
     func renameTag(_ old: String, to new: String)
     func deleteTags(_ names: Set<String>)
@@ -78,32 +78,39 @@ public enum WriteRunner {
             if untilQuit, !writer.isApp {
                 throw CommandError(.appNotOpen, "--until-quit needs Cicero open: Cicero turns those fonts off when it quits. Open Cicero, or leave out --until-quit.")
             }
+            guard [!families.isEmpty, folder != nil, tag != nil].count(where: \.self) == 1 else {
+                throw CommandError.invalid("Give families, --folder or --tag: one of them.")
+            }
+            var context = context
+            var unlisted: [String] = [], listed: [String] = []
+            for name in families {
+                let offMac = Names.onlineOnlyPaths(name, in: context)
+                unlisted += offMac
+                let family = offMac.isEmpty ? try Names.family(name, in: context) : try? Names.family(name, in: context)
+                listed += family?.faces.map(\.face.path) ?? []
+            }
+            let cloud = Reachability.onlineOnly(among: unlisted + listed)
+            if !unlisted.isEmpty, !cloud.paths.isEmpty {
+                if !request.confirmed { throw onlineOnlyQuestion(cloud) }
+                try await download(cloud.paths)
+                let library = await writer.rescan()
+                if Task.isCancelled { throw CommandError(.failed, "The command stopped, so nothing changed.") }
+                if let library { context = LibraryContext(library: library, data: writer.data, shown: request.shown, environment: context.environment) }
+            }
             let (faces, title) = try targets(families: families, folder: folder, tag: tag, in: context)
             let wanted = faces.filter(untilQuit ? \.canActivateTemporarily : \.canActivate)
             let online = Reachability.onlineOnly(among: wanted.map(\.face.path))
             let many = ActivationQuestions.many(for: wanted, title: title, temporarily: untilQuit, data: writer.data)
             if !request.confirmed, !online.paths.isEmpty {
-                let count = online.paths.count, size = online.bytes.formatted(.byteCount(style: .file))
-                let manyNote = many.map { " Turning on \($0.families.plain) families at once can also slow apps down as they open." } ?? ""
-                throw CommandError(.needsConfirmation, (count == 1 ? "1 font file is online only. Add --yes to download \(size) and turn it on."
-                                                                    : "\(count.plain) font files are online only. Add --yes to download \(size) and turn them on.") + manyNote,
-                                   question: .init(kind: "onlineOnly", title: count == 1 ? "Download 1 Font File?" : "Download \(count.plain) Font Files?",
-                                                   message: (count == 1 ? "It’s online only, so it isn’t on this Mac. To turn it on" : "They’re online only, so they aren’t on this Mac. To turn them on")
-                                                       + ", Cicero downloads \(size)." + manyNote))
+                throw onlineOnlyQuestion(online, also: many.map { " Turning on \($0.families.plain) families at once can also slow apps down as they open." } ?? "")
             }
             if !request.confirmed, let prompt = many {
                 throw CommandError(.needsConfirmation, "Turning on \(prompt.families.plain) families asks first. Add --yes to turn them on.",
                                    question: .init(kind: "manyFamilies", title: "Activate \(prompt.families.plain) Families?",
                                                    message: "Apps load every font that’s on as they open, so this many at once can slow them down."))
             }
-            let failed = await Reachability.download(online.paths, progress: { _ in })
-            FontLoader.shared.invalidate(paths: Set(online.paths).subtracting(failed))
+            try await download(online.paths)
             if Task.isCancelled { throw CommandError(.failed, "The command stopped, so nothing changed.") }
-            if !failed.isEmpty {
-                throw CommandError(.failed, failed.count == 1 && online.paths.count == 1
-                    ? "Couldn’t download the font file, so nothing changed. Check your connection and try again."
-                    : "Couldn’t download \(failed.count.plain) of \(online.paths.count.plain) font files, so nothing changed. Check your connection and try again.")
-            }
             let records = writer.data.records
             let result = wanted.isEmpty ? nil : try await writer.activate(wanted, untilQuit: untilQuit)
             return answer(faces: faces, wanted: wanted, result: result, records: records, on: true)
@@ -215,6 +222,27 @@ public enum WriteRunner {
             guard note != old else { return changes(changed: [], unchanged: [id]) }
             writer.update { $0.familyNotes[id] = note }
             return changes(changed: [id], unchanged: [])
+        }
+    }
+
+    private static func onlineOnlyQuestion(_ online: (paths: [String], bytes: Int64), also note: String = "") -> CommandError {
+        let count = online.paths.count, size = online.bytes.formatted(.byteCount(style: .file))
+        return CommandError(.needsConfirmation, (count == 1 ? "1 font file is online only. Add --yes to download \(size) and turn it on."
+                                                             : "\(count.plain) font files are online only. Add --yes to download \(size) and turn them on.") + note,
+                            question: .init(kind: "onlineOnly", title: count == 1 ? "Download 1 Font File?" : "Download \(count.plain) Font Files?",
+                                            message: (count == 1 ? "It’s online only, so it isn’t on this Mac. To turn it on" : "They’re online only, so they aren’t on this Mac. To turn them on")
+                                                + ", Cicero downloads \(size)." + note))
+    }
+
+    private static func download(_ paths: [String]) async throws {
+        guard !paths.isEmpty else { return }
+        let failed = await Reachability.download(paths, progress: { _ in })
+        FontLoader.shared.invalidate(paths: Set(paths).subtracting(failed))
+        if Task.isCancelled { throw CommandError(.failed, "The command stopped, so nothing changed.") }
+        guard failed.isEmpty else {
+            throw CommandError(.failed, failed.count == 1 && paths.count == 1
+                ? "Couldn’t download the font file, so nothing changed. Check your connection and try again."
+                : "Couldn’t download \(failed.count.plain) of \(paths.count.plain) font files, so nothing changed. Check your connection and try again.")
         }
     }
 

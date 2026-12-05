@@ -90,13 +90,14 @@ public struct Library: Sendable {
     public let onlineOnlyFiles: [UUID: [String]]
     public let offlineFamilies: Set<String>
     public let offlinePaths: Set<String>
+    public let onlineOnlyFamilies: [String: [String]]
     public let goneFiles: Set<String>
     public let hasFacesOnUntilQuit: Bool
     public let folderTrees: [UUID: FolderTree]
 
     public init(families: [Family], unreadableFiles: [String], activePaths: Set<String>, fingerprint: Int, changedPaths: Set<String> = [],
                 unavailableFolders: [UUID: FolderAvailability] = [:], onlineOnlyFiles: [UUID: [String]] = [:], offlineFamilies: Set<String> = [],
-                offlinePaths: Set<String> = [], goneFiles: Set<String> = [], folderTrees: [UUID: FolderTree] = [:]) {
+                offlinePaths: Set<String> = [], onlineOnlyFamilies: [String: [String]] = [:], goneFiles: Set<String> = [], folderTrees: [UUID: FolderTree] = [:]) {
         self.families = families
         self.unreadableFiles = unreadableFiles
         self.activePaths = activePaths
@@ -106,6 +107,7 @@ public struct Library: Sendable {
         self.onlineOnlyFiles = onlineOnlyFiles
         self.offlineFamilies = offlineFamilies
         self.offlinePaths = offlinePaths
+        self.onlineOnlyFamilies = onlineOnlyFamilies
         self.goneFiles = goneFiles
         self.folderTrees = folderTrees
         var index: [String: Int] = [:]
@@ -152,7 +154,7 @@ public struct Library: Sendable {
         return Library(
             families: families, unreadableFiles: unreadableFiles, activePaths: activePaths, fingerprint: fingerprint,
             changedPaths: changedPaths, unavailableFolders: unavailableFolders, onlineOnlyFiles: onlineOnlyFiles,
-            offlineFamilies: offlineFamilies, offlinePaths: offlinePaths, goneFiles: goneFiles,
+            offlineFamilies: offlineFamilies, offlinePaths: offlinePaths, onlineOnlyFamilies: onlineOnlyFamilies, goneFiles: goneFiles,
             folderTrees: FolderTree.build(families: families, folders: folders)
         )
     }
@@ -1002,8 +1004,10 @@ public final class LibraryScanner: Sendable {
         var offline = Set<String>()
         var offlinePaths = Set<String>()
         var offlineKnown: [String: Set<String>] = [:]
+        var onlineOnlyFamilies: [String: [String]] = [:]
         func keepOffline(_ path: String, families: Set<String>) {
             if !reach.onlineOnlyPaths.contains(path) { offlinePaths.insert(path) }
+            if reach.onlineOnlyPaths.contains(path) { for name in families { onlineOnlyFamilies[name, default: []].append(path) } }
             offlineKnown[path] = families
             for name in families where byFamily[name] == nil { offline.insert(name) }
         }
@@ -1038,7 +1042,7 @@ public final class LibraryScanner: Sendable {
         hasher.combine(offline)
         let library = Library(families: families, unreadableFiles: unreadable, activePaths: activePaths, fingerprint: hasher.finalize(), changedPaths: [],
                               unavailableFolders: reach.folders, onlineOnlyFiles: reach.onlineOnly, offlineFamilies: offline, offlinePaths: offlinePaths,
-                              goneFiles: reach.goneFiles, folderTrees: FolderTree.build(families: families, folders: input.folders))
+                              onlineOnlyFamilies: onlineOnlyFamilies.mapValues { $0.sorted() }, goneFiles: reach.goneFiles, folderTrees: FolderTree.build(families: families, folders: input.folders))
         return (library, offlineKnown)
     }
 

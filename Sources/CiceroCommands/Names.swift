@@ -25,6 +25,11 @@ enum Names {
         }))
     }
 
+    static func onlineOnlyPaths(_ typed: String, in context: LibraryContext) -> [String] {
+        let key = fold(typed)
+        return context.library.onlineOnlyFamilies.filter { fold($0.key) == key }.flatMap(\.value)
+    }
+
     static func style(_ typed: String, of family: Family) throws -> LibraryFace {
         let key = fold(typed)
         let found = family.faces.filter { fold($0.face.styleName) == key || fold($0.face.postScriptName) == key }

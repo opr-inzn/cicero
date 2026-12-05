@@ -13,6 +13,8 @@ public final class FolderWatcher {
     private var rawHidden: [String] = []
     private var hiddenFolders: [String] = []
     private var aliases: [(resolved: String, given: String)] = []
+    private var generation = 0
+    private static let creating = DispatchQueue(label: "Cicero folder watching")
 
     public init(onChange: @escaping (Set<String>?) -> Void) {
         self.onChange = onChange
@@ -42,7 +44,9 @@ public final class FolderWatcher {
         fileFolders = parents.map { LibraryScanner.realPath($0) + "/" }
         aliases = Set(watched).map { (LibraryScanner.realPath($0) + "/", $0 + "/") }.sorted { $0.resolved.count > $1.resolved.count }
         guard !watched.isEmpty else { return }
-        var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
+        generation += 1
+        let generation = generation
+        nonisolated(unsafe) let info = Unmanaged.passUnretained(self).toOpaque()
         let callback: FSEventStreamCallback = { _, info, count, eventPaths, eventFlags, _ in
             guard let info else { return }
             let paths = Unmanaged<CFArray>.fromOpaque(eventPaths).takeUnretainedValue() as? [String] ?? []
@@ -62,15 +66,33 @@ public final class FolderWatcher {
         let flags = FSEventStreamCreateFlags(
             kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagWatchRoot | kFSEventStreamCreateFlagNoDefer
         )
-        guard let stream = FSEventStreamCreate(
-            nil, callback, &context, watched as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.5, flags
-        ) else { return self.watched = [] }
-        self.stream = stream
-        FSEventStreamSetDispatchQueue(stream, .main)
-        FSEventStreamStart(stream)
+        // Made off the main thread: FSEventStreamCreate opens every watched folder, and that open waits while macOS asks the user for access to one, like Downloads or iCloud Drive.
+        let started = ContinuousClock.now
+        Self.creating.async { [weak self] in
+            var context = FSEventStreamContext(version: 0, info: info, retain: nil, release: nil, copyDescription: nil)
+            nonisolated(unsafe) let stream = FSEventStreamCreate(
+                nil, callback, &context, watched as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.5, flags
+            )
+            let late = ContinuousClock.now - started > .seconds(1)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let stream else {
+                        if let self, self.generation == generation { self.watched = [] }
+                        return
+                    }
+                    guard let self, self.generation == generation, self.stream == nil else { return FSEventStreamRelease(stream) }
+                    self.stream = stream
+                    FSEventStreamSetDispatchQueue(stream, .main)
+                    FSEventStreamStart(stream)
+                    // Changes while the stream was being made aren't in it.
+                    if late { self.onChange(nil) }
+                }
+            }
+        }
     }
 
     private func stop() {
+        generation += 1
         guard let stream else { return }
         FSEventStreamStop(stream)
         FSEventStreamInvalidate(stream)

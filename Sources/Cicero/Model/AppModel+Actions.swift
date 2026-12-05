@@ -769,6 +769,10 @@ extension AppModel {
         Task { [weak self] in
             guard let self else { return }
             let (failed, stopped) = await trackedDownload(paths) { [weak self] done in self?.downloads[id]?.done = done }
+            if failed.count < paths.count {
+                let scan = rescan(), deadline = ContinuousClock.now + .seconds(60)
+                while lastEndedScan < scan, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
+            }
             downloads[id] = nil
             if stopped {
                 showToast("Download stopped")
@@ -779,7 +783,6 @@ extension AppModel {
                     ? "Couldn’t download the font file. Check your connection and try again"
                     : "Couldn’t download \(failed.count.plain) of \(paths.count.plain) font files. Check your connection and try again")
             }
-            rescan()
         }
     }
 
