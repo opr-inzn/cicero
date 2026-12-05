@@ -1230,12 +1230,29 @@ extension AppModel {
     }
 
     private func afterDownloadingMembers(of items: [SidebarItem], then work: @escaping () -> Void) {
-        var members = Set<String>()
-        for case .set(let id) in items where data.sets.contains(where: { $0.id == id }) { members.formUnion(data.members(ofSet: id).families) }
-        let paths = library.onlineOnlyFamilies.filter { members.contains($0.key) && library.family($0.key) == nil }.values.flatMap(\.self)
-        guard !paths.isEmpty else { return work() }
-        Task { [weak self] in
-            guard let self, await downloadFirst(paths, to: .turnOn) else { return }
+        guard !isTurningOnMembers else { return showToast("Wait for the download to finish first") }
+        var unlisted: [String] = [], listed: [String] = []
+        for case .set(let id) in items where data.sets.contains(where: { $0.id == id }) {
+            let members = data.members(ofSet: id)
+            for key in members.families {
+                if let family = library.family(key) {
+                    let styles = members.styles[key]
+                    listed += family.faces.filter { styles?.contains($0.face.postScriptName) ?? true }.map(\.face.path)
+                } else {
+                    unlisted += library.onlineOnlyFamilies[key] ?? []
+                }
+            }
+        }
+        if unlisted.isEmpty, listed.count <= 200, Reachability.onlineOnly(among: listed).paths.isEmpty { return work() }
+        isTurningOnMembers = true
+        Task { [weak self, unlisted, listed] in
+            guard let self else { return }
+            defer { isTurningOnMembers = false }
+            let online = await Task.detached { Reachability.onlineOnly(among: unlisted + listed) }.value
+            if online.paths.isEmpty, unlisted.isEmpty { return work() }
+            if !online.paths.isEmpty {
+                guard await download(online, files: "Font File", to: .turnOn) else { return }
+            }
             let scan = rescanQuietly(data.folders.map(\.id)), deadline = ContinuousClock.now + .seconds(60)
             while lastEndedScan < scan, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
             work()
