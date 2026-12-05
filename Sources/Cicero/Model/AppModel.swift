@@ -710,7 +710,7 @@ final class AppModel {
         let previousMeasured = first ? [] : measurements.measuredFaceIDs(of: library.families)
         let known = Set(library.families.lazy.flatMap(\.faces).map(\.face.path))
         if !store.isReadOnly { data.recordActivations(from: library, to: new) }
-        let offline = library.offlinePaths
+        let offline = library.offlinePaths.union(library.onlineOnlyFiles.values.joined())
         library = new
         if !store.isReadOnly { activateAddedFonts(knowing: known, offline: offline) }
         fixGoneSubfolderSelection(in: new)
@@ -759,6 +759,14 @@ final class AppModel {
         keepOn(faces(in: active).filter { face in
             let path = face.face.path
             return !known.contains(path) && (!offline.contains(path) || data.records.inPlace.contains(path)) && !isLinked(path)
+        })
+    }
+
+    func turnOnDownloaded(_ paths: Set<String>) {
+        guard data.activatesLocationFonts, !store.isReadOnly, job != .restoring, !paths.isEmpty else { return }
+        let isLinked = linkedToApps()
+        keepOn(faces(in: data.folders.filter { $0.appName == nil && $0.apps.isEmpty }).filter { face in
+            paths.contains(face.face.path) && !isLinked(face.face.path)
         })
     }
 
