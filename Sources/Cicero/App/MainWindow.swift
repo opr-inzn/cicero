@@ -161,9 +161,15 @@ struct MainWindow: View {
             model.searchText
         } set: { text in
             guard text != model.searchText else { return }
-            if text.count > model.searchText.count { model.openFamilyID = nil }
+            if !Self.isDeletion(text, from: model.searchText) { model.openFamilyID = nil }
             model.searchText = text
         }
+    }
+
+    private static func isDeletion(_ text: String, from old: String) -> Bool {
+        guard text.count < old.count else { return false }
+        let head = zip(old, text).prefix { $0 == $1 }.count
+        return old.hasSuffix(text.dropFirst(head))
     }
 
     private var searchTokens: Binding<[SearchToken]> {
