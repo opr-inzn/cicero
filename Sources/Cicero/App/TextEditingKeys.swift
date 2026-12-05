@@ -7,10 +7,15 @@ enum TextEditingKeys {
 
     static func install() {
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            if event.keyCode == 53 { mainWindowEscape = event.window != nil && event.window === mainWindow ? event.timestamp : nil }
-            return handle(event, in: NSApp.keyWindow)
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]) { event in
+            let isEscape = event.type == .keyDown && event.keyCode == 53 && event.modifierFlags.isDisjoint(with: [.command, .shift, .option, .control])
+            mainWindowEscape = isEscape && event.window != nil && event.window === mainWindow ? event.timestamp : nil
+            return event.type == .keyDown ? handle(event, in: NSApp.keyWindow) : event
         }
+    }
+
+    static func forgetEscape() {
+        mainWindowEscape = nil
     }
 
     static func recentEscape() -> TimeInterval? {

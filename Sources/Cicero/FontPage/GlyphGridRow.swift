@@ -251,6 +251,7 @@ final class CellPopover: NSObject, NSPopoverDelegate {
                 return event
             }
             self.close()
+            TextEditingKeys.forgetEscape()
             return nil
         }
         return true
