@@ -1213,16 +1213,33 @@ extension AppModel {
     }
 
     func activateFonts(in rows: [SidebarRow]) {
-        let faces = faces(in: rows.map(\.item), turningOn: true)
-        let names = rows.map { "“\($0.title)”" }.listed()
-        guard !faces.isEmpty else { return showToast(self.faces(in: rows.map(\.item)).isEmpty ? "There are no fonts in \(names)" : "Already active") }
-        activate(faces, title: names)
+        afterDownloadingMembers(of: rows.map(\.item)) { [self] in
+            let faces = faces(in: rows.map(\.item), turningOn: true)
+            let names = rows.map { "“\($0.title)”" }.listed()
+            guard !faces.isEmpty else { return showToast(self.faces(in: rows.map(\.item)).isEmpty ? "There are no fonts in \(names)" : "Already active") }
+            activate(faces, title: names)
+        }
     }
 
     func activateFontsTemporarily(in items: [SidebarItem]) {
-        let faces = faces(in: items, turningOn: true)
-        guard !faces.isEmpty else { return showToast("Nothing to activate") }
-        activateTemporarily(faces)
+        afterDownloadingMembers(of: items) { [self] in
+            let faces = faces(in: items, turningOn: true)
+            guard !faces.isEmpty else { return showToast("Nothing to activate") }
+            activateTemporarily(faces)
+        }
+    }
+
+    private func afterDownloadingMembers(of items: [SidebarItem], then work: @escaping () -> Void) {
+        var members = Set<String>()
+        for case .set(let id) in items where data.sets.contains(where: { $0.id == id }) { members.formUnion(data.members(ofSet: id).families) }
+        let paths = library.onlineOnlyFamilies.filter { members.contains($0.key) && library.family($0.key) == nil }.values.flatMap(\.self)
+        guard !paths.isEmpty else { return work() }
+        Task { [weak self] in
+            guard let self, await downloadFirst(paths, to: .turnOn) else { return }
+            let scan = rescanQuietly(data.folders.map(\.id)), deadline = ContinuousClock.now + .seconds(60)
+            while lastEndedScan < scan, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
+            work()
+        }
     }
 
     func deactivateFonts(in items: [SidebarItem]) {
