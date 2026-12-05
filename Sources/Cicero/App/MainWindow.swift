@@ -444,8 +444,9 @@ private struct DownloadBar: View {
 
     var body: some View {
         if !model.fileDownloads.isEmpty {
-            let done = model.fileDownloads.values.reduce(0) { $0 + $1.done }
-            let total = model.fileDownloads.values.reduce(0) { $0 + $1.total }
+            let downloads = model.fileDownloads.values
+            let done = downloads.reduce(0) { $0 + $1.files }, total = downloads.reduce(0) { $0 + $1.totalFiles }
+            let bytes = downloads.reduce(0) { $0 + $1.bytes }, totalBytes = downloads.reduce(0) { $0 + $1.totalBytes }
             VStack(spacing: 0) {
                 Divider()
                 HStack(spacing: 10) {
@@ -454,7 +455,7 @@ private struct DownloadBar: View {
                     Text(total == 1 ? "Downloading 1 file…" : "Downloading \(done.plain) of \(total.plain) files…")
                         .monospacedDigit()
                     Spacer()
-                    ProgressView(value: Double(done), total: Double(max(total, 1)))
+                    ProgressView(value: Double(bytes), total: Double(max(totalBytes, 1)))
                         .frame(width: 120)
                     Button("Stop") { model.stopFileDownloads() }
                         .controlSize(.small)

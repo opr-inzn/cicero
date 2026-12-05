@@ -848,12 +848,13 @@ extension AppModel {
     private func trackedDownload(_ paths: [String], progress: (@MainActor (Int) -> Void)? = nil) async -> (failed: [String], stopped: Bool) {
         let id = UUID()
         downloadingPaths[id] = Set(paths)
-        fileDownloads[id] = WorkProgress(done: 0, total: paths.count)
+        fileDownloads[id] = DownloadProgress(files: 0, totalFiles: paths.count, bytes: 0, totalBytes: 0)
         let task = Task {
-            await Reachability.download(paths) { [weak self] done in
+            await Reachability.download(paths) { [weak self] state in
                 Task { @MainActor in
-                    self?.fileDownloads[id]?.done = done
-                    progress?(done)
+                    guard let self, let shown = self.fileDownloads[id], state.sequence > shown.sequence else { return }
+                    self.fileDownloads[id] = state
+                    if state.files != shown.files { progress?(state.files) }
                 }
             }
         }

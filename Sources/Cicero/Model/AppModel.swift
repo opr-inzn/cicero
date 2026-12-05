@@ -72,7 +72,7 @@ final class AppModel {
     var downloads: [UUID: WorkProgress] = [:]
     var isAskingToDownload = false
     @ObservationIgnored var downloadingPaths: [UUID: Set<String>] = [:]
-    var fileDownloads: [UUID: WorkProgress] = [:]
+    var fileDownloads: [UUID: DownloadProgress] = [:]
     @ObservationIgnored var fileDownloadTasks: [UUID: Task<[String], Never>] = [:]
     private(set) var expectedFamilyPositions: [String: SwitchPosition] = [:]
     private(set) var expectedFacePositions: [FaceID: SwitchPosition] = [:]

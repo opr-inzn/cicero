@@ -22,6 +22,136 @@ public enum FolderAvailability: Hashable, Sendable {
     }
 }
 
+public struct DownloadProgress: Equatable, Sendable {
+    public var files: Int
+    public var totalFiles: Int
+    public var bytes: Int64
+    public var totalBytes: Int64
+    public var sequence = 0
+
+    public init(files: Int, totalFiles: Int, bytes: Int64, totalBytes: Int64) {
+        self.files = files
+        self.totalFiles = totalFiles
+        self.bytes = bytes
+        self.totalBytes = totalBytes
+    }
+}
+
+final class DownloadCount: @unchecked Sendable {
+    private let lock = NSLock()
+    private let sizes: [String: Int64]
+    private let report: @Sendable (DownloadProgress) -> Void
+    private var state: DownloadProgress
+    private var finishedBytes: Int64 = 0
+    private var parts: [String: Int64] = [:]
+    private var watched: Set<String> = []
+    private var finished: Set<String> = []
+    // The Progress is kept with its observation: one freed while still observed takes the app down.
+    private var observations: [String: (progress: Progress, observation: NSKeyValueObservation)] = [:]
+    private var subscribers: [Any] = []
+    private var stopped = false
+
+    init(_ paths: [String], sizes: [String: Int64], report: @escaping @Sendable (DownloadProgress) -> Void) {
+        self.sizes = sizes
+        self.report = report
+        state = DownloadProgress(files: 0, totalFiles: paths.count, bytes: 0, totalBytes: paths.reduce(0) { $0 + (sizes[$1] ?? 0) })
+    }
+
+    deinit { stop() }
+
+    func start() {
+        report(lock.withLock { snapshot() })
+    }
+
+    func watch(_ paths: [String]) {
+        for path in paths {
+            let url = URL(fileURLWithPath: path, isDirectory: false).resolvingSymlinksInPath()
+            let subscriber = Progress.addSubscriber(forFileURL: url) { [weak self] progress in
+                let id = self?.observe(progress, path)
+                return { [weak self] in if let id { self?.forget(path, id) } }
+            }
+            let kept = lock.withLock {
+                guard !stopped else { return false }
+                watched.insert(path)
+                subscribers.append(subscriber)
+                return true
+            }
+            if !kept { Progress.removeSubscriber(subscriber) }
+        }
+    }
+
+    func finish(_ path: String, downloaded: Bool) {
+        let watch = lock.withLock {
+            state.files += 1
+            if downloaded { finishedBytes += sizes[path] ?? 0 }
+            if watched.contains(path) {
+                finished.insert(path)
+                parts[path] = nil
+            }
+            return observations.removeValue(forKey: path)
+        }
+        watch?.observation.invalidate()
+        report(lock.withLock { snapshot() })
+    }
+
+    func stop() {
+        let (subscribers, watches) = lock.withLock {
+            stopped = true
+            defer {
+                self.subscribers = []
+                self.observations = [:]
+            }
+            return (self.subscribers, Array(self.observations.values))
+        }
+        watches.forEach { $0.observation.invalidate() }
+        subscribers.forEach(Progress.removeSubscriber)
+    }
+
+    private func observe(_ progress: Progress, _ path: String) -> ObjectIdentifier? {
+        let size = sizes[path] ?? 0
+        // As a share of the file's own size: a cloud service may count in other units than bytes.
+        let observation = progress.observe(\.fractionCompleted, options: [.initial, .new]) { [weak self] progress, _ in
+            guard progress.totalUnitCount > 0 else { return }
+            self?.set(path, Int64(min(max(progress.fractionCompleted, 0), 1) * Double(size)))
+        }
+        let replaced: (progress: Progress, observation: NSKeyValueObservation)?? = lock.withLock {
+            guard !stopped, !finished.contains(path) else { return nil }
+            defer { observations[path] = (progress, observation) }
+            return .some(observations[path])
+        }
+        guard let replaced else {
+            observation.invalidate()
+            return nil
+        }
+        replaced?.observation.invalidate()
+        return ObjectIdentifier(observation)
+    }
+
+    private func forget(_ path: String, _ id: ObjectIdentifier) {
+        let watch = lock.withLock {
+            guard let watch = observations[path], ObjectIdentifier(watch.observation) == id else { return nil as (progress: Progress, observation: NSKeyValueObservation)? }
+            observations[path] = nil
+            return watch
+        }
+        watch?.observation.invalidate()
+    }
+
+    private func set(_ path: String, _ bytes: Int64) {
+        let update: DownloadProgress? = lock.withLock {
+            guard !stopped, !finished.contains(path), bytes > parts[path, default: 0] else { return nil }
+            parts[path] = bytes
+            return snapshot()
+        }
+        if let update { report(update) }
+    }
+
+    private func snapshot() -> DownloadProgress {
+        state.sequence += 1
+        state.bytes = min(finishedBytes + parts.values.reduce(0, +), state.totalBytes)
+        return state
+    }
+}
+
 public enum Reachability {
     public static func disconnectedVolume(of path: String) -> String? {
         let parts = path.split(separator: "/")
@@ -104,30 +234,37 @@ public enum Reachability {
         return queue
     }()
 
-    public static func download(_ paths: [String], progress: @escaping @Sendable (Int) -> Void) async -> [String] {
-        await withTaskGroup(of: (String, Bool).self) { group in
+    @concurrent
+    public static func download(_ paths: [String], progress: @escaping @Sendable (DownloadProgress) -> Void) async -> [String] {
+        var sizes: [String: Int64] = [:]
+        var info = stat()
+        for path in paths { sizes[path] = stat(path, &info) == 0 ? Int64(info.st_size) : 0 }
+        let count = DownloadCount(paths, sizes: sizes, report: progress)
+        defer { count.stop() }
+        count.start()
+        // Only big files: each watch is a connection to the cloud service's daemon, and a font is too small for its progress to show.
+        let big = Array(paths.filter { sizes[$0, default: 0] >= 4_000_000 }.prefix(100))
+        if !big.isEmpty { await MainActor.run { count.watch(big) } }
+        return await withTaskGroup(of: (String, Bool).self) { group in
             var pending = paths[...]
             func addNext() {
                 guard !Task.isCancelled, let path = pending.popFirst() else { return }
-                group.addTask { (path, await download(path)) }
+                let size = sizes[path, default: 0]
+                group.addTask { (path, await download(path, size: size)) }
             }
             for _ in 0..<4 { addNext() }
             var failed: [String] = []
-            var done = 0
             while let (path, downloaded) = await group.next() {
-                done += 1
                 if !downloaded { failed.append(path) }
-                progress(done)
+                count.finish(path, downloaded: downloaded)
                 addNext()
             }
             return (failed + pending).sorted()
         }
     }
 
-    private static func download(_ path: String) async -> Bool {
+    private static func download(_ path: String, size: Int64) async -> Bool {
         guard !Task.isCancelled else { return false }
-        var info = stat()
-        let size = stat(path, &info) == 0 ? Int64(info.st_size) : 0
         let url = URL(fileURLWithPath: path, isDirectory: false).resolvingSymlinksInPath()
         let intent = NSFileAccessIntent.readingIntent(with: url, options: [])
         let answer = Answer(NSFileCoordinator())
