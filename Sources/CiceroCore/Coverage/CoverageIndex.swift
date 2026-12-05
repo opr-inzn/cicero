@@ -89,19 +89,24 @@ public final class CoverageIndex: Sendable {
             progress(0, total)
             var done = 0
             var lastSave = ContinuousClock.now
-            await withTaskGroup(of: (FaceID, CoverageStamp, FaceCoverage).self) { group in
+            await withTaskGroup(of: (FaceID, CoverageStamp, FaceCoverage?).self) { group in
                 var pending = work.makeIterator()
                 func addNext() {
                     guard !Task.isCancelled, let (face, stamp) = pending.next() else { return }
-                    group.addTask(priority: .utility) { (face.id, stamp, self.compute(face)) }
+                    group.addTask(priority: .utility) {
+                        let coverage = self.compute(face)
+                        // A file a cloud service took off the Mac reads as empty, which kept would stay after the file comes back with the same stamp.
+                        return (face.id, stamp, Reachability.isOnlineOnly(face.path) ? nil : coverage)
+                    }
                 }
                 for _ in 0..<max(2, ProcessInfo.processInfo.activeProcessorCount) { addNext() }
                 for await (id, stamp, coverage) in group {
                     let updated = state.withLock { state -> Bool in
                         guard state.generation == run else { return false }
+                        done += 1
+                        guard let coverage else { return false }
                         state.entries[id] = Entry(stamp: stamp, coverage: coverage)
                         state.dirty = true
-                        done += 1
                         return true
                     }
                     if updated, saves, done % 200 == 0, ContinuousClock.now - lastSave >= .seconds(5) {
@@ -133,6 +138,7 @@ public final class CoverageIndex: Sendable {
             return entry.coverage
         }
         let coverage = await Task.detached(priority: .userInitiated) { self.compute(face) }.value
+        if Reachability.isOnlineOnly(face.path) { return coverage }
         state.withLock {
             $0.entries[face.id] = Entry(stamp: stamp, coverage: coverage)
             $0.dirty = true

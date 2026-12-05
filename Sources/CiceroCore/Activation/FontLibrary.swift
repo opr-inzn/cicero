@@ -46,7 +46,7 @@ extension ActivationEngine {
 
     static func removeIfEmpty(_ folder: String) -> Bool {
         let fm = FileManager.default
-        guard let items = try? fm.contentsOfDirectory(atPath: folder), items.allSatisfy({ $0 == ".DS_Store" }) else { return false }
+        guard let items = try? Reachability.listing({ try fm.contentsOfDirectory(atPath: folder) }), items.allSatisfy({ $0 == ".DS_Store" }) else { return false }
         for item in items { try? fm.removeItem(atPath: (folder as NSString).appendingPathComponent(item)) }
         return rmdir(folder) == 0
     }
@@ -54,7 +54,7 @@ extension ActivationEngine {
     @discardableResult
     static func removeEmptyFolders(_ folder: String) -> Bool {
         guard isFolder(folder) else { return false }
-        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] {
+        for name in (try? Reachability.listing({ try FileManager.default.contentsOfDirectory(atPath: folder) })) ?? [] {
             let path = (folder as NSString).appendingPathComponent(name)
             if isFolder(path) { removeEmptyFolders(path) }
         }
@@ -62,13 +62,16 @@ extension ActivationEngine {
     }
 
     public static func hasFontFiles(in folder: URL) -> Bool {
-        guard let enumerator = FileManager.default.enumerator(
-            at: folder, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles, .skipsPackageDescendants]
-        ) else { return false }
-        for case let url as URL in enumerator where FontFormat.fileExtensions.contains(url.pathExtension.lowercased()) {
-            if (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true { return true }
+        return Reachability.listing {
+            guard let enumerator = FileManager.default.enumerator(
+                at: folder, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles, .skipsPackageDescendants]
+            ) else { return false }
+            while let next = enumerator.nextObject() {
+                guard let url = next as? URL, FontFormat.fileExtensions.contains(url.pathExtension.lowercased()) else { continue }
+                if (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true { return true }
+            }
+            return false
         }
-        return false
     }
 
     // MARK: Moving the library
@@ -100,7 +103,7 @@ extension ActivationEngine {
         let session = records.temporary.keys.filter(isLibrary).sorted()
         let newWasThere = Self.exists(new)
         if newWasThere {
-            guard let items = try? fm.contentsOfDirectory(atPath: new), items.allSatisfy({ $0 == ".DS_Store" }) else { return failure }
+            guard let items = try? Reachability.listing({ try fm.contentsOfDirectory(atPath: new) }), items.allSatisfy({ $0 == ".DS_Store" }) else { return failure }
         }
         let move = LibraryMove(old: old, new: new, kept: held.map { ($0 as NSString).lastPathComponent }.sorted(),
                                newWasThere: newWasThere, persistent: persistent, session: session)
@@ -161,7 +164,7 @@ extension ActivationEngine {
 
     static func moveItems(in old: String, to new: String, except kept: Set<String>) -> Bool {
         let fm = FileManager.default
-        guard let names = try? fm.contentsOfDirectory(atPath: old),
+        guard let names = try? Reachability.listing({ try fm.contentsOfDirectory(atPath: old) }),
               (try? fm.createDirectory(atPath: new, withIntermediateDirectories: true)) != nil
         else { return false }
         let items = names.sorted().filter { !kept.contains($0) && $0 != ".DS_Store" }.map {
@@ -272,7 +275,7 @@ extension ActivationEngine {
 
     static func removeHalfCopies(in folder: String, except kept: Set<String>) {
         let fm = FileManager.default
-        for name in ((try? fm.contentsOfDirectory(atPath: folder)) ?? []) where !kept.contains(name) {
+        for name in ((try? Reachability.listing({ try fm.contentsOfDirectory(atPath: folder) })) ?? []) where !kept.contains(name) {
             let path = (folder as NSString).appendingPathComponent(name)
             if name.hasPrefix(movingPrefix) {
                 unlock(url(path))
@@ -298,7 +301,7 @@ extension ActivationEngine {
         guard let fontLibrary, fontLibrary.standardizedFileURL.path == former.path, former.path != new.path else { return nil }
         let fm = FileManager.default
         if fm.fileExists(atPath: new.path) {
-            guard let items = try? fm.contentsOfDirectory(atPath: new.path), items.allSatisfy({ $0 == ".DS_Store" }) else { return nil }
+            guard let items = try? Reachability.listing({ try fm.contentsOfDirectory(atPath: new.path) }), items.allSatisfy({ $0 == ".DS_Store" }) else { return nil }
         }
         let result = await moveFontLibrary(to: new, records: records)
         return result.failed.isEmpty ? result : nil
@@ -321,7 +324,7 @@ extension ActivationEngine {
         }
         let inactive = [locations.inactiveFolder.standardizedFileURL.path, locations.inactiveFolder.resolvingSymlinksInPath().path]
         if inactive.contains(where: { $0.hasPrefix(path + "/") || $0.hasPrefix(resolved + "/") }),
-           (try? fm.contentsOfDirectory(atPath: path))?.allSatisfy({ $0 == ".DS_Store" }) == true {
+           (try? Reachability.listing({ try fm.contentsOfDirectory(atPath: path) }))?.allSatisfy({ $0 == ".DS_Store" }) == true {
             return "Cicero keeps its Inactive folder in “\(folder.lastPathComponent)”. Choose another folder, or create a new folder inside it."
         }
         if isProtected(path + "/") {
@@ -337,7 +340,7 @@ extension ActivationEngine {
         if let watched = folders.first(where: { $0.id != WatchedFolder.fontLibraryID && isIn($0.path) }) {
             return "That folder is in “\(watched.displayName)”, which is already in your locations. Choose a folder outside your locations."
         }
-        guard (try? fm.contentsOfDirectory(atPath: path)) != nil else { return "Cicero can’t read that folder." }
+        guard (try? Reachability.listing({ try fm.contentsOfDirectory(atPath: path) })) != nil else { return "Cicero can’t read that folder." }
         guard fm.isWritableFile(atPath: path) else { return "Cicero can’t make changes in that folder." }
         return nil
     }
@@ -358,7 +361,7 @@ extension ActivationEngine {
 
     public static func fontLibraryFolder(in folder: URL) -> URL {
         let fm = FileManager.default
-        if let items = try? fm.contentsOfDirectory(atPath: folder.path), items.allSatisfy({ $0 == ".DS_Store" }) { return folder }
+        if let items = try? Reachability.listing({ try fm.contentsOfDirectory(atPath: folder.path) }), items.allSatisfy({ $0 == ".DS_Store" }) { return folder }
         var name = "Cicero Library", number = 1
         while (try? fm.attributesOfItem(atPath: folder.appendingPathComponent(name).path)) != nil {
             number += 1

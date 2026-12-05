@@ -37,6 +37,7 @@ extension AppModel {
 
     func findFonts(in url: URL) {
         Task {
+            guard await downloadFirst([url.path], files: "File", to: .readFonts) else { return }
             let read = await Task.detached(priority: .userInitiated) {
                 Result {
                     let fonts = try DocumentFonts.read(url)

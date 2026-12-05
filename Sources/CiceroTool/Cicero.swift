@@ -1,5 +1,6 @@
 import ArgumentParser
 import CiceroCommands
+import CiceroCore
 import Foundation
 
 @main
@@ -18,6 +19,7 @@ struct Cicero: AsyncParsableCommand {
     )
 
     static func main() async {
+        Reachability.stopDownloads()
         let arguments = Array(CommandLine.arguments.dropFirst())
         var command: ParsableCommand
         do {

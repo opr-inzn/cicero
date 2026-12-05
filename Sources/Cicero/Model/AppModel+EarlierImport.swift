@@ -78,6 +78,7 @@ extension AppModel {
             onFiles = Set(model.library.faces(inFiles: Set(files)).filter { model.isOnWhereItIs($0) }.map(\.face.path))
         }
         if Task.isCancelled { return nil }
+        guard await downloadFirst(files, to: .importing, asking: { stage(.downloading) }), !Task.isCancelled else { return nil }
         holdScans()
         defer { releaseScans() }
         let installed = await importEngine.installOff(files, on: onFiles) { done, total in stage(.copying(done: done, total: total)) }

@@ -122,8 +122,13 @@ extension AppModel {
         let rest = urls.filter { !folders.contains($0) }
         switch item {
         case .set(let setID):
-            if !rest.isEmpty { open(rest, into: item) }
-            if !folders.isEmpty { addFoldersIntoSet(folders, setID: setID) }
+            Task {
+                let fonts = await Task.detached(priority: .userInitiated) { folders.flatMap(LibraryScanner.fontFiles(in:)) }.value
+                    + rest.map { $0.path(percentEncoded: false) }.filter(FontFormat.isFontFile)
+                guard await downloadFirst(fonts, to: .add) else { return }
+                if !rest.isEmpty { open(rest, into: item) }
+                if !folders.isEmpty { addFoldersIntoSet(folders, setID: setID) }
+            }
         default:
             openOnSidebar(urls)
         }
@@ -133,9 +138,11 @@ extension AppModel {
         guard data.sets.contains(where: { $0.id == setID }) else { return }
         let readFolders = readFolders
         Task {
+            let found = await Task.detached(priority: .userInitiated) { sources.map(FolderCopy.fontStructure(in:)) }.value
+            // Fonts join the set by their names, which a file still online only doesn't give, also when it stays where it is.
+            if !(await downloadFirst(found.flatMap { $0.flatMap(\.fontPaths) }, to: .add)) { return }
             let structures = await Task.detached(priority: .userInitiated) {
-                sources.map { source in
-                    let groups = FolderCopy.fontStructure(in: source)
+                zip(sources, found).map { source, groups in
                     let names = groups.map { Set(AddedDuplicates.faces(of: $0.fontPaths).values.joined().map(\.postScriptName)) }
                     return (name: source.lastPathComponent, groups: groups, names: names)
                 }
@@ -260,8 +267,15 @@ extension AppModel {
             if files.isEmpty, added.count == 1 { selection = .folder(added[0].id) }
         }
         guard !files.isEmpty else { return }
-        addCheckingDuplicates(files, method: method, into: location) { model, paths, note in
-            model.awaitingScan.append(OpenedFiles(scan: model.rescan(), paths: paths, target: target, note: note))
+        let add = { [self] in
+            addCheckingDuplicates(files, method: method, into: location) { model, paths, note in
+                model.awaitingScan.append(OpenedFiles(scan: model.rescan(), paths: paths, target: target, note: note))
+            }
+        }
+        // Fonts join a set or tag by their names, which a file still online only doesn't give, also when it stays where it is.
+        switch target {
+        case .set, .tag: afterDownloading(files, to: .add, then: add)
+        default: add()
         }
     }
 
@@ -271,7 +285,10 @@ extension AppModel {
         let new = paths.filter { !lookup.isListed($0) }
         guard !new.isEmpty, data.duplicateHandling != .addCopy else { return addFontFiles(paths, method: method, into: location, then: then) }
         let library = library
+        // Duplicates are found by reading the files, and one online only reads as empty: it's down first unless it surely stays where it is.
+        let reads = (method ?? data.installMethod) != .inPlace
         Task {
+            if reads, !(await downloadFirst(new, to: .add)) { return }
             let duplicates = await Task.detached(priority: .userInitiated) {
                 AddedDuplicates.find(in: AddedDuplicates.faces(of: new), library: library)
             }.value
@@ -354,41 +371,44 @@ extension AppModel {
             if !new.isEmpty { rescan() }
             return
         }
-        let shown = Set(paths).subtracting(installing)
-        enqueue { model in
-            var messages: [String] = []
-            var failed = false
-            var replaced = replacements.map(\.old)
-            var copies: [String: String] = [:]
-            if !installing.isEmpty {
-                let result = if let location {
-                    await model.engine.place(installing, into: location.folder, named: location.name, moving: moving, records: model.data.records)
-                } else {
-                    await model.engine.install(installing, moving: moving, records: model.data.records)
+        afterDownloading(installing + replacements.map(\.added), to: replacements.isEmpty ? .add : .replace,
+                         otherwise: { [self] in if !new.isEmpty { rescan() } }) { [self] in
+            let shown = Set(paths).subtracting(installing)
+            enqueue { model in
+                var messages: [String] = []
+                var failed = false
+                var replaced = replacements.map(\.old)
+                var copies: [String: String] = [:]
+                if !installing.isEmpty {
+                    let result = if let location {
+                        await model.engine.place(installing, into: location.folder, named: location.name, moving: moving, records: model.data.records)
+                    } else {
+                        await model.engine.install(installing, moving: moving, records: model.data.records)
+                    }
+                    model.data.records = result.records
+                    messages.append(result.message)
+                    failed = !result.failed.isEmpty
+                    copies = result.placed
                 }
-                model.data.records = result.records
-                messages.append(result.message)
-                failed = !result.failed.isEmpty
-                copies = result.placed
+                if !replacements.isEmpty {
+                    let result = await model.engine.replace(replacements, moving: moving, records: model.data.records)
+                    model.data.records = result.records
+                    messages.append(result.message)
+                    replaced = replaced.map { result.placed[$0] ?? $0 }
+                    if !result.renameLater.isEmpty { model.renameBackLater(result.renameLater) }
+                }
+                model.data.fontFiles.removeAll { copies[$0] != nil }
+                model.data.forgetInstalledAddedFiles()
+                let message = (messages + [skipNote]).filter { !$0.isEmpty }.joined(separator: ". ")
+                let found = shown.union(copies.values).union(existing).union(replaced)
+                guard let then, !found.isEmpty else {
+                    model.showToast(message)
+                    model.rescan()
+                    return
+                }
+                then(model, found, AddNote(message: message, installedAll: location == nil && !installing.isEmpty && !failed
+                                                                           && replacements.isEmpty && skipNote.isEmpty))
             }
-            if !replacements.isEmpty {
-                let result = await model.engine.replace(replacements, moving: moving, records: model.data.records)
-                model.data.records = result.records
-                messages.append(result.message)
-                replaced = replaced.map { result.placed[$0] ?? $0 }
-                if !result.renameLater.isEmpty { model.renameBackLater(result.renameLater) }
-            }
-            model.data.fontFiles.removeAll { copies[$0] != nil }
-            model.data.forgetInstalledAddedFiles()
-            let message = (messages + [skipNote]).filter { !$0.isEmpty }.joined(separator: ". ")
-            let found = shown.union(copies.values).union(existing).union(replaced)
-            guard let then, !found.isEmpty else {
-                model.showToast(message)
-                model.rescan()
-                return
-            }
-            then(model, found, AddNote(message: message, installedAll: location == nil && !installing.isEmpty && !failed
-                                                                       && replacements.isEmpty && skipNote.isEmpty))
         }
     }
 
@@ -504,6 +524,12 @@ extension AppModel {
             if !message.isEmpty { self.showToast(message) }
         }
         guard !found.isEmpty else {
+            let online = Set(library.onlineOnlyFiles.values.joined()).intersection(paths).count
+            if online > 0 {
+                let added = library.onlineOnlyFiles[WatchedFolder.addedFilesID, default: []].contains(where: paths.contains)
+                return say((online == 1 ? "1 font file is online only, so it isn’t listed" : "\(online.plain) font files are online only, so they aren’t listed")
+                           + (added ? (online == 1 ? ". Download it in Added Files" : ". Download them in Added Files") : ""))
+            }
             let name = paths.count == 1 ? URL(fileURLWithPath: paths.first!).lastPathComponent : nil
             return say(name.map { "Couldn’t read “\($0)”" } ?? "Couldn’t read these fonts")
         }

@@ -216,7 +216,7 @@ struct IndexedDBBytes {
 enum LevelDB {
     static func read(_ folder: URL) throws -> [[UInt8]: [UInt8]] {
         let fm = FileManager.default
-        guard let names = try? fm.contentsOfDirectory(atPath: folder.path) else { throw ChromiumIndexedDB.Failure.notFound }
+        guard let names = try? Reachability.listing({ try fm.contentsOfDirectory(atPath: folder.path) }) else { throw ChromiumIndexedDB.Failure.notFound }
         let live = liveFiles(folder, names: names)
         var newest: [[UInt8]: (sequence: UInt64, value: [UInt8]?)] = [:]
         func keep(_ key: [UInt8], _ sequence: UInt64, _ value: [UInt8]?) {

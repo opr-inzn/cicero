@@ -448,7 +448,10 @@ public final class LibraryScanner: Sendable {
                 file.appName = "Adobe"
                 listed = true
             }
-            if added { file.folderIDs.append(WatchedFolder.addedFilesID) }
+            if added {
+                if Reachability.isOnlineOnly(path) { return nil }
+                file.folderIDs.append(WatchedFolder.addedFilesID)
+            }
             guard listed else {
                 if previous?.isActive == true { return nil }
                 found[path] = nil
@@ -740,30 +743,33 @@ public final class LibraryScanner: Sendable {
 
     private static func enumerate(_ folder: URL, includingHidden: Bool = false, skipping: [String] = [], onlineOnly: ((String) -> Void)? = nil,
                                   _ body: (String, FaceStamp) -> Void) {
-        let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey, .fileSizeKey]
-        let chosen = folder.path + "/"
-        let resolved = realPath(folder.path) + "/"
-        // Walked where it really is: the enumerator doesn't follow a folder that's a symlink itself.
-        guard let enumerator = FileManager.default.enumerator(
-            at: URL(fileURLWithPath: resolved, isDirectory: true), includingPropertiesForKeys: Array(keys),
-            // Hidden files skipped, as AppleDouble "._" files look like fonts.
-            options: includingHidden ? [.skipsPackageDescendants] : [.skipsHiddenFiles, .skipsPackageDescendants]
-        ) else { return }
-        for case let url as URL in enumerator {
-            guard FontFormat.fileExtensions.contains(url.pathExtension.lowercased()),
-                  let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true,
-                  let modified = values.contentModificationDate, let size = values.fileSize
-            else { continue }
-            var path = url.path(percentEncoded: false)
-            if !skipping.isEmpty, skipping.contains(where: path.hasPrefix) { continue }
-            if resolved != chosen, path.hasPrefix(resolved) { path = chosen + path.dropFirst(resolved.count) }
-            if !skipping.isEmpty, skipping.contains(where: path.hasPrefix) { continue }
-            // Reading a file a cloud service has taken off the Mac would download it.
-            if let onlineOnly, Reachability.isOnlineOnly(path) {
-                onlineOnly(path)
-                continue
+        // Downloads are on in here for listing, so nothing in it may read a file, only names and stamps.
+        return Reachability.listing {
+            let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey, .fileSizeKey]
+            let chosen = folder.path + "/"
+            let resolved = realPath(folder.path) + "/"
+            // Walked where it really is: the enumerator doesn't follow a folder that's a symlink itself.
+            guard let enumerator = FileManager.default.enumerator(
+                at: URL(fileURLWithPath: resolved, isDirectory: true), includingPropertiesForKeys: Array(keys),
+                // Hidden files skipped, as AppleDouble "._" files look like fonts.
+                options: includingHidden ? [.skipsPackageDescendants] : [.skipsHiddenFiles, .skipsPackageDescendants]
+            ) else { return }
+            while let next = enumerator.nextObject() {
+                guard let url = next as? URL, FontFormat.fileExtensions.contains(url.pathExtension.lowercased()),
+                      let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true,
+                      let modified = values.contentModificationDate, let size = values.fileSize
+                else { continue }
+                var path = url.path(percentEncoded: false)
+                if !skipping.isEmpty, skipping.contains(where: path.hasPrefix) { continue }
+                if resolved != chosen, path.hasPrefix(resolved) { path = chosen + path.dropFirst(resolved.count) }
+                if !skipping.isEmpty, skipping.contains(where: path.hasPrefix) { continue }
+                // Reading a file a cloud service has taken off the Mac would download it.
+                if let onlineOnly, Reachability.isOnlineOnly(path) {
+                    onlineOnly(path)
+                    continue
+                }
+                body(path, FaceStamp(modified: modified, size: Int64(size)))
             }
-            body(path, FaceStamp(modified: modified, size: Int64(size)))
         }
     }
 
@@ -807,8 +813,8 @@ public final class LibraryScanner: Sendable {
                     // Fonts FontLoader made from this path before are out of date: a file moved away and back would still draw from no file, which macOS answers with its "?" font.
                     let faces = FontFileReader.faces(atPath: path)
                     FontLoader.shared.invalidate(paths: [path])
-                    // Nothing read from a file whose disk went away meanwhile or that changed while read: kept as unreadable, it would never be read again.
-                    if faces.isEmpty, !Self.isStill(path, stamp: stamp) { return (path, nil) }
+                    // Nothing read from a file whose disk went away meanwhile, that changed while read or that is online only: kept as unreadable, it would never be read again.
+                    if faces.isEmpty, !Self.isStill(path, stamp: stamp) || Reachability.isOnlineOnly(path) { return (path, nil) }
                     return (path, CachedFile(stamp: stamp, dateAdded: FontFileReader.dateAdded(atPath: path), faces: faces))
                 }
             }

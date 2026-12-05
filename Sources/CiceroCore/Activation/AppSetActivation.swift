@@ -13,10 +13,13 @@ extension ActivationEngine {
                 release.append(path)
             }
         }
-        let register = wanted.keys.filter { path in
+        let candidates = wanted.keys.filter { path in
             guard !(wanted[path] ?? []).isEmpty, records.temporary[path] == nil, let face = faces[path] else { return false }
             return !face.state.isActive
         }.sorted()
+        // fontd downloads a file it's given that a cloud service took off the Mac, and nobody asked for that when an app opens.
+        let online = candidates.filter(Reachability.isOnlineOnly)
+        let register = candidates.filter { !online.contains($0) }
 
         if !release.isEmpty {
             let stuck = await endSessionRegistrations(release)
@@ -37,7 +40,10 @@ extension ActivationEngine {
                 }
             }
         }
-        let message = failed.isEmpty
+        failed += online
+        let message = !online.isEmpty
+            ? (online.count == 1 ? "1 font file is online only, so it wasn’t activated. Download it first" : "\(online.count.plain) font files are online only, so they weren’t activated. Download them first")
+            : failed.isEmpty
             ? (succeeded == 1 ? "Activated 1 file" : "Activated \(succeeded) files")
             : "Couldn’t activate \(failed.count) of \(failed.count + succeeded) files"
         return ActivationResult(records: records, succeeded: succeeded, failed: failed, message: message)

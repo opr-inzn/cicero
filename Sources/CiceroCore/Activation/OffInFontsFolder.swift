@@ -35,7 +35,7 @@ extension ActivationEngine {
     }
 
     var turningOffLists: [URL] {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: locations.support.path)) ?? []
+        let names = (try? Reachability.listing({ try FileManager.default.contentsOfDirectory(atPath: locations.support.path) })) ?? []
         return names.filter { $0 == "turning-off.json" || $0.hasPrefix("turning-off-") && $0.hasSuffix(".json") }
             .map { locations.support.appendingPathComponent($0, isDirectory: false) }
     }
@@ -332,7 +332,7 @@ extension ActivationEngine {
         let fm = FileManager.default
         let staging = locations.support.appendingPathComponent("Staging", isDirectory: true)
         // To the Trash, not deleted: an import's originals may be gone since.
-        for name in (try? fm.contentsOfDirectory(atPath: staging.path)) ?? [] where name != ".DS_Store" {
+        for name in (try? Reachability.listing({ try fm.contentsOfDirectory(atPath: staging.path) })) ?? [] where name != ".DS_Store" {
             let item = staging.appendingPathComponent(name)
             if Self.isFolder(item.path), Self.removeIfEmpty(item.path) { continue }
             try? fm.trashItem(at: item, resultingItemURL: nil)
@@ -346,7 +346,7 @@ extension ActivationEngine {
             records.appFolderOrigins[path] = nil
         }
         let all = locations.inactiveFolders.flatMap { folder in
-            ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? []).sorted().map { folder.appendingPathComponent($0, isDirectory: false).path }
+            ((try? Reachability.listing({ try fm.contentsOfDirectory(atPath: folder.path) })) ?? []).sorted().map { folder.appendingPathComponent($0, isDirectory: false).path }
         }
         let files = all.filter { path in
             var info = stat()
@@ -412,7 +412,7 @@ extension ActivationEngine {
             try? fm.removeItem(at: folder.appendingPathComponent(path))
         }
         for former in locations.formerInactiveFolders where Self.exists(former.path) {
-            let names = ((try? fm.contentsOfDirectory(atPath: former.path)) ?? []).filter { $0 != ".DS_Store" }.sorted()
+            let names = ((try? Reachability.listing({ try fm.contentsOfDirectory(atPath: former.path) })) ?? []).filter { $0 != ".DS_Store" }.sorted()
             let staying = Set(names.filter { name in
                 let path = former.appendingPathComponent(name).path
                 return records.temporary.keys.contains { $0 == path || $0.hasPrefix(path + "/") }
@@ -433,7 +433,7 @@ extension ActivationEngine {
                 }
             }
             guard (try? fm.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else { continue }
-            var taken = Set(((try? fm.contentsOfDirectory(atPath: folder.path)) ?? []).map(Self.nameKey))
+            var taken = Set(((try? Reachability.listing({ try fm.contentsOfDirectory(atPath: folder.path) })) ?? []).map(Self.nameKey))
             let otherDisk = Self.disk(of: folder.path) != Self.disk(of: former.path)
             var items: [(from: URL, to: URL)] = []
             for name in movable {
@@ -534,7 +534,7 @@ extension ActivationEngine {
 
     func removeHalfCopiesOfMoves() {
         let fm = FileManager.default
-        for name in (try? fm.contentsOfDirectory(atPath: movingNotes.path)) ?? [] where name.hasSuffix(".txt") {
+        for name in (try? Reachability.listing({ try fm.contentsOfDirectory(atPath: movingNotes.path) })) ?? [] where name.hasSuffix(".txt") {
             let note = movingNotes.appendingPathComponent(name, isDirectory: false)
             if let copy = try? String(contentsOf: note, encoding: .utf8), (copy as NSString).lastPathComponent.hasPrefix(Self.movingPrefix), Self.exists(copy) {
                 Self.unlock(Self.url(copy))
@@ -589,7 +589,7 @@ extension ActivationEngine {
 
     static func fileMoves(_ from: URL, to: URL) -> [(from: URL, to: URL)] {
         guard isFolder(from.path) else { return [(from, to)] }
-        let names = ((try? FileManager.default.contentsOfDirectory(atPath: from.path)) ?? []).filter { $0 != ".DS_Store" }.sorted()
+        let names = ((try? Reachability.listing({ try FileManager.default.contentsOfDirectory(atPath: from.path) })) ?? []).filter { $0 != ".DS_Store" }.sorted()
         return names.flatMap { fileMoves(from.appendingPathComponent($0), to: to.appendingPathComponent($0)) }
     }
 

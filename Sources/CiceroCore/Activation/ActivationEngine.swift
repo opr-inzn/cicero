@@ -25,7 +25,10 @@ public struct CoreTextRegistrar: FontRegistrar {
     private static func fontdTimeout(for count: Int) -> TimeInterval { 15 + 0.05 * Double(count) }
 
     public func register(_ urls: [URL], scope: CTFontManagerScope) async -> Set<String> {
-        guard !urls.isEmpty else { return [] }
+        // fontd isn't held back by Cicero's stop on downloads: given a file a cloud service took off the Mac, it would download it.
+        let online = Set(urls.lazy.map { $0.path(percentEncoded: false) }.filter(Reachability.isOnlineOnly))
+        let urls = online.isEmpty ? urls : urls.filter { !online.contains($0.path(percentEncoded: false)) }
+        guard !urls.isEmpty else { return online }
         let result = await Self.perform(urls, ignoring: .alreadyRegistered, undone: { !Self.isActive($0) }) { handler in
             CTFontManagerRegisterFontURLs(urls as CFArray, scope, true, handler)
         }
@@ -44,7 +47,7 @@ public struct CoreTextRegistrar: FontRegistrar {
             return !failed.contains(path) && (ignored.contains(path) || scope == .persistent) && !isActive(url)
         }
         if !disabled.isEmpty { Self.setEnabledNow(disabled, true) }
-        return failed
+        return failed.union(online)
     }
 
     public func unregister(_ urls: [URL], scope: CTFontManagerScope) async -> Set<String> {

@@ -77,7 +77,8 @@ public final class FontLoader: Sendable {
         for feature in features { key += "|\(feature.type):\(feature.selector)" }
         if let font = fonts[key] { return font }
 
-        var descriptor = descriptor(for: face, in: cached ? fileDescriptors(at: face.path).list : descriptors(at: face.path))
+        let list = cached ? fileDescriptors(at: face.path).list : descriptors(at: face.path)
+        var descriptor = descriptor(for: face, in: list)
         if face.weightAxis != nil || !face.axes.isEmpty {
             descriptor = Self.descriptor(descriptor, weight: weight, variations: variations)
         }
@@ -86,7 +87,7 @@ public final class FontLoader: Sendable {
         }
         // A millionth of a point larger for each time the file changed: CoreText calls fonts of the same file, name and size equal whatever the file holds now, and text reuses an equal font it already has, so it kept drawing the old letters.
         let font = CTFontCreateWithFontDescriptor(descriptor, size + CGFloat(changes) / 1_000_000, nil)
-        if cached { fonts[key] = font }
+        if cached, !list.isEmpty || !Reachability.isOnlineOnly(face.path) { fonts[key] = font }
         return font
     }
 
@@ -116,6 +117,7 @@ public final class FontLoader: Sendable {
         let key = state.withLock { "\(face.id)|\($0.generations[face.path] ?? 0)" }
         if let axes = state.withLock({ $0.axes[key] }) { return axes }
         let entries = CTFontCopyVariationAxes(font(face, size: 12)) as? [[String: Any]] ?? []
+        if entries.isEmpty, Reachability.isOnlineOnly(face.path) { return [] }
         let axes = entries.compactMap { entry -> AxisRange? in
             guard let identifier = (entry[kCTFontVariationAxisIdentifierKey as String] as? NSNumber)?.uint32Value,
                   let minimum = entry[kCTFontVariationAxisMinimumValueKey as String] as? Double,
@@ -175,8 +177,9 @@ public final class FontLoader: Sendable {
             guard let generation = state.withLock({ $0.pending.contains(path) ? $0.generations[path] ?? 0 : nil }) else { continue }
             Self.readAhead(path)
             let descriptors = FileDescriptors(FontFiles.descriptors(at: path))
+            let keeps = !descriptors.list.isEmpty || !Reachability.isOnlineOnly(path)
             state.withLock { state in
-                if state.generations[path] ?? 0 == generation, state.pending.remove(path) != nil { state.keep(descriptors, for: path) }
+                if state.generations[path] ?? 0 == generation, state.pending.remove(path) != nil, keeps { state.keep(descriptors, for: path) }
             }
         }
     }
@@ -252,9 +255,11 @@ public final class FontLoader: Sendable {
         #endif
         let generation = state.withLock { $0.generations[path] ?? 0 }
         let descriptors = FileDescriptors(FontFiles.descriptors(at: path))
+        // A file a cloud service took off the Mac reads as empty, which kept would stay after the file comes back.
+        let keeps = !descriptors.list.isEmpty || !Reachability.isOnlineOnly(path)
         state.withLock { state in
             guard state.generations[path] ?? 0 == generation else { return }
-            state.keep(descriptors, for: path)
+            if keeps { state.keep(descriptors, for: path) }
             state.pending.remove(path)
         }
         return descriptors

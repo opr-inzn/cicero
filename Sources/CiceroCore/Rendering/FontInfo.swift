@@ -66,6 +66,7 @@ public struct FontInfo: Sendable {
             guard let value, !value.isEmpty else { return nil }
             return (label, value)
         })
+        guard !Reachability.isOnlineOnly(face.path) else { return info }
         cache.withLock { cache in
             if cache.count >= 500 { cache.removeAll() }
             cache[cacheKey] = info

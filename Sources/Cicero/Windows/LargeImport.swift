@@ -121,6 +121,9 @@ struct ImportProgress: View {
             case .waiting:
                 ProgressView()
                 Text("Waiting for other changes to finish…")
+            case .downloading:
+                ProgressView()
+                Text("Downloading…")
             }
         }
         .progressViewStyle(.linear)

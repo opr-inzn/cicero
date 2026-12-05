@@ -70,6 +70,7 @@ extension AppModel {
         // Replace in the save panel must never trash the fonts themselves, or a folder holding them.
         let kept = FontExporter.keptPaths(in: library, data: data, locations: locations)
         Task {
+            guard await downloadFirst(plan.items.flatMap(\.paths), to: .export) else { return }
             do {
                 let result = try await FontExporter().export(plan, to: choice.url, format: choice.format, keeping: kept)
                 NSWorkspace.shared.activateFileViewerSelecting([result])
@@ -103,6 +104,7 @@ extension AppModel {
     }
 
     func backUp(to destination: URL, fonts: [BackupFont], includeFonts: Bool, progress: @escaping @Sendable (BackupProgress) -> Void) async throws {
+        if includeFonts, !(await downloadFirst(fonts.map { ($0.path as NSString).expandingTildeInPath }, to: .backUp)) { throw CancellationError() }
         guard startJob(.backingUp) else { throw CancellationError() }
         defer { endJob(.backingUp) }
         // Replace in the save panel must never trash a font, even when the sheet hasn't counted them yet.
@@ -125,7 +127,7 @@ extension AppModel {
         panel.allowsMultipleSelection = false
         panel.prompt = "Choose"
         panel.message = "Choose a Cicero backup to restore."
-        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        guard panel.runModal() == .OK, let url = panel.url, await downloadFirst([url.path], files: "Backup", to: .restore) else { return nil }
         do {
             return try await LibraryBackup.open(url)
         } catch let failure as LibraryBackup.Failure {

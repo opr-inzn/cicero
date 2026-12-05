@@ -18,12 +18,14 @@ extension AppModel {
     }
 
     func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil) {
-        let operation = expect(faces, at: .on)
-        enqueue { model in
-            let records = model.data.records
-            var result = await model.engine.activate(faces, method: .inPlace, records: records)
-            if let named, result.failed.isEmpty { result.message = FontNames.describe(named).map { "\($0) activated" } ?? "" }
-            model.finish(result, operation: operation, undo: model.undo(restoring: named ?? faces, result: result, records: records))
+        afterDownloading(faces.map(\.face.path), to: .turnOn) { [self] in
+            let operation = expect(faces, at: .on)
+            enqueue { model in
+                let records = model.data.records
+                var result = await model.engine.activate(faces, method: .inPlace, records: records)
+                if let named, result.failed.isEmpty { result.message = FontNames.describe(named).map { "\($0) activated" } ?? "" }
+                model.finish(result, operation: operation, undo: model.undo(restoring: named ?? faces, result: result, records: records))
+            }
         }
     }
 
@@ -37,11 +39,13 @@ extension AppModel {
         if !confirmed, let prompt = manyActivationPrompt(for: targets, title: "", temporarily: true) {
             return ask(overActivationSheets: true) { $0.manyActivationPrompt = prompt }
         }
-        let operation = expect(targets, at: .on)
-        enqueue { model in
-            let records = model.data.records
-            let result = await model.engine.activateTemporarily(targets, records: records)
-            model.finish(result, operation: operation, undo: model.undo(restoring: targets, result: result, records: records))
+        afterDownloading(targets.map(\.face.path), to: .turnOn) { [self] in
+            let operation = expect(targets, at: .on)
+            enqueue { model in
+                let records = model.data.records
+                let result = await model.engine.activateTemporarily(targets, records: records)
+                model.finish(result, operation: operation, undo: model.undo(restoring: targets, result: result, records: records))
+            }
         }
     }
 
@@ -117,10 +121,12 @@ extension AppModel {
     }
 
     func useInAppOnly(_ faces: [LibraryFace]) {
-        let operation = expect(faces, at: .app)
-        enqueue { model in
-            let result = await model.engine.useInAppOnly(faces, records: model.data.records)
-            model.finish(result, operation: operation)
+        afterDownloading(faces.map(\.face.path), to: .turnOn) { [self] in
+            let operation = expect(faces, at: .app)
+            enqueue { model in
+                let result = await model.engine.useInAppOnly(faces, records: model.data.records)
+                model.finish(result, operation: operation)
+            }
         }
     }
 
@@ -202,27 +208,29 @@ extension AppModel {
             }
         }
         guard !off.isEmpty || !app.isEmpty || !on.isEmpty || !untilQuit.isEmpty || !forApps.isEmpty else { return }
-        let operations = [(off, SwitchPosition.off), (app, .app), (on + untilQuit, .on)].filter { !$0.0.isEmpty }.map { expect($0.0, at: $0.1) }
-        let named = found.map(\.current)
-        enqueue { model in
-            var records = model.data.records
-            var failed: [String] = []
-            var failure: String?
-            func take(_ result: ActivationResult) {
-                records = result.records
-                failed += result.failed
-                if !result.failed.isEmpty, failure == nil { failure = result.message }
+        afterDownloading((app + on + untilQuit).map(\.face.path), to: .turnOn) { [self] in
+            let operations = [(off, SwitchPosition.off), (app, .app), (on + untilQuit, .on)].filter { !$0.0.isEmpty }.map { expect($0.0, at: $0.1) }
+            let named = found.map(\.current)
+            enqueue { model in
+                var records = model.data.records
+                var failed: [String] = []
+                var failure: String?
+                func take(_ result: ActivationResult) {
+                    records = result.records
+                    failed += result.failed
+                    if !result.failed.isEmpty, failure == nil { failure = result.message }
+                }
+                if !off.isEmpty { take(await model.engine.deactivate(off, records: records)) }
+                if !app.isEmpty { take(await model.engine.useInAppOnly(app, records: records)) }
+                if !on.isEmpty { take(await model.engine.activate(on, method: .inPlace, records: records)) }
+                let temporary = untilQuit.filter { !failed.contains($0.face.path) }.map { face in
+                    face.state.isActive ? LibraryFace(face: face.face, state: face.app.map(FaceState.appOnly) ?? .inactive, copies: face.copies, app: face.app) : face
+                }
+                if !temporary.isEmpty { take(await model.engine.activateTemporarily(temporary, records: records)) }
+                let message = failure ?? "\(FontNames.describe(named) ?? "Fonts") restored"
+                model.finish(ActivationResult(records: records, succeeded: 0, failed: failed, message: message), operations: operations)
+                model.appSets.allow(forApps)
             }
-            if !off.isEmpty { take(await model.engine.deactivate(off, records: records)) }
-            if !app.isEmpty { take(await model.engine.useInAppOnly(app, records: records)) }
-            if !on.isEmpty { take(await model.engine.activate(on, method: .inPlace, records: records)) }
-            let temporary = untilQuit.filter { !failed.contains($0.face.path) }.map { face in
-                face.state.isActive ? LibraryFace(face: face.face, state: face.app.map(FaceState.appOnly) ?? .inactive, copies: face.copies, app: face.app) : face
-            }
-            if !temporary.isEmpty { take(await model.engine.activateTemporarily(temporary, records: records)) }
-            let message = failure ?? "\(FontNames.describe(named) ?? "Fonts") restored"
-            model.finish(ActivationResult(records: records, succeeded: 0, failed: failed, message: message), operations: operations)
-            model.appSets.allow(forApps)
         }
     }
 
@@ -275,14 +283,16 @@ extension AppModel {
     }
 
     func confirmCopySwitch(_ request: CopySwitchRequest) {
-        let operation = expect(request.plan.styles, at: .on)
-        enqueue { model in
-            var result = await model.engine.switchCopies(request.plan.switches, method: .inPlace, records: model.data.records)
-            if result.failed.isEmpty {
-                result.message = "Using copies from \(request.source)"
-                    + (request.plan.leavesOtherCopiesOn ? ". Another copy is still active outside Cicero, so apps may use it instead" : "")
+        afterDownloading(request.plan.switches.compactMap(\.target?.face.path), to: .turnOn) { [self] in
+            let operation = expect(request.plan.styles, at: .on)
+            enqueue { model in
+                var result = await model.engine.switchCopies(request.plan.switches, method: .inPlace, records: model.data.records)
+                if result.failed.isEmpty {
+                    result.message = "Using copies from \(request.source)"
+                        + (request.plan.leavesOtherCopiesOn ? ". Another copy is still active outside Cicero, so apps may use it instead" : "")
+                }
+                model.finish(result, operation: operation)
             }
-            model.finish(result, operation: operation)
         }
     }
 
@@ -366,15 +376,19 @@ extension AppModel {
         withExtendedLifetime(checker) {}
         guard response == .OK, let url = panel.url?.standardizedFileURL else { return }
         let destination = ActivationEngine.fontLibraryFolder(in: url)
-        enqueue { model in
-            let result = await model.engine.moveFontLibrary(to: destination, records: model.data.records)
-            if result.failed.isEmpty { model.data.fontLibraryPath = destination.path }
-            model.finish(result)
-            // What the move wrote down goes only once the new path is on the disk, so a stop in between still has it.
-            if result.failed.isEmpty {
-                let store = model.store
-                if await Task.detached(priority: .utility, operation: { store.flush(durably: true) }).value {
-                    model.engine.forgetLibraryMove()
+        Task {
+            let files = await Task.detached(priority: .userInitiated) { current.map { LibraryScanner.fontFiles(in: $0) } ?? [] }.value
+            guard await downloadFirst(files, to: .move) else { return }
+            enqueue { model in
+                let result = await model.engine.moveFontLibrary(to: destination, records: model.data.records)
+                if result.failed.isEmpty { model.data.fontLibraryPath = destination.path }
+                model.finish(result)
+                // What the move wrote down goes only once the new path is on the disk, so a stop in between still has it.
+                if result.failed.isEmpty {
+                    let store = model.store
+                    if await Task.detached(priority: .utility, operation: { store.flush(durably: true) }).value {
+                        model.engine.forgetLibraryMove()
+                    }
                 }
             }
         }
@@ -705,13 +719,15 @@ extension AppModel {
     func turnOnAgain(_ faces: [LibraryFace]) {
         guard !faces.isEmpty else { return }
         let paths = Set(faces.map(\.face.path))
-        let operation = expect(faces, at: .on)
-        enqueue { model in
-            let library = (try? await model.scanner.scan(model.scanInput, progress: { _ in })) ?? model.library
-            let on = library.families.flatMap(\.faces).filter { paths.contains($0.face.path) && $0.canActivate }
-            let result = on.isEmpty ? ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: "")
-                : await model.engine.activate(on, method: .inPlace, records: model.data.records)
-            model.finish(result, operation: operation)
+        afterDownloading(paths, to: .turnOn) { [self] in
+            let operation = expect(faces, at: .on)
+            enqueue { model in
+                let library = (try? await model.scanner.scan(model.scanInput, progress: { _ in })) ?? model.library
+                let on = library.families.flatMap(\.faces).filter { paths.contains($0.face.path) && $0.canActivate }
+                let result = on.isEmpty ? ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: "")
+                    : await model.engine.activate(on, method: .inPlace, records: model.data.records)
+                model.finish(result, operation: operation)
+            }
         }
     }
 
@@ -748,14 +764,15 @@ extension AppModel {
     func downloadOnlineOnlyFonts(inFolder id: UUID) {
         let paths = library.onlineOnlyFiles[id] ?? []
         guard !paths.isEmpty, downloads[id] == nil else { return }
+        guard isNotDownloading(paths) else { return showToast("Wait for the download to finish first") }
         downloads[id] = WorkProgress(done: 0, total: paths.count)
         Task { [weak self] in
-            let failed = await Reachability.download(paths) { [weak self] done in
-                Task { @MainActor in self?.downloads[id]?.done = done }
-            }
             guard let self else { return }
+            let (failed, stopped) = await trackedDownload(paths) { [weak self] done in self?.downloads[id]?.done = done }
             downloads[id] = nil
-            if failed.isEmpty {
+            if stopped {
+                showToast("Download stopped")
+            } else if failed.isEmpty {
                 showToast(paths.count == 1 ? "Downloaded 1 font file" : "Downloaded \(paths.count.plain) font files")
             } else {
                 showToast(paths.count == 1
@@ -764,6 +781,97 @@ extension AppModel {
             }
             rescan()
         }
+    }
+
+    func afterDownloading(_ paths: some Sequence<String>, files noun: String = "Font File", to reason: DownloadReason,
+                          otherwise: (() -> Void)? = nil, then work: @escaping () -> Void) {
+        let paths = Array(paths)
+        func go(_ online: (paths: [String], bytes: Int64)) {
+            guard !online.paths.isEmpty else { return work() }
+            Task { if await download(online, files: noun, to: reason) { work() } else { otherwise?() } }
+        }
+        guard paths.count > 200 else { return go(Reachability.onlineOnly(among: paths)) }
+        Task { go(await Task.detached { Reachability.onlineOnly(among: paths) }.value) }
+    }
+
+    func downloadFirst(_ paths: [String], files noun: String = "Font File", to reason: DownloadReason, asking: () -> Void = {}) async -> Bool {
+        let online = await Task.detached { Reachability.onlineOnly(among: paths) }.value
+        guard !online.paths.isEmpty else { return true }
+        asking()
+        return await download(online, files: noun, to: reason)
+    }
+
+    private func download(_ online: (paths: [String], bytes: Int64), files noun: String, to reason: DownloadReason) async -> Bool {
+        guard !isAskingToDownload else {
+            showToast("Answer the download question first")
+            return false
+        }
+        guard isNotDownloading(online.paths) else {
+            showToast("Wait for the download to finish first")
+            return false
+        }
+        let count = online.paths.count
+        let alert = NSAlert()
+        alert.messageText = count == 1 ? "Download 1 \(noun)?" : "Download \(count.plain) \(noun)s?"
+        alert.informativeText = (count == 1 ? "It’s online only, so it isn’t on this Mac. " : "They’re online only, so they aren’t on this Mac. ")
+            + "\(reason.purpose(one: count == 1)), Cicero downloads \(online.bytes.formatted(.byteCount(style: .file)))."
+        alert.addButton(withTitle: reason.button)
+        alert.addButton(withTitle: "Cancel")
+        if !NSApp.isActive { NSApp.bringForward() }
+        var window = NSApp.keyWindow.flatMap { $0 is NSPanel && $0.sheetParent == nil ? nil : $0 } ?? NSApp.mainWindow
+        // A sheet on a window that already has one waits until that one closes, which never happens while the backup sheet waits for this answer.
+        while let sheet = window?.attachedSheet { window = sheet }
+        if let shown = window, !shown.isVisible || shown.isMiniaturized { window = nil }
+        isAskingToDownload = true
+        let response = if let window { await alert.beginSheetModal(for: window) } else { alert.runModal() }
+        isAskingToDownload = false
+        guard response == .alertFirstButtonReturn else { return false }
+        guard isNotDownloading(online.paths) else {
+            showToast("Wait for the download to finish first")
+            return false
+        }
+        let (failed, stopped) = await trackedDownload(online.paths)
+        guard !Task.isCancelled else { return false }
+        guard !stopped else {
+            showToast("Download stopped")
+            return false
+        }
+        guard failed.isEmpty else {
+            showToast(count == 1
+                ? "Couldn’t download the file. Check your connection and try again"
+                : "Couldn’t download \(failed.count.plain) of \(count.plain) files. Check your connection and try again")
+            return false
+        }
+        return true
+    }
+
+    private func trackedDownload(_ paths: [String], progress: (@MainActor (Int) -> Void)? = nil) async -> (failed: [String], stopped: Bool) {
+        let id = UUID()
+        downloadingPaths[id] = Set(paths)
+        fileDownloads[id] = WorkProgress(done: 0, total: paths.count)
+        let task = Task {
+            await Reachability.download(paths) { [weak self] done in
+                Task { @MainActor in
+                    self?.fileDownloads[id]?.done = done
+                    progress?(done)
+                }
+            }
+        }
+        fileDownloadTasks[id] = task
+        let failed = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+        fileDownloads[id] = nil
+        fileDownloadTasks[id] = nil
+        downloadingPaths[id] = nil
+        FontLoader.shared.invalidate(paths: Set(paths).subtracting(failed))
+        return (failed, task.isCancelled)
+    }
+
+    private func isNotDownloading(_ paths: [String]) -> Bool {
+        downloadingPaths.values.allSatisfy { $0.isDisjoint(with: paths) }
+    }
+
+    func stopFileDownloads() {
+        for task in fileDownloadTasks.values { task.cancel() }
     }
 
     func openFilesAndFoldersSettings() {
@@ -1722,9 +1830,11 @@ extension AppModel {
             updateProblems()
         case .installCopy(let path):
             guard let face = library.families.lazy.flatMap(\.faces).first(where: { $0.face.path == path }) else { return }
-            enqueue { model in
-                let result = await model.engine.installCopy(of: face, records: model.data.records)
-                model.finish(result)
+            afterDownloading([path], to: .turnOn) { [self] in
+                enqueue { model in
+                    let result = await model.engine.installCopy(of: face, records: model.data.records)
+                    model.finish(result)
+                }
             }
         case .removeFromAdobeFonts(let paths):
             CreativeCloud.open(paths)

@@ -253,8 +253,8 @@ final class SampleWidths {
                 lane.used[savedKey] = ratio
                 continue
             }
-            // Nor one a cloud service keeps online only, which reading would download.
-            if local, file.st_flags & UInt32(SF_DATALESS) != 0, !FontLoader.shared.hasDescriptors(for: path) { continue }
+            // Nor one a cloud service keeps online only, which reads as empty and would leave a wrong width.
+            if local, Reachability.isOnlineOnly(path), !FontLoader.shared.hasDescriptors(for: path) { continue }
             let font = FontLoader.shared.font(sample.face, size: 100, weight: sample.weight, variations: sample.variations,
                                               features: sample.features, cached: false)
             let text = scriptSamples.text(sample.text, for: sample.face, cached: false, font: font)

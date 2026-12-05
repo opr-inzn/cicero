@@ -16,7 +16,7 @@ public enum FontBaseImport {
         home.appendingPathComponent("Library/Fonts/FontBase", isDirectory: true)
     }
 
-    static func leveldb(in url: URL) -> URL? {
+    public static func leveldb(in url: URL) -> URL? {
         let name = "file__0.indexeddb.leveldb"
         let candidates = [url, url.appendingPathComponent(name), url.appendingPathComponent("IndexedDB").appendingPathComponent(name)]
         return candidates.first { candidate in
@@ -140,7 +140,7 @@ public enum FontBaseImport {
                 if let path = located[relative] { active[id] = path }
             }
 
-            if let copies, let files = try? fm.contentsOfDirectory(at: copies, includingPropertiesForKeys: nil, options: .skipsHiddenFiles) {
+            if let copies, let files = try? Reachability.listing({ try fm.contentsOfDirectory(at: copies, includingPropertiesForKeys: nil, options: .skipsHiddenFiles) }) {
                 for file in files where FontFormat.fileExtensions.contains(file.pathExtension.lowercased()) {
                     guard let origin = active[file.deletingPathExtension().lastPathComponent] else { continue }
                     library.leftoverCopyOrigins[file.path] = origin

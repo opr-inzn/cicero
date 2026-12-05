@@ -14,6 +14,7 @@ struct ImportPrompt: Identifiable {
 
 enum ImportStage: Equatable {
     case waiting
+    case downloading
     case copying(done: Int, total: Int)
     case stopping
     case reading(done: Int, total: Int)
@@ -21,7 +22,7 @@ enum ImportStage: Equatable {
 
     var canStop: Bool {
         switch self {
-        case .copying, .waiting: true
+        case .copying, .waiting, .downloading: true
         default: false
         }
     }
@@ -87,6 +88,8 @@ extension AppModel {
 
     private func readImport(_ urls: [URL], source: ImportedLibrary.Source, origin: String) {
         Task {
+            let files = await Task.detached(priority: .userInitiated) { Self.filesRead(for: urls, source: source) }.value
+            guard await downloadFirst(files, files: "File", to: .importing) else { return }
             let read = await Self.read(urls, source: source)
             switch read {
             case .success(let library) where job != nil:
@@ -113,6 +116,31 @@ extension AppModel {
                 }
             }
         }
+    }
+
+    private nonisolated static func filesRead(for urls: [URL], source: ImportedLibrary.Source) -> [String] {
+        var paths: [String] = []
+        var folders: [String] = []
+        var info = stat()
+        for url in urls {
+            let path = url.path(percentEncoded: false)
+            if source == .fontBase, let leveldb = Reachability.listing({ FontBaseImport.leveldb(in: url) }) {
+                let blobs = leveldb.lastPathComponent.replacingOccurrences(of: ".leveldb", with: ".blob")
+                folders += [leveldb.path(percentEncoded: false), leveldb.deletingLastPathComponent().appendingPathComponent(blobs).path(percentEncoded: false)]
+            } else if stat(path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR {
+                folders.append(path)
+            } else {
+                paths += [path, path + "-wal", path + "-journal",
+                          url.deletingLastPathComponent().appendingPathComponent(FontExplorerImport.backupPreferences).path(percentEncoded: false)]
+            }
+        }
+        Reachability.listing {
+            for folder in folders {
+                guard let walker = FileManager.default.enumerator(atPath: folder) else { continue }
+                while let next = walker.nextObject() as? String { paths.append(folder + "/" + next) }
+            }
+        }
+        return paths
     }
 
     func reread(_ prompt: ImportPrompt) async -> ImportPrompt? {
@@ -148,9 +176,10 @@ extension AppModel {
         let imported = prompt.library
         guard startJob(.importing) else { return nil }
         defer { endJob(.importing) }
-        guard await saveSetupSnapshot(named: "Before Import", nothingWas: "imported") else { return nil }
         var data = data
         let files = LibraryImport.fontFiles(imported, choices: choices, data: &data, locations: locations)
+        guard await downloadFirst(files.map(\.source), to: .importing, asking: { stage(.downloading) }), !Task.isCancelled else { return nil }
+        guard await saveSetupSnapshot(named: "Before Import", nothingWas: "imported") else { return nil }
         self.data.showAdobeAppFolders = data.showAdobeAppFolders
         // Copied outside the queue, so only after what's in it: the launch's tidying trashes what it finds in Staging, where the copies wait.
         stage(.waiting)

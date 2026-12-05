@@ -100,22 +100,25 @@ public final class MeasurementIndex: Sendable {
                 var done = 0
                 var lastSave = ContinuousClock.now
                 let embedder = embedder
-                await withTaskGroup(of: [(FaceID, CoverageStamp, LetterMeasurements?, LetterEmbedding.Outcome?)].self) { group in
+                await withTaskGroup(of: (skipped: Int, read: [(FaceID, CoverageStamp, LetterMeasurements?, LetterEmbedding.Outcome?)]).self) { group in
                     var pending = byFile.makeIterator()
                     func addNext() {
                         guard !Task.isCancelled, let fileWork = pending.next() else { return }
                         group.addTask(priority: .utility) {
                             let descriptors = FontFiles.descriptors(at: fileWork[0].0.path)
-                            return fileWork.map { face, stamp in
+                            // A file a cloud service took off the Mac reads as empty, which kept would stay after the file comes back with the same stamp.
+                            if descriptors.isEmpty, Reachability.isOnlineOnly(fileWork[0].0.path) { return (fileWork.count, []) }
+                            return (0, fileWork.map { face, stamp in
                                 let font = Self.font(face, in: descriptors)
                                 return (face.id, stamp, font.flatMap { LetterMeasurements.measure($0) }, font.flatMap { embedder?.outcome($0) })
-                            }
+                            })
                         }
                     }
                     for _ in 0..<max(2, ProcessInfo.processInfo.activeProcessorCount) { addNext() }
-                    for await results in group {
+                    for await (skipped, results) in group {
                         let shouldCheckpoint = state.withLock { state -> Bool in
                             guard state.generation == run else { return false }
+                            done += skipped
                             var hit = false
                             for (id, stamp, measurements, outcome) in results {
                                 let reading: LetterEmbedding.Reading? = if case .read(let reading) = outcome { reading } else { nil }

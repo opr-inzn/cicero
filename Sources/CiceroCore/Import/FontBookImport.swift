@@ -7,7 +7,7 @@ public enum FontBookImport {
 
     public static func collections(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [URL] {
         let folder = home.appendingPathComponent("Library/FontCollections", isDirectory: true).resolvingSymlinksInPath()
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
+        let files = (try? Reachability.listing({ try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles) })) ?? []
         return files.filter { url in
             let name = url.deletingPathExtension().lastPathComponent
             return url.pathExtension == fileExtension && (!name.hasPrefix("com.apple.") || name == "com.apple.Favorites")

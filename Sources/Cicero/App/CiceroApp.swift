@@ -11,6 +11,7 @@ struct CiceroApp: App {
     @State private var promptWatcher: PromptWatcher
 
     init() {
+        Reachability.stopDownloads()
         // AppKit reads NSAutoFillSystemInsertMenuEnabled only once and keeps the answer, so it must be off here, before any window or menu, or AutoFill is in every text context menu.
         UserDefaults.standard.register(defaults: ["NSUseAnimatedFocusRing": false, "NSAutoFillSystemInsertMenuEnabled": false])
         let model = AppModel()

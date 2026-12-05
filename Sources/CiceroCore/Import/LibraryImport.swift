@@ -348,7 +348,7 @@ public struct AppFinder: Sendable {
         let fm = FileManager.default
         var found: [(String, URL)] = []
         func look(in folder: URL, depth: Int) {
-            let children = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles)) ?? []
+            let children = (try? Reachability.listing({ try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles) })) ?? []
             for child in children {
                 if child.pathExtension == "app" {
                     found.append((child.deletingPathExtension().lastPathComponent, child))

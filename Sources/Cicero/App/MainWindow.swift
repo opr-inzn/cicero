@@ -134,7 +134,7 @@ struct MainWindow: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
                     .glass(in: .capsule)
-                    .padding(.bottom, 24)
+                    .padding(.bottom, model.fileDownloads.isEmpty ? 24 : 64)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
@@ -389,6 +389,7 @@ private struct DetailPage: ViewModifier {
     func body(content: Content) -> some View {
         content
             .modifier(CoveredSize(isCovered: isCovered))
+            .safeAreaInset(edge: .bottom, spacing: 0) { DownloadBar() }
             .environment(\.isCovered, isCovered)
             .modifier(InfoPanelInset(isCovered: isCovered))
             .modifier(FileDrop())
@@ -437,3 +438,32 @@ private struct FileDrop: ViewModifier {
     }
 }
 
+
+private struct DownloadBar: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if !model.fileDownloads.isEmpty {
+            let done = model.fileDownloads.values.reduce(0) { $0 + $1.done }
+            let total = model.fileDownloads.values.reduce(0) { $0 + $1.total }
+            VStack(spacing: 0) {
+                Divider()
+                HStack(spacing: 10) {
+                    Image(systemName: "icloud.and.arrow.down")
+                        .foregroundStyle(.secondary)
+                    Text(total == 1 ? "Downloading 1 file…" : "Downloading \(done.plain) of \(total.plain) files…")
+                        .monospacedDigit()
+                    Spacer()
+                    ProgressView(value: Double(done), total: Double(max(total, 1)))
+                        .frame(width: 120)
+                    Button("Stop") { model.stopFileDownloads() }
+                        .controlSize(.small)
+                }
+                .font(.callout)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+            }
+            .background(.bar)
+        }
+    }
+}

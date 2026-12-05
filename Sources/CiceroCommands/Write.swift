@@ -80,10 +80,29 @@ public enum WriteRunner {
             }
             let (faces, title) = try targets(families: families, folder: folder, tag: tag, in: context)
             let wanted = faces.filter(untilQuit ? \.canActivateTemporarily : \.canActivate)
-            if !request.confirmed, let prompt = ActivationQuestions.many(for: wanted, title: title, temporarily: untilQuit, data: writer.data) {
+            let online = Reachability.onlineOnly(among: wanted.map(\.face.path))
+            let many = ActivationQuestions.many(for: wanted, title: title, temporarily: untilQuit, data: writer.data)
+            if !request.confirmed, !online.paths.isEmpty {
+                let count = online.paths.count, size = online.bytes.formatted(.byteCount(style: .file))
+                let manyNote = many.map { " Turning on \($0.families.plain) families at once can also slow apps down as they open." } ?? ""
+                throw CommandError(.needsConfirmation, (count == 1 ? "1 font file is online only. Add --yes to download \(size) and turn it on."
+                                                                    : "\(count.plain) font files are online only. Add --yes to download \(size) and turn them on.") + manyNote,
+                                   question: .init(kind: "onlineOnly", title: count == 1 ? "Download 1 Font File?" : "Download \(count.plain) Font Files?",
+                                                   message: (count == 1 ? "It’s online only, so it isn’t on this Mac. To turn it on" : "They’re online only, so they aren’t on this Mac. To turn them on")
+                                                       + ", Cicero downloads \(size)." + manyNote))
+            }
+            if !request.confirmed, let prompt = many {
                 throw CommandError(.needsConfirmation, "Turning on \(prompt.families.plain) families asks first. Add --yes to turn them on.",
                                    question: .init(kind: "manyFamilies", title: "Activate \(prompt.families.plain) Families?",
                                                    message: "Apps load every font that’s on as they open, so this many at once can slow them down."))
+            }
+            let failed = await Reachability.download(online.paths, progress: { _ in })
+            FontLoader.shared.invalidate(paths: Set(online.paths).subtracting(failed))
+            if Task.isCancelled { throw CommandError(.failed, "The command stopped, so nothing changed.") }
+            if !failed.isEmpty {
+                throw CommandError(.failed, failed.count == 1 && online.paths.count == 1
+                    ? "Couldn’t download the font file, so nothing changed. Check your connection and try again."
+                    : "Couldn’t download \(failed.count.plain) of \(online.paths.count.plain) font files, so nothing changed. Check your connection and try again.")
             }
             let records = writer.data.records
             let result = wanted.isEmpty ? nil : try await writer.activate(wanted, untilQuit: untilQuit)

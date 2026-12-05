@@ -70,6 +70,10 @@ final class AppModel {
     private(set) var presentClassifications: [String] = []
     private(set) var ownFoldersWithFonts: Set<UUID> = []
     var downloads: [UUID: WorkProgress] = [:]
+    var isAskingToDownload = false
+    @ObservationIgnored var downloadingPaths: [UUID: Set<String>] = [:]
+    var fileDownloads: [UUID: WorkProgress] = [:]
+    @ObservationIgnored var fileDownloadTasks: [UUID: Task<[String], Never>] = [:]
     private(set) var expectedFamilyPositions: [String: SwitchPosition] = [:]
     private(set) var expectedFacePositions: [FaceID: SwitchPosition] = [:]
 
@@ -1221,6 +1225,39 @@ enum LibraryJob: Equatable {
 struct WorkProgress: Equatable {
     var done: Int
     var total: Int
+}
+
+enum DownloadReason {
+    case turnOn, add, replace, backUp, export, restore, readFonts, importing, move
+
+    func purpose(one: Bool) -> String {
+        let it = one ? "it" : "them"
+        return switch self {
+        case .turnOn: "To turn \(it) on"
+        case .add: "To add \(it)"
+        case .replace: "To replace fonts with \(it)"
+        case .backUp: "To back \(it) up"
+        case .export: "To export \(it)"
+        case .restore: "To restore \(it)"
+        case .readFonts: one ? "To read its fonts" : "To read their fonts"
+        case .importing: "To import \(it)"
+        case .move: "To move \(it) with Cicero’s Library"
+        }
+    }
+
+    var button: String {
+        switch self {
+        case .turnOn: "Download and Turn On"
+        case .add: "Download and Add"
+        case .replace: "Download and Replace"
+        case .backUp: "Download and Back Up"
+        case .export: "Download and Export"
+        case .restore: "Download and Restore"
+        case .readFonts: "Download and Open"
+        case .importing: "Download and Import"
+        case .move: "Download and Move"
+        }
+    }
 }
 
 enum InfoTab: String, CaseIterable {

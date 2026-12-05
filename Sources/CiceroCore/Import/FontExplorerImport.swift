@@ -31,7 +31,7 @@ public enum FontExplorerImport {
     }
 
     static let backupDatabase = "FontDatabase.db"
-    static let backupPreferences = "com.linotype.FontExplorerX.plist"
+    public static let backupPreferences = "com.linotype.FontExplorerX.plist"
     static let backupLibraryPrefix = "CLIENT_PATH/"
 
     public static func read(_ url: URL, home: URL = FileManager.default.homeDirectoryForCurrentUser) async throws -> ImportedLibrary {
@@ -90,7 +90,7 @@ public enum FontExplorerImport {
         if fm.fileExists(atPath: here.path) { return here }
         guard depth > 0 else { return nil }
         let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
-        let children = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: .skipsHiddenFiles)) ?? []
+        let children = (try? Reachability.listing({ try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: .skipsHiddenFiles) })) ?? []
         for child in children.sorted(by: { $0.path < $1.path }) {
             let values = try? child.resourceValues(forKeys: Set(keys))
             // Never through a symbolic link, which could lead out of an unzipped backup.
@@ -567,7 +567,7 @@ private struct Reader {
 
     private func bundled(in folder: URL, files: [String]) -> (folder: URL, files: [String])? {
         let fm = FileManager.default
-        let children = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: .skipsHiddenFiles)) ?? []
+        let children = (try? Reachability.listing({ try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: .skipsHiddenFiles) })) ?? []
         let candidates = [folder] + children.filter { child in
             let values = try? child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             return values?.isDirectory == true && values?.isSymbolicLink != true
