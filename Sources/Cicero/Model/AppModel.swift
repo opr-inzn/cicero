@@ -56,6 +56,7 @@ final class AppModel {
     @ObservationIgnored private var restoring: SavedLibraryRead?
     @ObservationIgnored private var rebuildScanID: Int?
     @ObservationIgnored private var quietLocations: [UUID: Int] = [:]
+    @ObservationIgnored var downloadedToTurnOn = Set<String>()
     private(set) var hasScanned = false
     private(set) var scanProgress: ScanProgress?
     private(set) var problems: [Problem] = []
@@ -710,9 +711,9 @@ final class AppModel {
         let previousMeasured = first ? [] : measurements.measuredFaceIDs(of: library.families)
         let known = Set(library.families.lazy.flatMap(\.faces).map(\.face.path))
         if !store.isReadOnly { data.recordActivations(from: library, to: new) }
-        let offline = library.offlinePaths
+        let offline = library.offlinePaths.union(library.onlineOnlyFiles.values.joined()).union(library.neverOnDisk)
         library = new
-        if !store.isReadOnly { activateAddedFonts(knowing: known, offline: offline) }
+        if !store.isReadOnly { activateAddedFonts(knowing: known.union(turnOnDownloaded()), offline: offline) }
         fixGoneSubfolderSelection(in: new)
         endScan(id)
         if first {
@@ -760,6 +761,27 @@ final class AppModel {
             let path = face.face.path
             return !known.contains(path) && (!offline.contains(path) || data.records.inPlace.contains(path)) && !isLinked(path)
         })
+    }
+
+    @discardableResult
+    func turnOnDownloaded() -> Set<String> {
+        guard !downloadedToTurnOn.isEmpty else { return [] }
+        guard data.activatesLocationFonts, !store.isReadOnly, job != .restoring else {
+            downloadedToTurnOn = []
+            return []
+        }
+        let waiting = downloadedToTurnOn
+        let isLinked = linkedToApps()
+        let faces = faces(in: data.folders.filter { $0.appName == nil && $0.apps.isEmpty }).filter { face in
+            waiting.contains(face.face.path) && !isLinked(face.face.path)
+        }
+        var read = waiting.intersection(library.unreadableFiles)
+        for face in library.families.lazy.flatMap(\.faces) {
+            for path in [face.face.path] + face.copies.map(\.face.path) where waiting.contains(path) { read.insert(path) }
+        }
+        downloadedToTurnOn.subtract(read)
+        keepOn(faces)
+        return Set(faces.map(\.face.path))
     }
 
     func linkedToApps() -> (String) -> Bool {
