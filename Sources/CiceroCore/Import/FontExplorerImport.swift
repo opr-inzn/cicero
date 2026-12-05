@@ -30,7 +30,7 @@ public enum FontExplorerImport {
         return folder
     }
 
-    static let backupDatabase = "FontDatabase.db"
+    public static let backupDatabase = "FontDatabase.db"
     public static let backupPreferences = "com.linotype.FontExplorerX.plist"
     static let backupLibraryPrefix = "CLIENT_PATH/"
 

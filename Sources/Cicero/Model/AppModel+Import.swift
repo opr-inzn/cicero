@@ -124,14 +124,25 @@ extension AppModel {
         var info = stat()
         for url in urls {
             let path = url.path(percentEncoded: false)
-            if source == .fontBase, let leveldb = Reachability.listing({ FontBaseImport.leveldb(in: url) }) {
+            switch source {
+            case .fontBook:
+                paths.append(path)
+            case .fontBase:
+                guard let leveldb = Reachability.listing({ FontBaseImport.leveldb(in: url) }) else { continue }
                 let blobs = leveldb.lastPathComponent.replacingOccurrences(of: ".leveldb", with: ".blob")
                 folders += [leveldb.path(percentEncoded: false), leveldb.deletingLastPathComponent().appendingPathComponent(blobs).path(percentEncoded: false)]
-            } else if stat(path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR {
-                folders.append(path)
-            } else {
-                paths += [path, path + "-wal", path + "-journal",
-                          url.deletingLastPathComponent().appendingPathComponent(FontExplorerImport.backupPreferences).path(percentEncoded: false)]
+            case .fontExplorer:
+                if url.pathExtension.lowercased() == "fexbackup" {
+                    paths.append(path)
+                } else if stat(path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR {
+                    let database = url.appendingPathComponent(FontExplorerImport.backupDatabase).path(percentEncoded: false)
+                    guard Reachability.listing({ FileManager.default.fileExists(atPath: database) }) else { continue }
+                    paths += [database, database + "-wal", database + "-journal",
+                              url.appendingPathComponent(FontExplorerImport.backupPreferences).path(percentEncoded: false)]
+                } else {
+                    paths += [path, path + "-wal", path + "-journal",
+                              url.deletingLastPathComponent().appendingPathComponent(FontExplorerImport.backupPreferences).path(percentEncoded: false)]
+                }
             }
         }
         Reachability.listing {

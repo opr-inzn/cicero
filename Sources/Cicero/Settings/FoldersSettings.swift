@@ -90,7 +90,7 @@ private struct FolderRow: View {
                     .help("Open Privacy & Security → Files & Folders in System Settings to grant Cicero access")
             }
         case nil:
-            if let progress = model.downloads[folder.id] {
+            if let progress = model.downloadProgress(in: DownloadScope(folder: folder.id)) {
                 Text("Downloading \(progress.done.plain) of \(progress.total.plain)…")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -99,7 +99,7 @@ private struct FolderRow: View {
                     Label(onlineOnly == 1 ? "1 font file is online only" : "\(onlineOnly.plain) font files are online only", systemImage: "icloud.and.arrow.down")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Button("Download") { model.downloadOnlineOnlyFonts(inFolder: folder.id) }
+                    Button("Download") { model.downloadOnlineOnlyFonts(in: DownloadScope(folder: folder.id)) }
                         .accessibilityLabel("Download")
                         .buttonStyle(.link)
                         .font(.caption)

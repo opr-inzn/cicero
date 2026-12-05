@@ -69,7 +69,7 @@ final class AppModel {
     private(set) var foundryNames: [String] = []
     private(set) var presentClassifications: [String] = []
     private(set) var ownFoldersWithFonts: Set<UUID> = []
-    var downloads: [UUID: WorkProgress] = [:]
+    var downloads: [DownloadScope: WorkProgress] = [:]
     var isAskingToDownload = false
     @ObservationIgnored var downloadingPaths: [UUID: Set<String>] = [:]
     var fileDownloads: [UUID: DownloadProgress] = [:]
@@ -1227,6 +1227,18 @@ enum LibraryJob: Equatable {
 struct WorkProgress: Equatable {
     var done: Int
     var total: Int
+}
+
+struct DownloadScope: Hashable {
+    var folder: UUID
+    var relativePath: String? = nil
+
+    func contains(_ other: DownloadScope) -> Bool {
+        guard folder == other.folder else { return false }
+        guard let relativePath else { return true }
+        guard let inner = other.relativePath else { return false }
+        return inner == relativePath || inner.hasPrefix(relativePath + "/")
+    }
 }
 
 enum DownloadReason {
