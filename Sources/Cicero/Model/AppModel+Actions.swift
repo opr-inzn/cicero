@@ -1094,9 +1094,11 @@ extension AppModel {
         }
         let targetList = targetParentID.map { "sets.\($0)" } ?? SidebarSection.sets.rawValue
         var siblings = orderedFolderChildKeys(of: targetParentID, in: updated).filter { !movingKeys.contains($0) }
-        if staysBelowRowAbove, let aboveKey = rowAbove?.key, let above = siblings.firstIndex(of: aboveKey) {
-            siblings.insert(contentsOf: movingKeys, at: above + 1)
-        } else if let targetKey = targetRow?.key, let insertAt = siblings.firstIndex(of: targetKey) {
+        let isSibling = { (row: SidebarRow) in row.parentKey == parentKey && !movingKeys.contains(row.key) }
+        if staysBelowRowAbove {
+            let above = shown[..<destination].last(where: isSibling).flatMap { siblings.firstIndex(of: $0.key) }
+            siblings.insert(contentsOf: movingKeys, at: above.map { $0 + 1 } ?? 0)
+        } else if let next = shown[destination...].first(where: isSibling), let insertAt = siblings.firstIndex(of: next.key) {
             siblings.insert(contentsOf: movingKeys, at: insertAt)
         } else {
             siblings.append(contentsOf: movingKeys)
