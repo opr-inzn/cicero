@@ -779,7 +779,9 @@ extension AppModel {
         downloads[scope] = WorkProgress(done: 0, total: paths.count)
         Task { [weak self] in
             guard let self else { return }
-            let (failed, stopped) = await trackedDownload(paths) { [weak self] done in self?.downloads[scope]?.done = done }
+            let (failed, stopped) = await trackedDownload(paths) { [weak self] state in
+                if self?.downloads[scope]?.done != state.files { self?.downloads[scope]?.done = state.files }
+            }
             if failed.count < paths.count {
                 let scan = rescan(), deadline = ContinuousClock.now + .seconds(60)
                 while lastEndedScan < scan, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
@@ -809,7 +811,7 @@ extension AppModel {
     }
 
     func downloadFirst(_ paths: [String], files noun: String = "Font File", to reason: DownloadReason, asking: () -> Void = {},
-                       progress: (@MainActor (WorkProgress) -> Void)? = nil) async -> Bool {
+                       progress: (@MainActor (DownloadProgress) -> Void)? = nil) async -> Bool {
         let online = await Task.detached { Reachability.onlineOnly(among: paths) }.value
         guard !Task.isCancelled else { return false }
         guard !online.paths.isEmpty else { return true }
@@ -818,7 +820,7 @@ extension AppModel {
     }
 
     private func download(_ online: (paths: [String], bytes: Int64), files noun: String, to reason: DownloadReason,
-                          progress: (@MainActor (WorkProgress) -> Void)? = nil) async -> Bool {
+                          progress: (@MainActor (DownloadProgress) -> Void)? = nil) async -> Bool {
         guard !isAskingToDownload else {
             showToast("Answer the download question first")
             return false
@@ -847,8 +849,8 @@ extension AppModel {
             showToast("Wait for the download to finish first")
             return false
         }
-        progress?(WorkProgress(done: 0, total: count))
-        let (failed, stopped) = await trackedDownload(online.paths) { @MainActor done in progress?(WorkProgress(done: done, total: count)) }
+        progress?(DownloadProgress(files: 0, totalFiles: count, bytes: 0, totalBytes: online.bytes))
+        let (failed, stopped) = await trackedDownload(online.paths, progress: progress)
         guard !Task.isCancelled else { return false }
         guard !stopped else {
             showToast("Download stopped")
@@ -863,7 +865,7 @@ extension AppModel {
         return true
     }
 
-    private func trackedDownload(_ paths: [String], progress: (@MainActor (Int) -> Void)? = nil) async -> (failed: [String], stopped: Bool) {
+    private func trackedDownload(_ paths: [String], progress: (@MainActor (DownloadProgress) -> Void)? = nil) async -> (failed: [String], stopped: Bool) {
         let id = UUID()
         downloadingPaths[id] = Set(paths)
         fileDownloads[id] = DownloadProgress(files: 0, totalFiles: paths.count, bytes: 0, totalBytes: 0)
@@ -872,7 +874,7 @@ extension AppModel {
                 Task { @MainActor in
                     guard let self, let shown = self.fileDownloads[id], state.sequence > shown.sequence else { return }
                     self.fileDownloads[id] = state
-                    if state.files != shown.files { progress?(state.files) }
+                    progress?(state)
                 }
             }
         }

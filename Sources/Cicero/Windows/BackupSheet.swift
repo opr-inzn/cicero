@@ -34,8 +34,12 @@ struct BackupSheet: View {
                         ProgressView()
                         Text("Stopping…")
                     case .downloading(let download):
-                        ProgressView(value: Double(download.done), total: Double(max(download.total, 1)))
-                        Text(download.total == 1 ? "Downloading 1 font file…" : "Downloading \(download.done.plain) of \(download.total.plain) font files…")
+                        if download.totalBytes > 0 {
+                            ProgressView(value: Double(download.bytes), total: Double(download.totalBytes))
+                        } else {
+                            ProgressView(value: Double(download.files), total: Double(max(download.totalFiles, 1)))
+                        }
+                        Text(download.totalFiles == 1 ? "Downloading 1 font file…" : "Downloading \(download.files.plain) of \(download.totalFiles.plain) font files…")
                     case .starting(.copying(let done, let total)), .backingUp(.copying(let done, let total)):
                         ProgressView(value: Double(done), total: Double(max(total, 1)))
                         Text("Copying fonts, \(done.plain) of \(total.plain)…")
@@ -133,7 +137,7 @@ struct BackupSheet: View {
 
     private enum Step: Equatable {
         case starting(BackupProgress)
-        case downloading(WorkProgress)
+        case downloading(DownloadProgress)
         case backingUp(BackupProgress)
     }
 }
