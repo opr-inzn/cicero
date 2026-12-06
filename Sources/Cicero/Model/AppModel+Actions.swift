@@ -947,6 +947,11 @@ extension AppModel {
         return (failed, task.isCancelled)
     }
 
+    func downloadForCommand(_ paths: [String]) async -> (failed: [String], stopped: Bool)? {
+        guard isNotDownloading(paths) else { return nil }
+        return await trackedDownload(paths)
+    }
+
     private func isNotDownloading(_ paths: [String]) -> Bool {
         downloadingPaths.values.allSatisfy { $0.isDisjoint(with: paths) }
     }

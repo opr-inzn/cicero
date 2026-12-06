@@ -141,6 +141,14 @@ final class AppRequestWriter: Writer {
         }
     }
 
+    func download(_ paths: [String]) async throws -> [String] {
+        guard let (failed, stopped) = await model.downloadForCommand(paths) else {
+            throw CommandError(.busy, "Cicero is downloading these font files already. Nothing changed. Try again when it’s done.")
+        }
+        if stopped, !Task.isCancelled { throw CommandError(.failed, "The download was stopped in Cicero, so nothing changed.") }
+        return failed
+    }
+
     @discardableResult func rescan(shown: ShownFonts) async -> Library? {
         let id = model.rescanQuietly(model.data.folders.map(\.id))
         while model.lastEndedScan < id, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
