@@ -183,11 +183,18 @@ struct UpdateNotesCard: View {
 
     private var heading: String {
         let state = downloaded ? "Update \(version) downloaded." : "Update \(version) is available."
-        if busy { return "\(state) Cicero can restart when the current task is done." }
-        return downloaded ? "\(state) Click to restart and install." : "\(state) Click to download it and restart."
+        if busy { return "\(state)\nCicero can restart when the current task is done." }
+        return downloaded ? "\(state)\nClick to restart and install." : "\(state)\nClick to download it and restart."
     }
 
     var body: some View {
+        CappedWidth(max: 440) { content }
+            .background(Color.canvas, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(.separator, lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.18), radius: 16, y: 6)
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(heading)
                 .font(.headline)
@@ -219,10 +226,24 @@ struct UpdateNotesCard: View {
             }
         }
         .padding(EdgeInsets(top: 13, leading: 14, bottom: 14, trailing: 14))
-        .frame(width: 440, alignment: .leading)
-        .background(Color.canvas, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(.separator, lineWidth: 0.5))
-        .shadow(color: .black.opacity(0.18), radius: 16, y: 6)
+    }
+}
+
+private struct CappedWidth: Layout {
+    let max: CGFloat
+
+    private func width(_ subviews: Subviews) -> CGFloat {
+        min(subviews.first?.sizeThatFits(.unspecified).width ?? 0, max)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = width(subviews)
+        let height = subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)).height ?? 0
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
     }
 }
 
