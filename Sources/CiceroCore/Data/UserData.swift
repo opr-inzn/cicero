@@ -126,10 +126,23 @@ public struct UserData: Codable, Equatable, Sendable {
             ?? d.showAdobeAppFolders
         showCreativeCloudFonts = try value(.showCreativeCloudFonts, d.showCreativeCloudFonts)
         activatesDocumentFonts = try value(.activatesDocumentFonts, d.activatesDocumentFonts)
-        activatesLocationFonts = try value(.activatesLocationFonts, d.activatesLocationFonts)
+        activatesLocationFonts = try c.decodeIfPresent(Bool.self, forKey: .activatesLocationFonts)
+            ?? formerLocationsAllActive(c.decodeIfPresent([FormerFolder].self, forKey: .folders) ?? [])
         records = try value(.records, d.records)
         repairHierarchy()
         absorbNestedFolders()
+    }
+
+    private struct FormerFolder: Decodable {
+        let id: UUID
+        let isActive: Bool?
+    }
+
+    private func formerLocationsAllActive(_ former: [FormerFolder]) -> Bool {
+        let special: Set = [WatchedFolder.inactiveFolderID, WatchedFolder.fontLibraryID, WatchedFolder.adobeAppsID, WatchedFolder.adobeFontsID,
+                            WatchedFolder.addedFilesID, fontLibraryLocation?.id]
+        let own = former.filter { !special.contains($0.id) }
+        return !own.isEmpty && own.allSatisfy { $0.isActive == true }
     }
 
     public static let missingFileGrace: TimeInterval = 30 * 24 * 60 * 60

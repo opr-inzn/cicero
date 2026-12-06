@@ -340,7 +340,8 @@ extension UserData {
         for outerIndex in indices {
             let outer = folders[outerIndex]
             guard !removed.contains(outer.id), outer.id != libraryID else { continue }
-            for inner in folders where inner.id != outer.id && inner.id != libraryID && !removed.contains(inner.id) && inner.isSwitched(like: outer) {
+            for inner in folders where inner.id != outer.id && inner.id != libraryID && !removed.contains(inner.id) && inner.isSwitched(like: outer)
+                && folderNames[inner.id.uuidString] == nil && !sidebar.hidden.contains("folder.\(inner.id)") {
                 guard let rel = FolderPath.relativePath(of: inner.url, inside: outer.url) else { continue }
                 absorb(inner, into: outerIndex, relativePath: rel)
                 removed.insert(inner.id)
