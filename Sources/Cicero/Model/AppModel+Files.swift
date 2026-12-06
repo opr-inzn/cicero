@@ -322,9 +322,17 @@ extension AppModel {
         // Duplicates are found by reading the files, and one online only reads as empty: it's down first unless it surely stays where it is.
         let reads = (method ?? data.installMethod) != .inPlace
         Task {
-            if method == nil, data.installMethod == .ask, !(await Task.detached { Reachability.onlineOnly(among: new) }.value.paths.isEmpty) {
+            if method == nil, data.installMethod == .ask, case let online = Set(await Task.detached { Reachability.onlineOnly(among: new) }.value.paths), !online.isEmpty {
+                let onDisk = new.filter { !online.contains($0) }
+                let found = onDisk.isEmpty ? [] : await Task.detached(priority: .userInitiated) {
+                    AddedDuplicates.find(in: AddedDuplicates.faces(of: onDisk), library: library)
+                }.value
+                let handling = data.duplicateHandling
+                let skipped = found.filter { $0.choice(for: handling) == .skip }
+                let left = Set(skipped.flatMap(\.paths)).subtracting(found.filter { $0.choice(for: handling) != .skip }.flatMap(\.paths))
+                    .union(found.filter { $0.choice(for: handling) == .replace && $0.canReplace }.flatMap(\.replacements).map(\.added))
                 let offAdded = lookup.movableFiles(among: paths).filter { !self.library.activePaths.contains($0) }
-                let asked = paths.filter { !lookup.isListed($0) || offAdded.contains($0) }
+                let asked = paths.filter { !left.contains($0) && (!lookup.isListed($0) || offAdded.contains($0)) }
                 let prompt = InstallPrompt(files: asked, offersMove: asked.contains { !lookup.isInReadFolder($0) }, location: location) { model, method in
                     model.addCheckingDuplicates(paths, method: method, into: location, then: then)
                 }
