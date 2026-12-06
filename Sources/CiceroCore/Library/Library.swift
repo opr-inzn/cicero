@@ -152,6 +152,14 @@ public struct Library: Sendable {
 
     public func position(of id: String) -> Int? { index[id] }
 
+    public func onlineOnlyPaths(ofMembers families: Set<String>, styles: [String: Set<String>] = [:]) -> [String: [String]] {
+        onlineOnlyFamilies.filter { key, _ in
+            guard families.contains(key) else { return false }
+            guard let wanted = styles[key], let family = family(key) else { return true }
+            return !wanted.isSubset(of: family.faces.map(\.face.postScriptName))
+        }
+    }
+
     public func withFolderTrees(_ folders: [WatchedFolder]) -> Library {
         guard !folders.isEmpty else { return self }
         return Library(

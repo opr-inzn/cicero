@@ -279,15 +279,12 @@ public enum WriteRunner {
     }
 
     static func onlineOnlyMembers(folder: String?, tag: String?, in context: LibraryContext) throws -> [String: [String]] {
-        let members: Set<String>
         if let folder {
-            members = context.data.members(ofSet: try Names.folder(folder, in: context.data).id).families
-        } else if let tag {
-            members = context.data.families(tagged: try Names.tag(tag, in: context.data))
-        } else {
-            return [:]
+            let members = context.data.members(ofSet: try Names.folder(folder, in: context.data).id)
+            return context.library.onlineOnlyPaths(ofMembers: members.families, styles: members.styles)
         }
-        return context.library.onlineOnlyFamilies.filter { members.contains($0.key) && context.library.family($0.key) == nil }
+        if let tag { return context.library.onlineOnlyPaths(ofMembers: context.data.families(tagged: try Names.tag(tag, in: context.data))) }
+        return [:]
     }
 
     static func targets(families: [String], folder: String?, tag: String?, in context: LibraryContext) throws -> (faces: [LibraryFace], title: String) {
