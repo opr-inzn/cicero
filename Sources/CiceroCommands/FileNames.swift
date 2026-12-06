@@ -11,9 +11,8 @@ public struct FileNames: Sendable, Equatable {
     public var licenseURL: String?
 
     public static func read(_ face: FontFace) -> FileNames {
-        let font = FontLoader.shared.font(face, size: 12)
         // A file that's gone gives some other font: nothing, then.
-        guard CTFontCopyPostScriptName(font) as String == face.postScriptName else { return FileNames() }
+        guard let font = FontLoader.shared.ownFont(face, size: 12) else { return FileNames() }
         func name(_ key: CFString) -> String? {
             guard let value = (CTFontCopyName(font, key) as String?)?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
             return value.isEmpty ? nil : value

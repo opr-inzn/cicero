@@ -174,12 +174,11 @@ struct Sample {
     init(family: Family, style: LibraryFace, text: String, size: CGFloat) {
         self.family = family
         self.style = style
-        let font = FontLoader.shared.font(style.face, size: size, cached: false)
         // A file that can't be read gives a font CoreText puts in its place, which is never drawn.
-        let isItself = CTFontCopyPostScriptName(font) as String == style.face.postScriptName
-        self.font = isItself ? font : nil
-        missing = isItself ? CoverageSearch.scalars(in: text).filter { !font.has($0) } : []
-        isOnlineOnly = !isItself && Reachability.isOnlineOnly(style.face.path)
+        let font = FontLoader.shared.ownFont(style.face, size: size, cached: false)
+        self.font = font
+        missing = font.map { font in CoverageSearch.scalars(in: text).filter { !font.has($0) } } ?? []
+        isOnlineOnly = font == nil && Reachability.isOnlineOnly(style.face.path)
     }
 
     var label: String { "\(family.id), \(style.face.styleName)" }

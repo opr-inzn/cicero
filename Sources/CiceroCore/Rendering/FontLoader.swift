@@ -63,6 +63,16 @@ public final class FontLoader: Sendable {
 
     public func font(_ face: FontFace, size: CGFloat, weight: Double? = nil, variations: [String: Double] = [:],
                      features: [FeatureSetting] = [], cached: Bool = true) -> CTFont {
+        made(face, size: size, weight: weight, variations: variations, features: features, cached: cached).font
+    }
+
+    public func ownFont(_ face: FontFace, size: CGFloat, cached: Bool = true) -> CTFont? {
+        let made = made(face, size: size, weight: nil, variations: [:], features: [], cached: cached)
+        return made.isOwn ? made.font : nil
+    }
+
+    private func made(_ face: FontFace, size: CGFloat, weight: Double?, variations: [String: Double],
+                      features: [FeatureSetting], cached: Bool) -> MadeFont {
         let weight = face.weightAxis.flatMap { axis in weight.map { min(max($0, axis.minimum), axis.maximum) } }
         let variations = face.axes.isEmpty ? [] : variations.sorted { $0.key < $1.key }
         let features = features.sorted { ($0.type, $0.selector) < ($1.type, $1.selector) }
@@ -75,10 +85,12 @@ public final class FontLoader: Sendable {
         if let weight { key += "|w\(Int(weight.rounded()))" }
         for (tag, value) in variations { key += "|\(tag)=\(value)" }
         for feature in features { key += "|\(feature.type):\(feature.selector)" }
-        if let font = fonts[key] { return font }
+        if let made = fonts[key] { return made }
 
         let list = cached ? fileDescriptors(at: face.path).list : descriptors(at: face.path)
         var descriptor = descriptor(for: face, in: list)
+        // Its name before the variation is set again, which makes CoreText rename a variable font's named style, like ".SFNS-Thin" to ".SFNS-Regular_Thin".
+        let file = FontFiles.postScriptName(of: descriptor) == face.postScriptName ? CTFontDescriptorCopyAttribute(descriptor, kCTFontURLAttribute) as? URL : nil
         if face.weightAxis != nil || !face.axes.isEmpty {
             descriptor = Self.descriptor(descriptor, weight: weight, variations: variations)
         }
@@ -87,8 +99,10 @@ public final class FontLoader: Sendable {
         }
         // A millionth of a point larger for each time the file changed: CoreText calls fonts of the same file, name and size equal whatever the file holds now, and text reuses an equal font it already has, so it kept drawing the old letters.
         let font = CTFontCreateWithFontDescriptor(descriptor, size + CGFloat(changes) / 1_000_000, nil)
-        if cached, !list.isEmpty || !Reachability.isOnlineOnly(face.path) { fonts[key] = font }
-        return font
+        let isOwn = CTFontCopyPostScriptName(font) as String == face.postScriptName || file != nil && CTFontCopyAttribute(font, kCTFontURLAttribute) as? URL == file
+        let made = MadeFont(font: font, isOwn: isOwn)
+        if cached, !list.isEmpty || !Reachability.isOnlineOnly(face.path) { fonts[key] = made }
+        return made
     }
 
     public func generation(of path: String) -> Int {
@@ -296,14 +310,24 @@ private struct FileDescriptors: @unchecked Sendable {
     }
 }
 
+private final class MadeFont {
+    let font: CTFont
+    let isOwn: Bool
+
+    init(font: CTFont, isOwn: Bool) {
+        self.font = font
+        self.isOwn = isOwn
+    }
+}
+
 private final class FontCache: @unchecked Sendable {
-    private let cache = NSCache<NSString, CTFont>()
+    private let cache = NSCache<NSString, MadeFont>()
 
     init(limit: Int) {
         cache.countLimit = limit
     }
 
-    subscript(key: String) -> CTFont? {
+    subscript(key: String) -> MadeFont? {
         get { cache.object(forKey: key as NSString) }
         set {
             if let newValue {

@@ -162,12 +162,7 @@ public struct Library: Sendable {
 
     public func withFolderTrees(_ folders: [WatchedFolder]) -> Library {
         guard !folders.isEmpty else { return self }
-        return Library(
-            families: families, unreadableFiles: unreadableFiles, activePaths: activePaths, fingerprint: fingerprint,
-            changedPaths: changedPaths, unavailableFolders: unavailableFolders, onlineOnlyFiles: onlineOnlyFiles,
-            offlineFamilies: offlineFamilies, offlinePaths: offlinePaths, onlineOnlyFamilies: onlineOnlyFamilies, neverOnDisk: neverOnDisk, goneFiles: goneFiles,
-            folderTrees: FolderTree.build(families: families, folders: folders, onlineOnlyFiles: onlineOnlyFiles)
-        )
+        return with(folderTrees: FolderTree.build(families: families, folders: folders, onlineOnlyFiles: onlineOnlyFiles))
     }
 
     public func with(folderTrees: [UUID: FolderTree]) -> Library {
