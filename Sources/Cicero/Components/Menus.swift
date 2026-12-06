@@ -34,7 +34,7 @@ struct FamilyMenu: View {
         if online || families.contains(where: \.hasActivatable) {
             Button(titles.activate, systemImage: "checkmark.seal") { model.activate(families) }
         }
-        if let app, families.contains(where: { $0.position != .app }) {
+        if let app, online || families.contains(where: { $0.position != .app }) {
             Button("Activate in \(app) Only", systemImage: "circle.lefthalf.filled") { model.useInAppOnly(families) }
         }
         if online || families.contains(where: \.hasTemporarilyActivatable) {

@@ -318,12 +318,11 @@ extension AppModel {
         let lookup = pathLookup()
         let new = paths.filter { !lookup.isListed($0) }
         guard !new.isEmpty, data.duplicateHandling != .addCopy else { return addFontFiles(paths, method: method, into: location, then: then) }
-        let library = library
         // Duplicates are found by reading the files, and one online only reads as empty: it's down first unless it surely stays where it is.
         let reads = (method ?? data.installMethod) != .inPlace
         Task {
             if method == nil, data.installMethod == .ask, case let online = Set(await Task.detached { Reachability.onlineOnly(among: new) }.value.paths), !online.isEmpty {
-                let onDisk = new.filter { !online.contains($0) }
+                let onDisk = new.filter { !online.contains($0) }, library = self.library
                 let found = onDisk.isEmpty ? [] : await Task.detached(priority: .userInitiated) {
                     AddedDuplicates.find(in: AddedDuplicates.faces(of: onDisk), library: library)
                 }.value
@@ -340,9 +339,9 @@ extension AppModel {
             }
             if reads, !(await downloadFirst(new, to: .add)) { return }
             let added = await Task.detached(priority: .userInitiated) { AddedDuplicates.faces(of: new) }.value
-            var checked = library
-            let offline = Set(added.values.joined().map(\.familyName)).flatMap { library.onlineOnlyFamilies[$0] ?? [] }
-            if !offline.isEmpty, await downloadFirst(offline, to: .replace) {
+            var checked = self.library
+            let offline = Set(added.values.joined().map(\.familyName)).flatMap { checked.onlineOnlyFamilies[$0] ?? [] }
+            if !offline.isEmpty, await downloadFirst(offline, to: .checkAdded) {
                 let scan = rescanQuietly(data.folders.map(\.id)), deadline = ContinuousClock.now + .seconds(60)
                 while lastEndedScan < scan, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
                 checked = self.library

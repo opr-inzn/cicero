@@ -75,7 +75,7 @@ final class AppModel {
     @ObservationIgnored var turningOnFolders: Set<UUID> = []
     @ObservationIgnored var isDownloadingMembers = false
     @ObservationIgnored var fetchingStyles: Set<String> = []
-    @ObservationIgnored var afterManyConfirmed: (prompt: UUID, run: () -> Void)?
+    @ObservationIgnored var afterManyConfirmed: [UUID: () -> Void] = [:]
     @ObservationIgnored var downloadingPaths: [UUID: Set<String>] = [:]
     var fileDownloads: [UUID: DownloadProgress] = [:]
     @ObservationIgnored var fileDownloadTasks: [UUID: Task<[String], Never>] = [:]
@@ -636,6 +636,7 @@ final class AppModel {
         dropExpectations(confirmedBy: id)
         mergeExpectations()
         showOpenedFiles(after: id)
+        appSets.scanEnded()
     }
 
     private func fontsChanged(_ scope: ScanScope) {
@@ -714,9 +715,10 @@ final class AppModel {
         let previousMeasured = first ? [] : measurements.measuredFaceIDs(of: library.families)
         let known = Set(library.families.lazy.flatMap(\.faces).map(\.face.path))
         if !store.isReadOnly { data.recordActivations(from: library, to: new) }
-        let offline = library.offlinePaths.union(library.onlineOnlyFiles.values.joined()).union(library.neverOnDisk)
+        let online = Set(library.onlineOnlyFiles.values.joined()).union(library.neverOnDisk)
+        let offline = library.offlinePaths.union(online)
         library = new
-        if !store.isReadOnly { activateAddedFonts(knowing: known.union(turnOnDownloaded()), offline: offline) }
+        if !store.isReadOnly { activateAddedFonts(knowing: known.union(turnOnDownloaded()), offline: offline, online: online) }
         fixGoneSubfolderSelection(in: new)
         endScan(id)
         if first {
@@ -755,28 +757,42 @@ final class AppModel {
         if next.isEmpty { selection = .all } else { selectSidebarItems(next) }
     }
 
-    private func activateAddedFonts(knowing known: Set<String>, offline: Set<String>) {
+    private func activateAddedFonts(knowing known: Set<String>, offline: Set<String>, online: Set<String>) {
+        guard job != .restoring, !known.isEmpty || !offline.isEmpty else { return }
         let linked = data.folders.filter { $0.appName != nil || !$0.apps.isEmpty }
         let active = data.activatesLocationFonts ? data.folders.filter { !linked.contains($0) && quietLocations[$0.id] == nil } : []
-        guard !active.isEmpty, job != .restoring, !known.isEmpty || !offline.isEmpty else { return }
+        let back = quietLocations.isEmpty ? online.intersection(data.records.inPlace).subtracting(known) : []
+        guard !active.isEmpty || !back.isEmpty else { return }
         let isLinked = linkedToApps()
-        keepOn(faces(in: active).filter { face in
+        var seen = Set<FaceID>()
+        var faces = active.isEmpty ? [] : self.faces(in: active).filter { face in
             let path = face.face.path
             return !known.contains(path) && (!offline.contains(path) || data.records.inPlace.contains(path)) && !isLinked(path)
-        })
+        }
+        if !back.isEmpty {
+            faces += library.families.lazy.flatMap(\.faces).filter { face in
+                let path = face.face.path
+                return back.contains(path) && !locations.isInInactiveFolder(path) && !isLinked(path)
+            }
+        }
+        keepOn(faces.filter { seen.insert($0.id).inserted })
     }
 
     @discardableResult
     func turnOnDownloaded() -> Set<String> {
         guard !downloadedToTurnOn.isEmpty else { return [] }
-        guard data.activatesLocationFonts, !store.isReadOnly, job != .restoring else {
+        guard !store.isReadOnly, job != .restoring else {
             downloadedToTurnOn = []
             return []
         }
         let waiting = downloadedToTurnOn
         let isLinked = linkedToApps()
-        let faces = faces(in: data.folders.filter { $0.appName == nil && $0.apps.isEmpty }).filter { face in
-            waiting.contains(face.face.path) && !isLinked(face.face.path)
+        let added = data.activatesLocationFonts ? data.folders.filter { $0.appName == nil && $0.apps.isEmpty }.flatMap { FolderPath.prefixes(of: $0) } : []
+        let wasOn = data.records.inPlace, locations = locations
+        let faces = library.families.flatMap(\.faces).filter { face in
+            let path = face.face.path
+            guard waiting.contains(path), !isLinked(path), !locations.isInInactiveFolder(path) else { return false }
+            return wasOn.contains(path) || added.contains(where: path.hasPrefix)
         }
         var read = waiting.intersection(library.unreadableFiles)
         for face in library.families.lazy.flatMap(\.faces) {
@@ -1269,7 +1285,7 @@ struct DownloadScope: Hashable {
 }
 
 enum DownloadReason {
-    case turnOn, add, replace, backUp, export, restore, readFonts, importing, move, useWithApps
+    case turnOn, add, replace, checkAdded, backUp, export, restore, readFonts, importing, move, useWithApps
 
     func purpose(one: Bool) -> String {
         let it = one ? "it" : "them"
@@ -1277,6 +1293,7 @@ enum DownloadReason {
         case .turnOn: "To turn \(it) on"
         case .add: "To add \(it)"
         case .replace: "To replace fonts with \(it)"
+        case .checkAdded: "To check \(it) against the fonts you add"
         case .backUp: "To back \(it) up"
         case .export: "To export \(it)"
         case .restore: "To restore \(it)"
@@ -1292,6 +1309,7 @@ enum DownloadReason {
         case .turnOn: "Download and Turn On"
         case .add: "Download and Add"
         case .replace: "Download and Replace"
+        case .checkAdded: "Download and Check"
         case .backUp: "Download and Back Up"
         case .export: "Download and Export"
         case .restore: "Download and Restore"

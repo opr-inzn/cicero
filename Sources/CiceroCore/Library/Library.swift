@@ -1185,8 +1185,13 @@ public final class LibraryScanner: Sendable {
         return apps.count == 1 ? .appOnly(apps.first!) : .inactive
     }
 
-    static func unifyingManufacturerCase(_ families: [Family]) -> [Family] {
+    static func unifyingManufacturerCase(_ families: [Family], like listed: [Family] = []) -> [Family] {
         var spellings: [String: String] = [:]
+        for family in listed {
+            guard let manufacturer = family.manufacturer else { continue }
+            let key = String(manufacturer.lowercased().filter { $0.isLetter || $0.isNumber })
+            if spellings[key] == nil { spellings[key] = manufacturer }
+        }
         return families.map { family in
             guard let manufacturer = family.manufacturer else { return family }
             let key = String(manufacturer.lowercased().filter { $0.isLetter || $0.isNumber })

@@ -77,7 +77,14 @@ public enum LibraryImport {
         var files: [String] = []
         if choices.fontFolder, imported.bundledFonts == nil { files += imported.fontFolderFiles }
         if choices.otherFiles { files += imported.otherFiles }
-        if choices.activate { files += imported.active.compactMap(\.path) }
+        var referred = choices.activate ? imported.active : []
+        for set in imported.sets where !set.isFolder && choices.sets.contains(set.id) { referred += set.fonts }
+        if choices.tags { referred += imported.tags.flatMap(\.fonts) }
+        if choices.ratings { referred += imported.ratings.map(\.font) }
+        if choices.classifications { referred += imported.classifications.map(\.font) }
+        if choices.comments { referred += imported.comments.flatMap(\.fonts) }
+        if choices.history { referred += imported.history.flatMap(\.fonts) }
+        files += referred.compactMap(\.path)
         return Array(Set(files.filter { FontFormat.isFontFile($0) && isRead($0) })).sorted()
     }
 

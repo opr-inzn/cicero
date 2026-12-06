@@ -8,12 +8,14 @@ extension AppModel {
     }
 
     func onlineOnlyPaths(ofSet id: UUID) -> [String] {
+        guard !library.onlineOnlyFamilies.isEmpty else { return [] }
         let members = data.members(ofSet: id)
-        return Array(library.onlineOnlyPaths(ofMembers: members.families, styles: members.styles).values.joined())
+        return Array(Set(library.onlineOnlyPaths(ofMembers: members.families, styles: members.styles).values.joined()))
     }
 
     func onlineOnlyPaths(ofTag name: String) -> [String] {
-        Array(library.onlineOnlyPaths(ofMembers: data.families(tagged: name)).values.joined())
+        guard !library.onlineOnlyFamilies.isEmpty else { return [] }
+        return Array(Set(library.onlineOnlyPaths(ofMembers: data.families(tagged: name)).values.joined()))
     }
 
     func downloadUnlisted(_ paths: [String]) {

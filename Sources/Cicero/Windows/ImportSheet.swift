@@ -15,7 +15,7 @@ struct ImportSheet: View {
     @State private var copies: Copies?
     @State private var candidates: [(path: String, source: String)] = []
     @State private var isLooking = true
-    @State private var onlineOnly = 0
+    @State private var onlineOnly: Set<String> = []
     @State private var estimate = CopyTimeEstimate(intoFontsFolder: true)
     @State private var choseFontLibrary = false
     @State private var contentHeight: CGFloat?
@@ -56,7 +56,7 @@ struct ImportSheet: View {
         .onChange(of: prompt.id) {
             copies = nil
             candidates = []
-            onlineOnly = 0
+            onlineOnly = []
         }
         .task(id: "\(prompt.id) \(model.data.installsIntoFontLibrary)") { await findCopies() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { note in
@@ -156,9 +156,9 @@ struct ImportSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 20)
                     .padding(.bottom, 2)
-                if stage == nil, copies != nil, onlineOnly > 0 {
-                    Text(onlineOnly == 1 ? "1 file is online only. Cicero downloads it first, so these numbers can change."
-                        : "\(onlineOnly.plain) files are online only. Cicero downloads them first, so these numbers can change.")
+                if stage == nil, copies != nil, case let online = picked.intersection(onlineOnly).count, online > 0 {
+                    Text(online == 1 ? "1 file is online only. Cicero downloads it first, so these numbers can change."
+                        : "\(online.plain) files are online only. Cicero downloads them first, so these numbers can change.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -367,11 +367,16 @@ struct ImportSheet: View {
         return "\(count(library.active.count, "style")), \(copies != nil && toCopy.isEmpty ? "activated" : "activated once they’re copied")." + office + quit
     }
 
-    private var copyingCount: Int {
+    private var picked: Set<String> {
         let all = Set(candidates.map(\.path))
         var picked = Set<String>()
         if choices.fontFolder, let folder = library.fontFolder { picked.formUnion(all.filter { $0.hasPrefix(folder + "/") }) }
         if choices.otherFiles { picked.formUnion(library.otherFiles.filter(all.contains)) }
+        return picked
+    }
+
+    private var copyingCount: Int {
+        let picked = picked
         let copies = self.copies ?? Copies()
         let copied = picked.filter { !copies.inAlready.contains($0) && copies.sameAs[$0] == nil }
         let standingIn = Set(picked.compactMap { copies.sameAs[$0] }.filter { !picked.contains($0) })
@@ -412,7 +417,8 @@ struct ImportSheet: View {
         let work = Task.detached(priority: .userInitiated) {
             var data = baseData
             let files = LibraryImport.fontFiles(library, choices: all, data: &data, locations: locations)
-            let online = Reachability.onlineOnly(among: files.map(\.source)).paths.count
+            let sources = Set(Reachability.onlineOnly(among: files.map(\.source)).paths)
+            let online = Set(files.filter { sources.contains($0.source) }.map(\.path))
             let plan = engine.copyPlan(files.map(\.source))
             return (files: files, plan: plan, online: online)
         }

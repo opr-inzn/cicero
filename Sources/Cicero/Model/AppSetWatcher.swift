@@ -17,7 +17,7 @@ final class AppSetWatcher {
     @ObservationIgnored private var restoredRequests = false
     @ObservationIgnored private var queued = false
     @ObservationIgnored private var syncsAgain = false
-    @ObservationIgnored private var untoldOnlineOnly = 0
+    @ObservationIgnored private var untoldOnlineOnly: Set<String> = []
 
     func start(_ model: AppModel) {
         guard self.model == nil else { return }
@@ -46,6 +46,11 @@ final class AppSetWatcher {
         scheduleSync(after: .zero)
     }
 
+    func scanEnded() {
+        guard failedOnlineOnly.contains(where: { !Reachability.isOnlineOnly($0) }) else { return }
+        scheduleSync(after: .zero)
+    }
+
     func forgetRequests() {
         guard !requested.isEmpty else { return }
         requested = [:]
@@ -62,7 +67,7 @@ final class AppSetWatcher {
         running = now
         let linked = Set((model.data.sets.flatMap(\.apps) + model.data.folders.flatMap(\.apps)).map(\.bundleID)).union(requested.keys)
         requested = requested.filter { now.contains($0.key) }
-        if !opened.isDisjoint(with: linked) { untoldOnlineOnly += onlineOnlyCount(for: opened) }
+        if !opened.isDisjoint(with: linked) { untoldOnlineOnly.formUnion(onlineOnlyPaths(for: opened)) }
         if !changed.isDisjoint(with: linked) { scheduleSync(after: .zero) }
     }
 
@@ -110,8 +115,8 @@ final class AppSetWatcher {
             wanted[path].map { Set(records.temporary[path]?.apps ?? []) != $0 } ?? false
         }
         guard !turningOn.isEmpty || !turningOff.isEmpty || appsChanged else {
-            if untoldOnlineOnly > 0 { model.showToast(Self.onlineOnlyMessage(untoldOnlineOnly)) }
-            untoldOnlineOnly = 0
+            if !untoldOnlineOnly.isEmpty { model.showToast(Self.onlineOnlyMessage(untoldOnlineOnly.count)) }
+            untoldOnlineOnly = []
             return
         }
 
@@ -143,11 +148,13 @@ final class AppSetWatcher {
             })
             for path in result.failed { self.failed[path] = wanted[path] }
             self.failedOnlineOnly.formUnion(result.failed.filter(Reachability.isOnlineOnly))
-            let untold = self.untoldOnlineOnly
-            self.untoldOnlineOnly = 0
-            let online = result.failed.count(where: Reachability.isOnlineOnly)
+            let failedOnline = Set(result.failed.filter(Reachability.isOnlineOnly))
+            let untold = self.untoldOnlineOnly.union(failedOnline).count
+            self.untoldOnlineOnly = []
+            let others = result.failed.count - failedOnline.count
             if !result.failed.isEmpty {
-                model.showToast(untold > 0 && online > 0 ? Self.onlineOnlyMessage(online + untold) : result.message)
+                let couldnt = others > 0 ? "Couldn’t activate \(others.plain) of \((others + result.succeeded).plain) files" : nil
+                model.showToast([couldnt, untold > 0 ? Self.onlineOnlyMessage(untold) : nil].compactMap(\.self).joined(separator: ". "))
             } else if result.succeeded > 0 {
                 let activated = "\(FontNames.describe(on) ?? "Fonts") activated for \(self.appNames(wanting: wanted))"
                 model.showToast(untold > 0 ? activated + ". " + Self.onlineOnlyMessage(untold) : activated)
@@ -159,8 +166,8 @@ final class AppSetWatcher {
         }
     }
 
-    private func onlineOnlyCount(for opened: Set<String>) -> Int {
-        guard let model else { return 0 }
+    private func onlineOnlyPaths(for opened: Set<String>) -> Set<String> {
+        guard let model else { return [] }
         var paths = Set<String>()
         for folder in model.data.folders where !Set(folder.apps.map(\.bundleID)).isDisjoint(with: opened) {
             paths.formUnion(model.library.onlineOnlyFiles[folder.id] ?? [])
@@ -169,7 +176,7 @@ final class AppSetWatcher {
             let members = model.data.members(ofSet: set.id)
             paths.formUnion(model.library.onlineOnlyPaths(ofMembers: members.families, styles: members.styles).values.joined())
         }
-        return paths.count
+        return paths
     }
 
     private static func onlineOnlyMessage(_ count: Int) -> String {

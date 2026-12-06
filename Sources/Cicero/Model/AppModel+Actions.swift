@@ -4,10 +4,22 @@ import CiceroCore
 extension AppModel {
     // MARK: Activation
 
-    func activate(_ families: [Family]) {
-        afterDownloadingOnlineStyles(of: families, to: .turnOn) { [self] families in
-            activate(families.flatMap(\.faces), title: Self.title(for: families))
+    func activate(_ families: [Family], confirmed: Bool = false) {
+        let title = Self.title(for: families)
+        if !confirmed, askFirstAboutMany(families, title: title, temporarily: false, then: { [weak self] in self?.activate(families, confirmed: true) }) {
+            return
         }
+        afterDownloadingOnlineStyles(of: families, to: .turnOn) { [self] families in
+            activate(families.flatMap(\.faces), title: Self.title(for: families), confirmed: confirmed)
+        }
+    }
+
+    private func askFirstAboutMany(_ families: [Family], title: String, temporarily: Bool, then run: @escaping () -> Void) -> Bool {
+        guard data.asksBeforeActivatingMany, families.count > UserData.manyFamilies else { return false }
+        let online = onlineOnlyStylePaths(of: families)
+        guard !online.isEmpty else { return false }
+        let ids = families.filter { library.onlineOnlyFamilies[$0.id]?.contains(where: online.contains) == true }.map(\.id)
+        return askFirstAboutMany(faces: families.flatMap(\.faces), alsoTurningOn: ids, title: title, temporarily: temporarily, then: run)
     }
 
     func onlineOnlyStylePaths(of families: [Family]) -> Set<String> {
@@ -74,9 +86,12 @@ extension AppModel {
         }
     }
 
-    func activateTemporarily(_ families: [Family]) {
+    func activateTemporarily(_ families: [Family], confirmed: Bool = false) {
+        if !confirmed, askFirstAboutMany(families, title: "", temporarily: true, then: { [weak self] in self?.activateTemporarily(families, confirmed: true) }) {
+            return
+        }
         afterDownloadingOnlineStyles(of: families, to: .turnOn) { [self] families in
-            activateTemporarily(families.flatMap(\.faces))
+            activateTemporarily(families.flatMap(\.faces), confirmed: confirmed)
         }
     }
 
@@ -101,10 +116,7 @@ extension AppModel {
     }
 
     func confirm(_ prompt: ManyActivationPrompt) {
-        if let pending = afterManyConfirmed, pending.prompt == prompt.id {
-            afterManyConfirmed = nil
-            return pending.run()
-        }
+        if let run = afterManyConfirmed.removeValue(forKey: prompt.id) { return run() }
         if prompt.temporarily {
             activateTemporarily(prompt.faces, confirmed: true)
         } else {
@@ -818,7 +830,7 @@ extension AppModel {
 
     private func onlineOnlyFiles(in scope: DownloadScope) -> [String] {
         let paths = library.onlineOnlyFiles[scope.folder] ?? []
-        guard let rel = scope.relativePath else { return paths }
+        guard let rel = scope.relativePath, !paths.isEmpty else { return paths }
         guard let folder = folder(scope.folder) else { return [] }
         let prefixes = FolderPath.prefixes(of: folder, relativePath: rel)
         return paths.filter { path in prefixes.contains(where: path.hasPrefix) }
@@ -1304,9 +1316,18 @@ extension AppModel {
 
     private func askFirstAboutMany(in items: [SidebarItem], title: String, temporarily: Bool, then run: @escaping () -> Void) -> Bool {
         guard data.asksBeforeActivatingMany else { return false }
-        let faces = faces(in: items, turningOn: true).filter(temporarily ? \.canActivateTemporarily : \.canActivate)
-        guard let prompt = manyActivationPrompt(for: faces, title: title, temporarily: temporarily) else { return false }
-        afterManyConfirmed = (prompt.id, run)
+        let online = knownOnlineOnlyPaths(in: items)
+        let ids = online.isEmpty ? [] : library.onlineOnlyFamilies.filter { $0.value.contains(where: online.contains) }.map(\.key)
+        return askFirstAboutMany(faces: faces(in: items, turningOn: true), alsoTurningOn: ids, title: title, temporarily: temporarily, then: run)
+    }
+
+    private func askFirstAboutMany(faces: [LibraryFace], alsoTurningOn ids: [String], title: String, temporarily: Bool,
+                                   then run: @escaping () -> Void) -> Bool {
+        let targets = faces.filter(temporarily ? \.canActivateTemporarily : \.canActivate)
+        let count = Set(targets.map(\.face.familyName)).union(ids).count
+        guard data.asksBeforeActivatingMany, count > UserData.manyFamilies else { return false }
+        let prompt = ManyActivationPrompt(title: title, faces: targets, families: count, temporarily: temporarily)
+        afterManyConfirmed[prompt.id] = run
         ask(overActivationSheets: true) { $0.manyActivationPrompt = prompt }
         return true
     }
@@ -1327,14 +1348,14 @@ extension AppModel {
         var folders = sets.union(locations)
         for case .subfolder(let id, _) in subfolders { folders.insert(id) }
         guard turningOnFolders.isDisjoint(with: folders) else { return showToast("Wait for the download to finish first") }
-        var unlisted = Set<String>(), listed: [String] = []
+        let unlisted = knownOnlineOnlyPaths(in: items)
+        var listed: [String] = []
         for id in locations {
             if let location = data.folders.first(where: { $0.id == id }) {
                 listed += ownCopies(in: location, turningOn: false).map(\.face.path)
             } else {
                 listed += faces(in: .folder(id)).map(\.face.path)
             }
-            unlisted.formUnion(library.onlineOnlyFiles[id] ?? [])
         }
         let others = items.filter { item in
             switch item {
@@ -1346,18 +1367,13 @@ extension AppModel {
             .union(others.map { "item." + String(describing: $0) })
         guard fetchingStyles.isDisjoint(with: tags) else { return showToast("Wait for the download to finish first") }
         for item in others {
-            let found = families(in: item)
-            listed += found.flatMap(\.faces).map(\.face.path)
-            unlisted.formUnion(found.flatMap { library.onlineOnlyFamilies[$0.id] ?? [] })
-            unlisted.formUnion(onlineOnlyPathsOfUnlistedFamilies(in: item))
+            listed += families(in: item).flatMap(\.faces).map(\.face.path)
         }
         for case .tag(let name) in items {
             listed += faces(in: .tag(name)).map(\.face.path)
-            unlisted.formUnion(library.onlineOnlyPaths(ofMembers: data.families(tagged: name)).values.joined())
         }
         for case .subfolder(let id, let rel) in subfolders {
             listed += faces(in: .subfolder(id, rel)).map(\.face.path)
-            unlisted.formUnion(onlineOnlyFiles(in: DownloadScope(folder: id, relativePath: rel)))
         }
         for id in sets {
             let members = data.members(ofSet: id)
@@ -1366,7 +1382,6 @@ extension AppModel {
                 let styles = members.styles[key]
                 listed += family.faces.filter { styles?.contains($0.face.postScriptName) ?? true }.map(\.face.path)
             }
-            unlisted.formUnion(library.onlineOnlyPaths(ofMembers: members.families, styles: members.styles).values.joined())
         }
         let byFileFacts = items.filter { item in
             switch item {
@@ -1387,7 +1402,8 @@ extension AppModel {
             }
             var unlisted = unlisted
             if !unread.isEmpty {
-                let known = await Task.detached { KnownFamilies.of(unread, caches: caches) }.value
+                let listed = library.families
+                let known = await Task.detached { KnownFamilies.of(unread, caches: caches, listed: listed) }.value
                 unlisted.formUnion(onlineOnlyPaths(of: known, among: unread, in: byFileFacts))
             }
             let online = await Task.detached { Reachability.onlineOnly(among: Array(unlisted.union(listed))) }.value
@@ -1402,6 +1418,30 @@ extension AppModel {
             while lastEndedScan < scan, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
             work()
         }
+    }
+
+    private func knownOnlineOnlyPaths(in items: [SidebarItem]) -> Set<String> {
+        guard !library.onlineOnlyFamilies.isEmpty || !library.onlineOnlyFiles.isEmpty else { return [] }
+        var paths = Set<String>()
+        for item in items {
+            switch item {
+            case .folder(let id) where id == WatchedFolder.addedFilesID || data.folders.contains(where: { $0.id == id }):
+                paths.formUnion(library.onlineOnlyFiles[id] ?? [])
+            case .subfolder(let id, let rel) where data.folders.contains(where: { $0.id == id }):
+                paths.formUnion(onlineOnlyFiles(in: DownloadScope(folder: id, relativePath: rel)))
+            case .set(let id) where data.sets.contains(where: { $0.id == id }):
+                let members = data.members(ofSet: id)
+                paths.formUnion(library.onlineOnlyPaths(ofMembers: members.families, styles: members.styles).values.joined())
+            case .tag(let name):
+                paths.formUnion(library.onlineOnlyPaths(ofMembers: data.families(tagged: name)).values.joined())
+            case .set, .folder, .subfolder:
+                break
+            default:
+                paths.formUnion(families(in: item).flatMap { library.onlineOnlyFamilies[$0.id] ?? [] })
+                paths.formUnion(onlineOnlyPathsOfUnlistedFamilies(in: item))
+            }
+        }
+        return paths
     }
 
     private func onlineOnlyPaths(of known: [Family], among unread: [String: [String]], in items: [SidebarItem]) -> Set<String> {
