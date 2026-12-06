@@ -183,16 +183,26 @@ struct Status: Answering {
     static let effect = Effect.reads
 
     func result() async throws -> JSON {
+        try await answered().json
+    }
+
+    private func answered() async throws -> (json: JSON, onlineOnlyFiles: Int) {
         let context = try await load(common, hidden, rescan: rescan)
         guard let family else {
             if style != nil || allStyles { throw CommandError(.invalidArgument, "--style and --all-styles go with a family.") }
-            return StatusCommand.library(in: context)
+            return (StatusCommand.library(in: context), 0)
         }
-        return try StatusCommand.family(family, style: style, allStyles: allStyles, in: context)
+        let json = try StatusCommand.family(family, style: style, allStyles: allStyles, in: context)
+        return (json, Text.string(json["id"]).flatMap { context.library.onlineOnlyFamilies[$0]?.count } ?? 0)
     }
 
     func run() async throws {
-        try await answer(common, text: Text.status, result)
+        var onlineOnlyFiles = 0
+        try await answer(common, text: { Text.status($0, onlineOnlyFiles: onlineOnlyFiles) }) {
+            let (json, count) = try await answered()
+            onlineOnlyFiles = count
+            return json
+        }
     }
 }
 

@@ -1,4 +1,5 @@
 import CiceroCommands
+import CiceroCore
 import Foundation
 
 enum Text {
@@ -120,8 +121,8 @@ enum Text {
 
     // MARK: status
 
-    static func status(_ answer: JSON) -> String {
-        answer["familyCount"] != nil ? library(answer) : familyStatus(answer)
+    static func status(_ answer: JSON, onlineOnlyFiles: Int = 0) -> String {
+        answer["familyCount"] != nil ? library(answer) : familyStatus(answer, onlineOnlyFiles: onlineOnlyFiles)
     }
 
     static func library(_ answer: JSON) -> String {
@@ -146,7 +147,7 @@ enum Text {
         return lines.joined(separator: "\n")
     }
 
-    static func familyStatus(_ answer: JSON) -> String {
+    static func familyStatus(_ answer: JSON, onlineOnlyFiles: Int = 0) -> String {
         var lines = [string(answer["name"]) ?? ""]
         if string(answer["name"]) != string(answer["id"]) { lines[0] += " (\(string(answer["id"]) ?? ""))" }
         var facts: [[String]] = []
@@ -177,7 +178,8 @@ enum Text {
         lines.append(table(facts))
         let styles = array(answer["styles"])
         lines.append("")
-        lines.append(plural(styles.count, "style", "styles") + ":")
+        let online = onlineOnlyFiles == 0 ? "" : ", and " + plural(onlineOnlyFiles, "font file", "font files") + " online only"
+        lines.append(plural(styles.count, "style", "styles") + online + ":")
         lines.append(table(styles.map { style in
             var on = onOff(style)
             if let from = string(style["activeFrom"]) { on += " (\(from)" + (strings(style["apps"]).isEmpty ? "" : ": " + strings(style["apps"]).joined(separator: ", ")) + ")" }
@@ -248,7 +250,7 @@ enum Text {
             var row = ["  " + (string(sample["family"]) ?? ""), string(sample["style"]) ?? ""]
             let missing = array(sample["missing"]).compactMap { string($0["character"]) }
             if bool(sample["unreadable"]) == true {
-                row.append("can’t read its file")
+                row.append(string(sample["path"]).map(Reachability.isOnlineOnly) == true ? "its file is online only, so it isn’t on this Mac" : "can’t read its file")
             } else if !missing.isEmpty {
                 row.append("missing " + missing.joined(separator: " "))
             }

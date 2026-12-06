@@ -169,6 +169,7 @@ struct Sample {
     let style: LibraryFace
     let font: CTFont?
     let missing: [UInt32]
+    let isOnlineOnly: Bool
 
     init(family: Family, style: LibraryFace, text: String, size: CGFloat) {
         self.family = family
@@ -178,6 +179,7 @@ struct Sample {
         let isItself = CTFontCopyPostScriptName(font) as String == style.face.postScriptName
         self.font = isItself ? font : nil
         missing = isItself ? CoverageSearch.scalars(in: text).filter { !font.has($0) } : []
+        isOnlineOnly = !isItself && Reachability.isOnlineOnly(style.face.path)
     }
 
     var label: String { "\(family.id), \(style.face.styleName)" }
@@ -281,7 +283,9 @@ enum SampleSheet {
             NSAttributedString.Key(kCTForegroundColorAttributeName as String): grey,
         ])
         var note: String?
-        if sample.font == nil {
+        if sample.isOnlineOnly {
+            note = "its file is online only, so it isn’t on this Mac: \(sample.style.face.path)"
+        } else if sample.font == nil {
             note = "can’t read its file: \(sample.style.face.path)"
         } else if !sample.missing.isEmpty {
             let listed = sample.missing.prefix(listedMissing).compactMap(Unicode.Scalar.init).map { String(Character($0)) }

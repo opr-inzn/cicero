@@ -142,7 +142,7 @@ Coverage is the coverage of each family’s regular style, as everywhere in Cice
 
 Instead of a family, you can name one style: by its PostScript name (`Inter-Bold`), its full name, or the family’s name and the style’s name (`"Inter Bold"`). Up to 50 styles fit in one picture.
 
-Cicero draws each font from its file, on or off. **When a font doesn’t have a character of the text, Cicero draws the font’s own .notdef glyph in its place:** the shape the font shows for a character it lacks, often a box. It never draws the character from another font. When a font’s .notdef is empty, the place stays empty, as wide as the font makes it. The label says in red which characters the font lacks. When Cicero can’t read a font’s file, the label says so and nothing is drawn for that font.
+Cicero draws each font from its file, on or off. **When a font doesn’t have a character of the text, Cicero draws the font’s own .notdef glyph in its place:** the shape the font shows for a character it lacks, often a box. It never draws the character from another font. When a font’s .notdef is empty, the place stays empty, as wide as the font makes it. The label says in red which characters the font lacks. When Cicero can’t read a font’s file, the label says so and nothing is drawn for that font. When the file is online only in iCloud Drive, Dropbox or Google Drive, the label says that: download the file in the Finder first.
 
 ### Fonts Cicero hides
 
@@ -251,7 +251,9 @@ An error is `{ "schema": 1, "error": { "code": "notFound", "message": "…", "su
 
 `activate` and `deactivate` exit with 6 when a file couldn’t be turned on or off, also when others could. The answer is the same as with 0: `failed` lists those files and why, `changed` the families that did change.
 
-`coverage` exits with 3 when the family lacks characters. It isn’t an error: the answer is the same as with 0, with `"covered": false`. A script can ask `if cicero coverage Inter --set adobe-latin-3 > /dev/null` without reading the JSON.
+`coverage` exits with 3 when the family lacks characters. It isn’t an error: the answer is the same as with 0, with `"covered": false`. A script can ask `if cicero coverage Inter --set adobe-latin-3 > /dev/null` without reading the JSON. When the font file is online only, Cicero can’t read its characters: `coverage` fails with `failed` (exit 1) until you download the file.
+
+A family whose files are all online only isn’t in the library until you download them. Commands that name it answer `notFound` and say that it’s online only. `cicero activate` with `--yes` downloads it and turns it on.
 
 ## Questions
 

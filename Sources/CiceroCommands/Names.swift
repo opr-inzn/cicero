@@ -20,12 +20,16 @@ enum Names {
             let (why, flag) = hidden.state == .system ? ("comes with macOS", "--system-fonts") : ("is from Adobe Fonts", "--adobe-fonts")
             throw CommandError(.notFound, "\(hidden.id) \(why), and Cicero is set to hide those fonts. Add \(flag) to see it here.")
         }
+        if let online = context.library.onlineOnlyFamilies.keys.filter({ fold($0) == key }).min() {
+            throw CommandError(.notFound, "\(online) is online only: its font files aren’t on this Mac. Download them in the Finder, or turn it on with cicero activate --yes, which downloads them first.")
+        }
         throw CommandError(.notFound, "No family is called “\(typed)”.", suggestions: suggestions(for: typed, among: families.flatMap { family in
             family.name == family.id ? [family.id] : [family.id, family.name]
         }))
     }
 
     static func onlineOnlyPaths(_ typed: String, in context: LibraryContext) -> [String] {
+        if let family = try? family(typed, in: context) { return context.library.onlineOnlyFamilies[family.id] ?? [] }
         let key = fold(typed)
         return context.library.onlineOnlyFamilies.filter { fold($0.key) == key }.flatMap(\.value)
     }
