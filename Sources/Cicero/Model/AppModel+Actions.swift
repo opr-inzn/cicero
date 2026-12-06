@@ -11,7 +11,9 @@ extension AppModel {
     }
 
     func onlineOnlyStylePaths(of families: [Family]) -> Set<String> {
-        var paths = Set(library.onlineOnlyPaths(ofMembers: Set(families.map(\.id))).values.joined())
+        guard !families.isEmpty, !library.onlineOnlyFamilies.isEmpty else { return [] }
+        var paths = Set(families.flatMap { library.onlineOnlyFamilies[$0.id] ?? [] })
+        guard !paths.isEmpty else { return [] }
         switch shownPlace {
         case .folder(let id): paths.formIntersection(library.onlineOnlyFiles[id] ?? [])
         case .subfolder(let id, let rel): paths.formIntersection(onlineOnlyFiles(in: DownloadScope(folder: id, relativePath: rel)))
@@ -21,7 +23,7 @@ extension AppModel {
     }
 
     func hasOnlineOnlyStyles(_ families: [Family]) -> Bool {
-        !library.onlineOnlyFamilies.isEmpty && !onlineOnlyStylePaths(of: families).isEmpty
+        !onlineOnlyStylePaths(of: families).isEmpty
     }
 
     func afterDownloadingOnlineStyles(of families: [Family], to reason: DownloadReason, then work: @escaping ([Family]) -> Void) {
@@ -38,8 +40,11 @@ extension AppModel {
                 defer { self.fetchingStyles.subtract(keys) }
                 let scan = self.rescanQuietly(self.data.folders.map(\.id)), deadline = ContinuousClock.now + .seconds(60)
                 while self.lastEndedScan < scan, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
-                let only = place.map(self.onlyIn)
-                let found = ids.compactMap { id in self.library.family(id).map { only?[id] ?? $0 } }
+                let only = place.map(self.onlyIn), inPlace = place.map(self.filter(for:))
+                let found = ids.compactMap { id -> Family? in
+                    guard let family = self.library.family(id), inPlace?(family) ?? true else { return nil }
+                    return only?[id] ?? family
+                }
                 guard !found.isEmpty else {
                     return self.showToast(families.count == 1 ? "“\(families[0].name)” is no longer in the library" : "These families are no longer in the library")
                 }
