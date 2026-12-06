@@ -107,6 +107,8 @@ public struct FontExporter: Sendable {
         for family in library.families {
             for face in family.faces { paths += [face.face.path] + face.otherCopies }
         }
+        paths += data.fontFiles
+        paths += library.onlineOnlyFiles.values.joined()
         let records = data.records
         paths += records.inPlace
         paths += records.installedCopies.flatMap { [$0.key, $0.value] }

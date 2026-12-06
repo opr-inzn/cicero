@@ -135,13 +135,14 @@ public struct UserData: Codable, Equatable, Sendable {
 
     private struct FormerFolder: Decodable {
         let id: UUID
+        let appName: String?
         let isActive: Bool?
     }
 
     private func formerLocationsAllActive(_ former: [FormerFolder]) -> Bool {
         let special: Set = [WatchedFolder.inactiveFolderID, WatchedFolder.fontLibraryID, WatchedFolder.adobeAppsID, WatchedFolder.adobeFontsID,
                             WatchedFolder.addedFilesID, fontLibraryLocation?.id]
-        let own = former.filter { !special.contains($0.id) }
+        let own = former.filter { !special.contains($0.id) && $0.appName == nil }
         return !own.isEmpty && own.allSatisfy { $0.isActive == true }
     }
 

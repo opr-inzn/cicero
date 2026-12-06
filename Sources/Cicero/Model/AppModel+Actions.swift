@@ -1239,21 +1239,21 @@ extension AppModel {
             guard case .set(let id) = item, data.sets.contains(where: { $0.id == id }) else { return nil }
             return id
         })
-        let locations = items.compactMap { item -> WatchedFolder? in
-            guard case .folder(let id) = item else { return nil }
-            return data.folders.first { $0.id == id }
+        let locations = items.compactMap { item -> UUID? in
+            guard case .folder(let id) = item, id == WatchedFolder.addedFilesID || data.folders.contains(where: { $0.id == id }) else { return nil }
+            return id
         }
         let subfolders = items.compactMap { item -> SidebarItem? in
             guard case .subfolder(let id, _) = item, data.folders.contains(where: { $0.id == id }) else { return nil }
             return item
         }
-        var folders = sets.union(locations.map(\.id))
+        var folders = sets.union(locations)
         for case .subfolder(let id, _) in subfolders { folders.insert(id) }
         guard turningOnFolders.isDisjoint(with: folders) else { return showToast("Wait for the download to finish first") }
         var unlisted = Set<String>(), listed: [String] = []
-        for location in locations {
-            listed += ownCopies(in: location, turningOn: false).map(\.face.path)
-            unlisted.formUnion(library.onlineOnlyFiles[location.id] ?? [])
+        for id in locations {
+            listed += faces(in: .folder(id)).map(\.face.path)
+            unlisted.formUnion(library.onlineOnlyFiles[id] ?? [])
         }
         for case .subfolder(let id, let rel) in subfolders {
             listed += faces(in: .subfolder(id, rel)).map(\.face.path)

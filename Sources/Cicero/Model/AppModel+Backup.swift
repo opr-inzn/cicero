@@ -17,6 +17,7 @@ extension AppModel {
         } else {
             let items = Array(selectedItems)
             afterDownloadingMembers(of: items, to: .export) { [self] in
+                guard Set(items) == selectedItems else { return showToast("The selection changed, so nothing was exported") }
                 var including: (Family, LibraryFace) -> Bool = { _, _ in true }
                 if items.contains(where: { if case .set = $0 { true } else { false } }) {
                     let faces = Set(faces(in: items).map(\.id))
