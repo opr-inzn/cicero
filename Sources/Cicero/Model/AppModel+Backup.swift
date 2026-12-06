@@ -16,7 +16,7 @@ extension AppModel {
             afterDownloadingOnlineStyles(of: selected, to: .export) { [self] in exportFonts($0, named: nil) }
         } else {
             let items = Array(selectedItems), search = (appliedSearch, searchTokens)
-            afterDownloadingMembers(of: items, to: .export) { [self] in
+            let export = { [self] in
                 guard Set(items) == selectedItems, search == (appliedSearch, searchTokens) else {
                     return showToast("The selection or search changed, so nothing was exported")
                 }
@@ -26,6 +26,11 @@ extension AppModel {
                     including = { faces.contains($1.id) }
                 }
                 exportFonts(visibleFamilies, named: items.count == 1 ? selectionTitle : nil, including: including, folders: exportFolders(for: items))
+            }
+            if search.0.isEmpty, search.1.isEmpty {
+                afterDownloadingMembers(of: items, to: .export, then: export)
+            } else {
+                afterDownloadingOnlineStyles(of: visibleFamilies, to: .export) { _ in export() }
             }
         }
     }
