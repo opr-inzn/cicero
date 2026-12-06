@@ -373,6 +373,11 @@ enum MeasureRun {
         _ = await MainSettle.wait(quiet: .milliseconds(300))
     }
 
+    private static func acted(_ model: AppModel, until done: () -> Bool) async {
+        await model.enqueued { _ in }
+        _ = await until(seconds: 15, done)
+    }
+
     private static func position(_ model: AppModel, _ id: String) -> SwitchPosition? { model.family(id)?.position }
 
     private static func checkUndo(model: AppModel) async {
@@ -382,7 +387,7 @@ enum MeasureRun {
         let (one, two, three, four, five, six) = (off[0].id, off[1].id, off[2].id, off[3].id, off[4].id, off[5].id)
 
         model.activate([off[0]])
-        await settled(model)
+        await acted(model) { position(model, one) == .on }
         check(position(model, one) == .on, "turning on \(one) turns it on")
         check(model.toastUndo != nil, "its toast has an Undo")
         model.undoToast()
@@ -392,7 +397,7 @@ enum MeasureRun {
         model.activate([off[1]])
         await settled(model)
         if let family = model.family(two) { model.deactivate([family]) }
-        await settled(model)
+        await acted(model) { position(model, two) == .off }
         check(position(model, two) == .off, "turning \(two) off turns it off")
         model.undoToast()
         await settled(model)
@@ -433,7 +438,10 @@ enum MeasureRun {
         check(!fm.fileExists(atPath: fourFolder), "four's folder taken away")
 
         undo()
-        await settled(model)
+        await model.enqueued { _ in }
+        let message = model.toast ?? ""
+        _ = await until(seconds: 20) { position(model, three) == .on }
+        _ = await MainSettle.wait(quiet: .milliseconds(300))
         check((threePaths + fourPaths).allSatisfy { fm.fileExists(atPath: $0) }, "Undo puts three's and four's files back, four's folder made again")
         check(position(model, three) == .on, "three is on again")
         check(position(model, four) == .off, "four is off, as it was")
@@ -443,8 +451,7 @@ enum MeasureRun {
         check(project?.families.contains(three) == true && project?.families.contains(four) == true, "three and four are in the folder again")
         check(fivePaths.allSatisfy { !fm.fileExists(atPath: $0) }, "five, no longer in the Trash, stays away")
         check((try? String(contentsOfFile: standIn, encoding: .utf8)) == "stand-in", "the file where six was is left as it is")
-        let message = model.toast ?? ""
-        check(message.contains("no longer in the Trash") && message.contains("where another file is now"), "the toast says what didn't go back: \(message)")
+        check(message.contains("no longer in the Trash") && message.contains("blocked by an existing file"), "the toast says what didn't go back: \(message)")
     }
 
     private static func checkFontsFolder(model: AppModel) async {
@@ -459,7 +466,7 @@ enum MeasureRun {
         let paths = { (id: String) in model.family(id).map { $0.faces.map(\.face.path) } ?? [] }
 
         if let family = model.family(b) { model.deactivate([family]) }
-        await settled(model)
+        await acted(model) { position(model, b) == .off }
         check(position(model, b) == .off && paths(b).allSatisfy { FileManager.default.fileExists(atPath: $0) },
               "turning \(b) off in the Fonts folder leaves its files there, off")
         model.undoToast()
@@ -498,7 +505,8 @@ enum MeasureRun {
         guard let undo2 = model.toastUndo else { return check(false, "the second Move to Trash's toast has an Undo") }
         let started = ContinuousClock.now
         undo2()
-        await settled(model)
+        await model.enqueued { _ in }
+        let message = model.toast ?? ""
         _ = await until(seconds: 15) { position(model, a) == .on }
         let took = (ContinuousClock.now - started).milliseconds
         check(bPaths.allSatisfy { !FileManager.default.fileExists(atPath: $0) }, "\(b), which macOS won't take, isn't in the Fonts folder")
@@ -506,7 +514,6 @@ enum MeasureRun {
         check(aPaths.allSatisfy { FileManager.default.fileExists(atPath: $0) } && position(model, a) == .on, "\(a) is back, on")
         let lists = ((try? FileManager.default.contentsOfDirectory(atPath: model.locations.support.path)) ?? []).filter { $0.hasPrefix("turning-off") && $0.hasSuffix(".json") }
         check(lists.isEmpty, "no list of files turning off left behind: \(lists)")
-        let message = model.toast ?? ""
         check(message == "Put back 1 of 2 files: 1 couldn\u{2019}t be moved.", "the toast: \(message)")
         check(took < 15_000, "Undo took \(Int(took)) ms")
         Measurements.count("refusedInTrash", detail: bTrash.joined(separator: "|"))
