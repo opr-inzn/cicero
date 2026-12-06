@@ -95,7 +95,7 @@ extension AppModel {
         }
         if Task.isCancelled { return nil }
         // Forgetting the location while a file of it is online only would drop that font from the library.
-        let stillOnline = await Task.detached { [files] in Reachability.onlineOnly(among: files) }.value.paths.count + unlisted.count
+        let stillOnline = await Task.detached { [files] in Set(Reachability.onlineOnly(among: files).paths) }.value.union(unlisted).count
         guard stillOnline == 0 else {
             showToast(stillOnline == 1 ? "A font file is online only again, so nothing changed"
                 : "\(stillOnline.plain) font files are online only again, so nothing changed")

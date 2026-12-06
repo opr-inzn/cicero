@@ -47,8 +47,12 @@ final class AppSetWatcher {
     }
 
     func scanEnded() {
-        guard failedOnlineOnly.contains(where: { !Reachability.isOnlineOnly($0) }) else { return }
-        scheduleSync(after: .zero)
+        guard !failedOnlineOnly.isEmpty else { return }
+        let paths = failedOnlineOnly
+        Task { [weak self] in
+            let back = await Task.detached { paths.contains { !Reachability.isOnlineOnly($0) } }.value
+            if back { self?.scheduleSync(after: .zero) }
+        }
     }
 
     func forgetRequests() {
@@ -147,16 +151,16 @@ final class AppSetWatcher {
                 (path, self.managed[path] ?? namesByPath[path] ?? [])
             })
             for path in result.failed { self.failed[path] = wanted[path] }
-            self.failedOnlineOnly.formUnion(result.failed.filter(Reachability.isOnlineOnly))
             let failedOnline = Set(result.failed.filter(Reachability.isOnlineOnly))
+            self.failedOnlineOnly.formUnion(failedOnline)
             let untold = self.untoldOnlineOnly.union(failedOnline).count
             self.untoldOnlineOnly = []
             let others = result.failed.count - failedOnline.count
+            let activated = "\(FontNames.describe(on) ?? "Fonts") activated for \(self.appNames(wanting: wanted))"
             if !result.failed.isEmpty {
-                let couldnt = others > 0 ? "Couldn’t activate \(others.plain) of \((others + result.succeeded).plain) files" : nil
-                model.showToast([couldnt, untold > 0 ? Self.onlineOnlyMessage(untold) : nil].compactMap(\.self).joined(separator: ". "))
+                let first = others > 0 ? "Couldn’t activate \(others.plain) of \((others + result.succeeded).plain) files" : result.succeeded > 0 ? activated : nil
+                model.showToast([first, untold > 0 ? Self.onlineOnlyMessage(untold) : nil].compactMap(\.self).joined(separator: ". "))
             } else if result.succeeded > 0 {
-                let activated = "\(FontNames.describe(on) ?? "Fonts") activated for \(self.appNames(wanting: wanted))"
                 model.showToast(untold > 0 ? activated + ". " + Self.onlineOnlyMessage(untold) : activated)
             } else if untold > 0 {
                 model.showToast(Self.onlineOnlyMessage(untold))

@@ -56,6 +56,7 @@ final class AppModel {
     @ObservationIgnored private var restoring: SavedLibraryRead?
     @ObservationIgnored private var rebuildScanID: Int?
     @ObservationIgnored private var quietLocations: [UUID: Int] = [:]
+    @ObservationIgnored private var quietEverywhere: Int?
     @ObservationIgnored var downloadedToTurnOn = Set<String>()
     private(set) var hasScanned = false
     private(set) var scanProgress: ScanProgress?
@@ -527,6 +528,7 @@ final class AppModel {
     func rescanQuietly(_ ids: [UUID]) -> Int {
         let scan = rescan()
         for id in ids { quietLocations[id] = max(quietLocations[id] ?? scan, scan) }
+        if Set(data.folders.map(\.id)).isSubset(of: ids) { quietEverywhere = max(quietEverywhere ?? scan, scan) }
         return scan
     }
 
@@ -702,7 +704,10 @@ final class AppModel {
         let measuring = Measurements.begin("apply")
         defer { measuring.end(detail: "\(library.families.count) families") }
         #endif
-        defer { quietLocations = quietLocations.filter { $0.value > id } }
+        defer {
+            quietLocations = quietLocations.filter { $0.value > id }
+            if let quiet = quietEverywhere, quiet <= id { quietEverywhere = nil }
+        }
         let first = !hasScanned
         let rebuilding = rebuildScanID.map { id >= $0 } ?? false
         hasScanned = true
@@ -761,7 +766,8 @@ final class AppModel {
         guard job != .restoring, !known.isEmpty || !offline.isEmpty else { return }
         let linked = data.folders.filter { $0.appName != nil || !$0.apps.isEmpty }
         let active = data.activatesLocationFonts ? data.folders.filter { !linked.contains($0) && quietLocations[$0.id] == nil } : []
-        let back = quietLocations.isEmpty ? online.intersection(data.records.inPlace).subtracting(known) : []
+        let quiet = data.folders.filter { quietLocations[$0.id] != nil }.flatMap { FolderPath.prefixes(of: $0) }
+        let back = quietEverywhere != nil ? [] : online.intersection(data.records.inPlace).subtracting(known).filter { path in !quiet.contains(where: path.hasPrefix) }
         guard !active.isEmpty || !back.isEmpty else { return }
         let isLinked = linkedToApps()
         var seen = Set<FaceID>()
@@ -804,7 +810,7 @@ final class AppModel {
     }
 
     func linkedToApps() -> (String) -> Bool {
-        let prefixes = data.folders.filter { $0.appName != nil || !$0.apps.isEmpty }.map { $0.path + "/" }
+        let prefixes = data.folders.filter { $0.appName != nil || !$0.apps.isEmpty }.flatMap { FolderPath.prefixes(of: $0) }
         return { path in prefixes.contains { path.hasPrefix($0) } || WatchedFolder.detectAppName(forPath: path) != nil }
     }
 
