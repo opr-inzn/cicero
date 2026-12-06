@@ -464,8 +464,14 @@ private struct DownloadBar: View {
                     Text(total == 1 ? "Downloading 1 file…" : "Downloading \(done.plain) of \(total.plain) files…")
                         .monospacedDigit()
                     Spacer()
-                    ProgressView(value: Double(bytes), total: Double(max(totalBytes, 1)))
-                        .frame(width: 120)
+                    Group {
+                        if totalBytes > 0 {
+                            ProgressView(value: Double(bytes), total: Double(totalBytes))
+                        } else {
+                            ProgressView(value: Double(done), total: Double(max(total, 1)))
+                        }
+                    }
+                    .frame(width: 120)
                     Button("Stop") { model.stopFileDownloads() }
                         .controlSize(.small)
                 }

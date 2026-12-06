@@ -30,7 +30,7 @@ extension AppModel {
         let ids = families.map(\.id), place = shownPlace
         let unlisted = onlineOnlyStylePaths(of: families)
         guard !unlisted.isEmpty else { return work(families) }
-        let keys = Set(ids)
+        let keys = Set(ids.map { "family." + $0 })
         guard fetchingStyles.isDisjoint(with: keys) else { return showToast("Wait for the download to finish first") }
         fetchingStyles.formUnion(keys)
         let listed = families.flatMap(\.faces).map(\.face.path)
@@ -101,6 +101,10 @@ extension AppModel {
     }
 
     func confirm(_ prompt: ManyActivationPrompt) {
+        if let pending = afterManyConfirmed, pending.prompt == prompt.id {
+            afterManyConfirmed = nil
+            return pending.run()
+        }
         if prompt.temporarily {
             activateTemporarily(prompt.faces, confirmed: true)
         } else {
@@ -154,7 +158,13 @@ extension AppModel {
         switch family.position {
         case .on: deactivate([family])
         case .app: activate([family])
-        case .off: family.app == nil ? activate([family]) : useInAppOnly(family.faces)
+        case .off: family.app == nil ? activate([family]) : useInAppOnly([family])
+        }
+    }
+
+    func useInAppOnly(_ families: [Family]) {
+        afterDownloadingOnlineStyles(of: families, to: .turnOn) { [self] families in
+            useInAppOnly(families.flatMap(\.faces))
         }
     }
 
@@ -445,11 +455,11 @@ extension AppModel {
 
     func requestTrash(_ families: [Family]) {
         let title = families.count == 1 ? "“\(families[0].name)”" : "\(families.count) Families"
-        requestTrash(families.flatMap(\.faces), removing: families.map(\.id), title: title)
+        requestTrash(families.flatMap(\.faces), onlineOnly: onlineOnlyStylePaths(of: families).sorted(), removing: families.map(\.id), title: title)
     }
 
-    func requestTrash(_ faces: [LibraryFace], removing families: [String], title: String) {
-        guard let plan = engine.trashPlan(for: faces, removing: families, in: library, title: title) else {
+    func requestTrash(_ faces: [LibraryFace], onlineOnly: [String] = [], removing families: [String], title: String) {
+        guard let plan = engine.trashPlan(for: faces, onlineOnly: onlineOnly, removing: families, in: library, title: title) else {
             return showToast("Fonts that come with macOS or an app can’t be moved to the Trash")
         }
         ask { $0.trashPlan = plan }
@@ -580,7 +590,7 @@ extension AppModel {
 
     func reveal(_ families: [Family]) {
         var seen = Set<String>()
-        let urls = families.flatMap(\.faces).flatMap { [$0.face.path] + $0.otherCopies }
+        let urls = (families.flatMap(\.faces).flatMap { [$0.face.path] + $0.otherCopies } + onlineOnlyStylePaths(of: families).sorted())
             .filter { seen.insert($0).inserted }
             .map { URL(fileURLWithPath: $0) }
         guard !urls.isEmpty else { return }
@@ -1264,21 +1274,36 @@ extension AppModel {
         }
     }
 
-    func activateFonts(in rows: [SidebarRow]) {
+    func activateFonts(in rows: [SidebarRow], confirmed: Bool = false) {
+        let names = rows.map { "“\($0.title)”" }.listed()
+        if !confirmed, askFirstAboutMany(in: rows.map(\.item), title: names, temporarily: false, then: { [weak self] in self?.activateFonts(in: rows, confirmed: true) }) {
+            return
+        }
         afterDownloadingMembers(of: rows.map(\.item)) { [self] in
             let faces = faces(in: rows.map(\.item), turningOn: true)
-            let names = rows.map { "“\($0.title)”" }.listed()
             guard !faces.isEmpty else { return showToast(self.faces(in: rows.map(\.item)).isEmpty ? "There are no fonts in \(names)" : "Already active") }
-            activate(faces, title: names)
+            activate(faces, title: names, confirmed: confirmed)
         }
     }
 
-    func activateFontsTemporarily(in items: [SidebarItem]) {
+    func activateFontsTemporarily(in items: [SidebarItem], confirmed: Bool = false) {
+        if !confirmed, askFirstAboutMany(in: items, title: "", temporarily: true, then: { [weak self] in self?.activateFontsTemporarily(in: items, confirmed: true) }) {
+            return
+        }
         afterDownloadingMembers(of: items) { [self] in
             let faces = faces(in: items, turningOn: true)
             guard !faces.isEmpty else { return showToast("Nothing to activate") }
-            activateTemporarily(faces)
+            activateTemporarily(faces, confirmed: confirmed)
         }
+    }
+
+    private func askFirstAboutMany(in items: [SidebarItem], title: String, temporarily: Bool, then run: @escaping () -> Void) -> Bool {
+        guard data.asksBeforeActivatingMany else { return false }
+        let faces = faces(in: items, turningOn: true).filter(temporarily ? \.canActivateTemporarily : \.canActivate)
+        guard let prompt = manyActivationPrompt(for: faces, title: title, temporarily: temporarily) else { return false }
+        afterManyConfirmed = (prompt.id, run)
+        ask(overActivationSheets: true) { $0.manyActivationPrompt = prompt }
+        return true
     }
 
     func afterDownloadingMembers(of items: [SidebarItem], to reason: DownloadReason = .turnOn, then work: @escaping () -> Void) {
@@ -1319,6 +1344,7 @@ extension AppModel {
             let found = families(in: item)
             listed += found.flatMap(\.faces).map(\.face.path)
             unlisted.formUnion(found.flatMap { library.onlineOnlyFamilies[$0.id] ?? [] })
+            unlisted.formUnion(onlineOnlyPathsOfUnlistedFamilies(in: item))
         }
         for case .tag(let name) in items {
             listed += faces(in: .tag(name)).map(\.face.path)
@@ -1357,6 +1383,69 @@ extension AppModel {
             let scan = rescanQuietly(data.folders.map(\.id)), deadline = ContinuousClock.now + .seconds(60)
             while lastEndedScan < scan, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
             work()
+        }
+    }
+
+    private func onlineOnlyPathsOfUnlistedFamilies(in item: SidebarItem) -> Set<String> {
+        switch item {
+        case .all, .inactive:
+            let unlisted = library.onlineOnlyFamilies.filter { library.family($0.key) == nil }.values.joined()
+            return Set(unlisted).union(library.onlineOnlyFiles.values.joined())
+        case .smartSet(let id):
+            guard let smartSet = data.smartSets.first(where: { $0.id == id }), !smartSet.rules.isEmpty else { return [] }
+            var paths = Set<String>()
+            for (name, files) in library.onlineOnlyFamilies where library.family(name) == nil {
+                let results = smartSet.rules.map { onlineOnlyFamily(name, files: files, matches: $0) }
+                let matches = smartSet.matchAll ? results.allSatisfy { $0 == true } : results.contains { $0 == true }
+                if matches { paths.formUnion(files) }
+            }
+            return paths
+        default:
+            return []
+        }
+    }
+
+    private func onlineOnlyFamily(_ name: String, files: [String], matches rule: SmartRule) -> Bool? {
+        let value = rule.value, lower = rule.value.lowercased(), negate = rule.comparison == .isNot
+        func compare(_ found: Bool) -> Bool { found != negate }
+        switch rule.field {
+        case .name:
+            let own = name.lowercased()
+            switch rule.comparison {
+            case .contains: return lower.isEmpty || own.contains(lower)
+            case .doesNotContain: return lower.isEmpty || !own.contains(lower)
+            case .beginsWith: return own.hasPrefix(lower)
+            default: return own == lower
+            }
+        case .tag:
+            return compare(data.families(tagged: value).contains(name))
+        case .set:
+            return compare(UUID(uuidString: value).map { data.members(ofSet: $0).families.contains(name) } ?? false)
+        case .folder:
+            let parts = value.split(separator: "/", maxSplits: 1).map(String.init)
+            guard let id = parts.first.flatMap(UUID.init(uuidString:)) else { return compare(false) }
+            if id == WatchedFolder.addedFilesID, parts.count == 1 {
+                let added = Set(data.fontFiles)
+                return compare(files.contains(where: added.contains))
+            }
+            guard let folder = folder(id) else { return compare(false) }
+            let prefixes = FolderPath.prefixes(of: folder, relativePath: parts.count > 1 ? parts[1] : nil)
+            return compare(files.contains { path in prefixes.contains(where: path.hasPrefix) })
+        case .rating:
+            let rating = data.familyRatings[name, default: 0], stars = Int(value) ?? 0
+            switch rule.comparison {
+            case .greaterThan: return rating > stars
+            case .lessThan: return rating < stars
+            default: return compare(rating == stars)
+            }
+        case .hasNote:
+            return compare(data.familyNotes[name] != nil)
+        case .note:
+            let contains = rule.comparison != .doesNotContain
+            guard let note = data.familyNotes[name]?.lowercased() else { return !contains }
+            return (lower.isEmpty || note.contains(lower)) == contains
+        default:
+            return nil
         }
     }
 

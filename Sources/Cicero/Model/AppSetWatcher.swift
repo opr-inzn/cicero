@@ -12,6 +12,7 @@ final class AppSetWatcher {
     @ObservationIgnored private var managed: [String: Set<String>] = [:]
     @ObservationIgnored private var dismissed: Set<String> = []
     @ObservationIgnored private var failed: [String: Set<String>] = [:]
+    @ObservationIgnored private var failedOnlineOnly: Set<String> = []
     @ObservationIgnored private var requested: [String: Set<String>] = [:]
     @ObservationIgnored private var restoredRequests = false
     @ObservationIgnored private var queued = false
@@ -134,6 +135,7 @@ final class AppSetWatcher {
                 (path, self.managed[path] ?? namesByPath[path] ?? [])
             })
             for path in result.failed { self.failed[path] = wanted[path] }
+            self.failedOnlineOnly.formUnion(result.failed.filter(Reachability.isOnlineOnly))
             if !result.failed.isEmpty {
                 model.showToast(result.message)
             } else if result.succeeded > 0 {
@@ -218,7 +220,9 @@ final class AppSetWatcher {
             }
         }
         dismissed.formIntersection(wantedNames)
-        failed = failed.filter { wanted[$0.key] == $0.value }
+        let downloaded = failedOnlineOnly.filter { !Reachability.isOnlineOnly($0) }
+        failed = failed.filter { wanted[$0.key] == $0.value && !downloaded.contains($0.key) }
+        failedOnlineOnly = failedOnlineOnly.subtracting(downloaded).intersection(failed.keys)
         for path in failed.keys { wanted[path] = nil }
         return (wanted, faces)
     }

@@ -43,12 +43,16 @@ extension AppModel {
             return showToast("“\(set.name)” is inside a folder or holds folders, so it can’t have apps")
         }
         var apps = linkedApps(of: id)
+        let before = apps.count
         for url in urls {
             guard let bundleID = Bundle(url: url)?.bundleIdentifier, !apps.contains(where: { $0.bundleID == bundleID }) else { continue }
             let name = (FileManager.default.displayName(atPath: url.path) as NSString).deletingPathExtension
             apps.append(LinkedApp(bundleID: bundleID, name: name, path: url.path))
         }
         setLinkedApps(apps, of: id)
+        guard apps.count > before else { return }
+        let item: SidebarItem = data.sets.contains { $0.id == id } ? .set(id) : .folder(id)
+        afterDownloadingMembers(of: [item], to: .useWithApps) {}
     }
 
     func removeApp(_ bundleID: String, from id: UUID) {

@@ -239,7 +239,7 @@ To make one:
 2. Click **+** under the list and choose one or more apps.
 3. Click **Done**, then drag the fonts you need onto the folder.
 
-To give apps to a folder or a location you already have, right-click it and choose **Activate with Apps** (**Edit Apps** once it has some). In that window, “Open” marks apps that are running. To take apps out, select them and click **−**.
+To give apps to a folder or a location you already have, right-click it and choose **Activate with Apps** (**Edit Apps** once it has some). In that window, “Open” marks apps that are running. To take apps out, select them and click **−**. When you add apps and some of the fonts are online only in a cloud folder, Cicero asks to download them, so the apps can use them.
 
 A few rules:
 
@@ -263,7 +263,7 @@ To delete fonts, not just turn them off:
 1. Select families and press ⌘⌫ (**Fonts → Move to Trash**), or right-click a family and choose **Move to Trash**. For one style, right-click it on the font page and choose **Move Style to Trash**
 2. Read the alert and click **Move to Trash**.
 
-Cicero turns the fonts off in every app and moves their files to the Trash, copies in other folders included. If a file also holds other families, as a font collection can, the alert names them. The families also leave the folders you put them in.
+Cicero turns the fonts off in every app and moves their files to the Trash, copies in other folders included. If a file also holds other families, as a font collection can, the alert names them. The family’s styles that are online only in a cloud folder go to the Trash too, without being downloaded. The families also leave the folders you put them in. When you move one style and the family has others left, also online only ones, the family keeps its folders, tags, rating and note.
 
 Files that come with macOS or an app always stay where they are.
 
@@ -271,4 +271,4 @@ Changed your mind? Click **Undo** in the message at the bottom of the window, wi
 
 ## Find a font’s files
 
-To show a family’s files in the Finder, select it and choose **Fonts → Reveal in Finder** (⇧⌘R), or right-click it and choose **Reveal in Finder**. Cicero selects every file, other copies included. For a single style, use its right-click menu on the font page, or **Reveal in Finder** in the Info panel.
+To show a family’s files in the Finder, select it and choose **Fonts → Reveal in Finder** (⇧⌘R), or right-click it and choose **Reveal in Finder**. Cicero selects every file, other copies and files that are online only included. For a single style, use its right-click menu on the font page, or **Reveal in Finder** in the Info panel.

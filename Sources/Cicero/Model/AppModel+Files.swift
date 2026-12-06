@@ -322,6 +322,14 @@ extension AppModel {
         // Duplicates are found by reading the files, and one online only reads as empty: it's down first unless it surely stays where it is.
         let reads = (method ?? data.installMethod) != .inPlace
         Task {
+            if method == nil, data.installMethod == .ask, !(await Task.detached { Reachability.onlineOnly(among: new) }.value.paths.isEmpty) {
+                let offAdded = lookup.movableFiles(among: paths).filter { !self.library.activePaths.contains($0) }
+                let asked = paths.filter { !lookup.isListed($0) || offAdded.contains($0) }
+                let prompt = InstallPrompt(files: asked, offersMove: asked.contains { !lookup.isInReadFolder($0) }, location: location) { model, method in
+                    model.addCheckingDuplicates(paths, method: method, into: location, then: then)
+                }
+                return offerInstall(prompt)
+            }
             if reads, !(await downloadFirst(new, to: .add)) { return }
             let duplicates = await Task.detached(priority: .userInitiated) {
                 AddedDuplicates.find(in: AddedDuplicates.faces(of: new), library: library)
@@ -675,6 +683,7 @@ extension AppModel {
 
     func removeFromLibrary(_ families: [Family]) {
         let paths = Set(families.flatMap(\.faces).flatMap { [$0.face.path] + $0.otherCopies })
+            .union(families.flatMap { library.onlineOnlyFamilies[$0.id] ?? [] })
         data.fontFiles.removeAll(where: paths.contains)
         rescan()
     }

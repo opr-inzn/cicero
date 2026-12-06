@@ -75,6 +75,7 @@ final class AppModel {
     @ObservationIgnored var turningOnFolders: Set<UUID> = []
     @ObservationIgnored var isDownloadingMembers = false
     @ObservationIgnored var fetchingStyles: Set<String> = []
+    @ObservationIgnored var afterManyConfirmed: (prompt: UUID, run: () -> Void)?
     @ObservationIgnored var downloadingPaths: [UUID: Set<String>] = [:]
     var fileDownloads: [UUID: DownloadProgress] = [:]
     @ObservationIgnored var fileDownloadTasks: [UUID: Task<[String], Never>] = [:]
@@ -1267,7 +1268,7 @@ struct DownloadScope: Hashable {
 }
 
 enum DownloadReason {
-    case turnOn, add, replace, backUp, export, restore, readFonts, importing, move
+    case turnOn, add, replace, backUp, export, restore, readFonts, importing, move, useWithApps
 
     func purpose(one: Bool) -> String {
         let it = one ? "it" : "them"
@@ -1281,6 +1282,7 @@ enum DownloadReason {
         case .readFonts: one ? "To read its fonts" : "To read their fonts"
         case .importing: "To import \(it)"
         case .move: "To move \(it) with Cicero’s Library"
+        case .useWithApps: "So the apps can use \(it)"
         }
     }
 
@@ -1295,6 +1297,7 @@ enum DownloadReason {
         case .readFonts: "Download and Open"
         case .importing: "Download and Import"
         case .move: "Download and Move"
+        case .useWithApps: "Download"
         }
     }
 }
