@@ -16,7 +16,6 @@ Each version’s notes here become its release notes on the [releases page](http
 - **Export a folder with its subfolders:** **Export Fonts** on a folder keeps its subfolders as folders in the export, with each font in the folders it is in.
 - **No surprise downloads:** Cicero no longer makes macOS download online-only fonts from iCloud Drive, Dropbox or Google Drive on its own. When an action needs them, Cicero asks first and shows the download. The `cicero` command asks too, and downloads with `--yes`. A font the cloud service brings back goes on only if it was on before.
 - **Add Fonts where you are:** with a folder, tag, location or subfolder selected, **File → Add Fonts** (⌘O) adds the files there, as a drop on the window does. The panel says where they go.
-- **`cicero activate` and `deactivate` without `--tag`:** they no longer turn on or off the families with a tag, as in Cicero only folders turn on. To see the families with a tag, use `cicero find --tag`.
 
 ## 0.13.0
 
