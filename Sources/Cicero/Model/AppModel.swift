@@ -720,8 +720,8 @@ final class AppModel {
         let previousMeasured = first ? [] : measurements.measuredFaceIDs(of: library.families)
         let known = Set(library.families.lazy.flatMap(\.faces).map(\.face.path))
         if !store.isReadOnly { data.recordActivations(from: library, to: new) }
-        let online = Set(library.onlineOnlyFiles.values.joined()).union(library.neverOnDisk)
-        let offline = library.offlinePaths.union(online)
+        let online = Set(library.onlineOnlyFiles.values.joined()).union(library.neverOnDisk).union(library.offlinePaths)
+        let offline = online
         library = new
         if !store.isReadOnly { activateAddedFonts(knowing: known.union(turnOnDownloaded()), offline: offline, online: online) }
         fixGoneSubfolderSelection(in: new)
