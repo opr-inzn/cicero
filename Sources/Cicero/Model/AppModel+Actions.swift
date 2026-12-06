@@ -986,7 +986,7 @@ extension AppModel {
     }
 
     func keepOn(_ faces: [LibraryFace]) {
-        let targets = faces.filter(\.canActivate)
+        let targets = faces.filter { $0.canActivate && !isExpected($0, at: .on) }
         guard !targets.isEmpty else { return }
         performActivation(targets)
     }
@@ -1385,7 +1385,7 @@ extension AppModel {
         }
         let byFileFacts = items.filter { item in
             switch item {
-            case .foundry, .classification, .characterSet: true
+            case .foundry, .classification, .characterSet, .smartSet: true
             default: false
             }
         }

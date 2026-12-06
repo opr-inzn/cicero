@@ -992,6 +992,10 @@ final class AppModel {
         var scan: Int?
     }
 
+    func isExpected(_ face: LibraryFace, at position: SwitchPosition) -> Bool {
+        expectations.contains { $0.faces[face.id] == position }
+    }
+
     func expect(_ faces: [LibraryFace], at position: SwitchPosition) -> Int {
         operationCount += 1
         guard !store.isReadOnly else { return operationCount }
