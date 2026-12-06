@@ -2,8 +2,8 @@ import CiceroCore
 import Foundation
 
 public enum WriteCommand: Codable, Sendable, Equatable {
-    case activate(families: [String], folder: String?, tag: String?, untilQuit: Bool)
-    case deactivate(families: [String], folder: String?, tag: String?)
+    case activate(families: [String], folder: String?, untilQuit: Bool)
+    case deactivate(families: [String], folder: String?)
     case tagCreate(name: String, color: String?)
     case tagAdd(tag: String, families: [String])
     case tagRemove(tag: String, families: [String])
@@ -74,12 +74,12 @@ public enum WriteRunner {
         case .rescan:
             await writer.rescan(shown: ShownFonts())
             return changes(changed: [], unchanged: [])
-        case .activate(let families, let folder, let tag, let untilQuit):
+        case .activate(let families, let folder, let untilQuit):
             if untilQuit, !writer.isApp {
                 throw CommandError(.appNotOpen, "--until-quit needs Cicero open: Cicero turns those fonts off when it quits. Open Cicero, or leave out --until-quit.")
             }
-            guard [!families.isEmpty, folder != nil, tag != nil].count(where: \.self) == 1 else {
-                throw CommandError.invalid("Give families, --folder or --tag: one of them.")
+            guard [!families.isEmpty, folder != nil].count(where: \.self) == 1 else {
+                throw CommandError.invalid("Give families or --folder: one of them.")
             }
             var context = context
             var unlisted: [String] = [], listed: [LibraryFace] = []
@@ -99,12 +99,12 @@ public enum WriteRunner {
                 }
             }
             if families.isEmpty {
-                for (id, paths) in try onlineOnlyMembers(folder: folder, tag: tag, in: context) {
+                for (id, paths) in try onlineOnlyMembers(folder: folder, in: context) {
                     unlisted += paths
                     turningOn.insert(id)
                 }
                 if !unlisted.isEmpty {
-                    listed = try targets(families: [], folder: folder, tag: tag, in: context).faces
+                    listed = try targets(families: [], folder: folder, in: context).faces
                     turningOn.formUnion(listed.filter(untilQuit ? \.canActivateTemporarily : \.canActivate).map(\.face.familyName))
                 }
             }
@@ -119,7 +119,7 @@ public enum WriteRunner {
                 if Task.isCancelled { throw CommandError(.failed, "The command stopped, so nothing changed.") }
                 if let library { context = LibraryContext(library: library, data: writer.data, shown: request.shown, environment: context.environment) }
             }
-            let (faces, title) = try targets(families: families, folder: folder, tag: tag, in: context)
+            let (faces, title) = try targets(families: families, folder: folder, in: context)
             let wanted = faces.filter(untilQuit ? \.canActivateTemporarily : \.canActivate)
             let online = Reachability.onlineOnly(among: wanted.map(\.face.path))
             let many = ActivationQuestions.many(for: wanted, title: title, temporarily: untilQuit, data: writer.data)
@@ -136,8 +136,8 @@ public enum WriteRunner {
             let records = writer.data.records
             let result = wanted.isEmpty ? nil : try await writer.activate(wanted, untilQuit: untilQuit)
             return answer(faces: faces, wanted: wanted, result: result, records: records, on: true)
-        case .deactivate(let families, let folder, let tag):
-            let (faces, _) = try targets(families: families, folder: folder, tag: tag, in: context)
+        case .deactivate(let families, let folder):
+            let (faces, _) = try targets(families: families, folder: folder, in: context)
             let wanted = faces.filter(\.canDeactivate)
             if !request.confirmed, let prompt = ActivationQuestions.movingOut(for: wanted, data: writer.data) {
                 throw CommandError(.needsConfirmation, "\(prompt.message) Add --yes to turn them off anyway.",
@@ -278,18 +278,15 @@ public enum WriteRunner {
         return try names.map { try Names.family($0, in: context).id }.filter { seen.insert($0).inserted }
     }
 
-    static func onlineOnlyMembers(folder: String?, tag: String?, in context: LibraryContext) throws -> [String: [String]] {
-        if let folder {
-            let members = context.data.members(ofSet: try Names.folder(folder, in: context.data).id)
-            return context.library.onlineOnlyPaths(ofMembers: members.families, styles: members.styles)
-        }
-        if let tag { return context.library.onlineOnlyPaths(ofMembers: context.data.families(tagged: try Names.tag(tag, in: context.data))) }
-        return [:]
+    static func onlineOnlyMembers(folder: String?, in context: LibraryContext) throws -> [String: [String]] {
+        guard let folder else { return [:] }
+        let members = context.data.members(ofSet: try Names.folder(folder, in: context.data).id)
+        return context.library.onlineOnlyPaths(ofMembers: members.families, styles: members.styles)
     }
 
-    static func targets(families: [String], folder: String?, tag: String?, in context: LibraryContext) throws -> (faces: [LibraryFace], title: String) {
-        guard [!families.isEmpty, folder != nil, tag != nil].count(where: \.self) == 1 else {
-            throw CommandError.invalid("Give families, --folder or --tag: one of them.")
+    static func targets(families: [String], folder: String?, in context: LibraryContext) throws -> (faces: [LibraryFace], title: String) {
+        guard [!families.isEmpty, folder != nil].count(where: \.self) == 1 else {
+            throw CommandError.invalid("Give families or --folder: one of them.")
         }
         if let folder {
             let set = try Names.folder(folder, in: context.data)
@@ -297,11 +294,6 @@ public enum WriteRunner {
             let families = context.listedFamilies.filter { members.contains($0.id) }
             let lookup = context.data.lookup(ofSetSubtree: set.id)
             return (families.flatMap { family in family.faces.filter { lookup.contains(style: $0.face.postScriptName, of: family.id) } }, "“\(set.name)”")
-        }
-        if let tag {
-            let name = try Names.tag(tag, in: context.data)
-            let tagged = context.data.families(tagged: name)
-            return (context.listedFamilies.filter { tagged.contains($0.id) }.flatMap(\.faces), "“\(name)”")
         }
         let ids = try familyIDs(families, in: context)
         let found = ids.compactMap { id in context.listedFamilies.first { $0.id == id } }
