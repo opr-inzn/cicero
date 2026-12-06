@@ -1306,8 +1306,20 @@ extension AppModel {
             }
             unlisted.formUnion(library.onlineOnlyFiles[id] ?? [])
         }
+        let others = items.filter { item in
+            switch item {
+            case .set, .folder, .subfolder, .tag: false
+            default: true
+            }
+        }
         let tags = Set(items.compactMap { if case .tag(let name) = $0 { "tag." + name } else { nil } })
+            .union(others.map { "item." + String(describing: $0) })
         guard fetchingStyles.isDisjoint(with: tags) else { return showToast("Wait for the download to finish first") }
+        for item in others {
+            let found = families(in: item)
+            listed += found.flatMap(\.faces).map(\.face.path)
+            unlisted.formUnion(found.flatMap { library.onlineOnlyFamilies[$0.id] ?? [] })
+        }
         for case .tag(let name) in items {
             listed += faces(in: .tag(name)).map(\.face.path)
             unlisted.formUnion(library.onlineOnlyPaths(ofMembers: data.families(tagged: name)).values.joined())
