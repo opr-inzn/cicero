@@ -48,12 +48,14 @@ final class FontDragSource: NSObject, NSDraggingSource {
     static let shared = FontDragSource()
     private var started: CGPoint?
     private var draggedPaths: Set<String> = []
+    private var leftOut: (count: Int, report: (Int) -> Void)?
+    fileprivate var droppedInCicero = false
 
     func isDragging(_ url: URL) -> Bool {
         draggedPaths.contains(url.path)
     }
 
-    func begin(_ entries: [Entry], from start: CGPoint) {
+    func begin(_ entries: [Entry], from start: CGPoint, leftOut: (() -> Int)? = nil, report: @escaping (Int) -> Void = { _ in }) {
         guard start != started, !entries.isEmpty, let event = NSApp.currentEvent, event.type == .leftMouseDragged,
               let window = event.window, let view = window.contentView else { return }
         let isDark = view.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
@@ -88,6 +90,8 @@ final class FontDragSource: NSObject, NSDraggingSource {
         guard !items.isEmpty else { return }
         started = start
         draggedPaths = dragged
+        droppedInCicero = false
+        self.leftOut = leftOut.map { ($0(), report) }
         let session = view.beginDraggingSession(with: items, event: event, source: self)
         session.draggingFormation = items.count > 1 ? .pile : .none
     }
@@ -98,8 +102,10 @@ final class FontDragSource: NSObject, NSDraggingSource {
     }
 
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        if let leftOut, leftOut.count > 0, !operation.isEmpty, !droppedInCicero { leftOut.report(leftOut.count) }
         started = nil
         draggedPaths = []
+        leftOut = nil
     }
 
     static func paths(of family: Family, including: @escaping (LibraryFace) -> Bool = { _ in true }) -> [String] {
@@ -117,12 +123,25 @@ extension View {
     }
 
     func familyDrag(_ families: @escaping () -> [Family]) -> some View {
-        simultaneousGesture(DragGesture(minimumDistance: 3, coordinateSpace: .global).onChanged { value in
-            let entries = families().map { family in
+        modifier(FamilyDrag(families: families))
+    }
+}
+
+private struct FamilyDrag: ViewModifier {
+    let families: () -> [Family]
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content.simultaneousGesture(DragGesture(minimumDistance: 3, coordinateSpace: .global).onChanged { value in
+            let families = families()
+            let entries = families.map { family in
                 FontDragSource.Entry(drag: FontDrag(families: [family.id]), paths: { FontDragSource.paths(of: family) },
                                      preview: { AnyView(FamilyDragPreview(family: family)) })
             }
-            FontDragSource.shared.begin(entries, from: value.startLocation)
+            FontDragSource.shared.begin(entries, from: value.startLocation, leftOut: { [model] in model.onlineOnlyStylePaths(of: families).count }) { [weak model] count in
+                model?.showToast(count == 1 ? "1 font file is online only, so it was left out. Download it first"
+                    : "\(count.plain) font files are online only, so they were left out. Download them first")
+            }
         })
     }
 }
@@ -185,6 +204,7 @@ struct FontDropTarget: NSViewRepresentable {
             }
             let drags = Self.drags(on: sender.draggingPasteboard)
             guard let perform, !drags.isEmpty else { return false }
+            FontDragSource.shared.droppedInCicero = true
             perform(drags)
             return true
         }

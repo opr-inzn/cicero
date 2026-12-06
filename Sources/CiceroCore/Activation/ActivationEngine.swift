@@ -719,10 +719,10 @@ public struct ActivationEngine: Sendable {
         return ActivationResult(records: records, succeeded: succeeded, failed: failed, message: message)
     }
 
-    public func trashPlan(for faces: [LibraryFace], removing families: [String], in library: Library, title: String) -> TrashPlan? {
+    public func trashPlan(for faces: [LibraryFace], onlineOnly: [String] = [], removing families: [String], in library: Library, title: String) -> TrashPlan? {
         var paths: [String] = []
         var protectedCount = 0
-        for path in faces.flatMap({ [$0.face.path] + $0.otherCopies }) where !paths.contains(path) {
+        for path in faces.flatMap({ [$0.face.path] + $0.otherCopies }) + onlineOnly where !paths.contains(path) {
             if Self.isProtected(path) {
                 protectedCount += 1
             } else {
@@ -732,11 +732,18 @@ public struct ActivationEngine: Sendable {
         guard !paths.isEmpty else { return nil }
         let set = Set(paths)
         let removing = Set(families)
-        let otherFamilies = library.families
+        var otherFamilies = library.families
             .filter { !removing.contains($0.id) && $0.faces.contains { set.contains($0.face.path) } }
             .map(\.id)
+        if !onlineOnly.isEmpty {
+            otherFamilies += library.onlineOnlyFamilies
+                .filter { name, files in !removing.contains(name) && !otherFamilies.contains(name) && files.contains(where: set.contains) }
+                .keys.sorted()
+        }
+        // Forgetting a family with styles left online only would delete its tags, folders, notes and ratings.
         let removed = families.filter { name in
-            library.family(name).map { $0.faces.allSatisfy { set.contains($0.face.path) } } ?? false
+            (library.family(name).map { $0.faces.allSatisfy { set.contains($0.face.path) } } ?? false)
+                && (library.onlineOnlyFamilies[name] ?? []).allSatisfy(set.contains)
         }
         return TrashPlan(title: title, paths: paths, otherFamilies: otherFamilies, protectedCount: protectedCount, removedFamilies: removed)
     }
