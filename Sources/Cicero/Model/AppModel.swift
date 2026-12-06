@@ -78,6 +78,7 @@ final class AppModel {
     @ObservationIgnored var fetchingStyles: Set<String> = []
     @ObservationIgnored var afterManyConfirmed: [UUID: () -> Void] = [:]
     @ObservationIgnored var downloadingPaths: [UUID: Set<String>] = [:]
+    @ObservationIgnored private var downloadedBefore: [String: Int] = [:]
     var fileDownloads: [UUID: DownloadProgress] = [:]
     @ObservationIgnored var fileDownloadTasks: [UUID: Task<[String], Never>] = [:]
     private(set) var expectedFamilyPositions: [String: SwitchPosition] = [:]
@@ -525,10 +526,10 @@ final class AppModel {
     }
 
     @discardableResult
-    func rescanQuietly(_ ids: [UUID]) -> Int {
+    func rescanQuietly(_ ids: [UUID]? = nil) -> Int {
         let scan = rescan()
-        for id in ids { quietLocations[id] = max(quietLocations[id] ?? scan, scan) }
-        if Set(data.folders.map(\.id)).isSubset(of: ids) { quietEverywhere = max(quietEverywhere ?? scan, scan) }
+        for id in ids ?? data.folders.map(\.id) { quietLocations[id] = max(quietLocations[id] ?? scan, scan) }
+        if ids == nil { quietEverywhere = max(quietEverywhere ?? scan, scan) }
         return scan
     }
 
@@ -626,6 +627,8 @@ final class AppModel {
     }
 
     private func endScan(_ id: Int) {
+        quietLocations = quietLocations.filter { $0.value > id }
+        if let quiet = quietEverywhere, quiet <= id { quietEverywhere = nil }
         lastEndedScan = max(lastEndedScan, id)
         #if CICERO_MEASURE
         endedScans += 1
@@ -704,10 +707,6 @@ final class AppModel {
         let measuring = Measurements.begin("apply")
         defer { measuring.end(detail: "\(library.families.count) families") }
         #endif
-        defer {
-            quietLocations = quietLocations.filter { $0.value > id }
-            if let quiet = quietEverywhere, quiet <= id { quietEverywhere = nil }
-        }
         let first = !hasScanned
         let rebuilding = rebuildScanID.map { id >= $0 } ?? false
         hasScanned = true
@@ -723,7 +722,7 @@ final class AppModel {
         let online = Set(library.onlineOnlyFiles.values.joined()).union(library.neverOnDisk).union(library.offlinePaths)
         let offline = online
         library = new
-        if !store.isReadOnly { activateAddedFonts(knowing: known.union(turnOnDownloaded()), offline: offline, online: online) }
+        if !store.isReadOnly { activateAddedFonts(knowing: known.union(turnOnDownloaded()), offline: offline, online: online, scan: id) }
         fixGoneSubfolderSelection(in: new)
         endScan(id)
         if first {
@@ -762,18 +761,25 @@ final class AppModel {
         if next.isEmpty { selection = .all } else { selectSidebarItems(next) }
     }
 
-    private func activateAddedFonts(knowing known: Set<String>, offline: Set<String>, online: Set<String>) {
+    func endDownload(_ id: UUID) {
+        guard let paths = downloadingPaths.removeValue(forKey: id) else { return }
+        for path in paths { downloadedBefore[path] = scanCount + 1 }
+    }
+
+    private func activateAddedFonts(knowing known: Set<String>, offline: Set<String>, online: Set<String>, scan id: Int) {
+        let ownDownloads = Set(downloadingPaths.values.joined()).union(downloadedBefore.filter { id <= $0.value }.keys)
+        downloadedBefore = downloadedBefore.filter { id < $0.value }
         guard job != .restoring, !known.isEmpty || !offline.isEmpty else { return }
         let linked = data.folders.filter { $0.appName != nil || !$0.apps.isEmpty }
         let active = data.activatesLocationFonts ? data.folders.filter { !linked.contains($0) && quietLocations[$0.id] == nil } : []
         let quiet = data.folders.filter { quietLocations[$0.id] != nil }.flatMap { FolderPath.prefixes(of: $0) }
-        let back = quietEverywhere != nil ? [] : online.intersection(data.records.inPlace).subtracting(known).filter { path in !quiet.contains(where: path.hasPrefix) }
+        let back = quietEverywhere != nil ? [] : online.intersection(data.records.inPlace).subtracting(known).subtracting(ownDownloads).filter { path in !quiet.contains(where: path.hasPrefix) }
         guard !active.isEmpty || !back.isEmpty else { return }
         let isLinked = linkedToApps()
         var seen = Set<FaceID>()
         var faces = active.isEmpty ? [] : self.faces(in: active).filter { face in
             let path = face.face.path
-            return !known.contains(path) && (!offline.contains(path) || data.records.inPlace.contains(path)) && !isLinked(path)
+            return !known.contains(path) && !ownDownloads.contains(path) && (!offline.contains(path) || data.records.inPlace.contains(path)) && !isLinked(path)
         }
         if !back.isEmpty {
             faces += library.families.lazy.flatMap(\.faces).filter { face in

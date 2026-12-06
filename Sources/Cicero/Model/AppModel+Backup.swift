@@ -171,7 +171,7 @@ extension AppModel {
         let fallbackFolder = (fontResult?.fallbackPaths.isEmpty ?? true) ? nil : backup.fallbackFolder
         if let fontResult, fontResult.cancelled {
             if let fallbackFolder { addFallbackFolder(fallbackFolder) }
-            rescanQuietly(data.folders.map(\.id))
+            rescanQuietly()
             return showToast("Restore canceled")
         }
 
@@ -211,7 +211,7 @@ extension AppModel {
                     }
                 }
             }
-            model.rescanQuietly(model.data.folders.map(\.id))
+            model.rescanQuietly()
             model.showToast(Self.restoreSummary(settings: settings, data: restored, fonts: fontResult))
         }
     }

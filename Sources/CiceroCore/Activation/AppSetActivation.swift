@@ -46,6 +46,8 @@ extension ActivationEngine {
             : failed.isEmpty
             ? (succeeded == 1 ? "Activated 1 file" : "Activated \(succeeded) files")
             : "Couldn’t activate \(failed.count) of \(failed.count + succeeded) files"
-        return ActivationResult(records: records, succeeded: succeeded, failed: failed, message: message)
+        var result = ActivationResult(records: records, succeeded: succeeded, failed: failed, message: message)
+        result.onlineOnly = online
+        return result
     }
 }

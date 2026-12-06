@@ -150,7 +150,7 @@ final class AppRequestWriter: Writer {
     }
 
     @discardableResult func rescan(shown: ShownFonts) async -> Library? {
-        let id = model.rescanQuietly(model.data.folders.map(\.id))
+        let id = model.rescanQuietly()
         while model.lastEndedScan < id, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
         if Task.isCancelled { return nil }
         guard let proofing = try? await LibraryContext.scanForProofing(model.data, shown: shown, environment: environment) else { return model.library }

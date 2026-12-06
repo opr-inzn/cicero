@@ -241,6 +241,7 @@ public struct ActivationResult: Sendable {
     public var renameLater: [String: String] = [:]
     public var trashed: [String: String] = [:]
     public var switched: [FaceID: String] = [:]
+    public var onlineOnly: [String] = []
 
     public init(records: ActivationRecords, succeeded: Int, failed: [String], message: String) {
         self.records = records

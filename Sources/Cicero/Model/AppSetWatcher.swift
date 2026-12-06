@@ -13,6 +13,8 @@ final class AppSetWatcher {
     @ObservationIgnored private var dismissed: Set<String> = []
     @ObservationIgnored private var failed: [String: Set<String>] = [:]
     @ObservationIgnored private var failedOnlineOnly: Set<String> = []
+    @ObservationIgnored private var downloadedSinceFailing: Set<String> = []
+    @ObservationIgnored private var downloadCheck: Task<Void, Never>?
     @ObservationIgnored private var requested: [String: Set<String>] = [:]
     @ObservationIgnored private var restoredRequests = false
     @ObservationIgnored private var queued = false
@@ -49,9 +51,12 @@ final class AppSetWatcher {
     func scanEnded() {
         guard !failedOnlineOnly.isEmpty else { return }
         let paths = failedOnlineOnly
-        Task { [weak self] in
-            let back = await Task.detached { paths.contains { !Reachability.isOnlineOnly($0) } }.value
-            if back { self?.scheduleSync(after: .zero) }
+        downloadCheck?.cancel()
+        downloadCheck = Task { [weak self] in
+            let back = await Task.detached { paths.filter { !Reachability.isOnlineOnly($0) } }.value
+            guard let self, !Task.isCancelled, !back.isEmpty else { return }
+            downloadedSinceFailing.formUnion(back)
+            scheduleSync(after: .zero)
         }
     }
 
@@ -151,12 +156,13 @@ final class AppSetWatcher {
                 (path, self.managed[path] ?? namesByPath[path] ?? [])
             })
             for path in result.failed { self.failed[path] = wanted[path] }
-            let failedOnline = Set(result.failed.filter(Reachability.isOnlineOnly))
+            let failedOnline = Set(result.onlineOnly)
             self.failedOnlineOnly.formUnion(failedOnline)
             let untold = self.untoldOnlineOnly.union(failedOnline).count
             self.untoldOnlineOnly = []
             let others = result.failed.count - failedOnline.count
-            let activated = "\(FontNames.describe(on) ?? "Fonts") activated for \(self.appNames(wanting: wanted))"
+            let failedPaths = Set(result.failed)
+            let activated = "\(FontNames.describe(on.filter { !failedPaths.contains($0.face.path) }) ?? "Fonts") activated for \(self.appNames(wanting: wanted))"
             if !result.failed.isEmpty {
                 let first = others > 0 ? "Couldn’t activate \(others.plain) of \((others + result.succeeded).plain) files" : result.succeeded > 0 ? activated : nil
                 model.showToast([first, untold > 0 ? Self.onlineOnlyMessage(untold) : nil].compactMap(\.self).joined(separator: ". "))
@@ -262,7 +268,8 @@ final class AppSetWatcher {
             }
         }
         dismissed.formIntersection(wantedNames)
-        let downloaded = failedOnlineOnly.filter { !Reachability.isOnlineOnly($0) }
+        let downloaded = failedOnlineOnly.intersection(downloadedSinceFailing)
+        downloadedSinceFailing = downloadedSinceFailing.subtracting(downloaded).intersection(failedOnlineOnly)
         failed = failed.filter { wanted[$0.key] == $0.value && !downloaded.contains($0.key) }
         failedOnlineOnly = failedOnlineOnly.subtracting(downloaded).intersection(failed.keys)
         for path in failed.keys { wanted[path] = nil }

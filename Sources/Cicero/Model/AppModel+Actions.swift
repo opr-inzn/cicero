@@ -50,7 +50,7 @@ extension AppModel {
             guard let self else { return }
             Task {
                 defer { self.fetchingStyles.subtract(keys) }
-                let scan = self.rescanQuietly(self.data.folders.map(\.id)), deadline = ContinuousClock.now + .seconds(60)
+                let scan = self.rescanQuietly(), deadline = ContinuousClock.now + .seconds(60)
                 while self.lastEndedScan < scan, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
                 let only = place.map(self.onlyIn), inPlace = place.map(self.filter(for:))
                 let found = ids.compactMap { id -> Family? in
@@ -954,7 +954,7 @@ extension AppModel {
         let failed = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
         fileDownloads[id] = nil
         fileDownloadTasks[id] = nil
-        downloadingPaths[id] = nil
+        endDownload(id)
         FontLoader.shared.invalidate(paths: Set(paths).subtracting(failed))
         return (failed, task.isCancelled)
     }
@@ -1414,7 +1414,7 @@ extension AppModel {
                 defer { isDownloadingMembers = false }
                 guard await download(online, files: "Font File", to: reason) else { return }
             }
-            let scan = rescanQuietly(data.folders.map(\.id)), deadline = ContinuousClock.now + .seconds(60)
+            let scan = rescanQuietly(), deadline = ContinuousClock.now + .seconds(60)
             while lastEndedScan < scan, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
             work()
         }
