@@ -1235,27 +1235,32 @@ extension AppModel {
     }
 
     private func afterDownloadingMembers(of items: [SidebarItem], then work: @escaping () -> Void) {
-        guard !isTurningOnMembers else { return showToast("Wait for the download to finish first") }
-        var unlisted: [String] = [], listed: [String] = []
-        for case .set(let id) in items where data.sets.contains(where: { $0.id == id }) {
+        let folders = Set(items.compactMap { item -> UUID? in
+            guard case .set(let id) = item, data.sets.contains(where: { $0.id == id }) else { return nil }
+            return id
+        })
+        guard turningOnFolders.isDisjoint(with: folders) else { return showToast("Wait for the download to finish first") }
+        var unlisted = Set<String>(), listed: [String] = []
+        for id in folders {
             let members = data.members(ofSet: id)
             for key in members.families {
-                if let family = library.family(key) {
-                    let styles = members.styles[key]
-                    listed += family.faces.filter { styles?.contains($0.face.postScriptName) ?? true }.map(\.face.path)
-                } else {
-                    unlisted += library.onlineOnlyFamilies[key] ?? []
-                }
+                guard let family = library.family(key) else { continue }
+                let styles = members.styles[key]
+                listed += family.faces.filter { styles?.contains($0.face.postScriptName) ?? true }.map(\.face.path)
             }
+            unlisted.formUnion(library.onlineOnlyPaths(ofMembers: members.families, styles: members.styles).values.joined())
         }
         if unlisted.isEmpty, listed.count <= 200, Reachability.onlineOnly(among: listed).paths.isEmpty { return work() }
-        isTurningOnMembers = true
+        turningOnFolders.formUnion(folders)
         Task { [weak self, unlisted, listed] in
             guard let self else { return }
-            defer { isTurningOnMembers = false }
-            let online = await Task.detached { Reachability.onlineOnly(among: unlisted + listed) }.value
+            defer { turningOnFolders.subtract(folders) }
+            let online = await Task.detached { Reachability.onlineOnly(among: Array(unlisted) + listed) }.value
             if online.paths.isEmpty, unlisted.isEmpty { return work() }
             if !online.paths.isEmpty {
+                guard !isDownloadingMembers else { return showToast("Wait for the download to finish first") }
+                isDownloadingMembers = true
+                defer { isDownloadingMembers = false }
                 guard await download(online, files: "Font File", to: .turnOn) else { return }
             }
             let scan = rescanQuietly(data.folders.map(\.id)), deadline = ContinuousClock.now + .seconds(60)
