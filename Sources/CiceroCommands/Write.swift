@@ -2,8 +2,9 @@ import CiceroCore
 import Foundation
 
 public enum WriteCommand: Codable, Sendable, Equatable {
-    case activate(families: [String], folder: String?, untilQuit: Bool)
-    case deactivate(families: [String], folder: String?)
+    // tag is only read from requests an older cicero sends, so that WriteRunner refuses them and never turns on or off the whole folder or the families.
+    case activate(families: [String], folder: String?, untilQuit: Bool, tag: String? = nil)
+    case deactivate(families: [String], folder: String?, tag: String? = nil)
     case tagCreate(name: String, color: String?)
     case tagAdd(tag: String, families: [String])
     case tagRemove(tag: String, families: [String])
@@ -74,7 +75,8 @@ public enum WriteRunner {
         case .rescan:
             await writer.rescan(shown: ShownFonts())
             return changes(changed: [], unchanged: [])
-        case .activate(let families, let folder, let untilQuit):
+        case .activate(let families, let folder, let untilQuit, let tag):
+            if tag != nil { throw tagGone }
             if untilQuit, !writer.isApp {
                 throw CommandError(.appNotOpen, "--until-quit needs Cicero open: Cicero turns those fonts off when it quits. Open Cicero, or leave out --until-quit.")
             }
@@ -136,7 +138,8 @@ public enum WriteRunner {
             let records = writer.data.records
             let result = wanted.isEmpty ? nil : try await writer.activate(wanted, untilQuit: untilQuit)
             return answer(faces: faces, wanted: wanted, result: result, records: records, on: true)
-        case .deactivate(let families, let folder):
+        case .deactivate(let families, let folder, let tag):
+            if tag != nil { throw tagGone }
             let (faces, _) = try targets(families: families, folder: folder, in: context)
             let wanted = faces.filter(\.canDeactivate)
             if !request.confirmed, let prompt = ActivationQuestions.movingOut(for: wanted, data: writer.data) {
@@ -277,6 +280,8 @@ public enum WriteRunner {
         var seen = Set<String>()
         return try names.map { try Names.family($0, in: context).id }.filter { seen.insert($0).inserted }
     }
+
+    static let tagGone = CommandError.invalid("activate and deactivate no longer take --tag, so nothing changed. List the tagged families with cicero find --tag, then name them.")
 
     static func onlineOnlyMembers(folder: String?, in context: LibraryContext) throws -> [String: [String]] {
         guard let folder else { return [:] }
