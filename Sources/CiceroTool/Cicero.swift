@@ -305,13 +305,23 @@ struct Find: Answering {
     static let effect = Effect.reads
 
     func result() async throws -> JSON {
+        try await answered().json
+    }
+
+    private func answered() async throws -> (json: JSON, onlineOnlyFiles: [String: Int]) {
         var options = find.options(words: words)
         options.any = any
-        return try FindCommand.run(options, in: try await load(common, hidden))
+        let context = try await load(common, hidden)
+        return (try FindCommand.run(options, in: context), context.library.onlineOnlyFamilies.mapValues(\.count))
     }
 
     func run() async throws {
-        try await answer(common, text: Text.families, result)
+        var onlineOnlyFiles: [String: Int] = [:]
+        try await answer(common, text: { Text.families($0, onlineOnlyFiles: onlineOnlyFiles) }) {
+            let (json, counts) = try await answered()
+            onlineOnlyFiles = counts
+            return json
+        }
     }
 }
 
@@ -427,14 +437,24 @@ struct List: Answering {
     static let effect = Effect.reads
 
     func result() async throws -> JSON {
+        try await answered().json
+    }
+
+    private func answered() async throws -> (json: JSON, onlineOnlyFiles: [String: Int]) {
         var options = FindOptions()
         options.limit = limit
         options.offset = offset
-        return try ListCommand.run(what, options: options, in: try await load(common, hidden))
+        let context = try await load(common, hidden)
+        return (try ListCommand.run(what, options: options, in: context), what == .families ? context.library.onlineOnlyFamilies.mapValues(\.count) : [:])
     }
 
     func run() async throws {
-        try await answer(common, text: { Text.list(what, $0) }, result)
+        var onlineOnlyFiles: [String: Int] = [:]
+        try await answer(common, text: { Text.list(what, $0, onlineOnlyFiles: onlineOnlyFiles) }) {
+            let (json, counts) = try await answered()
+            onlineOnlyFiles = counts
+            return json
+        }
     }
 }
 

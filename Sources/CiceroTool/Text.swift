@@ -97,7 +97,7 @@ enum Text {
         }
     }
 
-    static func families(_ answer: JSON) -> String {
+    static func families(_ answer: JSON, onlineOnlyFiles: [String: Int] = [:]) -> String {
         let families = array(answer["families"])
         let total = int(answer["total"]) ?? families.count
         let offset = int(answer["offset"]) ?? 0
@@ -105,8 +105,10 @@ enum Text {
             return total == 0 ? "No families found." : "No families after the first \(number(total))."
         }
         let rows = families.map { family in
-            [string(family["name"]) ?? "", string(family["foundry"]) ?? "", string(family["class"]) ?? "",
-             plural(int(family["styleCount"]) ?? 0, "style", "styles"), onOff(family)]
+            let online = string(family["id"]).flatMap { onlineOnlyFiles[$0] } ?? 0
+            return [string(family["name"]) ?? "", string(family["foundry"]) ?? "", string(family["class"]) ?? "",
+                    plural(int(family["styleCount"]) ?? 0, "style", "styles"), onOff(family)]
+                + (online == 0 ? [] : [plural(online, "font file", "font files") + " online only"])
         }
         var text = table(rows)
         let last = offset + families.count
@@ -264,10 +266,10 @@ enum Text {
 
     // MARK: list
 
-    static func list(_ what: ListCommand.What, _ answer: JSON) -> String {
+    static func list(_ what: ListCommand.What, _ answer: JSON, onlineOnlyFiles: [String: Int] = [:]) -> String {
         switch what {
         case .families:
-            return families(answer)
+            return families(answer, onlineOnlyFiles: onlineOnlyFiles)
         case .tags:
             let tags = array(answer["tags"])
             if tags.isEmpty { return "No tags." }
