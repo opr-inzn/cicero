@@ -1327,6 +1327,7 @@ extension AppModel {
         let count = Set(targets.map(\.face.familyName)).union(ids).count
         guard data.asksBeforeActivatingMany, count > UserData.manyFamilies else { return false }
         let prompt = ManyActivationPrompt(title: title, faces: targets, families: count, temporarily: temporarily)
+        afterManyConfirmed = afterManyConfirmed.filter { $0.key == manyActivationPrompt?.id }
         afterManyConfirmed[prompt.id] = run
         ask(overActivationSheets: true) { $0.manyActivationPrompt = prompt }
         return true
