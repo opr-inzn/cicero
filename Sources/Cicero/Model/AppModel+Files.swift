@@ -339,8 +339,17 @@ extension AppModel {
                 return offerInstall(prompt)
             }
             if reads, !(await downloadFirst(new, to: .add)) { return }
+            let added = await Task.detached(priority: .userInitiated) { AddedDuplicates.faces(of: new) }.value
+            var checked = library
+            let offline = Set(added.values.joined().map(\.familyName)).flatMap { library.onlineOnlyFamilies[$0] ?? [] }
+            if !offline.isEmpty, await downloadFirst(offline, to: .replace) {
+                let scan = rescanQuietly(data.folders.map(\.id)), deadline = ContinuousClock.now + .seconds(60)
+                while lastEndedScan < scan, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
+                checked = self.library
+            }
+            let target = checked
             let duplicates = await Task.detached(priority: .userInitiated) {
-                AddedDuplicates.find(in: AddedDuplicates.faces(of: new), library: library)
+                AddedDuplicates.find(in: added, library: target)
             }.value
             guard !duplicates.isEmpty else { return addFontFiles(paths, method: method, into: location, then: then) }
             let prompt = DuplicatePrompt(paths: paths, duplicates: duplicates, handling: data.duplicateHandling, method: method,
