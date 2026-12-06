@@ -434,8 +434,8 @@ extension AppModel {
         guard response == .OK, let url = panel.url?.standardizedFileURL else { return }
         let destination = ActivationEngine.fontLibraryFolder(in: url)
         Task {
-            let files = await Task.detached(priority: .userInitiated) { current.map { LibraryScanner.fontFiles(in: $0) } ?? [] }.value
-            guard await downloadFirst(files, to: .move) else { return }
+            let files = await Task.detached(priority: .userInitiated) { current.map { ActivationEngine.filesToMove(in: $0, locations: locations) } ?? [] }.value
+            guard await downloadFirst(files, files: "File", to: .move) else { return }
             enqueue { model in
                 let result = await model.engine.moveFontLibrary(to: destination, records: model.data.records)
                 if result.failed.isEmpty { model.data.fontLibraryPath = destination.path }
