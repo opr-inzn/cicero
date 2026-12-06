@@ -196,7 +196,7 @@ Click the arrow next to a folder to show or hide what’s inside it. A folder li
 
 ### Rename or delete a folder
 
-Right-click the folder and choose **Rename Folder** or **Delete Folder**, or drag the folder out of the sidebar to delete it, with **Undo** in the note at the bottom of the window. Deleting a folder keeps its fonts in your library. It also deletes the folders and smart folders inside it. Smart folder rules that use the folder are removed.
+Right-click the folder and choose **Rename** or **Delete Folder**, or drag the folder out of the sidebar to delete it, with **Undo** in the note at the bottom of the window. Deleting a folder keeps its fonts in your library. It also deletes the folders and smart folders inside it. Smart folder rules that use the folder are removed.
 
 ### Turn a folder’s fonts on or off
 

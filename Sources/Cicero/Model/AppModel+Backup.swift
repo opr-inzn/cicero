@@ -15,9 +15,11 @@ extension AppModel {
         if !selected.isEmpty {
             exportFonts(selected, named: nil)
         } else {
-            let items = Array(selectedItems)
+            let items = Array(selectedItems), search = (appliedSearch, searchTokens)
             afterDownloadingMembers(of: items, to: .export) { [self] in
-                guard Set(items) == selectedItems else { return showToast("The selection changed, so nothing was exported") }
+                guard Set(items) == selectedItems, search == (appliedSearch, searchTokens) else {
+                    return showToast("The selection or search changed, so nothing was exported")
+                }
                 var including: (Family, LibraryFace) -> Bool = { _, _ in true }
                 if items.contains(where: { if case .set = $0 { true } else { false } }) {
                     let faces = Set(faces(in: items).map(\.id))

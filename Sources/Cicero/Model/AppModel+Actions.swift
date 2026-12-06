@@ -1252,7 +1252,11 @@ extension AppModel {
         guard turningOnFolders.isDisjoint(with: folders) else { return showToast("Wait for the download to finish first") }
         var unlisted = Set<String>(), listed: [String] = []
         for id in locations {
-            listed += faces(in: .folder(id)).map(\.face.path)
+            if let location = data.folders.first(where: { $0.id == id }) {
+                listed += ownCopies(in: location, turningOn: false).map(\.face.path)
+            } else {
+                listed += faces(in: .folder(id)).map(\.face.path)
+            }
             unlisted.formUnion(library.onlineOnlyFiles[id] ?? [])
         }
         for case .subfolder(let id, let rel) in subfolders {
