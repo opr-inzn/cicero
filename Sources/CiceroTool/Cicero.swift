@@ -442,7 +442,7 @@ func write(_ command: WriteCommand, _ common: CommonOptions, _ shown: ShownFonts
 
 struct Activate: Changing {
     static let configuration = CommandConfiguration(
-        abstract: "Turn on families, a folder’s fonts or a tag’s families.",
+        abstract: "Turn on families or a folder’s fonts.",
         discussion: "Fonts go on where they are, as when you turn them on in Cicero.",
         aliases: ["on"]
     )
@@ -453,9 +453,6 @@ struct Activate: Changing {
     @Option(help: "Every font in this folder.", completion: .folders)
     var folder: String?
 
-    @Option(help: "Every family with this tag.", completion: .tags)
-    var tag: String?
-
     @Flag(help: "Until Cicero quits. Only while Cicero is open.")
     var untilQuit = false
 
@@ -463,13 +460,13 @@ struct Activate: Changing {
     @OptionGroup var common: CommonOptions
 
     static let effect = Effect.adds
-    var change: WriteCommand { .activate(families: families, folder: folder, tag: tag, untilQuit: untilQuit) }
+    var change: WriteCommand { .activate(families: families, folder: folder, untilQuit: untilQuit) }
     var shown: ShownFonts { hidden.shown }
 }
 
 struct Deactivate: Changing {
     static let configuration = CommandConfiguration(
-        abstract: "Turn off families, a folder’s fonts or a tag’s families.",
+        abstract: "Turn off families or a folder’s fonts.",
         aliases: ["off"]
     )
 
@@ -479,14 +476,11 @@ struct Deactivate: Changing {
     @Option(help: "Every font in this folder.", completion: .folders)
     var folder: String?
 
-    @Option(help: "Every family with this tag.", completion: .tags)
-    var tag: String?
-
     @OptionGroup(title: "Hidden fonts") var hidden: ShownOptions
     @OptionGroup var common: CommonOptions
 
     static let effect = Effect.removes
-    var change: WriteCommand { .deactivate(families: families, folder: folder, tag: tag) }
+    var change: WriteCommand { .deactivate(families: families, folder: folder) }
     var shown: ShownFonts { hidden.shown }
 }
 

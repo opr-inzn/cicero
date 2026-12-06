@@ -158,9 +158,9 @@ For example, `cicero status Helvetica --system-fonts`. The options don’t chang
 
 | Command | Does |
 |---|---|
-| `cicero activate <families…>`, `--folder "Client A"`, `--tag Licensed` | turns on every style of the families, a folder’s fonts or the families with a tag, where they are, as Cicero does |
+| `cicero activate <families…>`, `--folder "Client A"` | turns on every style of the families or a folder’s fonts, where they are, as Cicero does |
 | `cicero activate … --until-quit` | until Cicero quits. Only while Cicero is open |
-| `cicero deactivate <families…>`, `--folder`, `--tag` | turns them off |
+| `cicero deactivate <families…>`, `--folder` | turns them off |
 | `cicero tag create Proofs --color blue` | makes a tag; without `--color`, in the first colour no tag has. Nothing changes when there’s a tag of that name |
 | `cicero tag add Proofs <families…>`, `tag remove` | gives families the tag, or takes it off them |
 | `cicero tag rename Proofs "Proofs 2026"` | renames a tag. The families that have it keep it. Stops when another tag has that name |
