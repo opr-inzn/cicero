@@ -1384,7 +1384,10 @@ extension AppModel {
             return true
         }
         let keys = styles.union(folders.map(\.uuidString))
-        guard readingKnown.isDisjoint(with: keys) else { return true }
+        guard readingKnown.isDisjoint(with: keys) else {
+            showToast("Wait a moment and try again")
+            return true
+        }
         readingKnown.formUnion(keys)
         Task { [weak self] in
             guard let self else { return }
@@ -1463,16 +1466,26 @@ extension AppModel {
         unlisted.formUnion(known ?? [])
         let readsKnown = known == nil && readsKnownFamilies(items)
         if unlisted.isEmpty, !readsKnown, listed.count <= 200, Reachability.onlineOnly(among: listed).paths.isEmpty { return work() }
-        turningOnFolders.formUnion(folders)
-        fetchingStyles.formUnion(tags)
+        let reading = tags.union(folders.map(\.uuidString))
+        if readsKnown {
+            readingKnown.formUnion(reading)
+        } else {
+            turningOnFolders.formUnion(folders)
+            fetchingStyles.formUnion(tags)
+        }
         Task { [weak self, unlisted, listed] in
             guard let self else { return }
+            var unlisted = unlisted
+            if readsKnown {
+                unlisted.formUnion(await knownFamilyPaths(for: items))
+                readingKnown.subtract(reading)
+                turningOnFolders.formUnion(folders)
+                fetchingStyles.formUnion(tags)
+            }
             defer {
                 turningOnFolders.subtract(folders)
                 fetchingStyles.subtract(tags)
             }
-            var unlisted = unlisted
-            if readsKnown { unlisted.formUnion(await knownFamilyPaths(for: items)) }
             let online = await Task.detached { Reachability.onlineOnly(among: Array(unlisted.union(listed))) }.value
             if online.paths.isEmpty, unlisted.isEmpty { return work() }
             if !online.paths.isEmpty {
@@ -1544,9 +1557,15 @@ extension AppModel {
             return Set(unlisted).union(library.onlineOnlyFiles.values.joined())
         case .smartSet(let id):
             guard let smartSet = data.smartSets.first(where: { $0.id == id }), !smartSet.rules.isEmpty else { return [] }
-            var paths = Set<String>()
+            var paths = Set<String>(), prefixes: [String: [String]] = [:]
+            for rule in smartSet.rules where rule.field == .folder {
+                let parts = rule.value.split(separator: "/", maxSplits: 1).map(String.init)
+                if let id = parts.first.flatMap(UUID.init(uuidString:)), let folder = folder(id) {
+                    prefixes[rule.value] = FolderPath.prefixes(of: folder, relativePath: parts.count > 1 ? parts[1] : nil)
+                }
+            }
             for (name, files) in library.onlineOnlyFamilies where library.family(name) == nil {
-                let results = smartSet.rules.map { onlineOnlyFamily(name, files: files, matches: $0) }
+                let results = smartSet.rules.map { onlineOnlyFamily(name, files: files, matches: $0, prefixes: prefixes) }
                 let matches = smartSet.matchAll ? results.allSatisfy { $0 == true } : results.contains { $0 == true }
                 if matches { paths.formUnion(files) }
             }
@@ -1556,7 +1575,7 @@ extension AppModel {
         }
     }
 
-    private func onlineOnlyFamily(_ name: String, files: [String], matches rule: SmartRule) -> Bool? {
+    private func onlineOnlyFamily(_ name: String, files: [String], matches rule: SmartRule, prefixes known: [String: [String]]) -> Bool? {
         let value = rule.value, lower = rule.value.lowercased(), negate = rule.comparison == .isNot
         func compare(_ found: Bool) -> Bool { found != negate }
         switch rule.field {
@@ -1579,8 +1598,7 @@ extension AppModel {
                 let added = Set(data.fontFiles)
                 return compare(files.contains(where: added.contains))
             }
-            guard let folder = folder(id) else { return compare(false) }
-            let prefixes = FolderPath.prefixes(of: folder, relativePath: parts.count > 1 ? parts[1] : nil)
+            guard let prefixes = known[value] else { return compare(false) }
             return compare(files.contains { path in prefixes.contains(where: path.hasPrefix) })
         case .rating:
             let rating = data.familyRatings[name, default: 0], stars = Int(value) ?? 0
