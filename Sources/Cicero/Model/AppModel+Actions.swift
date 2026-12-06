@@ -1291,32 +1291,51 @@ extension AppModel {
         }
     }
 
-    func activateFonts(in rows: [SidebarRow], confirmed: Bool = false) {
-        let names = rows.map { "“\($0.title)”" }.listed()
-        if !confirmed, askFirstAboutMany(in: rows.map(\.item), title: names, temporarily: false, then: { [weak self] in self?.activateFonts(in: rows, confirmed: true) }) {
+    func activateFonts(in rows: [SidebarRow], confirmed: Bool = false, known: Set<String>? = nil) {
+        let names = rows.map { "“\($0.title)”" }.listed(), items = rows.map(\.item)
+        if !confirmed, known == nil, data.asksBeforeActivatingMany, readsKnownFamilies(items) {
+            Task { [weak self] in
+                guard let self else { return }
+                activateFonts(in: rows, known: await knownFamilyPaths(for: items))
+            }
             return
         }
-        afterDownloadingMembers(of: rows.map(\.item)) { [self] in
+        if !confirmed, askFirstAboutMany(in: items, also: known ?? [], title: names, temporarily: false, then: { [weak self] in
+            self?.activateFonts(in: rows, confirmed: true, known: known)
+        }) {
+            return
+        }
+        afterDownloadingMembers(of: items, known: known) { [self] in
             let faces = faces(in: rows.map(\.item), turningOn: true)
             guard !faces.isEmpty else { return showToast(self.faces(in: rows.map(\.item)).isEmpty ? "There are no fonts in \(names)" : "Already active") }
             activate(faces, title: names, confirmed: confirmed)
         }
     }
 
-    func activateFontsTemporarily(in items: [SidebarItem], confirmed: Bool = false) {
-        if !confirmed, askFirstAboutMany(in: items, title: "", temporarily: true, then: { [weak self] in self?.activateFontsTemporarily(in: items, confirmed: true) }) {
+    func activateFontsTemporarily(in items: [SidebarItem], confirmed: Bool = false, known: Set<String>? = nil) {
+        if !confirmed, known == nil, data.asksBeforeActivatingMany, readsKnownFamilies(items) {
+            Task { [weak self] in
+                guard let self else { return }
+                activateFontsTemporarily(in: items, known: await knownFamilyPaths(for: items))
+            }
             return
         }
-        afterDownloadingMembers(of: items) { [self] in
+        if !confirmed, askFirstAboutMany(in: items, also: known ?? [], title: "", temporarily: true, then: { [weak self] in
+            self?.activateFontsTemporarily(in: items, confirmed: true, known: known)
+        }) {
+            return
+        }
+        afterDownloadingMembers(of: items, known: known) { [self] in
             let faces = faces(in: items, turningOn: true)
             guard !faces.isEmpty else { return showToast("Nothing to activate") }
             activateTemporarily(faces, confirmed: confirmed)
         }
     }
 
-    private func askFirstAboutMany(in items: [SidebarItem], title: String, temporarily: Bool, then run: @escaping () -> Void) -> Bool {
+    private func askFirstAboutMany(in items: [SidebarItem], also known: Set<String>, title: String, temporarily: Bool,
+                                   then run: @escaping () -> Void) -> Bool {
         guard data.asksBeforeActivatingMany else { return false }
-        let online = knownOnlineOnlyPaths(in: items)
+        let online = knownOnlineOnlyPaths(in: items).union(known)
         let ids = online.isEmpty ? [] : library.onlineOnlyFamilies.filter { $0.value.contains(where: online.contains) }.map(\.key)
         return askFirstAboutMany(faces: faces(in: items, turningOn: true), alsoTurningOn: ids, title: title, temporarily: temporarily, then: run)
     }
@@ -1332,7 +1351,35 @@ extension AppModel {
         return true
     }
 
-    func afterDownloadingMembers(of items: [SidebarItem], to reason: DownloadReason = .turnOn, then work: @escaping () -> Void) {
+    private func byFileFacts(_ items: [SidebarItem]) -> [SidebarItem] {
+        items.filter { item in
+            switch item {
+            case .foundry, .classification, .characterSet, .smartSet: true
+            default: false
+            }
+        }
+    }
+
+    private func unreadFamilies(for byFileFacts: [SidebarItem]) -> [String: [String]] {
+        guard !byFileFacts.isEmpty else { return [:] }
+        let bySmartSet = byFileFacts.contains { if case .smartSet = $0 { true } else { false } }
+        return bySmartSet ? library.onlineOnlyFamilies : library.onlineOnlyFamilies.filter { library.family($0.key) == nil }
+    }
+
+    private func readsKnownFamilies(_ items: [SidebarItem]) -> Bool {
+        !unreadFamilies(for: byFileFacts(items)).isEmpty
+    }
+
+    private func knownFamilyPaths(for items: [SidebarItem]) async -> Set<String> {
+        let facts = byFileFacts(items), unread = unreadFamilies(for: facts)
+        guard !unread.isEmpty else { return [] }
+        let caches = locations.caches, listed = library.families, folders = data.folders
+        let known = await Task.detached { KnownFamilies.of(unread, caches: caches, listed: listed, folders: folders) }.value
+        return onlineOnlyPaths(of: known, among: unread, in: facts)
+    }
+
+    func afterDownloadingMembers(of items: [SidebarItem], to reason: DownloadReason = .turnOn, known: Set<String>? = nil,
+                                 then work: @escaping () -> Void) {
         let sets = Set(items.compactMap { item -> UUID? in
             guard case .set(let id) = item, data.sets.contains(where: { $0.id == id }) else { return nil }
             return id
@@ -1348,7 +1395,7 @@ extension AppModel {
         var folders = sets.union(locations)
         for case .subfolder(let id, _) in subfolders { folders.insert(id) }
         guard turningOnFolders.isDisjoint(with: folders) else { return showToast("Wait for the download to finish first") }
-        let unlisted = knownOnlineOnlyPaths(in: items)
+        var unlisted = knownOnlineOnlyPaths(in: items)
         var listed: [String] = []
         for id in locations {
             if let location = data.folders.first(where: { $0.id == id }) {
@@ -1383,18 +1430,11 @@ extension AppModel {
                 listed += family.faces.filter { styles?.contains($0.face.postScriptName) ?? true }.map(\.face.path)
             }
         }
-        let byFileFacts = items.filter { item in
-            switch item {
-            case .foundry, .classification, .characterSet, .smartSet: true
-            default: false
-            }
-        }
-        let bySmartSet = byFileFacts.contains { if case .smartSet = $0 { true } else { false } }
-        let unread = byFileFacts.isEmpty ? [:] : bySmartSet ? library.onlineOnlyFamilies : library.onlineOnlyFamilies.filter { library.family($0.key) == nil }
-        if unlisted.isEmpty, unread.isEmpty, listed.count <= 200, Reachability.onlineOnly(among: listed).paths.isEmpty { return work() }
+        unlisted.formUnion(known ?? [])
+        let readsKnown = known == nil && readsKnownFamilies(items)
+        if unlisted.isEmpty, !readsKnown, listed.count <= 200, Reachability.onlineOnly(among: listed).paths.isEmpty { return work() }
         turningOnFolders.formUnion(folders)
         fetchingStyles.formUnion(tags)
-        let caches = self.locations.caches
         Task { [weak self, unlisted, listed] in
             guard let self else { return }
             defer {
@@ -1402,12 +1442,7 @@ extension AppModel {
                 fetchingStyles.subtract(tags)
             }
             var unlisted = unlisted
-            if !unread.isEmpty {
-                let listed = library.families
-                let folders = data.folders
-                let known = await Task.detached { KnownFamilies.of(unread, caches: caches, listed: listed, folders: folders) }.value
-                unlisted.formUnion(onlineOnlyPaths(of: known, among: unread, in: byFileFacts))
-            }
+            if readsKnown { unlisted.formUnion(await knownFamilyPaths(for: items)) }
             let online = await Task.detached { Reachability.onlineOnly(among: Array(unlisted.union(listed))) }.value
             if online.paths.isEmpty, unlisted.isEmpty { return work() }
             if !online.paths.isEmpty {
