@@ -196,10 +196,10 @@ struct CiceroCommands: Commands {
             let selection = LibraryFocus.shared.isKey ? model.selectedFamilies : []
             Button("Activate", systemImage: "checkmark.seal") { model.activate(selection) }
                 .keyboardShortcut(.return, modifiers: .command)
-                .disabled(!selection.contains(where: \.hasActivatable))
+                .disabled(!selection.contains(where: \.hasActivatable) && !model.hasOnlineOnlyStyles(selection))
             Button("Activate Temporarily", systemImage: "clock") { model.activateTemporarily(selection) }
                 .keyboardShortcut(.return, modifiers: [.command, .option])
-                .disabled(!selection.contains(where: \.hasTemporarilyActivatable))
+                .disabled(!selection.contains(where: \.hasTemporarilyActivatable) && !model.hasOnlineOnlyStyles(selection))
             Button("Deactivate", systemImage: "xmark.seal") { model.deactivate(selection) }
                 .keyboardShortcut(DevBuild.deleteKeyShortcut(modifiers: []))
                 .disabled(!selection.contains(where: \.hasDeactivatable))

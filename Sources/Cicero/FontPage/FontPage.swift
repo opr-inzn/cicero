@@ -202,7 +202,7 @@ private struct Header: View {
             Spacer(minLength: 0)
             let titles = ActivationTitles([family])
             HStack(spacing: 8) {
-                if family.hasActivatable {
+                if family.hasActivatable || model.hasOnlineOnlyStyles([family]) {
                     Button(titles.activate) { model.activate([family]) }
                         .buttonStyle(.borderedProminent)
                 }

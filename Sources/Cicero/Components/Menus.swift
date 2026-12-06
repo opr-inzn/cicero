@@ -30,13 +30,14 @@ struct FamilyMenu: View {
 
         let titles = ActivationTitles(families)
         let app = titles.app
-        if families.contains(where: \.hasActivatable) {
+        let online = model.hasOnlineOnlyStyles(families)
+        if online || families.contains(where: \.hasActivatable) {
             Button(titles.activate, systemImage: "checkmark.seal") { model.activate(families) }
         }
         if let app, families.contains(where: { $0.position != .app }) {
             Button("Activate in \(app) Only", systemImage: "circle.lefthalf.filled") { model.useInAppOnly(families.flatMap(\.faces)) }
         }
-        if families.contains(where: \.hasTemporarilyActivatable) {
+        if online || families.contains(where: \.hasTemporarilyActivatable) {
             Button(app != nil ? "Activate Temporarily in All Apps" : "Activate Temporarily", systemImage: "clock") {
                 model.activateTemporarily(families)
             }

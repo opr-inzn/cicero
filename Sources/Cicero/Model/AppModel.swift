@@ -74,6 +74,7 @@ final class AppModel {
     var isAskingToDownload = false
     @ObservationIgnored var turningOnFolders: Set<UUID> = []
     @ObservationIgnored var isDownloadingMembers = false
+    @ObservationIgnored var fetchingStyles: Set<String> = []
     @ObservationIgnored var downloadingPaths: [UUID: Set<String>] = [:]
     var fileDownloads: [UUID: DownloadProgress] = [:]
     @ObservationIgnored var fileDownloadTasks: [UUID: Task<[String], Never>] = [:]

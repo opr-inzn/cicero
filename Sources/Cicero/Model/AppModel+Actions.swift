@@ -10,16 +10,40 @@ extension AppModel {
         }
     }
 
+    func onlineOnlyStylePaths(of families: [Family]) -> Set<String> {
+        var paths = Set(library.onlineOnlyPaths(ofMembers: Set(families.map(\.id))).values.joined())
+        switch shownPlace {
+        case .folder(let id): paths.formIntersection(library.onlineOnlyFiles[id] ?? [])
+        case .subfolder(let id, let rel): paths.formIntersection(onlineOnlyFiles(in: DownloadScope(folder: id, relativePath: rel)))
+        default: break
+        }
+        return paths
+    }
+
+    func hasOnlineOnlyStyles(_ families: [Family]) -> Bool {
+        !library.onlineOnlyFamilies.isEmpty && !onlineOnlyStylePaths(of: families).isEmpty
+    }
+
     func afterDownloadingOnlineStyles(of families: [Family], to reason: DownloadReason, then work: @escaping ([Family]) -> Void) {
-        let ids = families.map(\.id)
-        let unlisted = library.onlineOnlyPaths(ofMembers: Set(ids)).values.joined()
+        let ids = families.map(\.id), place = shownPlace
+        let unlisted = onlineOnlyStylePaths(of: families)
         guard !unlisted.isEmpty else { return work(families) }
-        afterDownloading(unlisted, to: reason) { [weak self] in
+        let keys = Set(ids)
+        guard fetchingStyles.isDisjoint(with: keys) else { return showToast("Wait for the download to finish first") }
+        fetchingStyles.formUnion(keys)
+        let listed = families.flatMap(\.faces).map(\.face.path)
+        afterDownloading(Array(unlisted) + listed, to: reason, otherwise: { [weak self] in self?.fetchingStyles.subtract(keys) }) { [weak self] in
             guard let self else { return }
             Task {
+                defer { self.fetchingStyles.subtract(keys) }
                 let scan = self.rescanQuietly(self.data.folders.map(\.id)), deadline = ContinuousClock.now + .seconds(60)
                 while self.lastEndedScan < scan, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
-                work(ids.compactMap { self.library.family($0) })
+                let only = place.map(self.onlyIn)
+                let found = ids.compactMap { id in self.library.family(id).map { only?[id] ?? $0 } }
+                guard !found.isEmpty else {
+                    return self.showToast(families.count == 1 ? "“\(families[0].name)” is no longer in the library" : "These families are no longer in the library")
+                }
+                work(found)
             }
         }
     }
@@ -1277,6 +1301,8 @@ extension AppModel {
             }
             unlisted.formUnion(library.onlineOnlyFiles[id] ?? [])
         }
+        let tags = Set(items.compactMap { if case .tag(let name) = $0 { "tag." + name } else { nil } })
+        guard fetchingStyles.isDisjoint(with: tags) else { return showToast("Wait for the download to finish first") }
         for case .tag(let name) in items {
             listed += faces(in: .tag(name)).map(\.face.path)
             unlisted.formUnion(library.onlineOnlyPaths(ofMembers: data.families(tagged: name)).values.joined())
@@ -1296,9 +1322,13 @@ extension AppModel {
         }
         if unlisted.isEmpty, listed.count <= 200, Reachability.onlineOnly(among: listed).paths.isEmpty { return work() }
         turningOnFolders.formUnion(folders)
+        fetchingStyles.formUnion(tags)
         Task { [weak self, unlisted, listed] in
             guard let self else { return }
-            defer { turningOnFolders.subtract(folders) }
+            defer {
+                turningOnFolders.subtract(folders)
+                fetchingStyles.subtract(tags)
+            }
             let online = await Task.detached { Reachability.onlineOnly(among: Array(unlisted.union(listed))) }.value
             if online.paths.isEmpty, unlisted.isEmpty { return work() }
             if !online.paths.isEmpty {
