@@ -9,7 +9,7 @@ The full [privacy policy](https://cicero.maximilianinzinger.com/privacy), for Ci
 ## When Cicero goes online
 
 - **Each time it opens**, to count how many people use Cicero, while **Share usage statistics** is on, under **Updates** in **Preferences → General**. It’s on at first. See [Usage statistics](#usage-statistics).
-- **To check GitHub for a new version** of Cicero, and to download it. While **Install updates automatically** is on, Cicero downloads it by itself, else only when you choose to install it. Cicero checks by itself, each time it opens and once a day while it stays open, as long as **Check for updates automatically** is on, under **Updates** in **Preferences → General**. It’s on at first. Turn it off, and Cicero only checks when you choose **Cicero → Check for Updates**
+- **To check GitHub for a new version** of Cicero, and to download it. While **Install updates automatically** is on, Cicero downloads it by itself, else only when you choose to install it. Cicero checks by itself, each time it opens and every 4 hours while it stays open, as long as **Check for updates automatically** is on, under **Updates** in **Preferences → General**. It’s on at first. Turn it off, and Cicero only checks when you choose **Cicero → Check for Updates**
 - **To get a text from Wikipedia**, when you choose **Wikipedia** in the preview text’s **Presets** menu or on a font page, or use `cicero compare --sample wikipedia`. Cicero asks the Wikipedia in the language you chose for a random article, and sends nothing about your fonts.
 
 ## Apple Intelligence

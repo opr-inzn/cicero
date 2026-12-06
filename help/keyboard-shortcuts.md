@@ -73,7 +73,10 @@ In **Add Families**:
 
 | Shortcut | Does |
 | --- | --- |
-| Esc or ⌘← | Goes back to the browser |
+| Esc or ⌘← | Goes back to the browser. With glyphs selected, Esc clears the selection first |
+| ⌘-click a glyph | Selects it too, or takes it out of the selection |
+| ⇧-click a glyph | Selects every glyph between it and the one you clicked before |
+| ⌘A | Selects every glyph the filter shows |
 
 ## The sidebar
 

@@ -182,7 +182,7 @@ Names must be exact, but capitals don’t matter. When a name isn’t right, not
 
 **While Cicero is open,** Cicero makes the change, so you see it in its window at once. Fonts you turn on or off from the command get a message in Cicero’s window with **Undo**. **While Cicero is closed,** the command makes the change itself, and Cicero has it when it opens.
 
-**Questions:** Cicero asks before it turns on more than 100 families at once, and before it moves fonts out of a folder others share (see [Activating fonts](activating.md)). The command asks the same question in Terminal: type `y` to go on. Add `--yes` to answer yes. A script or agent without a terminal gets the question in the answer (exit code 4), and nothing changes until it asks again with `--yes`.
+**Questions:** Cicero asks before it turns on more than 100 families at once, before it moves fonts out of a folder others share (see [Activating fonts](activating.md)), and before it downloads fonts that are online only in iCloud Drive, Dropbox or Google Drive. The command asks the same question in Terminal: type `y` to go on. Add `--yes` to answer yes. A script or agent without a terminal gets the question in the answer (exit code 4), and nothing changes until it asks again with `--yes`.
 
 ## How up to date it is
 
@@ -239,7 +239,7 @@ Every change answers `{ "schema": 1, "changed": ["Inter"], "unchanged": ["Roboto
 
 ### Errors
 
-An error is `{ "schema": 1, "error": { "code": "notFound", "message": "…", "suggestions": ["Inter"] } }`, and the command exits with the codes below. A question adds `"question": { "kind": "manyFamilies", "title": "Activate 120 Families?", "message": "…" }` (`kind` is `manyFamilies` or `movingOutOfSharedFolder`).
+An error is `{ "schema": 1, "error": { "code": "notFound", "message": "…", "suggestions": ["Inter"] } }`, and the command exits with the codes below. A question adds `"question": { "kind": "manyFamilies", "title": "Activate 120 Families?", "message": "…" }` (`kind` is `manyFamilies`, `movingOutOfSharedFolder` or `onlineOnly`).
 
 | Exit code | `code` | |
 |---|---|---|

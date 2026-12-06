@@ -75,7 +75,7 @@ Web fonts (`.woff`, `.woff2`) are made for websites, and Adobe apps can’t use 
 
 ### A folder in iCloud Drive looks empty in Cicero
 
-Files that are kept only in iCloud aren’t on your Mac, and Cicero skips them so it doesn’t download them by reading them. Download them in the Finder, and Cicero lists them.
+Files that are kept only in iCloud aren’t on your Mac, and Cicero skips them so it doesn’t download them by reading them. The browser says how many there are: click **Download** to bring them down, and Cicero lists them. See [Folders in the cloud](organizing.md#folders-in-the-cloud-icloud-drive-dropbox-google-drive).
 
 ### Why does a font support a language it doesn’t display correctly?
 

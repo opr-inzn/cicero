@@ -86,6 +86,7 @@ A folder called “Fonts” is shown with the name of the folder it’s in, like
 Right-click a location in the sidebar:
 
 - **Activate** and **Deactivate**: turns every font in it on or off (see [Turn on a location’s fonts](activating.md#turn-on-a-locations-fonts)).
+- **Activate Temporarily**: turns every font in it on until Cicero quits.
 - **Activate with Apps**: turns its fonts on while one of the apps you choose is open (see [Turn fonts on with an app](activating.md#turn-fonts-on-with-an-app)). It says **Edit Apps** once the location has some.
 - **Rename**: gives it a name of your own in Cicero, in the sidebar, Preferences and Conflicts. The folder on disk keeps its name, so apps that load fonts from it still find it. **Proofing**, **Adobe Fonts** and **Added Fonts** can be renamed too. Leave the name empty to go back to the folder’s own.
 - **Export Fonts**: copies its fonts into a folder or a ZIP archive. See [Export fonts](export-and-backup.md#export-fonts).
@@ -94,7 +95,7 @@ Right-click a location in the sidebar:
 
 ### Folders inside a location
 
-Click the arrow next to a location to see the folders inside it that have fonts, with the names they have in the Finder. Each one lists its own fonts and those of the folders inside it. The sidebar shows 5 levels: a folder at the 5th level lists the fonts of every folder inside it. Right-click one for **Reveal in Finder** and **Export Fonts**. To put font files in it, select it and drop the files on the list of fonts. This works when **When you add font files** in Preferences → General is set to copy or move them.
+Click the arrow next to a location to see the folders inside it that have fonts, with the names they have in the Finder. Each one lists its own fonts and those of the folders inside it. The sidebar shows 5 levels: a folder at the 5th level lists the fonts of every folder inside it. Right-click one for **Reveal in Finder** and **Export Fonts**. To put font files in it, select it and drop the files on the list of fonts, or choose **File → Add Fonts** (⌘O). This works when **When you add font files** in Preferences → General is set to copy or move them.
 
 The folders inside a location have no **Activate** of their own: activate or deactivate the location itself. Cicero’s Library, which has a folder for each family, doesn’t show them.
 
@@ -110,7 +111,7 @@ The fonts from Adobe Fonts, which Creative Cloud turns on, are listed as **Adobe
 
 ### Folders in the cloud: iCloud Drive, Dropbox, Google Drive
 
-Cloud services can keep files online only: the Finder shows them, but their contents aren’t on your Mac. Cicero leaves those fonts out, because reading them would download them. When a location has some, the browser says how many above its fonts, and **Preferences → Locations** says so under it. Click **Download** to bring them down. With **Activate Fonts** chosen in **Preferences → Locations**, the fonts you bring down this way go on, except ones that were off before, and a font the cloud service brings back another way, as when you open it in the Finder, goes on only if it was on before. With **Leave Fonts Inactive**, no font goes on by itself. In a location set to **Activate with Apps**, no font goes on by itself in either case. The cloud service may take them off your Mac again later; to keep them, make the folder available offline in the Finder (right-click it and choose **Make Available Offline**, **Available offline** or **Keep Downloaded**, depending on the service).
+Cloud services can keep files online only: the Finder shows them, but their contents aren’t on your Mac. Cicero leaves those fonts out, because reading them would download them. When a location has some, the browser says how many above its fonts, and **Preferences → Locations** says so under it. Click **Download** to bring them down. With **Activate Fonts** chosen in **Preferences → Locations**, the fonts you bring down this way go on, except ones that were off before, and a font the cloud service brings back another way, as when you open it in the Finder, goes on only if it was on before. With **Leave Fonts Inactive**, no font goes on by itself. When you activate, export or back up fonts that are online only, Cicero asks first, then downloads them. In a location set to **Activate with Apps**, no font goes on by itself in either case. The cloud service may take them off your Mac again later; to keep them, make the folder available offline in the Finder (right-click it and choose **Make Available Offline**, **Available offline** or **Keep Downloaded**, depending on the service).
 
 The first time Cicero looks in a cloud service’s folder, macOS asks whether it may. If you said no, the location says “Cicero isn’t allowed to read it”: allow it in **System Settings → Privacy & Security → Files and Folders**, then click **Try Again**.
 

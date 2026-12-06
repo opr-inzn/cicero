@@ -137,7 +137,7 @@ Closing Cicero’s windows doesn’t quit it, so app folders keep working. Click
 
 ## Keep Cicero up to date
 
-Cicero checks for new versions each time it opens and once a day while it stays open. It downloads a new version in the background and installs it when you quit Cicero, or when you click **Restart to Update** at the bottom of the sidebar.
+Cicero checks for new versions each time it opens and every 4 hours while it stays open. It downloads a new version in the background and installs it when you quit Cicero, or when you click **Restart to Update** at the bottom of the sidebar.
 
 - To check now, choose **Cicero → Check for Updates** or click **Check Now** in **Preferences → General** under **Updates**
 - To try upcoming changes early, open **Preferences → General** and switch **Update track** from **Stable** to **Nightly**. Switch back to **Stable** anytime
