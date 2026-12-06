@@ -189,7 +189,8 @@ extension AppModel {
         defer { endJob(.importing) }
         var data = data
         let files = LibraryImport.fontFiles(imported, choices: choices, data: &data, locations: locations)
-        guard await downloadFirst(files.map(\.source), to: .importing, asking: { stage(.downloading) }), !Task.isCancelled else { return nil }
+        let read = LibraryImport.filesAlreadyRead(imported, choices: choices, data: data, locations: locations)
+        guard await downloadFirst(files.map(\.source) + read, to: .importing, asking: { stage(.downloading) }), !Task.isCancelled else { return nil }
         guard await saveSetupSnapshot(named: "Before Import", nothingWas: "imported") else { return nil }
         self.data.showAdobeAppFolders = data.showAdobeAppFolders
         // Copied outside the queue, so only after what's in it: the launch's tidying trashes what it finds in Staging, where the copies wait.

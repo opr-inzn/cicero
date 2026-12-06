@@ -195,7 +195,8 @@ extension AppModel {
             let current = model.data.records
             let written = Set((fontResult?.restoredPaths ?? []).map { off.placed[$0] ?? $0 })
             let merged = await Task.detached(priority: .userInitiated) {
-                LibraryBackup.mergedRecords(current: current, backup: restored.records, written: written) { FileManager.default.fileExists(atPath: $0) }
+                LibraryBackup.mergedRecords(current: current, backup: restored.records, written: written,
+                                            exists: { FileManager.default.fileExists(atPath: $0) }, isOnlineOnly: Reachability.isOnlineOnly)
             }.value
             model.data.records = merged.records
             model.keepFontLibrariesAsLocations(former: formerLibrary)

@@ -44,9 +44,7 @@ public struct ImportSummary: Equatable, Sendable {
 public enum LibraryImport {
     public static func fontFiles(_ imported: ImportedLibrary, choices: ImportChoices, data: inout UserData,
                                  locations: Locations) -> [(path: String, source: String)] {
-        let folders = [locations.userFonts.path, locations.allUsersFonts.path] + locations.inactiveFolders.map(\.path) + data.scannedFolders().map(\.path)
-        let listed = Set(data.fontFiles)
-        func isRead(_ path: String) -> Bool { listed.contains(path) || folders.contains { path == $0 || path.hasPrefix($0 + "/") } }
+        let isRead = readCheck(data: data, locations: locations)
         var files: [(path: String, source: String)] = []
         if choices.fontFolder, let folder = imported.fontFolder {
             if WatchedFolder.detectAppName(forPath: folder) != nil {
@@ -72,6 +70,21 @@ public enum LibraryImport {
             files += imported.otherFiles.filter { FontFormat.isFontFile($0) && !isRead($0) }.map { ($0, $0) }
         }
         return files
+    }
+
+    public static func filesAlreadyRead(_ imported: ImportedLibrary, choices: ImportChoices, data: UserData, locations: Locations) -> [String] {
+        let isRead = readCheck(data: data, locations: locations)
+        var files: [String] = []
+        if choices.fontFolder, imported.bundledFonts == nil { files += imported.fontFolderFiles }
+        if choices.otherFiles { files += imported.otherFiles }
+        if choices.activate { files += imported.active.compactMap(\.path) }
+        return Array(Set(files.filter { FontFormat.isFontFile($0) && isRead($0) })).sorted()
+    }
+
+    private static func readCheck(data: UserData, locations: Locations) -> (String) -> Bool {
+        let folders = [locations.userFonts.path, locations.allUsersFonts.path] + locations.inactiveFolders.map(\.path) + data.scannedFolders().map(\.path)
+        let listed = Set(data.fontFiles)
+        return { path in listed.contains(path) || folders.contains { path == $0 || path.hasPrefix($0 + "/") } }
     }
 
     public static func removeCopies(_ imported: ImportedLibrary, keeping isInLibrary: (_ origin: String) -> Bool) -> Int {
