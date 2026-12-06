@@ -359,6 +359,21 @@ extension DocumentFonts {
         }
     }
 
+    public static func onlineOnlyPaths(of matches: [DocumentFontMatch], in library: Library) -> [String: [String]] {
+        let missing = matches.filter { $0.face == nil && !$0.isInstalled }
+        guard !missing.isEmpty, !library.onlineOnlyFamilies.isEmpty else { return [:] }
+        func key(_ name: String) -> String { name.lowercased().filter { $0.isLetter || $0.isNumber } }
+        var families: [String: [String]] = [:]
+        for (name, paths) in library.onlineOnlyFamilies { families[key(name), default: []] += paths }
+        var result: [String: [String]] = [:]
+        for match in missing {
+            // A PDF gives only PostScript names, whose part before the hyphen is mostly the family name without spaces.
+            let name = match.font.family ?? match.font.postScriptName.map { String($0.split(separator: "-", maxSplits: 1).first ?? "") }
+            if let name, !key(name).isEmpty, let paths = families[key(name)] { result[match.id] = paths }
+        }
+        return result
+    }
+
     static func isInstalled(_ postScriptName: String) -> Bool {
         // Asking CoreText for a font it hasn't gives a stand-in.
         CTFontCopyPostScriptName(CTFontCreateWithName(postScriptName as CFString, 12, nil)) as String == postScriptName

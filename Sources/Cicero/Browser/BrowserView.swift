@@ -28,13 +28,7 @@ struct BrowserView: View {
                 }
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if case .folder(let id) = model.selection, !families.isEmpty, model.onlineOnlyCount(inFolder: id) > 0 {
-                OnlineOnlyBar(folderID: id, relativePath: nil)
-            } else if case .subfolder(let id, let rel) = model.selection, !families.isEmpty, model.onlineOnlyCount(inSubfolder: rel, of: id) > 0 {
-                OnlineOnlyBar(folderID: id, relativePath: rel)
-            }
-        }
+        .safeAreaInset(edge: .top, spacing: 0) { onlineOnlyBar(families) }
         .topBar {
             if let id = model.similarFamilyID {
                 SimilarBar(familyID: id)
@@ -53,6 +47,24 @@ struct BrowserView: View {
         .background { SampleWidthsAhead() }
         .navigationTitle(model.selectionTitle)
         .navigationSubtitle(subtitle(families))
+    }
+
+    @ViewBuilder
+    private func onlineOnlyBar(_ families: [Family]) -> some View {
+        switch model.selection {
+        case .folder(let id)? where !families.isEmpty && model.onlineOnlyCount(inFolder: id) > 0:
+            OnlineOnlyBar(folderID: id, relativePath: nil)
+        case .subfolder(let id, let rel)? where !families.isEmpty && model.onlineOnlyCount(inSubfolder: rel, of: id) > 0:
+            OnlineOnlyBar(folderID: id, relativePath: rel)
+        case .all? where model.onlineOnlyCount(inFolder: WatchedFolder.fontLibraryID) > 0:
+            OnlineOnlyBar(folderID: WatchedFolder.fontLibraryID, relativePath: nil, place: "in \(model.folderName(WatchedFolder.fontLibraryID))")
+        case .set(let id)? where !families.isEmpty:
+            MembersOnlineOnlyBar(paths: model.onlineOnlyPaths(ofSet: id))
+        case .tag(let name)? where !families.isEmpty:
+            MembersOnlineOnlyBar(paths: model.onlineOnlyPaths(ofTag: name))
+        default:
+            EmptyView()
+        }
     }
 
     private func subtitle(_ families: [Family]) -> String {
@@ -155,21 +167,48 @@ private struct OnlineOnlyBar: View {
     @Environment(AppModel.self) private var model
     let folderID: UUID
     let relativePath: String?
+    var place = "here"
 
     var body: some View {
         let count = relativePath.map { model.onlineOnlyCount(inSubfolder: $0, of: folderID) } ?? model.onlineOnlyCount(inFolder: folderID)
         let scope = DownloadScope(folder: folderID, relativePath: relativePath)
+        OnlineOnlyBanner(count: count, place: place, progress: model.downloadProgress(in: scope).map { "Downloading \($0.done.plain) of \($0.total.plain)…" }) {
+            model.downloadOnlineOnlyFonts(in: scope)
+        }
+    }
+}
+
+private struct MembersOnlineOnlyBar: View {
+    @Environment(AppModel.self) private var model
+    let paths: [String]
+
+    var body: some View {
+        if !paths.isEmpty {
+            OnlineOnlyBanner(count: paths.count, progress: model.isDownloading(any: paths) ? "Downloading…" : nil) {
+                model.downloadUnlisted(paths)
+            }
+        }
+    }
+}
+
+private struct OnlineOnlyBanner: View {
+    let count: Int
+    var place = "here"
+    let progress: String?
+    let download: () -> Void
+
+    var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Image(systemName: "icloud.and.arrow.down")
                     .foregroundStyle(.secondary)
-                if let progress = model.downloadProgress(in: scope) {
-                    Text("Downloading \(progress.done.plain) of \(progress.total.plain)…")
+                if let progress {
+                    Text(progress)
                     Spacer()
                 } else {
-                    Text(count == 1 ? "1 font file here is online only, so it isn’t listed." : "\(count.plain) font files here are online only, so they aren’t listed.")
+                    Text(count == 1 ? "1 font file \(place) is online only, so it isn’t listed." : "\(count.plain) font files \(place) are online only, so they aren’t listed.")
                     Spacer()
-                    Button("Download") { model.downloadOnlineOnlyFonts(in: scope) }
+                    Button("Download", action: download)
                         .controlSize(.small)
                         .accessibilityLabel("Download")
                         .help(count == 1
@@ -265,18 +304,47 @@ private struct FolderOutOfReach: View {
                 Button("Remove Location from Library") { model.removeFolder(folderID) }
             }
         case nil:
-            let count = model.onlineOnlyCount(inFolder: folderID)
-            EmptyState("Online Only", systemImage: "icloud.and.arrow.down",
-                       description: Text(count == 1
-                           ? "The font file here is online only: the cloud service keeps it off this Mac. Download it to see it. To keep it on this Mac, make the folder available offline in the Finder."
-                           : "The \(count.plain) font files here are online only: the cloud service keeps them off this Mac. Download them to see them. To keep them on this Mac, make the folder available offline in the Finder.")) {
-                if let progress = model.downloadProgress(in: DownloadScope(folder: folderID)) {
-                    Text("Downloading \(progress.done.plain) of \(progress.total.plain)…")
-                        .foregroundStyle(.secondary)
-                } else {
-                    Button("Download") { model.downloadOnlineOnlyFonts(in: DownloadScope(folder: folderID)) }
-                        .accessibilityLabel("Download")
-                }
+            FolderOnlineOnly(scope: DownloadScope(folder: folderID))
+        }
+    }
+}
+
+private struct FolderOnlineOnly: View {
+    @Environment(AppModel.self) private var model
+    let scope: DownloadScope
+
+    var body: some View {
+        let count = scope.relativePath.map { model.onlineOnlyCount(inSubfolder: $0, of: scope.folder) } ?? model.onlineOnlyCount(inFolder: scope.folder)
+        EmptyState("Online Only", systemImage: "icloud.and.arrow.down",
+                   description: Text(count == 1
+                       ? "The font file here is online only: the cloud service keeps it off this Mac. Download it to see it. To keep it on this Mac, make the folder available offline in the Finder."
+                       : "The \(count.plain) font files here are online only: the cloud service keeps them off this Mac. Download them to see them. To keep them on this Mac, make the folder available offline in the Finder.")) {
+            if let progress = model.downloadProgress(in: scope) {
+                Text("Downloading \(progress.done.plain) of \(progress.total.plain)…")
+                    .foregroundStyle(.secondary)
+            } else {
+                Button("Download") { model.downloadOnlineOnlyFonts(in: scope) }
+                    .accessibilityLabel("Download")
+            }
+        }
+    }
+}
+
+private struct MembersOnlineOnly: View {
+    @Environment(AppModel.self) private var model
+    let paths: [String]
+
+    var body: some View {
+        EmptyState("Online Only", systemImage: "icloud.and.arrow.down",
+                   description: Text(paths.count == 1
+                       ? "The font file of the font here is online only: the cloud service keeps it off this Mac. Download it to see it."
+                       : "The \(paths.count.plain) font files of the fonts here are online only: the cloud service keeps them off this Mac. Download them to see them.")) {
+            if model.isDownloading(any: paths) {
+                Text("Downloading…")
+                    .foregroundStyle(.secondary)
+            } else {
+                Button("Download") { model.downloadUnlisted(paths) }
+                    .accessibilityLabel("Download")
             }
         }
     }
@@ -324,6 +392,12 @@ private struct EmptyBrowser: View {
         switch model.selection ?? .all {
         case .folder(let id) where model.availability(ofFolder: id) != nil || model.onlineOnlyCount(inFolder: id) > 0:
             FolderOutOfReach(folderID: id)
+        case .subfolder(let id, let rel) where model.onlineOnlyCount(inSubfolder: rel, of: id) > 0:
+            FolderOnlineOnly(scope: DownloadScope(folder: id, relativePath: rel))
+        case .set(let id) where !model.onlineOnlyPaths(ofSet: id).isEmpty:
+            MembersOnlineOnly(paths: model.onlineOnlyPaths(ofSet: id))
+        case .tag(let name) where !model.onlineOnlyPaths(ofTag: name).isEmpty:
+            MembersOnlineOnly(paths: model.onlineOnlyPaths(ofTag: name))
         case .inactive:
             EmptyState("Everything Is Active", systemImage: "checkmark.seal",
                        description: Text(model.data.activatesLocationFonts

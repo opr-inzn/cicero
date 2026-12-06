@@ -197,6 +197,27 @@ private struct Header: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                let online = Array(model.onlineOnlyStylePaths(of: [family]))
+                if !online.isEmpty {
+                    HStack(spacing: 8) {
+                        Image(systemName: "icloud.and.arrow.down")
+                            .foregroundStyle(.secondary)
+                        Text(online.count == 1 ? "1 more font file is online only." : "\(online.count.plain) more font files are online only.")
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        if model.isDownloading(any: online) {
+                            Text("Downloading…")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Button("Download") { model.downloadUnlisted(online) }
+                                .controlSize(.small)
+                                .help(online.count == 1
+                                    ? "Download it from the cloud service so its styles are listed."
+                                    : "Download them from the cloud service so their styles are listed.")
+                        }
+                    }
+                    .font(.callout)
+                }
             }
             .layoutPriority(1)
             Spacer(minLength: 0)

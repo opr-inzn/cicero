@@ -474,7 +474,7 @@ public struct LibraryBackup: Sendable {
 
     public static func mergedRecords(
         current: ActivationRecords, backup: ActivationRecords, written: Set<String> = [], exists: (String) -> Bool,
-        identical: (String, String) -> Bool = ActivationEngine.isIdenticalCopy(_:of:)
+        identical: (String, String) -> Bool = ActivationEngine.isIdenticalCopy(_:of:), isOnlineOnly: (String) -> Bool = { _ in false }
     ) -> (records: ActivationRecords, reactivate: [String]) {
         var records = current
         records.installedCopies = current.installedCopies.filter { exists($0.key) }
@@ -488,7 +488,11 @@ public struct LibraryBackup: Sendable {
         for (path, origin) in backup.appFolderOrigins where records.appFolderOrigins[path] == nil && written.contains(path) && exists(path) {
             records.appFolderOrigins[path] = origin
         }
-        let reactivate = backup.inPlace.filter { !current.inPlace.contains($0) && exists($0) }.sorted()
+        var reactivate: [String] = []
+        for path in backup.inPlace.sorted() where !current.inPlace.contains(path) && exists(path) {
+            // The scan skips a file the cloud service keeps off the Mac: kept on record, it goes back on once it's downloaded.
+            if isOnlineOnly(path) { records.inPlace.insert(path) } else { reactivate.append(path) }
+        }
         return (records, reactivate)
     }
 }

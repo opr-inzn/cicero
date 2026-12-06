@@ -41,7 +41,7 @@ public struct FolderTree: Equatable, Sendable {
         return result
     }
 
-    public static func build(families: [Family], folders: [WatchedFolder]) -> [UUID: FolderTree] {
+    public static func build(families: [Family], folders: [WatchedFolder], onlineOnlyFiles: [UUID: [String]] = [:]) -> [UUID: FolderTree] {
         let watched = folders.filter {
             $0.id != WatchedFolder.adobeAppsID && $0.id != WatchedFolder.adobeFontsID
                 && $0.id != WatchedFolder.addedFilesID && $0.id != WatchedFolder.fontLibraryID
@@ -85,6 +85,23 @@ public struct FolderTree: Equatable, Sendable {
                             parent = current
                         }
                     }
+                }
+            }
+        }
+        for root in roots {
+            for path in onlineOnlyFiles[root.id] ?? [] {
+                guard let rel = relativeDirectory(of: path, prefixes: root.prefixes), !rel.isEmpty else { continue }
+                var current = ""
+                var parent = ""
+                for part in rel.split(separator: "/") {
+                    current = current.isEmpty ? String(part) : current + "/" + part
+                    if parent.isEmpty {
+                        builders[root.id, default: Builder()].rootChildren.insert(current)
+                    } else {
+                        builders[root.id, default: Builder()].children[parent, default: []].insert(current)
+                    }
+                    if builders[root.id]?.families[current] == nil { builders[root.id]?.families[current] = [] }
+                    parent = current
                 }
             }
         }

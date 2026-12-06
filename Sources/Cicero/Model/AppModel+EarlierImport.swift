@@ -72,13 +72,27 @@ extension AppModel {
         // Copied outside the queue, so only after what's in it: the launch's tidying trashes what it finds in Staging, where the copies wait.
         stage(.waiting)
         var files: [String] = []
+        var unlisted: [String] = []
+        await enqueued { model in
+            files = model.earlierImportFiles(in: prompt.folder)
+            unlisted = model.library.onlineOnlyFiles[prompt.folder.id] ?? []
+        }
+        if Task.isCancelled { return nil }
+        guard await downloadFirst(files + unlisted, to: .importing, asking: { stage(.downloading) }), !Task.isCancelled else { return nil }
+        if !unlisted.isEmpty {
+            let scan = rescanQuietly([prompt.folder.id]), deadline = ContinuousClock.now + .seconds(60)
+            while lastEndedScan < scan, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
+            guard lastEndedScan >= scan, !Task.isCancelled else {
+                if !Task.isCancelled { showToast("Couldn’t read the downloaded font files, so nothing changed") }
+                return nil
+            }
+        }
         var onFiles = Set<String>()
         await enqueued { model in
             files = model.earlierImportFiles(in: prompt.folder)
             onFiles = Set(model.library.faces(inFiles: Set(files)).filter { model.isOnWhereItIs($0) }.map(\.face.path))
         }
         if Task.isCancelled { return nil }
-        guard await downloadFirst(files, to: .importing, asking: { stage(.downloading) }), !Task.isCancelled else { return nil }
         holdScans()
         defer { releaseScans() }
         let installed = await importEngine.installOff(files, on: onFiles) { done, total in stage(.copying(done: done, total: total)) }

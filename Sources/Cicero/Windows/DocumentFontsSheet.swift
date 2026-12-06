@@ -10,12 +10,13 @@ struct DocumentFontsSheet: View {
         let matches = sorted(model.documentMatches(report))
         let off = matches.filter { $0.face?.canActivate == true && !isOn($0) }
         let inApps = off.compactMap(appOnly)
-        let missing = matches.filter { $0.face == nil && !$0.isInstalled }
+        let online = DocumentFonts.onlineOnlyPaths(of: matches, in: model.library)
+        let missing = matches.filter { $0.face == nil && !$0.isInstalled && online[$0.id] == nil }
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Fonts in “\(report.name)”").font(.title2.bold()).lineLimit(1).truncationMode(.middle)
-                Text(summary(matches.count, active: matches.count - off.count - missing.count, inApps: inApps,
-                             inactive: off.count - inApps.count, missing: missing.count))
+                Text(summary(matches.count, active: matches.count - off.count - missing.count - online.count, inApps: inApps,
+                             inactive: off.count - inApps.count, online: online.count, missing: missing.count))
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -24,7 +25,7 @@ struct DocumentFontsSheet: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(matches) { match in
-                        row(match)
+                        row(match, online: online[match.id])
                         if match.id != matches.last?.id { Divider().padding(.leading, 48) }
                     }
                 }
@@ -55,9 +56,9 @@ struct DocumentFontsSheet: View {
 
     // MARK: Rows
 
-    private func row(_ match: DocumentFontMatch) -> some View {
+    private func row(_ match: DocumentFontMatch, online: [String]?) -> some View {
         HStack(spacing: 12) {
-            statusIcon(match)
+            statusIcon(match, online: online != nil)
                 .frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
@@ -72,12 +73,12 @@ struct DocumentFontsSheet: View {
                 }
             }
             Spacer(minLength: 12)
-            Text(statusText(match))
+            Text(online != nil ? "Online only" : statusText(match))
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
-            action(match)
+            action(match, online: online)
                 .frame(minWidth: 120, alignment: .trailing)
         }
         .padding(.horizontal, 20)
@@ -85,8 +86,10 @@ struct DocumentFontsSheet: View {
     }
 
     @ViewBuilder
-    private func statusIcon(_ match: DocumentFontMatch) -> some View {
-        if isOn(match) {
+    private func statusIcon(_ match: DocumentFontMatch, online: Bool) -> some View {
+        if online {
+            Image(systemName: "icloud.and.arrow.down").foregroundStyle(.secondary).accessibilityLabel("Online only")
+        } else if isOn(match) {
             Image(systemName: "checkmark.seal.fill").foregroundStyle(.green).accessibilityLabel("Active")
         } else if let app = appOnly(match) {
             Image(systemName: "checkmark.seal").foregroundStyle(.red).accessibilityLabel("Active in \(app)")
@@ -103,8 +106,12 @@ struct DocumentFontsSheet: View {
     }
 
     @ViewBuilder
-    private func action(_ match: DocumentFontMatch) -> some View {
-        if let face = match.face {
+    private func action(_ match: DocumentFontMatch, online: [String]?) -> some View {
+        if let online {
+            Button("Download") { model.downloadUnlisted(online) }
+                .disabled(model.isDownloading(any: online))
+                .help("Download the family’s online-only font files from the cloud service so Cicero can list them")
+        } else if let face = match.face {
             if face.canActivate && !isOn(match) {
                 Button(face.app != nil ? "Activate in All Apps" : "Activate") {
                     model.activate([face], title: match.font.displayName)
@@ -146,12 +153,13 @@ struct DocumentFontsSheet: View {
         }
     }
 
-    private func summary(_ total: Int, active: Int, inApps: [String], inactive: Int, missing: Int) -> String {
+    private func summary(_ total: Int, active: Int, inApps: [String], inactive: Int, online: Int, missing: Int) -> String {
         var parts = [total == 1 ? "1 style" : "\(total.plain) styles", "\(active.plain) active"]
         var apps: [String] = []
         for app in inApps where !apps.contains(app) { apps.append(app) }
         parts += apps.map { app in "\(inApps.count { $0 == app }.plain) in \(app)" }
         if inactive > 0 { parts.append("\(inactive.plain) inactive") }
+        if online > 0 { parts.append("\(online.plain) online only") }
         if missing > 0 { parts.append("\(missing.plain) missing") }
         return parts.joined(separator: " · ")
     }

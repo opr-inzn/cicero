@@ -75,4 +75,4 @@ When it’s done, a message says what came back, like “Restored 4 folders and 
 - Paths in your home folder move with you, so a backup works on another Mac or under another user name.
 - A file that can’t go back where it was, for example because the folder belongs to an app that isn’t installed, like `/Applications/Adobe InDesign 2025/Fonts`, goes into **~/Cicero/Restored**, under the same path. Cicero adds that folder to your library as a location.
 - Font files you added one at a time aren’t in a font folder, so when they aren’t in their place already, they go into **~/Cicero/Restored** too.
-- Fonts that were used where they are get turned on again. Copies Cicero installed count again when both the copy and the original are back. Fonts that were on only temporarily stay off.
+- Fonts that were used where they are get turned on again. One that a cloud service keeps online only goes on when you download it. Copies Cicero installed count again when both the copy and the original are back. Fonts that were on only temporarily stay off.

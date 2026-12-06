@@ -15,6 +15,7 @@ struct ImportSheet: View {
     @State private var copies: Copies?
     @State private var candidates: [(path: String, source: String)] = []
     @State private var isLooking = true
+    @State private var onlineOnly = 0
     @State private var estimate = CopyTimeEstimate(intoFontsFolder: true)
     @State private var choseFontLibrary = false
     @State private var contentHeight: CGFloat?
@@ -55,6 +56,7 @@ struct ImportSheet: View {
         .onChange(of: prompt.id) {
             copies = nil
             candidates = []
+            onlineOnly = 0
         }
         .task(id: "\(prompt.id) \(model.data.installsIntoFontLibrary)") { await findCopies() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { note in
@@ -154,6 +156,15 @@ struct ImportSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 20)
                     .padding(.bottom, 2)
+                if stage == nil, copies != nil, onlineOnly > 0 {
+                    Text(onlineOnly == 1 ? "1 file is online only. Cicero downloads it first, so these numbers can change."
+                        : "\(onlineOnly.plain) files are online only. Cicero downloads them first, so these numbers can change.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 2)
+                }
                 if stage == nil, copies != nil, case let count = copyingCount,
                    FontLibraryOffer.isShown(count: count, chose: choseFontLibrary, installsIntoFontLibrary: model.data.installsIntoFontLibrary) {
                     FontLibraryOffer(count: count, chose: $choseFontLibrary)
@@ -401,13 +412,15 @@ struct ImportSheet: View {
         let work = Task.detached(priority: .userInitiated) {
             var data = baseData
             let files = LibraryImport.fontFiles(library, choices: all, data: &data, locations: locations)
+            let online = Reachability.onlineOnly(among: files.map(\.source)).paths.count
             let plan = engine.copyPlan(files.map(\.source))
-            return (files: files, plan: plan)
+            return (files: files, plan: plan, online: online)
         }
         let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
         guard !Task.isCancelled else { return }
         let files = result.files, plan = result.plan
         candidates = files
+        onlineOnly = result.online
         let paths = Dictionary(files.map { ($0.source, $0.path) }, uniquingKeysWith: { first, _ in first })
         copies = Copies(inAlready: Set(files.filter { plan.inAlready[$0.source] != nil }.map(\.path)),
                         sameAs: Dictionary(files.compactMap { file in plan.sameAs[file.source].flatMap { paths[$0] }.map { (file.path, $0) } },

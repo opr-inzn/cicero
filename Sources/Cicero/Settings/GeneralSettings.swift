@@ -52,6 +52,20 @@ struct GeneralSettings: View {
                     Text("Cicero’s Library")
                     Text((model.data.fontLibraryPath as NSString).abbreviatingWithTildeInPath)
                 }
+                if case let count = model.onlineOnlyCount(inFolder: WatchedFolder.fontLibraryID), count > 0 {
+                    let scope = DownloadScope(folder: WatchedFolder.fontLibraryID)
+                    LabeledContent {
+                        if let progress = model.downloadProgress(in: scope) {
+                            Text("Downloading \(progress.done.plain) of \(progress.total.plain)…")
+                        } else {
+                            Button("Download") { model.downloadOnlineOnlyFonts(in: scope) }
+                        }
+                    } label: {
+                        Text("Online only")
+                        Text(count == 1 ? "1 font file in Cicero’s Library is online only, so it isn’t listed."
+                            : "\(count.plain) font files in Cicero’s Library are online only, so they aren’t listed.")
+                    }
+                }
                 LabeledContent {
                     PopUpPicker(options: InstallMethod.allCases.map { (title: $0.title(intoFontLibrary: model.data.installsIntoFontLibrary), value: $0) },
                                 selection: $model.data.installMethod)
