@@ -205,6 +205,7 @@ public final class LibraryScanner: Sendable {
         var lastStamps: [String: FaceStamp] = [:]
         var built = false
         var restored: Library?
+        var onlineBeforeRebuild: (seen: Set<String>, neverOnDisk: Set<String>)?
         var offlineKnown: [String: Set<String>] = [:]
         var changedSinceTaken = Set<String>()
         var savedFingerprint: Int?
@@ -391,6 +392,7 @@ public final class LibraryScanner: Sendable {
             changed = state.changedSinceTaken
             state.lastStamps = found.mapValues(\.stamp)
             state.restored = nil
+            state.onlineBeforeRebuild = nil
             state.offlineKnown = offlineKnown
             var library = built
             library.changedPaths = changed
@@ -495,6 +497,9 @@ public final class LibraryScanner: Sendable {
         state.withLock {
             $0.rereadsAsked += 1
             $0.dirty = true
+            if let library = $0.restored ?? $0.last?.library {
+                $0.onlineBeforeRebuild = (Set(library.onlineOnlyFiles.values.joined()), library.neverOnDisk)
+            }
             $0.last = nil
             $0.savedFingerprint = nil
             $0.onDisk = nil
@@ -1019,7 +1024,10 @@ public final class LibraryScanner: Sendable {
             keepOffline(path, families: Set(file.faces.map(\.familyName).filter { !$0.hasPrefix(".") && !$0.isEmpty }))
         }
         // What was out of reach before stays so while its disk is away, also when the face cache doesn't know it (deleted, or from an older version).
-        let (carried, previous) = state.withLock { state in (state.restored.map(Self.offlineKnown) ?? state.offlineKnown, state.restored ?? state.last?.library) }
+        let (carried, previous) = state.withLock { state in
+            (state.restored.map(Self.offlineKnown) ?? state.offlineKnown,
+             (state.restored ?? state.last?.library).map { (Set($0.onlineOnlyFiles.values.joined()), $0.neverOnDisk) } ?? state.onlineBeforeRebuild)
+        }
         for (path, families) in carried where found[path] == nil && files[path] == nil && reach.keeps(path) {
             keepOffline(path, families: families)
         }
@@ -1028,10 +1036,9 @@ public final class LibraryScanner: Sendable {
             offlinePaths.insert(path)
             offlineKnown[path] = families
         }
-        let seenOnlineOnly = Set(previous.map { Array($0.onlineOnlyFiles.values.joined()) } ?? [])
         var neverOnDisk = Set<String>()
         for path in reach.onlineOnlyPaths where files[path] == nil && offlineKnown[path] == nil {
-            guard let previous, previous.neverOnDisk.contains(path) || !seenOnlineOnly.contains(path) else { continue }
+            guard let previous, previous.neverOnDisk.contains(path) || !previous.seen.contains(path) else { continue }
             neverOnDisk.insert(path)
         }
         for path in previous?.neverOnDisk ?? [] where found[path] != nil && files[path] == nil { neverOnDisk.insert(path) }
