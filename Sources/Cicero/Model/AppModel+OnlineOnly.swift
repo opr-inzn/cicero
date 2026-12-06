@@ -47,7 +47,7 @@ extension AppModel {
                 let scan = rescan(), deadline = ContinuousClock.now + .seconds(60)
                 while lastEndedScan < scan, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
             }
-            endDownload(id, failed: failed)
+            endDownload(id, failed: failed, holding: false)
             fileDownloads[id] = nil
             if task.isCancelled {
                 showToast("Download stopped")

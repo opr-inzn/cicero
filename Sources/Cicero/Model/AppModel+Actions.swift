@@ -1373,8 +1373,9 @@ extension AppModel {
     private func knownFamilyPaths(for items: [SidebarItem]) async -> Set<String> {
         let facts = byFileFacts(items), unread = unreadFamilies(for: facts)
         guard !unread.isEmpty else { return [] }
-        let caches = locations.caches, listed = library.families, folders = data.folders
-        let known = await Task.detached { KnownFamilies.of(unread, caches: caches, listed: listed, folders: folders) }.value
+        let caches = locations.caches, listed = library.families, folders = data.folders + [data.fontLibrary].compactMap(\.self)
+        let added = Set(data.fontFiles)
+        let known = await Task.detached { KnownFamilies.of(unread, caches: caches, listed: listed, folders: folders, addedFiles: added) }.value
         return onlineOnlyPaths(of: known, among: unread, in: facts)
     }
 
@@ -1473,6 +1474,8 @@ extension AppModel {
                 paths.formUnion(library.onlineOnlyPaths(ofMembers: data.families(tagged: name)).values.joined())
             case .set, .folder, .subfolder:
                 break
+            case .smartSet:
+                paths.formUnion(onlineOnlyPathsOfUnlistedFamilies(in: item))
             default:
                 paths.formUnion(families(in: item).flatMap { library.onlineOnlyFamilies[$0.id] ?? [] })
                 paths.formUnion(onlineOnlyPathsOfUnlistedFamilies(in: item))
@@ -1482,11 +1485,16 @@ extension AppModel {
     }
 
     private func onlineOnlyPaths(of known: [Family], among unread: [String: [String]], in items: [SidebarItem]) -> Set<String> {
-        let tests = items.map(filter(for:))
+        let filters = familyFilters(on: library.withOnlineOnlyFamiliesInFolderTrees(data.folders))
+        let tests = items.map(filters.filter(for:))
         var paths = Set<String>()
         for family in known where data.lists(family) && tests.contains(where: { $0(family) }) { paths.formUnion(unread[family.id] ?? []) }
         let read = Set(known.map(\.id))
         for (name, files) in unread where !read.contains(name) {
+            if let listed = library.family(name) {
+                if data.lists(listed), tests.contains(where: { $0(listed) }) { paths.formUnion(files) }
+                continue
+            }
             let matches = items.contains { item in
                 switch item {
                 case .foundry(let foundry): data.foundryOverrides[name] == foundry
@@ -1559,7 +1567,7 @@ extension AppModel {
             return (lower.isEmpty || note.contains(lower)) == contains
         case .foundry:
             guard let foundry = data.foundryOverrides[name] else { return nil }
-            return rule.comparison == .contains ? lower.isEmpty || foundry.lowercased().contains(lower) : compare(foundry == value)
+            return rule.comparison == .contains ? !lower.isEmpty && foundry.lowercased().contains(lower) : compare(foundry == value)
         case .classification:
             guard let classification = data.classificationOverrides[name] else { return nil }
             return compare(classification == value)

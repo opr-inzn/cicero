@@ -166,6 +166,16 @@ public struct Library: Sendable {
             families: families, unreadableFiles: unreadableFiles, activePaths: activePaths, fingerprint: fingerprint,
             changedPaths: changedPaths, unavailableFolders: unavailableFolders, onlineOnlyFiles: onlineOnlyFiles,
             offlineFamilies: offlineFamilies, offlinePaths: offlinePaths, onlineOnlyFamilies: onlineOnlyFamilies, neverOnDisk: neverOnDisk, goneFiles: goneFiles,
+            folderTrees: FolderTree.build(families: families, folders: folders, onlineOnlyFiles: onlineOnlyFiles)
+        )
+    }
+
+    public func withOnlineOnlyFamiliesInFolderTrees(_ folders: [WatchedFolder]) -> Library {
+        guard !folders.isEmpty, !onlineOnlyFamilies.isEmpty else { return self }
+        return Library(
+            families: families, unreadableFiles: unreadableFiles, activePaths: activePaths, fingerprint: fingerprint,
+            changedPaths: changedPaths, unavailableFolders: unavailableFolders, onlineOnlyFiles: onlineOnlyFiles,
+            offlineFamilies: offlineFamilies, offlinePaths: offlinePaths, onlineOnlyFamilies: onlineOnlyFamilies, neverOnDisk: neverOnDisk, goneFiles: goneFiles,
             folderTrees: FolderTree.build(families: families, folders: folders, onlineOnlyFiles: onlineOnlyFiles, onlineOnlyFamilies: onlineOnlyFamilies)
         )
     }
@@ -1074,7 +1084,7 @@ public final class LibraryScanner: Sendable {
         hasher.combine(neverOnDisk)
         let library = Library(families: families, unreadableFiles: unreadable, activePaths: activePaths, fingerprint: hasher.finalize(), changedPaths: [],
                               unavailableFolders: reach.folders, onlineOnlyFiles: reach.onlineOnly, offlineFamilies: offline, offlinePaths: offlinePaths,
-                              onlineOnlyFamilies: onlineOnlyFamilies.mapValues { $0.sorted() }, neverOnDisk: neverOnDisk, goneFiles: reach.goneFiles, folderTrees: FolderTree.build(families: families, folders: input.folders, onlineOnlyFiles: reach.onlineOnly, onlineOnlyFamilies: onlineOnlyFamilies))
+                              onlineOnlyFamilies: onlineOnlyFamilies.mapValues { $0.sorted() }, neverOnDisk: neverOnDisk, goneFiles: reach.goneFiles, folderTrees: FolderTree.build(families: families, folders: input.folders, onlineOnlyFiles: reach.onlineOnly))
         return (library, offlineKnown)
     }
 

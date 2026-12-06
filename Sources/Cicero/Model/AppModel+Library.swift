@@ -359,7 +359,9 @@ extension AppModel {
         return (0...2).flatMap { rank in zip(found, ranks).filter { $0.1 == rank }.map(\.0) }
     }
 
-    var familyFilters: FamilyFilters {
+    var familyFilters: FamilyFilters { familyFilters(on: library) }
+
+    func familyFilters(on library: Library) -> FamilyFilters {
         let guess = classificationGuess()
         let snapshot = coverage.snapshot()
         let revision = coverageRevision

@@ -79,6 +79,8 @@ final class AppModel {
     @ObservationIgnored var afterManyConfirmed: [UUID: () -> Void] = [:]
     @ObservationIgnored var downloadingPaths: [UUID: Set<String>] = [:]
     @ObservationIgnored private var downloadedBefore: [String: Int] = [:]
+    @ObservationIgnored private var scanScopes: [Int: ScanScope] = [:]
+    @ObservationIgnored private var applyingScan: Int?
     var fileDownloads: [UUID: DownloadProgress] = [:]
     @ObservationIgnored var fileDownloadTasks: [UUID: Task<[String], Never>] = [:]
     private(set) var expectedFamilyPositions: [String: SwitchPosition] = [:]
@@ -567,6 +569,7 @@ final class AppModel {
         scanCount += 1
         let id = scanCount
         runningScan = (id, scope, check)
+        scanScopes[id] = scope
         let input = scanInput
         let fontsFolders = [locations.userFonts.path, locations.allUsersFonts.path]
         folderWatcher.watch(fontsFolders + input.folders.map(\.path), files: input.files, hidden: [locations.adobeFontsInAdobeApps?.path].compactMap { $0 })
@@ -627,7 +630,9 @@ final class AppModel {
     }
 
     private func endScan(_ id: Int, applied: Bool = true) {
-        if applied { releaseDownloads(after: id) }
+        let scope = scanScopes[id]
+        scanScopes = scanScopes.filter { $0.key > id }
+        if applied, let scope { releaseDownloads(after: id, scope: scope) }
         quietLocations = quietLocations.filter { $0.value > id }
         if let quiet = quietEverywhere, quiet <= id { quietEverywhere = nil }
         lastEndedScan = max(lastEndedScan, id)
@@ -722,7 +727,9 @@ final class AppModel {
         if !store.isReadOnly { data.recordActivations(from: library, to: new) }
         let away = Set(library.onlineOnlyFiles.values.joined()).union(library.neverOnDisk).union(library.offlinePaths)
         library = new
+        applyingScan = id
         if !store.isReadOnly { activateAddedFonts(knowing: known.union(turnOnDownloaded()), away: away) }
+        applyingScan = nil
         fixGoneSubfolderSelection(in: new)
         endScan(id)
         if first {
@@ -761,15 +768,22 @@ final class AppModel {
         if next.isEmpty { selection = .all } else { selectSidebarItems(next) }
     }
 
-    func endDownload(_ id: UUID, failed: [String]) {
-        guard let paths = downloadingPaths.removeValue(forKey: id) else { return }
+    func endDownload(_ id: UUID, failed: [String], holding: Bool = true) {
+        guard let paths = downloadingPaths.removeValue(forKey: id), holding else { return }
         for path in paths.subtracting(failed) { downloadedBefore[path] = scanCount + 1 }
     }
 
-    private func releaseDownloads(after id: Int) {
+    private func releaseDownloads(after id: Int, scope: ScanScope) {
         guard !downloadedBefore.isEmpty else { return }
-        let offline = library.offlinePaths
-        downloadedBefore = downloadedBefore.filter { path, after in id < after || offline.contains(path) }
+        let offline = library.offlinePaths.union(library.neverOnDisk)
+        downloadedBefore = downloadedBefore.filter { path, after in
+            let checked = switch scope {
+            case .everything: true
+            case .files(let changes): changes.contains(path)
+            case .fontd: false
+            }
+            return id < after || !checked || offline.contains(path)
+        }
     }
 
     private func activateAddedFonts(knowing known: Set<String>, away: Set<String>) {
@@ -1004,7 +1018,8 @@ final class AppModel {
     }
 
     func isExpected(_ face: LibraryFace, at position: SwitchPosition) -> Bool {
-        expectations.last { $0.scan == nil && $0.faces[face.id] != nil }?.faces[face.id] == position
+        let current = applyingScan ?? lastEndedScan
+        return expectations.last { ($0.scan.map { $0 > current } ?? true) && $0.faces[face.id] != nil }?.faces[face.id] == position
     }
 
     func expect(_ faces: [LibraryFace], at position: SwitchPosition) -> Int {
