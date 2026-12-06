@@ -1557,8 +1557,9 @@ extension AppModel {
             return Set(unlisted).union(library.onlineOnlyFiles.values.joined())
         case .smartSet(let id):
             guard let smartSet = data.smartSets.first(where: { $0.id == id }), !smartSet.rules.isEmpty else { return [] }
+            guard library.onlineOnlyFamilies.keys.contains(where: { library.family($0) == nil }) else { return [] }
             var paths = Set<String>(), prefixes: [String: [String]] = [:]
-            for rule in smartSet.rules where rule.field == .folder {
+            for rule in smartSet.rules where rule.field == .folder && prefixes[rule.value] == nil {
                 let parts = rule.value.split(separator: "/", maxSplits: 1).map(String.init)
                 if let id = parts.first.flatMap(UUID.init(uuidString:)), let folder = folder(id) {
                     prefixes[rule.value] = FolderPath.prefixes(of: folder, relativePath: parts.count > 1 ? parts[1] : nil)

@@ -30,7 +30,7 @@ public enum KnownFamilies {
             func added(_ face: FontFace, _ own: Date?) -> Date? {
                 [own, earliest[Style(name: face.postScriptName, italic: face.isItalic)]].compactMap(\.self).min()
             }
-            guard !faces.isEmpty || !copiesIn.isEmpty else { return nil }
+            guard !faces.isEmpty || !copiesIn.isEmpty || !earliest.isEmpty else { return nil }
             let order = LibraryScanner.axisOrder(of: faces.map(\.face))
             let known = local.map {
                 LibraryFace(face: $0.face, state: $0.state, otherCopies: $0.otherCopies, copies: $0.copies, dateAdded: added($0.face, $0.dateAdded),
