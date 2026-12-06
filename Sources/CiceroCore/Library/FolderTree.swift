@@ -41,7 +41,8 @@ public struct FolderTree: Equatable, Sendable {
         return result
     }
 
-    public static func build(families: [Family], folders: [WatchedFolder], onlineOnlyFiles: [UUID: [String]] = [:]) -> [UUID: FolderTree] {
+    public static func build(families: [Family], folders: [WatchedFolder], onlineOnlyFiles: [UUID: [String]] = [:],
+                             onlineOnlyFamilies: [String: [String]] = [:]) -> [UUID: FolderTree] {
         let watched = folders.filter {
             $0.id != WatchedFolder.adobeAppsID && $0.id != WatchedFolder.adobeFontsID
                 && $0.id != WatchedFolder.addedFilesID && $0.id != WatchedFolder.fontLibraryID
@@ -88,6 +89,8 @@ public struct FolderTree: Equatable, Sendable {
                 }
             }
         }
+        var namesByPath: [String: [String]] = [:]
+        for (name, paths) in onlineOnlyFamilies { for path in paths { namesByPath[path, default: []].append(name) } }
         for root in roots {
             for path in onlineOnlyFiles[root.id] ?? [] {
                 guard let rel = relativeDirectory(of: path, prefixes: root.prefixes), !rel.isEmpty else { continue }
@@ -100,7 +103,7 @@ public struct FolderTree: Equatable, Sendable {
                     } else {
                         builders[root.id, default: Builder()].children[parent, default: []].insert(current)
                     }
-                    if builders[root.id]?.families[current] == nil { builders[root.id]?.families[current] = [] }
+                    builders[root.id, default: Builder()].families[current, default: []].formUnion(namesByPath[path] ?? [])
                     parent = current
                 }
             }

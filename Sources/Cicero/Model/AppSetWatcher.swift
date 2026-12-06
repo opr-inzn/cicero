@@ -147,6 +147,7 @@ final class AppSetWatcher {
                 }
             }
             let (wanted, faces) = self.plan()
+            let before = Self.onForAppSets(model.data.records)
             let result = await model.engine.syncAppSets(wanted, faces: faces, records: model.data.records)
             model.data.records = result.records
             let activeForAppSets = Self.onForAppSets(result.records)
@@ -161,8 +162,7 @@ final class AppSetWatcher {
             let untold = self.untoldOnlineOnly.union(failedOnline).count
             self.untoldOnlineOnly = []
             let others = result.failed.count - failedOnline.count
-            let failedPaths = Set(result.failed)
-            let activated = "\(FontNames.describe(on.filter { !failedPaths.contains($0.face.path) }) ?? "Fonts") activated for \(self.appNames(wanting: wanted))"
+            let activated = "\(FontNames.describe(self.faces(inFiles: Set(activeForAppSets).subtracting(before))) ?? "Fonts") activated for \(self.appNames(wanting: wanted))"
             if !result.failed.isEmpty {
                 let first = others > 0 ? "Couldn’t activate \(others.plain) of \((others + result.succeeded).plain) files" : result.succeeded > 0 ? activated : nil
                 model.showToast([first, untold > 0 ? Self.onlineOnlyMessage(untold) : nil].compactMap(\.self).joined(separator: ". "))

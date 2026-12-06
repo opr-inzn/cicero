@@ -954,7 +954,7 @@ extension AppModel {
         let failed = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
         fileDownloads[id] = nil
         fileDownloadTasks[id] = nil
-        endDownload(id)
+        endDownload(id, failed: failed)
         FontLoader.shared.invalidate(paths: Set(paths).subtracting(failed))
         return (failed, task.isCancelled)
     }
@@ -1389,7 +1389,8 @@ extension AppModel {
             default: false
             }
         }
-        let unread = byFileFacts.isEmpty ? [:] : library.onlineOnlyFamilies.filter { library.family($0.key) == nil }
+        let bySmartSet = byFileFacts.contains { if case .smartSet = $0 { true } else { false } }
+        let unread = byFileFacts.isEmpty ? [:] : bySmartSet ? library.onlineOnlyFamilies : library.onlineOnlyFamilies.filter { library.family($0.key) == nil }
         if unlisted.isEmpty, unread.isEmpty, listed.count <= 200, Reachability.onlineOnly(among: listed).paths.isEmpty { return work() }
         turningOnFolders.formUnion(folders)
         fetchingStyles.formUnion(tags)
@@ -1403,7 +1404,8 @@ extension AppModel {
             var unlisted = unlisted
             if !unread.isEmpty {
                 let listed = library.families
-                let known = await Task.detached { KnownFamilies.of(unread, caches: caches, listed: listed) }.value
+                let folders = data.folders
+                let known = await Task.detached { KnownFamilies.of(unread, caches: caches, listed: listed, folders: folders) }.value
                 unlisted.formUnion(onlineOnlyPaths(of: known, among: unread, in: byFileFacts))
             }
             let online = await Task.detached { Reachability.onlineOnly(among: Array(unlisted.union(listed))) }.value
@@ -1520,6 +1522,12 @@ extension AppModel {
             let contains = rule.comparison != .doesNotContain
             guard let note = data.familyNotes[name]?.lowercased() else { return !contains }
             return (lower.isEmpty || note.contains(lower)) == contains
+        case .foundry:
+            guard let foundry = data.foundryOverrides[name] else { return nil }
+            return rule.comparison == .contains ? lower.isEmpty || foundry.lowercased().contains(lower) : compare(foundry == value)
+        case .classification:
+            guard let classification = data.classificationOverrides[name] else { return nil }
+            return compare(classification == value)
         default:
             return nil
         }

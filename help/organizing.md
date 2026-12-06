@@ -117,7 +117,7 @@ The first time Cicero looks in a cloud service’s folder, macOS asks whether it
 
 ### Folders on a server or an external disk
 
-Add a folder on a network disk or a USB drive as a location like any other. While the disk isn’t connected, its location has a question mark in the sidebar, its fonts are out of your library, and the location says “Isn’t connected”. Its fonts are back as soon as you connect the disk, and they keep their tags and their places in folders. The ones that were on go on again, whatever you chose next to **When you add a location**; Conflicts doesn’t list them as missing meanwhile.
+Add a folder on a network disk or a USB drive as a location like any other. While the disk isn’t connected, its location has a question mark in the sidebar, its fonts are out of your library, and the location says “Isn’t connected”. Its fonts are back as soon as you connect the disk, and they keep their tags and their places in folders; Conflicts doesn’t list them as missing meanwhile. The ones that were on go on again, whatever you chose next to **When you add a location**, except in a location set to **Activate with Apps**.
 
 Cicero sees fonts you add to a server folder from your Mac at once. Fonts someone else adds show up the next time Cicero looks, when you come back to it after a minute or more, or when you choose **Fonts → Rescan Library** (⌘R).
 
