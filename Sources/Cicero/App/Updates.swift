@@ -249,7 +249,6 @@ final class Updates {
     struct Switching {
         let step: String
         let version: String
-        var short: String { "\(step)…" }
         var full: String { "\(step) Cicero \(version)" }
     }
 
