@@ -7,6 +7,7 @@ public enum StatusCommand {
         var answer = JSONObject.answer()
         answer.set("familyCount", families.count)
         answer.set("styleCount", families.reduce(0) { $0 + $1.faces.count })
+        answer.set("onlineOnlyFileCount", Set(context.library.onlineOnlyFiles.values.joined()).count)
         answer.set("activeFamilyCount", families.count(where: \.hasActive))
         answer.set("lastScan", context.lastScan)
         answer.set("hidden", context.hidden)
@@ -85,16 +86,20 @@ public enum ListCommand {
         case .families:
             return try FindCommand.run(options, in: context)
         case .tags:
+            let listed = Set(families.map(\.id))
+            func onlineOnly(_ id: String) -> Bool { !listed.contains(id) && context.library.onlineOnlyFamilies[id] != nil }
             let counts = Dictionary(grouping: families.flatMap { context.data.tags(of: $0.id) }, by: { $0 }).mapValues(\.count)
             answer.set("tags", context.data.orderedTags.map { tag -> JSON in
                 var object = JSONObject()
                 object.set("name", tag)
                 object.set("color", context.data.tagColors[tag]?.rawValue)
                 object.set("familyCount", counts[tag] ?? 0)
+                object.set("onlineOnlyFamilyCount", context.data.families(tagged: tag).count { onlineOnly($0) })
                 return object.json
             })
         case .folders:
             let listed = Set(families.map(\.id))
+            func onlineOnly(_ id: String) -> Bool { !listed.contains(id) && context.library.onlineOnlyFamilies[id] != nil }
             answer.set("folders", context.data.sets.map { set -> JSON in
                 var object = JSONObject()
                 object.set("id", set.id.uuidString)
@@ -103,6 +108,7 @@ public enum ListCommand {
                 object.set("path", context.data.path(ofSet: set.id))
                 object.set("familyCount", context.data.members(ofSet: set.id).families.count { listed.contains($0) })
                 object.set("ownFamilyCount", set.memberFamilies.count { listed.contains($0) })
+                object.set("onlineOnlyFamilyCount", context.data.members(ofSet: set.id).families.count { onlineOnly($0) })
                 return object.json
             })
         case .locations:

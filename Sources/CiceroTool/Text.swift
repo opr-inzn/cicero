@@ -97,7 +97,7 @@ enum Text {
         }
     }
 
-    static func families(_ answer: JSON, onlineOnlyFiles: [String: Int] = [:]) -> String {
+    static func families(_ answer: JSON) -> String {
         let families = array(answer["families"])
         let total = int(answer["total"]) ?? families.count
         let offset = int(answer["offset"]) ?? 0
@@ -105,7 +105,7 @@ enum Text {
             return total == 0 ? "No families found." : "No families after the first \(number(total))."
         }
         let rows = families.map { family in
-            let online = string(family["id"]).flatMap { onlineOnlyFiles[$0] } ?? 0
+            let online = int(family["onlineOnlyFileCount"]) ?? 0
             return [string(family["name"]) ?? "", string(family["foundry"]) ?? "", string(family["class"]) ?? "",
                     plural(int(family["styleCount"]) ?? 0, "style", "styles"), onOff(family)]
                 + (online == 0 ? [] : [plural(online, "font file", "font files") + " online only"])
@@ -123,8 +123,8 @@ enum Text {
 
     // MARK: status
 
-    static func status(_ answer: JSON, onlineOnlyFiles: Int = 0) -> String {
-        answer["familyCount"] != nil ? library(answer) : familyStatus(answer, onlineOnlyFiles: onlineOnlyFiles)
+    static func status(_ answer: JSON) -> String {
+        answer["familyCount"] != nil ? library(answer) : familyStatus(answer)
     }
 
     static func library(_ answer: JSON) -> String {
@@ -132,6 +132,7 @@ enum Text {
             "\(plural(int(answer["familyCount"]) ?? 0, "family", "families")), \(plural(int(answer["styleCount"]) ?? 0, "style", "styles")); "
                 + "\(number(int(answer["activeFamilyCount"]) ?? 0)) with a style on.",
         ]
+        if let online = int(answer["onlineOnlyFileCount"]), online > 0 { lines.append("\(plural(online, "font file is", "font files are")) online only.") }
         if let scan = date(answer["lastScan"]) { lines.append("Last scanned \(scan).") }
         let hidden = strings(answer["hidden"]).compactMap { ["systemFonts": "system fonts", "adobeFonts": "Adobe Fonts", "proofingFonts": "fonts for proofing in Adobe apps"][$0] }
         if !hidden.isEmpty { lines.append("Hidden: \(hidden.joined(separator: ", ")).") }
@@ -149,7 +150,7 @@ enum Text {
         return lines.joined(separator: "\n")
     }
 
-    static func familyStatus(_ answer: JSON, onlineOnlyFiles: Int = 0) -> String {
+    static func familyStatus(_ answer: JSON) -> String {
         var lines = [string(answer["name"]) ?? ""]
         if string(answer["name"]) != string(answer["id"]) { lines[0] += " (\(string(answer["id"]) ?? ""))" }
         var facts: [[String]] = []
@@ -180,6 +181,7 @@ enum Text {
         lines.append(table(facts))
         let styles = array(answer["styles"])
         lines.append("")
+        let onlineOnlyFiles = int(answer["onlineOnlyFileCount"]) ?? 0
         let online = onlineOnlyFiles == 0 ? "" : ", and " + plural(onlineOnlyFiles, "font file", "font files") + " online only"
         lines.append(plural(styles.count, "style", "styles") + online + ":")
         lines.append(table(styles.map { style in
@@ -266,10 +268,10 @@ enum Text {
 
     // MARK: list
 
-    static func list(_ what: ListCommand.What, _ answer: JSON, onlineOnlyFiles: [String: Int] = [:]) -> String {
+    static func list(_ what: ListCommand.What, _ answer: JSON) -> String {
         switch what {
         case .families:
-            return families(answer, onlineOnlyFiles: onlineOnlyFiles)
+            return families(answer)
         case .tags:
             let tags = array(answer["tags"])
             if tags.isEmpty { return "No tags." }

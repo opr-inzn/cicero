@@ -183,26 +183,16 @@ struct Status: Answering {
     static let effect = Effect.reads
 
     func result() async throws -> JSON {
-        try await answered().json
-    }
-
-    private func answered() async throws -> (json: JSON, onlineOnlyFiles: Int) {
         let context = try await load(common, hidden, rescan: rescan)
         guard let family else {
             if style != nil || allStyles { throw CommandError(.invalidArgument, "--style and --all-styles go with a family.") }
-            return (StatusCommand.library(in: context), 0)
+            return StatusCommand.library(in: context)
         }
-        let json = try StatusCommand.family(family, style: style, allStyles: allStyles, in: context)
-        return (json, Text.string(json["id"]).flatMap { context.library.onlineOnlyFamilies[$0]?.count } ?? 0)
+        return try StatusCommand.family(family, style: style, allStyles: allStyles, in: context)
     }
 
     func run() async throws {
-        var onlineOnlyFiles = 0
-        try await answer(common, text: { Text.status($0, onlineOnlyFiles: onlineOnlyFiles) }) {
-            let (json, count) = try await answered()
-            onlineOnlyFiles = count
-            return json
-        }
+        try await answer(common, text: Text.status, result)
     }
 }
 
@@ -305,23 +295,13 @@ struct Find: Answering {
     static let effect = Effect.reads
 
     func result() async throws -> JSON {
-        try await answered().json
-    }
-
-    private func answered() async throws -> (json: JSON, onlineOnlyFiles: [String: Int]) {
         var options = find.options(words: words)
         options.any = any
-        let context = try await load(common, hidden)
-        return (try FindCommand.run(options, in: context), context.library.onlineOnlyFamilies.mapValues(\.count))
+        return try FindCommand.run(options, in: try await load(common, hidden))
     }
 
     func run() async throws {
-        var onlineOnlyFiles: [String: Int] = [:]
-        try await answer(common, text: { Text.families($0, onlineOnlyFiles: onlineOnlyFiles) }) {
-            let (json, counts) = try await answered()
-            onlineOnlyFiles = counts
-            return json
-        }
+        try await answer(common, text: Text.families, result)
     }
 }
 
@@ -437,24 +417,14 @@ struct List: Answering {
     static let effect = Effect.reads
 
     func result() async throws -> JSON {
-        try await answered().json
-    }
-
-    private func answered() async throws -> (json: JSON, onlineOnlyFiles: [String: Int]) {
         var options = FindOptions()
         options.limit = limit
         options.offset = offset
-        let context = try await load(common, hidden)
-        return (try ListCommand.run(what, options: options, in: context), what == .families ? context.library.onlineOnlyFamilies.mapValues(\.count) : [:])
+        return try ListCommand.run(what, options: options, in: try await load(common, hidden))
     }
 
     func run() async throws {
-        var onlineOnlyFiles: [String: Int] = [:]
-        try await answer(common, text: { Text.list(what, $0, onlineOnlyFiles: onlineOnlyFiles) }) {
-            let (json, counts) = try await answered()
-            onlineOnlyFiles = counts
-            return json
-        }
+        try await answer(common, text: { Text.list(what, $0) }, result)
     }
 }
 

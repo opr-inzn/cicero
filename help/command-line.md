@@ -206,7 +206,7 @@ Add `--json` to any command. Every answer is one JSON object with `"schema": 1` 
 | `manufacturer` | the foundry as the font files name it |
 | `class` | the classification Cicero shows it in |
 | `status` | `active`, `inactive`, `partial` (some styles on), `appOnly` (on in one app only, named in `app`), `system` (comes with macOS) |
-| `styleCount`, `tags`, `folders` (`id` and `name`), `rating` (1–5), `added`, `released` (a year) | |
+| `styleCount`, `onlineOnlyFileCount` (font files of the family that are online only, so not counted in its styles), `tags`, `folders` (`id` and `name`), `rating` (1–5), `added`, `released` (a year) | |
 | `version`, `designer`, `vendorID`, `fsType` (`installable`, `editable`, `previewAndPrint`, `restricted`) | `"mixed"` when the styles differ |
 | `coverage` | `characterCount`, and `largest`: the largest Latin S–XL (`latin`) and Adobe Latin (`adobeLatin`) set the regular style has, as a list with one id, or none |
 
@@ -232,10 +232,10 @@ Every change answers `{ "schema": 1, "changed": ["Inter"], "unchanged": ["Roboto
 
 ### Other answers
 
-- `status`: `familyCount`, `styleCount`, `activeFamilyCount`, `lastScan`, `hidden` (the fonts this answer leaves out: `systemFonts`, `adobeFonts`, `proofingFonts`), `locations` (`id`, `name`, `path`), `problems` (`kind`: `installedTwice`, `missing`, `unreadable`, `external`, `duplicates` or `sharedNames`; `message`; `paths`).
+- `status`: `familyCount`, `styleCount`, `onlineOnlyFileCount` (font files in your locations that are online only), `activeFamilyCount`, `lastScan`, `hidden` (the fonts this answer leaves out: `systemFonts`, `adobeFonts`, `proofingFonts`), `locations` (`id`, `name`, `path`), `problems` (`kind`: `installedTwice`, `missing`, `unreadable`, `external`, `duplicates` or `sharedNames`; `message`; `paths`).
 - `coverage`: `family`, `style`, `set` or `text`, `covered`, `missingCount`, `missing` (`character`, `unicode` like `"U+0151"`).
 - `compare`: `png` (the picture’s full path), `width` and `height` (in pixels), `text`, `sample` (`pangram` or `wikipedia`, with `--sample`), `article` (with `--sample wikipedia`: its `title`, `url` and `language`), `size`, and `samples`, from the top of the picture: `family`, `style`, `postScriptName`, `path`, `missingCount`, `missing` (as for `coverage`), and `unreadable: true` when Cicero can’t read the font’s file.
-- `list tags`: `name`, `color`, `familyCount`. `list folders`: `id`, `name`, `parent` (the id of the folder it’s in, left out for a folder at the top), `path` (`"Client A / Job 12"`), `familyCount` (with the folders inside it), `ownFamilyCount` (without). `list locations`: `id`, `name`, `path`. `list foundries`: `name`, `familyCount`. `list coverage`: `id`, `name`, `group` (`latin`, `adobeLatin`, `google`, `unicode`, `custom`), `characterCount`.
+- `list tags`: `name`, `color`, `familyCount`, `onlineOnlyFamilyCount` (families whose font files are all online only, not in `familyCount`). `list folders`: `id`, `name`, `parent` (the id of the folder it’s in, left out for a folder at the top), `path` (`"Client A / Job 12"`), `familyCount` (with the folders inside it), `ownFamilyCount` (without), `onlineOnlyFamilyCount`. `list locations`: `id`, `name`, `path`. `list foundries`: `name`, `familyCount`. `list coverage`: `id`, `name`, `group` (`latin`, `adobeLatin`, `google`, `unicode`, `custom`), `characterCount`.
 
 ### Errors
 

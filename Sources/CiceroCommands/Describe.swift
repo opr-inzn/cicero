@@ -53,6 +53,7 @@ struct Describer {
         object.set("status", status)
         object.set("app", app)
         object.set("styleCount", family.faces.count)
+        object.set("onlineOnlyFileCount", context.library.onlineOnlyFamilies[family.id]?.count ?? 0)
         object.set("tags", context.data.tags(of: family.id))
         object.set("folders", (folders[family.id] ?? []).map { set -> JSON in
             var folder = JSONObject()
