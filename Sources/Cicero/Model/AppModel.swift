@@ -800,6 +800,7 @@ final class AppModel {
         coverageRun &+= 1
         let run = coverageRun
         let families = library.families
+        let onlineOnly = Set(library.onlineOnlyFamilies.values.joined())
         let coverage = coverage
         let report: @Sendable (Int, Int) -> Void = { [weak self] done, total in
             guard let self else { return }
@@ -810,7 +811,7 @@ final class AppModel {
             }
         }
         coverageTask = Task { [weak self] in
-            await coverage.update(families, progress: report)
+            await coverage.update(families, keepingPaths: onlineOnly, progress: report)
             guard !Task.isCancelled, let self else { return }
             self.coverageProgress = nil
             self.coverageRevision &+= 1

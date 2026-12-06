@@ -1363,14 +1363,27 @@ extension AppModel {
             }
             unlisted.formUnion(library.onlineOnlyPaths(ofMembers: members.families, styles: members.styles).values.joined())
         }
-        if unlisted.isEmpty, listed.count <= 200, Reachability.onlineOnly(among: listed).paths.isEmpty { return work() }
+        let byFileFacts = items.filter { item in
+            switch item {
+            case .foundry, .classification, .characterSet: true
+            default: false
+            }
+        }
+        let unread = byFileFacts.isEmpty ? [:] : library.onlineOnlyFamilies.filter { library.family($0.key) == nil }
+        if unlisted.isEmpty, unread.isEmpty, listed.count <= 200, Reachability.onlineOnly(among: listed).paths.isEmpty { return work() }
         turningOnFolders.formUnion(folders)
         fetchingStyles.formUnion(tags)
+        let caches = self.locations.caches
         Task { [weak self, unlisted, listed] in
             guard let self else { return }
             defer {
                 turningOnFolders.subtract(folders)
                 fetchingStyles.subtract(tags)
+            }
+            var unlisted = unlisted
+            if !unread.isEmpty {
+                let known = await Task.detached { KnownFamilies.of(unread, caches: caches) }.value
+                unlisted.formUnion(onlineOnlyPaths(of: known, among: unread, in: byFileFacts))
             }
             let online = await Task.detached { Reachability.onlineOnly(among: Array(unlisted.union(listed))) }.value
             if online.paths.isEmpty, unlisted.isEmpty { return work() }
@@ -1384,6 +1397,24 @@ extension AppModel {
             while lastEndedScan < scan, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
             work()
         }
+    }
+
+    private func onlineOnlyPaths(of known: [Family], among unread: [String: [String]], in items: [SidebarItem]) -> Set<String> {
+        let tests = items.map(filter(for:))
+        var paths = Set<String>()
+        for family in known where data.lists(family) && tests.contains(where: { $0(family) }) { paths.formUnion(unread[family.id] ?? []) }
+        let read = Set(known.map(\.id))
+        for (name, files) in unread where !read.contains(name) {
+            let matches = items.contains { item in
+                switch item {
+                case .foundry(let foundry): data.foundryOverrides[name] == foundry
+                case .classification(let classification): data.classificationOverrides[name] == classification
+                default: false
+                }
+            }
+            if matches { paths.formUnion(files) }
+        }
+        return paths
     }
 
     private func onlineOnlyPathsOfUnlistedFamilies(in item: SidebarItem) -> Set<String> {
