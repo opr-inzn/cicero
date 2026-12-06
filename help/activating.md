@@ -194,10 +194,10 @@ A family whose files are all in one app’s folder has a switch with three posit
 | On | On in every app | Turns it off everywhere, that app included |
 | Off | Off everywhere | Turns it back on in that app only |
 
-The family’s right-click menu has the same choices: **Activate in All Apps**, **Activate Temporarily in All Apps**, **Use in Adobe Apps Only**, **Deactivate in All Apps** and **Deactivate in Adobe Apps**. For a single app’s folder, they name the app, like **Use in InDesign Only**. The switches in a font page’s **Styles** work the same way, one style at a time.
+The family’s right-click menu has the same choices: **Activate in All Apps**, **Activate Temporarily in All Apps**, **Activate in Adobe Apps Only**, **Deactivate in All Apps** and **Deactivate in Adobe Apps**. For a single app’s folder, they name the app, like **Activate in InDesign Only**. The switches in a font page’s **Styles** work the same way, one style at a time.
 
 - **On in every app** uses the file where it is. Nothing is copied.
-- **Off everywhere** moves the file into Cicero’s [Inactive folder](#the-inactive-folder) and remembers where it was, because the app would load it otherwise. Turning it on again, or **Use in Adobe Apps Only**, puts it back first.
+- **Off everywhere** moves the file into Cicero’s [Inactive folder](#the-inactive-folder) and remembers where it was, because the app would load it otherwise. Turning it on again, or **Activate in Adobe Apps Only**, puts it back first.
 - When the folder syncs with iCloud Drive, Dropbox, Google Drive, OneDrive or another cloud service, or is on a server, moving a file out of it takes the file away for everyone who shares the folder. So Cicero asks first: **Move and Deactivate**, **Keep On in Adobe Apps**, which turns the font off in every other app and leaves the file where it is, or **Cancel**. To stop the question, check **Don’t ask again**, or turn off **Ask before moving fonts out of shared folders** in **Preferences → General**.
 - Some app folders, like InDesign’s, are owned by the system, and Cicero can’t move files out of them. Their fonts can’t be turned off everywhere.
 

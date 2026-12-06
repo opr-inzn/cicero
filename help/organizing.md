@@ -262,7 +262,7 @@ Libraries from Cicero 0.13 and before may have the tags Cicero used to come with
 ### Make, change and delete tags
 
 - Click **+** next to **Tags** in the sidebar to make a tag. Type a name and click a color under it, or the struck-through circle for none. The color starts on the first one no other tag has.
-- Right-click a tag and choose **Rename Tag**, a color under **Color** (or **None**), or **Delete Tag**, or drag the tag out of the sidebar to delete it, with **Undo** in the note at the bottom of the window. Deleting a tag takes it off every family, and smart folder rules that use it are removed.
+- Right-click a tag and choose **Rename**, a color under **Color** (or **None**), or **Delete Tag**, or drag the tag out of the sidebar to delete it, with **Undo** in the note at the bottom of the window. Deleting a tag takes it off every family, and smart folder rules that use it are removed.
 
 Select a tag in the sidebar to see the families that have it. To find families with several tags, any of several, or without one, make a [smart folder](#smart-folders) with **Tag** rules: **Tag** **is** a tag picks the families that have it, among their others.
 
@@ -286,7 +286,7 @@ A family with a note has a small note symbol next to its name in the grid and sp
 
 Cicero reads each family’s foundry from the manufacturer name in its files, and tidies it up: it drops endings like “Inc.” or “GmbH”, leaves out web addresses and copyright lines, and puts names that differ only in capitals together.
 
-- **Rename a foundry:** right-click it and choose **Rename Foundry**. Every family from that foundry follows.
+- **Rename a foundry:** right-click it and choose **Rename**. Every family from that foundry follows.
 - **Change a family’s foundry:** drag the family onto another foundry in the sidebar.
 
 ## Classifications
@@ -307,7 +307,7 @@ A family none of them tells stays Unclassified, rather than ending up in the wro
 
 - **Make your own classification:** click **+** next to **Classifications**, or choose **Classification → New Classification** from a family’s right-click menu to put it straight in. Yours stay in the sidebar even while they’re empty.
 - **Put a family in another classification:** right-click it and choose one from **Classification**, use **Change** next to **Classification** in the Info panel, or drag it onto a classification in the sidebar. To keep a family where Cicero put it, choose that classification: a later version of Cicero, or a classification it recognizes later, won’t move it. **Automatic** puts it back where its fonts say it belongs. Your choices are saved with your library, so they’re the same each time Cicero opens, and backups include them.
-- **Rename a classification:** right-click it and choose **Rename Classification**. This works for Cicero’s own too; give one its old name back to undo that. Smart folders follow.
+- **Rename a classification:** right-click it and choose **Rename**. This works for Cicero’s own too; give one its old name back to undo that. Smart folders follow.
 - **Delete one of yours:** right-click it and choose **Delete Classification**. Its families go back to the classifications their fonts suggest.
 - **Hide a classification:** click **Edit** at the top of the sidebar and uncheck it, or choose **Hide from Sidebar** from its right-click menu.
 
