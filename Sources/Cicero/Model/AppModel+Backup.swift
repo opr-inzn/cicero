@@ -16,12 +16,14 @@ extension AppModel {
             exportFonts(selected, named: nil)
         } else {
             let items = Array(selectedItems)
-            var including: (Family, LibraryFace) -> Bool = { _, _ in true }
-            if items.contains(where: { if case .set = $0 { true } else { false } }) {
-                let faces = Set(faces(in: items).map(\.id))
-                including = { faces.contains($1.id) }
+            afterDownloadingMembers(of: items, to: .export) { [self] in
+                var including: (Family, LibraryFace) -> Bool = { _, _ in true }
+                if items.contains(where: { if case .set = $0 { true } else { false } }) {
+                    let faces = Set(faces(in: items).map(\.id))
+                    including = { faces.contains($1.id) }
+                }
+                exportFonts(visibleFamilies, named: items.count == 1 ? selectionTitle : nil, including: including, folders: exportFolders(for: items))
             }
-            exportFonts(visibleFamilies, named: items.count == 1 ? selectionTitle : nil, including: including, folders: exportFolders(for: items))
         }
     }
 
@@ -35,10 +37,12 @@ extension AppModel {
 
     func exportFonts(in rows: [SidebarRow]) {
         let items = rows.map(\.item)
-        let faces = Set(faces(in: items).map(\.id))
-        var seen = Set<String>()
-        let families = items.flatMap { families(in: $0) }.filter { seen.insert($0.id).inserted }
-        exportFonts(families, named: rows.count == 1 ? rows[0].title : nil, including: { faces.contains($1.id) }, folders: exportFolders(for: items))
+        afterDownloadingMembers(of: items, to: .export) { [self] in
+            let faces = Set(faces(in: items).map(\.id))
+            var seen = Set<String>()
+            let families = items.flatMap { families(in: $0) }.filter { seen.insert($0.id).inserted }
+            exportFonts(families, named: rows.count == 1 ? rows[0].title : nil, including: { faces.contains($1.id) }, folders: exportFolders(for: items))
+        }
     }
 
     private func exportFolders(for items: [SidebarItem]) -> (Family, LibraryFace) -> [[String]] {
@@ -111,9 +115,9 @@ extension AppModel {
 
     func backUp(to destination: URL, fonts: [BackupFont], includeFonts: Bool, downloading: @escaping @MainActor (DownloadProgress) -> Void,
                 progress: @escaping @Sendable (BackupProgress) -> Void) async throws -> Bool {
-        if includeFonts, !(await downloadFirst(fonts.map { ($0.path as NSString).expandingTildeInPath }, to: .backUp, progress: downloading)) { return false }
         guard startJob(.backingUp) else { return false }
         defer { endJob(.backingUp) }
+        if includeFonts, !(await downloadFirst(fonts.map { ($0.path as NSString).expandingTildeInPath }, to: .backUp, progress: downloading)) { return false }
         // Replace in the save panel must never trash a font, even when the sheet hasn't counted them yet.
         let kept = FontExporter.keptPaths(in: library, data: data, locations: locations)
         try await backup.write(to: destination, userData: data, fonts: fonts, includeFonts: includeFonts, keeping: kept,

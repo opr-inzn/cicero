@@ -175,6 +175,7 @@ public struct LibraryBackup: Sendable {
                 for copy in face.otherCopies { add(copy, state: nil) }
             }
         }
+        for path in library.onlineOnlyFiles.values.joined() { add(path, state: nil) }
         return fonts.sorted { $0.path < $1.path }
     }
 

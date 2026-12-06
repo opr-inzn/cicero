@@ -1234,14 +1234,32 @@ extension AppModel {
         }
     }
 
-    private func afterDownloadingMembers(of items: [SidebarItem], then work: @escaping () -> Void) {
-        let folders = Set(items.compactMap { item -> UUID? in
+    func afterDownloadingMembers(of items: [SidebarItem], to reason: DownloadReason = .turnOn, then work: @escaping () -> Void) {
+        let sets = Set(items.compactMap { item -> UUID? in
             guard case .set(let id) = item, data.sets.contains(where: { $0.id == id }) else { return nil }
             return id
         })
+        let locations = items.compactMap { item -> WatchedFolder? in
+            guard case .folder(let id) = item else { return nil }
+            return data.folders.first { $0.id == id }
+        }
+        let subfolders = items.compactMap { item -> SidebarItem? in
+            guard case .subfolder(let id, _) = item, data.folders.contains(where: { $0.id == id }) else { return nil }
+            return item
+        }
+        var folders = sets.union(locations.map(\.id))
+        for case .subfolder(let id, _) in subfolders { folders.insert(id) }
         guard turningOnFolders.isDisjoint(with: folders) else { return showToast("Wait for the download to finish first") }
         var unlisted = Set<String>(), listed: [String] = []
-        for id in folders {
+        for location in locations {
+            listed += ownCopies(in: location, turningOn: false).map(\.face.path)
+            unlisted.formUnion(library.onlineOnlyFiles[location.id] ?? [])
+        }
+        for case .subfolder(let id, let rel) in subfolders {
+            listed += faces(in: .subfolder(id, rel)).map(\.face.path)
+            unlisted.formUnion(onlineOnlyFiles(in: DownloadScope(folder: id, relativePath: rel)))
+        }
+        for id in sets {
             let members = data.members(ofSet: id)
             for key in members.families {
                 guard let family = library.family(key) else { continue }
@@ -1255,13 +1273,13 @@ extension AppModel {
         Task { [weak self, unlisted, listed] in
             guard let self else { return }
             defer { turningOnFolders.subtract(folders) }
-            let online = await Task.detached { Reachability.onlineOnly(among: Array(unlisted) + listed) }.value
+            let online = await Task.detached { Reachability.onlineOnly(among: Array(unlisted.union(listed))) }.value
             if online.paths.isEmpty, unlisted.isEmpty { return work() }
             if !online.paths.isEmpty {
                 guard !isDownloadingMembers else { return showToast("Wait for the download to finish first") }
                 isDownloadingMembers = true
                 defer { isDownloadingMembers = false }
-                guard await download(online, files: "Font File", to: .turnOn) else { return }
+                guard await download(online, files: "Font File", to: reason) else { return }
             }
             let scan = rescanQuietly(data.folders.map(\.id)), deadline = ContinuousClock.now + .seconds(60)
             while lastEndedScan < scan, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
