@@ -1361,13 +1361,29 @@ extension AppModel {
         return library.onlineOnlyFamilies.keys.contains { library.family($0) == nil }
     }
 
+    private func downloadGuards(_ items: [SidebarItem]) -> (folders: Set<UUID>, styles: Set<String>) {
+        var folders = Set<UUID>(), styles = Set<String>()
+        for item in items {
+            switch item {
+            case .set(let id) where data.sets.contains(where: { $0.id == id }): folders.insert(id)
+            case .folder(let id) where id == WatchedFolder.addedFilesID || data.folders.contains(where: { $0.id == id }): folders.insert(id)
+            case .subfolder(let id, _) where data.folders.contains(where: { $0.id == id }): folders.insert(id)
+            case .set, .folder, .subfolder: break
+            case .tag(let name): styles.insert("tag." + name)
+            default: styles.insert("item." + String(describing: item))
+            }
+        }
+        return (folders, styles)
+    }
+
     private func readsKnownFirst(_ items: [SidebarItem], then resume: @escaping (Set<String>) -> Void) -> Bool {
         guard data.asksBeforeActivatingMany, readsKnownFamilies(items) else { return false }
-        let keys = Set(items.map { "item." + String(describing: $0) })
-        guard fetchingStyles.isDisjoint(with: keys) else {
+        let (folders, styles) = downloadGuards(items)
+        guard turningOnFolders.isDisjoint(with: folders), fetchingStyles.isDisjoint(with: styles) else {
             showToast("Wait for the download to finish first")
             return true
         }
+        let keys = styles.union(folders.map(\.uuidString))
         guard readingKnown.isDisjoint(with: keys) else { return true }
         readingKnown.formUnion(keys)
         Task { [weak self] in
@@ -1383,9 +1399,16 @@ extension AppModel {
         let facts = byFileFacts(items), unread = unreadFamilies(for: facts)
         guard !unread.isEmpty else { return [] }
         let caches = locations.caches, listed = library.families, folders = data.folders + [data.fontLibrary].compactMap(\.self)
-        let added = Set(data.fontFiles)
-        let known = await Task.detached { KnownFamilies.of(unread, caches: caches, listed: listed, folders: folders, addedFiles: added) }.value
-        return onlineOnlyPaths(of: known, among: unread, in: facts)
+        let added = Set(data.fontFiles), watched = data.folders, onlineFiles = library.onlineOnlyFiles, onlineFamilies = library.onlineOnlyFamilies
+        let bySubfolder = facts.contains { item in
+            guard case .smartSet(let id) = item, let smartSet = data.smartSets.first(where: { $0.id == id }) else { return false }
+            return smartSet.rules.contains { $0.field == .folder && $0.value.contains("/") }
+        }
+        let (known, trees) = await Task.detached {
+            (KnownFamilies.of(unread, caches: caches, listed: listed, folders: folders, addedFiles: added),
+             bySubfolder ? FolderTree.build(families: listed, folders: watched, onlineOnlyFiles: onlineFiles, onlineOnlyFamilies: onlineFamilies) : nil)
+        }.value
+        return onlineOnlyPaths(of: known, among: unread, in: facts, trees: trees)
     }
 
     func afterDownloadingMembers(of items: [SidebarItem], to reason: DownloadReason = .turnOn, known: Set<String>? = nil,
@@ -1402,9 +1425,9 @@ extension AppModel {
             guard case .subfolder(let id, _) = item, data.folders.contains(where: { $0.id == id }) else { return nil }
             return item
         }
-        var folders = sets.union(locations)
-        for case .subfolder(let id, _) in subfolders { folders.insert(id) }
-        guard turningOnFolders.isDisjoint(with: folders) else { return showToast("Wait for the download to finish first") }
+        let (folders, tags) = downloadGuards(items)
+        guard turningOnFolders.isDisjoint(with: folders), fetchingStyles.isDisjoint(with: tags) else { return showToast("Wait for the download to finish first") }
+        guard readingKnown.isDisjoint(with: tags.union(folders.map(\.uuidString))) else { return showToast("Wait a moment and try again") }
         var unlisted = knownOnlineOnlyPaths(in: items)
         var listed: [String] = []
         for id in locations {
@@ -1420,9 +1443,6 @@ extension AppModel {
             default: true
             }
         }
-        let tags = Set(items.compactMap { if case .tag(let name) = $0 { "tag." + name } else { nil } })
-            .union(others.map { "item." + String(describing: $0) })
-        guard fetchingStyles.isDisjoint(with: tags), readingKnown.isDisjoint(with: tags) else { return showToast("Wait for the download to finish first") }
         for item in others {
             listed += families(in: item).flatMap(\.faces).map(\.face.path)
         }
@@ -1493,8 +1513,9 @@ extension AppModel {
         return paths
     }
 
-    private func onlineOnlyPaths(of known: [Family], among unread: [String: [String]], in items: [SidebarItem]) -> Set<String> {
-        let filters = familyFilters(on: library.withOnlineOnlyFamiliesInFolderTrees(data.folders))
+    private func onlineOnlyPaths(of known: [Family], among unread: [String: [String]], in items: [SidebarItem],
+                                 trees: [UUID: FolderTree]?) -> Set<String> {
+        let filters = trees.map { familyFilters(on: library.with(folderTrees: $0)) } ?? familyFilters
         let tests = items.map(filters.filter(for:))
         var paths = Set<String>()
         for family in known where data.lists(family) && tests.contains(where: { $0(family) }) { paths.formUnion(unread[family.id] ?? []) }

@@ -94,7 +94,7 @@ public struct Library: Sendable {
     public let neverOnDisk: Set<String>
     public let goneFiles: Set<String>
     public let hasFacesOnUntilQuit: Bool
-    public let folderTrees: [UUID: FolderTree]
+    public private(set) var folderTrees: [UUID: FolderTree]
 
     public init(families: [Family], unreadableFiles: [String], activePaths: Set<String>, fingerprint: Int, changedPaths: Set<String> = [],
                 unavailableFolders: [UUID: FolderAvailability] = [:], onlineOnlyFiles: [UUID: [String]] = [:], offlineFamilies: Set<String> = [],
@@ -170,14 +170,10 @@ public struct Library: Sendable {
         )
     }
 
-    public func withOnlineOnlyFamiliesInFolderTrees(_ folders: [WatchedFolder]) -> Library {
-        guard !folders.isEmpty, !onlineOnlyFamilies.isEmpty else { return self }
-        return Library(
-            families: families, unreadableFiles: unreadableFiles, activePaths: activePaths, fingerprint: fingerprint,
-            changedPaths: changedPaths, unavailableFolders: unavailableFolders, onlineOnlyFiles: onlineOnlyFiles,
-            offlineFamilies: offlineFamilies, offlinePaths: offlinePaths, onlineOnlyFamilies: onlineOnlyFamilies, neverOnDisk: neverOnDisk, goneFiles: goneFiles,
-            folderTrees: FolderTree.build(families: families, folders: folders, onlineOnlyFiles: onlineOnlyFiles, onlineOnlyFamilies: onlineOnlyFamilies)
-        )
+    public func with(folderTrees: [UUID: FolderTree]) -> Library {
+        var copy = self
+        copy.folderTrees = folderTrees
+        return copy
     }
 
     public func matches(_ family: Family, search query: SearchQuery, note: String? = nil, texts: [String] = [], terms: [String] = []) -> Bool {

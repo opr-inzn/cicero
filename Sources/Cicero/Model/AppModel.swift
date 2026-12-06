@@ -781,7 +781,7 @@ final class AppModel {
             let checked = switch scope {
             case .everything: true
             case .files(let changes): changes.contains(path)
-            case .fontd: false
+            case .fontd(let except): except.contains(path)
             }
             return id < after || !checked || offline.contains(path)
         }

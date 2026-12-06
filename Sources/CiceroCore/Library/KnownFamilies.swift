@@ -16,15 +16,21 @@ public enum KnownFamilies {
         }
         return LibraryScanner.unifyingManufacturerCase(onlineOnly.sorted { $0.key < $1.key }.compactMap { name, paths in
             let local = listedByID[name]?.faces ?? []
-            var seen = Set(local.map(\.face.postScriptName))
-            let faces = paths.flatMap { path in (files[path]?.faces ?? []).map { (face: $0, path: path) } }
-                .filter { $0.face.familyName == name && seen.insert($0.face.postScriptName).inserted }
-            guard !faces.isEmpty else { return nil }
+            struct Style: Hashable { let name: String, italic: Bool }
+            var seen = Set(local.map { Style(name: $0.face.postScriptName, italic: $0.face.isItalic) })
+            var copiesIn = Set<UUID>()
+            let faces = paths.flatMap { path in (files[path]?.faces ?? []).map { (face: $0, path: path) } }.filter { found in
+                guard found.face.familyName == name else { return false }
+                if seen.insert(Style(name: found.face.postScriptName, italic: found.face.isItalic)).inserted { return true }
+                copiesIn.formUnion(folderIDs(of: found.path))
+                return false
+            }
+            guard !faces.isEmpty || !copiesIn.isEmpty else { return nil }
             let order = LibraryScanner.axisOrder(of: faces.map(\.face))
             let known = local + faces.sorted { LibraryScanner.stylePrecedes($0.face, $1.face, axisOrder: order) }.map {
                 LibraryFace(face: $0.face, state: .inactive, dateAdded: files[$0.path]?.dateAdded, folderIDs: folderIDs(of: $0.path))
             }
-            return Family(name: name, faces: known, state: LibraryScanner.familyState(of: known), folderIDs: known.reduce(into: Set<UUID>()) { $0.formUnion($1.folderIDs) },
+            return Family(name: name, faces: known, state: LibraryScanner.familyState(of: known), folderIDs: known.reduce(into: copiesIn) { $0.formUnion($1.folderIDs) },
                           manufacturer: known.lazy.compactMap { Foundry.normalized($0.face.manufacturer) }.first)
         }, like: listed)
     }
