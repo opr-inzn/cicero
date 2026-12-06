@@ -1293,13 +1293,7 @@ extension AppModel {
 
     func activateFonts(in rows: [SidebarRow], confirmed: Bool = false, known: Set<String>? = nil) {
         let names = rows.map { "“\($0.title)”" }.listed(), items = rows.map(\.item)
-        if !confirmed, known == nil, data.asksBeforeActivatingMany, readsKnownFamilies(items) {
-            Task { [weak self] in
-                guard let self else { return }
-                activateFonts(in: rows, known: await knownFamilyPaths(for: items))
-            }
-            return
-        }
+        if !confirmed, known == nil, readsKnownFirst(items, then: { [weak self] in self?.activateFonts(in: rows, known: $0) }) { return }
         if !confirmed, askFirstAboutMany(in: items, also: known ?? [], title: names, temporarily: false, then: { [weak self] in
             self?.activateFonts(in: rows, confirmed: true, known: known)
         }) {
@@ -1313,13 +1307,7 @@ extension AppModel {
     }
 
     func activateFontsTemporarily(in items: [SidebarItem], confirmed: Bool = false, known: Set<String>? = nil) {
-        if !confirmed, known == nil, data.asksBeforeActivatingMany, readsKnownFamilies(items) {
-            Task { [weak self] in
-                guard let self else { return }
-                activateFontsTemporarily(in: items, known: await knownFamilyPaths(for: items))
-            }
-            return
-        }
+        if !confirmed, known == nil, readsKnownFirst(items, then: { [weak self] in self?.activateFontsTemporarily(in: items, known: $0) }) { return }
         if !confirmed, askFirstAboutMany(in: items, also: known ?? [], title: "", temporarily: true, then: { [weak self] in
             self?.activateFontsTemporarily(in: items, confirmed: true, known: known)
         }) {
@@ -1367,7 +1355,28 @@ extension AppModel {
     }
 
     private func readsKnownFamilies(_ items: [SidebarItem]) -> Bool {
-        !unreadFamilies(for: byFileFacts(items)).isEmpty
+        let facts = byFileFacts(items)
+        guard !facts.isEmpty else { return false }
+        if facts.contains(where: { if case .smartSet = $0 { true } else { false } }) { return !library.onlineOnlyFamilies.isEmpty }
+        return library.onlineOnlyFamilies.keys.contains { library.family($0) == nil }
+    }
+
+    private func readsKnownFirst(_ items: [SidebarItem], then resume: @escaping (Set<String>) -> Void) -> Bool {
+        guard data.asksBeforeActivatingMany, readsKnownFamilies(items) else { return false }
+        let keys = Set(items.map { "item." + String(describing: $0) })
+        guard fetchingStyles.isDisjoint(with: keys) else {
+            showToast("Wait for the download to finish first")
+            return true
+        }
+        guard readingKnown.isDisjoint(with: keys) else { return true }
+        readingKnown.formUnion(keys)
+        Task { [weak self] in
+            guard let self else { return }
+            let known = await knownFamilyPaths(for: items)
+            readingKnown.subtract(keys)
+            resume(known)
+        }
+        return true
     }
 
     private func knownFamilyPaths(for items: [SidebarItem]) async -> Set<String> {
@@ -1413,7 +1422,7 @@ extension AppModel {
         }
         let tags = Set(items.compactMap { if case .tag(let name) = $0 { "tag." + name } else { nil } })
             .union(others.map { "item." + String(describing: $0) })
-        guard fetchingStyles.isDisjoint(with: tags) else { return showToast("Wait for the download to finish first") }
+        guard fetchingStyles.isDisjoint(with: tags), readingKnown.isDisjoint(with: tags) else { return showToast("Wait for the download to finish first") }
         for item in others {
             listed += families(in: item).flatMap(\.faces).map(\.face.path)
         }
