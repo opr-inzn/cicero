@@ -275,11 +275,11 @@ enum Text {
         case .tags:
             let tags = array(answer["tags"])
             if tags.isEmpty { return "No tags." }
-            return table(tags.map { [string($0["name"]) ?? "", string($0["color"]) ?? "", plural(int($0["familyCount"]) ?? 0, "family", "families")] })
+            return table(tags.map { [string($0["name"]) ?? "", string($0["color"]) ?? "", familyCount($0)] })
         case .folders:
             let folders = array(answer["folders"])
             if folders.isEmpty { return "No folders." }
-            return table(folders.map { [string($0["name"]) ?? "", plural(int($0["familyCount"]) ?? 0, "family", "families"), string($0["id"]) ?? ""] })
+            return table(folders.map { [string($0["name"]) ?? "", familyCount($0), string($0["id"]) ?? ""] })
         case .locations:
             let locations = array(answer["locations"])
             if locations.isEmpty { return "No locations." }
@@ -293,6 +293,12 @@ enum Text {
                 [string($0["id"]) ?? "", string($0["name"]) ?? "", string($0["group"]) ?? "", plural(int($0["characterCount"]) ?? 0, "character", "characters")]
             })
         }
+    }
+
+    private static func familyCount(_ row: JSON) -> String {
+        let count = plural(int(row["familyCount"]) ?? 0, "family", "families")
+        guard let online = int(row["onlineOnlyFamilyCount"]), online > 0 else { return count }
+        return "\(count) and \(number(online)) online only"
     }
 }
 

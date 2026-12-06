@@ -86,8 +86,7 @@ public enum ListCommand {
         case .families:
             return try FindCommand.run(options, in: context)
         case .tags:
-            let listed = Set(families.map(\.id))
-            func onlineOnly(_ id: String) -> Bool { !listed.contains(id) && context.library.onlineOnlyFamilies[id] != nil }
+            func onlineOnly(_ id: String) -> Bool { context.library.onlineOnlyFamilies[id] != nil && context.library.family(id) == nil }
             let counts = Dictionary(grouping: families.flatMap { context.data.tags(of: $0.id) }, by: { $0 }).mapValues(\.count)
             answer.set("tags", context.data.orderedTags.map { tag -> JSON in
                 var object = JSONObject()
@@ -99,7 +98,7 @@ public enum ListCommand {
             })
         case .folders:
             let listed = Set(families.map(\.id))
-            func onlineOnly(_ id: String) -> Bool { !listed.contains(id) && context.library.onlineOnlyFamilies[id] != nil }
+            func onlineOnly(_ id: String) -> Bool { context.library.onlineOnlyFamilies[id] != nil && context.library.family(id) == nil }
             answer.set("folders", context.data.sets.map { set -> JSON in
                 var object = JSONObject()
                 object.set("id", set.id.uuidString)
