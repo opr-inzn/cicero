@@ -29,13 +29,16 @@ public struct FontInfo: Sendable {
     public static func read(_ face: FontFace) -> FontInfo {
         let cacheKey = CacheKey(face)
         let font = FontLoader.shared.font(face, size: 12)
-        let names = NameTable(CTFontCopyTable(font, CTFontTableTag(kCTFontTableName), []) as Data?)
+        // A file Core Text can't read, like one that's online only, gives the font it puts in its place.
+        let isItself = CTFontCopyPostScriptName(font) as String == face.postScriptName
+        let names = isItself ? NameTable(CTFontCopyTable(font, CTFontTableTag(kCTFontTableName), []) as Data?) : nil
         func name(_ id: Int, _ key: CFString, else fallback: String? = nil) -> String? {
+            guard isItself else { return fallback }
             guard let names else { return (CTFontCopyName(font, key) as String?)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? fallback }
             return names.english(id)
         }
         func label(_ text: String, _ id: Int) -> String { names == nil ? text : "\(text) (ID \(id))" }
-        let axes = FontLoader.shared.axes(of: face)
+        let axes = isItself ? FontLoader.shared.axes(of: face) : []
         func range(_ tag: String) -> String? {
             axes.first { $0.tag == tag && !$0.isHidden }.map { axis in
                 [axis.minimum, axis.maximum].map { $0.formatted(.number.precision(.fractionLength(0...1)).grouping(.never)) }.joined(separator: "–")
@@ -57,7 +60,7 @@ public struct FontInfo: Sendable {
             ("Slant", range("slnt")),
             ("Italic", range("ital")),
             ("Optical Size", range("opsz")),
-            ("Glyphs", CTFontGetGlyphCount(font).plain),
+            ("Glyphs", isItself ? CTFontGetGlyphCount(font).plain : nil),
             ("Format", FontFormat.of(path: face.path).rawValue),
             ("Embedding", face.embedding?.title),
             (label("Copyright", 0), name(0, kCTFontCopyrightNameKey)),
@@ -66,7 +69,7 @@ public struct FontInfo: Sendable {
             guard let value, !value.isEmpty else { return nil }
             return (label, value)
         })
-        guard !Reachability.isOnlineOnly(face.path) else { return info }
+        guard isItself, !Reachability.isOnlineOnly(face.path) else { return info }
         cache.withLock { cache in
             if cache.count >= 500 { cache.removeAll() }
             cache[cacheKey] = info

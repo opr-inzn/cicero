@@ -54,9 +54,12 @@ public enum CoverageCommand {
             answer.set("text", text!)
             wanted = scalars
         }
+        let onlineOnly = CommandError(.failed, "The font file of \(family.id) \(face.styleName) is online only, so Cicero can’t read its characters. Download it in the Finder, then try again.")
+        if Reachability.isOnlineOnly(face.path) { throw onlineOnly }
         guard let coverage = await context.faceCoverage(computing: face) else {
             throw CommandError(.failed, "Cicero can’t read the characters of \(family.id).")
         }
+        if coverage.scalars.isEmpty, Reachability.isOnlineOnly(face.path) { throw onlineOnly }
         let missing = wanted.filter { !coverage.scalars.contains($0) }
         answer.set("covered", missing.isEmpty)
         answer.set("missingCount", missing.count)

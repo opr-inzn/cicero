@@ -76,6 +76,18 @@ extension ActivationEngine {
 
     // MARK: Moving the library
 
+    public static func filesToMove(in library: URL, locations: Locations) -> [String] {
+        let root = library.path
+        let names = (try? Reachability.listing({ try FileManager.default.subpathsOfDirectory(atPath: root) })) ?? []
+        var info = stat()
+        return names.compactMap { name in
+            let path = (root as NSString).appendingPathComponent(name)
+            guard (name as NSString).lastPathComponent != ".DS_Store", !locations.isInInactiveFolder(path),
+                  lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
+            return path
+        }
+    }
+
     @concurrent
     public func moveFontLibrary(to destination: URL, records: ActivationRecords) async -> ActivationResult {
         let fm = FileManager.default

@@ -10,6 +10,7 @@ struct LanguagesRow: View {
     private struct Prepared {
         let coverage: FaceCoverage
         let languages: [Language]
+        var isOnlineOnly = false
     }
 
     private static let preferred: [String] = Locale.preferredLanguages.compactMap {
@@ -21,7 +22,9 @@ struct LanguagesRow: View {
             Text("Languages").font(.caption).foregroundStyle(.secondary)
             if let prepared = loaded?.value {
                 let languages = prepared.languages
-                if languages.isEmpty {
+                if prepared.isOnlineOnly {
+                    OnlineOnlyNote()
+                } else if languages.isEmpty {
                     Text("None").font(.callout)
                 } else {
                     Text(summary(languages)).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -41,7 +44,9 @@ struct LanguagesRow: View {
         }) { [face] in
             async let coverage = model.coverage.coverage(computing: face)
             await model.languages.load()
-            return prepare(await coverage)
+            var prepared = prepare(await coverage)
+            prepared.isOnlineOnly = prepared.coverage.scalars.isEmpty && Reachability.isOnlineOnly(face.path)
+            return prepared
         }
     }
 
@@ -266,13 +271,16 @@ struct CharacterSetsRow: View {
         let supported: [CharacterSetDefinition]
         let nextLatin: (name: String, missing: Int)?
         let incomplete: [(name: String, sets: [(set: CharacterSetDefinition, missing: Int)])]
+        var isOnlineOnly = false
     }
 
     var body: some View {
         let key = Key(face: FileFace(face), customSets: model.customCharacterSets)
         VStack(alignment: .leading, spacing: 2) {
             Text("Coverage").font(.caption).foregroundStyle(.secondary)
-            if let prepared = loaded?.value {
+            if let prepared = loaded?.value, prepared.isOnlineOnly {
+                OnlineOnlyNote()
+            } else if let prepared = loaded?.value {
                 let has = prepared.supported
                 Text(has.isEmpty ? "None" : has.map(\.name).listed())
                     .font(.callout)
@@ -298,7 +306,10 @@ struct CharacterSetsRow: View {
         .loading($loaded, for: key, cached: { [face] in
             model.coverage.coverage(of: face.id).map { prepare($0.scalars) }
         }) { [face] in
-            prepare(await model.coverage.coverage(computing: face).scalars)
+            let ranges = await model.coverage.coverage(computing: face).scalars
+            var prepared = prepare(ranges)
+            prepared.isOnlineOnly = ranges.isEmpty && Reachability.isOnlineOnly(face.path)
+            return prepared
         }
     }
 
@@ -479,13 +490,15 @@ private struct MissingCharacterList: View {
 struct UnicodeBlocksRow: View {
     @Environment(AppModel.self) private var model
     let face: FontFace
-    @State private var loaded: Loaded<(ranges: ScalarRanges, blocks: [BlockCoverage])>?
+    @State private var loaded: Loaded<(ranges: ScalarRanges, blocks: [BlockCoverage], isOnlineOnly: Bool)>?
     @State private var showsAll = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("Unicode Blocks").font(.caption).foregroundStyle(.secondary)
-            if let (ranges, coverage) = loaded?.value {
+            if loaded?.value.isOnlineOnly == true {
+                OnlineOnlyNote()
+            } else if let (ranges, coverage, _) = loaded?.value {
                 let complete = coverage.filter(\.isComplete).map(\.block.name)
                 let partial = coverage.count { $0.has > 0 && !$0.isComplete }
                 Text(complete.isEmpty ? "None complete" : "Complete: " + complete.listed())
@@ -506,9 +519,9 @@ struct UnicodeBlocksRow: View {
                 SamplePlaceholder(size: 13).frame(width: 180)
             }
         }
-        .loading($loaded, for: FileFace(face), cached: { [face] in model.coverage.coverage(of: face.id).map { ($0.scalars, blocks(covered: $0.scalars)) } }) { [face] in
+        .loading($loaded, for: FileFace(face), cached: { [face] in model.coverage.coverage(of: face.id).map { ($0.scalars, blocks(covered: $0.scalars), false) } }) { [face] in
             let ranges = await model.coverage.coverage(computing: face).scalars
-            return (ranges, blocks(covered: ranges))
+            return (ranges, blocks(covered: ranges), ranges.isEmpty && Reachability.isOnlineOnly(face.path))
         }
     }
 
@@ -561,5 +574,11 @@ private struct BlockList: View {
 private extension View {
     func popoverListInsets(top: CGFloat = 5, bottom: CGFloat = 5) -> some View {
         safeAreaPadding(.top, top).safeAreaPadding(.bottom, bottom)
+    }
+}
+
+private struct OnlineOnlyNote: View {
+    var body: some View {
+        Text("Unknown: the font file is online only").font(.callout).foregroundStyle(.secondary)
     }
 }

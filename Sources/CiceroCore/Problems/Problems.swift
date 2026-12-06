@@ -710,7 +710,7 @@ struct SpareCopies: Sendable {
                 return false
             }
             // More faces in the file than the library lists: one of them may be nowhere else.
-            guard faceCount(of: path) <= known.count else { return false }
+            guard let count = faceCount(of: path), count > 0, count <= known.count else { return false }
             for key in known where !hasCopy(of: key, outside: paths, removed: removed) { return false }
         }
         return true
@@ -720,7 +720,7 @@ struct SpareCopies: Sendable {
         guard !removed.contains(path) else { return false }
         let known = faces[path]
         if let known, !known.isEmpty {
-            guard faceCount(of: path) <= known.count else { return false }
+            guard let count = faceCount(of: path), count > 0, count <= known.count else { return false }
         } else {
             guard unreadable.contains(path) && faceCount(of: path) == 0 else { return false }
             removed.insert(path)
@@ -749,13 +749,15 @@ struct SpareCopies: Sendable {
     private mutating func hasCopy(of key: FaceKey, outside paths: Set<String>, removed: Set<FileID>) -> Bool {
         for other in files[key] ?? [] where !paths.contains(other) {
             // The other copy must still be there, and be another file rather than the same one by another path.
-            if let id = fileID(of: other), !removed.contains(id) { return true }
+            if !Reachability.isOnlineOnly(other), let id = fileID(of: other), !removed.contains(id) { return true }
         }
         return false
     }
 
-    private mutating func faceCount(of path: String) -> Int {
+    private mutating func faceCount(of path: String) -> Int? {
         if let count = faceCounts[path] { return count }
+        // Reading a file the cloud service took off the Mac finds no faces in it, which says nothing of what it holds.
+        guard !Reachability.isOnlineOnly(path) else { return nil }
         let count = Set(FontFileReader.faces(atPath: path).map(FaceKey.init)).count
         faceCounts[path] = count
         return count
