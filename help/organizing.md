@@ -95,7 +95,7 @@ Right-click a location in the sidebar:
 
 ### Folders inside a location
 
-Click the arrow next to a location to see the folders inside it that have fonts, with the names they have in the Finder. Each one lists its own fonts and those of the folders inside it. The sidebar shows 5 levels: a folder at the 5th level lists the fonts of every folder inside it. Right-click one for **Reveal in Finder** and **Export Fonts**. To put font files in it, select it and drop the files on the list of fonts, or choose **File → Add Fonts** (⌘O). This works when **When you add font files** in Preferences → General is set to copy or move them.
+Click the arrow next to a location to see the folders inside it that have fonts, with the names they have in the Finder. Each one lists its own fonts and those of the folders inside it. The sidebar shows 5 levels: a folder at the 5th level lists the fonts of every folder inside it. Right-click one for **Reveal in Finder** and **Export Fonts**. To put font files in it, select it and drop the files on the list of fonts, or choose **File → Add Fonts** (⌘O). This works when **When you add font files** in Preferences → General is set to copy or move them, or to ask.
 
 The folders inside a location have no **Activate** of their own: activate or deactivate the location itself. Cicero’s Library, which has a folder for each family, doesn’t show them.
 
@@ -200,7 +200,7 @@ Right-click the folder and choose **Rename Folder** or **Delete Folder**, or dra
 
 ### Turn a folder’s fonts on or off
 
-Right-click the folder and choose **Activate Folder**, **Activate Temporarily** or **Deactivate Folder**. Smart folders have the same items. See [Turn on a whole folder](activating.md#turn-on-a-whole-folder).
+Right-click the folder and choose **Activate**, **Activate Temporarily** or **Deactivate**. Smart folders have the same items. See [Turn on a whole folder](activating.md#turn-on-a-whole-folder).
 
 A folder can also turn its fonts on while an app is open, as an app folder. See [Turn fonts on with an app](activating.md#turn-fonts-on-with-an-app).
 

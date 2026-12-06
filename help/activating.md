@@ -27,7 +27,7 @@ Every app lists the fonts that are on in its font menu, so hundreds at once can 
 
 ### Turn on a whole folder
 
-Right-click a folder or smart folder in the sidebar and choose **Activate Folder** or **Activate Smart Folder** to turn on every font in it. **Activate Temporarily** there turns them on until Cicero quits, and **Deactivate Folder** or **Deactivate Smart Folder** turns them off again. Like any activation, they go on where their files are; see [Copy or use in place](#copy-or-use-in-place).
+Right-click a folder or smart folder in the sidebar and choose **Activate** to turn on every font in it. **Activate Temporarily** there turns them on until Cicero quits, and **Deactivate** turns them off again. Like any activation, they go on where their files are; see [Copy or use in place](#copy-or-use-in-place).
 
 ### Turn on a location’s fonts
 
@@ -128,7 +128,7 @@ Any of these work:
 - Click the family’s switch. With several families selected, clicking the switch of one that’s on turns them all off.
 - Select families and press ⌫, or choose **Fonts → Deactivate**.
 - Right-click a family and choose **Deactivate**, or a style and choose **Deactivate Style**.
-- Right-click a folder or smart folder in the sidebar and choose **Deactivate Folder** or **Deactivate Smart Folder**.
+- Right-click a folder or smart folder in the sidebar and choose **Deactivate**.
 - On a font page, click **Deactivate**.
 
 Turning a font off never deletes your only copy of it. What happens to the file depends on how the font was on:
