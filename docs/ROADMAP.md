@@ -56,14 +56,6 @@ font now only says Cicero can't use it, and licenses are kept only as tags and n
   From), and exporting one owner's files for a developer or a printer. Installing fonts from the Vault stays out until
   then, since an old version could replace a newer one.
 
-### Pangrams and Wikipedia texts in `cicero compare`
-
-**What.** The preview text and the font page's samples can be a random pangram or a Wikipedia text, but `cicero
-compare` and the MCP `compare` tool still take only `--text`.
-
-**How.** `--sample pangram|wikipedia` and `--language`, next to `--text`, with the app's pangrams and its Wikipedia
-request.
-
 ## Not planned
 
 Buying fonts inside Cicero, font subscription and rental services, and team servers with accounts: Cicero has no

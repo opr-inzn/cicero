@@ -254,6 +254,9 @@ enum Text {
             }
             return row
         }))
+        if let title = string(answer["article"]?["title"]), let url = string(answer["article"]?["url"]) {
+            lines.append("Text from Wikipedia: \(title), \(url)")
+        }
         return lines.joined(separator: "\n")
     }
 

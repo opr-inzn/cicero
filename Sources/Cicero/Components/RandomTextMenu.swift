@@ -40,21 +40,8 @@ struct RandomTextMenu: View {
                 apply(wholeParagraph ? article.text : article.opening)
             } catch {
                 guard !Task.isCancelled, current() == asked else { return }
-                showMessage(Self.message(for: error))
+                showMessage(Wikipedia.message(for: error))
             }
-        }
-    }
-
-    private static func message(for error: Error) -> String {
-        switch (error as? URLError)?.code {
-        case .timedOut:
-            "Wikipedia took too long to answer. Try again."
-        case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
-             .dataNotAllowed, .internationalRoamingOff, .secureConnectionFailed:
-            "Cicero couldn’t reach Wikipedia. Check your internet connection and try again."
-        default:
-            error is URLError ? "Cicero couldn’t reach Wikipedia. Try again."
-                : "Wikipedia didn’t send a text. Try again later."
         }
     }
 }

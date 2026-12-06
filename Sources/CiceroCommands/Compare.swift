@@ -11,10 +11,17 @@ public enum CompareCommand {
     public static let sizes = 6...400
     public static let widths = 200...8000
 
+    public enum SampleSource: String, CaseIterable, Sendable {
+        case pangram
+        case wikipedia
+    }
+
     public struct Options: Sendable {
         public var names: [String] = []
         public var allStyles = false
         public var text: String?
+        public var sample: SampleSource?
+        public var language: String?
         public var size = 48
         public var width = 1200
         public var png: String?
@@ -22,19 +29,36 @@ public enum CompareCommand {
         public init() {}
     }
 
-    public static func run(_ options: Options, in context: LibraryContext) throws -> JSON {
+    public static func run(_ options: Options, in context: LibraryContext) async throws -> JSON {
         guard sizes.contains(options.size) else { throw CommandError.invalid("--size goes from \(sizes.lowerBound) to \(sizes.upperBound).") }
         guard widths.contains(options.width) else { throw CommandError.invalid("--width goes from \(widths.lowerBound) to \(widths.upperBound).") }
-        let text = options.text ?? defaultText
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw CommandError.invalid("--text has nothing to draw.") }
+        if options.sample != nil, options.text != nil { throw CommandError.invalid("Give --text or --sample, not both.") }
+        if options.language != nil, options.sample != .wikipedia { throw CommandError.invalid("--language is only for --sample wikipedia.") }
+        let language = try options.language.map(wikipediaLanguage) ?? macLanguage
+        if let text = options.text, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw CommandError.invalid("--text has nothing to draw.") }
         let chosen = try styles(options.names, allStyles: options.allStyles, in: context)
         guard chosen.count <= maximumSamples else {
             throw CommandError.invalid("That’s \(chosen.count) styles. Compare at most \(maximumSamples) at a time.")
         }
+        let url = try destination(options.png, names: options.names)
+        var article: WikipediaArticle?
+        let text: String
+        switch options.sample {
+        case nil:
+            text = options.text ?? defaultText
+        case .pangram:
+            text = Pangrams.all.randomElement()!
+        case .wikipedia:
+            do {
+                article = try await Wikipedia.randomArticle(in: language)
+            } catch {
+                throw CommandError(.failed, Wikipedia.message(for: error))
+            }
+            text = article!.opening
+        }
 
         let size = CGFloat(options.size)
         let samples = chosen.map { family, style in Sample(family: family, style: style, text: text, size: size) }
-        let url = try destination(options.png, names: options.names)
         guard let (png, height) = try SampleSheet.png(samples, text: text, width: options.width) else {
             throw CommandError(.failed, "Cicero can’t draw the picture.")
         }
@@ -49,6 +73,14 @@ public enum CompareCommand {
         answer.set("width", options.width)
         answer.set("height", height)
         answer.set("text", text)
+        if let sample = options.sample { answer.set("sample", sample.rawValue) }
+        if let article {
+            var object = JSONObject()
+            object.set("title", article.title)
+            object.set("url", article.url.absoluteString)
+            object.set("language", article.language)
+            answer.set("article", object)
+        }
         answer.set("size", options.size)
         answer.set("samples", samples.map { sample -> JSON in
             var object = JSONObject()
@@ -67,6 +99,17 @@ public enum CompareCommand {
             return object.json
         })
         return answer.json
+    }
+
+    static func wikipediaLanguage(_ typed: String) throws -> String {
+        guard let language = Wikipedia.language(for: typed) else {
+            throw CommandError(.invalidArgument, "Cicero has no Wikipedia texts in “\(typed)”. Give a language code, like de or ja.")
+        }
+        return language
+    }
+
+    static var macLanguage: String {
+        Locale.preferredLanguages.lazy.compactMap(Wikipedia.language(for:)).first ?? "en"
     }
 
     static func styles(_ names: [String], allStyles: Bool, in context: LibraryContext) throws -> [(Family, LibraryFace)] {

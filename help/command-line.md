@@ -133,6 +133,8 @@ Coverage is the coverage of each family’s regular style, as everywhere in Cice
 | Option | Does |
 |---|---|
 | `--text "Grüße, Łódź"` | draws this text. Without it, “Sphinx of black quartz, judge my vow.” A line break in the text starts a new line |
+| `--sample pangram` | draws a random pangram in place of `--text` |
+| `--sample wikipedia --language de` | draws the start of a random Wikipedia article in place of `--text`, from the Wikipedia in that language. Without `--language`, in your Mac’s language. The answer names the article and gives its link |
 | `--all-styles` | draws every style of the families, not only the regular style |
 | `--size 72` | the letters’ size in pixels, from 6 to 400 (48 at first) |
 | `--width 1600` | the picture’s width in pixels, from 200 to 8000 (1200 at first). Long text goes on to the next line. A picture can have at most 36 million pixels (8000 wide: 4500 high) |
@@ -232,7 +234,7 @@ Every change answers `{ "schema": 1, "changed": ["Inter"], "unchanged": ["Roboto
 
 - `status`: `familyCount`, `styleCount`, `activeFamilyCount`, `lastScan`, `hidden` (the fonts this answer leaves out: `systemFonts`, `adobeFonts`, `proofingFonts`), `locations` (`id`, `name`, `path`), `problems` (`kind`: `installedTwice`, `missing`, `unreadable`, `external`, `duplicates` or `sharedNames`; `message`; `paths`).
 - `coverage`: `family`, `style`, `set` or `text`, `covered`, `missingCount`, `missing` (`character`, `unicode` like `"U+0151"`).
-- `compare`: `png` (the picture’s full path), `width` and `height` (in pixels), `text`, `size`, and `samples`, from the top of the picture: `family`, `style`, `postScriptName`, `path`, `missingCount`, `missing` (as for `coverage`), and `unreadable: true` when Cicero can’t read the font’s file.
+- `compare`: `png` (the picture’s full path), `width` and `height` (in pixels), `text`, `sample` (`pangram` or `wikipedia`, with `--sample`), `article` (with `--sample wikipedia`: its `title`, `url` and `language`), `size`, and `samples`, from the top of the picture: `family`, `style`, `postScriptName`, `path`, `missingCount`, `missing` (as for `coverage`), and `unreadable: true` when Cicero can’t read the font’s file.
 - `list tags`: `name`, `color`, `familyCount`. `list folders`: `id`, `name`, `parent` (the id of the folder it’s in, left out for a folder at the top), `path` (`"Client A / Job 12"`), `familyCount` (with the folders inside it), `ownFamilyCount` (without). `list locations`: `id`, `name`, `path`. `list foundries`: `name`, `familyCount`. `list coverage`: `id`, `name`, `group` (`latin`, `adobeLatin`, `google`, `unicode`, `custom`), `characterCount`.
 
 ### Errors

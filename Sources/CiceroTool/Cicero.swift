@@ -356,6 +356,12 @@ struct Compare: Answering {
     @Option(help: "The text to draw. Without it: “\(CompareCommand.defaultText)”")
     var text: String?
 
+    @Option(help: "Draw a random pangram, or the start of a random Wikipedia article, in place of --text.")
+    var sample: CompareCommand.SampleSource?
+
+    @Option(help: ArgumentHelp("With --sample wikipedia: the Wikipedia’s language, like de or ja. Without it: the Mac’s language.", valueName: "code"))
+    var language: String?
+
     @Option(help: ArgumentHelp("The letters’ size in pixels (\(CompareCommand.sizes.lowerBound)–\(CompareCommand.sizes.upperBound)).", valueName: "pixels"))
     var size = 48
 
@@ -375,10 +381,12 @@ struct Compare: Answering {
         options.names = names
         options.allStyles = allStyles
         options.text = text
+        options.sample = sample
+        options.language = language
         options.size = size
         options.width = width
         options.png = png
-        return try CompareCommand.run(options, in: try await load(common, hidden))
+        return try await CompareCommand.run(options, in: try await load(common, hidden))
     }
 
     func run() async throws {
@@ -387,6 +395,7 @@ struct Compare: Answering {
 }
 
 extension ListCommand.What: ExpressibleByArgument {}
+extension CompareCommand.SampleSource: ExpressibleByArgument {}
 
 struct List: Answering {
     static let configuration = CommandConfiguration(

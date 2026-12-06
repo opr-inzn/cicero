@@ -140,7 +140,7 @@ enum MCPTools {
                 readOnlyHint: effect == .reads,
                 destructiveHint: effect == .reads ? nil : effect == .removes || effect == .replaces,
                 idempotentHint: effect == .reads ? nil : effect == .adds || effect == .removes,
-                openWorldHint: false
+                openWorldHint: words == ["compare"]
             )
         )
         return Entry(tool: tool, words: words, inputs: inputs)
