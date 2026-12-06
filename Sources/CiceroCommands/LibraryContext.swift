@@ -45,6 +45,7 @@ public final class LibraryContext: @unchecked Sendable {
         let library: Library
         let lastScan: Date?
         if scans {
+            if saves { _ = scanner.savedLibrary(records: data.records, folders: data.folders) }
             library = try await scanner.scan(ScanInput(folders: data.scannedFolders(appFolders: environment.appFontFolders), files: data.fontFiles, records: data.records)) { _ in }
             if saves {
                 scanner.flush()
