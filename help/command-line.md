@@ -253,7 +253,7 @@ An error is `{ "schema": 1, "error": { "code": "notFound", "message": "…", "su
 
 `coverage` exits with 3 when the family lacks characters. It isn’t an error: the answer is the same as with 0, with `"covered": false`. A script can ask `if cicero coverage Inter --set adobe-latin-3 > /dev/null` without reading the JSON. When the font file is online only, Cicero can’t read its characters: `coverage` fails with `failed` (exit 1) until you download the file.
 
-A family whose files are all online only isn’t in the library until you download them. Commands that name it answer `notFound` and say that it’s online only. `cicero activate` with `--yes` downloads it and turns it on.
+A family whose files are all online only isn’t in the library until you download them. Commands that name it answer `notFound` and say that it’s online only. `cicero activate` with `--yes` downloads it and turns it on. When some of a family’s styles are online only, `status`, `find` and `list families` say how many font files are, in the text they show.
 
 ## Questions
 

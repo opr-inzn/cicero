@@ -240,7 +240,7 @@ To make one:
 2. Click **+** under the list and choose one or more apps.
 3. Click **Done**, then drag the fonts you need onto the folder.
 
-To give apps to a folder or a location you already have, right-click it and choose **Activate with Apps** (**Edit Apps** once it has some). In that window, “Open” marks apps that are running. To take apps out, select them and click **−**. When you add apps and some of the fonts are online only in a cloud folder, Cicero asks to download them, so the apps can use them.
+To give apps to a folder or a location you already have, right-click it and choose **Activate with Apps** (**Edit Apps** once it has some). In that window, “Open” marks apps that are running. To take apps out, select them and click **−**. When you add apps and some of the fonts are online only in a cloud folder, Cicero asks to download them, so the apps can use them. When one of the apps opens and some of the fonts are still online only, Cicero doesn’t download them: a message says how many weren’t turned on. To use them, download them in the Finder.
 
 A few rules:
 

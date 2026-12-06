@@ -54,6 +54,7 @@ public protocol Writer: AnyObject {
     func activate(_ faces: [LibraryFace], untilQuit: Bool) async throws -> ActivationResult
     func deactivate(_ faces: [LibraryFace]) async throws -> ActivationResult
     @discardableResult func rescan(shown: ShownFonts) async -> Library?
+    func download(_ paths: [String]) async throws -> [String]
     var isApp: Bool { get }
     func renameTag(_ old: String, to new: String)
     func deleteTags(_ names: Set<String>)
@@ -66,6 +67,12 @@ public extension Writer {
     func deleteTags(_ names: Set<String>) { update { $0.deleteTags(names) } }
     func renameFolder(_ id: UUID, to name: String) { update { $0.renameSet(id, to: name) } }
     func deleteFolders(_ ids: Set<UUID>) { update { $0.deleteSets(ids) } }
+
+    func download(_ paths: [String]) async throws -> [String] {
+        let failed = await Reachability.download(paths, progress: { _ in })
+        FontLoader.shared.invalidate(paths: Set(paths).subtracting(failed))
+        return failed
+    }
 }
 
 @MainActor
@@ -116,7 +123,7 @@ public enum WriteRunner {
                     let count = turningOn.count
                     throw onlineOnlyQuestion(cloud, also: writer.data.asksBeforeActivatingMany && count > UserData.manyFamilies ? manyNote(count) : "")
                 }
-                try await download(cloud.paths)
+                try await download(cloud.paths, writer: writer)
                 let library = await writer.rescan(shown: request.shown)
                 if Task.isCancelled { throw CommandError(.failed, "The command stopped, so nothing changed.") }
                 if let library { context = LibraryContext(library: library, data: writer.data, shown: request.shown, environment: context.environment) }
@@ -133,7 +140,7 @@ public enum WriteRunner {
                                    question: .init(kind: "manyFamilies", title: "Activate \(prompt.families.plain) Families?",
                                                    message: "Apps load every font that’s on as they open, so this many at once can slow them down."))
             }
-            try await download(online.paths)
+            try await download(online.paths, writer: writer)
             if Task.isCancelled { throw CommandError(.failed, "The command stopped, so nothing changed.") }
             let records = writer.data.records
             let result = wanted.isEmpty ? nil : try await writer.activate(wanted, untilQuit: untilQuit)
@@ -263,10 +270,9 @@ public enum WriteRunner {
         " Turning on \(families.plain) families at once can also slow apps down as they open."
     }
 
-    private static func download(_ paths: [String]) async throws {
+    private static func download(_ paths: [String], writer: Writer) async throws {
         guard !paths.isEmpty else { return }
-        let failed = await Reachability.download(paths, progress: { _ in })
-        FontLoader.shared.invalidate(paths: Set(paths).subtracting(failed))
+        let failed = try await writer.download(paths)
         if Task.isCancelled { throw CommandError(.failed, "The command stopped, so nothing changed.") }
         guard failed.isEmpty else {
             throw CommandError(.failed, failed.count == 1 && paths.count == 1

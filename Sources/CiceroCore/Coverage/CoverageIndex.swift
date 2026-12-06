@@ -72,7 +72,7 @@ public final class CoverageIndex: Sendable {
         self.languages = languages
     }
 
-    public func update(_ families: [Family], saves: Bool = true, progress: @escaping @Sendable (Int, Int) -> Void) async {
+    public func update(_ families: [Family], keepingPaths kept: Set<String> = [], saves: Bool = true, progress: @escaping @Sendable (Int, Int) -> Void) async {
         let signpost = Signposts.library.beginInterval("Coverage")
         defer { Signposts.library.endInterval("Coverage", signpost) }
         _ = loadIfNeeded(removingOldFile: saves)
@@ -119,7 +119,7 @@ public final class CoverageIndex: Sendable {
                 }
             }
         }
-        if saves, !Task.isCancelled, pruneEntries(keeping: Set(families.flatMap { $0.faces.map(\.id) }), generation: run) {
+        if saves, !Task.isCancelled, pruneEntries(keeping: Set(families.flatMap { $0.faces.map(\.id) }), paths: kept, generation: run) {
             scheduleSave()
         }
     }
@@ -221,10 +221,10 @@ public final class CoverageIndex: Sendable {
         }
     }
 
-    private func pruneEntries(keeping known: Set<FaceID>, generation: Int) -> Bool {
+    private func pruneEntries(keeping known: Set<FaceID>, paths: Set<String>, generation: Int) -> Bool {
         state.withLock { state in
             guard state.generation == generation else { return false }
-            let kept = state.entries.filter { known.contains($0.key) }
+            let kept = state.entries.filter { known.contains($0.key) || paths.contains($0.key.path) }
             guard state.dirty || kept.count != state.entries.count else { return false }
             state.entries = kept
             state.dirty = true

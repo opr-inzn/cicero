@@ -17,6 +17,7 @@ final class AppSetWatcher {
     @ObservationIgnored private var restoredRequests = false
     @ObservationIgnored private var queued = false
     @ObservationIgnored private var syncsAgain = false
+    @ObservationIgnored private var untoldOnlineOnly = 0
 
     func start(_ model: AppModel) {
         guard self.model == nil else { return }
@@ -57,9 +58,11 @@ final class AppSetWatcher {
         let now = Self.runningBundleIDs()
         guard now != running, let model else { return }
         let changed = now.symmetricDifference(running)
+        let opened = now.subtracting(running)
         running = now
         let linked = Set((model.data.sets.flatMap(\.apps) + model.data.folders.flatMap(\.apps)).map(\.bundleID)).union(requested.keys)
         requested = requested.filter { now.contains($0.key) }
+        if !opened.isDisjoint(with: linked) { untoldOnlineOnly += onlineOnlyCount(for: opened) }
         if !changed.isDisjoint(with: linked) { scheduleSync(after: .zero) }
     }
 
@@ -106,7 +109,11 @@ final class AppSetWatcher {
         let appsChanged = current.contains { path in
             wanted[path].map { Set(records.temporary[path]?.apps ?? []) != $0 } ?? false
         }
-        guard !turningOn.isEmpty || !turningOff.isEmpty || appsChanged else { return }
+        guard !turningOn.isEmpty || !turningOff.isEmpty || appsChanged else {
+            if untoldOnlineOnly > 0 { model.showToast(Self.onlineOnlyMessage(untoldOnlineOnly)) }
+            untoldOnlineOnly = 0
+            return
+        }
 
         var operations: [Int] = []
         let on = self.faces(inFiles: turningOn)
@@ -136,14 +143,38 @@ final class AppSetWatcher {
             })
             for path in result.failed { self.failed[path] = wanted[path] }
             self.failedOnlineOnly.formUnion(result.failed.filter(Reachability.isOnlineOnly))
+            let untold = self.untoldOnlineOnly
+            self.untoldOnlineOnly = 0
+            let online = result.failed.count(where: Reachability.isOnlineOnly)
             if !result.failed.isEmpty {
-                model.showToast(result.message)
+                model.showToast(untold > 0 && online > 0 ? Self.onlineOnlyMessage(online + untold) : result.message)
             } else if result.succeeded > 0 {
-                model.showToast("\(FontNames.describe(on) ?? "Fonts") activated for \(self.appNames(wanting: wanted))")
+                let activated = "\(FontNames.describe(on) ?? "Fonts") activated for \(self.appNames(wanting: wanted))"
+                model.showToast(untold > 0 ? activated + ". " + Self.onlineOnlyMessage(untold) : activated)
+            } else if untold > 0 {
+                model.showToast(Self.onlineOnlyMessage(untold))
             }
             let scan = model.rescanFontd()
             for operation in operations { model.settle(operation, after: scan) }
         }
+    }
+
+    private func onlineOnlyCount(for opened: Set<String>) -> Int {
+        guard let model else { return 0 }
+        var paths = Set<String>()
+        for folder in model.data.folders where !Set(folder.apps.map(\.bundleID)).isDisjoint(with: opened) {
+            paths.formUnion(model.library.onlineOnlyFiles[folder.id] ?? [])
+        }
+        for set in model.data.sets where !Set(set.apps.map(\.bundleID)).isDisjoint(with: opened) {
+            let members = model.data.members(ofSet: set.id)
+            paths.formUnion(model.library.onlineOnlyPaths(ofMembers: members.families, styles: members.styles).values.joined())
+        }
+        return paths.count
+    }
+
+    private static func onlineOnlyMessage(_ count: Int) -> String {
+        count == 1 ? "1 font file is online only, so it wasn’t activated. Download it first"
+            : "\(count.plain) font files are online only, so they weren’t activated. Download them first"
     }
 
     private func restoreRequests() {
