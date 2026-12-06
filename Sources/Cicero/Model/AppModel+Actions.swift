@@ -5,7 +5,23 @@ extension AppModel {
     // MARK: Activation
 
     func activate(_ families: [Family]) {
-        activate(families.flatMap(\.faces), title: Self.title(for: families))
+        afterDownloadingOnlineStyles(of: families, to: .turnOn) { [self] families in
+            activate(families.flatMap(\.faces), title: Self.title(for: families))
+        }
+    }
+
+    func afterDownloadingOnlineStyles(of families: [Family], to reason: DownloadReason, then work: @escaping ([Family]) -> Void) {
+        let ids = families.map(\.id)
+        let unlisted = library.onlineOnlyPaths(ofMembers: Set(ids)).values.joined()
+        guard !unlisted.isEmpty else { return work(families) }
+        afterDownloading(unlisted, to: reason) { [weak self] in
+            guard let self else { return }
+            Task {
+                let scan = self.rescanQuietly(self.data.folders.map(\.id)), deadline = ContinuousClock.now + .seconds(60)
+                while self.lastEndedScan < scan, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
+                work(ids.compactMap { self.library.family($0) })
+            }
+        }
     }
 
     func activate(_ faces: [LibraryFace], title: String, confirmed: Bool = false) {
@@ -30,7 +46,9 @@ extension AppModel {
     }
 
     func activateTemporarily(_ families: [Family]) {
-        activateTemporarily(families.flatMap(\.faces))
+        afterDownloadingOnlineStyles(of: families, to: .turnOn) { [self] families in
+            activateTemporarily(families.flatMap(\.faces))
+        }
     }
 
     func activateTemporarily(_ faces: [LibraryFace], confirmed: Bool = false) {
@@ -1258,6 +1276,10 @@ extension AppModel {
                 listed += faces(in: .folder(id)).map(\.face.path)
             }
             unlisted.formUnion(library.onlineOnlyFiles[id] ?? [])
+        }
+        for case .tag(let name) in items {
+            listed += faces(in: .tag(name)).map(\.face.path)
+            unlisted.formUnion(library.onlineOnlyPaths(ofMembers: data.families(tagged: name)).values.joined())
         }
         for case .subfolder(let id, let rel) in subfolders {
             listed += faces(in: .subfolder(id, rel)).map(\.face.path)

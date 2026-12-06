@@ -13,7 +13,7 @@ extension AppModel {
     func exportSelectionOrList() {
         let selected = selectedFamilies
         if !selected.isEmpty {
-            exportFonts(selected, named: nil)
+            afterDownloadingOnlineStyles(of: selected, to: .export) { [self] in exportFonts($0, named: nil) }
         } else {
             let items = Array(selectedItems), search = (appliedSearch, searchTokens)
             afterDownloadingMembers(of: items, to: .export) { [self] in

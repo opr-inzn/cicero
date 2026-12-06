@@ -81,7 +81,7 @@ struct FamilyMenu: View {
         Divider()
 
         Button("Reveal in Finder", systemImage: "finder") { model.reveal(families) }
-        Button("Export", systemImage: "square.and.arrow.up") { model.exportFonts(families, named: nil) }
+        Button("Export", systemImage: "square.and.arrow.up") { model.afterDownloadingOnlineStyles(of: families, to: .export) { model.exportFonts($0, named: nil) } }
 
         Divider()
 
