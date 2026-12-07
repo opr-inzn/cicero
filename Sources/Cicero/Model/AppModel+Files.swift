@@ -341,7 +341,8 @@ extension AppModel {
             let added = await Task.detached(priority: .userInitiated) { AddedDuplicates.faces(of: new) }.value
             var checked = self.library
             let offline = Set(added.values.joined().map(\.familyName)).flatMap { checked.onlineOnlyFamilies[$0] ?? [] }
-            if !offline.isEmpty, await downloadFirst(offline, to: .checkAdded) {
+            if !offline.isEmpty {
+                guard await downloadFirst(offline, to: .checkAdded) else { return }
                 let scan = rescanQuietly(), deadline = ContinuousClock.now + .seconds(60)
                 while lastEndedScan < scan, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
                 checked = self.library
