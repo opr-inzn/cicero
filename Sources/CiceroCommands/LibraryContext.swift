@@ -49,7 +49,7 @@ public final class LibraryContext: @unchecked Sendable {
             library = try await scanner.scan(ScanInput(folders: data.scannedFolders(appFolders: environment.appFontFolders), files: data.fontFiles, records: data.records)) { _ in }
             if saves {
                 scanner.flush()
-                await coverage?.update(library.families.filter(saved.lists)) { _, _ in }
+                await coverage?.update(library.families.filter(saved.lists), keepingPaths: Set(library.onlineOnlyFamilies.values.joined())) { _, _ in }
                 coverage?.waitForSave()
             }
             lastScan = environment.now
