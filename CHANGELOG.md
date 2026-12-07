@@ -18,6 +18,7 @@ Each version’s notes here become its release notes on the [releases page](http
 - **Add Fonts where you are:** with a folder, tag, location or subfolder selected, **File → Add Fonts** (⌘O) adds the files there, as a drop on the window does. The panel says where they go.
 - **Random texts in the CLI:** `cicero compare --sample pangram` draws a random pangram, and `--sample wikipedia --language de` the start of a random Wikipedia article.
 - **Removing a location turns its fonts off:** the fonts Cicero turned on in a location now go off when you remove it, unless another location still holds them. Before, they went off only with **Activate Fonts** chosen next to **When you add a location**. **Undo** turns them on again.
+- **Opens faster:** with a large library, Cicero is ready about 3 times sooner when you open it.
 - Performance improvements and bug fixes.
 
 ## 0.13.0
