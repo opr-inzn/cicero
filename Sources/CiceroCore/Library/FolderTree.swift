@@ -41,100 +41,186 @@ public struct FolderTree: Equatable, Sendable {
         return result
     }
 
+    public static func hasSubfolders(in folder: WatchedFolder, families: [Family], onlineOnlyFiles: [UUID: [String]] = [:]) -> Bool {
+        guard isTreeFolder(folder) else { return false }
+        let prefixes = FolderPath.prefixes(of: folder)
+        for family in families where family.folderIDs.contains(folder.id) {
+            for face in family.faces where face.folderIDs.contains(folder.id) {
+                if relativeDirectory(of: face.face.path, prefixes: prefixes) != nil { return true }
+                for copy in face.copies where relativeDirectory(of: copy.face.path, prefixes: prefixes) != nil { return true }
+            }
+        }
+        for path in onlineOnlyFiles[folder.id] ?? [] {
+            if relativeDirectory(of: path, prefixes: prefixes) != nil { return true }
+        }
+        return false
+    }
+
+    private static func isTreeFolder(_ folder: WatchedFolder) -> Bool {
+        folder.id != WatchedFolder.adobeAppsID && folder.id != WatchedFolder.adobeFontsID
+            && folder.id != WatchedFolder.addedFilesID && folder.id != WatchedFolder.fontLibraryID
+            && folder.id != WatchedFolder.inactiveFolderID
+    }
+
     public static func build(families: [Family], folders: [WatchedFolder], onlineOnlyFiles: [UUID: [String]] = [:],
                              onlineOnlyFamilies: [String: [String]] = [:]) -> [UUID: FolderTree] {
-        let watched = folders.filter {
-            $0.id != WatchedFolder.adobeAppsID && $0.id != WatchedFolder.adobeFontsID
-                && $0.id != WatchedFolder.addedFilesID && $0.id != WatchedFolder.fontLibraryID
-                && $0.id != WatchedFolder.inactiveFolderID
-        }
+        let watched = folders.filter(isTreeFolder)
         guard !watched.isEmpty else { return [:] }
-        struct Root {
+        struct RawNode: Sendable {
+            var name: String
+            var relativePath: String
+            var parentIndex: Int
+            var childIndices: [Int] = []
+            var families: Set<String> = []
+            var faceCount = 0
+            var lastFamily = -1
+        }
+        struct RootBuilder {
             var id: UUID
             var prefixes: [String]
+            var rootChildIndices: [Int] = []
+            var indexByPath: [String: Int] = [:]
+            var nodes: [RawNode] = []
+
+            mutating func ensureNode(_ rel: Substring) -> Int {
+                let key = String(rel)
+                if let existing = indexByPath[key] { return existing }
+                let parentIndex: Int
+                let name: String
+                if let slash = rel.utf8.lastIndex(of: UInt8(ascii: "/")) {
+                    parentIndex = ensureNode(rel[..<slash])
+                    name = String(rel[rel.utf8.index(after: slash)...])
+                } else {
+                    parentIndex = -1
+                    name = key
+                }
+                let index = nodes.count
+                nodes.append(RawNode(name: name, relativePath: key, parentIndex: parentIndex))
+                indexByPath[key] = index
+                if parentIndex < 0 {
+                    rootChildIndices.append(index)
+                } else {
+                    nodes[parentIndex].childIndices.append(index)
+                }
+                return index
+            }
         }
-        let roots = watched.map { Root(id: $0.id, prefixes: FolderPath.prefixes(of: $0)) }
-        struct Builder {
-            var rootChildren: Set<String> = []
-            var children: [String: Set<String>] = [:]
-            var families: [String: Set<String>] = [:]
-            var faceCounts: [String: Int] = [:]
-        }
-        var builders: [UUID: Builder] = [:]
-        for family in families {
+        var builders = watched.map { RootBuilder(id: $0.id, prefixes: FolderPath.prefixes(of: $0)) }
+        let rootCount = builders.count
+        var lastDir = [Substring?](repeating: nil, count: rootCount)
+        var lastLeaf = [Int](repeating: -1, count: rootCount)
+        for familyIndex in families.indices {
+            let family = families[familyIndex]
+            let familyID = family.id
+            if rootCount == 1 {
+                if !family.folderIDs.contains(builders[0].id) { continue }
+                lastDir[0] = nil
+                lastLeaf[0] = -1
+            } else {
+                for r in 0..<rootCount {
+                    lastDir[r] = nil
+                    lastLeaf[r] = -1
+                }
+            }
             for face in family.faces {
-                var paths = [face.face.path]
-                for copy in face.copies { paths.append(copy.face.path) }
-                for root in roots where face.folderIDs.contains(root.id) {
-                    var hit: Set<String> = []
-                    for path in paths {
-                        guard let rel = relativeDirectory(of: path, prefixes: root.prefixes), !rel.isEmpty else { continue }
-                        let parts = rel.split(separator: "/")
-                        var current = ""
-                        var parent = ""
-                        for part in parts {
-                            current = current.isEmpty ? String(part) : current + "/" + part
-                            if hit.insert(current).inserted {
-                                if parent.isEmpty {
-                                    builders[root.id, default: Builder()].rootChildren.insert(current)
-                                } else {
-                                    builders[root.id, default: Builder()].children[parent, default: []].insert(current)
-                                }
-                                builders[root.id, default: Builder()].families[current, default: []].insert(family.id)
-                                builders[root.id, default: Builder()].faceCounts[current, default: 0] += 1
-                            }
-                            parent = current
+                for r in 0..<rootCount where face.folderIDs.contains(builders[r].id) {
+                    if face.copies.isEmpty {
+                        guard let rel = relativeDirectory(of: face.face.path, prefixes: builders[r].prefixes) else { continue }
+                        let leaf: Int
+                        if let cached = lastDir[r], cached == rel {
+                            leaf = lastLeaf[r]
+                        } else {
+                            leaf = builders[r].ensureNode(rel)
+                            lastDir[r] = rel
+                            lastLeaf[r] = leaf
                         }
+                        var idx = leaf
+                        while idx >= 0 {
+                            if builders[r].nodes[idx].lastFamily != familyIndex {
+                                builders[r].nodes[idx].lastFamily = familyIndex
+                                builders[r].nodes[idx].families.insert(familyID)
+                            }
+                            builders[r].nodes[idx].faceCount += 1
+                            idx = builders[r].nodes[idx].parentIndex
+                        }
+                    } else {
+                        var hit: Set<Int> = []
+                        func addPath(_ path: String) {
+                            guard let rel = relativeDirectory(of: path, prefixes: builders[r].prefixes) else { return }
+                            var idx = builders[r].ensureNode(rel)
+                            while idx >= 0 {
+                                if hit.insert(idx).inserted {
+                                    if builders[r].nodes[idx].lastFamily != familyIndex {
+                                        builders[r].nodes[idx].lastFamily = familyIndex
+                                        builders[r].nodes[idx].families.insert(familyID)
+                                    }
+                                    builders[r].nodes[idx].faceCount += 1
+                                }
+                                idx = builders[r].nodes[idx].parentIndex
+                            }
+                        }
+                        addPath(face.face.path)
+                        for copy in face.copies { addPath(copy.face.path) }
                     }
                 }
             }
         }
         var namesByPath: [String: [String]] = [:]
-        for (name, paths) in onlineOnlyFamilies { for path in paths { namesByPath[path, default: []].append(name) } }
-        for root in roots {
-            for path in onlineOnlyFiles[root.id] ?? [] {
-                guard let rel = relativeDirectory(of: path, prefixes: root.prefixes), !rel.isEmpty else { continue }
-                var current = ""
-                var parent = ""
-                for part in rel.split(separator: "/") {
-                    current = current.isEmpty ? String(part) : current + "/" + part
-                    if parent.isEmpty {
-                        builders[root.id, default: Builder()].rootChildren.insert(current)
-                    } else {
-                        builders[root.id, default: Builder()].children[parent, default: []].insert(current)
-                    }
-                    builders[root.id, default: Builder()].families[current, default: []].formUnion(namesByPath[path] ?? [])
-                    parent = current
+        if !onlineOnlyFamilies.isEmpty {
+            namesByPath.reserveCapacity(onlineOnlyFamilies.count)
+            for (name, paths) in onlineOnlyFamilies {
+                for path in paths { namesByPath[path, default: []].append(name) }
+            }
+        }
+        for r in 0..<rootCount {
+            for path in onlineOnlyFiles[builders[r].id] ?? [] {
+                guard let rel = relativeDirectory(of: path, prefixes: builders[r].prefixes) else { continue }
+                let extra = namesByPath[path]
+                var idx = builders[r].ensureNode(rel)
+                while idx >= 0 {
+                    if let extra { builders[r].nodes[idx].families.formUnion(extra) }
+                    idx = builders[r].nodes[idx].parentIndex
                 }
             }
         }
         var trees: [UUID: FolderTree] = [:]
-        for (id, builder) in builders where !builder.rootChildren.isEmpty {
-            func sorted(_ paths: Set<String>) -> [String] {
-                paths.sorted { a, b in
-                    let nameA = (a as NSString).lastPathComponent
-                    let nameB = (b as NSString).lastPathComponent
-                    let order = nameA.localizedStandardCompare(nameB)
-                    return order == .orderedSame ? a < b : order == .orderedAscending
-                }
+        trees.reserveCapacity(rootCount)
+        for builder in builders where !builder.rootChildIndices.isEmpty {
+            let rawNodes = builder.nodes
+            let names = rawNodes.map(\.name)
+            let rels = rawNodes.map(\.relativePath)
+            @Sendable func sortIndices(_ indices: [Int]) -> [String] {
+                guard indices.count > 1 else { return indices.map { rels[$0] } }
+                return indices.sorted { a, b in
+                    let order = names[a].localizedStandardCompare(names[b])
+                    return order == .orderedSame ? rels[a] < rels[b] : order == .orderedAscending
+                }.map { rels[$0] }
             }
+            let parents = rawNodes.indices.filter { rawNodes[$0].childIndices.count > 1 }
+            let sortedParents = parents.concurrentMap { sortIndices(rawNodes[$0].childIndices) }
+            var sortedByIndex = [[String]](repeating: [], count: rawNodes.count)
+            for (offset, index) in parents.enumerated() { sortedByIndex[index] = sortedParents[offset] }
             var nodes: [String: Node] = [:]
-            nodes.reserveCapacity(builder.families.count)
-            for (rel, familyIDs) in builder.families {
-                let name = (rel as NSString).lastPathComponent
-                let kids = sorted(builder.children[rel] ?? [])
-                nodes[rel] = Node(name: name, relativePath: rel, children: kids, families: familyIDs, faceCount: builder.faceCounts[rel] ?? 0)
+            nodes.reserveCapacity(rawNodes.count)
+            for i in rawNodes.indices {
+                let raw = rawNodes[i]
+                let kids = raw.childIndices.count > 1 ? sortedByIndex[i] : raw.childIndices.map { rels[$0] }
+                nodes[raw.relativePath] = Node(
+                    name: raw.name, relativePath: raw.relativePath, children: kids,
+                    families: raw.families, faceCount: raw.faceCount
+                )
             }
-            trees[id] = FolderTree(rootChildren: sorted(builder.rootChildren), nodes: nodes)
+            trees[builder.id] = FolderTree(rootChildren: sortIndices(builder.rootChildIndices), nodes: nodes)
         }
         return trees
     }
 
-    private static func relativeDirectory(of path: String, prefixes: [String]) -> String? {
+    private static func relativeDirectory(of path: String, prefixes: [String]) -> Substring? {
         for prefix in prefixes where path.hasPrefix(prefix) {
-            let relative = String(path.dropFirst(prefix.count))
-            guard let slash = relative.lastIndex(of: "/") else { return nil }
-            return String(relative[..<slash])
+            let start = path.utf8.index(path.utf8.startIndex, offsetBy: prefix.utf8.count)
+            let tail = path[start...]
+            guard let slash = tail.utf8.lastIndex(of: UInt8(ascii: "/")), slash > start else { return nil }
+            return path[start..<slash]
         }
         return nil
     }

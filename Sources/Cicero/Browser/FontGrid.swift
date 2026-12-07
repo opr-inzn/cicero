@@ -176,7 +176,8 @@ struct FontGrid: View {
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
         }
-        let samples = await Self.samples(model: model, text: text, priority: .userInitiated)
+        let priority: TaskPriority = SampleWidths.shared.ratio(forText: text) != nil ? .utility : .userInitiated
+        let samples = await Self.samples(model: model, text: text, priority: priority)
         guard !Task.isCancelled else { return }
         let meanwhile = Task {
             try? await Task.sleep(for: .milliseconds(300))

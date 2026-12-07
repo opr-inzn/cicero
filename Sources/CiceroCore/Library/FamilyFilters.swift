@@ -66,6 +66,7 @@ public struct FamilyFilters {
                               moreTexts: @escaping (Family) -> [String] = { _ in [] }) -> (Family) -> Bool {
         guard !search.isEmpty else { return tokens.isEmpty ? { _ in true } : { $0.matches(tokens) } }
         let library = library, data = data
+        let searchFields = library.resolvedSearchFields()
         let notes = data.familyNotes.mapValues { $0.lowercased() }
         let foundryName = data.foundryNamer(), classificationName = classificationNamer()
         var classificationTerms: [String: [String]] = [:]
@@ -79,7 +80,8 @@ public struct FamilyFilters {
             let foundry = foundryName(family).flatMap { $0 == family.manufacturer ? nil : $0.lowercased() }
             let classification = classificationName(family)
             let terms = (classificationTerms[classification] ?? [classification.lowercased()]) + data.tags(of: family.id).map { $0.lowercased() }
-            return library.matches(family, search: search, note: notes[family.id], texts: (foundry.map { [$0] } ?? []) + moreTexts(family), terms: terms)
+            return library.matches(family, search: search, fields: searchFields, note: notes[family.id],
+                                   texts: (foundry.map { [$0] } ?? []) + moreTexts(family), terms: terms)
         }
     }
 
@@ -98,7 +100,7 @@ public struct FamilyFilters {
         case .problems: return { _ in false }
         case .folder(let id): return { $0.folderIDs.contains(id) }
         case .subfolder(let id, let relativePath):
-            let families = library.folderTrees[id]?.nodes[relativePath]?.families ?? []
+            let families = library.folderTree(for: id)?.nodes[relativePath]?.families ?? []
             return { families.contains($0.id) }
         case .set(let id):
             let members = data.members(ofSet: id).families
@@ -194,7 +196,7 @@ public struct FamilyFilters {
         case .folder:
             if let slash = value.firstIndex(of: "/"), let id = UUID(uuidString: String(value[..<slash])) {
                 let relativePath = String(value[value.index(after: slash)...])
-                let families = library.folderTrees[id]?.nodes[relativePath]?.families ?? []
+                let families = library.folderTree(for: id)?.nodes[relativePath]?.families ?? []
                 return compare { families.contains($0.id) }
             }
             let id = UUID(uuidString: value)

@@ -40,6 +40,7 @@ public struct FaceCoverage: Sendable {
 public final class CoverageIndex: Sendable {
     private let file: URL
     private let oldFile: URL
+    private let plistFile: URL
     private let languages: LanguageCatalog
     private let state = Mutex(State())
     private let loadLock = Mutex(())
@@ -67,12 +68,14 @@ public final class CoverageIndex: Sendable {
     }
 
     public init(caches: URL, languages: LanguageCatalog) {
-        file = caches.appendingPathComponent("coverage-v4.plist", isDirectory: false)
+        file = caches.appendingPathComponent("coverage-v5.cache", isDirectory: false)
+        plistFile = caches.appendingPathComponent("coverage-v4.plist", isDirectory: false)
         oldFile = caches.appendingPathComponent("coverage-v3.plist", isDirectory: false)
         self.languages = languages
     }
 
-    public func update(_ families: [Family], keepingPaths kept: Set<String> = [], saves: Bool = true, progress: @escaping @Sendable (Int, Int) -> Void) async {
+    public func update(_ families: [Family], keepingPaths kept: Set<String> = [], stamps: [String: CoverageStamp] = [:],
+                       saves: Bool = true, progress: @escaping @Sendable (Int, Int) -> Void) async {
         let signpost = Signposts.library.beginInterval("Coverage")
         defer { Signposts.library.endInterval("Coverage", signpost) }
         _ = loadIfNeeded(removingOldFile: saves)
@@ -80,7 +83,10 @@ public final class CoverageIndex: Sendable {
             state.generation += 1
             return state.generation
         }
-        let stamped = families.map { ($0.regular.face, CoverageStamp.of(path: $0.regular.face.path)) }
+        let stamped = families.map { family -> (FontFace, CoverageStamp) in
+            let face = family.regular.face
+            return (face, stamps[face.path] ?? CoverageStamp.of(path: face.path))
+        }
         let work = state.withLock { state in
             stamped.filter { face, stamp in state.entries[face.id]?.stamp != stamp }
         }
@@ -161,7 +167,10 @@ public final class CoverageIndex: Sendable {
             $0.saveScheduled = false
             $0.loaded = true
         }
-        saveQueue.async { try? FileManager.default.removeItem(at: self.file) }
+        saveQueue.async {
+            try? FileManager.default.removeItem(at: self.file)
+            try? FileManager.default.removeItem(at: self.plistFile)
+        }
     }
 
     public func flush() {
@@ -190,6 +199,9 @@ public final class CoverageIndex: Sendable {
 
     // MARK: - Disk cache
 
+    private static let binaryMagic: UInt32 = 0x434F_5643
+    private static let binaryVersion: UInt32 = 1
+
     @discardableResult
     private func loadIfNeeded(removingOldFile: Bool = true) -> Bool {
         if state.withLock({ $0.loaded }) { return false }
@@ -197,26 +209,64 @@ public final class CoverageIndex: Sendable {
             guard let startGeneration = state.withLock({ $0.loaded ? nil : $0.generation }) else { return false }
             if removingOldFile { try? FileManager.default.removeItem(at: oldFile) }
             var decoded: [FaceID: Entry] = [:]
-            if let data = try? Data(contentsOf: file),
-               let cache = try? PropertyListDecoder().decode(CacheFile.self, from: data),
-               cache.language == languages.dataVersion {
-                let order = languages.order
-                decoded.reserveCapacity(cache.entries.count)
-                for entry in cache.entries {
-                    let bounds = entry.bounds.array(of: UInt32.self)
-                    guard ScalarRanges.isValid(bounds: bounds) else { continue }
-                    let coverage = FaceCoverage(
-                        scalars: ScalarRanges(bounds: bounds), order: order,
-                        bits: LanguageBits(base: entry.base.array(of: UInt64.self), full: entry.full.array(of: UInt64.self))
-                    )
-                    decoded[FaceID(path: entry.path, index: entry.index)] = Entry(stamp: CoverageStamp(modified: entry.modified, size: entry.size), coverage: coverage)
+            var needsUpgrade = false
+            if let data = (try? Data(contentsOf: file, options: .mappedIfSafe)) ?? (try? Data(contentsOf: plistFile, options: .mappedIfSafe)) {
+                if let binary = decodeBinary(data) {
+                    decoded = binary
+                } else if let cache = try? PropertyListDecoder().decode(CacheFile.self, from: data),
+                          cache.language == languages.dataVersion {
+                    let order = languages.order
+                    decoded.reserveCapacity(cache.entries.count)
+                    for entry in cache.entries {
+                        let bounds = entry.bounds.array(of: UInt32.self)
+                        guard ScalarRanges.isValid(bounds: bounds) else { continue }
+                        let coverage = FaceCoverage(
+                            scalars: ScalarRanges(bounds: bounds), order: order,
+                            bits: LanguageBits(base: entry.base.array(of: UInt64.self), full: entry.full.array(of: UInt64.self))
+                        )
+                        decoded[FaceID(path: entry.path, index: entry.index)] = Entry(stamp: CoverageStamp(modified: entry.modified, size: entry.size), coverage: coverage)
+                    }
+                    needsUpgrade = !decoded.isEmpty
                 }
             }
-            return state.withLock { state in
+            let loaded = state.withLock { state -> Bool in
                 guard !state.loaded, state.generation == startGeneration else { return false }
                 for (id, entry) in decoded where state.entries[id] == nil { state.entries[id] = entry }
                 state.loaded = true
+                if needsUpgrade { state.dirty = true }
                 return !decoded.isEmpty
+            }
+            if needsUpgrade { scheduleSave() }
+            return loaded
+        }
+    }
+
+    private func decodeBinary(_ data: Data) -> [FaceID: Entry]? {
+        data.withUnsafeBytes { buffer -> [FaceID: Entry]? in
+            var reader = ByteReader(buffer: buffer)
+            do {
+                guard try reader.u32() == Self.binaryMagic, try reader.u32() == Self.binaryVersion else { return nil }
+                let language = try reader.string()
+                guard language == languages.dataVersion else { return [:] }
+                let order = languages.order
+                let count = Int(try reader.u32())
+                var decoded: [FaceID: Entry] = [:]
+                decoded.reserveCapacity(min(count, reader.remaining / 24))
+                for _ in 0..<count {
+                    let path = try reader.string()
+                    let index = Int(try reader.u32())
+                    let modified = try reader.double()
+                    let size = try reader.i64()
+                    let bounds = try reader.array(of: UInt32.self)
+                    let base = try reader.array(of: UInt64.self)
+                    let full = try reader.array(of: UInt64.self)
+                    guard ScalarRanges.isValid(bounds: bounds) else { continue }
+                    let coverage = FaceCoverage(scalars: ScalarRanges(bounds: bounds), order: order, bits: LanguageBits(base: base, full: full))
+                    decoded[FaceID(path: path, index: index)] = Entry(stamp: CoverageStamp(modified: modified, size: size), coverage: coverage)
+                }
+                return decoded
+            } catch {
+                return nil
             }
         }
     }
@@ -261,18 +311,23 @@ public final class CoverageIndex: Sendable {
     private func write(_ entries: [FaceID: Entry]) -> Bool {
         let signpost = Signposts.library.beginInterval("Save coverage")
         defer { Signposts.library.endInterval("Save coverage", signpost) }
-        let cache = CacheFile(language: languages.dataVersion, entries: entries.map { id, entry in
-            CacheEntry(
-                path: id.path, index: id.index, modified: entry.stamp.modified, size: entry.stamp.size,
-                bounds: Data(array: entry.coverage.scalars.bounds),
-                base: Data(array: entry.coverage.bits.base), full: Data(array: entry.coverage.bits.full)
-            )
-        })
-        let encoder = PropertyListEncoder()
-        encoder.outputFormat = .binary
-        guard let data = try? encoder.encode(cache) else { return false }
+        var writer = ByteWriter()
+        writer.data.reserveCapacity(entries.count * 160 + 256)
+        writer.write(Self.binaryMagic)
+        writer.write(Self.binaryVersion)
+        writer.write(languages.dataVersion)
+        writer.write(UInt32(entries.count))
+        for (id, entry) in entries {
+            writer.write(id.path)
+            writer.write(UInt32(id.index))
+            writer.write(entry.stamp.modified)
+            writer.write(entry.stamp.size)
+            writer.write(array: entry.coverage.scalars.bounds)
+            writer.write(array: entry.coverage.bits.base)
+            writer.write(array: entry.coverage.bits.full)
+        }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        return (try? data.write(to: file, options: .atomic)) != nil
+        return (try? writer.data.write(to: file, options: .atomic)) != nil
     }
 
     private struct CacheFile: Codable {
@@ -291,9 +346,14 @@ public final class CoverageIndex: Sendable {
     }
 }
 
-struct CoverageStamp: Hashable, Sendable {
-    var modified: Double
-    var size: Int64
+public struct CoverageStamp: Hashable, Sendable {
+    public var modified: Double
+    public var size: Int64
+
+    public init(modified: Double, size: Int64) {
+        self.modified = modified
+        self.size = size
+    }
 
     static let missing = CoverageStamp(modified: 0, size: -1)
 

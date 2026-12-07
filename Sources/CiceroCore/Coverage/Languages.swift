@@ -34,7 +34,7 @@ public final class LanguageCatalog: Sendable {
 
     public init(contentsOf url: URL?) {
         loaded.enter()
-        DispatchQueue.global(qos: .userInteractive).async { [self] in
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
             let storage = Storage(contentsOf: url)
             self.storage.withLock { $0 = storage }
             loaded.leave()

@@ -132,7 +132,7 @@ extension AppModel {
         case .subfolder(let location, let relativePath):
             if let folder = folder(location) {
                 let prefixes = FolderPath.prefixes(of: folder, relativePath: relativePath)
-                let ids = library.folderTrees[location]?.nodes[relativePath]?.families ?? []
+                let ids = library.folderTree(for: location)?.nodes[relativePath]?.families ?? []
                 for family in library.families where ids.contains(family.id) {
                     if let only = family.only(insidePrefixes: prefixes), only != family { families[family.id] = only }
                 }

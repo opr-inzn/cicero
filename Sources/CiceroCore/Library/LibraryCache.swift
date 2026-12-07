@@ -2,7 +2,14 @@ import Foundation
 
 enum LibraryCache {
     private static let magic: UInt32 = 0x4243_4C43
-    private static let version: UInt32 = 2
+    private static let legacyVersion: UInt32 = 2
+    private static let version: UInt32 = 3
+
+    struct Decoded: Sendable {
+        var library: Library
+        var facesVersion: UInt32
+        var digest: ScanDigest?
+    }
 
     private struct SavedFamily: Sendable {
         var name: String
@@ -11,36 +18,61 @@ enum LibraryCache {
         var faces: [LibraryFace]
     }
 
-    static func encode(_ library: Library) -> Data {
+    private static let classifications: [Classification] = [.serif, .sansSerif, .monospaced, .script, .ornamental, .symbol, .unclassified]
+
+    static func encode(_ library: Library, digest: ScanDigest? = nil) -> Data {
+        let families = library.families
+        let chunkCount = families.count < 128 ? 1 : min(max(2, ProcessInfo.processInfo.activeProcessorCount * 2), 16)
+        let chunkSize = (families.count + chunkCount - 1) / chunkCount
+        var ranges: [Range<Int>] = []
+        ranges.reserveCapacity(chunkCount)
+        for start in stride(from: 0, to: families.count, by: max(1, chunkSize)) {
+            ranges.append(start..<min(start + chunkSize, families.count))
+        }
+        let encodedChunks = ranges.concurrentMap { range -> Data in
+            var chunk = ByteWriter()
+            chunk.write(UInt32(range.count))
+            for index in range {
+                let family = families[index]
+                chunk.write(family.id)
+                chunk.write(family.manufacturer)
+                chunk.write(UInt32(family.folderIDs.count))
+                for id in family.folderIDs { chunk.write(id) }
+                chunk.write(UInt32(family.regularIndex))
+                chunk.write(UInt8(classifications.firstIndex(of: family.classification) ?? 0))
+                chunk.write(UInt8(family.mixesSerifAndSans ? 1 : 0))
+                chunk.write(family.rangeLabel)
+                chunk.write(family.fileKinds)
+                chunk.write(UInt32(family.faces.count))
+                for face in family.faces {
+                    chunk.write(face.face.path)
+                    chunk.write(face.face)
+                    chunk.write(face.app)
+                    chunk.write(face.state)
+                    chunk.write(face.dateAdded?.timeIntervalSinceReferenceDate)
+                    chunk.write(UInt32(face.folderIDs.count))
+                    for id in face.folderIDs { chunk.write(id) }
+                    chunk.write(UInt32(face.copies.count))
+                    for copy in face.copies {
+                        chunk.write(copy.face.path)
+                        chunk.write(copy.face)
+                        chunk.write(copy.app)
+                        chunk.write(copy.state)
+                    }
+                }
+            }
+            return chunk.data
+        }
         var writer = ByteWriter()
+        let totalChunkBytes = encodedChunks.reduce(0) { $0 + $1.count }
+        writer.data.reserveCapacity(totalChunkBytes + 4096)
         writer.write(magic)
         writer.write(version)
         writer.write(FaceCache.version)
         writer.write(Int64(library.fingerprint))
-        writer.write(UInt32(library.families.count))
-        for family in library.families {
-            writer.write(family.id)
-            writer.write(family.manufacturer)
-            writer.write(UInt32(family.folderIDs.count))
-            for id in family.folderIDs { writer.write(id) }
-            writer.write(UInt32(family.faces.count))
-            for face in family.faces {
-                writer.write(face.face.path)
-                writer.write(face.face)
-                writer.write(face.app)
-                writer.write(face.state)
-                writer.write(face.dateAdded?.timeIntervalSinceReferenceDate)
-                writer.write(UInt32(face.folderIDs.count))
-                for id in face.folderIDs { writer.write(id) }
-                writer.write(UInt32(face.copies.count))
-                for copy in face.copies {
-                    writer.write(copy.face.path)
-                    writer.write(copy.face)
-                    writer.write(copy.app)
-                    writer.write(copy.state)
-                }
-            }
-        }
+        writer.write(UInt32(encodedChunks.count))
+        for chunk in encodedChunks { writer.write(UInt32(chunk.count)) }
+        for chunk in encodedChunks { writer.data.append(chunk) }
         writer.write(library.unreadableFiles)
         writer.write(Array(library.activePaths))
         writer.write(UInt32(library.unavailableFolders.count))
@@ -73,47 +105,100 @@ enum LibraryCache {
             writer.write(paths)
         }
         writer.write(Array(library.neverOnDisk))
+        if let digest {
+            writer.write(UInt8(1))
+            writer.write(digest.high)
+            writer.write(digest.low)
+            writer.write(digest.locale)
+        } else {
+            writer.write(UInt8(0))
+        }
         return writer.data
     }
 
-    static func decode(_ data: Data, current: (FaceState, String, String?) -> FaceState = { state, _, _ in state }) -> Library? {
-        data.withUnsafeBytes { buffer -> Library? in
+    static func decode(_ data: Data, current: @escaping @Sendable (FaceState, String, String?) -> FaceState = { state, _, _ in state }) -> Library? {
+        decodeFull(data, current: current)?.library
+    }
+
+    static func decodeFull(_ data: Data, current: @escaping @Sendable (FaceState, String, String?) -> FaceState = { state, _, _ in state }) -> Decoded? {
+        data.withUnsafeBytes { buffer -> Decoded? in
             var reader = ByteReader(buffer: buffer)
             do {
-                guard try reader.u32() == magic, try reader.u32() == version else { return nil }
-                let faces = try reader.u32()
-                guard faces == FaceCache.version || faces == FaceCache.withoutSymbols || faces == FaceCache.withoutFigures else { return nil }
+                guard try reader.u32() == magic else { return nil }
+                let savedVersion = try reader.u32()
+                guard savedVersion == version || savedVersion == legacyVersion else { return nil }
+                let facesVersion = try reader.u32()
+                guard facesVersion == FaceCache.version || facesVersion == FaceCache.withoutSymbols || facesVersion == FaceCache.withoutFigures else { return nil }
                 let fingerprint = Int(try reader.i64())
-                var members: [SavedFamily] = []
-                for _ in 0..<Int(try reader.u32()) {
-                    let name = try reader.string()
-                    let manufacturer = try reader.optionalString()
-                    var folderIDs = Set<UUID>()
-                    for _ in 0..<Int(try reader.u32()) { folderIDs.insert(try reader.uuid()) }
-                    var faces: [LibraryFace] = []
-                    for _ in 0..<Int(try reader.u32()) {
-                        let path = try reader.string()
-                        let face = try reader.face(path: path)
-                        let app = try reader.optionalString()
-                        let state = current(try reader.state(), path, app)
-                        let dateAdded = try reader.optionalDouble().map { Date(timeIntervalSinceReferenceDate: $0) }
-                        var faceFolderIDs = Set<UUID>()
-                        for _ in 0..<Int(try reader.u32()) { faceFolderIDs.insert(try reader.uuid()) }
-                        var copies: [FaceCopy] = []
-                        for _ in 0..<Int(try reader.u32()) {
+                let families: [Family]
+                if savedVersion == version {
+                    let chunkCount = Int(try reader.u32())
+                    var lengths: [Int] = []
+                    lengths.reserveCapacity(chunkCount)
+                    for _ in 0..<chunkCount { lengths.append(Int(try reader.u32())) }
+                    var slices: [(offset: Int, length: Int)] = []
+                    slices.reserveCapacity(chunkCount)
+                    for length in lengths {
+                        let start = reader.offset
+                        _ = try reader.rawSlice(length)
+                        slices.append((start, length))
+                    }
+                    struct BufferBox: @unchecked Sendable {
+                        let base: UnsafeRawPointer
+                        let count: Int
+                    }
+                    guard let rawBase = buffer.baseAddress else { return nil }
+                    let box = BufferBox(base: rawBase, count: buffer.count)
+                    let results = slices.concurrentMap { slice -> [Family]? in
+                        guard slice.offset + slice.length <= box.count else { return nil }
+                        let sub = UnsafeRawBufferPointer(start: box.base + slice.offset, count: slice.length)
+                        return try? decodeChunk(sub, current: current)
+                    }
+                    var combined: [Family] = []
+                    var totalFamilies = 0
+                    for part in results {
+                        guard let part else { return nil }
+                        totalFamilies += part.count
+                    }
+                    combined.reserveCapacity(totalFamilies)
+                    for part in results { combined.append(contentsOf: part!) }
+                    families = combined
+                } else {
+                    let count = Int(try reader.u32())
+                    var members: [SavedFamily] = []
+                    members.reserveCapacity(min(count, reader.remaining / 32))
+                    for _ in 0..<count {
+                        let name = try reader.string()
+                        let manufacturer = try reader.optionalString()
+                        var folderIDs = Set<UUID>()
+                        for _ in 0..<Int(try reader.u32()) { folderIDs.insert(try reader.uuid()) }
+                        let faceCount = Int(try reader.u32())
+                        var faces: [LibraryFace] = []
+                        faces.reserveCapacity(min(faceCount, reader.remaining / 16))
+                        for _ in 0..<faceCount {
                             let path = try reader.string()
                             let face = try reader.face(path: path)
                             let app = try reader.optionalString()
-                            copies.append(FaceCopy(face: face, state: current(try reader.state(), path, app), app: app))
+                            let state = current(try reader.state(), path, app)
+                            let dateAdded = try reader.optionalDouble().map { Date(timeIntervalSinceReferenceDate: $0) }
+                            var faceFolderIDs = Set<UUID>()
+                            for _ in 0..<Int(try reader.u32()) { faceFolderIDs.insert(try reader.uuid()) }
+                            var copies: [FaceCopy] = []
+                            for _ in 0..<Int(try reader.u32()) {
+                                let path = try reader.string()
+                                let face = try reader.face(path: path)
+                                let app = try reader.optionalString()
+                                copies.append(FaceCopy(face: face, state: current(try reader.state(), path, app), app: app))
+                            }
+                            faces.append(LibraryFace(face: face, state: state, copies: copies, dateAdded: dateAdded, app: app, folderIDs: faceFolderIDs))
                         }
-                        faces.append(LibraryFace(face: face, state: state, copies: copies, dateAdded: dateAdded, app: app, folderIDs: faceFolderIDs))
+                        guard !faces.isEmpty else { return nil }
+                        members.append(SavedFamily(name: name, manufacturer: manufacturer, folderIDs: folderIDs, faces: faces))
                     }
-                    guard !faces.isEmpty else { return nil }
-                    members.append(SavedFamily(name: name, manufacturer: manufacturer, folderIDs: folderIDs, faces: faces))
-                }
-                let families = members.concurrentMap { family in
-                    Family(name: family.name, faces: family.faces, state: LibraryScanner.familyState(of: family.faces),
-                           folderIDs: family.folderIDs, manufacturer: family.manufacturer)
+                    families = members.concurrentMap { family in
+                        Family(name: family.name, faces: family.faces, state: LibraryScanner.familyState(of: family.faces),
+                               folderIDs: family.folderIDs, manufacturer: family.manufacturer)
+                    }
                 }
                 let unreadable = try reader.strings()
                 let activePaths = Set(try reader.strings())
@@ -146,13 +231,90 @@ enum LibraryCache {
                     }
                     neverOnDisk = Set(try reader.strings())
                 }
-                return Library(families: families, unreadableFiles: unreadable, activePaths: activePaths, fingerprint: fingerprint,
-                               unavailableFolders: unavailable, onlineOnlyFiles: onlineOnly, offlineFamilies: offline, offlinePaths: offlinePaths,
-                               onlineOnlyFamilies: onlineOnlyFamilies, neverOnDisk: neverOnDisk)
+                var digest: ScanDigest?
+                if savedVersion == version, reader.remaining > 0, try reader.u8() == 1 {
+                    let high = try reader.u64()
+                    let low = try reader.u64()
+                    let locale = try reader.string()
+                    digest = ScanDigest(high: high, low: low, locale: locale)
+                }
+                let library = Library(
+                    families: families, unreadableFiles: unreadable, activePaths: activePaths, fingerprint: fingerprint,
+                    unavailableFolders: unavailable, onlineOnlyFiles: onlineOnly, offlineFamilies: offline, offlinePaths: offlinePaths,
+                    onlineOnlyFamilies: onlineOnlyFamilies, neverOnDisk: neverOnDisk
+                )
+                return Decoded(library: library, facesVersion: facesVersion, digest: digest)
             } catch {
                 return nil
             }
         }
+    }
+
+    private static func decodeChunk(_ buffer: UnsafeRawBufferPointer, current: (FaceState, String, String?) -> FaceState) throws -> [Family] {
+        var reader = ByteReader(buffer: buffer)
+        let count = Int(try reader.u32())
+        var families: [Family] = []
+        families.reserveCapacity(min(count, reader.remaining / 32))
+        var singleFolderCache: [UUID: Set<UUID>] = [:]
+        var manufacturerCache: [String: String] = [:]
+        func folderSet() throws -> Set<UUID> {
+            let n = Int(try reader.u32())
+            if n == 0 { return [] }
+            if n == 1 {
+                let id = try reader.uuid()
+                if let existing = singleFolderCache[id] { return existing }
+                let set: Set<UUID> = [id]
+                singleFolderCache[id] = set
+                return set
+            }
+            var set = Set<UUID>()
+            set.reserveCapacity(n)
+            for _ in 0..<n { set.insert(try reader.uuid()) }
+            return set
+        }
+        for _ in 0..<count {
+            let name = try reader.string()
+            var manufacturer = try reader.optionalString()
+            if let m = manufacturer {
+                if let interned = manufacturerCache[m] { manufacturer = interned } else { manufacturerCache[m] = m }
+            }
+            let folderIDs = try folderSet()
+            let regularIndex = Int(try reader.u32())
+            let classCode = Int(try reader.u8())
+            guard classCode < classifications.count else { throw LibraryCacheUnknown() }
+            let classification = classifications[classCode]
+            let mixesSerifAndSans = try reader.u8() != 0
+            let rangeLabel = try reader.string()
+            let fileKinds = try reader.string()
+            let faceCount = Int(try reader.u32())
+            guard faceCount > 0, regularIndex < faceCount else { throw LibraryCacheUnknown() }
+            var faces: [LibraryFace] = []
+            faces.reserveCapacity(min(faceCount, reader.remaining / 16))
+            for _ in 0..<faceCount {
+                let path = try reader.string()
+                let face = try reader.face(path: path)
+                let app = try reader.optionalString()
+                let state = current(try reader.state(), path, app)
+                let dateAdded = try reader.optionalDouble().map { Date(timeIntervalSinceReferenceDate: $0) }
+                let faceFolderIDs = try folderSet()
+                let copyCount = Int(try reader.u32())
+                var copies: [FaceCopy] = []
+                if copyCount > 0 { copies.reserveCapacity(min(copyCount, reader.remaining / 16)) }
+                for _ in 0..<copyCount {
+                    let path = try reader.string()
+                    let face = try reader.face(path: path)
+                    let app = try reader.optionalString()
+                    copies.append(FaceCopy(face: face, state: current(try reader.state(), path, app), app: app))
+                }
+                faces.append(LibraryFace(face: face, state: state, copies: copies, dateAdded: dateAdded, app: app, folderIDs: faceFolderIDs))
+            }
+            families.append(Family(
+                name: name, faces: faces, state: LibraryScanner.familyState(of: faces), folderIDs: folderIDs,
+                manufacturer: manufacturer, regularIndex: regularIndex, classification: classification,
+                mixesSerifAndSans: mixesSerifAndSans, rangeLabel: rangeLabel, fileKinds: fileKinds
+            ))
+        }
+        return families
     }
 }
 
@@ -189,8 +351,10 @@ private extension ByteWriter {
 
 private extension ByteReader {
     mutating func strings() throws -> [String] {
+        let count = Int(try u32())
         var strings: [String] = []
-        for _ in 0..<Int(try u32()) { strings.append(try string()) }
+        strings.reserveCapacity(min(count, remaining / 4))
+        for _ in 0..<count { strings.append(try string()) }
         return strings
     }
 
