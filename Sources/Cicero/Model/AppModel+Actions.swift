@@ -722,7 +722,7 @@ extension AppModel {
                 data.folders[index].showsSubfolders = true
             }
             expandAncestors(of: inside.id, relativePath: inside.rel)
-            if library.folderTrees[inside.id]?.nodes[inside.rel] != nil {
+            if library.folderTree(for: inside.id)?.nodes[inside.rel] != nil {
                 selection = .subfolder(inside.id, inside.rel)
                 showToast("“\(inside.sub)” is already in “\(inside.outer)”")
             } else {
@@ -1809,8 +1809,7 @@ extension AppModel {
         let rows = folders.map { folder -> SidebarRow in
             let icon = folder.id == WatchedFolder.addedFilesID ? "doc"
                 : library.unavailableFolders[folder.id] != nil ? "questionmark.folder" : folder.apps.isEmpty ? "folder" : "app.badge.checkmark"
-            let tree = data.showsSubfolders(for: folder) && library.unavailableFolders[folder.id] == nil ? library.folderTrees[folder.id] : nil
-            let hasChildren = !(tree?.isEmpty ?? true)
+            let hasChildren = data.showsSubfolders(for: folder) && library.unavailableFolders[folder.id] == nil && library.hasSubfolders(in: folder)
             return SidebarRow(
                 key: "folder.\(folder.id)", title: data.named(folder).displayName, icon: icon, item: .folder(folder.id),
                 depth: 0, hasChildren: hasChildren, isExpanded: hasChildren && isLocationExpanded(folder.id), canMove: true
@@ -1824,7 +1823,7 @@ extension AppModel {
         for row in topLevelLocationRows {
             result.append(row)
             guard case .folder(let id) = row.item, row.hasChildren, !expandedOnly || row.isExpanded,
-                  let tree = library.folderTrees[id] else { continue }
+                  let tree = library.folderTree(for: id) else { continue }
             func appendSubfolders(_ paths: [String], depth: Int, parentKey: String) {
                 for rel in paths {
                     guard let node = tree.nodes[rel] else { continue }

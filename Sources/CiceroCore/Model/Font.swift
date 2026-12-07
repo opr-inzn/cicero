@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 public struct FaceID: Hashable, Codable, Sendable, Comparable, CustomStringConvertible {
     public let path: String
@@ -414,12 +415,21 @@ public enum FontFormat: String, CaseIterable, Codable, Sendable {
 
     public static let fileExtensions: Set<String> = ["otf", "ttf", "ttc", "otc"]
 
+    public static func fileExtension(of path: String) -> Substring {
+        let utf8 = path.utf8
+        let baseStart = utf8.lastIndex(of: UInt8(ascii: "/")).map { utf8.index(after: $0) } ?? utf8.startIndex
+        guard let dot = utf8.lastIndex(of: UInt8(ascii: ".")), dot > baseStart else { return "" }
+        return path[utf8.index(after: dot)...]
+    }
+
     public static func isFontFile(_ path: String) -> Bool {
-        fileExtensions.contains((path as NSString).pathExtension.lowercased())
+        let ext = fileExtension(of: path)
+        guard !ext.isEmpty else { return false }
+        return fileExtensions.contains(ext.lowercased())
     }
 
     public static func of(path: String) -> FontFormat {
-        switch (path as NSString).pathExtension.lowercased() {
+        switch fileExtension(of: path).lowercased() {
         case "otf": .openTypePostScript
         case "ttf": .openTypeTrueType
         case "ttc", "otc": .collection
@@ -433,7 +443,22 @@ public struct Family: Identifiable, Hashable, Sendable {
 
     private final class Storage: Sendable {
         let fields: Fields
-        init(_ fields: Fields) { self.fields = fields }
+        private let cachedPicks: Mutex<[StylePick]?>
+
+        init(_ fields: Fields, picks: [StylePick]? = nil) {
+            self.fields = fields
+            cachedPicks = Mutex(picks)
+        }
+
+        func picks() -> [StylePick] {
+            if let existing = cachedPicks.withLock({ $0 }) { return existing }
+            let computed = fields.faces.map { StylePick($0.face) }
+            return cachedPicks.withLock { current in
+                if let existing = current { return existing }
+                current = computed
+                return computed
+            }
+        }
     }
 
     private struct Fields: Hashable, Sendable {
@@ -453,8 +478,7 @@ public struct Family: Identifiable, Hashable, Sendable {
         let app: String?
         let isAdobeFonts: Bool
         let position: SwitchPosition
-        let regular: LibraryFace
-        let picks: [StylePick]
+        let regularIndex: Int
         let activeCount: Int
         let hasActive: Bool
         let hasActivatable: Bool
@@ -463,45 +487,76 @@ public struct Family: Identifiable, Hashable, Sendable {
         let temporaryScope: TemporaryScope?
         let fileKinds: String
 
-        init(name: String, faces: [LibraryFace], state: FamilyState, folderIDs: Set<UUID>, manufacturer: String?) {
+        var regular: LibraryFace { faces[regularIndex] }
+
+        init(name: String, faces: [LibraryFace], state: FamilyState, folderIDs: Set<UUID>, manufacturer: String?,
+             regularIndex: Int, classification: Classification, mixesSerifAndSans: Bool, rangeLabel: String, fileKinds: String) {
             precondition(!faces.isEmpty, "A family has at least one face")
             id = name
-            let picks = faces.map { StylePick($0.face) }
-            let regular = Family.nearest(400, in: faces, picks: picks)
+            self.regularIndex = regularIndex
+            let regular = faces[regularIndex]
             self.name = LocalizedNames.name(in: regular.face.localizedFamilyNames)
                 ?? faces.lazy.compactMap { LocalizedNames.name(in: $0.face.localizedFamilyNames) }.first ?? name
             self.faces = faces
             self.state = state
             self.folderIDs = folderIDs
             self.manufacturer = manufacturer
-            dateAdded = faces.compactMap(\.dateAdded).min()
-            isVariable = faces.contains { !$0.face.axes.isEmpty }
-            isMonospaced = faces.contains { $0.face.isMonospaced }
-            hasItalics = faces.contains { $0.face.isItalic }
-            rangeLabel = Family.rangeLabel(of: faces.map(\.face))
-            let apps = Set(faces.map(\.app))
-            app = apps.count == 1 ? apps.first! : nil
-            isAdobeFonts = faces.allSatisfy(\.isAdobeFonts)
-            position = app == nil ? (faces.contains { $0.state.isActive } ? .on : .off) : SwitchPosition(faces.map(\.position))
-            classification = Classification.of(name: name, faces: faces)
-            mixesSerifAndSans = Set(Classification.judged(faces).compactMap(\.letterShape)).isSuperset(of: [.serif, .sansSerif])
-            self.regular = regular
-            self.picks = picks
-            activeCount = faces.count { $0.state.isActive }
-            hasActive = activeCount > 0
-            hasActivatable = faces.contains(where: \.canActivate)
-            hasTemporarilyActivatable = faces.contains(where: \.canActivateTemporarily)
-            hasDeactivatable = faces.contains(where: \.canDeactivate)
-            let scopes = Set(faces.filter(\.state.isActive).map(\.state.temporaryScope))
-            temporaryScope = scopes.count == 1 ? scopes.first! : nil
-            var kinds: [String] = []
-            var lastPath: String?
-            for face in faces where face.face.path != lastPath {
-                lastPath = face.face.path
-                let kind = (face.face.path as NSString).pathExtension.uppercased()
-                if !kinds.contains(kind) { kinds.append(kind) }
+            self.classification = classification
+            self.mixesSerifAndSans = mixesSerifAndSans
+            self.rangeLabel = rangeLabel
+            self.fileKinds = fileKinds
+            var minDate: Date?
+            var variable = false
+            var mono = false
+            var italic = false
+            var allAdobe = true
+            var firstApp: String?
+            var singleApp = true
+            var active = 0
+            var activatable = false
+            var tempActivatable = false
+            var deactivatable = false
+            var firstScope: TemporaryScope?
+            var hasActiveScope = false
+            var singleScope = true
+            for (index, face) in faces.enumerated() {
+                if let date = face.dateAdded, minDate == nil || date < minDate! { minDate = date }
+                if !face.face.axes.isEmpty { variable = true }
+                if face.face.isMonospaced { mono = true }
+                if face.face.isItalic { italic = true }
+                if !face.isAdobeFonts { allAdobe = false }
+                if index == 0 {
+                    firstApp = face.app
+                } else if face.app != firstApp {
+                    singleApp = false
+                }
+                if face.state.isActive {
+                    active += 1
+                    let scope = face.state.temporaryScope
+                    if !hasActiveScope {
+                        hasActiveScope = true
+                        firstScope = scope
+                    } else if scope != firstScope {
+                        singleScope = false
+                    }
+                }
+                if face.canActivate { activatable = true }
+                if face.canActivateTemporarily { tempActivatable = true }
+                if face.canDeactivate { deactivatable = true }
             }
-            fileKinds = kinds.sorted().joined(separator: " · ")
+            dateAdded = minDate
+            isVariable = variable
+            isMonospaced = mono
+            hasItalics = italic
+            app = singleApp ? firstApp : nil
+            isAdobeFonts = allAdobe
+            position = app == nil ? (active > 0 ? .on : .off) : SwitchPosition(faces.map(\.position))
+            activeCount = active
+            hasActive = active > 0
+            hasActivatable = activatable
+            hasTemporarilyActivatable = tempActivatable
+            hasDeactivatable = deactivatable
+            temporaryScope = hasActiveScope && singleScope ? firstScope : nil
         }
     }
 
@@ -522,6 +577,7 @@ public struct Family: Identifiable, Hashable, Sendable {
     public var isAdobeFonts: Bool { storage.fields.isAdobeFonts }
     public var position: SwitchPosition { storage.fields.position }
     public var regular: LibraryFace { storage.fields.regular }
+    var regularIndex: Int { storage.fields.regularIndex }
     public var activeCount: Int { storage.fields.activeCount }
     public var hasActive: Bool { storage.fields.hasActive }
     public var hasActivatable: Bool { storage.fields.hasActivatable }
@@ -569,7 +625,36 @@ public struct Family: Identifiable, Hashable, Sendable {
     public var features: OpenTypeFeatures { faces.reduce([]) { $0.union($1.face.features) } }
 
     public init(name: String, faces: [LibraryFace], state: FamilyState, folderIDs: Set<UUID>, manufacturer: String?) {
-        storage = Storage(Fields(name: name, faces: faces, state: state, folderIDs: folderIDs, manufacturer: manufacturer))
+        precondition(!faces.isEmpty, "A family has at least one face")
+        let picks = faces.map { StylePick($0.face) }
+        let regularIndex = Family.nearestIndex(400, in: faces, picks: picks)
+        let rangeLabel = Family.rangeLabel(of: faces.map(\.face))
+        let classification = Classification.of(name: name, faces: faces)
+        let mixesSerifAndSans = Set(Classification.judged(faces).compactMap(\.letterShape)).isSuperset(of: [.serif, .sansSerif])
+        var kinds: [String] = []
+        var lastPath: String?
+        for face in faces where face.face.path != lastPath {
+            lastPath = face.face.path
+            let kind = FontFormat.fileExtension(of: face.face.path).uppercased()
+            if !kinds.contains(kind) { kinds.append(kind) }
+        }
+        let fileKinds = kinds.sorted().joined(separator: " · ")
+        let fields = Fields(
+            name: name, faces: faces, state: state, folderIDs: folderIDs, manufacturer: manufacturer,
+            regularIndex: regularIndex, classification: classification, mixesSerifAndSans: mixesSerifAndSans,
+            rangeLabel: rangeLabel, fileKinds: fileKinds
+        )
+        storage = Storage(fields, picks: picks)
+    }
+
+    init(name: String, faces: [LibraryFace], state: FamilyState, folderIDs: Set<UUID>, manufacturer: String?,
+         regularIndex: Int, classification: Classification, mixesSerifAndSans: Bool, rangeLabel: String, fileKinds: String) {
+        let fields = Fields(
+            name: name, faces: faces, state: state, folderIDs: folderIDs, manufacturer: manufacturer,
+            regularIndex: regularIndex, classification: classification, mixesSerifAndSans: mixesSerifAndSans,
+            rangeLabel: rangeLabel, fileKinds: fileKinds
+        )
+        storage = Storage(fields, picks: nil)
     }
 
     public func position(overriding faces: [FaceID: SwitchPosition]) -> SwitchPosition {
@@ -578,16 +663,16 @@ public struct Family: Identifiable, Hashable, Sendable {
     }
 
     public func face(nearestWeight weight: Double) -> LibraryFace {
-        weight == 400 || regular.face.weightAxis != nil ? regular : Self.nearest(weight, in: faces, picks: storage.fields.picks)
+        weight == 400 || regular.face.weightAxis != nil ? regular : faces[Self.nearestIndex(weight, in: faces, picks: storage.picks())]
     }
 
-    private static func nearest(_ weight: Double, in faces: [LibraryFace], picks: [StylePick]) -> LibraryFace {
+    private static func nearestIndex(_ weight: Double, in faces: [LibraryFace], picks: [StylePick]) -> Int {
         // Not a style of ornaments, which ties with the Regular in Hoefler Text, unless that's all there is.
         let letters = faces.indices.filter { !faces[$0].face.isOrnaments }
         let candidates = letters.isEmpty ? Array(faces.indices) : letters
         let hasUpright = candidates.contains { !faces[$0].face.isItalic }
         var best: Int?
-        var variable: LibraryFace?
+        var variable: Int?
         // A variable font without a weight axis has all its instances at one weight: the one at its origin, rather than the first one listed, which can be at the end of every axis.
         func rank(_ index: Int) -> (Int, Int, Int, Int, Double, Double) {
             let pick = picks[index], face = faces[index].face, distance = abs(pick.weight - weight)
@@ -598,16 +683,17 @@ public struct Family: Identifiable, Hashable, Sendable {
             let candidate = faces[index]
             if candidate.face.weightAxis != nil {
                 // The instance at the font's origin, the regular weight of those there, rather than the first one, which in SF Pro is Compressed.
-                guard let found = variable else { variable = candidate; continue }
+                guard let foundIndex = variable else { variable = index; continue }
+                let found = faces[foundIndex]
                 if candidate.face.isAtOrigin && (!found.face.isAtOrigin
                     || abs(candidate.face.styleWeight - 400) < abs(found.face.styleWeight - 400)) {
-                    variable = candidate
+                    variable = index
                 }
             } else if best.map({ rank(index) < rank($0) }) ?? true {
                 best = index
             }
         }
-        return variable ?? best.map { faces[$0] } ?? faces[0]
+        return variable ?? best ?? 0
     }
 
     static func rangeLabel(of faces: [FontFace]) -> String {

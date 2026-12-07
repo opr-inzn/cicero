@@ -465,17 +465,21 @@ final class AppModel {
     }
 
     private func restoreLibrary() {
-        let scanner = scanner, records = data.records, folders = data.folders, coverage = coverage
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard coverage.loadSaved(removingOldFile: true) else { return }
-            Task { @MainActor [weak self] in
+        let scanner = scanner, records = data.records, folders = data.folders, coverage = coverage, measurements = measurements
+        let read = SavedLibraryRead {
+            scanner.savedLibrary(records: records, folders: folders)
+        }
+        restoring = read
+        Task.detached(priority: .utility) { [weak self] in
+            await read.finished()
+            let loadedCoverage = coverage.loadSaved(removingOldFile: true)
+            measurements.loadSaved(upgrading: true)
+            guard loadedCoverage else { return }
+            await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.coverageRevision &+= 1
                 self.characterSetLookup.reset()
             }
-        }
-        restoring = SavedLibraryRead {
-            scanner.savedLibrary(records: records, folders: folders)
         }
     }
 
@@ -592,8 +596,9 @@ final class AppModel {
             }
         }
         let restoring = restoring
+        let priority: TaskPriority = check && !hasScanned && scanner.hasSavedLibrary ? .utility : .userInitiated
         // Detached: a task of the main actor starts only once the main thread is free, which at launch is after the window is made.
-        scanTask = Task.detached(priority: .userInitiated) { [weak self] in
+        scanTask = Task.detached(priority: priority) { [weak self] in
             await restoring?.finished()
             do {
                 let library = switch scope {
@@ -721,6 +726,16 @@ final class AppModel {
         // Looking for gone added files every time touches their folder, which may be one macOS asks about, like Downloads.
         if !store.isReadOnly, !new.goneFiles.isEmpty || !data.missingFontFiles.isEmpty { data.noteGoneFiles(new.goneFiles) }
         guard first || rebuilding || new.fingerprint != library.fingerprint else { return endScan(id) }
+        if first, !rebuilding, new.hasSameSnapshot(as: library) {
+            endScan(id)
+            offerEarlierImportCopy()
+            openWaitingFiles()
+            refreshGroups()
+            updateCoverage()
+            updateProblems()
+            Task.detached(priority: .utility) { new.prepareSearch() }
+            return
+        }
         let previousFaces = first ? [] : library.families.map(\.regular.face.id)
         let previousMeasured = first ? [] : measurements.measuredFaceIDs(of: library.families)
         let known = Set(library.families.lazy.flatMap(\.faces).map(\.face.path))
@@ -751,18 +766,19 @@ final class AppModel {
             updateMeasurements()
         }
         updateProblems()
+        Task.detached(priority: .utility) { new.prepareSearch() }
     }
 
     private func fixGoneSubfolderSelection(in library: Library) {
         let gone = selectedItems.filter { item in
             guard case .subfolder(let id, let rel) = item else { return false }
-            return library.folderTrees[id]?.nodes[rel] == nil
+            return library.folderTree(for: id)?.nodes[rel] == nil
         }
         guard !gone.isEmpty else { return }
         var next = selectedItems.subtracting(gone)
         for item in gone {
             guard case .subfolder(let id, let rel) = item, data.folders.contains(where: { $0.id == id }) else { continue }
-            let fallback = FolderTree.ancestors(of: rel).reversed().first { library.folderTrees[id]?.nodes[$0] != nil }
+            let fallback = FolderTree.ancestors(of: rel).reversed().first { library.folderTree(for: id)?.nodes[$0] != nil }
             next.insert(fallback.map { .subfolder(id, $0) } ?? .folder(id))
         }
         if next.isEmpty { selection = .all } else { selectSidebarItems(next) }
@@ -849,6 +865,7 @@ final class AppModel {
         let families = library.families
         let onlineOnly = Set(library.onlineOnlyFamilies.values.joined())
         let coverage = coverage
+        let stamps = scanner.knownStamps()
         let report: @Sendable (Int, Int) -> Void = { [weak self] done, total in
             guard let self else { return }
             Task { @MainActor in
@@ -858,7 +875,7 @@ final class AppModel {
             }
         }
         coverageTask = Task { [weak self] in
-            await coverage.update(families, keepingPaths: onlineOnly, progress: report)
+            await coverage.update(families, keepingPaths: onlineOnly, stamps: stamps, progress: report)
             guard !Task.isCancelled, let self else { return }
             self.coverageProgress = nil
             self.coverageRevision &+= 1
@@ -876,6 +893,7 @@ final class AppModel {
         let run = measurementRun
         let families = library.families
         let measurements = measurements
+        let stamps = scanner.knownStamps()
         measuredAtRefresh = 0
         let report: @Sendable (Int, Int) -> Void = { [weak self] done, total in
             guard let self else { return }
@@ -890,7 +908,7 @@ final class AppModel {
             }
         }
         measurementTask = Task { [weak self] in
-            await measurements.update(families, progress: report)
+            await measurements.update(families, stamps: stamps, progress: report)
             guard !Task.isCancelled, let self else { return }
             self.measurementProgress = nil
             self.measurementRevision &+= 1
@@ -937,6 +955,8 @@ final class AppModel {
             appliedSearch = ""
             return
         }
+        let currentLibrary = library
+        Task.detached(priority: .userInitiated) { currentLibrary.prepareSearch() }
         searchTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled, let self, self.appliedSearch != self.searchText else { return }

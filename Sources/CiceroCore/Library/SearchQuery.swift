@@ -183,7 +183,7 @@ extension Family {
         let upright = Classification.judged(self.faces)[0]
         if upright.familyClass == 5 { terms += SearchQuery.slab }
         if let byClass = Classification(familyClass: upright.familyClass), byClass != classification { terms += byClass.searchTerms }
-        terms += Set(faces.map { ($0.path as NSString).pathExtension.lowercased() }).sorted()
+        terms += Set(faces.map { FontFormat.fileExtension(of: $0.path).lowercased() }).sorted()
         return terms
     }
 

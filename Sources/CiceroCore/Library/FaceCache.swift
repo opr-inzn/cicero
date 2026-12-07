@@ -48,6 +48,22 @@ enum FaceCache {
         return writer.data
     }
 
+    static func hasCurrentHeader(at url: URL, requireNonEmpty: Bool) -> Bool {
+        let fd = open(url.path, O_RDONLY | O_CLOEXEC)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        var header = [UInt8](repeating: 0, count: 12)
+        guard read(fd, &header, 12) == 12 else { return false }
+        return header.withUnsafeBytes { buffer in
+            var reader = ByteReader(buffer: buffer)
+            guard let m = try? reader.u32(), m == magic,
+                  let v = try? reader.u32(), v == version,
+                  let count = try? reader.u32()
+            else { return false }
+            return !requireNonEmpty || count > 0
+        }
+    }
+
     static func decode(_ data: Data) -> [String: CachedFile]? {
         data.withUnsafeBytes { buffer -> [String: CachedFile]? in
             var reader = ByteReader(buffer: buffer)
@@ -94,6 +110,22 @@ struct ByteWriter {
 
     mutating func write(_ value: Int64) {
         withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
+    }
+
+    mutating func write(_ value: UInt64) {
+        withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
+    }
+
+    mutating func write(rawBytes bytes: Data) {
+        write(UInt32(bytes.count))
+        data.append(bytes)
+    }
+
+    mutating func write<T>(array: [T]) {
+        array.withUnsafeBytes { bytes in
+            write(UInt32(bytes.count))
+            data.append(contentsOf: bytes)
+        }
     }
 
     mutating func write(_ value: Double) {
@@ -192,6 +224,29 @@ struct ByteReader {
 
     mutating func i64() throws -> Int64 {
         Int64(littleEndian: buffer.loadUnaligned(fromByteOffset: try take(8), as: Int64.self))
+    }
+
+    mutating func u64() throws -> UInt64 {
+        UInt64(littleEndian: buffer.loadUnaligned(fromByteOffset: try take(8), as: UInt64.self))
+    }
+
+    mutating func rawSlice(_ count: Int) throws -> UnsafeRawBufferPointer {
+        let start = try take(count)
+        return UnsafeRawBufferPointer(rebasing: buffer[start..<start + count])
+    }
+
+    mutating func array<T>(of type: T.Type) throws -> [T] {
+        let byteCount = Int(try u32())
+        let stride = MemoryLayout<T>.stride
+        guard byteCount % stride == 0 else { throw Truncated() }
+        let start = try take(byteCount)
+        let count = byteCount / stride
+        return [T](unsafeUninitializedCapacity: count) { out, initialized in
+            if byteCount > 0, let base = buffer.baseAddress {
+                memcpy(out.baseAddress, base + start, byteCount)
+            }
+            initialized = count
+        }
     }
 
     mutating func double() throws -> Double {

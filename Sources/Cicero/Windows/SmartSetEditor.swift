@@ -139,7 +139,7 @@ private struct RuleRow: View {
         var result: [(id: String, title: String)] = []
         for folder in model.data.namedFolders {
             result.append((folder.id.uuidString, folder.displayName))
-            if model.data.showsSubfolders(for: folder), let tree = model.library.folderTrees[folder.id] {
+            if model.data.showsSubfolders(for: folder), let tree = model.library.folderTree(for: folder.id) {
                 func appendNodes(_ paths: [String], depth: Int) {
                     for rel in paths {
                         guard let node = tree.nodes[rel] else { continue }

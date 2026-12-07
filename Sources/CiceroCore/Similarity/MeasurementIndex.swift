@@ -4,6 +4,7 @@ import Synchronization
 
 public final class MeasurementIndex: Sendable {
     private let file: URL
+    private let plistFile: URL
     private let embedder: LetterEmbedding?
     private let weights: Bool
     private let state = Mutex(State())
@@ -59,11 +60,12 @@ public final class MeasurementIndex: Sendable {
 
     public init(caches: URL, embedder: LetterEmbedding? = nil, weights: Bool = false) {
         self.weights = weights
-        file = caches.appendingPathComponent("letters.plist", isDirectory: false)
+        file = caches.appendingPathComponent("letters.cache", isDirectory: false)
+        plistFile = caches.appendingPathComponent("letters.plist", isDirectory: false)
         self.embedder = embedder
     }
 
-    public func update(_ families: [Family], progress: @escaping @Sendable (Int, Int) -> Void) async {
+    public func update(_ families: [Family], stamps: [String: CoverageStamp] = [:], progress: @escaping @Sendable (Int, Int) -> Void) async {
         let signpost = Signposts.library.beginInterval("Letters")
         defer { Signposts.library.endInterval("Letters", signpost) }
         loadIfNeeded()
@@ -72,7 +74,7 @@ public final class MeasurementIndex: Sendable {
             return state.generation
         }
         let faces = Self.measuredFaces(of: families, weights: weights)
-        let stamped = faces.map { ($0, CoverageStamp.of(path: $0.path)) }
+        let stamped = faces.map { ($0, stamps[$0.path] ?? CoverageStamp.of(path: $0.path)) }
         let retries = embedder.map { !$0.hasFailed } ?? false
         let work = state.withLock { state in
             stamped.filter { face, stamp in
@@ -151,7 +153,7 @@ public final class MeasurementIndex: Sendable {
     }
 
     static func measuredFaces(of families: [Family], weights: Bool = false) -> [FontFace] {
-        families.flatMap { family in
+        let perFamily = families.concurrentMap { family -> [FontFace] in
             var faces = [family.regular.face]
             let extraWeights = weights || (family.classification == .unclassified && !family.mixesSerifAndSans)
             for face in family.kinds.compactMap(family.representative(of:)) + (extraWeights ? family.weightNeighbors : [])
@@ -160,6 +162,12 @@ public final class MeasurementIndex: Sendable {
             }
             return faces
         }
+        var total = 0
+        for group in perFamily { total += group.count }
+        var result: [FontFace] = []
+        result.reserveCapacity(total)
+        for group in perFamily { result.append(contentsOf: group) }
+        return result
     }
 
     public func snapshot() -> Snapshot {
@@ -214,8 +222,8 @@ public final class MeasurementIndex: Sendable {
         state.withLock { state in faces.allSatisfy { state.entries[$0] != nil } }
     }
 
-    public func loadSaved() {
-        loadIfNeeded()
+    public func loadSaved(upgrading: Bool = false) {
+        loadIfNeeded(upgrading: upgrading)
     }
 
     public func clearCache() {
@@ -227,7 +235,10 @@ public final class MeasurementIndex: Sendable {
             $0.saveScheduled = false
             $0.loaded = true
         }
-        saveQueue.async { try? FileManager.default.removeItem(at: self.file) }
+        saveQueue.async {
+            try? FileManager.default.removeItem(at: self.file)
+            try? FileManager.default.removeItem(at: self.plistFile)
+        }
     }
 
     public func flush() {
@@ -255,32 +266,40 @@ public final class MeasurementIndex: Sendable {
 
     // MARK: - Disk cache
 
-    private func loadIfNeeded() {
+    private static let binaryMagic: UInt32 = 0x4C45_5443
+
+    private func loadIfNeeded(upgrading: Bool = true) {
         if state.withLock({ $0.loaded }) { return }
         loadLock.withLock { _ in
             guard let startGeneration = state.withLock({ $0.loaded ? nil : $0.generation }) else { return }
             var decoded: [FaceID: Entry] = [:]
             var tagNames: [String]?
-            if let data = try? Data(contentsOf: file),
-               let cache = try? PropertyListDecoder().decode(CacheFile.self, from: data),
-               cache.version == Self.version {
-                let count = LetterMeasurements.Measure.allCases.count
-                decoded.reserveCapacity(cache.entries.count)
-                tagNames = cache.tagNames
-                for entry in cache.entries {
-                    let values = entry.values.array(of: Float.self), embedding = entry.embedding.array(of: Float.self)
-                    let classification = entry.classification.array(of: Float.self)
-                    let tags = (entry.tags ?? Data()).array(of: Float.self)
-                    guard values.isEmpty || values.count == count, embedding.isEmpty || embedding.count == LetterEmbedding.dimensions,
-                          classification.isEmpty || classification.count == LetterEmbedding.classifications.count else { continue }
-                    decoded[FaceID(path: entry.path, index: entry.index)] = Entry(
-                        stamp: CoverageStamp(modified: entry.modified, size: entry.size),
-                        measurements: values.isEmpty ? nil : LetterMeasurements(values: values),
-                        embedding: embedding.isEmpty ? nil : embedding,
-                        classification: classification.isEmpty ? nil : classification,
-                        tags: tags.isEmpty ? nil : tags,
-                        undrawable: entry.undrawable ?? false
-                    )
+            var needsUpgrade = false
+            if let data = (try? Data(contentsOf: file, options: .mappedIfSafe)) ?? (try? Data(contentsOf: plistFile, options: .mappedIfSafe)) {
+                if let binary = decodeBinary(data) {
+                    decoded = binary.entries
+                    tagNames = binary.tagNames
+                } else if let cache = try? PropertyListDecoder().decode(CacheFile.self, from: data),
+                          cache.version == Self.version {
+                    let count = LetterMeasurements.Measure.allCases.count
+                    decoded.reserveCapacity(cache.entries.count)
+                    tagNames = cache.tagNames
+                    for entry in cache.entries {
+                        let values = entry.values.array(of: Float.self), embedding = entry.embedding.array(of: Float.self)
+                        let classification = entry.classification.array(of: Float.self)
+                        let tags = (entry.tags ?? Data()).array(of: Float.self)
+                        guard values.isEmpty || values.count == count, embedding.isEmpty || embedding.count == LetterEmbedding.dimensions,
+                              classification.isEmpty || classification.count == LetterEmbedding.classifications.count else { continue }
+                        decoded[FaceID(path: entry.path, index: entry.index)] = Entry(
+                            stamp: CoverageStamp(modified: entry.modified, size: entry.size),
+                            measurements: values.isEmpty ? nil : LetterMeasurements(values: values),
+                            embedding: embedding.isEmpty ? nil : embedding,
+                            classification: classification.isEmpty ? nil : classification,
+                            tags: tags.isEmpty ? nil : tags,
+                            undrawable: entry.undrawable ?? false
+                        )
+                    }
+                    needsUpgrade = !decoded.isEmpty
                 }
             }
             state.withLock { state in
@@ -288,6 +307,56 @@ public final class MeasurementIndex: Sendable {
                 for (id, entry) in decoded where state.entries[id] == nil { state.entries[id] = entry }
                 if state.tagNames == nil { state.tagNames = tagNames }
                 state.loaded = true
+                if needsUpgrade, upgrading { state.dirty = true }
+            }
+            if needsUpgrade, upgrading { scheduleSave() }
+        }
+    }
+
+    private func decodeBinary(_ data: Data) -> (entries: [FaceID: Entry], tagNames: [String]?)? {
+        data.withUnsafeBytes { buffer -> (entries: [FaceID: Entry], tagNames: [String]?)? in
+            var reader = ByteReader(buffer: buffer)
+            do {
+                guard try reader.u32() == Self.binaryMagic else { return nil }
+                guard Int(try reader.u32()) == Self.version else { return ([:], nil) }
+                let tagNames: [String]?
+                if try reader.u8() == 1 {
+                    let n = Int(try reader.u32())
+                    var names: [String] = []
+                    names.reserveCapacity(n)
+                    for _ in 0..<n { names.append(try reader.string()) }
+                    tagNames = names
+                } else {
+                    tagNames = nil
+                }
+                let measureCount = LetterMeasurements.Measure.allCases.count
+                let entryCount = Int(try reader.u32())
+                var decoded: [FaceID: Entry] = [:]
+                decoded.reserveCapacity(min(entryCount, reader.remaining / 32))
+                for _ in 0..<entryCount {
+                    let path = try reader.string()
+                    let index = Int(try reader.u32())
+                    let modified = try reader.double()
+                    let size = try reader.i64()
+                    let flags = try reader.u8()
+                    let values = flags & 2 != 0 ? try reader.array(of: Float.self) : []
+                    let embedding = flags & 4 != 0 ? try reader.array(of: Float.self) : []
+                    let classification = flags & 8 != 0 ? try reader.array(of: Float.self) : []
+                    let tags = flags & 16 != 0 ? try reader.array(of: Float.self) : []
+                    guard values.isEmpty || values.count == measureCount, embedding.isEmpty || embedding.count == LetterEmbedding.dimensions,
+                          classification.isEmpty || classification.count == LetterEmbedding.classifications.count else { continue }
+                    decoded[FaceID(path: path, index: index)] = Entry(
+                        stamp: CoverageStamp(modified: modified, size: size),
+                        measurements: values.isEmpty ? nil : LetterMeasurements(values: values),
+                        embedding: embedding.isEmpty ? nil : embedding,
+                        classification: classification.isEmpty ? nil : classification,
+                        tags: tags.isEmpty ? nil : tags,
+                        undrawable: flags & 1 != 0
+                    )
+                }
+                return (decoded, tagNames)
+            } catch {
+                return nil
             }
         }
     }
@@ -332,17 +401,37 @@ public final class MeasurementIndex: Sendable {
     private func write(_ entries: [FaceID: Entry], tagNames: [String]?) -> Bool {
         let signpost = Signposts.library.beginInterval("Save letters")
         defer { Signposts.library.endInterval("Save letters", signpost) }
-        let cache = CacheFile(version: Self.version, entries: entries.map { id, entry in
-            CacheEntry(path: id.path, index: id.index, modified: entry.stamp.modified, size: entry.stamp.size,
-                       values: Data(array: entry.measurements?.values ?? []), embedding: Data(array: entry.embedding ?? []),
-                       classification: Data(array: entry.classification ?? []), tags: entry.tags.map { Data(array: $0) },
-                       undrawable: entry.undrawable ? true : nil)
-        }, tagNames: tagNames)
-        let encoder = PropertyListEncoder()
-        encoder.outputFormat = .binary
-        guard let data = try? encoder.encode(cache) else { return false }
+        var writer = ByteWriter()
+        writer.data.reserveCapacity(entries.count * 768 + 512)
+        writer.write(Self.binaryMagic)
+        writer.write(UInt32(Self.version))
+        if let tagNames {
+            writer.write(UInt8(1))
+            writer.write(UInt32(tagNames.count))
+            for name in tagNames { writer.write(name) }
+        } else {
+            writer.write(UInt8(0))
+        }
+        writer.write(UInt32(entries.count))
+        for (id, entry) in entries {
+            writer.write(id.path)
+            writer.write(UInt32(id.index))
+            writer.write(entry.stamp.modified)
+            writer.write(entry.stamp.size)
+            let values = entry.measurements?.values ?? []
+            let embedding = entry.embedding ?? []
+            let classification = entry.classification ?? []
+            let tags = entry.tags ?? []
+            let flags: UInt8 = (entry.undrawable ? 1 : 0) | (values.isEmpty ? 0 : 2) | (embedding.isEmpty ? 0 : 4)
+                | (classification.isEmpty ? 0 : 8) | (tags.isEmpty ? 0 : 16)
+            writer.write(flags)
+            if !values.isEmpty { writer.write(array: values) }
+            if !embedding.isEmpty { writer.write(array: embedding) }
+            if !classification.isEmpty { writer.write(array: classification) }
+            if !tags.isEmpty { writer.write(array: tags) }
+        }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        return (try? data.write(to: file, options: .atomic)) != nil
+        return (try? writer.data.write(to: file, options: .atomic)) != nil
     }
 
     private struct CacheFile: Codable {

@@ -95,7 +95,9 @@ final class Updates {
         controller.startUpdater()
         if checksAutomatically {
             status = .checking
-            controller.updater.checkForUpdatesInBackground()
+            DispatchQueue.main.async { [weak self] in
+                self?.controller.updater.checkForUpdatesInBackground()
+            }
         }
         observation = controller.updater.observe(\.canCheckForUpdates, options: [.initial, .new]) { [weak self] _, _ in
             DispatchQueue.main.async {

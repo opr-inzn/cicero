@@ -32,8 +32,9 @@ final class ClassificationGuesser {
     }
 
     func guess(_ families: [Family], found: @escaping () -> Void) {
+        guard Self.availability == .available else { return }
         pending = families.filter { guesses[$0.id] == nil && !failed.contains($0.id) }.map(Question.init)
-        guard task == nil, !pending.isEmpty, Self.availability == .available else { return }
+        guard task == nil, !pending.isEmpty else { return }
         task = Task { [weak self] in await self?.work(found: found) }
     }
 

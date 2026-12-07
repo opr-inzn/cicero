@@ -667,7 +667,7 @@ extension AppModel {
             let joined: [Family] = switch target {
             case .folder(let id): families.filter { $0.folderIDs.contains(id) }
             case .subfolder(let id, let rel):
-                families.filter { library.folderTrees[id]?.nodes[rel]?.families.contains($0.id) == true }
+                families.filter { library.folderTree(for: id)?.nodes[rel]?.families.contains($0.id) == true }
             default: families
             }
             if let shown = joined.first {

@@ -35,14 +35,16 @@ public final class UserDataStore: Sendable {
                 readOnly.withLock { $0 = UserData.unreadableMessage }
                 return UserData()
             }
-            let newer = UserData.isFromNewerVersion(data)
-            if newer { readOnly.withLock { $0 = UserData.newerVersionMessage } }
             if var decoded = try? JSONDecoder().decode(UserData.self, from: data) {
+                if decoded.isFromNewerVersion { readOnly.withLock { $0 = UserData.newerVersionMessage } }
                 decoded.updateLicenseTags()
                 return decoded
             }
-            // Never a newer Cicero's file, which only holds what this one can't read: it stays, untouched, for that Cicero.
-            if newer { return UserData() }
+            if UserData.isFromNewerVersion(data) {
+                readOnly.withLock { $0 = UserData.newerVersionMessage }
+                // Never a newer Cicero's file, which only holds what this one can't read: it stays, untouched, for that Cicero.
+                return UserData()
+            }
             // Keep a damaged file for the user instead of silently writing over it.
             if !setAside() { readOnly.withLock { $0 = UserData.unreadableMessage } }
             return UserData()
