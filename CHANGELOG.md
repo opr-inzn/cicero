@@ -17,6 +17,7 @@ Each version’s notes here become its release notes on the [releases page](http
 - **No surprise downloads:** Cicero no longer makes macOS download online-only fonts from iCloud Drive, Dropbox or Google Drive on its own. When an action needs them, Cicero asks first and shows the download. The `cicero` command asks too, and downloads with `--yes`. A font the cloud service brings back goes on only if it was on before.
 - **Add Fonts where you are:** with a folder, tag, location or subfolder selected, **File → Add Fonts** (⌘O) adds the files there, as a drop on the window does. The panel says where they go.
 - **Random texts in the CLI:** `cicero compare --sample pangram` draws a random pangram, and `--sample wikipedia --language de` the start of a random Wikipedia article.
+- **Removing a location turns its fonts off:** the fonts Cicero turned on in a location now go off when you remove it, unless another location still holds them. Before, they went off only with **Activate Fonts** chosen next to **When you add a location**. **Undo** turns them on again.
 - Performance improvements and bug fixes.
 
 ## 0.13.0

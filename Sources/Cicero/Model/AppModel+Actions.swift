@@ -769,7 +769,7 @@ extension AppModel {
     }
 
     func removingFolders(_ ids: Set<UUID>) -> [LibraryFace] {
-        let keptOn = data.activatesLocationFonts ? turnOffKeptFonts(in: data.folders.filter { ids.contains($0.id) && $0.appName == nil }) : []
+        let keptOn = turnOffKeptFonts(in: data.folders.filter { ids.contains($0.id) && $0.appName == nil })
         let values = Set(ids.map(\.uuidString))
         let prefixes = ids.map { $0.uuidString + "/" }
         for index in data.smartSets.indices {
@@ -792,7 +792,12 @@ extension AppModel {
             let operation = expect(faces, at: .on)
             enqueue { model in
                 let library = (try? await model.scanner.scan(model.scanInput, progress: { _ in })) ?? model.library
-                let on = library.families.flatMap(\.faces).filter { paths.contains($0.face.path) && $0.canActivate }
+                let on = library.families.flatMap(\.faces)
+                    .filter { paths.contains($0.face.path) || $0.otherCopies.contains(where: paths.contains) }
+                    .flatMap(\.everyCopy)
+                    .filter { paths.contains($0.face.path) && $0.canActivate }
+                    // Without its copies, or activate would turn on an installed copy of it in ~/Library/Fonts in its place.
+                    .map { LibraryFace(face: $0.face, state: $0.state, app: $0.app) }
                 let result = on.isEmpty ? ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: "")
                     : await model.engine.activate(on, method: .inPlace, records: model.data.records)
                 model.finish(result, operation: operation)
@@ -992,7 +997,26 @@ extension AppModel {
     }
 
     private func turnOffKeptFonts(in folders: [WatchedFolder]) -> [LibraryFace] {
-        let targets = faces(in: folders).filter { $0.canDeactivate && data.records.inPlace.contains($0.face.path) }
+        let removed = folders.flatMap { FolderPath.prefixes(of: $0) }
+        let inPlace = data.records.inPlace
+        guard !removed.isEmpty, !inPlace.isEmpty else { return [] }
+        let inRemoved = { (path: String) in inPlace.contains(path) && removed.contains(where: path.hasPrefix) }
+        let candidates = library.families.flatMap(\.faces)
+            .filter { inRemoved($0.face.path) || $0.otherCopies.contains(where: inRemoved) }
+            .flatMap(\.everyCopy)
+            .filter { copy in
+                guard case .active(.inPlace) = copy.state, copy.app == nil else { return false }
+                return inRemoved(copy.face.path) && !locations.isInInactiveFolder(copy.face.path)
+            }
+        guard !candidates.isEmpty else { return [] }
+        let leaving = Set(folders.map(\.id))
+        let staying = data.scannedFolders().filter { !leaving.contains($0.id) }.flatMap { FolderPath.prefixes(of: $0) }
+        let added = Set(data.fontFiles.flatMap(FolderPath.spellings(of:)))
+        let targets = candidates.filter { copy in
+            FolderPath.spellings(of: copy.face.path).allSatisfy { path in
+                WatchedFolder.detectAppName(forPath: path) == nil && !staying.contains(where: path.hasPrefix) && !added.contains(path)
+            }
+        }
         guard !targets.isEmpty else { return [] }
         let operation = expect(targets, at: .off)
         enqueue { model in

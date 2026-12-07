@@ -141,6 +141,10 @@ public struct FolderTree: Equatable, Sendable {
 }
 
 public enum FolderPath {
+    public static func spellings(of path: String) -> Set<String> {
+        LibraryScanner.linkedPaths(path).union([path])
+    }
+
     public static func prefixes(of folder: WatchedFolder, relativePath: String? = nil) -> [String] {
         let base = relativePath.map { folder.path + "/" + $0 } ?? folder.path
         let real = LibraryScanner.realPath(base)

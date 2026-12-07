@@ -33,7 +33,7 @@ Right-click a folder or smart folder in the sidebar and choose **Activate** to t
 
 Right-click a location in the sidebar and choose **Activate** to turn on every font in it, **Activate Temporarily** to turn them on until Cicero quits, or **Deactivate** to turn them off. They stay where they are, whatever you chose next to **When you add font files**.
 
-To have the fonts of every location you add go on by themselves, choose **Activate Fonts** next to **When you add a location** in **Preferences → Locations**. Fonts you put in a location later then go on by themselves too, and a font you turn off stays off, also when the folder is on a disk you unplug and connect again, or a cloud service takes the font off your Mac and brings it back. Fonts already in a location keep their state when you change this. With **Activate Fonts** chosen, removing a location turns off the fonts Cicero turned on in it.
+To have the fonts of every location you add go on by themselves, choose **Activate Fonts** next to **When you add a location** in **Preferences → Locations**. Fonts you put in a location later then go on by themselves too, and a font you turn off stays off, also when the folder is on a disk you unplug and connect again, or a cloud service takes the font off your Mac and brings it back. Fonts already in a location keep their state when you change this. Removing a location always turns off the fonts Cicero turned on in it, unless another location, Cicero’s Library or Added Fonts still holds them. Fonts on until Cicero quits stay on until then.
 
 ## Copy or use in place
 
