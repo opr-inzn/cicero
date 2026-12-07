@@ -242,6 +242,7 @@ public struct ActivationResult: Sendable {
     public var trashed: [String: String] = [:]
     public var switched: [FaceID: String] = [:]
     public var onlineOnly: [String] = []
+    public var keptNote: String?
 
     public init(records: ActivationRecords, succeeded: Int, failed: [String], message: String) {
         self.records = records
@@ -569,6 +570,8 @@ public struct ActivationEngine: Sendable {
 
     private func deactivate(_ faces: [LibraryFace], records: ActivationRecords, trashingCopies: Bool = false,
                             moved: inout [String: String]) async -> ActivationResult {
+        // Moving a file out of a shared folder would take it away from everyone who shares it, so it stays and only its app keeps it on.
+        let kept = Self.inSharedAppFolders(faces, records: records)
         var records = records
         var failed: [String] = []
         var locked: [String] = []
@@ -586,7 +589,7 @@ public struct ActivationEngine: Sendable {
                 continue
             }
             if face.app != nil, records.appFolderOrigins[path] == nil {
-                leaving.append(path)
+                if !kept.contains(path) { leaving.append(path) }
                 switch face.state.source {
                 case .inPlace, .otherApp: persistent.append(path)
                 case .temporary: session.append(path)
@@ -647,7 +650,7 @@ public struct ActivationEngine: Sendable {
                     failed.append(path)
                 } else {
                     records.inPlace.remove(path)
-                    if !leaving.contains(path) { succeeded += 1 }
+                    if !leaving.contains(path), !kept.contains(path) { succeeded += 1 }
                 }
             }
         }
@@ -660,7 +663,7 @@ public struct ActivationEngine: Sendable {
                 if !stuck.contains(path) { records.temporary[path] = nil }
                 if stuck.contains(path) || stuckForGood.contains(path) {
                     failed.append(path)
-                } else if !leaving.contains(path) {
+                } else if !leaving.contains(path), !kept.contains(path) {
                     succeeded += 1
                 }
             }
@@ -671,12 +674,19 @@ public struct ActivationEngine: Sendable {
             succeeded += movedOut.succeeded
             failed += movedOut.failed
         }
-        let done = Set(inFontsFolder + persistent + session + leaving).subtracting(failed)
-        let message = failed.isEmpty && succeeded == 0 && !locked.isEmpty
+        let done = Set(inFontsFolder + persistent + session + leaving).subtracting(failed).subtracting(kept)
+        var message = failed.isEmpty && succeeded == 0 && !locked.isEmpty
             ? (locked.count == 1 ? "This font is managed by macOS or another app" : "These fonts are managed by macOS or another app")
             : Self.message("Deactivated", "deactivate", succeeded: succeeded, failed: failed.count + locked.count,
                            done: Self.names(of: faces, in: done), undone: Self.names(of: faces, in: Set(failed + locked)))
-        return ActivationResult(records: records, succeeded: succeeded, failed: failed + locked, message: message)
+        let keptOn = kept.subtracting(failed)
+        let note = keptOn.isEmpty ? nil : Self.keptNote(faces.filter { keptOn.contains($0.face.path) })
+        if let note {
+            message = succeeded == 0 && failed.isEmpty && locked.isEmpty ? note : "\(message). \(note)"
+        }
+        var result = ActivationResult(records: records, succeeded: succeeded, failed: failed + locked, message: message)
+        result.keptNote = note
+        return result
     }
 
     @concurrent
@@ -1287,6 +1297,15 @@ public struct ActivationEngine: Sendable {
             return failed == 1 ? "Couldn’t \(verb) the font" : "Couldn’t \(verb) \(failed) files"
         }
         return "Couldn’t \(verb) \(failed) of \(succeeded + failed) files"
+    }
+
+    private static func keptNote(_ faces: [LibraryFace]) -> String? {
+        guard let names = FontNames.describe(faces) else { return nil }
+        let apps = Set(faces.compactMap(\.app))
+        let folders = Set(faces.map { ($0.face.path as NSString).deletingLastPathComponent })
+        let app = apps.count == 1 ? apps.first.map(FaceState.appDescription) : nil
+        let folder = folders.count == 1 ? folders.first.map { "“\(($0 as NSString).lastPathComponent)” is shared" } : nil
+        return "Kept \(names) active in \(app ?? "their apps"), because \(folder ?? "their folders are shared")"
     }
 
     private static func names(of faces: [LibraryFace], in paths: Set<String>) -> String? {

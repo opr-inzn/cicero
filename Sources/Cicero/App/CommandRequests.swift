@@ -160,10 +160,10 @@ final class AppRequestWriter: Writer {
     func deactivate(_ faces: [LibraryFace]) async throws -> ActivationResult {
         try await withCheckedThrowingContinuation { continuation in
             let queued = model.enqueue { model in
-                let operation = model.expect(faces, at: .off)
+                let (operation, changing) = model.expectDeactivated(faces)
                 let records = model.data.records
                 let result = await model.engine.deactivate(faces, records: records)
-                model.finish(result, operation: operation, undo: model.undo(restoring: faces, result: result, records: records))
+                model.finish(result, operation: operation, undo: model.undo(restoring: changing, result: result, records: records))
                 continuation.resume(returning: result)
             }
             if !queued { continuation.resume(throwing: CommandError(.failed, model.store.readOnlyMessage)) }

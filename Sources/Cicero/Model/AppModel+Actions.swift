@@ -128,36 +128,26 @@ extension AppModel {
         deactivate(families.flatMap(\.faces))
     }
 
-    func deactivate(_ faces: [LibraryFace], confirmed: Bool = false) {
+    func deactivate(_ faces: [LibraryFace]) {
         let targets = faces.filter(\.canDeactivate)
         guard !targets.isEmpty else {
             return showToast(faces.contains { $0.state.isActive } ? "These fonts are managed by macOS or another app" : "Nothing to deactivate")
         }
-        if !confirmed, let prompt = movingOutPrompt(for: targets) {
-            return ask(overActivationSheets: true) { $0.movingOutPrompt = prompt }
-        }
         performDeactivation(targets)
     }
 
-    private func movingOutPrompt(for faces: [LibraryFace]) -> MovingOutPrompt? {
-        ActivationQuestions.movingOut(for: faces, data: data)
-    }
-
-    func confirm(_ prompt: MovingOutPrompt, movingOut: Bool) {
-        if movingOut { return deactivate(prompt.faces, confirmed: true) }
-        let shared = Set(prompt.shared.map(\.id))
-        let others = prompt.faces.filter { !shared.contains($0.id) }
-        let keptOn = prompt.shared.filter { $0.position == .on }
-        if !keptOn.isEmpty { useInAppOnly(keptOn) }
-        if !others.isEmpty { deactivate(others, confirmed: true) }
+    func expectDeactivated(_ faces: [LibraryFace]) -> (operation: Int, changing: [LibraryFace]) {
+        let kept = ActivationEngine.inSharedAppFolders(faces, records: data.records)
+        let operation = expect(faces) { kept.contains($0.face.path) ? .app : .off }
+        return (operation, faces.filter { !kept.contains($0.face.path) || $0.position != .app })
     }
 
     func performDeactivation(_ faces: [LibraryFace]) {
-        let operation = expect(faces, at: .off)
+        let (operation, changing) = expectDeactivated(faces)
         enqueue { model in
             let records = model.data.records
             let result = await model.engine.deactivate(faces, records: records)
-            model.finish(result, operation: operation, undo: model.undo(restoring: faces, result: result, records: records))
+            model.finish(result, operation: operation, undo: model.undo(restoring: changing, result: result, records: records))
         }
     }
 
@@ -278,16 +268,19 @@ extension AppModel {
         }
         guard !off.isEmpty || !app.isEmpty || !on.isEmpty || !untilQuit.isEmpty || !forApps.isEmpty else { return }
         afterDownloading((app + on + untilQuit).map(\.face.path), to: .turnOn) { [self] in
-            let operations = [(off, SwitchPosition.off), (app, .app), (on + untilQuit, .on)].filter { !$0.0.isEmpty }.map { expect($0.0, at: $0.1) }
+            let operations = (off.isEmpty ? [] : [expectDeactivated(off).operation])
+                + [(app, SwitchPosition.app), (on + untilQuit, .on)].filter { !$0.0.isEmpty }.map { expect($0.0, at: $0.1) }
             let named = found.map(\.current)
             enqueue { model in
                 var records = model.data.records
                 var failed: [String] = []
                 var failure: String?
+                var kept: String?
                 func take(_ result: ActivationResult) {
                     records = result.records
                     failed += result.failed
                     if !result.failed.isEmpty, failure == nil { failure = result.message }
+                    kept = kept ?? result.keptNote
                 }
                 if !off.isEmpty { take(await model.engine.deactivate(off, records: records)) }
                 if !app.isEmpty { take(await model.engine.useInAppOnly(app, records: records)) }
@@ -296,7 +289,7 @@ extension AppModel {
                     face.state.isActive ? LibraryFace(face: face.face, state: face.app.map(FaceState.appOnly) ?? .inactive, copies: face.copies, app: face.app) : face
                 }
                 if !temporary.isEmpty { take(await model.engine.activateTemporarily(temporary, records: records)) }
-                let message = failure ?? "\(FontNames.describe(named) ?? "Fonts") restored"
+                let message = failure ?? ["\(FontNames.describe(named) ?? "Fonts") restored", kept].compactMap { $0 }.joined(separator: ". ")
                 model.finish(ActivationResult(records: records, succeeded: 0, failed: failed, message: message), operations: operations)
                 model.appSets.allow(forApps)
             }

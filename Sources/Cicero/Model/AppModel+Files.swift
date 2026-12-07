@@ -35,7 +35,7 @@ extension AppModel {
     private func addPanelText(for target: SidebarItem?) -> (prompt: String, message: String) {
         let installs = installsAddedFiles ? "Install" : "Add"
         let byMethod = switch data.installMethod {
-        case .copy: "They’re copied into \(installPlace) and activated. The originals stay where they are."
+        case .copy: "They’re copied into \(installPlace) and activated. Originals stay where they are."
         case .move: "They’re moved into \(installPlace) and activated."
         case .inPlace: "They’re listed in your library where they are, without being activated."
         case .ask: "Cicero asks whether to copy them into \(installPlace), move them there or leave them where they are."
@@ -52,7 +52,7 @@ extension AppModel {
             guard let target, let location = dropLocation(for: target) else { break }
             let effect = InstallSheet.effect(of: location, one: false)
             let message = switch data.installMethod {
-            case .copy: "Choose font files. Cicero copies them into “\(location.name)”\(effect). The originals stay where they are."
+            case .copy: "Choose font files. Cicero copies them into “\(location.name)”\(effect). Originals stay where they are."
             case .move: "Choose font files. Cicero moves them into “\(location.name)”\(effect). The folders they were in stay."
             case .inPlace: "Choose font files. \(byMethod)"
             case .ask: "Choose font files. Cicero asks whether to copy them into “\(location.name)”, move them there or leave them where they are."

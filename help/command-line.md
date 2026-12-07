@@ -72,7 +72,7 @@ args = ["mcp"]
 Then ask, for example: “Which of my serif fonts have all of Adobe Latin 3? Show me three of them side by side.”
 
 - **The tools’ inputs** are the command’s options without `--`, in camelCase: `--all-styles` is `allStyles`, `--system-fonts` is `systemFonts` (and `false` for `--no-system-fonts`). The names a command takes are `family`, `families`, `names`, `words`, `tag` or `folder`, as in its help.
-- **Changes.** The tools tell the agent app which ones only read, and which ones turn fonts off or take tags, folders and families away, so it can ask you first. When Cicero asks before a change (more than 100 families, fonts moving out of a folder others share, or fonts to download that are online only), the tool answers with the question and changes nothing. The agent then asks you, and does the change only when you say yes.
+- **Changes.** The tools tell the agent app which ones only read, and which ones turn fonts off or take tags, folders and families away, so it can ask you first. When Cicero asks before a change (more than 100 families, or fonts to download that are online only), the tool answers with the question and changes nothing. The agent then asks you, and does the change only when you say yes.
 - **Only find and check:** use `cicero mcp --read-only` in place of `cicero mcp`. The agent then has no tools that change things.
 - **Pictures** from `compare` go in the temporary folder (the tool has no `png` input, so an agent can’t write over your files with it), and to the agent up to 8000 pixels high and wide. For a larger picture, the agent gets only its path.
 - The agent app starts `cicero mcp` itself and stops it when it quits. It never opens Cicero. Each tool reads your library again, so it always has what you changed in Cicero.
@@ -182,7 +182,7 @@ Names must be exact, but capitals don’t matter. When a name isn’t right, not
 
 **While Cicero is open,** Cicero makes the change, so you see it in its window at once. Fonts you turn on or off from the command get a message in Cicero’s window with **Undo**. **While Cicero is closed,** the command makes the change itself, and Cicero has it when it opens.
 
-**Questions:** Cicero asks before it turns on more than 100 families at once, before it moves fonts out of a folder others share (see [Activating fonts](activating.md)), and before it downloads fonts that are online only in iCloud Drive, Dropbox or Google Drive. The command asks the same question in Terminal: type `y` to go on. Add `--yes` to answer yes. A script or agent without a terminal gets the question in the answer (exit code 4), and nothing changes until it asks again with `--yes`.
+**Questions:** Cicero asks before it turns on more than 100 families at once, and before it downloads fonts that are online only in iCloud Drive, Dropbox or Google Drive. The command asks the same question in Terminal: type `y` to go on. Add `--yes` to answer yes. A script or agent without a terminal gets the question in the answer (exit code 4), and nothing changes until it asks again with `--yes`.
 
 ## How up to date it is
 
@@ -239,7 +239,7 @@ Every change answers `{ "schema": 1, "changed": ["Inter"], "unchanged": ["Roboto
 
 ### Errors
 
-An error is `{ "schema": 1, "error": { "code": "notFound", "message": "…", "suggestions": ["Inter"] } }`, and the command exits with the codes below. A question adds `"question": { "kind": "manyFamilies", "title": "Activate 120 Families?", "message": "…" }` (`kind` is `manyFamilies`, `movingOutOfSharedFolder` or `onlineOnly`).
+An error is `{ "schema": 1, "error": { "code": "notFound", "message": "…", "suggestions": ["Inter"] } }`, and the command exits with the codes below. A question adds `"question": { "kind": "manyFamilies", "title": "Activate 120 Families?", "message": "…" }` (`kind` is `manyFamilies` or `onlineOnly`).
 
 | Exit code | `code` | |
 |---|---|---|
@@ -249,7 +249,7 @@ An error is `{ "schema": 1, "error": { "code": "notFound", "message": "…", "su
 | 4 | `needsConfirmation` | the change asks first; nothing changed. Ask the user, then run it again with `--yes` |
 | 5 | `busy` | Cicero is open but didn’t take the change within 5 seconds, or another `cicero` command was making one; nothing changed |
 
-`activate` and `deactivate` exit with 6 when a file couldn’t be turned on or off, also when others could. The answer is the same as with 0: `failed` lists those files and why, `changed` the families that did change.
+`activate` and `deactivate` exit with 6 when a file couldn’t be turned on or off, also when others could. A font in a shared app folder counts too, since it stays on in its app (see [Activating fonts](activating.md)). The answer is the same as with 0: `failed` lists those files and why, `changed` the families that did change.
 
 `coverage` exits with 3 when the family lacks characters. It isn’t an error: the answer is the same as with 0, with `"covered": false`. A script can ask `if cicero coverage Inter --set adobe-latin-3 > /dev/null` without reading the JSON. When the font file is online only, Cicero can’t read its characters: `coverage` fails with `failed` (exit 1) until you download the file.
 

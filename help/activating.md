@@ -41,7 +41,7 @@ Turning a font on never copies it. Fonts in your [locations](organizing.md#locat
 
 | | Install a copy | Leave files where they are |
 | --- | --- | --- |
-| What happens | Cicero copies the files into your Fonts folder, `~/Library/Fonts`. The originals stay where they are. | Cicero tells macOS to use the files from where they are. Nothing is copied. |
+| What happens | Cicero copies the files into your Fonts folder, `~/Library/Fonts`. Originals stay where they are. | Cicero tells macOS to use the files from where they are. Nothing is copied. |
 | Good for | Fonts you always need, or fonts on a disk you unplug | Large libraries you keep in one place |
 | Watch out | Takes disk space | The fonts stop working if their files move or their disk is unplugged, and Microsoft Office can’t use them |
 
@@ -198,7 +198,7 @@ The family’s right-click menu has the same choices: **Activate in All Apps**, 
 
 - **On in every app** uses the file where it is. Nothing is copied.
 - **Off everywhere** moves the file into Cicero’s [Inactive folder](#the-inactive-folder) and remembers where it was, because the app would load it otherwise. Turning it on again, or **Activate in Adobe Apps Only**, puts it back first.
-- When the folder syncs with iCloud Drive, Dropbox, Google Drive, OneDrive or another cloud service, or is on a server, moving a file out of it takes the file away for everyone who shares the folder. So Cicero asks first: **Move and Deactivate**, **Keep On in Adobe Apps**, which turns the font off in every other app and leaves the file where it is, or **Cancel**. To stop the question, check **Don’t ask again**, or turn off **Ask before moving fonts out of shared folders** in **Preferences → General**.
+- When the folder syncs with iCloud Drive, Dropbox, Google Drive, OneDrive or another cloud service, or is on a server, Cicero never moves a file out of it, because that would take the file away for everyone who shares the folder. Turning such a font off turns it off in every other app, and leaves it on in Adobe apps.
 - Some app folders, like InDesign’s, are owned by the system, and Cicero can’t move files out of them. Their fonts can’t be turned off everywhere.
 
 ## Turn on the fonts a document uses

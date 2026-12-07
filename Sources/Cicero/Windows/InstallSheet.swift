@@ -19,7 +19,7 @@ struct InstallSheet: View {
                     let into = "into “\(location.name)”\(Self.effect(of: location, one: one))"
                     option("Copy Into “\(location.name)”", icon: "doc.on.doc",
                            detail: one ? "Copies the file \(into). The original stays where it is."
-                               : "Copies the files \(into). The originals stay where they are.") { choose(.copy) }
+                               : "Copies the files \(into). Originals stay where they are.") { choose(.copy) }
                     if prompt.offersMove {
                         option("Move Into “\(location.name)”", icon: "folder",
                                detail: one ? "Moves the file \(into). The folder it was in stays."
@@ -28,7 +28,7 @@ struct InstallSheet: View {
                 } else {
                     option(model.data.installsIntoFontLibrary ? "Copy Into Cicero’s Library" : "Copy Into Fonts Folder", icon: "doc.on.doc",
                            detail: one ? "Copies the file into \(model.installPlace) and activates it. The original stays where it is."
-                               : "Copies the files into \(model.installPlace) and activates them. The originals stay where they are.") { choose(.copy) }
+                               : "Copies the files into \(model.installPlace) and activates them. Originals stay where they are.") { choose(.copy) }
                     if prompt.offersMove {
                         option(model.data.installsIntoFontLibrary ? "Move Into Cicero’s Library" : "Move Into Fonts Folder", icon: "folder",
                                detail: one ? "Moves the file into \(model.installPlace) and activates it. The folder it was in stays."
@@ -106,35 +106,6 @@ private struct OptionButtonStyle: ButtonStyle {
 extension View {
     func confirmsManyActivations(when isActive: Bool = true) -> some View {
         modifier(ManyActivationConfirmation(isActive: isActive))
-            .modifier(MovingOutConfirmation(isActive: isActive))
-    }
-}
-
-private struct MovingOutConfirmation: ViewModifier {
-    let isActive: Bool
-    @Environment(AppModel.self) private var model
-
-    func body(content: Content) -> some View {
-        content.background {
-            Color.clear
-                .alert(
-                    model.movingOutPrompt?.title ?? "",
-                    isPresented: Binding(get: { isActive && model.movingOutPrompt != nil }, set: { if !$0 { model.movingOutPrompt = nil } }),
-                    presenting: model.movingOutPrompt
-                ) { prompt in
-                    Button("Move and Deactivate") { model.confirm(prompt, movingOut: true) }
-                    if let keep = prompt.keepTitle {
-                        Button(keep) { model.confirm(prompt, movingOut: false) }
-                    }
-                    Button("Cancel", role: .cancel) {}
-                } message: { prompt in
-                    Text(prompt.message)
-                }
-                .dialogSuppressionToggle("Don’t ask again", isSuppressed: Binding(
-                    get: { !model.data.asksBeforeMovingOutOfSharedFolders },
-                    set: { model.data.asksBeforeMovingOutOfSharedFolders = !$0 }
-                ))
-        }
     }
 }
 

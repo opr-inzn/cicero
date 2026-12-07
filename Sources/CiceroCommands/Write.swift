@@ -149,13 +149,11 @@ public enum WriteRunner {
             if tag != nil { throw tagGone }
             let (faces, _) = try targets(families: families, folder: folder, in: context)
             let wanted = faces.filter(\.canDeactivate)
-            if !request.confirmed, let prompt = ActivationQuestions.movingOut(for: wanted, data: writer.data) {
-                throw CommandError(.needsConfirmation, "\(prompt.message) Add --yes to turn them off anyway.",
-                                   question: .init(kind: "movingOutOfSharedFolder", title: prompt.title, message: prompt.message))
-            }
             let records = writer.data.records
-            let result = wanted.isEmpty ? nil : try await writer.deactivate(wanted)
-            return answer(faces: faces, wanted: wanted, result: result, records: records, on: false)
+            let kept = ActivationEngine.inSharedAppFolders(wanted, records: records)
+            let turning = wanted.filter { !kept.contains($0.face.path) || $0.position != .app }
+            let result = turning.isEmpty ? nil : try await writer.deactivate(turning)
+            return answer(faces: faces, wanted: wanted, result: result, records: records, on: false, kept: kept)
         case .tagCreate(let name, let color):
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { throw CommandError.invalid("A tag needs a name.") }
@@ -311,7 +309,8 @@ public enum WriteRunner {
         return (found.flatMap(\.faces), found.count == 1 ? found[0].name : "\(found.count.plain) families")
     }
 
-    static func answer(faces: [LibraryFace], wanted: [LibraryFace], result: ActivationResult?, records: ActivationRecords, on: Bool) -> JSON {
+    static func answer(faces: [LibraryFace], wanted: [LibraryFace], result: ActivationResult?, records: ActivationRecords, on: Bool,
+                       kept: Set<String> = []) -> JSON {
         let failedFiles = result.map { FailedFiles($0, faces: wanted, records: records) }
         var order: [String] = []
         var seen = Set<String>()
@@ -325,13 +324,22 @@ public enum WriteRunner {
                 continue
             }
             let failedPaths = turned.map { failedFiles?.paths(of: $0) ?? [] }
-            if failedPaths.contains(where: \.isEmpty) { changed.append(family) }
+            if zip(turned, failedPaths).contains(where: { face, paths in paths.isEmpty && (!kept.contains(face.face.path) || face.position != .app) }) {
+                changed.append(family)
+            }
             var paths = Set<String>()
             for path in failedPaths.joined() where paths.insert(path).inserted {
                 var object = JSONObject()
                 object.set("family", family)
                 object.set("path", path)
                 object.set("reason", on ? "macOS didn’t turn it on." : "It couldn’t be turned off.")
+                failed.append(object.json)
+            }
+            for face in turned where kept.contains(face.face.path) && paths.insert(face.face.path).inserted {
+                var object = JSONObject()
+                object.set("family", family)
+                object.set("path", face.face.path)
+                object.set("reason", "Its folder is shared, so it stays on in \(face.app.map(FaceState.appDescription) ?? "its app").")
                 failed.append(object.json)
             }
         }

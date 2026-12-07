@@ -18,10 +18,9 @@ struct GeneralSettings: View {
         Form {
             if !hidesStarBanner {
                 Section {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         Image(systemName: "star.fill")
                             .foregroundStyle(.yellow)
-                            .imageScale(.large)
                         Text("Do you like Cicero? Give it a star on GitHub.")
                         Spacer()
                         Button("Star on GitHub") { NSWorkspace.shared.open(URL(string: "https://github.com/opr-inzn/cicero")!) }
@@ -44,7 +43,7 @@ struct GeneralSettings: View {
             Section("Installation") {
                 Toggle(isOn: Binding(get: { model.data.installsIntoFontLibrary }, set: { model.setInstallsIntoFontLibrary($0) })) {
                     Text("Install fonts into Cicero’s Library")
-                    Text("Instead of putting the installed fonts into your Fonts folder, Cicero keeps them in a folder of its own, and macOS uses them from there. A font you turn off stays in that folder. Microsoft Office can’t use these fonts. When you turn this off, the folder becomes one of your locations.")
+                    Text("Instead of putting the installed fonts into your Fonts folder, Cicero keeps them in a folder of its own, and macOS uses them from there. Microsoft Office can’t use these fonts.")
                 }
                 LabeledContent {
                     Button("Change") { model.changeFontLibrary() }
@@ -94,13 +93,9 @@ struct GeneralSettings: View {
                     Text("Ask before activating more than \(UserData.manyFamilies.plain) families at once")
                     Text("Apps load every active font as they open, so activating many at once can slow them down.")
                 }
-                Toggle(isOn: $model.data.asksBeforeMovingOutOfSharedFolders) {
-                    Text("Ask before moving fonts out of shared folders")
-                    Text("To deactivate a font that an app like InDesign loads from its own folder, Cicero moves the file out. When the folder syncs with a cloud service or is on a server, the file is removed for everyone who shares it.")
-                }
                 Toggle(isOn: $model.data.activatesDocumentFonts) {
                     Text("Auto-activate fonts in Adobe apps")
-                    Text("When you open a document in InDesign, Illustrator or Photoshop, Cicero activates the fonts it needs from your library until the app quits. InDesign and Illustrator still show their Missing Fonts dialog, and the app can take a few seconds to use the fonts. macOS asks once for each app whether Cicero may control it.")
+                    Text("Activates fonts for InDesign, Illustrator and Photoshop, though Adobe’s Missing Fonts dialog may still appear.")
                 }
             }
             Section("Library") {
@@ -164,15 +159,9 @@ struct GeneralSettings: View {
                     if updates.showsTrackLockedReason { Text(Updates.trackLockedReason) }
                 }
                 Toggle("Check for updates automatically", isOn: $updates.checksAutomatically)
-                Toggle(isOn: $updates.installsAutomatically) {
-                    Text("Install updates automatically")
-                    Text("Downloads updates in the background and installs them when you quit Cicero.")
-                }
-                .disabled(!updates.checksAutomatically)
-                Toggle(isOn: $sharesUsageStatistics) {
-                    Text("Share usage statistics")
-                    Text("Each time Cicero opens, it sends TelemetryDeck its version, the macOS version and a random number for this Mac.")
-                }
+                Toggle("Install updates automatically", isOn: $updates.installsAutomatically)
+                    .disabled(!updates.checksAutomatically)
+                Toggle("Share usage statistics", isOn: $sharesUsageStatistics)
             }
         }
         .formStyle(.grouped)
@@ -270,7 +259,7 @@ struct GeneralSettings: View {
         let place = model.data.installsIntoFontLibrary ? "Cicero’s Library" : "your Fonts folder"
         return switch model.data.installMethod {
         case .ask: "Cicero asks whether to copy them into \(place), move them there or leave them where they are. Microsoft Office can’t use fonts left where they are."
-        case .copy: "They’re copied into \(place) and activated. The originals stay where they are."
+        case .copy: "They’re copied into \(place) and activated. Originals stay where they are."
         case .move: "They’re moved into \(place) and activated. Fonts in your locations stay where they are."
         case .inPlace: "They’re listed under Added Fonts where they are, without being activated. Microsoft Office can’t use them."
         }

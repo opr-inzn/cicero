@@ -232,7 +232,6 @@ final class AppModel {
 
     var installPrompt: InstallPrompt?
     var manyActivationPrompt: ManyActivationPrompt?
-    var movingOutPrompt: MovingOutPrompt?
     var copySwitchPrompt: CopySwitchRequest?
     var duplicatePrompt: DuplicatePrompt?
     var replacePrompt: DuplicatePrompt?
@@ -1024,10 +1023,14 @@ final class AppModel {
     }
 
     func expect(_ faces: [LibraryFace], at position: SwitchPosition) -> Int {
+        expect(faces) { _ in position }
+    }
+
+    func expect(_ faces: [LibraryFace], at position: (LibraryFace) -> SwitchPosition) -> Int {
         operationCount += 1
         guard !store.isReadOnly else { return operationCount }
         expectations.append(Expectation(
-            operation: operationCount, faces: Dictionary(faces.map { ($0.id, position) }) { a, _ in a },
+            operation: operationCount, faces: Dictionary(faces.map { ($0.id, position($0)) }) { a, _ in a },
             families: Set(faces.map(\.face.familyName))
         ))
         mergeExpectations()
@@ -1160,7 +1163,6 @@ final class AppModel {
         _ = installPrompt != nil
         _ = documentFonts != nil
         _ = manyActivationPrompt != nil
-        _ = movingOutPrompt != nil
         _ = copySwitchPrompt != nil
         _ = duplicatePrompt != nil
         _ = replacePrompt != nil
@@ -1184,7 +1186,7 @@ final class AppModel {
 
     private func isAsking(overActivationSheets: Bool) -> Bool {
         let hosts = overActivationSheets ? false : installPrompt != nil || documentFonts != nil
-        return hosts || manyActivationPrompt != nil || movingOutPrompt != nil || copySwitchPrompt != nil || duplicatePrompt != nil
+        return hosts || manyActivationPrompt != nil || copySwitchPrompt != nil || duplicatePrompt != nil
             || replacePrompt != nil || openAppsReplacePrompt != nil || trashPlan != nil || textPrompt != nil || newTagRequest != nil
             || editingSmartSet != nil || editingApps != nil || editingCharacterSet != nil || !deletingCharacterSets.isEmpty
             || isClearingCaches || importing != nil || earlierImportPrompt != nil || showsGuessingQuestion || showsBackupSheet

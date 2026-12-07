@@ -11,6 +11,18 @@ extension ActivationEngine {
         face.canDeactivate && face.app != nil && !face.isAdobeFonts && records.appFolderOrigins[face.face.path] == nil
     }
 
+    public static func inSharedAppFolders(_ faces: [LibraryFace], records: ActivationRecords) -> Set<String> {
+        var shared: [String: Bool] = [:]
+        var paths: Set<String> = []
+        for face in faces where face.app != nil && !face.isAdobeFonts && records.appFolderOrigins[face.face.path] == nil {
+            let folder = (face.face.path as NSString).deletingLastPathComponent
+            let isShared = shared[folder] ?? (sharing(ofFolder: folder) != nil)
+            shared[folder] = isShared
+            if isShared { paths.insert(face.face.path) }
+        }
+        return paths
+    }
+
     public static func sharing(ofFolder folder: String, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> FolderSharing? {
         let url = URL(fileURLWithPath: folder, isDirectory: true)
         let paths = [url.standardizedFileURL.path, url.resolvingSymlinksInPath().path].map { $0 + "/" }

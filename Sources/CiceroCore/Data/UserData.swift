@@ -41,7 +41,6 @@ public struct UserData: Codable, Equatable, Sendable {
     public var duplicateHandling: DuplicateHandling = .ask
     public var asksBeforeActivatingMany = true
     public static let manyFamilies = 100
-    public var asksBeforeMovingOutOfSharedFolders = true
     public var showSystemFonts = true
     public var showAdobeAppFolders = true
     public var showCreativeCloudFonts = true
@@ -119,7 +118,6 @@ public struct UserData: Codable, Equatable, Sendable {
         fontLibraryPath = try value(.fontLibraryPath, d.fontLibraryPath)
         duplicateHandling = try value(.duplicateHandling, String?.none).flatMap(DuplicateHandling.init(rawValue:)) ?? d.duplicateHandling
         asksBeforeActivatingMany = try value(.asksBeforeActivatingMany, d.asksBeforeActivatingMany)
-        asksBeforeMovingOutOfSharedFolders = try value(.asksBeforeMovingOutOfSharedFolders, d.asksBeforeMovingOutOfSharedFolders)
         showSystemFonts = try value(.showSystemFonts, d.showSystemFonts)
         showAdobeAppFolders = try c.decodeIfPresent(Bool.self, forKey: .showAdobeAppFolders)
             ?? decoder.container(keyedBy: FormerKeys.self).decodeIfPresent(Bool.self, forKey: .showAdobeFonts)
