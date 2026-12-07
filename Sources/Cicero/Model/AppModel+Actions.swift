@@ -1018,7 +1018,11 @@ extension AppModel {
             }
         }
         guard !targets.isEmpty else { return [] }
-        let operation = expect(targets, at: .off)
+        let goingOff = Set(targets.map(\.id))
+        let rowsOff = library.families.flatMap(\.faces).filter { row in
+            goingOff.contains(row.id) && !row.everyCopy.contains { $0.state != .inactive && !goingOff.contains($0.id) }
+        }
+        let operation = expect(rowsOff, at: .off)
         enqueue { model in
             var result = await model.engine.deactivate(targets, records: model.data.records)
             if result.failed.isEmpty { result.message = "" }
