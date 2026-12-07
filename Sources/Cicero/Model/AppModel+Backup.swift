@@ -15,10 +15,10 @@ extension AppModel {
         if !selected.isEmpty {
             afterDownloadingOnlineStyles(of: selected, to: .export) { [self] in exportFonts($0, named: nil) }
         } else {
-            let items = Array(selectedItems), search = (appliedSearch, searchTokens), list = (documentList, similarFamilyID, externalSimilar)
+            let items = Array(selectedItems), search = (appliedSearch, searchTokens), list = (documentList, similarFamilyID, externalSimilar, similarStyleID)
             let showsMembers = list.0 == nil && list.1 == nil && list.2 == nil
             let export = { [self] in
-                guard Set(items) == selectedItems, search == (appliedSearch, searchTokens), list == (documentList, similarFamilyID, externalSimilar) else {
+                guard Set(items) == selectedItems, search == (appliedSearch, searchTokens), list == (documentList, similarFamilyID, externalSimilar, similarStyleID) else {
                     return showToast("The selection or search changed, so nothing was exported")
                 }
                 var including: (Family, LibraryFace) -> Bool = { _, _ in true }
