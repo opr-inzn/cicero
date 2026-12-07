@@ -188,7 +188,7 @@ struct UpdateNotesCard: View {
     }
 
     var body: some View {
-        CappedWidth(max: 440) { content }
+        CappedWidth(max: 340) { content }
             .background(Color.canvas, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(.separator, lineWidth: 0.5))
             .shadow(color: .black.opacity(0.18), radius: 16, y: 6)
