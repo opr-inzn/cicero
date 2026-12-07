@@ -233,10 +233,10 @@ public final class CoverageIndex: Sendable {
                 guard !state.loaded, state.generation == startGeneration else { return false }
                 for (id, entry) in decoded where state.entries[id] == nil { state.entries[id] = entry }
                 state.loaded = true
-                if needsUpgrade { state.dirty = true }
+                if needsUpgrade, removingOldFile { state.dirty = true }
                 return !decoded.isEmpty
             }
-            if needsUpgrade { scheduleSave() }
+            if needsUpgrade, removingOldFile { scheduleSave() }
             return loaded
         }
     }

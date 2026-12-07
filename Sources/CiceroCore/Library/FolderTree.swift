@@ -217,7 +217,10 @@ public struct FolderTree: Equatable, Sendable {
 
     private static func relativeDirectory(of path: String, prefixes: [String]) -> Substring? {
         for prefix in prefixes where path.hasPrefix(prefix) {
-            let start = path.utf8.index(path.utf8.startIndex, offsetBy: prefix.utf8.count)
+            // hasPrefix matches é as one code point against e plus a combining accent, so the byte counts can differ.
+            let exact = path.utf8.starts(with: prefix.utf8)
+            guard let start = exact ? path.utf8.index(path.utf8.startIndex, offsetBy: prefix.utf8.count)
+                : path.index(path.startIndex, offsetBy: prefix.count, limitedBy: path.endIndex) else { return nil }
             let tail = path[start...]
             guard let slash = tail.utf8.lastIndex(of: UInt8(ascii: "/")), slash > start else { return nil }
             return path[start..<slash]

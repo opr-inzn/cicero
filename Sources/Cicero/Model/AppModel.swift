@@ -474,7 +474,7 @@ final class AppModel {
         Task.detached(priority: .utility) { [weak self] in
             await read.finished()
             let loadedCoverage = coverage.loadSaved(removingOldFile: true)
-            measurements.loadSaved()
+            measurements.loadSaved(upgrading: true)
             guard loadedCoverage else { return }
             await MainActor.run { [weak self] in
                 guard let self else { return }
@@ -731,7 +731,7 @@ final class AppModel {
             endScan(id)
             offerEarlierImportCopy()
             openWaitingFiles()
-            if savedGroups == nil { refreshGroups() }
+            refreshGroups()
             updateCoverage()
             updateProblems()
             Task.detached(priority: .utility) { new.prepareSearch() }

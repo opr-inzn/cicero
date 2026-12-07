@@ -1,4 +1,5 @@
 import Foundation
+import MachO
 import Synchronization
 
 public struct Locations: Sendable {
@@ -371,6 +372,7 @@ public final class LibraryScanner: Sendable {
         var built = false
         var restored: Library?
         var restoredDigest: ScanDigest?
+        var onDiskDigest: ScanDigest?
         var restoredFolders: [WatchedFolder] = []
         var onlineBeforeRebuild: (seen: Set<String>, neverOnDisk: Set<String>)?
         var offlineKnown: [String: Set<String>] = [:]
@@ -448,6 +450,7 @@ public final class LibraryScanner: Sendable {
                 state.restored = library
                 state.onDisk = unchanged && digest != nil ? library : nil
                 state.restoredDigest = digest
+                state.onDiskDigest = digest
                 state.restoredFolders = folders
             }
             return library
@@ -612,7 +615,7 @@ public final class LibraryScanner: Sendable {
         saving.async { [self] in
             signposter.withIntervalSignpost("Save cache") {
                 saveCacheIfNeeded()
-                saveLibraryIfNeeded(library, digest: finalDigest)
+                saveLibraryIfNeeded(library, digest: finalDigest, scan: number, rereads: rereads)
             }
         }
         return library
@@ -712,6 +715,7 @@ public final class LibraryScanner: Sendable {
             $0.savedFingerprint = nil
             $0.onDisk = nil
             $0.restoredDigest = nil
+            $0.onDiskDigest = nil
         }
     }
 
@@ -810,6 +814,25 @@ public final class LibraryScanner: Sendable {
         }
     }
 
+    private static let executableID: String = {
+        let header = #dsohandle.loadUnaligned(as: mach_header_64.self)
+        guard header.magic == MH_MAGIC_64 else { return "" }
+        let start = #dsohandle.advanced(by: MemoryLayout<mach_header_64>.size)
+        let end = start.advanced(by: Int(header.sizeofcmds))
+        var command = start
+        for _ in 0..<header.ncmds {
+            guard command.advanced(by: MemoryLayout<load_command>.size) <= end else { return "" }
+            let load = command.loadUnaligned(as: load_command.self)
+            guard load.cmdsize >= UInt32(MemoryLayout<load_command>.size), command.advanced(by: Int(load.cmdsize)) <= end else { return "" }
+            if load.cmd == LC_UUID {
+                guard load.cmdsize >= UInt32(MemoryLayout<uuid_command>.size) else { return "" }
+                return UUID(uuid: command.loadUnaligned(as: uuid_command.self).uuid).uuidString
+            }
+            command = command.advanced(by: Int(load.cmdsize))
+        }
+        return ""
+    }()
+
     private static func scanDigest(found: [String: FoundFile], input: ScanInput, reach: OutOfReach) -> ScanDigest {
         var sumHigh: UInt64 = 0
         var sumLow: UInt64 = 0
@@ -878,6 +901,7 @@ public final class LibraryScanner: Sendable {
         add { h in
             h.mix(10)
             h.combine(buildVersion)
+            h.combine(executableID)
             h.combine(UInt64(LocalizedNames.preferredLanguages.count))
             for language in LocalizedNames.preferredLanguages { h.combine(language) }
         }
@@ -1214,7 +1238,8 @@ public final class LibraryScanner: Sendable {
         buffer: inout [UInt8], subdirs: inout [(resolved: String, chosen: String)],
         files: inout [(String, FaceStamp, Double)], onlineOnly: inout [String]
     ) -> Bool {
-        let fd = open(dirPath, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        var fd = open(dirPath, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        while fd < 0, errno == EINTR { fd = open(dirPath, O_RDONLY | O_DIRECTORY | O_CLOEXEC) }
         guard fd >= 0 else { return true }
         defer { close(fd) }
         var attrList = attrlist()
@@ -1234,6 +1259,7 @@ public final class LibraryScanner: Sendable {
                 let count = getattrlistbulk(fd, &attrList, baseAddress, rawBuffer.count, 0)
                 if count == 0 { return true }
                 if count < 0 {
+                    if errno == EINTR { continue }
                     if errno == ENOTSUP || errno == EINVAL || errno == ENOSYS {
                         subdirs.removeSubrange(subdirsStart...)
                         files.removeSubrange(filesStart...)
@@ -1500,17 +1526,25 @@ public final class LibraryScanner: Sendable {
         if (try? FaceCache.encode(snapshot).write(to: cacheURL, options: .atomic)) == nil { state.withLock { $0.dirty = true } }
     }
 
-    private func saveLibraryIfNeeded(_ library: Library, digest: ScanDigest) {
+    private func saveLibraryIfNeeded(_ library: Library, digest: ScanDigest, scan: Int, rereads: Int) {
         guard saves else { return }
         let changed = state.withLock { state in
-            guard state.savedFingerprint != library.fingerprint else { return false }
+            guard scan >= state.lastBuiltScan, rereads == state.rereadsAsked else { return false }
+            guard state.savedFingerprint != library.fingerprint || state.onDiskDigest != digest else { return false }
             state.savedFingerprint = library.fingerprint
             defer { state.onDisk = nil }
-            return state.onDisk.map { !Self.savesAlike($0, library) } ?? true
+            let changed = state.onDisk.map { !Self.savesAlike($0, library) || state.onDiskDigest != digest } ?? true
+            if changed { state.onDiskDigest = digest }
+            return changed
         }
         guard changed else { return }
         try? FileManager.default.createDirectory(at: locations.caches, withIntermediateDirectories: true)
-        if (try? LibraryCache.encode(library, digest: digest).write(to: libraryURL, options: .atomic)) == nil { state.withLock { $0.savedFingerprint = nil } }
+        if (try? LibraryCache.encode(library, digest: digest).write(to: libraryURL, options: .atomic)) == nil {
+            state.withLock {
+                $0.savedFingerprint = nil
+                $0.onDiskDigest = nil
+            }
+        }
     }
 
     private static func savesAlike(_ a: Library, _ b: Library) -> Bool {

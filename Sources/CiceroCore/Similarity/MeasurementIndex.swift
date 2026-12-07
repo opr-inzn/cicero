@@ -222,8 +222,8 @@ public final class MeasurementIndex: Sendable {
         state.withLock { state in faces.allSatisfy { state.entries[$0] != nil } }
     }
 
-    public func loadSaved() {
-        loadIfNeeded()
+    public func loadSaved(upgrading: Bool = false) {
+        loadIfNeeded(upgrading: upgrading)
     }
 
     public func clearCache() {
@@ -268,7 +268,7 @@ public final class MeasurementIndex: Sendable {
 
     private static let binaryMagic: UInt32 = 0x4C45_5443
 
-    private func loadIfNeeded() {
+    private func loadIfNeeded(upgrading: Bool = true) {
         if state.withLock({ $0.loaded }) { return }
         loadLock.withLock { _ in
             guard let startGeneration = state.withLock({ $0.loaded ? nil : $0.generation }) else { return }
@@ -307,9 +307,9 @@ public final class MeasurementIndex: Sendable {
                 for (id, entry) in decoded where state.entries[id] == nil { state.entries[id] = entry }
                 if state.tagNames == nil { state.tagNames = tagNames }
                 state.loaded = true
-                if needsUpgrade { state.dirty = true }
+                if needsUpgrade, upgrading { state.dirty = true }
             }
-            if needsUpgrade { scheduleSave() }
+            if needsUpgrade, upgrading { scheduleSave() }
         }
     }
 
