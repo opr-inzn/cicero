@@ -866,8 +866,8 @@ extension View {
         padding(.top, -4)
     }
 
-    func formRowCentered() -> some View {
-        offset(y: 2)
+    func formRowCentered(_ isOneLine: Bool = true) -> some View {
+        offset(y: isOneLine ? 2 : 0)
     }
 }
 

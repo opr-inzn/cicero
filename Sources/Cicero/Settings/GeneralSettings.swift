@@ -163,6 +163,7 @@ struct GeneralSettings: View {
                     Text("Update track")
                     if updates.showsTrackLockedReason { Text(Updates.trackLockedReason) }
                 }
+                .formRowCentered(!updates.showsTrackLockedReason)
                 Toggle("Check for updates automatically", isOn: $updates.checksAutomatically)
                 Toggle("Install updates automatically", isOn: $updates.installsAutomatically)
                     .disabled(!updates.checksAutomatically)
