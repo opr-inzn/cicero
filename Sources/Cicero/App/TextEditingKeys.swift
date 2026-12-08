@@ -3,24 +3,12 @@ import AppKit
 enum TextEditingKeys {
     private static var monitor: Any?
     static weak var mainWindow: NSWindow?
-    private static var mainWindowEscape: TimeInterval?
 
     static func install() {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]) { event in
-            let isEscape = event.type == .keyDown && event.keyCode == 53 && event.modifierFlags.isDisjoint(with: [.command, .shift, .option, .control])
-            mainWindowEscape = isEscape && event.window != nil && event.window === mainWindow ? event.timestamp : nil
             return event.type == .keyDown ? handle(event, in: NSApp.keyWindow) : event
         }
-    }
-
-    static func forgetEscape() {
-        mainWindowEscape = nil
-    }
-
-    static func recentEscape() -> TimeInterval? {
-        guard let time = mainWindowEscape, ProcessInfo.processInfo.systemUptime - time < 0.5 else { return nil }
-        return time
     }
 
     static func handle(_ event: NSEvent, in window: NSWindow?) -> NSEvent? {

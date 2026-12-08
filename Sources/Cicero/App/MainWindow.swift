@@ -45,9 +45,6 @@ struct MainWindow: View {
         .searchable(text: searchText, tokens: searchTokens, placement: .toolbar, prompt: "Search", token: tokenLabel)
         .searchSuggestions { SearchSuggestions() }
         .searchFocused($isSearchFocused)
-        .onSubmit(of: .search) {
-            if !model.searchText.isEmpty || !model.searchTokens.isEmpty { model.openFamilyID = nil }
-        }
         .environment(\.startFocus, startFocus)
         .environment(\.isSearchFocused, isSearchFocused)
         .focusedSceneValue(\.focusSearch, FocusSearchAction(id: ObjectIdentifier(startFocus)) { isSearchFocused = true })
@@ -160,7 +157,8 @@ struct MainWindow: View {
         Binding {
             model.searchText
         } set: { text in
-            guard text != model.searchText else { return }
+            // The search field empties itself as it takes a suggestion in as a token.
+            guard text != model.searchText, !(text.isEmpty && model.isOpeningSuggestion) else { return }
             model.searchText = text
         }
     }

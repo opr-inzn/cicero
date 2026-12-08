@@ -17,7 +17,6 @@ struct FontPage: View {
     @State private var glyphQuery = ""
     @State private var openCell = OpenCell()
     @State private var glyphSelection = GlyphSelection()
-    @State private var searchClearedBy: TimeInterval?
 
     var body: some View {
         if let family = model.family(familyID) {
@@ -25,7 +24,6 @@ struct FontPage: View {
         } else {
             EmptyState("Font Not Available", systemImage: "textformat",
                        description: Text("This font is no longer in your library."))
-                .onExitCommand { model.openFamilyID = nil }
         }
     }
 
@@ -129,27 +127,14 @@ struct FontPage: View {
                 proxy.scrollTo(row, anchor: .center)
                 return .handled
             }
-            .onExitCommand { escape() }
+            .onExitCommand { glyphSelection.clear() }
             .onChange(of: focused) { _, isFocused in if !isFocused { takeFocusBack() } }
-            .onChange(of: model.searchText.isEmpty && model.searchTokens.isEmpty) { _, isEmpty in
-                if isEmpty, let esc = TextEditingKeys.recentEscape() { searchClearedBy = esc }
-            }
             .onChange(of: isSearchFocused) { _, isFocused in
                 guard !isFocused else { return }
-                // Esc in the search field ends the search and leaves the focus with the window, where the page never sees a key: one Esc both clears the text and ends it.
-                let esc = TextEditingKeys.recentEscape()
-                DispatchQueue.main.async {
-                    guard model.openFamilyID == familyID else { return }
-                    if let esc, esc == TextEditingKeys.recentEscape(), esc != searchClearedBy, model.searchText.isEmpty, model.searchTokens.isEmpty { escape() }
-                    if model.openFamilyID == familyID { takeFocusBack() }
-                }
+                // Leaving the search field leaves the focus with the window, where the page never sees a key.
+                DispatchQueue.main.async { if model.openFamilyID == familyID { takeFocusBack() } }
             }
         }
-    }
-
-    private func escape() {
-        TextEditingKeys.forgetEscape()
-        if glyphSelection.isEmpty { model.openFamilyID = nil } else { glyphSelection.clear() }
     }
 
     private func takeFocusBack() {

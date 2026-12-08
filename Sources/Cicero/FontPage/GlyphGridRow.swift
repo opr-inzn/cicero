@@ -246,12 +246,10 @@ final class CellPopover: NSObject, NSPopoverDelegate {
                 page.scrollWheel(with: event)
                 return nil
             }
-            // Escape would otherwise go to the page and take it back to the fonts.
             guard event.keyCode == 53, let window = event.window ?? NSApp.keyWindow, window === shown.row?.window || window === shown.host.view.window else {
                 return event
             }
             self.close()
-            TextEditingKeys.forgetEscape()
             return nil
         }
         return true
