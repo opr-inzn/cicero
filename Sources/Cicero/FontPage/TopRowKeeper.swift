@@ -2,7 +2,7 @@ import SwiftUI
 
 @MainActor
 final class TopRowKeeper {
-    static let space = "fontPageContent"
+    nonisolated static let space = "fontPageContent"
     var scrollTo: ((CGFloat) -> Void)?
     var visibleTop: CGFloat = 0
     private var rows: [UUID: Row] = [:]

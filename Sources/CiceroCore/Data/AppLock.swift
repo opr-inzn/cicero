@@ -94,10 +94,18 @@ public final class AppLock: Sendable {
     }
 
     public static func isHeld(support: URL) -> Bool {
-        guard FileManager.default.fileExists(atPath: url(support: support).path) else { return false }
-        guard let lock = take(support: support) else { return true }
-        lock.release()
+        let path = url(support: support).path
+        let fd = open(path, O_RDONLY | O_CLOEXEC)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { return errno == EWOULDBLOCK || errno == EAGAIN }
+        flock(fd, LOCK_UN)
         return false
+    }
+
+    public static func isHeldByApp(support: URL) -> Bool {
+        guard isHeld(support: support), case .app = holder(support: support) else { return false }
+        return true
     }
 
     public func release() {

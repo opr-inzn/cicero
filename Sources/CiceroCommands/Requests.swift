@@ -59,15 +59,19 @@ public enum Requests {
             throw CommandError(.failed, "The change couldn’t be sent to Cicero (\(folder.path)).")
         }
         let start = ContinuousClock.now
+        var idleSince = start
         while true {
             if let answer = readReply(reply) {
                 try? fm.removeItem(at: reply)
                 try? fm.removeItem(at: taken)
                 return answer
             }
-            let open = AppLock.isHeld(support: support)
+            let open = AppLock.isHeldByApp(support: support)
             if fm.fileExists(atPath: waiting.path) {
-                if !open || ContinuousClock.now - start > takeWithin && !isStarting(support: support) && !isAnswering(besides: id, in: folder) {
+                if open, isStarting(support: support) || isAnswering(besides: id, in: folder) {
+                    idleSince = ContinuousClock.now
+                }
+                if !open || ContinuousClock.now - idleSince > takeWithin {
                     if (try? fm.moveItem(at: waiting, to: withdrawn)) != nil {
                         try? fm.removeItem(at: withdrawn)
                         if !open { return nil }

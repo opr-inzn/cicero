@@ -131,6 +131,7 @@ enum LibraryCache {
                 guard facesVersion == FaceCache.version || facesVersion == FaceCache.withoutSymbols || facesVersion == FaceCache.withoutFigures else { return nil }
                 let fingerprint = Int(try reader.i64())
                 let families: [Family]
+                var anyStateChanged = false
                 if savedVersion == version {
                     let chunkCount = Int(try reader.u32())
                     var lengths: [Int] = []
@@ -149,7 +150,7 @@ enum LibraryCache {
                     }
                     guard let rawBase = buffer.baseAddress else { return nil }
                     let box = BufferBox(base: rawBase, count: buffer.count)
-                    let results = slices.concurrentMap { slice -> [Family]? in
+                    let results = slices.concurrentMap { slice -> (families: [Family], changed: Bool)? in
                         guard slice.offset + slice.length <= box.count else { return nil }
                         let sub = UnsafeRawBufferPointer(start: box.base + slice.offset, count: slice.length)
                         return try? decodeChunk(sub, current: current)
@@ -158,10 +159,11 @@ enum LibraryCache {
                     var totalFamilies = 0
                     for part in results {
                         guard let part else { return nil }
-                        totalFamilies += part.count
+                        totalFamilies += part.families.count
+                        if part.changed { anyStateChanged = true }
                     }
                     combined.reserveCapacity(totalFamilies)
-                    for part in results { combined.append(contentsOf: part!) }
+                    for part in results { combined.append(contentsOf: part!.families) }
                     families = combined
                 } else {
                     let count = Int(try reader.u32())
@@ -179,7 +181,9 @@ enum LibraryCache {
                             let path = try reader.string()
                             let face = try reader.face(path: path)
                             let app = try reader.optionalString()
-                            let state = current(try reader.state(), path, app)
+                            let savedState = try reader.state()
+                            let state = current(savedState, path, app)
+                            var faceChanged = state != savedState
                             let dateAdded = try reader.optionalDouble().map { Date(timeIntervalSinceReferenceDate: $0) }
                             var faceFolderIDs = Set<UUID>()
                             for _ in 0..<Int(try reader.u32()) { faceFolderIDs.insert(try reader.uuid()) }
@@ -188,9 +192,14 @@ enum LibraryCache {
                                 let path = try reader.string()
                                 let face = try reader.face(path: path)
                                 let app = try reader.optionalString()
-                                copies.append(FaceCopy(face: face, state: current(try reader.state(), path, app), app: app))
+                                let savedCopyState = try reader.state()
+                                let copyState = current(savedCopyState, path, app)
+                                if copyState != savedCopyState { faceChanged = true }
+                                copies.append(FaceCopy(face: face, state: copyState, app: app))
                             }
-                            faces.append(LibraryFace(face: face, state: state, copies: copies, dateAdded: dateAdded, app: app, folderIDs: faceFolderIDs))
+                            if faceChanged { anyStateChanged = true }
+                            faces.append(rankedFace(face: face, state: state, app: app, copies: copies, dateAdded: dateAdded,
+                                                    folderIDs: faceFolderIDs, rerank: faceChanged))
                         }
                         guard !faces.isEmpty else { return nil }
                         members.append(SavedFamily(name: name, manufacturer: manufacturer, folderIDs: folderIDs, faces: faces))
@@ -201,7 +210,21 @@ enum LibraryCache {
                     }
                 }
                 let unreadable = try reader.strings()
-                let activePaths = Set(try reader.strings())
+                var activePaths = Set(try reader.strings())
+                if anyStateChanged {
+                    var inactive = Set<String>()
+                    var active = Set<String>()
+                    for family in families {
+                        for face in family.faces {
+                            if face.state.isActive { active.insert(face.face.path) } else { inactive.insert(face.face.path) }
+                            for copy in face.copies {
+                                if copy.state.isActive { active.insert(copy.face.path) } else { inactive.insert(copy.face.path) }
+                            }
+                        }
+                    }
+                    activePaths.subtract(inactive)
+                    activePaths.formUnion(active)
+                }
                 var unavailable: [UUID: FolderAvailability] = [:]
                 for _ in 0..<Int(try reader.u32()) {
                     let id = try reader.uuid()
@@ -250,11 +273,26 @@ enum LibraryCache {
         }
     }
 
-    private static func decodeChunk(_ buffer: UnsafeRawBufferPointer, current: (FaceState, String, String?) -> FaceState) throws -> [Family] {
+    private static func rankedFace(face: FontFace, state: FaceState, app: String?, copies: [FaceCopy], dateAdded: Date?,
+                                   folderIDs: Set<UUID>, rerank: Bool) -> LibraryFace {
+        guard rerank, !copies.isEmpty else {
+            return LibraryFace(face: face, state: state, copies: copies, dateAdded: dateAdded, app: app, folderIDs: folderIDs)
+        }
+        let all = ([FaceCopy(face: face, state: state, app: app)] + copies).sorted { a, b in
+            let rankA = LibraryScanner.copyRank(a.state, path: a.face.path)
+            let rankB = LibraryScanner.copyRank(b.state, path: b.face.path)
+            return rankA != rankB ? rankA < rankB : a.face.id < b.face.id
+        }
+        let winner = all[0]
+        return LibraryFace(face: winner.face, state: winner.state, copies: Array(all.dropFirst()), dateAdded: dateAdded, app: winner.app, folderIDs: folderIDs)
+    }
+
+    private static func decodeChunk(_ buffer: UnsafeRawBufferPointer, current: (FaceState, String, String?) -> FaceState) throws -> (families: [Family], changed: Bool) {
         var reader = ByteReader(buffer: buffer)
         let count = Int(try reader.u32())
         var families: [Family] = []
         families.reserveCapacity(min(count, reader.remaining / 32))
+        var anyChanged = false
         var singleFolderCache: [UUID: Set<UUID>] = [:]
         var manufacturerCache: [String: String] = [:]
         func folderSet() throws -> Set<UUID> {
@@ -294,7 +332,9 @@ enum LibraryCache {
                 let path = try reader.string()
                 let face = try reader.face(path: path)
                 let app = try reader.optionalString()
-                let state = current(try reader.state(), path, app)
+                let savedState = try reader.state()
+                let state = current(savedState, path, app)
+                var faceChanged = state != savedState
                 let dateAdded = try reader.optionalDouble().map { Date(timeIntervalSinceReferenceDate: $0) }
                 let faceFolderIDs = try folderSet()
                 let copyCount = Int(try reader.u32())
@@ -304,9 +344,14 @@ enum LibraryCache {
                     let path = try reader.string()
                     let face = try reader.face(path: path)
                     let app = try reader.optionalString()
-                    copies.append(FaceCopy(face: face, state: current(try reader.state(), path, app), app: app))
+                    let savedCopyState = try reader.state()
+                    let copyState = current(savedCopyState, path, app)
+                    if copyState != savedCopyState { faceChanged = true }
+                    copies.append(FaceCopy(face: face, state: copyState, app: app))
                 }
-                faces.append(LibraryFace(face: face, state: state, copies: copies, dateAdded: dateAdded, app: app, folderIDs: faceFolderIDs))
+                if faceChanged { anyChanged = true }
+                faces.append(rankedFace(face: face, state: state, app: app, copies: copies, dateAdded: dateAdded,
+                                        folderIDs: faceFolderIDs, rerank: faceChanged))
             }
             families.append(Family(
                 name: name, faces: faces, state: LibraryScanner.familyState(of: faces), folderIDs: folderIDs,
@@ -314,7 +359,7 @@ enum LibraryCache {
                 mixesSerifAndSans: mixesSerifAndSans, rangeLabel: rangeLabel, fileKinds: fileKinds
             ))
         }
-        return families
+        return (families, anyChanged)
     }
 }
 

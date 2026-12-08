@@ -366,17 +366,18 @@ private struct Reorderable<Item: View, Lifted: View>: View {
     @State private var frames: [UUID: CGRect] = [:]
 
     var body: some View {
+        let space = Self.space
         layout {
             ForEach(samples) { sample in
                 item(sample)
                     .opacity(drag?.id == sample.id ? 0 : 1)
                     // Keeps the gap hit-testable, so the drag that started on it carries on.
                     .background { Color.clear.contentShape(.rect) }
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { frames[sample.id] = $0 }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(space)) } action: { frames[sample.id] = $0 }
                     .gesture(reorder(sample.id))
             }
         }
-        .coordinateSpace(.named(Self.space))
+        .coordinateSpace(.named(space))
         // A cancelled drag never ends: without this, its sample stays hidden and its lifted copy stays up.
         .onChange(of: isDragging) { _, now in
             if !now { DispatchQueue.main.async { if drag?.isSettling == false { drag = nil } } }

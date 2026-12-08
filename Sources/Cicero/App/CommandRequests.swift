@@ -127,18 +127,20 @@ final class AppRequestWriter: Writer {
     }
 
     func activate(_ faces: [LibraryFace], untilQuit: Bool) async throws -> ActivationResult {
-        try await withCheckedThrowingContinuation { continuation in
+        let (result, scan): (ActivationResult, Int) = try await withCheckedThrowingContinuation { continuation in
             let queued = model.enqueue { model in
                 let operation = model.expect(faces, at: .on)
                 let records = model.data.records
                 let result = untilQuit
                     ? await model.engine.activateTemporarily(faces, records: records)
                     : await model.engine.activate(faces, method: .inPlace, records: records)
-                model.finish(result, operation: operation, undo: model.undo(restoring: faces, result: result, records: records))
-                continuation.resume(returning: result)
+                let scan = model.finish(result, operation: operation, undo: model.undo(restoring: faces, result: result, records: records))
+                continuation.resume(returning: (result, scan))
             }
             if !queued { continuation.resume(throwing: CommandError(.failed, model.store.readOnlyMessage)) }
         }
+        await waitForScan(scan)
+        return result
     }
 
     func download(_ paths: [String]) async throws -> [String] {
@@ -153,20 +155,34 @@ final class AppRequestWriter: Writer {
         let id = model.rescanQuietly()
         while model.lastEndedScan < id, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
         if Task.isCancelled { return nil }
+        let scanner = model.scanner
+        await Task.detached(priority: .utility) { scanner.flush() }.value
+        if Task.isCancelled { return nil }
         guard let proofing = try? await LibraryContext.scanForProofing(model.data, shown: shown, environment: environment) else { return model.library }
         return Task.isCancelled ? nil : proofing
     }
 
     func deactivate(_ faces: [LibraryFace]) async throws -> ActivationResult {
-        try await withCheckedThrowingContinuation { continuation in
+        let (result, scan): (ActivationResult, Int) = try await withCheckedThrowingContinuation { continuation in
             let queued = model.enqueue { model in
                 let (operation, changing) = model.expectDeactivated(faces)
                 let records = model.data.records
                 let result = await model.engine.deactivate(faces, records: records)
-                model.finish(result, operation: operation, undo: model.undo(restoring: changing, result: result, records: records))
-                continuation.resume(returning: result)
+                let scan = model.finish(result, operation: operation, undo: model.undo(restoring: changing, result: result, records: records))
+                continuation.resume(returning: (result, scan))
             }
             if !queued { continuation.resume(throwing: CommandError(.failed, model.store.readOnlyMessage)) }
         }
+        await waitForScan(scan)
+        return result
+    }
+
+    private func waitForScan(_ id: Int) async {
+        let deadline = ContinuousClock.now + .seconds(30)
+        while model.lastEndedScan < id, ContinuousClock.now < deadline, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        let scanner = model.scanner
+        await Task.detached(priority: .utility) { scanner.flush() }.value
     }
 }

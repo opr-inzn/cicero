@@ -4,12 +4,12 @@ import SwiftUI
 
 struct InfoPanelOverlay: ViewModifier {
     @Environment(AppModel.self) private var model
-    static let width: CGFloat = 300
-    static let gap: CGFloat = 8
+    nonisolated static let width: CGFloat = 300
+    nonisolated static let gap: CGFloat = 8
     static let top: CGFloat = 16
     static let slide = Animation.easeInOut(duration: 0.25)
 
-    static func room(shown: CGFloat, scale: CGFloat) -> CGFloat {
+    nonisolated static func room(shown: CGFloat, scale: CGFloat) -> CGFloat {
         ((width + gap * 2) * shown * scale).rounded() / scale
     }
 
@@ -61,7 +61,7 @@ struct InfoPanelInset: ViewModifier {
     @Environment(AppModel.self) private var model
     var isCovered = false
     @State private var coveredShown: CGFloat?
-    static let narrowestPage: CGFloat = 600
+    nonisolated static let narrowestPage: CGFloat = 600
 
     func body(content: Content) -> some View {
         let shown: CGFloat = model.isInfoShown ? 1 : 0

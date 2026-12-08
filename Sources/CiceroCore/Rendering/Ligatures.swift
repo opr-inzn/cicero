@@ -185,6 +185,7 @@ enum GSUBSubstitutions {
             guard let tag = reader.tag(at), includes(tag), let offset = reader.u16(at + 4) else { continue }
             let feature = featureList + offset
             for index in 0..<(reader.u16(feature + 2) ?? 0) {
+                guard !lookups.isSpent else { break }
                 guard let lookup = reader.u16(feature + 4 + index * 2) else { continue }
                 result[tag, default: []] += lookups.ligatures(in: lookup, visited: &visited[tag, default: Lookups.Visited()])
             }
@@ -195,19 +196,45 @@ enum GSUBSubstitutions {
     static func readByLanguage(_ table: Data, feature tag: String) -> [(languages: [String], entries: [Entry])] {
         let reader = Reader(bytes: [UInt8](table))
         guard let scriptList = reader.u16(4), let featureList = reader.u16(6), let lookupList = reader.u16(8) else { return [] }
+        var headerSteps = 200_000
+        func headerStep() -> Bool {
+            headerSteps -= 1
+            return headerSteps >= 0
+        }
         func features(of langSys: Int) -> [Int] {
-            let required = reader.u16(langSys + 2).flatMap { $0 == 0xFFFF ? nil : $0 }
-            return (required.map { [$0] } ?? []) + (0..<(reader.u16(langSys + 4) ?? 0)).compactMap { reader.u16(langSys + 6 + $0 * 2) }
+            var list: [Int] = []
+            if let required = reader.u16(langSys + 2), required != 0xFFFF { list.append(required) }
+            let count = reader.u16(langSys + 4) ?? 0
+            for index in 0..<count {
+                guard headerStep() else { break }
+                if let feature = reader.u16(langSys + 6 + index * 2) { list.append(feature) }
+            }
+            return list
         }
         var languages: [Int: [String]] = [:]
+        var seenScripts = Set<Int>()
+        var cachedLangSys: [Int: [Int]] = [:]
+        struct LangKey: Hashable { var language: String; var offset: Int }
+        var seenLangSys = Set<LangKey>()
         for script in 0..<(reader.u16(scriptList) ?? 0) {
+            guard headerStep() else { break }
             guard let offset = reader.u16(scriptList + 2 + script * 6 + 4) else { continue }
             let start = scriptList + offset
+            guard seenScripts.insert(start).inserted else { continue }
             for system in 0..<(reader.u16(start + 2) ?? 0) {
+                guard headerStep() else { break }
                 let at = start + 4 + system * 6
                 guard let language = reader.tag(at)?.trimmingCharacters(in: .whitespaces), let offset = reader.u16(at + 4) else { continue }
-                for index in features(of: start + offset) where !languages[index, default: []].contains(language) {
-                    languages[index, default: []].append(language)
+                let langSys = start + offset
+                guard seenLangSys.insert(LangKey(language: language, offset: langSys)).inserted else { continue }
+                let featureIndices = cachedLangSys[langSys] ?? {
+                    let list = features(of: langSys)
+                    cachedLangSys[langSys] = list
+                    return list
+                }()
+                for index in featureIndices {
+                    guard headerStep() else { break }
+                    if !languages[index, default: []].contains(language) { languages[index, default: []].append(language) }
                 }
             }
         }
@@ -220,6 +247,7 @@ enum GSUBSubstitutions {
             var entries: [Entry] = []
             var visited = Lookups.Visited()
             for index in 0..<(reader.u16(feature + 2) ?? 0) {
+                guard !lookups.isSpent else { break }
                 guard let lookup = reader.u16(feature + 4 + index * 2) else { continue }
                 entries += lookups.ligatures(in: lookup, visited: &visited)
             }
@@ -250,13 +278,13 @@ enum GSUBSubstitutions {
 
         var isSpent: Bool { entriesLeft <= 0 || stepsLeft <= 0 }
 
-        private func step() -> Bool {
+        func step() -> Bool {
             stepsLeft -= 1
             return !isSpent
         }
 
         func ligatures(in index: Int, visited: inout Visited, depth: Int = 0) -> [Entry] {
-            guard !isSpent, depth < 64, index < reader.u16(list) ?? 0, let offset = reader.u16(list + 2 + index * 2),
+            guard step(), depth < 64, index < reader.u16(list) ?? 0, let offset = reader.u16(list + 2 + index * 2),
                   visited.lookups.insert(list + offset).inserted
             else { return [] }
             let lookup = list + offset

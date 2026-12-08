@@ -37,12 +37,12 @@ public final class FolderWatcher {
             rawHidden = hidden
             hiddenFolders = hidden.map { LibraryScanner.realPath($0) + "/" }
         }
-        guard watched != self.watched else { return }
-        stop()
-        self.watched = watched
         folders = (paths + hidden).map { LibraryScanner.realPath($0) + "/" }
         fileFolders = parents.map { LibraryScanner.realPath($0) + "/" }
         aliases = Set(watched).map { (LibraryScanner.realPath($0) + "/", $0 + "/") }.sorted { $0.resolved.count > $1.resolved.count }
+        guard watched != self.watched else { return }
+        stop()
+        self.watched = watched
         guard !watched.isEmpty else { return }
         generation += 1
         let generation = generation

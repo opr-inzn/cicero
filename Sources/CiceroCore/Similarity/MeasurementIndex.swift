@@ -323,7 +323,7 @@ public final class MeasurementIndex: Sendable {
                 if try reader.u8() == 1 {
                     let n = Int(try reader.u32())
                     var names: [String] = []
-                    names.reserveCapacity(n)
+                    names.reserveCapacity(min(n, reader.remaining))
                     for _ in 0..<n { names.append(try reader.string()) }
                     tagNames = names
                 } else {

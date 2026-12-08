@@ -138,6 +138,7 @@ private struct FamilyDrag: ViewModifier {
                 FontDragSource.Entry(drag: FontDrag(families: [family.id]), paths: { FontDragSource.paths(of: family) },
                                      preview: { AnyView(FamilyDragPreview(family: family)) })
             }
+            let model = model
             FontDragSource.shared.begin(entries, from: value.startLocation, leftOut: { [model] in model.onlineOnlyStylePaths(of: families).count }) { [weak model] count in
                 model?.showToast(count == 1 ? "1 font file is online only, so it was left out. Download it first"
                     : "\(count.plain) font files are online only, so they were left out. Download them first")

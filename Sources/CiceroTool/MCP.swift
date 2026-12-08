@@ -188,7 +188,10 @@ enum MCPTools {
         var options: [String] = []
         var positionals: [String] = []
         for input in entry.inputs {
-            guard let value = arguments[input.property], value != .null else { continue }
+            guard let value = arguments[input.property], value != .null else {
+                if input.required { throw CommandError(.invalidArgument, "\(entry.tool.name) needs \(input.property).") }
+                continue
+            }
             switch input.kind {
             case .flag(let inverted):
                 guard case .bool(let on) = value else { throw invalid(input, "true or false") }

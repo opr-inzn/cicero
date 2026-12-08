@@ -172,11 +172,42 @@ public enum Reachability {
     }
 
     public static func isOnLocalDisk(_ path: String) -> Bool {
-        var closest = (length: 0, isLocal: true)
-        for mount in mounts() where mount.prefix.count > closest.length && path.hasPrefix(mount.prefix) {
-            closest = (mount.prefix.count, mount.isLocal)
+        let all = mounts()
+        guard all.contains(where: { !$0.isLocal }) else { return true }
+        func local(_ candidate: String) -> Bool {
+            let withSlash = candidate.hasSuffix("/") ? candidate : candidate + "/"
+            var closest = (length: 0, isLocal: true)
+            for mount in all where mount.prefix.count > closest.length && withSlash.hasPrefix(mount.prefix) {
+                closest = (mount.prefix.count, mount.isLocal)
+            }
+            return closest.isLocal
         }
-        return closest.isLocal
+        guard local(path) else { return false }
+        var current = path
+        for _ in 0..<16 {
+            let components = (current as NSString).pathComponents
+            var prefix = ""
+            var expanded: String?
+            for (index, part) in components.enumerated() {
+                prefix = prefix.isEmpty ? part : (prefix as NSString).appendingPathComponent(part)
+                guard local(prefix) else { return false }
+                var info = stat()
+                guard lstat(prefix, &info) == 0, info.st_mode & S_IFMT == S_IFLNK else { continue }
+                var target = [CChar](repeating: 0, count: Int(PATH_MAX))
+                let count = readlink(prefix, &target, target.count - 1)
+                guard count > 0 else { return true }
+                target[count] = 0
+                let linked = String(decoding: target.prefix(count).map(UInt8.init(bitPattern:)), as: UTF8.self)
+                let base = linked.hasPrefix("/") ? linked : ((prefix as NSString).deletingLastPathComponent as NSString).appendingPathComponent(linked)
+                let rest = components[(index + 1)...].reduce(base) { ($0 as NSString).appendingPathComponent($1) }
+                expanded = (rest as NSString).standardizingPath
+                break
+            }
+            guard let next = expanded else { return true }
+            guard local(next) else { return false }
+            current = next
+        }
+        return local(current)
     }
 
     private static func mounts() -> [(prefix: String, isLocal: Bool)] {

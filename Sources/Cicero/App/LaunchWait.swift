@@ -30,7 +30,7 @@ enum LaunchWait {
         let alert = NSAlert()
         alert.addButton(withTitle: "Quit")
         let outcome = Outcome()
-        func show(_ other: AppLock.Holder) {
+        let show: @MainActor @Sendable (AppLock.Holder) -> Void = { other in
             guard other != outcome.shown else { return }
             outcome.shown = other
             (alert.messageText, alert.informativeText) = message(other)

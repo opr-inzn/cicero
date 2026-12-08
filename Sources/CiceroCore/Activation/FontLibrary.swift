@@ -316,7 +316,7 @@ extension ActivationEngine {
             guard let items = try? Reachability.listing({ try fm.contentsOfDirectory(atPath: new.path) }), items.allSatisfy({ $0 == ".DS_Store" }) else { return nil }
         }
         let result = await moveFontLibrary(to: new, records: records)
-        return result.failed.isEmpty ? result : nil
+        return result.succeeded > 0 || result.failed.isEmpty ? result : nil
     }
 
     public static func refusal(forFontLibraryAt folder: URL, current: URL?, folders: [WatchedFolder], locations: Locations) -> String? {

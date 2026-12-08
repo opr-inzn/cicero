@@ -26,7 +26,7 @@ extension AppModel {
         downloadingPaths[id] = Set(paths)
         fileDownloads[id] = DownloadProgress(files: 0, totalFiles: paths.count, bytes: 0, totalBytes: 0)
         let wanted = Set(paths).filter { library.neverOnDisk.contains($0) || data.records.inPlace.contains($0) }
-        let task = Task {
+        let task = Task { [weak self] in
             await Reachability.download(paths) { [weak self] state in
                 Task { @MainActor in
                     guard let self, let shown = self.fileDownloads[id], state.sequence > shown.sequence else { return }

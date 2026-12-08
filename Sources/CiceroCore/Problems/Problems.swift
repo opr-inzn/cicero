@@ -306,6 +306,9 @@ public enum ProblemDetector {
                 copies.append(active)
                 for path in active where !paths.contains(path) { paths.append(path) }
                 if face.canDeactivate, deactivatable[face.face.path] == nil { deactivatable[face.face.path] = face.id }
+                for copy in face.copies where copy.libraryFace.canDeactivate && deactivatable[copy.face.path] == nil {
+                    deactivatable[copy.face.path] = copy.face.id
+                }
             }
             guard !paths.isEmpty, !paths.allSatisfy(ActivationEngine.isProtected) else { continue }
             paths.sort()

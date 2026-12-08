@@ -245,40 +245,46 @@ public struct LetterMeasurements: Equatable, Sendable {
         let box = path.boundingBoxOfPath
         guard box.width > 1, box.height > 1 else { return nil }
         var pixels = [UInt8](repeating: 0, count: size * size)
-        guard let context = CGContext(data: &pixels, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size,
-                                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
-        context.setAllowsAntialiasing(true)
-        context.setShouldAntialias(true)
-        let margin: CGFloat = 2
-        let inner = CGFloat(size) - margin * 2
-        let sx = inner / box.width, sy = inner / box.height
-        var transform = CGAffineTransform(translationX: margin - box.minX * sx, y: margin - box.minY * sy).scaledBy(x: sx, y: sy)
-        guard let placed = path.copy(using: &transform) else { return nil }
-        context.setFillColor(gray: 1, alpha: 1)
-        context.addPath(placed)
-        context.fillPath()
-        return pixels
+        let ok = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size,
+                                          space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+            context.setAllowsAntialiasing(true)
+            context.setShouldAntialias(true)
+            let margin: CGFloat = 2
+            let inner = CGFloat(size) - margin * 2
+            let sx = inner / box.width, sy = inner / box.height
+            var transform = CGAffineTransform(translationX: margin - box.minX * sx, y: margin - box.minY * sy).scaledBy(x: sx, y: sy)
+            guard let placed = path.copy(using: &transform) else { return false }
+            context.setFillColor(gray: 1, alpha: 1)
+            context.addPath(placed)
+            context.fillPath()
+            return true
+        }
+        return ok ? pixels : nil
     }
 
     private static func renderAspect(_ path: CGPath, size: Int) -> [UInt8]? {
         let box = path.boundingBoxOfPath
         guard box.width > 1, box.height > 1 else { return nil }
         var pixels = [UInt8](repeating: 0, count: size * size)
-        guard let context = CGContext(data: &pixels, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size,
-                                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
-        context.setAllowsAntialiasing(true)
-        context.setShouldAntialias(true)
-        let margin: CGFloat = 3
-        let inner = CGFloat(size) - margin * 2
-        let scale = min(inner / box.width, inner / box.height)
-        let dx = (CGFloat(size) - box.width * scale) / 2 - box.minX * scale
-        let dy = (CGFloat(size) - box.height * scale) / 2 - box.minY * scale
-        var transform = CGAffineTransform(translationX: dx, y: dy).scaledBy(x: scale, y: scale)
-        guard let placed = path.copy(using: &transform) else { return nil }
-        context.setFillColor(gray: 1, alpha: 1)
-        context.addPath(placed)
-        context.fillPath()
-        return pixels
+        let ok = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size,
+                                          space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+            context.setAllowsAntialiasing(true)
+            context.setShouldAntialias(true)
+            let margin: CGFloat = 3
+            let inner = CGFloat(size) - margin * 2
+            let scale = min(inner / box.width, inner / box.height)
+            let dx = (CGFloat(size) - box.width * scale) / 2 - box.minX * scale
+            let dy = (CGFloat(size) - box.height * scale) / 2 - box.minY * scale
+            var transform = CGAffineTransform(translationX: dx, y: dy).scaledBy(x: scale, y: scale)
+            guard let placed = path.copy(using: &transform) else { return false }
+            context.setFillColor(gray: 1, alpha: 1)
+            context.addPath(placed)
+            context.fillPath()
+            return true
+        }
+        return ok ? pixels : nil
     }
 
     private static func pearson(_ a: [UInt8], _ b: [UInt8]) -> CGFloat {

@@ -460,14 +460,25 @@ public final class LibraryScanner: Sendable {
     public func savedLibraryAsNow(records: ActivationRecords, folders: [WatchedFolder] = []) -> (library: Library, lastSaved: Date?)? {
         guard let data = try? Data(contentsOf: libraryURL, options: .mappedIfSafe) else { return nil }
         let saved = (try? FileManager.default.attributesOfItem(atPath: libraryURL.path))?[.modificationDate] as? Date
-        let listed = Set(registrar.activeFontURLs().map { $0.path(percentEncoded: false) })
+        let linked: [(real: String, chosen: String)] = Set([locations.userFonts.path, locations.allUsersFonts.path] + folders.map(\.path)).flatMap { folder in
+            Self.linkedPaths(folder).map { (real: $0 + "/", chosen: folder + "/") }
+        }.sorted { $0.real.count > $1.real.count }
+        var listed = Set<String>()
+        for url in registrar.activeFontURLs() {
+            let path = url.path(percentEncoded: false)
+            listed.insert(path)
+            if let folder = linked.first(where: { path.hasPrefix($0.real) }) {
+                listed.insert(folder.chosen + path.dropFirst(folder.real.count))
+            }
+        }
+        let activeListed = listed
         let off = Mutex<Set<String>?>(nil)
         let locations = locations
         let registrar = registrar
         let fontsFolders = [locations.userFonts.path + "/", locations.allUsersFonts.path + "/"]
         let systemFolders = locations.systemFonts.map { $0.path + "/" }
         let library = LibraryCache.decode(data) { _, path, app in
-            var active = listed.contains(path) || systemFolders.contains { path.hasPrefix($0) }
+            var active = activeListed.contains(path) || systemFolders.contains { path.hasPrefix($0) }
             if !active, fontsFolders.contains(where: { path.hasPrefix($0) }) {
                 let offPaths = off.withLock { current -> Set<String> in
                     if let current { return current }
@@ -755,6 +766,7 @@ public final class LibraryScanner: Sendable {
             hasher.combine(reach.folders)
             hasher.combine(reach.onlineOnly)
             hasher.combine(reach.disconnectedFiles)
+            hasher.combine(reach.goneFiles)
         }
         return Int(bitPattern: UInt(sum))
     }
@@ -1682,6 +1694,7 @@ public final class LibraryScanner: Sendable {
         hasher.combine(reach.onlineOnly)
         hasher.combine(offline)
         hasher.combine(neverOnDisk)
+        hasher.combine(reach.goneFiles)
         let library = Library(families: families, unreadableFiles: unreadable, activePaths: activePaths, fingerprint: hasher.finalize(), changedPaths: [],
                               unavailableFolders: reach.folders, onlineOnlyFiles: reach.onlineOnly, offlineFamilies: offline, offlinePaths: offlinePaths,
                               onlineOnlyFamilies: onlineOnlyFamilies.mapValues { $0.sorted() }, neverOnDisk: neverOnDisk, goneFiles: reach.goneFiles,
@@ -1744,9 +1757,13 @@ public final class LibraryScanner: Sendable {
         return a.face.id < b.face.id
     }
 
+    static func copyRank(_ state: FaceState, path: String) -> Int {
+        if case .appOnly = state, ActiveSource.isAdobeFonts(path) { return 10 }
+        return rank(state)
+    }
+
     private static func rank(_ candidate: Candidate) -> Int {
-        if case .appOnly = candidate.state, ActiveSource.isAdobeFonts(candidate.face.path) { return 10 }
-        return rank(candidate.state)
+        copyRank(candidate.state, path: candidate.face.path)
     }
 
     private static func rank(_ state: FaceState) -> Int {

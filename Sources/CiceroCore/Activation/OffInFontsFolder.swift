@@ -251,8 +251,8 @@ extension ActivationEngine {
 
     func turnOffAtLast(_ paths: [String], state: inout TurnOffAgain) async {
         let deadline = ContinuousClock.now + Self.lastLookAtMost
-        while await turnOffAgain(paths, state: &state, atMost: .max) > 0, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .seconds(3))
+        while await turnOffAgain(paths, state: &state, atMost: .max) > 0, ContinuousClock.now < deadline, !Task.isCancelled {
+            do { try await Task.sleep(for: .seconds(3)) } catch { break }
         }
         let engine = self, settled = state
         // A busy fontd can take a copy in after it was turned off and forget that it's off, also after a last look that found nothing.

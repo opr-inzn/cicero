@@ -84,11 +84,15 @@ public struct CoreTextRegistrar: FontRegistrar {
         }
         var pending = urls.filter { Self.isActive($0) != enabled }
         let deadline = ContinuousClock.now + .seconds(1)
+        var cancelled = false
         while !pending.isEmpty, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(50))
+            do { try await Task.sleep(for: .milliseconds(50)) } catch {
+                cancelled = true
+                break
+            }
             pending = pending.filter { Self.isActive($0) != enabled }
         }
-        return Set(pending.map { $0.path(percentEncoded: false) })
+        return cancelled ? [] : Set(pending.map { $0.path(percentEncoded: false) })
     }
 
     public func disableNow(_ urls: [URL]) {
@@ -123,8 +127,8 @@ public struct CoreTextRegistrar: FontRegistrar {
             // Asked about the files, fontd runs, and it lets go of gone files only while it does.
             for path in left { _ = CTFontManagerGetScopeForURL(URL(fileURLWithPath: path) as CFURL) }
             left.formIntersection(Self.offListPaths())
-            if left.isEmpty || ContinuousClock.now >= deadline { return left }
-            try? await Task.sleep(for: every)
+            if left.isEmpty || ContinuousClock.now >= deadline || Task.isCancelled { return left }
+            do { try await Task.sleep(for: every) } catch { return left }
         }
     }
 
@@ -1037,11 +1041,15 @@ public struct ActivationEngine: Sendable {
         var pending = paths.filter { !stuck.contains($0) && !registrar.isActive(Self.url($0)) }
         // A file CoreText took without an error can show as on only a moment later.
         let deadline = ContinuousClock.now + confirmationWait
+        var cancelled = false
         while !pending.isEmpty, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(50))
+            do { try await Task.sleep(for: .milliseconds(50)) } catch {
+                cancelled = true
+                break
+            }
             pending = pending.filter { !registrar.isActive(Self.url($0)) }
         }
-        stuck.formUnion(pending)
+        if !cancelled { stuck.formUnion(pending) }
         Signposts.activation.endInterval("Confirm", confirming)
         return stuck
     }

@@ -189,7 +189,8 @@ extension AppModel {
         }
     }
 
-    func finish(_ result: ActivationResult, operation: Int? = nil, operations: [Int] = [], undo: (() -> Void)? = nil) {
+    @discardableResult
+    func finish(_ result: ActivationResult, operation: Int? = nil, operations: [Int] = [], undo: (() -> Void)? = nil) -> Int {
         var data = data
         let hadMoves = result.records.appFolderOrigins != data.records.appFolderOrigins
         data.records = result.records
@@ -210,6 +211,7 @@ extension AppModel {
         if let libraryFolder = data.fontLibrary?.path { except.insert(libraryFolder) }
         let scan = rescanFontd(except: except)
         for operation in [operation].compactMap(\.self) + operations { settle(operation, after: scan) }
+        return scan
     }
 
     enum EarlierState {
@@ -443,10 +445,11 @@ extension AppModel {
             guard await downloadFirst(files, files: "File", to: .move) else { return }
             enqueue { model in
                 let result = await model.engine.moveFontLibrary(to: destination, records: model.data.records)
-                if result.failed.isEmpty { model.data.fontLibraryPath = destination.path }
+                let moved = result.succeeded > 0 || result.failed.isEmpty
+                if moved { model.data.fontLibraryPath = destination.path }
                 model.finish(result)
                 // What the move wrote down goes only once the new path is on the disk, so a stop in between still has it.
-                if result.failed.isEmpty {
+                if moved {
                     let store = model.store
                     if await Task.detached(priority: .utility, operation: { store.flush(durably: true) }).value {
                         model.engine.forgetLibraryMove()
@@ -939,7 +942,7 @@ extension AppModel {
         let id = UUID()
         downloadingPaths[id] = Set(paths)
         fileDownloads[id] = DownloadProgress(files: 0, totalFiles: paths.count, bytes: 0, totalBytes: 0)
-        let task = Task {
+        let task = Task { [weak self] in
             await Reachability.download(paths) { [weak self] state in
                 Task { @MainActor in
                     guard let self, let shown = self.fileDownloads[id], state.sequence > shown.sequence else { return }
@@ -2253,7 +2256,12 @@ extension AppModel {
             NSWorkspace.shared.activateFileViewerSelecting(paths.map { URL(fileURLWithPath: $0) })
         case .deactivate(let ids):
             let ids = Set(ids)
-            let faces = library.families.flatMap(\.faces).filter { ids.contains($0.id) }
+            let faces = library.families.flatMap(\.faces).flatMap { face -> [LibraryFace] in
+                var found: [LibraryFace] = []
+                if ids.contains(face.id) { found.append(face) }
+                for copy in face.copies where ids.contains(copy.face.id) { found.append(copy.libraryFace) }
+                return found
+            }
             if !faces.isEmpty { deactivate(faces) }
         case .trash(let paths):
             guard let plan = engine.spareCopiesTrashPlan(paths, families: Set([family].compactMap(\.self)), in: library) else { return }

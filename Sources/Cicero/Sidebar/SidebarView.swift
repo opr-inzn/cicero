@@ -1373,9 +1373,11 @@ private final class ReselectClick: NSClickGestureRecognizer {
         guard row >= 0, outline.selectedRowIndexes == IndexSet(integer: row) else { return }
         let start = event.locationInWindow
         // The outline view tracks the mouse until it goes up and keeps that event, so this recognizer never ends: look once the press is over.
-        RunLoop.main.perform(inModes: [.default]) { [onReselect] in
-            guard let up = NSApp.currentEvent, up.type == .leftMouseUp, hypot(up.locationInWindow.x - start.x, up.locationInWindow.y - start.y) < 4 else { return }
-            onReselect()
+        RunLoop.main.perform(inModes: [.default]) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, let up = NSApp.currentEvent, up.type == .leftMouseUp, hypot(up.locationInWindow.x - start.x, up.locationInWindow.y - start.y) < 4 else { return }
+                self.onReselect()
+            }
         }
     }
 }
@@ -1388,6 +1390,7 @@ final class SidebarDrag {
     private var listFrame = NSRect.zero
     private var pictures: [NSImage?] = []
     private var dropped: (() -> Void)?
+    private var pendingDrop: (() -> Void)?
 
     var draggedItems: [SidebarItem] { session == nil ? [] : rows.map(\.item) }
 
@@ -1559,8 +1562,15 @@ final class SidebarDrag {
         let handled = dropped
         if let dropped {
             self.dropped = nil
+            pendingDrop = dropped
             // Only once the drag is over: AppKit closes the dragged rows' gap by the rows as they were, and crashes if they changed before.
-            DispatchQueue.main.async(execute: dropped)
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    let run = self?.pendingDrop
+                    self?.pendingDrop = nil
+                    run?()
+                }
+            }
         }
         let rows = session == nil || handled != nil ? [] : rows.filter(\.canHide)
         session = nil

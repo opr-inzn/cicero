@@ -6,6 +6,7 @@ enum ApplicationsFolder {
     private static let dontAskKey = "applicationsFolder.dontAsk"
     private static let openAtLoginKey = "applicationsFolder.openAtLoginAfterMove"
     private static var hasCheckedAtLaunch = false
+    private static var isMoving = false
 
     private static var openedBundle: URL? {
         let bundle = Bundle.main.bundleURL
@@ -45,7 +46,7 @@ enum ApplicationsFolder {
         if !forOpenAtLogin, alert.suppressionButton?.state == .on {
             UserDefaults.standard.set(true, forKey: dontAskKey)
         }
-        guard response == .alertFirstButtonReturn else { return }
+        guard response == .alertFirstButtonReturn, !isMoving else { return }
         if let message = AppDelegate.launchModel?.quitWaitMessage {
             let wait = NSAlert()
             wait.messageText = "Couldn’t Move Cicero to the Applications Folder"
@@ -53,17 +54,28 @@ enum ApplicationsFolder {
             wait.runModal()
             return
         }
-        do {
-            try move(forOpenAtLogin: forOpenAtLogin)
-        } catch {
-            let failure = NSAlert()
-            failure.messageText = "Couldn’t Move Cicero to the Applications Folder"
-            failure.informativeText = error.localizedDescription
-            failure.runModal()
+        isMoving = true
+        Task {
+            defer { isMoving = false }
+            do {
+                try await move(forOpenAtLogin: forOpenAtLogin)
+            } catch {
+                let failure = NSAlert()
+                failure.messageText = "Couldn’t Move Cicero to the Applications Folder"
+                failure.informativeText = error.localizedDescription
+                failure.runModal()
+            }
         }
     }
 
-    private static func move(forOpenAtLogin: Bool) throws {
+    private struct MoveError: LocalizedError {
+        var errorDescription: String?
+    }
+
+    private static func move(forOpenAtLogin: Bool) async throws {
+        if let message = AppDelegate.launchModel?.quitWaitMessage {
+            throw MoveError(errorDescription: message + ".")
+        }
         let running = Bundle.main.bundleURL
         let original = AppLocation.originalURL(of: running)
         let volume = try? original.resourceValues(forKeys: [.volumeURLKey, .volumeIsReadOnlyKey])
@@ -75,8 +87,21 @@ enum ApplicationsFolder {
         // A Cicero running from there quits before its copy goes to the Trash, so the moved one opens instead of bringing it to the front.
         let replaced = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
             .filter { $0 != .current && $0.bundleURL?.standardizedFileURL.path == move.destination.standardizedFileURL.path }
-        replaced.forEach { $0.terminate() }
+        if !replaced.isEmpty {
+            replaced.forEach { $0.terminate() }
+            let deadline = ContinuousClock.now + .seconds(10)
+            while !replaced.allSatisfy(\.isTerminated), ContinuousClock.now < deadline {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            guard replaced.allSatisfy(\.isTerminated) else {
+                throw MoveError(errorDescription: "Another copy of Cicero is still running in the Applications folder. Quit it and try again.")
+            }
+        }
+        if let message = AppDelegate.launchModel?.quitWaitMessage {
+            throw MoveError(errorDescription: message + ".")
+        }
 
+        let previousOpenAtLogin = UserDefaults.standard.object(forKey: openAtLoginKey)
         try AppLocation.install(running, at: move.destination)
         if let original = move.originalToTrash {
             try? FileManager.default.trashItem(at: original, resultingItemURL: nil)
@@ -84,7 +109,16 @@ enum ApplicationsFolder {
         if forOpenAtLogin { UserDefaults.standard.set(true, forKey: openAtLoginKey) }
         let processes = [ProcessInfo.processInfo.processIdentifier] + replaced.map(\.processIdentifier)
         let relaunching = try relaunch(move.destination, detaching: move.diskImageToDetach, after: processes)
-        NSApp.terminateFromRunLoop(ifCancelled: { relaunching.terminate() })
+        NSApp.terminateFromRunLoop(ifCancelled: {
+            relaunching.terminate()
+            if forOpenAtLogin {
+                if let previousOpenAtLogin {
+                    UserDefaults.standard.set(previousOpenAtLogin, forKey: openAtLoginKey)
+                } else {
+                    UserDefaults.standard.removeObject(forKey: openAtLoginKey)
+                }
+            }
+        })
     }
 
     private static func relaunch(_ app: URL, detaching diskImage: URL?, after processes: [pid_t]) throws -> Process {

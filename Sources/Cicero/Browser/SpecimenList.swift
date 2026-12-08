@@ -106,7 +106,8 @@ private struct Specimen: View {
 
 private extension View {
     func centredOnName() -> some View {
-        alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + Self.nameMiddle }
+        let middle = Self.nameMiddle
+        return alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + middle }
     }
 
     static var nameMiddle: CGFloat {

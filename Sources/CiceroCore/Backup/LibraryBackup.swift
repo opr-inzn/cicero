@@ -146,7 +146,7 @@ public struct LibraryBackup: Sendable {
     }
 
     static func move(_ path: String, from old: String, to new: String) -> String {
-        guard !old.isEmpty else { return path }
+        guard !old.isEmpty, !new.isEmpty else { return path }
         if path == old { return new }
         return path.hasPrefix(old + "/") ? new + path.dropFirst(old.count) : path
     }
@@ -401,10 +401,11 @@ public struct LibraryBackup: Sendable {
 
     func fontLibraries(of contents: BackupContents, restoringInto target: String?) -> (backup: String, restored: String) {
         let saved = contents.userData.fontLibraryPath
-        guard !saved.isEmpty else { return ("", target ?? "") }
+        let destination = target.flatMap { $0.isEmpty ? nil : $0 }
+        guard !saved.isEmpty else { return ("", destination ?? "") }
         let backup = Self.move(saved, from: contents.manifest.home, to: home.path)
         let current = backup == locations.formerDefaultFontLibrary.path ? locations.defaultFontLibrary.path : backup
-        return (backup, target ?? current)
+        return (backup, destination ?? current)
     }
 
     private static func isFontLocation(_ path: String, in roots: [String]) -> Bool {

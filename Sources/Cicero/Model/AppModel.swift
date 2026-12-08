@@ -658,7 +658,7 @@ final class AppModel {
     private func fontsChanged(_ scope: ScanScope) {
         if runningOperations > 0 {
             if case .fontd = scope {
-                if changeSeenBeforeScan == nil { changeSeenBeforeScan = scanCount }
+                changeSeenBeforeScan = scanCount
             } else {
                 heldScope = heldScope.map { $0.adding(scope) } ?? scope
             }

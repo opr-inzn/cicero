@@ -13,9 +13,7 @@ nonisolated enum TabCompletion {
 
     @concurrent
     static func state() async -> State? {
-        guard let entry = getpwuid(getuid()), let shell = entry.pointee.pw_shell else { return nil }
-        let shellPath = String(cString: shell)
-        guard URL(fileURLWithPath: shellPath).lastPathComponent == "zsh" else { return nil }
+        guard let shellPath = loginShellPath(), URL(fileURLWithPath: shellPath).lastPathComponent == "zsh" else { return nil }
         let output = FileManager.default.temporaryDirectory.appendingPathComponent("cicero-zsh-\(UUID().uuidString).txt")
         guard FileManager.default.createFile(atPath: output.path, contents: nil),
               let handle = try? FileHandle(forWritingTo: output) else { return nil }
@@ -39,13 +37,13 @@ nonisolated enum TabCompletion {
         let deadline = ContinuousClock.now + timeout
         while process.isRunning {
             if Task.isCancelled || ContinuousClock.now > deadline {
-                process.terminate()
+                stop(process)
                 return nil
             }
             do {
                 try await Task.sleep(for: .milliseconds(50))
             } catch {
-                process.terminate()
+                stop(process)
                 return nil
             }
         }
@@ -55,6 +53,34 @@ nonisolated enum TabCompletion {
               let compdef = lines.last(where: { $0.hasPrefix("@@cicero-compdef ") }) else { return nil }
         return State(isOn: compdef.hasSuffix(": function"),
                      file: URL(fileURLWithPath: String(folder), isDirectory: true).appendingPathComponent(".zshrc"))
+    }
+
+    private static func loginShellPath() -> String? {
+        let initial = sysconf(_SC_GETPW_R_SIZE_MAX)
+        var size = initial > 0 ? Int(initial) : 4096
+        let uid = getuid()
+        for _ in 0..<4 {
+            var pwd = passwd()
+            var result: UnsafeMutablePointer<passwd>?
+            var buffer = [CChar](repeating: 0, count: size)
+            let status = getpwuid_r(uid, &pwd, &buffer, buffer.count, &result)
+            if status == 0 {
+                guard let entry = result, let shell = entry.pointee.pw_shell else { return nil }
+                return String(cString: shell)
+            }
+            guard status == ERANGE else { return nil }
+            size *= 2
+        }
+        return nil
+    }
+
+    private static func stop(_ process: Process) {
+        guard process.isRunning else { return }
+        process.terminate()
+        let pid = process.processIdentifier
+        guard process.isRunning, pid > 0 else { return }
+        // Interactive zsh ignores SIGTERM by default.
+        kill(pid, SIGKILL)
     }
 
     static func hasLine(_ file: URL) -> Bool {
