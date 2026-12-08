@@ -588,7 +588,8 @@ public final class LibraryScanner: Sendable {
             state.withLock { $0.exactStamps = Self.coverageStamps(from: found) }
             return last.library
         }
-        let finalDigest = went ? Self.scanDigest(found: found, input: input, reach: reach) : digest
+        let allRead = found.allSatisfy { files[$0.key]?.stamp == $0.value.stamp }
+        let finalDigest = !allRead ? nil : went ? Self.scanDigest(found: found, input: input, reach: reach) : digest
         let (built, offlineKnown) = signposter.withIntervalSignpost("Build") {
             build(found: found, files: files, input: input, reach: reach, read: Set(parsed.keys), scan: number)
         }
@@ -1528,7 +1529,7 @@ public final class LibraryScanner: Sendable {
         if (try? FaceCache.encode(snapshot).write(to: cacheURL, options: .atomic)) == nil { state.withLock { $0.dirty = true } }
     }
 
-    private func saveLibraryIfNeeded(_ library: Library, digest: ScanDigest, scan: Int, rereads: Int) {
+    private func saveLibraryIfNeeded(_ library: Library, digest: ScanDigest?, scan: Int, rereads: Int) {
         guard saves else { return }
         let changed = state.withLock { state in
             guard scan >= state.lastBuiltScan, rereads == state.rereadsAsked else { return false }
