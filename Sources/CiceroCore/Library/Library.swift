@@ -103,7 +103,7 @@ public struct Library: Sendable {
     public let hasFacesOnUntilQuit: Bool
 
     public func folderTree(for id: UUID) -> FolderTree? {
-        cache.folderTree(for: id, families: families, onlineOnlyFiles: onlineOnlyFiles)
+        cache.folderTree(for: id, families: families, onlineOnlyFiles: onlineOnlyFiles, onlineOnlyFamilies: onlineOnlyFamilies)
     }
 
     public func hasSubfolders(in folder: WatchedFolder) -> Bool {
@@ -195,7 +195,7 @@ public struct Library: Sendable {
             return LazyCache(watchedFolders: watchedFolders, explicitTrees: explicitTrees, search: search)
         }
 
-        func folderTree(for id: UUID, families: [Family], onlineOnlyFiles: [UUID: [String]]) -> FolderTree? {
+        func folderTree(for id: UUID, families: [Family], onlineOnlyFiles: [UUID: [String]], onlineOnlyFamilies: [String: [String]]) -> FolderTree? {
             let fast: (done: Bool, tree: FolderTree?, folder: WatchedFolder?) = state.withLock { state in
                 if let explicit = state.explicitTrees { return (true, explicit[id], nil) }
                 if let cached = state.trees[id] { return (true, cached, nil) }
@@ -205,7 +205,7 @@ public struct Library: Sendable {
             guard let folder = fast.folder else { return nil }
             return treeBuildLock.withLock { _ in
                 if let existing = state.withLock({ $0.trees[id] }) { return existing }
-                let built = FolderTree.build(families: families, folders: [folder], onlineOnlyFiles: onlineOnlyFiles)[id]
+                let built = FolderTree.build(families: families, folders: [folder], onlineOnlyFiles: onlineOnlyFiles, onlineOnlyFamilies: onlineOnlyFamilies)[id]
                 return state.withLock { state in
                     state.trees[id] = built
                     state.hasSubfolders[id] = !(built?.isEmpty ?? true)
@@ -607,7 +607,9 @@ public final class LibraryScanner: Sendable {
             func isIn(_ folder: URL) -> Bool { path.hasPrefix(folder.path + "/") }
             if locations.systemFonts.contains(where: isIn) || locations.isInInactiveFolder(path) { return nil }
             let fontsFolder = [locations.userFonts, locations.allUsersFonts].first(where: isIn)
-            let folders = input.folders.filter { path.hasPrefix($0.path + "/") }
+            let fontLibraryPath = input.folders.first(where: { $0.id == WatchedFolder.fontLibraryID })?.path
+            let inFontLibrary = fontLibraryPath.map { path.hasPrefix($0 + "/") } ?? false
+            let folders = input.folders.filter { path.hasPrefix($0.path + "/") && (!inFontLibrary || $0.id == WatchedFolder.fontLibraryID) }
             let adobe = locations.adobeFontsInAdobeApps.flatMap { isIn($0) ? $0 : nil }
             let added = input.files.contains(path)
             guard fontsFolder != nil || !folders.isEmpty || adobe != nil || added else { return nil }

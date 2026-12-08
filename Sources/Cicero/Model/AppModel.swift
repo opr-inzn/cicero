@@ -892,6 +892,7 @@ final class AppModel {
         measurementRun &+= 1
         let run = measurementRun
         let families = library.families
+        let onlineOnly = Set(library.onlineOnlyFiles.values.joined())
         let measurements = measurements
         let stamps = scanner.knownStamps()
         measuredAtRefresh = 0
@@ -908,7 +909,7 @@ final class AppModel {
             }
         }
         measurementTask = Task { [weak self] in
-            await measurements.update(families, stamps: stamps, progress: report)
+            await measurements.update(families, keepingPaths: onlineOnly, stamps: stamps, progress: report)
             guard !Task.isCancelled, let self else { return }
             self.measurementProgress = nil
             self.measurementRevision &+= 1

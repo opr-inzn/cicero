@@ -405,7 +405,11 @@ public struct GlyphSection: Identifiable, Sendable {
                 let base = privateUse.characters[value] ?? value
                 return (key: key(base), base: base, form: base == value ? 0 : 1, value: value)
             }
-            .sorted { a, b in a.base != b.base ? precedes(a.key, b.key) : (a.form, a.value) < (b.form, b.value) }
+            .sorted { a, b in
+                if precedes(a.key, b.key) { return true }
+                if precedes(b.key, a.key) { return false }
+                return (a.base, a.form, a.value) < (b.base, b.form, b.value)
+            }
             .map(\.value)
         }
         for (group, values) in buckets {

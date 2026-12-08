@@ -14,9 +14,37 @@ extension DocumentFonts {
             guard let length = reader.uint(4) else { throw Failure.unreadable }
             reader.skip(length)
         }
-        guard reader.uint(isLarge ? 8 : 4) != nil, let layerInfo = reader.uint(isLarge ? 8 : 4), layerInfo > 0,
-              let count = reader.int16()
+        guard let layerMaskLength = reader.uint(isLarge ? 8 : 4),
+              let layerInfo = reader.uint(isLarge ? 8 : 4)
         else { return [] }
+        let layerMaskEnd = reader.offset - (isLarge ? 8 : 4) + layerMaskLength
+        if layerInfo > 0 {
+            return parseLayerRecords(&reader, data: data, isLarge: isLarge)
+        }
+        // 16-bit and 32-bit PSD/PSB files keep their layer records in Global Additional Layer Info (Lr16/Lr32).
+        guard let globalMaskLength = reader.uint(4) else { return [] }
+        reader.skip(globalMaskLength)
+        let limit = min(layerMaskEnd, data.count)
+        while reader.offset + 12 <= limit {
+            guard let signature = reader.bytes(4), signature == Array("8BIM".utf8) || signature == Array("8B64".utf8),
+                  let key = reader.bytes(4).flatMap({ String(bytes: $0, encoding: .ascii) }),
+                  let length = reader.uint(isLarge && Self.longLayerInfoKeys.contains(key) ? 8 : 4)
+            else { break }
+            let start = reader.offset
+            let padded = length + (length & 1)
+            let next = start + length
+            guard next <= limit else { break }
+            if key == "Lr16" || key == "Lr32" {
+                let fonts = parseLayerRecords(&reader, data: data, isLarge: isLarge)
+                if !fonts.isEmpty { return fonts }
+            }
+            reader.offset = start + padded <= limit && padded != length && !hasSignature(data, at: next) ? start + padded : next
+        }
+        return []
+    }
+
+    private static func parseLayerRecords(_ reader: inout PhotoshopReader, data: Data, isLarge: Bool) -> [DocumentFont] {
+        guard let count = reader.int16() else { return [] }
         var fonts: [DocumentFont] = []
         // A negative count says the first alpha channel is the merged image's transparency.
         for _ in 0..<abs(Int(count)) {
@@ -43,6 +71,12 @@ extension DocumentFonts {
             reader.offset = end
         }
         return fonts
+    }
+
+    private static func hasSignature(_ data: Data, at offset: Int) -> Bool {
+        guard offset + 4 <= data.count else { return false }
+        let slice = data[data.startIndex + offset ..< data.startIndex + offset + 4]
+        return slice.elementsEqual("8BIM".utf8) || slice.elementsEqual("8B64".utf8)
     }
 
     private static let longLayerInfoKeys: Set<String> = [
@@ -75,7 +109,7 @@ extension DocumentFonts {
     private static func fontNames(_ bytes: [UInt8], from start: Int) -> [String] {
         var names: [String] = []
         var at = start
-        let close = find("]", in: bytes, from: start) ?? bytes.count
+        let close = arrayEnd(in: bytes, from: start)
         while let name = find("/Name", in: bytes, from: at), name < close {
             at = name + 5
             while at < bytes.count, bytes[at] == 0x20 || bytes[at] == 0x09 || bytes[at] == 0x0A || bytes[at] == 0x0D { at += 1 }
@@ -93,6 +127,34 @@ extension DocumentFonts {
             names.append(text ?? "")
         }
         return names
+    }
+
+    private static func arrayEnd(in bytes: [UInt8], from start: Int) -> Int {
+        var at = start
+        var depth = 0
+        var inString = 0
+        while at < bytes.count {
+            let byte = bytes[at]
+            if inString > 0 {
+                if byte == UInt8(ascii: "\\") {
+                    at += 2
+                    continue
+                } else if byte == UInt8(ascii: "(") {
+                    inString += 1
+                } else if byte == UInt8(ascii: ")") {
+                    inString -= 1
+                }
+            } else if byte == UInt8(ascii: "(") {
+                inString = 1
+            } else if byte == UInt8(ascii: "[") {
+                depth += 1
+            } else if byte == UInt8(ascii: "]") {
+                if depth <= 1 { return at }
+                depth -= 1
+            }
+            at += 1
+        }
+        return bytes.count
     }
 
     private static func numbers(after key: String, in bytes: [UInt8]) -> [Int] {

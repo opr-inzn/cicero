@@ -46,7 +46,7 @@ public struct CoreTextRegistrar: FontRegistrar {
             let path = url.path(percentEncoded: false)
             return !failed.contains(path) && (ignored.contains(path) || scope == .persistent) && !isActive(url)
         }
-        if !disabled.isEmpty { Self.setEnabledNow(disabled, true) }
+        if !disabled.isEmpty { _ = await setEnabled(disabled, true) }
         return failed.union(online)
     }
 
@@ -308,7 +308,7 @@ public struct ActivationEngine: Sendable {
         followRenamedOrigins(of: faces, records: &records)
         var failed: [String] = []
         var toCopy: [(path: String, family: String)] = []
-        var toRegister: [(path: String, record: Bool)] = []
+        var toRegister: [(path: String, original: String, record: Bool)] = []
         let versions = versionsToTurnOn(faces.map { installedCopy(of: $0, records: records) }, records: records)
         let chosen = Array(zip(faces.map(\.id), versions))
         let targets = Self.uniqueByPath(versions).filter(\.canActivate)
@@ -317,21 +317,20 @@ public struct ActivationEngine: Sendable {
         let temporary = targets.map(\.face.path).filter { records.temporary[$0] != nil }
         let sessionOnly = temporary.filter { !isInsideFontsFolder($0) }
         let stuckInSession = sessionOnly.isEmpty ? [] : await registrar.unregister(sessionOnly.map(Self.url), scope: .session)
-        for path in temporary where !stuckInSession.contains(path) { records.temporary[path] = nil }
+        for path in sessionOnly where !stuckInSession.contains(path) { records.temporary[path] = nil }
         failed.append(contentsOf: stuckInSession.sorted())
         for face in targets where !stuckInSession.contains(face.face.path) {
             let path = face.face.path
             if needsCopy(face, method: method, records: records) {
-                records.appFolderOrigins[path] = nil
                 toCopy.append((path, face.face.familyName))
             } else if records.appFolderOrigins[path] != nil {
                 do {
-                    toRegister.append((try moveBackToAppFolder(path, records: &records), true))
+                    toRegister.append((try moveBackToAppFolder(path, records: &records), path, true))
                 } catch {
                     failed.append(path)
                 }
             } else {
-                toRegister.append((path, !isInsideFontsFolder(path)))
+                toRegister.append((path, path, !isInsideFontsFolder(path)))
             }
         }
         let targetPaths = Set(targets.map(\.face.path))
@@ -353,23 +352,32 @@ public struct ActivationEngine: Sendable {
         var stillOff = inFontsFolders.isEmpty ? [] : await registrar.setEnabled(inFontsFolders.map(Self.url), true)
         // One that was on for a while seems on either way. With its session registration ended, it's on only if it went on.
         let wereTemporary = temporary.filter { isInsideFontsFolder($0) && !stillOff.contains($0) }
+        var stuckSession: Set<String> = []
         if !wereTemporary.isEmpty {
-            _ = await registrar.unregister(wereTemporary.map(Self.url), scope: .session)
-            stillOff.formUnion(wereTemporary.filter { !registrar.isActive(Self.url($0)) })
+            stuckSession = await registrar.unregister(wereTemporary.map(Self.url), scope: .session)
+            for path in wereTemporary where !stuckSession.contains(path) {
+                records.temporary[path] = nil
+                if !registrar.isActive(Self.url(path)) { stillOff.insert(path) }
+            }
         }
-        let enabled = Set(inFontsFolders).subtracting(stillOff)
-        let registering = (toRegister.map(\.path) + copies.map(\.destination)).filter { !enabled.contains($0) }
-        let stuck = await registerAndConfirm(registering, scope: .persistent)
+        let enabled = Set(inFontsFolders).subtracting(stillOff).subtracting(stuckSession)
+        let registering = (toRegister.map(\.path) + copies.map(\.destination)).filter { !enabled.contains($0) && !stuckSession.contains($0) }
+        var stuck = await registerAndConfirm(registering, scope: .persistent)
+        stuck.formUnion(stuckSession)
+        for path in temporary where isInsideFontsFolder(path) && !stuck.contains(path) {
+            records.temporary[path] = nil
+        }
         var succeeded = 0
-        for (path, record) in toRegister {
+        for (path, original, record) in toRegister {
             if stuck.contains(path) {
-                failed.append(path)
+                failed.append(original)
             } else {
                 if record { records.inPlace.insert(path) }
                 succeeded += 1
             }
         }
         let installed = keep(copies, stuck: stuck, records: &records, failed: &failed)
+        for copy in installed { records.appFolderOrigins[copy.source] = nil }
         succeeded += installed.count
         let done = Set(targets.map(\.face.path)).subtracting(failed)
         let message = Self.message("Activated", "activate", succeeded: succeeded, failed: failed.count,
@@ -754,9 +762,9 @@ public struct ActivationEngine: Sendable {
                 .filter { name, files in !removing.contains(name) && !otherFamilies.contains(name) && files.contains(where: set.contains) }
                 .keys.sorted()
         }
-        // Forgetting a family with styles left online only would delete its tags, folders, notes and ratings.
+        // Forgetting a family with styles left online only or with a protected copy would delete its tags, folders, notes and ratings.
         let removed = families.filter { name in
-            (library.family(name).map { $0.faces.allSatisfy { set.contains($0.face.path) } } ?? false)
+            (library.family(name).map { $0.faces.allSatisfy { set.contains($0.face.path) && $0.otherCopies.allSatisfy(set.contains) } } ?? false)
                 && (library.onlineOnlyFamilies[name] ?? []).allSatisfy(set.contains)
         }
         return TrashPlan(title: title, paths: paths, otherFamilies: otherFamilies, protectedCount: protectedCount, removedFamilies: removed)

@@ -101,7 +101,10 @@ public final class FolderWatcher {
     }
 
     private func matters(_ path: String, _ flags: FSEventStreamEventFlags) -> Bool {
-        let rescan = FSEventStreamEventFlags(kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagRootChanged)
+        let rescan = FSEventStreamEventFlags(
+            kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagRootChanged
+                | kFSEventStreamEventFlagMount | kFSEventStreamEventFlagUnmount
+        )
         if flags & rescan != 0 || files.contains(path) { return true }
         func isIn(_ folder: String) -> Bool { path.hasPrefix(folder) || path + "/" == folder }
         if fileFolders.contains(where: isIn), !folders.contains(where: isIn) { return false }

@@ -262,6 +262,8 @@ public enum ProblemDetector {
     private static func installedTwice(_ context: inout Context) -> [Problem] {
         var problems: [Problem] = []
         var styles: [[[String]]] = []
+        // Only after the trash alert warns that Creative Cloud can take the Adobe Fonts copy left away at any time, losing the font.
+        var withAdobeFonts: SpareCopies?
         for family in context.library.families {
             var paths: [String] = []
             var copies: [[String]] = []
@@ -294,10 +296,13 @@ public enum ProblemDetector {
             }
             let files = paths.map { context.file($0) }
             let trashable = paths.filter { !ActivationEngine.isProtected($0) && context.copies.areSpare([$0]) }
-            // Only after the trash alert warns that Creative Cloud can take the Adobe Fonts copy left away at any time, losing the font.
-            var withAdobeFonts = SpareCopies(context.library, countingAdobeFonts: true)
-            let leavesAdobeFonts = paths.filter { path in
-                !trashable.contains(path) && !ActivationEngine.isProtected(path) && !ActiveSource.isAdobeFonts(path) && withAdobeFonts.areSpare([path])
+            let remaining = paths.filter { !trashable.contains($0) && !ActivationEngine.isProtected($0) && !ActiveSource.isAdobeFonts($0) }
+            let leavesAdobeFonts: [String]
+            if remaining.isEmpty {
+                leavesAdobeFonts = []
+            } else {
+                if withAdobeFonts == nil { withAdobeFonts = SpareCopies(context.library, countingAdobeFonts: true) }
+                leavesAdobeFonts = remaining.filter { withAdobeFonts!.areSpare([$0]) }
             }
             problems.append(Problem(
                 id: "installedTwice.\(family.id)", kind: .installedTwice, title: family.name, family: family.id,
@@ -437,6 +442,8 @@ public enum ProblemDetector {
 
     private static func duplicates(_ context: inout Context) -> [Problem] {
         var problems: [Problem] = []
+        var removed = Set<String>()
+        var removedIDs = Set<SpareCopies.FileID>()
         let records = context.data.records
         let origins = Set(records.installedCopies.values)
         let fontLibrary = context.data.fontLibrary.map { $0.path + "/" }
@@ -489,8 +496,6 @@ public enum ProblemDetector {
             paths.sort()
             // A file goes only when every face in it keeps a copy without it and the extras before it: a collection can also hold styles, or other families, that have no duplicate.
             var extras: [String] = []
-            var removed = Set<String>()
-            var removedIDs = Set<SpareCopies.FileID>()
             for path in paths where !keep.contains(path) && !ActivationEngine.isProtected(path) {
                 if context.copies.takeIfSpare(path, removed: &removed, removedIDs: &removedIDs) { extras.append(path) }
             }
@@ -542,7 +547,7 @@ public enum ProblemDetector {
                 fixes: [.forgetInPlace(path)], fileFixes: [:]
             ))
         }
-        for path in context.data.records.installedCopies.keys.sorted() where !fm.fileExists(atPath: path) {
+        for path in context.data.records.installedCopies.keys.sorted() where !fm.fileExists(atPath: path) && context.unreachable(path) == nil {
             let inLibrary = context.data.fontLibrary.map { path.hasPrefix($0.path + "/") } ?? false
             let place = inLibrary ? "Cicero’s Library" : (context.locations.userFonts.path as NSString).abbreviatingWithTildeInPath
             problems.append(Problem(

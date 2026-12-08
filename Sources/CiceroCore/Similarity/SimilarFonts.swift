@@ -169,12 +169,29 @@ public struct SimilarFonts: Sendable {
         var outline: [Bool] = [], plainOutlineDesigns: [String] = [], allCaps: [Bool] = []
         var decorative: [Bool] = [], roots: [String] = [], regularKinds: [SearchQuery.Style] = [], styleRows: [[SearchQuery.Style: Int]] = []
         var styles: [(family: Int, kind: SearchQuery.Style, values: [Float], embedding: [Float], tags: [Float]?)] = []
+        var detectedDimensions: Int?
         func usable(_ measured: LetterMeasurements?, _ embedded: [Float]?) -> Bool {
-            Self.usable(measured, embedded, measuring: measuring, embedding: embedding)
+            let validEmbedding: Bool
+            if let embedded, !embedded.isEmpty {
+                if let dims = detectedDimensions {
+                    validEmbedding = embedded.count == dims
+                } else {
+                    validEmbedding = true
+                }
+            } else {
+                validEmbedding = false
+            }
+            return Self.usable(measured, validEmbedding ? embedded : nil, measuring: measuring, embedding: embedding)
+        }
+        func acceptEmbedding(_ embedded: [Float]?) -> [Float] {
+            guard embedding, let embedded, !embedded.isEmpty else { return [] }
+            if detectedDimensions == nil { detectedDimensions = embedded.count }
+            return embedded
         }
         for family in families {
             let measured = measurements(family), embedded = embedding ? embeddings?(family) : nil
             guard usable(measured, embedded) else { continue }
+            let familyVector = acceptEmbedding(embedded)
             let regularKind = family.kind(of: family.regular)
             var rows = [regularKind: ids.count]
             for kind in styleMeasurements == nil ? [] : family.kinds where kind != regularKind {
@@ -186,14 +203,14 @@ public struct SimilarFonts: Sendable {
                 let styleMeasured = styleMeasurements?(face), styleEmbedded = embedding ? styleEmbeddings?(face) : nil
                 if usable(styleMeasured, styleEmbedded) {
                     styles.append((ids.count, kind, styleMeasured?.values ?? Array(repeating: .nan, count: Self.measures),
-                                   styleEmbedded ?? [], styleTags?(face)))
+                                   acceptEmbedding(styleEmbedded), styleTags?(face)))
                 }
             }
             styleRows.append(rows)
             regularKinds.append(regularKind)
             ids.append(family.id)
             values += measured?.values ?? Array(repeating: .nan, count: Self.measures)
-            vectors += embedded ?? []
+            vectors += familyVector
             rawTags.append(tags?(family))
             let familyClass = classification(family)
             classifications.append(familyClass)
@@ -238,7 +255,7 @@ public struct SimilarFonts: Sendable {
         positions = Dictionary(ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
         self.values = values
         self.embeddings = vectors
-        dimensions = values.isEmpty || vectors.isEmpty ? LetterEmbedding.dimensions : vectors.count / (values.count / Self.measures)
+        dimensions = detectedDimensions ?? LetterEmbedding.dimensions
         self.tagVectors = flatTags
         self.tagCount = flatTags.isEmpty ? 0 : detectedTagCount
         self.themeIndices = tagNames.count == self.tagCount
@@ -270,7 +287,8 @@ public struct SimilarFonts: Sendable {
     }
 
     private static func usable(_ measured: LetterMeasurements?, _ embedded: [Float]?, measuring: Bool, embedding: Bool) -> Bool {
-        (measured != nil || !measuring) && (embedded != nil || !embedding) && (measured != nil || embedded != nil)
+        let hasEmbedding = embedded.map { !$0.isEmpty } ?? false
+        return (measured != nil || !measuring) && (hasEmbedding || !embedding) && (measured != nil || hasEmbedding)
     }
 
     public static func covers(_ family: Family, kind: SearchQuery.Style? = nil, measurements: (Family) -> LetterMeasurements?,
@@ -354,9 +372,9 @@ public struct SimilarFonts: Sendable {
 
     public func nearest(measurements: LetterMeasurements?, embedding: [Float]?, tags: [Float]? = nil,
                         classification: String? = nil, name: String? = nil, limit: Int) -> [String] {
-        guard measurements != nil || (embedding != nil && embeddingWeight > 0) else { return [] }
+        let queryEmbedding = embeddingWeight > 0 && embedding?.count == dimensions ? embedding : nil
+        guard measurements != nil || queryEmbedding != nil else { return [] }
         let queryValues = measurements?.values ?? Array(repeating: .nan, count: Self.measures)
-        let queryEmbedding = embedding?.count == dimensions ? embedding : nil
         let queryTags = tags?.count == tagCount ? tags : nil
         let isDecorative = classification.map(decorativeClassifications.contains) ?? false
         let isAllCaps = queryValues[LetterMeasurements.Measure.allCaps.rawValue] == 1

@@ -47,8 +47,8 @@ public enum FeatureAlternates {
     }
 
     public static func read(_ face: FontFace, excluding: Set<CGGlyph> = []) -> [UInt32: [FeatureAlternate]] {
-        let font = FontLoader.shared.font(face, size: 12)
-        guard let table = CTFontCopyTable(font, CTFontTableTag(kCTFontTableGSUB), []) as Data? else { return [:] }
+        guard let font = FontLoader.shared.ownFont(face, size: 12),
+              let table = CTFontCopyTable(font, CTFontTableTag(kCTFontTableGSUB), []) as Data? else { return [:] }
         let found = GSUBSubstitutions.read(table) { rank(of: $0) != nil }.mapValues { $0.filter { $0.components.count == 1 } }
         let glyphs = Set(found.values.flatMap { $0.flatMap { [$0.glyph] + $0.components } })
         guard !glyphs.isEmpty else { return [:] }

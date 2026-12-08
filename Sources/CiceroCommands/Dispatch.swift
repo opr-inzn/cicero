@@ -12,7 +12,8 @@ public enum WriteDispatcher {
         var freeSince: Date?
         var commandSince: ContinuousClock.Instant?
         while true {
-            if let lock = AppLock.take(support: support) {
+            switch AppLock.attempt(support: support) {
+            case .taken(let lock):
                 guard runningApp(environment) != nil else {
                     defer { lock.release() }
                     return try await closed(request, environment: environment)
@@ -25,6 +26,10 @@ public enum WriteDispatcher {
                 freeSince = since
                 try await Task.sleep(for: .milliseconds(200))
                 continue
+            case .unavailable:
+                throw CommandError(.failed, "Couldn’t lock \(AppLock.url(support: support).path). Check that the folder can be written to.")
+            case .held:
+                break
             }
             freeSince = nil
             if runningApp(environment) != nil, !commandHolds(support: support) {
@@ -73,12 +78,28 @@ public enum WriteDispatcher {
 extension WriteDispatcher {
     static func repairIfNeeded(_ environment: ToolEnvironment) throws {
         let support = environment.locations.support
-        guard let journal = ActivationJournal.read(support: support) else { return }
+        let journal = ActivationJournal.read(support: support)
+        let hasMoves = AppFolderMoves.exists(support: support)
+        guard journal != nil || hasMoves else { return }
         var data = try LibraryContext.loadUserData(environment)
-        data.records = journal.repair(data.records, registrar: environment.registrar, locations: environment.locations)
+        var changed = false
+        if hasMoves {
+            let recovered = AppFolderMoves.recover(data.records, support: support)
+            if recovered != data.records {
+                data.records = recovered
+                changed = true
+            }
+        }
+        if let journal {
+            data.records = journal.repair(data.records, registrar: environment.registrar, locations: environment.locations)
+            changed = true
+        }
         let store = UserDataStore(locations: environment.locations)
-        store.save(data)
-        if store.flush(durably: true) { ActivationJournal.remove(support: support) }
+        if changed { store.save(data) }
+        if !changed || store.flush(durably: true) {
+            if journal != nil { ActivationJournal.remove(support: support) }
+            if hasMoves { AppFolderMoves.remove(support: support) }
+        }
     }
 }
 
@@ -142,12 +163,18 @@ final class ClosedAppWriter: Writer {
 
     private func finish(_ result: ActivationResult) {
         activated = true
+        let hadMoves = result.records.appFolderOrigins != data.records.appFolderOrigins
         if ProcessInfo.processInfo.environment["CICERO_STOP_BEFORE_RECORDS"] == "1" { exit(9) }
         update { data in
             data.records = result.records
             data.forgetInstalledAddedFiles()
         }
         // Kept when the records couldn't be saved, so the next program to hold the lock repairs them.
-        if !saveFailed { ActivationJournal.remove(support: environment.locations.support) }
+        if !saveFailed {
+            ActivationJournal.remove(support: environment.locations.support)
+            if hadMoves {
+                AppFolderMoves.remove(recorded: Set(data.records.appFolderOrigins.keys), support: environment.locations.support)
+            }
+        }
     }
 }

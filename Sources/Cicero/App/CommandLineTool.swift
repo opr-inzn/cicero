@@ -17,7 +17,7 @@ enum CommandLineTool {
         }
 
         func refresh() {
-            let installed = tool.map { Link(at: link, to: $0).isMade } ?? false
+            let installed = links?.allSatisfy(\.isMade) ?? false
             if installed != self.installed { self.installed = installed }
         }
     }

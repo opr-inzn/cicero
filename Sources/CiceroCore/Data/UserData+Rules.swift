@@ -335,7 +335,15 @@ extension UserData {
             guard !removed.contains(outer.id), outer.id != libraryID else { continue }
             for inner in folders where inner.id != outer.id && inner.id != libraryID && !removed.contains(inner.id) && inner.isSwitched(like: outer)
                 && folderNames[inner.id.uuidString] == nil && !sidebar.hidden.contains("folder.\(inner.id)") {
-                guard let rel = FolderPath.relativePath(of: inner.url, inside: outer.url) else { continue }
+                let rel: String?
+                if inner.path.hasPrefix(outer.path + "/") {
+                    rel = String(inner.path.dropFirst(outer.path.count + 1))
+                } else if Reachability.isOnLocalDisk(outer.path), Reachability.isOnLocalDisk(inner.path) {
+                    rel = FolderPath.relativePath(of: inner.url, inside: outer.url)
+                } else {
+                    rel = nil
+                }
+                guard let rel else { continue }
                 absorb(inner, into: outerIndex, relativePath: rel)
                 removed.insert(inner.id)
             }

@@ -286,34 +286,71 @@ private struct EmbeddedCollector {
         }
         let bfrange = #/beginbfrange([\s\S]*?)endbfrange/#
         for match in text.matches(of: bfrange) {
-            let body = String(match.1)
-            for line in body.split(whereSeparator: \.isNewline) {
-                let s = String(line)
-                if let bracket = s.firstIndex(of: "[") {
-                    let head = hexTokens(String(s[..<bracket]))
-                    let tail = hexTokens(String(s[bracket...]))
-                    guard head.count >= 2, let lo = UInt32(head[0], radix: 16), let hi = UInt32(head[1], radix: 16), hi >= lo, hi - lo < 512 else { continue }
+            let tokens = rangeTokens(String(match.1))
+            var i = 0
+            while i + 2 < tokens.count {
+                guard case .hex(let loHex) = tokens[i], case .hex(let hiHex) = tokens[i + 1],
+                      let lo = UInt32(loHex, radix: 16), let hi = UInt32(hiHex, radix: 16)
+                else {
+                    i += 1
+                    continue
+                }
+                switch tokens[i + 2] {
+                case .openArray:
+                    i += 3
+                    var entries: [String] = []
+                    while i < tokens.count {
+                        if case .closeArray = tokens[i] {
+                            i += 1
+                            break
+                        }
+                        if case .hex(let hex) = tokens[i] { entries.append(hex) }
+                        i += 1
+                    }
+                    guard hi >= lo, hi - lo < 512 else { continue }
                     let limit = Int(hi - lo) + 1
-                    for (offset, hex) in tail.prefix(limit).enumerated() {
+                    for (offset, hex) in entries.prefix(limit).enumerated() {
                         if let ch = unicodeChar(fromHex: hex) { map[lo + UInt32(offset)] = ch }
                     }
-                } else {
-                    let hexes = hexTokens(s)
-                    var i = 0
-                    while i + 2 < hexes.count {
-                        if let lo = UInt32(hexes[i], radix: 16), let hi = UInt32(hexes[i + 1], radix: 16),
-                           let dst = UInt32(hexes[i + 2], radix: 16), hi >= lo, hi - lo < 512 {
-                            for offset in 0...(hi - lo) {
-                                let (codePoint, overflow) = dst.addingReportingOverflow(offset)
-                                if !overflow, let scalar = UnicodeScalar(codePoint) { map[lo + offset] = Character(scalar) }
-                            }
-                        }
-                        i += 3
+                case .hex(let dstHex):
+                    i += 3
+                    guard hi >= lo, hi - lo < 512, let dst = UInt32(dstHex, radix: 16) else { continue }
+                    for offset in 0...(hi - lo) {
+                        let (codePoint, overflow) = dst.addingReportingOverflow(offset)
+                        if !overflow, let scalar = UnicodeScalar(codePoint) { map[lo + offset] = Character(scalar) }
                     }
+                case .closeArray:
+                    i += 1
                 }
             }
         }
         return map
+    }
+
+    private enum RangeToken {
+        case hex(String)
+        case openArray
+        case closeArray
+    }
+
+    private static func rangeTokens(_ text: String) -> [RangeToken] {
+        var tokens: [RangeToken] = []
+        var current: String?
+        for ch in text {
+            if ch == "<" {
+                current = ""
+            } else if ch == ">", let token = current {
+                tokens.append(.hex(token))
+                current = nil
+            } else if current != nil {
+                if !ch.isWhitespace { current?.append(ch) }
+            } else if ch == "[" {
+                tokens.append(.openArray)
+            } else if ch == "]" {
+                tokens.append(.closeArray)
+            }
+        }
+        return tokens
     }
 
     private static func hexTokens(_ text: String) -> [String] {

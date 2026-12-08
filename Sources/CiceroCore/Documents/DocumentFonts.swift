@@ -153,19 +153,102 @@ public enum DocumentFonts {
             )
             return font.postScriptName == nil && font.family == nil ? nil : font
         }
-        let text = String(decoding: applied, as: UTF8.self)
-        let families = Set(text.matches(of: #/<AppliedFont type="string">([^<]*)</AppliedFont>/#).map { unescaped(String($0.1)) })
-        let styles = Set(text.matches(of: #/ FontStyle="([^"]*)"/#).map { unescaped(String($0.1)) })
-        guard !families.isEmpty else { return listed }
+        let usage = IDMLUsageReader.read(applied)
+        guard !usage.families.isEmpty else { return listed }
         return listed.filter { font in
-            guard let family = font.family, families.contains(family) else { return false }
-            return styles.isEmpty || font.style.map(styles.contains) ?? true
+            guard let family = font.family, usage.families.contains(family) else { return false }
+            if usage.wholeFamilies.contains(family) { return true }
+            guard let style = font.style else { return true }
+            return usage.pairs.contains(IDMLUsageReader.Pair(family: family, style: style))
+                || usage.orphanStyles.contains(style)
         }
     }
 
-    private static func unescaped(_ text: String) -> String {
-        text.replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&apos;", with: "'")
-            .replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">").replacingOccurrences(of: "&amp;", with: "&")
+    private final class IDMLUsageReader: NSObject, XMLParserDelegate {
+        struct Pair: Hashable {
+            var family: String
+            var style: String
+        }
+
+        struct Frame {
+            var inheritedFamily: String?
+            var ownFamily: String?
+            var ownStyle: String?
+            var effectiveFamily: String? { ownFamily ?? inheritedFamily }
+        }
+
+        var families = Set<String>()
+        var wholeFamilies = Set<String>()
+        var pairs = Set<Pair>()
+        var orphanStyles = Set<String>()
+        private var stack: [Frame] = []
+        private var inAppliedFont = false
+        private var appliedText = ""
+
+        static func read(_ data: Data) -> IDMLUsageReader {
+            let reader = IDMLUsageReader()
+            guard !data.isEmpty else { return reader }
+            let raw = String(decoding: data, as: UTF8.self)
+            // unzip -p concatenates multiple XML files, so parse each document on its own so one bad file doesn't stop the rest.
+            let parts = raw.split(separator: "<?xml", omittingEmptySubsequences: true)
+            let documents = parts.isEmpty ? [Substring(raw)] : parts
+            for part in documents {
+                let stripped = String(part).replacing(#/^[^>]*\?>/#, with: "").replacing(#/<\?[^?]*\?>/#, with: "")
+                let wrapped = "<idml-root>\(stripped)</idml-root>"
+                reader.stack.removeAll()
+                reader.inAppliedFont = false
+                reader.appliedText = ""
+                let parser = XMLParser(data: Data(wrapped.utf8))
+                parser.delegate = reader
+                parser.parse()
+            }
+            return reader
+        }
+
+        func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
+                    qualifiedName qName: String?, attributes attributeDict: [String: String]) {
+            if elementName == "AppliedFont" {
+                inAppliedFont = true
+                appliedText = ""
+                return
+            }
+            let style = attributeDict["FontStyle"].flatMap { $0.isEmpty ? nil : $0 }
+            stack.append(Frame(inheritedFamily: stack.last?.effectiveFamily, ownFamily: nil, ownStyle: style))
+        }
+
+        func parser(_ parser: XMLParser, foundCharacters string: String) {
+            if inAppliedFont { appliedText += string }
+        }
+
+        func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
+            if elementName == "AppliedFont" {
+                inAppliedFont = false
+                let family = appliedText.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !family.isEmpty else { return }
+                families.insert(family)
+                // AppliedFont sits inside <Properties>, whose parent carries the element's FontStyle attribute.
+                let ownerIndex = stack.count >= 2 ? stack.count - 2 : stack.count - 1
+                if ownerIndex >= 0 {
+                    stack[ownerIndex].ownFamily = family
+                    if let style = stack[ownerIndex].ownStyle {
+                        pairs.insert(Pair(family: family, style: style))
+                    } else {
+                        wholeFamilies.insert(family)
+                    }
+                } else {
+                    wholeFamilies.insert(family)
+                }
+                return
+            }
+            guard let frame = stack.popLast() else { return }
+            if let style = frame.ownStyle, frame.ownFamily == nil {
+                if let inherited = frame.inheritedFamily {
+                    pairs.insert(Pair(family: inherited, style: style))
+                } else {
+                    orphanStyles.insert(style)
+                }
+            }
+        }
     }
 
     // MARK: XMP

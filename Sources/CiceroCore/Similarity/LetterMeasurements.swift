@@ -47,10 +47,13 @@ public struct LetterMeasurements: Equatable, Sendable {
             letters[character] = letter
             return letter
         }
-        guard let capHeight = letter("H").map({ $0.box.maxY }) ?? positive(CTFontGetCapHeight(font))
-            ?? letter("O").map({ $0.box.maxY }) ?? letter("A").map({ $0.box.maxY }) ?? letter("M").map({ $0.box.maxY }),
+        func height(_ character: Character) -> CGFloat? {
+            letter(character).flatMap { $0.box.maxY > 0 ? $0.box.maxY : nil }
+        }
+        guard let capHeight = height("H") ?? positive(CTFontGetCapHeight(font))
+            ?? height("O") ?? height("A") ?? height("M"),
             capHeight > 50 else { return nil }
-        let xHeight = letter("x").map(\.box.maxY) ?? letter("n").map(\.box.maxY) ?? letter("o").map(\.box.maxY)
+        let xHeight = height("x") ?? height("n") ?? height("o")
             ?? positive(CTFontGetXHeight(font)) ?? capHeight
         var values = [Float](repeating: .nan, count: Measure.allCases.count)
         func set(_ measure: Measure, _ value: CGFloat?) {

@@ -192,7 +192,7 @@ struct Status: Answering {
     }
 
     func run() async throws {
-        try await answer(common, text: Text.status, result)
+        try await answer(common, text: { Text.status($0, style: style, allStyles: allStyles) }, result)
     }
 }
 

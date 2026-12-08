@@ -64,11 +64,20 @@ enum Names {
             data.path(ofSet: set.id).split(separator: "/").map { fold(String($0)) }.joined(separator: "/") == normalizedPath
         }
         if byPath.count == 1 { return byPath[0] }
+        if byPath.count > 1 {
+            let exact = byPath.filter { data.path(ofSet: $0.id) == typed }
+            if exact.count == 1 { return exact[0] }
+        }
         if byPath.isEmpty, exactName.count == 1 { return exactName[0] }
+        if byPath.isEmpty, exactName.count > 1 {
+            let exact = exactName.filter { $0.name == typed }
+            if exact.count == 1 { return exact[0] }
+        }
         let ambiguous = !byPath.isEmpty ? byPath : exactName
         if ambiguous.count > 1 {
             let paths = ambiguous.map { data.path(ofSet: $0.id) }
-            let unique = Set(paths).count == paths.count
+            let normalized = paths.map { $0.split(separator: "/").map { fold(String($0)) }.joined(separator: "/") }
+            let unique = Set(normalized).count == normalized.count
             throw CommandError(.ambiguous, unique ? "More than one folder is called “\(typed)”. Use its full path." : "More than one folder is called “\(typed)”. Use its id.",
                                suggestions: unique ? paths : ambiguous.map { $0.id.uuidString })
         }

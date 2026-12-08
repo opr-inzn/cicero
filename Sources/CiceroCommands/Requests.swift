@@ -150,13 +150,13 @@ public enum Requests {
         let late = Date.now.addingTimeInterval(-max(Double(takeWithin.components.seconds), whileStarting) - 5)
         for (url, date) in dated.sorted(by: { $0.1 < $1.1 }) {
             let id = String(url.lastPathComponent.dropLast(".request.json".count))
-            let sender = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(WriteRequest.self, from: $0) }?.sender
+            let decoded = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(WriteRequest.self, from: $0) }
             // A change the user cancelled must never be made: its command has stopped (Ctrl-C, a closed terminal or agent), or would have withdrawn it by now.
-            if let sender, !sender.isRunning {
+            if let sender = decoded?.sender, !sender.isRunning {
                 try? fm.removeItem(at: url)
                 continue
             }
-            if sender == nil, date < late {
+            if decoded != nil, decoded?.sender == nil, date < late {
                 try? fm.removeItem(at: url)
                 continue
             }
@@ -164,8 +164,7 @@ public enum Requests {
             // Taking and withdrawing are renames of the same file, so only one happens: a request is never made twice, nor by both Cicero and the command.
             guard (try? fm.moveItem(at: url, to: taken)) != nil else { continue }
             stillAnswering(id, support: support)
-            let request = (try? Data(contentsOf: taken)).flatMap { try? JSONDecoder().decode(WriteRequest.self, from: $0) }
-            return Taken(id: id, request: request)
+            return Taken(id: id, request: decoded)
         }
         return nil
     }

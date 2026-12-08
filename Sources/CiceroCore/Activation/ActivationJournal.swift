@@ -14,7 +14,10 @@ public struct ActivationJournal: Codable, Equatable, Sendable {
     public init(turningOn: Bool, paths: [String]) {
         self.turningOn = turningOn
         var seen = Set<String>()
-        entries = paths.filter { seen.insert($0).inserted }.map { Entry(path: $0, digest: Self.digest(of: $0)) }
+        entries = paths.filter { seen.insert($0).inserted }.map { path in
+            let needsDigest = !turningOn && WatchedFolder.detectAppName(forPath: path) != nil
+            return Entry(path: path, digest: needsDigest ? Self.digest(of: path) : nil)
+        }
     }
 
     public static func url(support: URL) -> URL {
@@ -58,7 +61,11 @@ public struct ActivationJournal: Codable, Equatable, Sendable {
                 let moved = inactive.lazy.flatMap { folder in Self.files(in: folder) }.first { candidate in
                     !known.contains(candidate) && Self.digest(of: candidate) == digest
                 }
-                if let moved { records.appFolderOrigins[moved] = path }
+                if let moved {
+                    records.appFolderOrigins[moved] = path
+                    records.inPlace.remove(path)
+                    records.temporary[path] = nil
+                }
                 continue
             }
             guard exists else { continue }
@@ -74,7 +81,9 @@ public struct ActivationJournal: Codable, Equatable, Sendable {
     }
 
     static func digest(of path: String) -> String? {
-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path, isDirectory: false), options: .mappedIfSafe) else { return nil }
+        guard !Reachability.isOnlineOnly(path),
+              let data = try? Data(contentsOf: URL(fileURLWithPath: path, isDirectory: false), options: .mappedIfSafe)
+        else { return nil }
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 

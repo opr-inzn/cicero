@@ -21,7 +21,7 @@ public enum SystemFontCaches {
             _ = try? await Process.run("/usr/bin/killall", ["fontd"])
         case .allUsers:
             // Run in Cicero, not by osascript, so the password dialog names Cicero.
-            let script = "do shell script \"/usr/bin/atsutil databases -remove; /usr/bin/killall fontd || true\" with prompt \"Cicero wants to clear the macOS font caches for all users.\" with administrator privileges"
+            let script = "do shell script \"/usr/bin/atsutil databases -remove && (/usr/bin/killall fontd || true)\" with prompt \"Cicero wants to clear the macOS font caches for all users.\" with administrator privileges"
             if let error = await AppleScript.run(script) {
                 throw error.number == -128 ? Failure.cancelled : Failure.failed(error.message.isEmpty ? "Couldn’t prepare the cache-clearing command." : error.message)
             }

@@ -154,7 +154,7 @@ public struct FamilyFilters {
             let foundryName = data.foundryNamer()
             if rule.comparison == .contains {
                 let lower = value.lowercased()
-                return { (foundryName($0) ?? "").lowercased().contains(lower) }
+                return { lower.isEmpty || (foundryName($0) ?? "").lowercased().contains(lower) }
             }
             return compare { foundryName($0) == value }
         case .designer:
@@ -173,11 +173,12 @@ public struct FamilyFilters {
             return compare { tagged.contains($0.id) }
         case .note:
             let lower = value.lowercased()
+            guard !lower.isEmpty else { return { _ in true } }
             let notes = data.familyNotes.mapValues { $0.lowercased() }
             let contains = rule.comparison != .doesNotContain
             return { family in
                 guard let note = notes[family.id] else { return !contains }
-                return (lower.isEmpty || note.contains(lower)) == contains
+                return note.contains(lower) == contains
             }
         case .hasNote:
             let noted = data.familyNotes

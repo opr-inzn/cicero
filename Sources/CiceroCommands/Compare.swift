@@ -177,7 +177,11 @@ struct Sample {
         // A file that can't be read gives a font CoreText puts in its place, which is never drawn.
         let font = FontLoader.shared.ownFont(style.face, size: size, cached: false)
         self.font = font
-        missing = font.map { font in CoverageSearch.scalars(in: text).filter { !font.has($0) } } ?? []
+        missing = font.map { font in
+            CoverageSearch.scalars(in: text).filter {
+                Unicode.Scalar($0)?.properties.isDefaultIgnorableCodePoint != true && !font.has($0)
+            }
+        } ?? []
         isOnlineOnly = font == nil && Reachability.isOnlineOnly(style.face.path)
     }
 
@@ -313,7 +317,7 @@ enum SampleSheet {
         let breaks = { (scalar: Unicode.Scalar) in scalar.properties.isWhitespace || scalar.properties.generalCategory == .control }
         let checked = Set(CoverageSearch.scalars(in: text))
         for (index, scalar) in scalars.enumerated() {
-            if !checked.contains(scalar.value) || font.has(scalar.value) {
+            if !checked.contains(scalar.value) || scalar.properties.isDefaultIgnorableCodePoint || font.has(scalar.value) {
                 layout.unicodeScalars.append(scalar)
                 continue
             }
@@ -337,14 +341,14 @@ enum SampleSheet {
     }
 
     private static func draw(_ frame: CTFrame, in box: CGRect, font: CTFont, context: CGContext) {
-        let lines = CTFrameGetLines(frame) as! [CTLine]
+        let lines = (CTFrameGetLines(frame) as? [CTLine]) ?? []
         var origins = [CGPoint](repeating: .zero, count: lines.count)
         CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
         let name = CTFontCopyPostScriptName(font) as String
         let file = CTFontCopyAttribute(font, kCTFontURLAttribute) as? URL
         for (line, origin) in zip(lines, origins) {
             let start = CGPoint(x: box.minX + origin.x, y: box.minY + origin.y)
-            for run in CTLineGetGlyphRuns(line) as! [CTRun] {
+            for run in (CTLineGetGlyphRuns(line) as? [CTRun]) ?? [] {
                 let attributes = CTRunGetAttributes(run) as NSDictionary
                 if attributes[kCTRunDelegateAttributeName as String] != nil {
                     let count = CTRunGetGlyphCount(run)
@@ -358,7 +362,10 @@ enum SampleSheet {
                     CTFontDrawGlyphs(font, &glyphs, &points, count, context)
                     continue
                 }
-                let runFont = attributes[kCTFontAttributeName as String] as! CTFont
+                guard let rawFont = attributes[kCTFontAttributeName as String],
+                      CFGetTypeID(rawFont as CFTypeRef) == CTFontGetTypeID()
+                else { continue }
+                let runFont = rawFont as! CTFont
                 guard CTFontCopyPostScriptName(runFont) as String == name, CTFontCopyAttribute(runFont, kCTFontURLAttribute) as? URL == file
                 else { continue }
                 context.textPosition = start

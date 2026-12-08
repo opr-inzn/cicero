@@ -12,14 +12,14 @@ enum AdministratorTrash {
         }
         guard !moves.isEmpty else { return [] }
         let user = getuid()
-        let script = moves.map { "/bin/mv -n \(quoted($0.source)) \(quoted($0.destination)) && /usr/sbin/chown \(user) \(quoted($0.destination))" }
+        let script = moves.map { "/bin/mv -n \(quoted($0.source)) \(quoted($0.destination)) && /usr/sbin/chown -h \(user) \(quoted($0.destination))" }
             .joined(separator: "; ")
         let prompt = moves.count == 1
             ? "Cicero wants to move “\((moves[0].source as NSString).lastPathComponent)” to the Trash."
             : "Cicero wants to move \(moves.count) files to the Trash."
         let source = "do shell script \(literal(script)) with prompt \(literal(prompt)) with administrator privileges"
         _ = await AppleScript.run(source)
-        return Set(moves.filter { !fm.fileExists(atPath: $0.source) && fm.fileExists(atPath: $0.destination) }.map(\.source))
+        return Set(moves.filter { !ActivationEngine.exists($0.source) && ActivationEngine.exists($0.destination) }.map(\.source))
     }
 
     private static func destination(for url: URL, in trash: URL, taken: inout Set<String>) -> String {
@@ -27,11 +27,11 @@ enum AdministratorTrash {
         let suffix = url.pathExtension.isEmpty ? "" : "." + url.pathExtension
         var candidate = trash.appendingPathComponent(url.lastPathComponent).path
         var number = 2
-        while taken.contains(candidate) || FileManager.default.fileExists(atPath: candidate) {
+        while taken.contains(candidate.lowercased()) || ActivationEngine.exists(candidate) {
             candidate = trash.appendingPathComponent("\(name) \(number)\(suffix)").path
             number += 1
         }
-        taken.insert(candidate)
+        taken.insert(candidate.lowercased())
         return candidate
     }
 

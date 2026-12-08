@@ -81,17 +81,30 @@ public enum AddedDuplicates {
         Dictionary(paths.map { ($0, FontFileReader.faces(atPath: $0)) }, uniquingKeysWith: { first, _ in first })
     }
 
+    private struct FaceKey: Hashable {
+        var family: String
+        var postScriptName: String
+        var isItalic: Bool
+
+        init(_ face: FontFace) {
+            family = face.familyName
+            postScriptName = face.postScriptName
+            isItalic = face.isItalic
+        }
+    }
+
     public static func find(in added: [String: [FontFace]], library: Library) -> [AddedDuplicate] {
-        var styles: [String: (family: Int, style: LibraryFace)] = [:]
+        var styles: [FaceKey: (family: Int, style: LibraryFace)] = [:]
         for (index, family) in library.families.enumerated() {
-            for face in family.faces where styles[face.face.postScriptName] == nil {
-                styles[face.face.postScriptName] = (index, face)
+            for face in family.faces {
+                let key = FaceKey(face.face)
+                if styles[key] == nil { styles[key] = (index, face) }
             }
         }
         var matched: [Int: (paths: [String], styles: [LibraryFace], faces: [FontFace])] = [:]
         for path in added.keys.sorted() {
             for face in added[path] ?? [] {
-                guard let (family, style) = styles[face.postScriptName],
+                guard let (family, style) = styles[FaceKey(face)],
                       style.face.path != path, !style.otherCopies.contains(path)
                 else { continue }
                 var entry = matched[family] ?? ([], [], [])
@@ -140,8 +153,7 @@ public enum AddedDuplicates {
         guard !ActivationEngine.isProtected(copy.face.path) else { return false }
         switch copy.state.source {
         case .macOS?, .allUsers?, .adobeFonts?: return false
-        case .app?: return isWritableFolder(of: copy.face.path)
-        default: return copy.app == nil || isWritableFolder(of: copy.face.path)
+        default: return isWritableFolder(of: copy.face.path)
         }
     }
 

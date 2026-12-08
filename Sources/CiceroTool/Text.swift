@@ -123,8 +123,8 @@ enum Text {
 
     // MARK: status
 
-    static func status(_ answer: JSON) -> String {
-        answer["familyCount"] != nil ? library(answer) : familyStatus(answer)
+    static func status(_ answer: JSON, style: String? = nil, allStyles: Bool = false) -> String {
+        answer["familyCount"] != nil ? library(answer) : familyStatus(answer, style: style, allStyles: allStyles)
     }
 
     static func library(_ answer: JSON) -> String {
@@ -150,7 +150,12 @@ enum Text {
         return lines.joined(separator: "\n")
     }
 
-    static func familyStatus(_ answer: JSON) -> String {
+    private static let detailKeys = [
+        "version", "released", "designer", "designerURL", "manufacturer", "manufacturerURL",
+        "vendorID", "description", "copyright", "license", "licenseURL", "fsType", "coverage",
+    ]
+
+    static func familyStatus(_ answer: JSON, style requestedStyle: String? = nil, allStyles: Bool = false) -> String {
         var lines = [string(answer["name"]) ?? ""]
         if string(answer["name"]) != string(answer["id"]) { lines[0] += " (\(string(answer["id"]) ?? ""))" }
         var facts: [[String]] = []
@@ -189,7 +194,10 @@ enum Text {
             if let from = string(style["activeFrom"]) { on += " (\(from)" + (strings(style["apps"]).isEmpty ? "" : ": " + strings(style["apps"]).joined(separator: ", ")) + ")" }
             return ["  " + (string(style["name"]) ?? ""), string(style["postScriptName"]) ?? "", on, string(style["path"]) ?? ""]
         }))
-        for style in styles where style["version"] != nil || style["fsType"] != nil || style["copyright"] != nil {
+        let requestedFold = requestedStyle?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        for style in styles where allStyles
+            || detailKeys.contains(where: { style[$0] != nil })
+            || (requestedFold != nil && [string(style["name"]), string(style["postScriptName"])].contains { $0?.lowercased() == requestedFold }) {
             lines.append("")
             lines.append(string(style["name"]) ?? "")
             var details: [[String]] = []

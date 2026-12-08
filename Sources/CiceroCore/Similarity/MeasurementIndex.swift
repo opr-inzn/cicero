@@ -63,7 +63,7 @@ public final class MeasurementIndex: Sendable {
         self.embedder = embedder
     }
 
-    public func update(_ families: [Family], stamps: [String: CoverageStamp] = [:], progress: @escaping @Sendable (Int, Int) -> Void) async {
+    public func update(_ families: [Family], keepingPaths: Set<String> = [], stamps: [String: CoverageStamp] = [:], progress: @escaping @Sendable (Int, Int) -> Void) async {
         let signpost = Signposts.library.beginInterval("Letters")
         defer { Signposts.library.endInterval("Letters", signpost) }
         loadIfNeeded()
@@ -141,7 +141,7 @@ public final class MeasurementIndex: Sendable {
                 }
             }
         }
-        if !Task.isCancelled, pruneEntries(keeping: Set(faces.map(\.id)), generation: run) {
+        if !Task.isCancelled, pruneEntries(keeping: Set(faces.map(\.id)), keepingPaths: keepingPaths, generation: run) {
             scheduleSave()
         }
     }
@@ -359,10 +359,10 @@ public final class MeasurementIndex: Sendable {
         }
     }
 
-    private func pruneEntries(keeping known: Set<FaceID>, generation: Int) -> Bool {
+    private func pruneEntries(keeping known: Set<FaceID>, keepingPaths: Set<String>, generation: Int) -> Bool {
         state.withLock { state in
             guard state.generation == generation else { return false }
-            let kept = state.entries.filter { known.contains($0.key) }
+            let kept = state.entries.filter { known.contains($0.key) || keepingPaths.contains($0.key.path) }
             guard state.dirty || kept.count != state.entries.count else { return false }
             state.entries = kept
             state.dirty = true

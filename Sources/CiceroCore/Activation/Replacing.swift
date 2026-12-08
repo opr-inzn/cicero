@@ -73,7 +73,7 @@ extension ActivationEngine {
                 continue
             }
             done.append(replacement)
-            placed[replacement.old] = original
+            placed[replacement.old] = placed[original] ?? original
             records.installedCopies[replacement.old] = nil
         }
 

@@ -125,26 +125,78 @@ public enum LibraryImport {
 
         var setIDs: [String: UUID] = [:]
         let foldersByID = Dictionary(imported.sets.filter(\.isFolder).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        func placed(_ name: String, under parent: UUID?) -> (parent: UUID?, name: String) {
-            guard let parent, data.ancestorIDs(ofSet: parent).count + 1 >= UserData.folderLevels,
-                  let holder = data.sets.first(where: { $0.id == parent }) else { return (parent, name) }
-            return (holder.parentID, "\(holder.name) / \(name)")
-        }
-        func ensureFolder(_ id: String?, seen: Set<String> = []) -> UUID? {
-            guard let id, !seen.contains(id) else { return nil }
-            if let existing = setIDs[id] { return existing }
-            guard let folder = foldersByID[id] else { return nil }
-            var nextSeen = seen
-            nextSeen.insert(id)
-            let spot = placed(folder.name, under: ensureFolder(folder.parentID, seen: nextSeen))
-            if let existing = data.sets.first(where: { $0.parentID == spot.parent && $0.name == spot.name && $0.apps.isEmpty }) {
-                setIDs[id] = existing.id
-                return existing.id
+        func folderChain(_ id: String?) -> [ImportedSet] {
+            var chain: [ImportedSet] = []
+            var seen = Set<String>()
+            var current = id
+            while let key = current, seen.insert(key).inserted, let folder = foldersByID[key] {
+                chain.append(folder)
+                current = folder.parentID
             }
-            let created = FontSet(name: spot.name, parentID: spot.parent)
-            data.sets.append(created)
-            setIDs[id] = created.id
-            return created.id
+            return chain.reversed()
+        }
+        func ensureFolder(_ id: String?) -> UUID? {
+            guard let id else { return nil }
+            if let existing = setIDs[id] { return existing }
+            let chain = folderChain(id)
+            guard !chain.isEmpty else { return nil }
+            let direct = chain.prefix(max(0, UserData.folderLevels - 1))
+            var parent: UUID?
+            for folder in direct {
+                if let existing = setIDs[folder.id] {
+                    parent = existing
+                    continue
+                }
+                if let existing = data.sets.first(where: { $0.parentID == parent && $0.name == folder.name && $0.apps.isEmpty }) {
+                    setIDs[folder.id] = existing.id
+                    parent = existing.id
+                } else {
+                    let created = FontSet(name: folder.name, parentID: parent)
+                    data.sets.append(created)
+                    setIDs[folder.id] = created.id
+                    parent = created.id
+                }
+            }
+            if chain.count >= UserData.folderLevels {
+                let tail = chain.dropFirst(UserData.folderLevels - 1).map(\.name).joined(separator: " / ")
+                if let existing = data.sets.first(where: { $0.parentID == parent && $0.name == tail && $0.apps.isEmpty }) {
+                    setIDs[id] = existing.id
+                    return existing.id
+                }
+                let created = FontSet(name: tail, parentID: parent)
+                data.sets.append(created)
+                setIDs[id] = created.id
+                return created.id
+            }
+            return parent
+        }
+        func placed(_ name: String, under parentID: String?) -> (parent: UUID?, name: String) {
+            let chain = folderChain(parentID)
+            if chain.count >= UserData.folderLevels {
+                let keptParent = chain.count > 1 ? ensureFolder(chain[UserData.folderLevels - 2].id) : nil
+                let prefix = chain.dropFirst(UserData.folderLevels - 1).map(\.name).joined(separator: " / ")
+                return (keptParent, "\(prefix) / \(name)")
+            }
+            return (ensureFolder(parentID), name)
+        }
+        func existingSpot(_ name: String, under parentID: String?) -> (parent: UUID?, name: String)? {
+            let chain = folderChain(parentID)
+            let direct = chain.prefix(min(chain.count, UserData.folderLevels - 1))
+            var parent: UUID?
+            for folder in direct {
+                if let known = setIDs[folder.id] {
+                    parent = known
+                } else if let existing = data.sets.first(where: { $0.parentID == parent && $0.name == folder.name && $0.apps.isEmpty }) {
+                    parent = existing.id
+                } else {
+                    return nil
+                }
+            }
+            if chain.count >= UserData.folderLevels {
+                let prefix = chain.dropFirst(UserData.folderLevels - 1).map(\.name).joined(separator: " / ")
+                return (parent, "\(prefix) / \(name)")
+            }
+            return (parent, name)
         }
 
         let apps = AppFinder(folders: appFolders)
@@ -204,7 +256,7 @@ public enum LibraryImport {
                 summary.emptySets.append(set.path ?? set.name)
                 continue
             } else {
-                let spot = set.isApplicationSet ? (parent: nil, name: set.path ?? set.name) : placed(set.name, under: ensureFolder(set.parentID))
+                let spot = set.isApplicationSet ? (parent: nil, name: set.path ?? set.name) : placed(set.name, under: set.parentID)
                 let parent = spot.parent, name = spot.name
                 if let index = data.sets.firstIndex(where: { $0.parentID == parent && $0.name == name && takesApps($0) }) {
                     let before = data.sets[index]
@@ -269,7 +321,11 @@ public enum LibraryImport {
                 summary.skippedSmartSets.append(smart.path ?? smart.name)
                 continue
             }
-            let spot = placed(smart.name, under: ensureFolder(smart.parentID))
+            if let spot = existingSpot(smart.name, under: smart.parentID),
+               data.smartSets.contains(where: { $0.parentID == spot.parent && $0.name == spot.name }) {
+                continue
+            }
+            let spot = placed(smart.name, under: smart.parentID)
             guard !data.smartSets.contains(where: { $0.parentID == spot.parent && $0.name == spot.name }) else { continue }
             data.smartSets.append(SmartSet(name: spot.name, parentID: spot.parent, matchAll: smart.matchAll, rules: rules))
             summary.smartSets += 1

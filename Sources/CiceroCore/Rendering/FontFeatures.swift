@@ -29,8 +29,8 @@ public struct FontFeatureGroup: Identifiable, Sendable {
     }
 
     public static func load(for face: FontFace) -> [FontFeatureGroup] {
-        let font = FontLoader.shared.font(face, size: 12)
-        guard let features = CTFontCopyFeatures(font) as? [[String: Any]] else { return [] }
+        guard let font = FontLoader.shared.ownFont(face, size: 12),
+              let features = CTFontCopyFeatures(font) as? [[String: Any]] else { return [] }
         return features.compactMap { feature in
             // Features with no AAT type (only an OpenType tag) can't be set by type and selector.
             guard let type = feature[kCTFontFeatureTypeIdentifierKey as String] as? Int,

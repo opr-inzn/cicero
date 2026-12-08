@@ -157,7 +157,7 @@ public final class FontLoader: Sendable {
         }
     }
 
-    private static let prefetchLimit = 64
+    private static let prefetchLimit = 256
 
     public func prefetch(_ faces: [FontFace]) {
         let lanes: Int = state.withLock { state in
@@ -251,6 +251,7 @@ public final class FontLoader: Sendable {
                 state.pending.remove(path)
                 state.changed(path)
             }
+            state.queue.removeAll(where: paths.contains)
             state.axes = state.axes.filter { key, _ in
                 !paths.contains { key.hasPrefix($0 + "#") }
             }

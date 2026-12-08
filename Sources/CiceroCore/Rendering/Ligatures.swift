@@ -48,8 +48,8 @@ public struct LigatureGroup: Identifiable, Sendable {
     public var name: String { Self.features.first { $0.tag == tag }?.name ?? tag }
 
     public static func read(_ face: FontFace) -> [LigatureGroup] {
-        let font = FontLoader.shared.font(face, size: 12)
-        guard let table = CTFontCopyTable(font, CTFontTableTag(kCTFontTableGSUB), []) as Data? else { return [] }
+        guard let font = FontLoader.shared.ownFont(face, size: 12),
+              let table = CTFontCopyTable(font, CTFontTableTag(kCTFontTableGSUB), []) as Data? else { return [] }
         // Only ligatures: a feature's lookups can substitute single glyphs too.
         let found = GSUBSubstitutions.read(table, features: Set(features.map(\.tag))).mapValues { $0.filter { $0.components.count >= 2 } }.filter { !$0.value.isEmpty }
         guard !found.isEmpty else { return [] }
@@ -521,8 +521,8 @@ public struct FeatureGlyph: Hashable, Sendable {
     }
 
     public static func read(_ face: FontFace) -> [FeatureGlyph] {
-        let font = FontLoader.shared.font(face, size: 12)
-        guard let table = CTFontCopyTable(font, CTFontTableTag(kCTFontTableGSUB), []) as Data? else { return [] }
+        guard let font = FontLoader.shared.ownFont(face, size: 12),
+              let table = CTFontCopyTable(font, CTFontTableTag(kCTFontTableGSUB), []) as Data? else { return [] }
         let tags = Set(features.map(\.tag)).union(figureStyles)
         let found = GSUBSubstitutions.read(table) { tags.contains($0) || drawsGroupAlternates($0) }
             .mapValues { $0.filter { $0.components.count == 1 } }
