@@ -161,18 +161,8 @@ struct MainWindow: View {
             model.searchText
         } set: { text in
             guard text != model.searchText else { return }
-            if !Self.isDeletion(text, from: model.searchText) { model.openFamilyID = nil }
             model.searchText = text
         }
-    }
-
-    private static func isDeletion(_ text: String, from old: String) -> Bool {
-        // One Backspace takes out one mark, as in "हिन्दी" or the accent of "é", so the count of Characters can stay the same.
-        let new = Array(text.decomposedStringWithCanonicalMapping.unicodeScalars)
-        let old = Array(old.decomposedStringWithCanonicalMapping.unicodeScalars)
-        guard new.count < old.count else { return false }
-        let head = zip(old, new).prefix { $0 == $1 }.count
-        return old.suffix(new.count - head).elementsEqual(new.dropFirst(head))
     }
 
     private var searchTokens: Binding<[SearchToken]> {
@@ -180,7 +170,6 @@ struct MainWindow: View {
             model.searchTokens
         } set: { tokens in
             guard tokens != model.searchTokens else { return }
-            if tokens.contains(where: { !model.searchTokens.contains($0) }) { model.openFamilyID = nil }
             model.setSearchTokens(tokens)
         }
     }
@@ -243,12 +232,15 @@ extension EnvironmentValues {
 struct TakesStartFocus: ViewModifier {
     let focused: FocusState<Bool>.Binding
     @Environment(\.startFocus) private var startFocus
+    @Environment(\.isSearchFocused) private var isSearchFocused
+    @Environment(\.isCovered) private var isCovered
     @State private var id = UUID()
 
     func body(content: Content) -> some View {
         content
             .onChange(of: LibraryFocus.shared.isKey, initial: true) { take() }
             .onChange(of: startFocus?.isPending) { take() }
+            .onChange(of: isSearchFocused) { take(onlyIfNothingFocused: true) }
             .onChange(of: focused.wrappedValue) { _, isFocused in
                 guard !isFocused else { return }
                 DispatchQueue.main.async { if startFocus?.owner == id { startFocus?.owner = nil } }
@@ -264,11 +256,13 @@ struct TakesStartFocus: ViewModifier {
             }
     }
 
-    private func take() {
-        guard LibraryFocus.shared.isKey, let startFocus, startFocus.isPending else { return }
+    private func take(onlyIfNothingFocused: Bool = false) {
+        guard LibraryFocus.shared.isKey, !isSearchFocused, !isCovered, let startFocus, startFocus.isPending else { return }
         // A turn later: as the window becomes key, the sidebar's outline takes the cursor.
         DispatchQueue.main.async {
             guard startFocus.isPending, startFocus.shown.contains(id) else { return }
+            let window = TextEditingKeys.mainWindow, responder = window?.firstResponder
+            guard (responder as? NSText)?.delegate as? NSSearchField == nil, !onlyIfNothingFocused || responder === window else { return }
             startFocus.isPending = false
             startFocus.owner = id
             focused.wrappedValue = true
