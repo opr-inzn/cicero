@@ -2,7 +2,7 @@ import CoreGraphics
 import CoreText
 import Foundation
 
-public struct GlyphOutline {
+public struct GlyphOutline: @unchecked Sendable {
     public static let emSize: CGFloat = 100
     public static let svgScale: CGFloat = 10
 

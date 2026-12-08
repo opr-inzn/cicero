@@ -35,8 +35,9 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   in the scanned folders, and when an added file changes: it watches the file's folder, which then speaks
   only for that file. The walks of the watched folders travel with the scan's find (`Find.walks`), so a scan after
   CoreText's fonts-changed notice replays them instead of walking again.
-- **Data** (`Data/`): `UserData` is everything the user set up (watched folders, added font files, sets and smart sets, which the
-  UI calls folders and smart folders, tags (license tags to begin with) and their colours, ratings, notes, foundry names, character sets, sidebar choices, install method, activation records).
+- **Data** (`Data/`): `UserData` is everything the user set up (watched folders, added font files, sets and smart sets,
+  which the UI calls folders and smart folders, tags and their colours, ratings, notes, foundry names, character sets,
+  sidebar choices, install method, activation records).
   `UserDataStore` saves it as JSON, coalesced and off the main thread.
 - **Activation** (`Activation/`): `ActivationEngine` copies, registers in place, registers for the
   session, deactivates and trashes. It takes and returns `ActivationRecords`, so the app owns the
@@ -77,8 +78,7 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   (a search, a sidebar item) its first 60, and in the grid and the list the families around those coming into view,
   mostly after them (`ReadAhead`), not every family (4.7 s of CPU at each launch at 20,000 families); specimens
   prefetch the styles of the cards around those coming into view. A prefetch has the whole file read ahead
-  (`F_RDADVISE`), glyphs included, not just the tables a descriptor needs. It keeps
-  the descriptors the scanner reads from new files, and coverage uses them too, so a file is read once.
+  (`F_RDADVISE`), glyphs included, not just the tables a descriptor needs.
   Feature groups, font info and glyph sections. `LigatureGroup` reads a face's ligatures from its GSUB table
   (`GSUBSubstitutions`, which checks every offset, so a damaged table gives fewer ligatures, never a crash) and maps
   their components back to characters through the cmap. `CharacterCodes` writes a character's U+ code and HTML
@@ -101,8 +101,9 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   records about those. Exports and backups are built in a private folder on the destination's disk
   and moved into place once complete (`ItemReplacement`), and never replace an item holding fonts
   Cicero uses. Both take URLs, so tests run in temporary folders; ZIPs are made and read with `ditto`.
-- **Import** (`Import/`): `FontExplorerImport` reads FontExplorer X Pro's SQLite database (a copy, opened read-only
-  and immutable through `SQLiteFile`, the system's SQLite) or its backups, and `FontBookImport` Font Book's
+- **Import** (`Import/`): `FontExplorerImport` reads FontExplorer X Pro's SQLite database (a copy, opened
+  through `SQLiteFile`, the system's SQLite, read-write so copied WAL logs replay) or its backups, and
+  `FontBookImport` Font Book's
   `.collection` archives (their font descriptors read as attributes, without AppKit), and `FontBaseImport` FontBase's
   IndexedDB (through `ChromiumIndexedDB`: LevelDB, Snappy, Chromium's keys and blob files, V8 values), into an `ImportedLibrary`:
   fonts named by file, PostScript name or family and style, sets, smart sets with their rules already in Cicero's
@@ -153,8 +154,9 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   `.unavailable` on macOS 15) to guess, from their names,
   the classification of families nothing in their files classifies, one at a time after scans, and keeps the
   answers in the caches. `letterGuesses` holds what `LetterEmbedding`'s model sees in their letters, as
-  `MeasurementIndex` caches it. `classificationGuess` applies the name's guess, else the letters', below the user's
-  choices and only while guessing is on; `guessRevision`, in `VisibleKey`, refills lists as they come.
+  `MeasurementIndex` caches it. `classificationGuess` applies the letters' guess, else the name's (except when the name
+  says monospaced or symbol), below the user's choices and only while guessing is on; `guessRevision`, in `VisibleKey`,
+  refills lists as they come.
 - `PreviewSettings` holds sample text, size, weight, letter and line spacing and alignment; `Appearance` the
   light/dark choice. Line spacing is an exact line height (`.lineHeight(.exact(points:))` on macOS 26, extra
   `lineSpacing` on macOS 15: `lineHeight(_:natural:)`), which

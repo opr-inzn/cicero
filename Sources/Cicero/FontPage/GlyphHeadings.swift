@@ -56,6 +56,7 @@ struct GlyphHeader: View {
     var body: some View {
         let height = heading.name == nil ? Self.barHeight + Self.labelLift : Self.barHeight + Self.headingHeight
         let lift = heading.lifts ? Self.labelLift : 0
+        let barHeight = Self.barHeight
         VStack(alignment: .leading, spacing: 0) {
             CategoryBar(heading: heading)
                 .modifier(WhenPinned(always: heading.startsCategory || heading.name == nil))
@@ -73,8 +74,8 @@ struct GlyphHeader: View {
             }
         }
         .padding(.bottom, heading.name == nil ? Self.labelLift : 0)
-        .visualEffect { [pins, lift] content, proxy in
-            content.offset(y: pins ? lift * min(1, max(0, proxy.frame(in: .scrollView).minY) / Self.barHeight) : lift)
+        .visualEffect { [pins, lift, barHeight] content, proxy in
+            content.offset(y: pins ? lift * min(1, max(0, proxy.frame(in: .scrollView).minY) / barHeight) : lift)
         }
         .background {
             Color.canvas.visualEffect { [pins, lift, height] content, proxy in

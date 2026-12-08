@@ -2281,14 +2281,6 @@ extension AppModel {
         case .removeFromSet(let id, let family):
             if let index = data.sets.firstIndex(where: { $0.id == id }) { data.sets[index].remove(families: [family]) }
             updateProblems()
-        case .installCopy(let path):
-            guard let face = library.families.lazy.flatMap(\.faces).first(where: { $0.face.path == path }) else { return }
-            afterDownloading([path], to: .turnOn) { [self] in
-                enqueue { model in
-                    let result = await model.engine.installCopy(of: face, records: model.data.records)
-                    model.finish(result)
-                }
-            }
         case .removeFromAdobeFonts(let paths):
             CreativeCloud.open(paths)
         }

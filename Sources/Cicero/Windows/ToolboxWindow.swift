@@ -50,7 +50,6 @@ extension LanguageCatalog {
 
 private struct TextTab: View {
     @Environment(AppModel.self) private var model
-    @Environment(PreviewSettings.self) private var preview
     @Bindable private var savedText = SavedSoon.toolboxText
     private var text: String { savedText.value }
     @AppStorage("toolbox.maxMissing") private var maxMissing = 0

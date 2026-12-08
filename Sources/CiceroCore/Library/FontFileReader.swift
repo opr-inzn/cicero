@@ -3,17 +3,13 @@ import Foundation
 
 enum FontFileReader {
     static func faces(atPath path: String) -> [FontFace] {
-        read(atPath: path).faces
-    }
-
-    static func read(atPath path: String) -> (faces: [FontFace], descriptors: [CTFontDescriptor]) {
         let descriptors = FontFiles.descriptors(at: path)
         var axes: [Data: [[String: Any]]] = [:]
         var faces: [ReadFace] = []
         for (index, descriptor) in descriptors.enumerated() {
             if let face = face(from: descriptor, id: FaceID(path: path, index: index), axes: &axes) { faces.append(face) }
         }
-        return (withoutAddedDefaults(faces), descriptors)
+        return withoutAddedDefaults(faces)
     }
 
     struct ReadFace {

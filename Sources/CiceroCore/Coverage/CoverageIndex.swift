@@ -365,10 +365,6 @@ public struct CoverageStamp: Hashable, Sendable {
 }
 
 extension Data {
-    init<T>(array: [T]) {
-        self = array.withUnsafeBufferPointer { Data(buffer: $0) }
-    }
-
     func array<T>(of type: T.Type) -> [T] {
         let count = self.count / MemoryLayout<T>.stride
         return [T](unsafeUninitializedCapacity: count) { buffer, initialized in

@@ -6,8 +6,6 @@ public enum ProblemKind: String, CaseIterable, Sendable {
 
     public var isMinor: Bool { self == .sharedNames }
 
-    public var groupsFilesByFolder: Bool { self != .sharedNames }
-
     public var title: String {
         switch self {
         case .installedTwice: "Installed Twice"
@@ -68,7 +66,6 @@ public enum ProblemFix: Hashable, Sendable {
     case forgetInPlace(String)
     case forgetInstalledCopy(String)
     case removeFromSet(UUID, family: String)
-    case installCopy(String)
     case removeFromAdobeFonts([String])
 
     public var title: String {
@@ -78,7 +75,6 @@ public enum ProblemFix: Hashable, Sendable {
         case .trash(let paths): paths.count == 1 ? "Move to Trash" : "Move Extra Copies to Trash"
         case .forgetInPlace, .forgetInstalledCopy: "Forget"
         case .removeFromSet: "Forget Family"
-        case .installCopy: "Install a Copy"
         case .removeFromAdobeFonts: "Manage in Adobe Fonts"
         }
     }
@@ -100,8 +96,6 @@ public struct Problem: Identifiable, Hashable, Sendable {
     public var files: [ProblemFile]
     public var fixes: [ProblemFix]
     public var fileFixes: [String: [ProblemFix]]
-    public var folderFixes: [String: [ProblemFix]]
-    public var newestFolder: String?
     public var extraCopies: [String]
     public var copyGroups: [[String]]
     public var trashable: Set<String>
@@ -109,7 +103,7 @@ public struct Problem: Identifiable, Hashable, Sendable {
     public var leavesAdobeFonts: Set<String>
 
     public init(id: String, kind: ProblemKind, title: String, family: String? = nil, summary: String, files: [ProblemFile], fixes: [ProblemFix],
-                fileFixes: [String: [ProblemFix]], folderFixes: [String: [ProblemFix]] = [:], newestFolder: String? = nil,
+                fileFixes: [String: [ProblemFix]],
                 extraCopies: [String] = [], copyGroups: [[String]] = [], trashable: Set<String> = [], newest: Set<String> = [],
                 leavesAdobeFonts: Set<String> = []) {
         self.id = id
@@ -120,32 +114,12 @@ public struct Problem: Identifiable, Hashable, Sendable {
         self.files = files
         self.fixes = fixes
         self.fileFixes = fileFixes
-        self.folderFixes = folderFixes
-        self.newestFolder = newestFolder
         self.extraCopies = extraCopies
         self.copyGroups = copyGroups
         self.trashable = trashable
         self.newest = newest
         self.leavesAdobeFonts = leavesAdobeFonts
     }
-
-    public var folders: [ProblemFolder] {
-        var folders: [ProblemFolder] = []
-        for file in files {
-            let path = (file.path as NSString).deletingLastPathComponent
-            if let index = folders.firstIndex(where: { $0.path == path }) {
-                folders[index].files.append(file)
-            } else {
-                folders.append(ProblemFolder(path: path, files: [file]))
-            }
-        }
-        return folders
-    }
-}
-
-public struct ProblemFolder: Hashable, Sendable {
-    public var path: String
-    public var files: [ProblemFile]
 }
 
 public enum ProblemDetector {
@@ -281,14 +255,6 @@ public enum ProblemDetector {
             guard let top = numbers.max(by: { $0.lexicographicallyPrecedes($1) }), numbers.contains(where: { $0.lexicographicallyPrecedes(top) }) else { return [] }
             return Set(zip(paths, numbers).filter { $0.1 == top }.map(\.0))
         }
-
-        func newestFolder(of paths: [String]) -> String? {
-            let ranked = Dictionary(grouping: paths) { ($0 as NSString).deletingLastPathComponent }
-                .mapValues { $0.map(versionNumber).max { $0.lexicographicallyPrecedes($1) } ?? [] }
-                .sorted { $1.value.lexicographicallyPrecedes($0.value) }
-            guard ranked.count > 1, ranked[1].value.lexicographicallyPrecedes(ranked[0].value) else { return nil }
-            return ranked[0].key
-        }
     }
 
     // MARK: Installed twice
@@ -327,10 +293,6 @@ public enum ProblemDetector {
                 fileFixes[path] = fixes
             }
             let files = paths.map { context.file($0) }
-            // Turning a folder's files off at once must leave every style active from another copy, and removing them must leave every face in them a copy elsewhere.
-            let folderFixes = folderFixes(paths, fileFixes) { folder, trashing in
-                copies.allSatisfy { $0.contains { !folder.contains($0) } } && (!trashing || context.copies.areSpare(folder))
-            }
             let trashable = paths.filter { !ActivationEngine.isProtected($0) && context.copies.areSpare([$0]) }
             // Only after the trash alert warns that Creative Cloud can take the Adobe Fonts copy left away at any time, losing the font.
             var withAdobeFonts = SpareCopies(context.library, countingAdobeFonts: true)
@@ -340,8 +302,7 @@ public enum ProblemDetector {
             problems.append(Problem(
                 id: "installedTwice.\(family.id)", kind: .installedTwice, title: family.name, family: family.id,
                 summary: copies.count == 1 ? "Active from \(paths.count) files." : "\(copies.count) styles active from \(paths.count) files.",
-                files: files, fixes: [], fileFixes: fileFixes, folderFixes: folderFixes,
-                newestFolder: context.newestFolder(of: paths),
+                files: files, fixes: [], fileFixes: fileFixes,
                 copyGroups: copies.map { $0.sorted() }, trashable: Set(trashable + leavesAdobeFonts), newest: context.newest(of: paths),
                 leavesAdobeFonts: Set(leavesAdobeFonts)
             ))
@@ -466,34 +427,6 @@ public enum ProblemDetector {
         names.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
-    private static func folderFixes(_ paths: [String], _ fileFixes: [String: [ProblemFix]],
-                                    canCombine: (_ files: Set<String>, _ trashing: Bool) -> Bool) -> [String: [ProblemFix]] {
-        var result: [String: [ProblemFix]] = [:]
-        for (folder, files) in Dictionary(grouping: paths, by: { ($0 as NSString).deletingLastPathComponent }) where files.count > 1 {
-            var fixes: [ProblemFix] = [.reveal(files)]
-            var trash: [String] = []
-            var deactivate: [FaceID] = []
-            var adobeFonts: [String] = []
-            for fix in files.flatMap({ fileFixes[$0] ?? [] }) {
-                switch fix {
-                case .trash(let paths): trash += paths
-                case .deactivate(let ids): deactivate += ids
-                case .removeFromAdobeFonts(let paths): adobeFonts += paths
-                default: break
-                }
-            }
-            if adobeFonts.count == files.count {
-                fixes.append(.removeFromAdobeFonts(adobeFonts))
-            } else if trash.count == files.count {
-                if canCombine(Set(files), true) { fixes.append(.trash(trash)) }
-            } else if deactivate.count == files.count {
-                if canCombine(Set(files), false) { fixes.append(.deactivate(deactivate)) }
-            }
-            result[folder] = fixes
-        }
-        return result
-    }
-
     private static func first(_ a: FaceID?, _ b: FaceID?) -> FaceID? {
         guard let a, let b else { return a ?? b }
         return min(a, b)
@@ -571,7 +504,6 @@ public enum ProblemDetector {
                 files: paths.map { context.file($0) },
                 fixes: extras.isEmpty ? [] : [.trash(extras)],
                 fileFixes: Dictionary(uniqueKeysWithValues: paths.map { ($0, [ProblemFix.reveal([$0])]) }),
-                folderFixes: folderFixes(paths, [:]) { _, _ in false },
                 extraCopies: extras,
                 copyGroups: groups.map { $0.sorted() },
                 trashable: Set(trashable)

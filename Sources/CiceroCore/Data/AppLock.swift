@@ -37,7 +37,7 @@ public final class AppLock: Sendable {
         }
     }
 
-    public enum Attempt {
+    public enum Attempt: Sendable {
         case taken(AppLock)
         case held
         case unavailable

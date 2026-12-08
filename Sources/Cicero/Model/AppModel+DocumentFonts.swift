@@ -126,11 +126,6 @@ extension AppModel {
         returnFromList()
     }
 
-    func showFonts(_ fonts: [DocumentFont], ofDocumentNamed name: String) {
-        guard !fonts.isEmpty else { return showToast("“\(name)” doesn’t list any fonts") }
-        ask { $0.documentFonts = DocumentFontsReport(url: URL(fileURLWithPath: name), fonts: fonts) }
-    }
-
     func documentMatches(_ report: DocumentFontsReport) -> [DocumentFontMatch] {
         if let cached = documentMatchesCache, cached.report == report.id, cached.fingerprint == library.fingerprint {
             return cached.matches

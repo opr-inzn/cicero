@@ -15,7 +15,6 @@ public struct SimilarFonts: Sendable {
     private let styleDesigns: [String]
     private let styleRows: [[SearchQuery.Style: Int]]
     private let regularKinds: [SearchQuery.Style]
-    private let neighborRows: [[Int]]
     private let italicOnly: [Bool]
     private let rounded: [Bool]
     private let plainDesigns: [String]
@@ -63,7 +62,6 @@ public struct SimilarFonts: Sendable {
     public static let notOutline: Float = 10
     public static let notAllCaps: Float = 4
     public static let sameRootPenalty: Float = 1.0
-    static let nearerWeightSteps: Float = 2
     static let monospacedSerifCutoff: Float = 0.025
     static let guardedThemes: Set<String> = [
         "/Theme/Blackletter", "/Theme/Stencil", "/Theme/Art Deco", "/Theme/Pixel",
@@ -157,7 +155,6 @@ public struct SimilarFonts: Sendable {
     public init(families: [Family], measurements: (Family) -> LetterMeasurements?, embeddings: ((Family) -> [Float]?)? = nil,
                 styleMeasurements: ((LibraryFace) -> LetterMeasurements?)? = nil, styleEmbeddings: ((LibraryFace) -> [Float]?)? = nil,
                 tags: ((Family) -> [Float]?)? = nil, styleTags: ((LibraryFace) -> [Float]?)? = nil, tagNames: [String] = [],
-                otherWeights: Bool = false,
                 classification: (Family) -> String?,
                 decorativeClassifications: Set<String> = [Classification.script.rawValue, Classification.ornamental.rawValue],
                 weights: [LetterMeasurements.Measure: Float] = SimilarFonts.weights,
@@ -172,7 +169,6 @@ public struct SimilarFonts: Sendable {
         var outline: [Bool] = [], plainOutlineDesigns: [String] = [], allCaps: [Bool] = []
         var decorative: [Bool] = [], roots: [String] = [], regularKinds: [SearchQuery.Style] = [], styleRows: [[SearchQuery.Style: Int]] = []
         var styles: [(family: Int, kind: SearchQuery.Style, values: [Float], embedding: [Float], tags: [Float]?)] = []
-        var neighbors: [(family: Int, values: [Float], embedding: [Float], tags: [Float]?)] = []
         func usable(_ measured: LetterMeasurements?, _ embedded: [Float]?) -> Bool {
             Self.usable(measured, embedded, measuring: measuring, embedding: embedding)
         }
@@ -191,13 +187,6 @@ public struct SimilarFonts: Sendable {
                 if usable(styleMeasured, styleEmbedded) {
                     styles.append((ids.count, kind, styleMeasured?.values ?? Array(repeating: .nan, count: Self.measures),
                                    styleEmbedded ?? [], styleTags?(face)))
-                }
-            }
-            for face in otherWeights ? family.weightNeighbors : [] {
-                let styleMeasured = styleMeasurements?(face), styleEmbedded = embedding ? styleEmbeddings?(face) : nil
-                if usable(styleMeasured, styleEmbedded) {
-                    neighbors.append((ids.count, styleMeasured?.values ?? Array(repeating: .nan, count: Self.measures),
-                                      styleEmbedded ?? [], styleTags?(face)))
                 }
             }
             styleRows.append(rows)
@@ -233,13 +222,6 @@ public struct SimilarFonts: Sendable {
             vectors += style.embedding
             rawTags.append(style.tags)
         }
-        var neighborRows = [[Int]](repeating: [], count: ids.count)
-        for (offset, neighbor) in neighbors.enumerated() {
-            neighborRows[neighbor.family].append(ids.count + styles.count + offset)
-            values += neighbor.values
-            vectors += neighbor.embedding
-            rawTags.append(neighbor.tags)
-        }
         let detectedTagCount = rawTags.lazy.compactMap { $0?.count }.first(where: { $0 > 0 }) ?? 0
         var flatTags: [Float] = []
         if detectedTagCount > 0 && tagWeight > 0 {
@@ -268,7 +250,6 @@ public struct SimilarFonts: Sendable {
         self.styleDesigns = styleDesigns
         self.styleRows = styleRows
         self.regularKinds = regularKinds
-        self.neighborRows = neighborRows
         self.italicOnly = italicOnly
         self.rounded = rounded
         self.plainDesigns = plainDesigns
@@ -324,11 +305,7 @@ public struct SimilarFonts: Sendable {
         found.reserveCapacity(ids.count)
         for other in ids.indices where other != reference {
             guard let row = kind.map({ self.row(of: other, for: $0) }) ?? other else { continue }
-            var apart = distance(reference, start, other, row: row)
-            if kind == nil {
-                for neighbor in nearerWeights(of: other, than: row, to: start) { apart = min(apart, distance(reference, start, other, row: neighbor)) }
-            }
-            found.append((other, apart))
+            found.append((other, distance(reference, start, other, row: row)))
         }
         found.sort { $0.distance < $1.distance }
         let keys = kind == nil ? designs : styleDesigns
@@ -445,17 +422,6 @@ public struct SimilarFonts: Sendable {
             for (slot, entry) in zip(slots, ordered) { nearest[slot] = entry }
         }
         return nearest.prefix(limit).map { ids[$0.index] }
-    }
-
-    private func nearerWeights(of family: Int, than row: Int, to start: Int) -> [Int] {
-        let weight = LetterMeasurements.Measure.weight.rawValue
-        let wanted = values[start * Self.measures + weight], own = values[row * Self.measures + weight]
-        guard !wanted.isNaN, !neighborRows[family].isEmpty else { return [] }
-        let limit = Self.nearerWeightSteps * (Self.steps[.weight] ?? 1)
-        return neighborRows[family].filter { neighbor in
-            let other = values[neighbor * Self.measures + weight]
-            return !other.isNaN && abs(other - wanted) <= limit && (own.isNaN || abs(other - wanted) < abs(own - wanted))
-        }
     }
 
     private func row(of family: Int, for kind: SearchQuery.Style) -> Int? {

@@ -9,7 +9,7 @@ public enum ActivationQuestions {
     }
 }
 
-public struct ManyActivationPrompt: Identifiable {
+public struct ManyActivationPrompt: Identifiable, Sendable {
     public let id = UUID()
     public var title: String
     public var faces: [LibraryFace]

@@ -190,13 +190,6 @@ extension UserData {
         return names.joined(separator: " / ")
     }
 
-    public func path(ofSmartSet id: UUID) -> String {
-        guard let smart = smartSets.first(where: { $0.id == id }) else { return "" }
-        guard let parentID = smart.parentID else { return smart.name }
-        let prefix = path(ofSet: parentID)
-        return prefix.isEmpty ? smart.name : "\(prefix) / \(smart.name)"
-    }
-
     public static let folderLevels = 5
 
     public func canHoldFolders(_ id: UUID) -> Bool {

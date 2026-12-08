@@ -42,11 +42,13 @@ final class PromptWatcher {
 }
 
 extension NSApplication {
-    func terminateFromRunLoop(ifCancelled: @escaping () -> Void = {}) {
+    func terminateFromRunLoop(ifCancelled: @escaping @MainActor @Sendable () -> Void = {}) {
         // Not from a task on the main actor: there, terminate waits for a later reply that only another main-actor task can send, and Cicero hangs.
         RunLoop.main.perform {
-            NSApp.terminate(nil)
-            ifCancelled()
+            MainActor.assumeIsolated {
+                NSApp.terminate(nil)
+                ifCancelled()
+            }
         }
     }
 

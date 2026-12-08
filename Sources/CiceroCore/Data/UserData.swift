@@ -119,9 +119,7 @@ public struct UserData: Codable, Equatable, Sendable {
         duplicateHandling = try value(.duplicateHandling, String?.none).flatMap(DuplicateHandling.init(rawValue:)) ?? d.duplicateHandling
         asksBeforeActivatingMany = try value(.asksBeforeActivatingMany, d.asksBeforeActivatingMany)
         showSystemFonts = try value(.showSystemFonts, d.showSystemFonts)
-        showAdobeAppFolders = try c.decodeIfPresent(Bool.self, forKey: .showAdobeAppFolders)
-            ?? decoder.container(keyedBy: FormerKeys.self).decodeIfPresent(Bool.self, forKey: .showAdobeFonts)
-            ?? d.showAdobeAppFolders
+        showAdobeAppFolders = try value(.showAdobeAppFolders, d.showAdobeAppFolders)
         showCreativeCloudFonts = try value(.showCreativeCloudFonts, d.showCreativeCloudFonts)
         activatesDocumentFonts = try value(.activatesDocumentFonts, d.activatesDocumentFonts)
         activatesLocationFonts = try c.decodeIfPresent(Bool.self, forKey: .activatesLocationFonts)
@@ -162,8 +160,6 @@ public struct UserData: Codable, Equatable, Sendable {
         other.sidebar = sidebar
         return self != other
     }
-
-    private enum FormerKeys: String, CodingKey { case showAdobeFonts }
 
     public func lists(_ family: Family) -> Bool {
         (showSystemFonts || family.state != .system) && (showCreativeCloudFonts || !family.isAdobeFonts)

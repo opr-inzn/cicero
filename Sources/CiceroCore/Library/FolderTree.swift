@@ -27,8 +27,6 @@ public struct FolderTree: Equatable, Sendable {
 
     public var isEmpty: Bool { rootChildren.isEmpty }
 
-    public func node(_ relativePath: String) -> Node? { nodes[relativePath] }
-
     public static func ancestors(of relativePath: String) -> [String] {
         let parts = relativePath.split(separator: "/")
         guard parts.count > 1 else { return [] }

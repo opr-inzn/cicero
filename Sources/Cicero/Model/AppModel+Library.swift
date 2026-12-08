@@ -393,10 +393,6 @@ extension AppModel {
 
     // MARK: Coverage
 
-    func supports(_ family: Family, language id: String) -> Bool? {
-        coverage.coverage(of: family.regular.id).map { $0.support(for: id) != nil }
-    }
-
     var characterSets: [CharacterSetDefinition] {
         characterSetCatalog.builtIn + customCharacterSets
     }

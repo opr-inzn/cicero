@@ -50,9 +50,6 @@ struct ScriptSample: Hashable, Sendable {
         short = String(String.UnicodeScalarView(letters.prefix(4)))
         long = String(String.UnicodeScalarView(letters))
     }
-    init?(characters: ScalarRanges, languages: [Language]) {
-        self.init(characters: characters, currentBySpeakers: languages.filter(\.isCurrent).sorted { $0.speakers > $1.speakers })
-    }
 }
 
 public final class ScriptSamples: Sendable {

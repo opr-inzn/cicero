@@ -1,5 +1,6 @@
 import AppKit
 import CiceroCore
+import Synchronization
 import UniformTypeIdentifiers
 
 enum GlyphVectors {
@@ -49,13 +50,13 @@ enum GlyphVectors {
         }
         var taken: Set<String> = []
         let files = vectors.map { folder.appendingPathComponent(unique($0.name, taken: &taken)) }
-        var written = [Bool](repeating: false, count: files.count)
-        written.withUnsafeMutableBufferPointer { written in
-            DispatchQueue.concurrentPerform(iterations: files.count) { index in
-                written[index] = (try? Data(vectors[index].outline.svg.utf8).write(to: files[index])) != nil
-            }
+        let written = Mutex([Bool](repeating: false, count: files.count))
+        DispatchQueue.concurrentPerform(iterations: files.count) { index in
+            let ok = (try? Data(vectors[index].outline.svg.utf8).write(to: files[index])) != nil
+            written.withLock { $0[index] = ok }
         }
-        return files.indices.map { written[$0] ? files[$0] : nil }
+        let flags = written.withLock { $0 }
+        return files.indices.map { flags[$0] ? files[$0] : nil }
     }
 
     // A Mac disk ignores case in file names, so the glyphs A and a would be one file.
@@ -98,7 +99,7 @@ enum GlyphVectors {
     }
 }
 
-struct GlyphVector {
+nonisolated struct GlyphVector: Sendable {
     let outline: GlyphOutline
     let name: String
 

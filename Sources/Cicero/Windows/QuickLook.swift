@@ -174,7 +174,6 @@ final class QuickLookPanel: NSPanel {
                   backing: .buffered, defer: true)
         isFloatingPanel = true
         level = .floating
-        becomesKeyOnlyIfNeeded = true
         hidesOnDeactivate = true
         isReleasedWhenClosed = false
         isRestorable = false

@@ -563,10 +563,6 @@ extension AppModel {
         return String(cString: real)
     }
 
-    func movableFiles(among paths: [String]) -> Set<String> {
-        pathLookup().movableFiles(among: paths)
-    }
-
     func showOpenedFiles(after id: Int) {
         let ready = awaitingScan.filter { $0.scan <= id }
         awaitingScan.removeAll { $0.scan <= id }

@@ -6,7 +6,6 @@ public final class MeasurementIndex: Sendable {
     private let file: URL
     private let plistFile: URL
     private let embedder: LetterEmbedding?
-    private let weights: Bool
     private let state = Mutex(State())
     private let loadLock = Mutex(())
     private let saveQueue = DispatchQueue(label: "Cicero.MeasurementIndex.save", qos: .utility)
@@ -58,8 +57,7 @@ public final class MeasurementIndex: Sendable {
         var tagNames: [String]?
     }
 
-    public init(caches: URL, embedder: LetterEmbedding? = nil, weights: Bool = false) {
-        self.weights = weights
+    public init(caches: URL, embedder: LetterEmbedding? = nil) {
         file = caches.appendingPathComponent("letters.cache", isDirectory: false)
         plistFile = caches.appendingPathComponent("letters.plist", isDirectory: false)
         self.embedder = embedder
@@ -73,7 +71,7 @@ public final class MeasurementIndex: Sendable {
             state.generation += 1
             return state.generation
         }
-        let faces = Self.measuredFaces(of: families, weights: weights)
+        let faces = Self.measuredFaces(of: families)
         let stamped = faces.map { ($0, stamps[$0.path] ?? CoverageStamp.of(path: $0.path)) }
         let retries = embedder.map { !$0.hasFailed } ?? false
         let work = state.withLock { state in
@@ -149,13 +147,13 @@ public final class MeasurementIndex: Sendable {
     }
 
     public func measuredFaceIDs(of families: [Family]) -> [FaceID] {
-        Self.measuredFaces(of: families, weights: weights).map(\.id)
+        Self.measuredFaces(of: families).map(\.id)
     }
 
-    static func measuredFaces(of families: [Family], weights: Bool = false) -> [FontFace] {
+    static func measuredFaces(of families: [Family]) -> [FontFace] {
         let perFamily = families.concurrentMap { family -> [FontFace] in
             var faces = [family.regular.face]
-            let extraWeights = weights || (family.classification == .unclassified && !family.mixesSerifAndSans)
+            let extraWeights = family.classification == .unclassified && !family.mixesSerifAndSans
             for face in family.kinds.compactMap(family.representative(of:)) + (extraWeights ? family.weightNeighbors : [])
             where !faces.contains(where: { $0.id == face.id }) {
                 faces.append(face.face)

@@ -301,7 +301,7 @@ public struct ActivationEngine: Sendable {
     }
 
     @concurrent
-    public func activate(_ faces: [LibraryFace], method: InstallMethod, records: ActivationRecords, movable: Set<String> = []) async -> ActivationResult {
+    public func activate(_ faces: [LibraryFace], method: InstallMethod, records: ActivationRecords) async -> ActivationResult {
         let signpost = Signposts.activation.beginInterval("Activate", "\(faces.count) faces")
         defer { Signposts.activation.endInterval("Activate", signpost) }
         var records = records
@@ -375,9 +375,8 @@ public struct ActivationEngine: Sendable {
         let message = Self.message("Activated", "activate", succeeded: succeeded, failed: failed.count,
                                    done: Self.names(of: versions, in: done), undone: Self.names(of: versions, in: Set(failed)))
         let removed = removeOriginals(of: installed.filter { copy in
-            method == .move && movable.contains(copy.source)
-                || isInInactiveFolder(copy.source)
-                    && !records.installedCopies.contains { $0.key != copy.destination && $0.value == copy.source }
+            isInInactiveFolder(copy.source)
+                && !records.installedCopies.contains { $0.key != copy.destination && $0.value == copy.source }
         })
         for copy in removed where isInInactiveFolder(copy.source) && !isInFontLibrary(copy.destination) {
             records.installedCopies[copy.destination] = nil
@@ -895,30 +894,6 @@ public struct ActivationEngine: Sendable {
         _ = await registrar.unregister(paths.map(Self.url), scope: .persistent)
         records.inPlace.subtract(paths)
         return records
-    }
-
-    @concurrent
-    public func installCopy(of face: LibraryFace, records: ActivationRecords) async -> ActivationResult {
-        var records = records
-        let path = face.face.path
-        let name = FontNames.describe([face])
-        guard !isInFontLibrary(path) else { return ActivationResult(records: records, succeeded: 0, failed: [], message: "\(name ?? "The font") is already in Cicero’s Library") }
-        let place = installsIntoFontLibrary && fontLibrary != nil ? "Cicero’s Library" : "your Fonts folder"
-        let failure = ActivationResult(records: records, succeeded: 0, failed: [path], message: "Couldn’t copy \(name ?? "the font") into \(place)")
-        guard let copy = try? placeCopy(of: path, family: face.face.familyName) else { return failure }
-        guard await registerAndConfirm([copy.destination], scope: .persistent).isEmpty else {
-            if copy.isNew {
-                try? FileManager.default.removeItem(atPath: copy.destination)
-                removeEmptyFolders(around: copy.destination)
-            }
-            return failure
-        }
-        if isInFontLibrary(copy.destination) { records.inPlace.insert(copy.destination) }
-        if records.inPlace.contains(path) {
-            _ = await registrar.unregister([Self.url(path)], scope: .persistent)
-            records.inPlace.remove(path)
-        }
-        return ActivationResult(records: records, succeeded: 1, failed: [], message: name.map { "\($0) installed" } ?? "Installed a copy")
     }
 
     @concurrent

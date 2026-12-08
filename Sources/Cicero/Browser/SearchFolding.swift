@@ -17,8 +17,9 @@ enum SearchFolding {
             setMinimum(item)
         }
         NotificationCenter.default.addObserver(forName: NSControl.textDidEndEditingNotification, object: nil, queue: .main) { note in
-            guard let field = note.object as? NSSearchField, field.stringValue.isEmpty else { return }
+            guard let field = note.object as? NSSearchField else { return }
             MainActor.assumeIsolated {
+                guard field.stringValue.isEmpty else { return }
                 let items = field.window?.toolbar?.items ?? []
                 guard let item = items.first(where: { ($0 as? NSSearchToolbarItem)?.searchField === field }) as? NSSearchToolbarItem else { return }
                 refold(item)

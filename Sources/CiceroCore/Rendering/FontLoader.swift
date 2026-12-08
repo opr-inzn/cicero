@@ -252,7 +252,7 @@ public final class FontLoader: Sendable {
                 state.changed(path)
             }
             state.axes = state.axes.filter { key, _ in
-                !paths.contains { key.hasPrefix($0 + "#") || key.hasPrefix($0 + "|") }
+                !paths.contains { key.hasPrefix($0 + "#") }
             }
         }
     }

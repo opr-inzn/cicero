@@ -116,11 +116,6 @@ struct ByteWriter {
         withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
     }
 
-    mutating func write(rawBytes bytes: Data) {
-        write(UInt32(bytes.count))
-        data.append(bytes)
-    }
-
     mutating func write<T>(array: [T]) {
         array.withUnsafeBytes { bytes in
             write(UInt32(bytes.count))

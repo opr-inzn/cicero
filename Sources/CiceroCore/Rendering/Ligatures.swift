@@ -524,7 +524,7 @@ public struct FeatureGlyph: Hashable, Sendable {
         let font = FontLoader.shared.font(face, size: 12)
         guard let table = CTFontCopyTable(font, CTFontTableTag(kCTFontTableGSUB), []) as Data? else { return [] }
         let tags = Set(features.map(\.tag)).union(figureStyles)
-        let found = GSUBSubstitutions.read(table) { tags.contains($0) || drawsGroupAlternates($0, in: .initialForms) }
+        let found = GSUBSubstitutions.read(table) { tags.contains($0) || drawsGroupAlternates($0) }
             .mapValues { $0.filter { $0.components.count == 1 } }
         let glyphs = Set(found.values.flatMap { $0.flatMap { [$0.glyph] + $0.components } })
         guard !glyphs.isEmpty else { return [] }
@@ -551,9 +551,8 @@ public struct FeatureGlyph: Hashable, Sendable {
         }
     }
 
-    static func drawsGroupAlternates(_ tag: String, in group: GlyphGroup) -> Bool {
-        // Not Lining Figures for small capitals: it can give a small capital figure its full-size one.
-        FeatureAlternates.rank(of: tag) != nil && (tag != "lnum" || group != .smallCaps) || tag == "locl" || tag == "tnum"
+    static func drawsGroupAlternates(_ tag: String) -> Bool {
+        FeatureAlternates.rank(of: tag) != nil || tag == "locl" || tag == "tnum"
     }
 
     static func isLeftOut(_ tag: String, of character: UInt32) -> Bool {
@@ -754,7 +753,7 @@ public struct FeatureGlyph: Hashable, Sendable {
 
         init(_ found: [String: [GSUBSubstitutions.Entry]], characters: [CGGlyph: UInt32]) {
             let groupsTags = Set(FeatureGlyph.features.map(\.tag))
-            for tag in found.keys.filter({ groupsTags.contains($0) || drawsGroupAlternates($0, in: .initialForms) }).sorted() {
+            for tag in found.keys.filter({ groupsTags.contains($0) || drawsGroupAlternates($0) }).sorted() {
                 for entry in found[tag] ?? [] {
                     guard let input = entry.components.first, input != entry.glyph,
                           characters[entry.glyph].map(isPrivateUse) ?? true

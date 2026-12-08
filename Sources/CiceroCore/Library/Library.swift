@@ -102,10 +102,6 @@ public struct Library: Sendable {
     public internal(set) var goneFiles: Set<String>
     public let hasFacesOnUntilQuit: Bool
 
-    public var folderTrees: [UUID: FolderTree] {
-        cache.allFolderTrees(families: families, onlineOnlyFiles: onlineOnlyFiles)
-    }
-
     public func folderTree(for id: UUID) -> FolderTree? {
         cache.folderTree(for: id, families: families, onlineOnlyFiles: onlineOnlyFiles)
     }
@@ -182,7 +178,6 @@ public struct Library: Sendable {
             var watchedFolders: [WatchedFolder]
             var explicitTrees: [UUID: FolderTree]?
             var trees: [UUID: FolderTree?] = [:]
-            var builtAllTrees = false
             var hasSubfolders: [UUID: Bool] = [:]
             var search: [SearchFields]?
         }
@@ -204,7 +199,6 @@ public struct Library: Sendable {
             let fast: (done: Bool, tree: FolderTree?, folder: WatchedFolder?) = state.withLock { state in
                 if let explicit = state.explicitTrees { return (true, explicit[id], nil) }
                 if let cached = state.trees[id] { return (true, cached, nil) }
-                if state.builtAllTrees { return (true, nil, nil) }
                 return (false, nil, state.watchedFolders.first { $0.id == id })
             }
             if fast.done { return fast.tree }
@@ -220,38 +214,11 @@ public struct Library: Sendable {
             }
         }
 
-        func allFolderTrees(families: [Family], onlineOnlyFiles: [UUID: [String]]) -> [UUID: FolderTree] {
-            let needsBuild = state.withLock { $0.explicitTrees == nil && !$0.builtAllTrees && !$0.watchedFolders.isEmpty }
-            if needsBuild {
-                treeBuildLock.withLock { _ in
-                    let folders: [WatchedFolder]? = state.withLock { state in
-                        if state.explicitTrees != nil || state.builtAllTrees { return nil }
-                        return state.watchedFolders
-                    }
-                    guard let folders, !folders.isEmpty else { return }
-                    let built = FolderTree.build(families: families, folders: folders, onlineOnlyFiles: onlineOnlyFiles)
-                    state.withLock { state in
-                        for folder in folders {
-                            let tree = built[folder.id]
-                            state.trees[folder.id] = tree
-                            state.hasSubfolders[folder.id] = !(tree?.isEmpty ?? true)
-                        }
-                        state.builtAllTrees = true
-                    }
-                }
-            }
-            return state.withLock { state in
-                if let explicit = state.explicitTrees { return explicit }
-                return state.trees.compactMapValues { $0 }
-            }
-        }
-
         func hasSubfolders(in folder: WatchedFolder, families: [Family], onlineOnlyFiles: [UUID: [String]]) -> Bool {
             let known: Bool? = state.withLock { state in
                 if let explicit = state.explicitTrees { return !(explicit[folder.id]?.isEmpty ?? true) }
                 if let cached = state.hasSubfolders[folder.id] { return cached }
                 if let cachedTree = state.trees[folder.id] { return !(cachedTree?.isEmpty ?? true) }
-                if state.builtAllTrees { return false }
                 return nil
             }
             if let known { return known }
@@ -324,12 +291,6 @@ public struct Library: Sendable {
     func matches(_ family: Family, search query: SearchQuery, fields allFields: [SearchFields], note: String? = nil, texts: [String] = [], terms: [String] = []) -> Bool {
         guard !query.isEmpty, let position = index[family.id] else { return true }
         let fields = allFields[position]
-        return query.matches(names: note.map { [fields.names, $0] } ?? [fields.names], texts: [fields.others] + texts, terms: fields.terms + terms)
-    }
-
-    public func matches(_ family: Family, search query: SearchQuery, note: String? = nil, texts: [String] = [], terms: [String] = []) -> Bool {
-        guard !query.isEmpty, let position = index[family.id] else { return true }
-        let fields = cache.search(for: families)[position]
         return query.matches(names: note.map { [fields.names, $0] } ?? [fields.names], texts: [fields.others] + texts, terms: fields.terms + terms)
     }
 }
@@ -602,7 +563,7 @@ public final class LibraryScanner: Sendable {
         let allRead = found.allSatisfy { files[$0.key]?.stamp == $0.value.stamp }
         let finalDigest = !allRead ? nil : went ? Self.scanDigest(found: found, input: input, reach: reach) : digest
         let (built, offlineKnown) = signposter.withIntervalSignpost("Build") {
-            build(found: found, files: files, input: input, reach: reach, read: Set(parsed.keys), scan: number)
+            build(found: found, files: files, input: input, reach: reach)
         }
         let newest = state.withLock { state -> Library? in
             guard number > state.lastBuiltScan else { return nil }
@@ -1587,7 +1548,7 @@ public final class LibraryScanner: Sendable {
         var app: String?
     }
 
-    private func build(found: [String: FoundFile], files: [String: CachedFile], input: ScanInput, reach: OutOfReach, read: Set<String>, scan number: Int) -> (Library, [String: Set<String>]) {
+    private func build(found: [String: FoundFile], files: [String: CachedFile], input: ScanInput, reach: OutOfReach) -> (Library, [String: Set<String>]) {
         var candidates: [FaceKey: [Candidate]] = [:]
         candidates.reserveCapacity(files.values.reduce(0) { $0 + $1.faces.count })
         var unreadable: [String] = []
