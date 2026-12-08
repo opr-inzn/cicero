@@ -48,8 +48,10 @@ struct GeneralSettings: View {
                     Text("Install fonts into Cicero’s Library")
                     Text("Instead of putting the installed fonts into your Fonts folder, Cicero keeps them in a folder of its own, and macOS uses them from there. Microsoft Office can’t use these fonts.")
                 }
+                .disabled(model.job != nil)
                 LabeledContent {
                     Button("Change") { model.changeFontLibrary() }
+                        .disabled(model.job != nil)
                 } label: {
                     Text("Cicero’s Library")
                     Text((model.data.fontLibraryPath as NSString).abbreviatingWithTildeInPath)
@@ -221,10 +223,16 @@ struct GeneralSettings: View {
     }
 
     private func switchTo(_ release: Updates.Release) {
-        guard model.job == nil else { return }
+        if let message = model.quitWaitMessage {
+            model.showToast(message)
+            return
+        }
         Task {
             guard await model.saveSetupSnapshot(named: "Before Switching to \(release.version)", nothingWas: "changed") else { return }
-            guard model.job == nil else { return }
+            if let message = model.quitWaitMessage {
+                model.showToast(message)
+                return
+            }
             await updates.switchTo(release)
         }
     }

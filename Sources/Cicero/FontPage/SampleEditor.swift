@@ -330,6 +330,10 @@ private final class SampleTextView: NSTextView {
 
     func convert(_ conversion: CaseConversion, in font: CTFont, inSelection: Bool, takesFocus: Bool) {
         guard let storage = textStorage else { return }
+        if hasMarkedText() {
+            inputContext?.discardMarkedText()
+            unmarkText()
+        }
         let selected = inSelection ? selectedRange() : NSRange(location: selectedRange().location, length: 0)
         let range = selected.length > 0 ? selected : NSRange(location: 0, length: storage.length)
         let old = storage.attributedSubstring(from: range)
