@@ -223,6 +223,7 @@ nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
 
 struct FontList: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.isCovered) private var isCovered
     @AppStorage("fontList.hiddenColumns") private var hiddenColumns = "added,format"
     @AppStorage("fontList.characterSetColumns") private var addedColumns = ""
     @AppStorage("fontList.columnWidths") private var columnWidths = ""
@@ -268,7 +269,7 @@ struct FontList: View {
             .topBar {
                 header(columns: columns, widths: widths, sort: sort).topBarTint()
             }
-            .hardTopScrollEdge()
+            .hardTopScrollEdge(!isCovered)
             .visibleHeight($visibleHeight)
             .modifier(KeepsTopOnResize(proxy: proxy))
             .background(Color.canvas)

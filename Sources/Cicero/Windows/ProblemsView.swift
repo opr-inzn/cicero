@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ProblemsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.isCovered) private var isCovered
     @AppStorage("conflicts.widths") private var savedWidths = ""
     @State private var marks: [String: Bool] = [:]
     @State private var visibleWidth: CGFloat = 900
@@ -64,7 +65,7 @@ struct ProblemsView: View {
                     if width > 0 { visibleWidth = width }
                 }
                 .onScrollGeometryChange(for: Bool.self) { [headerTop] in $0.contentOffset.y + $0.contentInsets.top >= headerTop } action: { solidTop = $1 }
-                .hardTopScrollEdge(solidTop)
+                .hardTopScrollEdge(!isCovered && solidTop)
                 .overlay(alignment: .top) {
                     if solidTop {
                         Color.canvas.frame(height: 2).background(Color.canvas.ignoresSafeArea(edges: .top))
@@ -86,8 +87,6 @@ struct ProblemsView: View {
                 .focusEffectDisabled()
                 .modifier(TakesStartFocus(focused: $focused))
         }
-        .navigationTitle("Conflicts")
-        .navigationSubtitle(subtitle)
     }
 
     private static func filtered(_ problems: [Problem], by query: String) -> [Problem] {
@@ -104,8 +103,8 @@ struct ProblemsView: View {
         }
     }
 
-    private var subtitle: String {
-        switch model.problems.count(where: { !$0.kind.isMinor }) {
+    static func subtitle(for problems: [Problem]) -> String {
+        switch problems.count(where: { !$0.kind.isMinor }) {
         case 0: ""
         case 1: "1 conflict"
         case let count: "\(count.plain) conflicts"

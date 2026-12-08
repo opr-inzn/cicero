@@ -6,6 +6,7 @@ struct MainWindow: View {
     @Environment(Updates.self) private var updates
     @State private var promptText = ""
     @FocusState private var isSearchFocused: Bool
+    @State private var addedFilterToken = false
     @State private var startFocus = StartFocus()
     @State private var autoHide = SidebarAutoHide()
 
@@ -20,31 +21,18 @@ struct MainWindow: View {
                     if !SidebarRoom.shared.isCollapsed, $0.maxX >= SidebarWidth.minimum { autoHide.sidebarEdge = $0.maxX }
                 }
         } detail: {
-            // A stack in a split view's detail column swaps the whole column for a page pushed onto it, dropping whatever is around the stack: each page makes room for the Info panel and takes dropped files.
-            NavigationStack(path: Binding(
-                get: { model.openFamilyID.map { [$0] } ?? [] },
-                set: { model.openFamilyID = $0.last }
-            )) {
-                BrowserView()
-                    // Here rather than in BrowserView, so switching its view doesn't make the toolbar again.
-                    .toolbar { BrowserToolbar() }
-                    .modifier(DetailPage(isCovered: model.openFamilyID != nil))
-                    // A page of its own for each family, so one opened from another's starts at the top rather than scrolled where the other was.
-                    .navigationDestination(for: String.self) { FontPage(familyID: $0).id($0).modifier(DetailPage()) }
-            }
-            .transaction(value: model.openFamilyID) { transaction in
-                transaction.animation = nil
-                transaction.disablesAnimations = true
-            }
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { SidebarRoom.shared.detailStart = $0 }
+            DetailColumn()
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { SidebarRoom.shared.detailStart = $0 }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { fitSidebar(width: $0) }
         .onChange(of: model.isInfoPresented) { fitSidebar(width: autoHide.windowWidth) }
         .onChange(of: SidebarRoom.shared.isCollapsed) { growWindow(sidebarCollapsed: $1) }
-        // On the split view: on the stack, the search field doesn't show at all.
         .searchable(text: searchText, tokens: searchTokens, placement: .toolbar, prompt: "Search", token: tokenLabel)
         .searchSuggestions { SearchSuggestions() }
         .searchFocused($isSearchFocused)
+        .onSubmit(of: .search) {
+            if !addedFilterToken { isSearchFocused = false }
+        }
         .environment(\.startFocus, startFocus)
         .environment(\.isSearchFocused, isSearchFocused)
         .focusedSceneValue(\.focusSearch, FocusSearchAction(id: ObjectIdentifier(startFocus)) { isSearchFocused = true })
@@ -172,6 +160,10 @@ struct MainWindow: View {
             }
             let tokens = items.compactMap(\.filter)
             guard tokens != model.searchTokens else { return }
+            if tokens.count > model.searchTokens.count {
+                addedFilterToken = true
+                DispatchQueue.main.async { addedFilterToken = false }
+            }
             model.setSearchTokens(tokens)
         }
     }
@@ -243,6 +235,7 @@ struct TakesStartFocus: ViewModifier {
             .onChange(of: LibraryFocus.shared.isKey, initial: true) { take() }
             .onChange(of: startFocus?.isPending) { take() }
             .onChange(of: isSearchFocused) { take(onlyIfNothingFocused: true) }
+            .onChange(of: isCovered) { _, covered in if !covered { restore() } }
             .onChange(of: focused.wrappedValue) { _, isFocused in
                 guard !isFocused else { return }
                 DispatchQueue.main.async { if startFocus?.owner == id { startFocus?.owner = nil } }
@@ -267,6 +260,16 @@ struct TakesStartFocus: ViewModifier {
             guard (responder as? NSText)?.delegate as? NSSearchField == nil, !onlyIfNothingFocused || responder === window else { return }
             startFocus.isPending = false
             startFocus.owner = id
+            focused.wrappedValue = true
+        }
+    }
+
+    private func restore() {
+        guard LibraryFocus.shared.isKey, !isSearchFocused, !isCovered else { return }
+        DispatchQueue.main.async {
+            guard LibraryFocus.shared.isKey, !isSearchFocused, !isCovered, startFocus?.shown.contains(id) == true else { return }
+            let window = TextEditingKeys.mainWindow, responder = window?.firstResponder
+            guard (responder as? NSText)?.delegate as? NSSearchField == nil, responder === window else { return }
             focused.wrappedValue = true
         }
     }
@@ -388,6 +391,80 @@ private extension MainWindow {
     }
 }
 
+private struct DetailColumn: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let isPageOpen = model.openFamilyID != nil
+        ZStack {
+            BrowserView()
+                .modifier(DetailPage(isCovered: isPageOpen))
+                .opacity(isPageOpen ? 0 : 1)
+                .allowsHitTesting(!isPageOpen)
+                .accessibilityHidden(isPageOpen)
+            if let familyID = model.openFamilyID {
+                // A page of its own for each family, so one opened from another's starts at the top rather than scrolled where the other was.
+                FontPage(familyID: familyID)
+                    .id(familyID)
+                    .modifier(DetailPage())
+                    .transition(.identity)
+            }
+        }
+        .transaction(value: model.openFamilyID) { transaction in
+            transaction.animation = nil
+            transaction.disablesAnimations = true
+        }
+        .modifier(DetailTitle())
+        // Here rather than in BrowserView, so switching its view doesn't make the toolbar again.
+        .toolbar { DetailToolbar(isPageOpen: isPageOpen) }
+    }
+}
+
+private struct DetailTitle: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content
+            .navigationTitle(title)
+            .navigationSubtitle(subtitle)
+    }
+
+    private var title: String {
+        if model.openFamilyID != nil { return model.openFamily?.name ?? "" }
+        if model.selection == .problems { return "Conflicts" }
+        return model.selectionTitle
+    }
+
+    private var subtitle: String {
+        if model.openFamilyID != nil { return "" }
+        if model.selection == .problems { return ProblemsView.subtitle(for: model.problems) }
+        return BrowserView.subtitle(for: model)
+    }
+}
+
+private struct DetailToolbar: ToolbarContent {
+    let isPageOpen: Bool
+
+    var body: some ToolbarContent {
+        if isPageOpen {
+            ToolbarItem(placement: .navigation) { BackButton() }
+            ToolbarCapsule { InfoButton() }
+            ToolbarGap()
+        } else {
+            BrowserToolbar()
+        }
+    }
+}
+
+private struct BackButton: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Button("Back", systemImage: "chevron.backward") { model.openFamilyID = nil }
+            .help("Back")
+    }
+}
+
 private struct DetailPage: ViewModifier {
     var isCovered = false
 
@@ -397,7 +474,7 @@ private struct DetailPage: ViewModifier {
             .safeAreaInset(edge: .bottom, spacing: 0) { DownloadBar() }
             .environment(\.isCovered, isCovered)
             .modifier(InfoPanelInset(isCovered: isCovered))
-            .modifier(FileDrop())
+            .modifier(FileDrop(isCovered: isCovered))
     }
 }
 
@@ -419,21 +496,26 @@ extension EnvironmentValues {
 }
 
 private struct FileDrop: ViewModifier {
+    var isCovered = false
     @Environment(AppModel.self) private var model
     @State private var isTargeted = false
 
     func body(content: Content) -> some View {
         content
-            .overlay(FontDropTarget(files: .init(isOver: { isTargeted = $0 }) { urls in
-                isTargeted = false
-                // A glyph dragged off a font page and let go over it again: macOS 15 doesn't say the drag is Cicero's own, so its file is left out.
-                let urls = urls.filter { !GlyphVectors.isDragFile($0) }
-                guard !urls.isEmpty else { return }
-                model.open(urls, into: model.targetForAddedFiles)
-            }))
+            .overlay {
+                if !isCovered {
+                    FontDropTarget(files: .init(isOver: { isTargeted = $0 }) { urls in
+                        isTargeted = false
+                        // A glyph dragged off a font page and let go over it again: macOS 15 doesn't say the drag is Cicero's own, so its file is left out.
+                        let urls = urls.filter { !GlyphVectors.isDragFile($0) }
+                        guard !urls.isEmpty else { return }
+                        model.open(urls, into: model.targetForAddedFiles)
+                    })
+                }
+            }
             .onPasteCommand(of: [.fileURL]) { _ in model.pasteFiles() }
             .overlay {
-                if isTargeted {
+                if isTargeted, !isCovered {
                     RoundedRectangle(cornerRadius: 12)
                         .strokeBorder(Color.accentColor, lineWidth: 3)
                         .padding(4)

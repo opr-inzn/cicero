@@ -67,7 +67,7 @@ struct FontPage: View {
             }
             .onAppear { [keeper, _position] in keeper.scrollTo = { _position.wrappedValue.scrollTo(y: $0) } }
             .onDisappear { [keeper] in keeper.scrollTo = nil }
-            // The font list under this page in the navigation stack keeps the focus, and defaultFocus counts only when the window opens.
+            // The font list under this page keeps the focus, and defaultFocus counts only when the window opens.
             .task { focused = true }
             .task(id: FileFace(family.regular.face)) {
                 model.pageFeatures.prepare(family.regular.face)
@@ -105,11 +105,6 @@ struct FontPage: View {
             }
             .contextMenu { FamilyMenu(families: [family], model: model) }
             .defaultFocus($focused, true)
-            .navigationTitle(family.name)
-            .toolbar {
-                ToolbarCapsule { InfoButton() }
-                ToolbarGap()
-            }
             .onKeyPress(phases: .down) { press in
                 // SwiftUI hands keys to this page before the sample text's NSTextView, which is inside it, so typing there would jump too.
                 guard !(NSApp.keyWindow?.firstResponder is NSTextView) else { return .ignored }

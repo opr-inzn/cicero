@@ -953,11 +953,10 @@ final class AppModel {
     func openSuggestedFamily(id: String, name: String) {
         lastTyped = name
         isOpeningSuggestion = true
-        // Later, not while the search field handles Return on the suggestion, or the navigation stack takes the page off again.
+        openFamilyID = id
         Task { @MainActor in
             self.isOpeningSuggestion = false
             self.searchText = name
-            self.openFamilyID = id
         }
     }
 

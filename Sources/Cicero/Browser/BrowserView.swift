@@ -45,8 +45,6 @@ struct BrowserView: View {
         .overlay(alignment: .bottomTrailing) { ScanCapsule() }
         .background { PagePreloader() }
         .background { SampleWidthsAhead() }
-        .navigationTitle(model.selectionTitle)
-        .navigationSubtitle(subtitle(families))
     }
 
     @ViewBuilder
@@ -67,9 +65,10 @@ struct BrowserView: View {
         }
     }
 
-    private func subtitle(_ families: [Family]) -> String {
+    static func subtitle(for model: AppModel) -> String {
+        let families = model.visibleFamilies
         let count = families.count == 1 ? "1 Family" : "\(families.count.plain) Families"
-        if let progress = model.coverageProgress, dependsOnCoverage {
+        if let progress = model.coverageProgress, model.listDependsOnCoverage {
             return "\(count) · checking characters, \(progress.done.plain) of \(progress.total.plain)…"
         }
         if families.isEmpty { return count }
@@ -82,8 +81,6 @@ struct BrowserView: View {
         }
         return parts.joined(separator: " · ")
     }
-
-    private var dependsOnCoverage: Bool { model.listDependsOnCoverage }
 
 }
 
