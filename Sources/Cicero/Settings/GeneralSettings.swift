@@ -19,7 +19,7 @@ struct GeneralSettings: View {
             if !hidesStarBanner {
                 Section {
                     HStack(spacing: 8) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Image(systemName: "star.fill")
                                 .foregroundStyle(.yellow)
                                 .offset(y: -1)
