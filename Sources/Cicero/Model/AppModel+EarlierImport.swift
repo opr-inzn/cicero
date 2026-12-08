@@ -80,9 +80,7 @@ extension AppModel {
         if Task.isCancelled { return nil }
         guard await downloadFirst(files + unlisted, to: .importing, asking: { stage(.downloading) }), !Task.isCancelled else { return nil }
         if !unlisted.isEmpty {
-            let scan = rescanQuietly([prompt.folder.id]), deadline = ContinuousClock.now + .seconds(60)
-            while lastEndedScan < scan, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
-            guard lastEndedScan >= scan, !Task.isCancelled else {
+            guard await waitForScan(rescanQuietly([prompt.folder.id])) else {
                 if !Task.isCancelled { showToast("Couldn’t read the downloaded font files, so nothing changed") }
                 return nil
             }

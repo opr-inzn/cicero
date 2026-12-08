@@ -131,22 +131,23 @@ final class PageContents {
 
     @concurrent
     private static func read(_ face: FontFace, version: Int, coverage: CoverageIndex) async -> PageContent {
-        async let ligatures = LigatureGroup.read(face)
-        async let features = FeatureGlyph.read(face)
-        async let alternates = FeatureAlternates.read(face)
-        let font = FontLoader.shared.font(face, size: 12)
+        let ownFont = FontLoader.shared.ownFont(face, size: 12)
+        let font = ownFont ?? FontLoader.shared.font(face, size: 12)
         let empty = EmptyGlyphs(font: font)
-        let scalars = await coverage.coverage(computing: face).scalars
-        let (featureGlyphs, listed) = await FeatureAlternates.listed(features: features, alternates: alternates, leavingOut: empty.contains)
+        async let coverageScalars = coverage.coverage(computing: face).scalars
+        let gsub = PageSubstitutions.readGSUB(ownFont: ownFont)
+        let scalars = await coverageScalars
+        let substitutions = PageSubstitutions.resolve(gsub, ownFont: ownFont, font: font, coverage: scalars)
+        let (featureGlyphs, listed) = FeatureAlternates.listed(features: substitutions.features, alternates: substitutions.alternates, leavingOut: empty.contains)
         // Small capitals an older font keeps in private use too are listed as small capitals, not again as characters.
         let smallCaps = GlyphSection.privateUse(in: font, coverage: scalars,
                                                 drawing: Set(featureGlyphs.filter { $0.group == .smallCaps }.map(\.glyph)))
-        let drawn = await LigatureGroup.byScript(ligatures).compactMap { group in
+        let drawn = LigatureGroup.byScript(substitutions.ligatures).compactMap { group in
             let left = group.ligatures.filter { !empty.contains($0.glyph) }
             return left.isEmpty ? nil : LigatureGroup(tag: group.tag, ligatures: left, script: group.script)
         }
         let sections = GlyphSection.sections(for: scalars, features: featureGlyphs,
-                                             privateUse: GlyphSection.privateUseNames(in: font, coverage: scalars),
+                                             privateUse: substitutions.privateUse,
                                              leavingOut: { smallCaps.contains($0) || EmptyGlyphs.isInvisible($0) && empty.drawsNothing(for: $0) })
         return PageContent(ligatures: drawn, glyphs: sections, alternates: listed, font: font, generation: version)
     }

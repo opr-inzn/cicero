@@ -3,8 +3,7 @@ import Foundation
 import Synchronization
 
 public final class MeasurementIndex: Sendable {
-    private let file: URL
-    private let plistFile: URL
+    private let files: BinaryCacheFiles
     private let embedder: LetterEmbedding?
     private let state = Mutex(State())
     private let loadLock = Mutex(())
@@ -58,8 +57,8 @@ public final class MeasurementIndex: Sendable {
     }
 
     public init(caches: URL, embedder: LetterEmbedding? = nil) {
-        file = caches.appendingPathComponent("letters.cache", isDirectory: false)
-        plistFile = caches.appendingPathComponent("letters.plist", isDirectory: false)
+        files = BinaryCacheFiles(file: caches.appendingPathComponent("letters.cache", isDirectory: false),
+                                 legacy: [caches.appendingPathComponent("letters.plist", isDirectory: false)])
         self.embedder = embedder
     }
 
@@ -238,8 +237,7 @@ public final class MeasurementIndex: Sendable {
             $0.loaded = true
         }
         saveQueue.async {
-            try? FileManager.default.removeItem(at: self.file)
-            try? FileManager.default.removeItem(at: self.plistFile)
+            self.files.removeAll()
         }
     }
 
@@ -277,7 +275,7 @@ public final class MeasurementIndex: Sendable {
             var decoded: [FaceID: Entry] = [:]
             var tagNames: [String]?
             var needsUpgrade = false
-            if let data = (try? Data(contentsOf: file, options: .mappedIfSafe)) ?? (try? Data(contentsOf: plistFile, options: .mappedIfSafe)) {
+            if let data = files.readData() {
                 if let binary = decodeBinary(data) {
                     decoded = binary.entries
                     tagNames = binary.tagNames
@@ -432,10 +430,7 @@ public final class MeasurementIndex: Sendable {
             if !classification.isEmpty { writer.write(array: classification) }
             if !tags.isEmpty { writer.write(array: tags) }
         }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        guard (try? writer.data.write(to: file, options: .atomic)) != nil else { return false }
-        try? FileManager.default.removeItem(at: plistFile)
-        return true
+        return files.write(writer.data)
     }
 
     private struct CacheFile: Codable {

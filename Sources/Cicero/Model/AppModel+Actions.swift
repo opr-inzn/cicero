@@ -50,8 +50,7 @@ extension AppModel {
             guard let self else { return }
             Task {
                 defer { self.fetchingStyles.subtract(keys) }
-                let scan = self.rescanQuietly(), deadline = ContinuousClock.now + .seconds(60)
-                while self.lastEndedScan < scan, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
+                await self.waitForScan(self.rescanQuietly())
                 let only = place.map(self.onlyIn), inPlace = place.map(self.filter(for:))
                 let found = ids.compactMap { id -> Family? in
                     guard let family = self.library.family(id), inPlace?(family) ?? true else { return nil }
@@ -867,19 +866,10 @@ extension AppModel {
             if failed.count < paths.count {
                 downloadedToTurnOn.formUnion(wanted.subtracting(failed))
                 turnOnDownloaded()
-                let scan = rescan(), deadline = ContinuousClock.now + .seconds(60)
-                while lastEndedScan < scan, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
+                await waitForScan(rescan())
             }
             downloads[scope] = nil
-            if stopped {
-                showToast("Download stopped")
-            } else if failed.isEmpty {
-                showToast(paths.count == 1 ? "Downloaded 1 font file" : "Downloaded \(paths.count.plain) font files")
-            } else {
-                showToast(paths.count == 1
-                    ? "Couldn’t download the font file. Check your connection and try again"
-                    : "Couldn’t download \(failed.count.plain) of \(paths.count.plain) font files. Check your connection and try again")
-            }
+            showDownloadToast(total: paths.count, failed: failed.count, stopped: stopped)
         }
     }
 
@@ -949,7 +939,9 @@ extension AppModel {
         return true
     }
 
-    private func trackedDownload(_ paths: [String], progress: (@MainActor (DownloadProgress) -> Void)? = nil) async -> (failed: [String], stopped: Bool) {
+    func trackedDownload(_ paths: [String], holding: Bool = true,
+                         progress: (@MainActor (DownloadProgress) -> Void)? = nil,
+                         beforeEnd: (([String]) async -> Void)? = nil) async -> (failed: [String], stopped: Bool) {
         let id = UUID()
         downloadingPaths[id] = Set(paths)
         fileDownloads[id] = DownloadProgress(files: 0, totalFiles: paths.count, bytes: 0, totalBytes: 0)
@@ -966,9 +958,22 @@ extension AppModel {
         let failed = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
         fileDownloads[id] = nil
         fileDownloadTasks[id] = nil
-        endDownload(id, failed: failed)
         FontLoader.shared.invalidate(paths: Set(paths).subtracting(failed))
+        await beforeEnd?(failed)
+        endDownload(id, failed: failed, holding: holding)
         return (failed, task.isCancelled)
+    }
+
+    func showDownloadToast(total: Int, failed: Int, stopped: Bool) {
+        if stopped {
+            showToast("Download stopped")
+        } else if failed == 0 {
+            showToast(total == 1 ? "Downloaded 1 font file" : "Downloaded \(total.plain) font files")
+        } else {
+            showToast(total == 1
+                ? "Couldn’t download the font file. Check your connection and try again"
+                : "Couldn’t download \(failed.plain) of \(total.plain) font files. Check your connection and try again")
+        }
     }
 
     func downloadForCommand(_ paths: [String]) async -> (failed: [String], stopped: Bool)? {
@@ -1530,8 +1535,7 @@ extension AppModel {
                 defer { isDownloadingMembers = false }
                 guard await download(online, files: "Font File", to: reason) else { return }
             }
-            let scan = rescanQuietly(), deadline = ContinuousClock.now + .seconds(60)
-            while lastEndedScan < scan, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
+            await waitForScan(rescanQuietly())
             work()
         }
     }

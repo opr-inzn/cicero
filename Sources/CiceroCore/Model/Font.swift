@@ -753,9 +753,10 @@ struct StylePick: Hashable, Sendable {
     // Older families give every font of a group of four the style name Regular, so the PostScript name's style part goes first: a Bold styled Regular, a Thin whose PostScript name is SansThin-Regular.
     init(_ face: FontFace) {
         let postScript = Self.postScriptStyle(of: face)
-        let names = [postScript.map(StyleName.init), StyleName(face.styleName)].compactMap { $0 }
+        let postScriptName = postScript.map(StyleName.init)
+        let names = [postScriptName, StyleName(face.styleName)].compactMap { $0 }
         var weights = names.compactMap(\.weight)
-        if let own = postScript.map(StyleName.init), own.weight == nil, own.hasOther { weights.removeAll { $0 == 400 } }
+        if let own = postScriptName, own.weight == nil, own.hasOther { weights.removeAll { $0 == 400 } }
         let named = weights.first { $0 != 400 } ?? weights.first
         weight = Double(named ?? face.weight)
         weightIsNamed = named != nil

@@ -113,6 +113,18 @@ public struct LigatureGroup: Identifiable, Sendable {
         return result
     }
 
+    static func characterMaps(of font: CTFont, firstNeeded: Set<CGGlyph>, allNeeded: Set<CGGlyph>) -> (first: [CGGlyph: UInt32], all: [CGGlyph: [UInt32]]) {
+        guard !firstNeeded.isEmpty || !allNeeded.isEmpty else { return ([:], [:]) }
+        var first: [CGGlyph: UInt32] = [:]
+        var all: [CGGlyph: [UInt32]] = [:]
+        forEachCharacter(of: font) { scalar, glyph in
+            if firstNeeded.contains(glyph), first[glyph] == nil { first[glyph] = scalar }
+            if allNeeded.contains(glyph) { all[glyph, default: []].append(scalar) }
+            return !allNeeded.isEmpty || first.count < firstNeeded.count
+        }
+        return (first, all)
+    }
+
     private static func forEachCharacter(of font: CTFont, _ body: (UInt32, CGGlyph) -> Bool) {
         var scalars: [UInt32] = []
         var units: [UniChar] = []
@@ -165,7 +177,7 @@ public struct LigatureGroup: Identifiable, Sendable {
 }
 
 enum GSUBSubstitutions {
-    struct Entry: Hashable {
+    struct Entry: Hashable, Sendable {
         var glyph: CGGlyph
         var components: [CGGlyph]
     }
@@ -946,5 +958,70 @@ public struct FeatureGlyph: Hashable, Sendable {
             }
             .sorted { $0.character < $1.character }
         }
+    }
+}
+
+public enum PageSubstitutions {
+    public struct Result: Sendable {
+        public let ligatures: [LigatureGroup]
+        public let features: [FeatureGlyph]
+        public let alternates: [UInt32: [FeatureAlternate]]
+        public let privateUse: PrivateUseNames
+    }
+
+    public struct GSUBData: Sendable {
+        fileprivate let ligatures: [String: [GSUBSubstitutions.Entry]]
+        fileprivate let features: [String: [GSUBSubstitutions.Entry]]
+        fileprivate let alternates: [String: [GSUBSubstitutions.Entry]]
+        fileprivate let localized: [(languages: [String], entries: [GSUBSubstitutions.Entry])]
+        fileprivate let needed: Set<CGGlyph>
+        fileprivate let sharedNeeded: Set<CGGlyph>
+    }
+
+    public static func readGSUB(ownFont: CTFont?) -> GSUBData? {
+        guard let ownFont, let table = CTFontCopyTable(ownFont, CTFontTableTag(kCTFontTableGSUB), []) as Data? else { return nil }
+        let ligatureTags = Set(LigatureGroup.features.map(\.tag))
+        let ligatureFound = GSUBSubstitutions.read(table, features: ligatureTags)
+            .mapValues { $0.filter { $0.components.count >= 2 } }
+            .filter { !$0.value.isEmpty }
+        let featureTags = Set(FeatureGlyph.features.map(\.tag)).union(FeatureGlyph.figureStyles)
+        let featureFound = GSUBSubstitutions.read(table) { featureTags.contains($0) || FeatureGlyph.drawsGroupAlternates($0) }
+            .mapValues { $0.filter { $0.components.count == 1 } }
+            .filter { !$0.value.isEmpty }
+        let alternateFound = featureFound.filter { FeatureAlternates.rank(of: $0.key) != nil }
+        var needed = Set<CGGlyph>()
+        for entries in ligatureFound.values {
+            for entry in entries { needed.formUnion(entry.components) }
+        }
+        for entries in featureFound.values {
+            for entry in entries {
+                needed.insert(entry.glyph)
+                needed.formUnion(entry.components)
+            }
+        }
+        let localized = featureFound["locl"] == nil ? [] : GSUBSubstitutions.readByLanguage(table, feature: "locl")
+            .map { (languages: $0.languages, entries: $0.entries.filter { $0.components.count == 1 }) }
+        let sharedNeeded = localized.isEmpty ? Set<CGGlyph>() : Set(localized.flatMap { $0.entries.compactMap(\.components.first) })
+        return GSUBData(ligatures: ligatureFound, features: featureFound, alternates: alternateFound,
+                        localized: localized, needed: needed, sharedNeeded: sharedNeeded)
+    }
+
+    public static func resolve(_ gsub: GSUBData?, ownFont: CTFont?, font: CTFont, coverage: ScalarRanges) -> Result {
+        let pua = GlyphSection.collectPrivateUse(in: font, coverage: coverage)
+        guard let ownFont, let gsub else {
+            let characters = pua.needed.isEmpty ? [:] : LigatureGroup.characterGlyphs(of: font, needed: pua.needed)
+            return Result(ligatures: [], features: [], alternates: [:],
+                          privateUse: GlyphSection.resolvePrivateUse(pua, characters: characters))
+        }
+        let (characters, shared) = LigatureGroup.characterMaps(of: ownFont, firstNeeded: gsub.needed.union(pua.needed), allNeeded: gsub.sharedNeeded)
+        let names = gsub.features.isEmpty && gsub.alternates.isEmpty ? [:] : FeatureAlternates.names(in: ownFont)
+        let ligatures = gsub.ligatures.isEmpty ? [] : LigatureGroup.resolve(gsub.ligatures, characters: characters)
+        let features = gsub.features.isEmpty ? [] : FeatureGlyph.resolve(
+            gsub.features, characters: characters, names: names, localized: gsub.localized, shared: shared,
+            sets: FeatureGlyph.bigSets(in: gsub.features, characters: characters, names: names)
+        )
+        let alternates = gsub.alternates.isEmpty ? [:] : FeatureAlternates.resolve(gsub.alternates, characters: characters, excluding: [], names: names)
+        let privateUse = GlyphSection.resolvePrivateUse(pua, characters: characters)
+        return Result(ligatures: ligatures, features: features, alternates: alternates, privateUse: privateUse)
     }
 }

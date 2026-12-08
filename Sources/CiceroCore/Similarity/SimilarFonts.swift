@@ -327,11 +327,51 @@ public struct SimilarFonts: Sendable {
         }
         found.sort { $0.distance < $1.distance }
         let keys = kind == nil ? designs : styleDesigns
+        return select(from: found, keys: keys, excluding: keys[reference], ownSize: sizes[reference], limit: limit)
+            .map { (ids[$0.index], $0.distance) }
+    }
+
+    public func nearest(measurements: LetterMeasurements?, embedding: [Float]?, tags: [Float]? = nil,
+                        classification: String? = nil, name: String? = nil, limit: Int) -> [String] {
+        let queryEmbedding = embeddingWeight > 0 && embedding?.count == dimensions ? embedding : nil
+        guard measurements != nil || queryEmbedding != nil else { return [] }
+        let queryValues = measurements?.values ?? Array(repeating: .nan, count: Self.measures)
+        let queryTags = tags?.count == tagCount ? tags : nil
+        let isDecorative = classification.map(decorativeClassifications.contains) ?? false
+        let isAllCaps = queryValues[LetterMeasurements.Measure.allCaps.rawValue] == 1
+        let words = StyleName.spaced(name ?? "").split { !$0.isLetter && !$0.isNumber && $0 != "." }.map(String.init)
+        let plainRounded = Self.design(of: words.filter { !Self.roundedWords.contains($0.lowercased()) }.joined(separator: " "))
+        let isRounded = queryValues[LetterMeasurements.Measure.rounded.rawValue] == 1 || words.contains { Self.roundedWords.contains($0.lowercased()) }
+        let plainStencil = Self.design(of: words.filter { !Self.stencilWords.contains($0.lowercased()) }.joined(separator: " "))
+        let isStencil = queryValues[LetterMeasurements.Measure.stencil.rawValue] == 1 || words.contains { Self.stencilWords.contains($0.lowercased()) }
+        let plainOutline = Self.design(of: words.filter { !Self.outlineWords.contains($0.lowercased()) }.joined(separator: " "))
+        let isOutline = queryValues[LetterMeasurements.Measure.outline.rawValue] == 1 || words.contains { Self.outlineWords.contains($0.lowercased()) }
+        let querySize = name.flatMap(OpticalSize.init(name:))
+        let hasMeasures = queryValues.contains { !$0.isNaN }
+        var found: [(index: Int, distance: Float)] = []
+        found.reserveCapacity(ids.count)
+        for other in ids.indices {
+            let apart = computeDistance(
+                queryValues: queryValues[...], hasMeasures: hasMeasures,
+                queryEmbedding: queryEmbedding?[...], queryTags: queryTags?[...],
+                queryClassification: classification, isDecorative: isDecorative, isAllCaps: isAllCaps,
+                isRounded: isRounded, plainRounded: plainRounded, isStencil: isStencil, plainStencil: plainStencil,
+                isOutline: isOutline, plainOutline: plainOutline, ownDesign: nil, to: other, row: other
+            )
+            found.append((other, apart))
+        }
+        found.sort { $0.distance < $1.distance }
+        return select(from: found, keys: designs, excluding: nil, ownSize: querySize, limit: limit)
+            .map { ids[$0.index] }
+    }
+
+    private func select(from found: [(index: Int, distance: Float)], keys: [String], excluding excludedKey: String?,
+                        ownSize: OpticalSize?, limit: Int) -> [(index: Int, distance: Float)] {
         let wantedCount = max(limit, Self.longestList)
-        var listed: Set = [keys[reference]], nearest: [(index: Int, distance: Float)] = []
+        var nearest: [(index: Int, distance: Float)] = []
         if sameRootPenalty > 0 {
             var pool: [(index: Int, distance: Float)] = []
-            var seenPool: Set<String> = [keys[reference]]
+            var seenPool: Set<String> = excludedKey.map { [$0] } ?? []
             let poolLimit = max(wantedCount * 8, 96)
             for entry in found where seenPool.insert(keys[entry.index]).inserted {
                 pool.append(entry)
@@ -356,90 +396,19 @@ public struct SimilarFonts: Sendable {
                 nearest.append(entry)
             }
         } else {
+            var listed: Set<String> = excludedKey.map { [$0] } ?? []
             for entry in found where listed.insert(keys[entry.index]).inserted {
                 nearest.append(entry)
                 if nearest.count == wantedCount { break }
             }
         }
-        if let own = sizes[reference] {
+        if let own = ownSize {
             let slots = nearest.indices.filter { sizes[nearest[$0].index] != nil }
             let named = slots.map { nearest[$0] }
             let ordered = named.filter { sizes[$0.index] == own } + named.filter { sizes[$0.index] != own }
             for (slot, entry) in zip(slots, ordered) { nearest[slot] = entry }
         }
-        return nearest.prefix(limit).map { (ids[$0.index], $0.distance) }
-    }
-
-    public func nearest(measurements: LetterMeasurements?, embedding: [Float]?, tags: [Float]? = nil,
-                        classification: String? = nil, name: String? = nil, limit: Int) -> [String] {
-        let queryEmbedding = embeddingWeight > 0 && embedding?.count == dimensions ? embedding : nil
-        guard measurements != nil || queryEmbedding != nil else { return [] }
-        let queryValues = measurements?.values ?? Array(repeating: .nan, count: Self.measures)
-        let queryTags = tags?.count == tagCount ? tags : nil
-        let isDecorative = classification.map(decorativeClassifications.contains) ?? false
-        let isAllCaps = queryValues[LetterMeasurements.Measure.allCaps.rawValue] == 1
-        let words = StyleName.spaced(name ?? "").split { !$0.isLetter && !$0.isNumber && $0 != "." }.map(String.init)
-        let plainRounded = Self.design(of: words.filter { !Self.roundedWords.contains($0.lowercased()) }.joined(separator: " "))
-        let isRounded = queryValues[LetterMeasurements.Measure.rounded.rawValue] == 1 || words.contains { Self.roundedWords.contains($0.lowercased()) }
-        let plainStencil = Self.design(of: words.filter { !Self.stencilWords.contains($0.lowercased()) }.joined(separator: " "))
-        let isStencil = queryValues[LetterMeasurements.Measure.stencil.rawValue] == 1 || words.contains { Self.stencilWords.contains($0.lowercased()) }
-        let plainOutline = Self.design(of: words.filter { !Self.outlineWords.contains($0.lowercased()) }.joined(separator: " "))
-        let isOutline = queryValues[LetterMeasurements.Measure.outline.rawValue] == 1 || words.contains { Self.outlineWords.contains($0.lowercased()) }
-        let querySize = name.flatMap(OpticalSize.init(name:))
-        var found: [(index: Int, distance: Float)] = []
-        found.reserveCapacity(ids.count)
-        for other in ids.indices {
-            let apart = externalDistance(
-                queryValues: queryValues, queryEmbedding: queryEmbedding, queryTags: queryTags,
-                queryClassification: classification, isDecorative: isDecorative, isAllCaps: isAllCaps,
-                isRounded: isRounded, plainRounded: plainRounded, isStencil: isStencil, plainStencil: plainStencil,
-                isOutline: isOutline, plainOutline: plainOutline, to: other
-            )
-            found.append((other, apart))
-        }
-        found.sort { $0.distance < $1.distance }
-        let wantedCount = max(limit, Self.longestList)
-        var nearest: [(index: Int, distance: Float)] = []
-        if sameRootPenalty > 0 {
-            var pool: [(index: Int, distance: Float)] = []
-            var seenPool: Set<String> = []
-            let poolLimit = max(wantedCount * 8, 96)
-            for entry in found where seenPool.insert(designs[entry.index]).inserted {
-                pool.append(entry)
-                if pool.count == poolLimit { break }
-            }
-            var used = [Bool](repeating: false, count: pool.count)
-            var listedRoots: Set<String> = []
-            while nearest.count < wantedCount {
-                var bestSlot: Int?, bestEffective = Float.infinity
-                for (slot, entry) in pool.enumerated() where !used[slot] {
-                    let root = roots[entry.index]
-                    let effective = entry.distance + (!root.isEmpty && listedRoots.contains(root) ? sameRootPenalty : 0)
-                    if effective < bestEffective {
-                        bestEffective = effective
-                        bestSlot = slot
-                    }
-                }
-                guard let chosen = bestSlot else { break }
-                used[chosen] = true
-                let entry = pool[chosen]
-                if !roots[entry.index].isEmpty { listedRoots.insert(roots[entry.index]) }
-                nearest.append(entry)
-            }
-        } else {
-            var listed: Set<String> = []
-            for entry in found where listed.insert(designs[entry.index]).inserted {
-                nearest.append(entry)
-                if nearest.count == wantedCount { break }
-            }
-        }
-        if let own = querySize {
-            let slots = nearest.indices.filter { sizes[nearest[$0].index] != nil }
-            let named = slots.map { nearest[$0] }
-            let ordered = named.filter { sizes[$0.index] == own } + named.filter { sizes[$0.index] != own }
-            for (slot, entry) in zip(slots, ordered) { nearest[slot] = entry }
-        }
-        return nearest.prefix(limit).map { ids[$0.index] }
+        return Array(nearest.prefix(limit))
     }
 
     private func row(of family: Int, for kind: SearchQuery.Style) -> Int? {
@@ -454,82 +423,32 @@ public struct SimilarFonts: Sendable {
     static let oneMissing: Float = 1.5
 
     private func distance(_ a: Int, _ start: Int, _ b: Int, row: Int) -> Float {
-        var sum: Float = 0
-        let base = start * Self.measures, other = row * Self.measures
-        let isDecorative = decorative[a], isAllCaps = allCaps[a]
-        let measureScale: Float = isDecorative ? Self.decorativeMeasureScale : 1
-        for measure in 0..<Self.measures where weights[measure] > 0 {
-            if isAllCaps && Self.lowercaseMeasures.contains(measure) { continue }
-            let x = values[base + measure], y = values[other + measure]
-            let steps: Float = switch (x.isNaN, y.isNaN) {
-            case (false, false): min(abs(x - y) / scales[measure], 4)
-            case (true, true): 0
-            default: Self.oneMissing
-            }
-            sum += weights[measure] * measureScale * steps * steps
-        }
-        if embeddingWeight > 0 {
-            let activeEmbeddingWeight = isDecorative ? max(embeddingWeight, Self.decorativeEmbeddingWeight) : embeddingWeight
-            var squares: Float = 0
-            for index in 0..<dimensions {
-                let difference = embeddings[start * dimensions + index] - embeddings[row * dimensions + index]
-                squares += difference * difference
-            }
-            sum += activeEmbeddingWeight * squares / (Self.embeddingStep * Self.embeddingStep)
-        }
-        var themePenalty: Float = 0
-        if tagWeight > 0 {
-            let firstBase = start * tagCount, secondBase = row * tagCount
-            if !tagVectors[firstBase].isNaN && !tagVectors[secondBase].isNaN {
-                var squares: Float = 0, normA: Float = 0, normB: Float = 0
-                for index in 0..<tagCount {
-                    let x = tagVectors[firstBase + index], y = tagVectors[secondBase + index]
-                    normA += x * x
-                    normB += y * y
-                }
-                if normA > 1e-6 && normB > 1e-6 {
-                    let invA = 1 / normA.squareRoot(), invB = 1 / normB.squareRoot()
-                    for index in 0..<tagCount {
-                        let difference = tagVectors[firstBase + index] * invA - tagVectors[secondBase + index] * invB
-                        squares += difference * difference
-                    }
-                    sum += tagWeight * squares / (Self.tagStep * Self.tagStep)
-                }
-                for index in themeIndices {
-                    if tagVectors[firstBase + index] >= 0.65 && tagVectors[secondBase + index] < 0.25 {
-                        themePenalty = Self.otherStyleTheme
-                        break
-                    }
-                }
-            }
-        }
-        var apart = sum.squareRoot() + themePenalty
-        if let first = classifications[a], let second = classifications[b], first != second { apart += otherClassification }
-        let monoIndex = LetterMeasurements.Measure.monospaced.rawValue, serifIndex = LetterMeasurements.Measure.serifLength.rawValue
-        if values[base + monoIndex] == 1 && values[other + monoIndex] == 1 {
-            let firstSerif = values[base + serifIndex], secondSerif = values[other + serifIndex]
-            if !firstSerif.isNaN && !secondSerif.isNaN && (firstSerif >= Self.monospacedSerifCutoff) != (secondSerif >= Self.monospacedSerifCutoff) {
-                apart += Self.monospacedOtherSerif
-            }
-        }
-        if rounded[a], !rounded[b], designs[b] != plainDesigns[a] { apart += Self.notRounded }
-        if stencil[a], !stencil[b], designs[b] != plainStencilDesigns[a] { apart += Self.notStencil }
-        if outline[a], !outline[b], designs[b] != plainOutlineDesigns[a] { apart += Self.notOutline }
-        if isAllCaps, !allCaps[b], designs[b] != designs[a] { apart += Self.notAllCaps }
-        return apart
+        let base = start * Self.measures
+        let embStart = start * dimensions
+        let tagStart = start * tagCount
+        let aEmbedding: ArraySlice<Float>? = embeddingWeight > 0 ? embeddings[embStart ..< embStart + dimensions] : nil
+        let aTags: ArraySlice<Float>? = tagWeight > 0 && !tagVectors[tagStart].isNaN ? tagVectors[tagStart ..< tagStart + tagCount] : nil
+        return computeDistance(
+            queryValues: values[base ..< base + Self.measures], hasMeasures: true,
+            queryEmbedding: aEmbedding, queryTags: aTags,
+            queryClassification: classifications[a], isDecorative: decorative[a], isAllCaps: allCaps[a],
+            isRounded: rounded[a], plainRounded: plainDesigns[a], isStencil: stencil[a], plainStencil: plainStencilDesigns[a],
+            isOutline: outline[a], plainOutline: plainOutlineDesigns[a], ownDesign: designs[a], to: b, row: row
+        )
     }
 
-    private func externalDistance(queryValues: [Float], queryEmbedding: [Float]?, queryTags: [Float]?, queryClassification: String?,
-                                  isDecorative: Bool, isAllCaps: Bool, isRounded: Bool, plainRounded: String, isStencil: Bool,
-                                  plainStencil: String, isOutline: Bool, plainOutline: String, to b: Int) -> Float {
+    private func computeDistance(queryValues: ArraySlice<Float>, hasMeasures: Bool, queryEmbedding: ArraySlice<Float>?,
+                                 queryTags: ArraySlice<Float>?, queryClassification: String?, isDecorative: Bool, isAllCaps: Bool,
+                                 isRounded: Bool, plainRounded: String, isStencil: Bool, plainStencil: String,
+                                 isOutline: Bool, plainOutline: String, ownDesign: String?, to b: Int, row: Int) -> Float {
         var sum: Float = 0
-        let other = b * Self.measures
+        let valStart = queryValues.startIndex
+        let other = row * Self.measures
         let measureScale: Float = isDecorative ? Self.decorativeMeasureScale : 1
-        let hasMeasures = queryValues.contains { !$0.isNaN }
         if hasMeasures {
             for measure in 0..<Self.measures where weights[measure] > 0 {
                 if isAllCaps && Self.lowercaseMeasures.contains(measure) { continue }
-                let x = queryValues[measure], y = values[other + measure]
+                let x = queryValues[valStart + measure], y = values[other + measure]
                 let steps: Float = switch (x.isNaN, y.isNaN) {
                 case (false, false): min(abs(x - y) / scales[measure], 4)
                 case (true, true): 0
@@ -540,33 +459,34 @@ public struct SimilarFonts: Sendable {
         }
         if let queryEmbedding, embeddingWeight > 0 {
             let activeEmbeddingWeight = isDecorative || !hasMeasures ? max(embeddingWeight, Self.decorativeEmbeddingWeight) : embeddingWeight
+            let embStart = queryEmbedding.startIndex, otherEmb = row * dimensions
             var squares: Float = 0
             for index in 0..<dimensions {
-                let difference = queryEmbedding[index] - embeddings[b * dimensions + index]
+                let difference = queryEmbedding[embStart + index] - embeddings[otherEmb + index]
                 squares += difference * difference
             }
             sum += activeEmbeddingWeight * squares / (Self.embeddingStep * Self.embeddingStep)
         }
         var themePenalty: Float = 0
         if let queryTags, tagWeight > 0 {
-            let secondBase = b * tagCount
+            let firstBase = queryTags.startIndex, secondBase = row * tagCount
             if !tagVectors[secondBase].isNaN {
                 var squares: Float = 0, normA: Float = 0, normB: Float = 0
                 for index in 0..<tagCount {
-                    let x = queryTags[index], y = tagVectors[secondBase + index]
+                    let x = queryTags[firstBase + index], y = tagVectors[secondBase + index]
                     normA += x * x
                     normB += y * y
                 }
                 if normA > 1e-6 && normB > 1e-6 {
                     let invA = 1 / normA.squareRoot(), invB = 1 / normB.squareRoot()
                     for index in 0..<tagCount {
-                        let difference = queryTags[index] * invA - tagVectors[secondBase + index] * invB
+                        let difference = queryTags[firstBase + index] * invA - tagVectors[secondBase + index] * invB
                         squares += difference * difference
                     }
                     sum += tagWeight * squares / (Self.tagStep * Self.tagStep)
                 }
                 for index in themeIndices {
-                    if queryTags[index] >= 0.65 && tagVectors[secondBase + index] < 0.25 {
+                    if queryTags[firstBase + index] >= 0.65 && tagVectors[secondBase + index] < 0.25 {
                         themePenalty = Self.otherStyleTheme
                         break
                     }
@@ -576,8 +496,8 @@ public struct SimilarFonts: Sendable {
         var apart = sum.squareRoot() + themePenalty
         if let first = queryClassification, let second = classifications[b], first != second { apart += otherClassification }
         let monoIndex = LetterMeasurements.Measure.monospaced.rawValue, serifIndex = LetterMeasurements.Measure.serifLength.rawValue
-        if queryValues[monoIndex] == 1 && values[other + monoIndex] == 1 {
-            let firstSerif = queryValues[serifIndex], secondSerif = values[other + serifIndex]
+        if queryValues[valStart + monoIndex] == 1 && values[other + monoIndex] == 1 {
+            let firstSerif = queryValues[valStart + serifIndex], secondSerif = values[other + serifIndex]
             if !firstSerif.isNaN && !secondSerif.isNaN && (firstSerif >= Self.monospacedSerifCutoff) != (secondSerif >= Self.monospacedSerifCutoff) {
                 apart += Self.monospacedOtherSerif
             }
@@ -585,7 +505,7 @@ public struct SimilarFonts: Sendable {
         if isRounded, !rounded[b], designs[b] != plainRounded { apart += Self.notRounded }
         if isStencil, !stencil[b], designs[b] != plainStencil { apart += Self.notStencil }
         if isOutline, !outline[b], designs[b] != plainOutline { apart += Self.notOutline }
-        if isAllCaps, !allCaps[b] { apart += Self.notAllCaps }
+        if isAllCaps, !allCaps[b], ownDesign.map({ designs[b] != $0 }) ?? true { apart += Self.notAllCaps }
         return apart
     }
 }

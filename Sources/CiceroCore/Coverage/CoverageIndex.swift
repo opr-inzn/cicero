@@ -38,9 +38,8 @@ public struct FaceCoverage: Sendable {
 }
 
 public final class CoverageIndex: Sendable {
-    private let file: URL
+    private let files: BinaryCacheFiles
     private let oldFile: URL
-    private let plistFile: URL
     private let languages: LanguageCatalog
     private let state = Mutex(State())
     private let loadLock = Mutex(())
@@ -68,8 +67,8 @@ public final class CoverageIndex: Sendable {
     }
 
     public init(caches: URL, languages: LanguageCatalog) {
-        file = caches.appendingPathComponent("coverage-v5.cache", isDirectory: false)
-        plistFile = caches.appendingPathComponent("coverage-v4.plist", isDirectory: false)
+        files = BinaryCacheFiles(file: caches.appendingPathComponent("coverage-v5.cache", isDirectory: false),
+                                 legacy: [caches.appendingPathComponent("coverage-v4.plist", isDirectory: false)])
         oldFile = caches.appendingPathComponent("coverage-v3.plist", isDirectory: false)
         self.languages = languages
     }
@@ -168,8 +167,7 @@ public final class CoverageIndex: Sendable {
             $0.loaded = true
         }
         saveQueue.async {
-            try? FileManager.default.removeItem(at: self.file)
-            try? FileManager.default.removeItem(at: self.plistFile)
+            self.files.removeAll()
         }
     }
 
@@ -210,7 +208,7 @@ public final class CoverageIndex: Sendable {
             if removingOldFile { try? FileManager.default.removeItem(at: oldFile) }
             var decoded: [FaceID: Entry] = [:]
             var needsUpgrade = false
-            if let data = (try? Data(contentsOf: file, options: .mappedIfSafe)) ?? (try? Data(contentsOf: plistFile, options: .mappedIfSafe)) {
+            if let data = files.readData() {
                 if let binary = decodeBinary(data) {
                     decoded = binary
                 } else if let cache = try? PropertyListDecoder().decode(CacheFile.self, from: data),
@@ -326,10 +324,7 @@ public final class CoverageIndex: Sendable {
             writer.write(array: entry.coverage.bits.base)
             writer.write(array: entry.coverage.bits.full)
         }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        guard (try? writer.data.write(to: file, options: .atomic)) != nil else { return false }
-        try? FileManager.default.removeItem(at: plistFile)
-        return true
+        return files.write(writer.data)
     }
 
     private struct CacheFile: Codable {
@@ -373,5 +368,31 @@ extension Data {
             _ = copyBytes(to: buffer)
             initialized = count
         }
+    }
+}
+
+struct BinaryCacheFiles: Sendable {
+    let file: URL
+    let legacy: [URL]
+
+    func readData() -> Data? {
+        if let data = try? Data(contentsOf: file, options: .mappedIfSafe) { return data }
+        for old in legacy {
+            if let data = try? Data(contentsOf: old, options: .mappedIfSafe) { return data }
+        }
+        return nil
+    }
+
+    @discardableResult
+    func write(_ data: Data) -> Bool {
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        guard (try? data.write(to: file, options: .atomic)) != nil else { return false }
+        for old in legacy { try? FileManager.default.removeItem(at: old) }
+        return true
+    }
+
+    func removeAll() {
+        try? FileManager.default.removeItem(at: file)
+        for old in legacy { try? FileManager.default.removeItem(at: old) }
     }
 }

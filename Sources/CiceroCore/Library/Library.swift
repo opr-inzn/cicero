@@ -1794,7 +1794,11 @@ public final class LibraryScanner: Sendable {
             let key = String(manufacturer.lowercased().filter { $0.isLetter || $0.isNumber })
             if let spelling = spellings[key] {
                 guard spelling != manufacturer else { return family }
-                return Family(name: family.id, faces: family.faces, state: family.state, folderIDs: family.folderIDs, manufacturer: spelling)
+                return Family(
+                    name: family.id, faces: family.faces, state: family.state, folderIDs: family.folderIDs, manufacturer: spelling,
+                    regularIndex: family.regularIndex, classification: family.classification, mixesSerifAndSans: family.mixesSerifAndSans,
+                    rangeLabel: family.rangeLabel, fileKinds: family.fileKinds
+                )
             }
             spellings[key] = manufacturer
             return family

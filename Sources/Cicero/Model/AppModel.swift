@@ -1013,6 +1013,15 @@ final class AppModel {
         return false
     }
 
+    @discardableResult
+    func waitForScan(_ id: Int, timeout: Duration = .seconds(60)) async -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        while lastEndedScan < id, ContinuousClock.now < deadline, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return lastEndedScan >= id && !Task.isCancelled
+    }
+
     func holdScans() {
         runningOperations += 1
     }

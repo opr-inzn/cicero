@@ -54,70 +54,24 @@ public struct PDFEmbeddedFont: Sendable {
         guard ["pdf", "ai"].contains(url.pathExtension.lowercased()),
               let document = CGPDFDocument(url as CFURL),
               !document.isEncrypted || document.unlockWithPassword("") else { return [:] }
-        var collector = EmbeddedCollector()
-        for number in stride(from: 1, through: document.numberOfPages, by: 1) {
-            guard let page = document.page(at: number)?.dictionary else { continue }
-            collector.resources(of: DocumentFonts.resourcesOwner(of: page))
-            var annotations: CGPDFArrayRef?
-            if CGPDFDictionaryGetArray(page, "Annots", &annotations), let annotations {
-                for index in 0..<CGPDFArrayGetCount(annotations) {
-                    var annotation: CGPDFDictionaryRef?, appearances: CGPDFDictionaryRef?, normal: CGPDFStreamRef?
-                    if CGPDFArrayGetDictionary(annotations, index, &annotation), let annotation,
-                       CGPDFDictionaryGetDictionary(annotation, "AP", &appearances), let appearances,
-                       CGPDFDictionaryGetStream(appearances, "N", &normal), let normal,
-                       let dictionary = CGPDFStreamGetDictionary(normal) {
-                        collector.resources(of: dictionary)
-                    }
-                }
+        var extracted: [String: PDFEmbeddedFont] = [:]
+        DocumentFonts.visitPDFFonts(in: document) { font in
+            guard let (key, candidate) = EmbeddedCollector.extractFont(font) else { return }
+            if let existing = extracted[key], existing.fontData.count >= candidate.fontData.count
+                && (existing.glyphMap.count + existing.glyphNames.count) >= (candidate.glyphMap.count + candidate.glyphNames.count) {
+                return
             }
+            extracted[key] = candidate
         }
-        return collector.extracted
+        return extracted
     }
 }
 
-private struct EmbeddedCollector {
-    var extracted: [String: PDFEmbeddedFont] = [:]
-    private var seen = Set<Int>()
+private enum EmbeddedCollector {
     private static let maxFontBytes = 16 * 1024 * 1024
     private static let maxMapBytes = 1024 * 1024
 
-    mutating func resources(of owner: CGPDFDictionaryRef) {
-        var found: CGPDFDictionaryRef?
-        guard CGPDFDictionaryGetDictionary(owner, "Resources", &found), let resources = found,
-              seen.insert(unsafeBitCast(resources, to: Int.self)).inserted, seen.count < 10_000 else { return }
-        var fontDictionary: CGPDFDictionaryRef?
-        if CGPDFDictionaryGetDictionary(resources, "Font", &fontDictionary), let fontDictionary {
-            var pairs: [(String, PDFEmbeddedFont)] = []
-            CGPDFDictionaryApplyBlock(fontDictionary, { _, object, _ in
-                var font: CGPDFDictionaryRef?
-                if CGPDFObjectGetValue(object, .dictionary, &font), let font, let pair = Self.extractFont(font) {
-                    pairs.append(pair)
-                }
-                return true
-            }, nil)
-            for (key, candidate) in pairs {
-                if let existing = extracted[key], existing.fontData.count >= candidate.fontData.count
-                    && (existing.glyphMap.count + existing.glyphNames.count) >= (candidate.glyphMap.count + candidate.glyphNames.count) {
-                    continue
-                }
-                extracted[key] = candidate
-            }
-        }
-        var objects: CGPDFDictionaryRef?
-        guard CGPDFDictionaryGetDictionary(resources, "XObject", &objects), let objects else { return }
-        var forms: [CGPDFDictionaryRef] = []
-        CGPDFDictionaryApplyBlock(objects, { _, object, _ in
-            var stream: CGPDFStreamRef?, subtype: UnsafePointer<CChar>?
-            if CGPDFObjectGetValue(object, .stream, &stream), let stream, let dictionary = CGPDFStreamGetDictionary(stream),
-               CGPDFDictionaryGetName(dictionary, "Subtype", &subtype), let subtype, String(cString: subtype) == "Form" {
-                forms.append(dictionary)
-            }
-            return true
-        }, nil)
-        for form in forms { self.resources(of: form) }
-    }
-
-    private static func extractFont(_ font: CGPDFDictionaryRef) -> (String, PDFEmbeddedFont)? {
+    static func extractFont(_ font: CGPDFDictionaryRef) -> (String, PDFEmbeddedFont)? {
         var namePtr: UnsafePointer<CChar>?
         guard CGPDFDictionaryGetName(font, "BaseFont", &namePtr), let namePtr else { return nil }
         var base = DocumentFonts.withoutSubsetTag(String(cString: namePtr))

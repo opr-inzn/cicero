@@ -1268,13 +1268,12 @@ public struct ActivationEngine: Sendable {
         _ = setattrlist(url.path, &list, &time, MemoryLayout<timespec>.size, 0)
     }
 
-    static func uniqueURL(for name: String, in folder: URL) -> URL {
-        let fm = FileManager.default
+    static func uniqueURL(for name: String, in folder: URL, taken: Set<String> = []) -> URL {
         let base = (name as NSString).deletingPathExtension
         let ext = (name as NSString).pathExtension
         var candidate = folder.appendingPathComponent(name, isDirectory: false)
         var number = 2
-        while fm.fileExists(atPath: candidate.path) {
+        while taken.contains(candidate.path.lowercased()) || exists(candidate.path) {
             candidate = folder.appendingPathComponent(ext.isEmpty ? "\(base) \(number)" : "\(base) \(number).\(ext)", isDirectory: false)
             number += 1
         }

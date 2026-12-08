@@ -23,14 +23,7 @@ enum AdministratorTrash {
     }
 
     private static func destination(for url: URL, in trash: URL, taken: inout Set<String>) -> String {
-        let name = url.deletingPathExtension().lastPathComponent
-        let suffix = url.pathExtension.isEmpty ? "" : "." + url.pathExtension
-        var candidate = trash.appendingPathComponent(url.lastPathComponent).path
-        var number = 2
-        while taken.contains(candidate.lowercased()) || ActivationEngine.exists(candidate) {
-            candidate = trash.appendingPathComponent("\(name) \(number)\(suffix)").path
-            number += 1
-        }
+        let candidate = ActivationEngine.uniqueURL(for: url.lastPathComponent, in: trash, taken: taken).path
         taken.insert(candidate.lowercased())
         return candidate
     }

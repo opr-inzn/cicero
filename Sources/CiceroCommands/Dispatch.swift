@@ -8,6 +8,32 @@ public enum WriteDispatcher {
     static let otherCommand: Duration = .seconds(60)
 
     public static func perform(_ request: WriteRequest, environment: ToolEnvironment) async throws -> JSON {
+        try await coordinate(
+            request: request, environment: environment,
+            closed: { try await closed(request, environment: environment) },
+            app: { $0 }
+        )
+    }
+
+    public static func loadRescanned(environment: ToolEnvironment, shown: ShownFonts) async throws -> LibraryContext {
+        try await coordinate(
+            request: WriteRequest(.rescan), environment: environment,
+            closed: {
+                let saved = try LibraryContext.loadUserData(environment)
+                if saved.isFromNewerVersion { throw CommandError(.failed, UserData.newerVersionMessage) }
+                try repairIfNeeded(environment)
+                if LibraryContext.proofingDiffers(shown.applied(to: saved), from: saved, environment: environment) {
+                    _ = try? await LibraryContext.load(environment, rescan: true, shown: ShownFonts(), savesScan: true)
+                    return try await LibraryContext.load(environment, rescan: false, shown: shown, savesScan: false)
+                }
+                return try await LibraryContext.load(environment, rescan: true, shown: shown, savesScan: true)
+            },
+            app: { _ in try await LibraryContext.load(environment, rescan: false, shown: shown, savesScan: false) }
+        )
+    }
+
+    private static func coordinate<T>(request: WriteRequest, environment: ToolEnvironment,
+                                      closed: () async throws -> T, app: (JSON) async throws -> T) async throws -> T {
         let support = environment.locations.support
         var freeSince: Date?
         var commandSince: ContinuousClock.Instant?
@@ -16,7 +42,7 @@ public enum WriteDispatcher {
             case .taken(let lock):
                 guard runningApp(environment) != nil else {
                     defer { lock.release() }
-                    return try await closed(request, environment: environment)
+                    return try await closed()
                 }
                 lock.release()
                 let since = freeSince ?? .now
@@ -32,11 +58,11 @@ public enum WriteDispatcher {
                 break
             }
             freeSince = nil
-            if runningApp(environment) != nil, !commandHolds(support: support) {
+            if runningApp(environment) != nil, AppLock.holder(support: support) != .command {
                 commandSince = nil
                 guard let answer = try await Requests.send(request, support: support) else { continue }
                 if let error = CommandError(answer: answer) { throw error }
-                return answer
+                return try await app(answer)
             }
             let since = commandSince ?? .now
             if ContinuousClock.now - since > otherCommand {
@@ -45,11 +71,6 @@ public enum WriteDispatcher {
             commandSince = since
             try await Task.sleep(for: .milliseconds(50))
         }
-    }
-
-    static func commandHolds(support: URL) -> Bool {
-        let text = (try? String(contentsOf: AppLock.url(support: support), encoding: .utf8)) ?? ""
-        return text.split(separator: "\n", omittingEmptySubsequences: false).first == "command"
     }
 
     nonisolated static func runningApp(_ environment: ToolEnvironment) -> NSRunningApplication? {

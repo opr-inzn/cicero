@@ -407,12 +407,7 @@ extension ActivationEngine {
                 moves[from] = to
             }
         }
-        let halfCopies = (fm.enumerator(atPath: folder.path)?.allObjects as? [String] ?? [])
-            .filter { ($0 as NSString).lastPathComponent.hasPrefix(Self.movingPrefix) }
-        for path in halfCopies {
-            Self.unlock(folder.appendingPathComponent(path))
-            try? fm.removeItem(at: folder.appendingPathComponent(path))
-        }
+        Self.removeHalfCopies(in: folder.path, except: [])
         for former in locations.formerInactiveFolders where Self.exists(former.path) {
             let names = ((try? Reachability.listing({ try fm.contentsOfDirectory(atPath: former.path) })) ?? []).filter { $0 != ".DS_Store" }.sorted()
             let staying = Set(names.filter { name in

@@ -343,8 +343,7 @@ extension AppModel {
             let offline = Set(added.values.joined().map(\.familyName)).flatMap { checked.onlineOnlyFamilies[$0] ?? [] }
             if !offline.isEmpty {
                 guard await downloadFirst(offline, to: .checkAdded) else { return }
-                let scan = rescanQuietly(), deadline = ContinuousClock.now + .seconds(60)
-                while lastEndedScan < scan, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
+                await waitForScan(rescanQuietly())
                 checked = self.library
             }
             let target = checked

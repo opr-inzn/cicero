@@ -77,26 +77,59 @@ public enum DocumentFonts {
     static func pdf(_ url: URL) throws -> [DocumentFont] {
         guard let document = CGPDFDocument(url as CFURL) else { throw Failure.unreadable }
         guard !document.isEncrypted || document.unlockWithPassword("") else { throw Failure.unreadable }
-        var collector = PDFFontCollector()
+        var fonts: [DocumentFont] = []
+        visitPDFFonts(in: document) { font in
+            if let entry = PDFFontCollector.font(font) { fonts.append(entry) }
+        }
+        return fonts
+    }
+
+    static func visitPDFFonts(in document: CGPDFDocument, _ visit: (CGPDFDictionaryRef) -> Void) {
+        var seen = Set<Int>()
+        func visitResources(of owner: CGPDFDictionaryRef) {
+            var found: CGPDFDictionaryRef?
+            guard CGPDFDictionaryGetDictionary(owner, "Resources", &found), let resources = found,
+                  seen.insert(unsafeBitCast(resources, to: Int.self)).inserted, seen.count < 10_000
+            else { return }
+            var fontDictionary: CGPDFDictionaryRef?
+            if CGPDFDictionaryGetDictionary(resources, "Font", &fontDictionary), let fontDictionary {
+                var fontEntries: [CGPDFDictionaryRef] = []
+                CGPDFDictionaryApplyBlock(fontDictionary, { _, object, _ in
+                    var font: CGPDFDictionaryRef?
+                    if CGPDFObjectGetValue(object, .dictionary, &font), let font { fontEntries.append(font) }
+                    return true
+                }, nil)
+                for font in fontEntries { visit(font) }
+            }
+            var objects: CGPDFDictionaryRef?
+            guard CGPDFDictionaryGetDictionary(resources, "XObject", &objects), let objects else { return }
+            var forms: [CGPDFDictionaryRef] = []
+            CGPDFDictionaryApplyBlock(objects, { _, object, _ in
+                var stream: CGPDFStreamRef?, subtype: UnsafePointer<CChar>?
+                if CGPDFObjectGetValue(object, .stream, &stream), let stream, let dictionary = CGPDFStreamGetDictionary(stream),
+                   CGPDFDictionaryGetName(dictionary, "Subtype", &subtype), let subtype, String(cString: subtype) == "Form" {
+                    forms.append(dictionary)
+                }
+                return true
+            }, nil)
+            for form in forms { visitResources(of: form) }
+        }
         for number in stride(from: 1, through: document.numberOfPages, by: 1) {
             guard let page = document.page(at: number)?.dictionary else { continue }
-            collector.resources(of: resourcesOwner(of: page))
+            visitResources(of: resourcesOwner(of: page))
             var annotations: CGPDFArrayRef?
             if CGPDFDictionaryGetArray(page, "Annots", &annotations), let annotations {
                 for index in 0..<CGPDFArrayGetCount(annotations) {
-                    var annotation: CGPDFDictionaryRef?
-                    var appearances: CGPDFDictionaryRef?
-                    guard CGPDFArrayGetDictionary(annotations, index, &annotation), let annotation,
-                          CGPDFDictionaryGetDictionary(annotation, "AP", &appearances), let appearances
-                    else { continue }
-                    var normal: CGPDFStreamRef?
-                    if CGPDFDictionaryGetStream(appearances, "N", &normal), let normal, let dictionary = CGPDFStreamGetDictionary(normal) {
-                        collector.resources(of: dictionary)
+                    var annotation: CGPDFDictionaryRef?, appearances: CGPDFDictionaryRef?, normal: CGPDFStreamRef?
+                    if CGPDFArrayGetDictionary(annotations, index, &annotation), let annotation,
+                       CGPDFDictionaryGetDictionary(annotation, "AP", &appearances), let appearances,
+                       CGPDFDictionaryGetStream(appearances, "N", &normal), let normal,
+                       let dictionary = CGPDFStreamGetDictionary(normal) {
+                        visitResources(of: dictionary)
                     }
                 }
             }
         }
-        return collector.fonts
     }
 
     static func resourcesOwner(of page: CGPDFDictionaryRef) -> CGPDFDictionaryRef {
@@ -302,41 +335,8 @@ public enum DocumentFonts {
 
 // MARK: - Readers
 
-private struct PDFFontCollector {
-    var fonts: [DocumentFont] = []
-    private var seen = Set<Int>()
-
-    mutating func resources(of owner: CGPDFDictionaryRef) {
-        var found: CGPDFDictionaryRef?
-        guard CGPDFDictionaryGetDictionary(owner, "Resources", &found), let resources = found,
-              seen.insert(unsafeBitCast(resources, to: Int.self)).inserted, seen.count < 10_000
-        else { return }
-        var fontDictionary: CGPDFDictionaryRef?
-        if CGPDFDictionaryGetDictionary(resources, "Font", &fontDictionary), let fontDictionary {
-            var entries: [DocumentFont] = []
-            CGPDFDictionaryApplyBlock(fontDictionary, { _, object, _ in
-                var font: CGPDFDictionaryRef?
-                if CGPDFObjectGetValue(object, .dictionary, &font), let font, let entry = Self.font(font) { entries.append(entry) }
-                return true
-            }, nil)
-            fonts += entries
-        }
-        var objects: CGPDFDictionaryRef?
-        guard CGPDFDictionaryGetDictionary(resources, "XObject", &objects), let objects else { return }
-        var forms: [CGPDFDictionaryRef] = []
-        CGPDFDictionaryApplyBlock(objects, { _, object, _ in
-            var stream: CGPDFStreamRef?
-            var subtype: UnsafePointer<CChar>?
-            if CGPDFObjectGetValue(object, .stream, &stream), let stream, let dictionary = CGPDFStreamGetDictionary(stream),
-               CGPDFDictionaryGetName(dictionary, "Subtype", &subtype), let subtype, String(cString: subtype) == "Form" {
-                forms.append(dictionary)
-            }
-            return true
-        }, nil)
-        for form in forms { self.resources(of: form) }
-    }
-
-    private static func font(_ font: CGPDFDictionaryRef) -> DocumentFont? {
+private enum PDFFontCollector {
+    static func font(_ font: CGPDFDictionaryRef) -> DocumentFont? {
         var name: UnsafePointer<CChar>?
         guard CGPDFDictionaryGetName(font, "BaseFont", &name), let name else { return nil }  // Type 3 fonts have none
         var base = DocumentFonts.withoutSubsetTag(String(cString: name))

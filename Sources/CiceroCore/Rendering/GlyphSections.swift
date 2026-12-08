@@ -599,7 +599,13 @@ public struct GlyphSection: Identifiable, Sendable {
         }
     }
 
-    public static func privateUseNames(in font: CTFont, coverage: ScalarRanges) -> PrivateUseNames {
+    struct PrivateUseCollection {
+        let named: [UInt32: (base: String, suffixes: [Substring], isLigature: Bool)]
+        let glyphs: [String: CGGlyph]
+        let needed: Set<CGGlyph>
+    }
+
+    static func collectPrivateUse(in font: CTFont, coverage: ScalarRanges) -> PrivateUseCollection {
         var named: [UInt32: (base: String, suffixes: [Substring], isLigature: Bool)] = [:]
         for range in coverage.ranges where range.upperBound >= 0xE000 {
             for value in range where Unicode.Scalar(value)?.properties.generalCategory == .privateUse {
@@ -610,13 +616,17 @@ public struct GlyphSection: Identifiable, Sendable {
                 named[value] = (baseName, Array(parts.dropFirst()), components.count > 1 || Self.isUnicodeLigature(baseName))
             }
         }
-        guard !named.isEmpty else { return .none }
+        guard !named.isEmpty else { return PrivateUseCollection(named: [:], glyphs: [:], needed: []) }
         let glyphs = Dictionary(uniqueKeysWithValues: Set(named.values.map(\.base)).map { ($0, CTFontGetGlyphWithName(font, $0 as CFString)) })
-        let characters = LigatureGroup.characterGlyphs(of: font, needed: Set(glyphs.values.filter { $0 != 0 }))
+        return PrivateUseCollection(named: named, glyphs: glyphs, needed: Set(glyphs.values.filter { $0 != 0 }))
+    }
+
+    static func resolvePrivateUse(_ collected: PrivateUseCollection, characters: [CGGlyph: UInt32]) -> PrivateUseNames {
+        guard !collected.named.isEmpty else { return .none }
         var groups: [UInt32: GlyphGroup] = [:]
         var bases: [UInt32: UInt32] = [:]
-        for (value, name) in named {
-            guard let character = Self.character(named: name.base) ?? glyphs[name.base].flatMap({ characters[$0] }) else { continue }
+        for (value, name) in collected.named {
+            guard let character = Self.character(named: name.base) ?? collected.glyphs[name.base].flatMap({ characters[$0] }) else { continue }
             let own = GlyphGroup.of(character)
             let group: GlyphGroup?
             if let featured = name.suffixes.lazy.compactMap({ Self.suffixGroups[$0.lowercased()] }).first,
@@ -632,6 +642,12 @@ public struct GlyphSection: Identifiable, Sendable {
             bases[value] = character
         }
         return PrivateUseNames(groups: groups, characters: bases)
+    }
+
+    public static func privateUseNames(in font: CTFont, coverage: ScalarRanges) -> PrivateUseNames {
+        let collected = collectPrivateUse(in: font, coverage: coverage)
+        guard !collected.named.isEmpty else { return .none }
+        return resolvePrivateUse(collected, characters: LigatureGroup.characterGlyphs(of: font, needed: collected.needed))
     }
 
     private static func isLetter(_ character: UInt32) -> Bool {
