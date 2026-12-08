@@ -401,14 +401,14 @@ private struct FamilyQuickLook: View {
             if preview.sampleText.isEmpty {
                 VStack(alignment: .leading, spacing: 14 * scale) {
                     QuickLookText(text: model.scriptSamples.text(PreviewSettings.tileSample, for: face), face: face, size: 96 * scale,
-                                  variations: variations)
+                                  weight: face.styleWeight, variations: variations)
                         .minimumScaleFactor(0.4)
                     QuickLookText(text: model.scriptSamples.text(Self.alphabet, for: face, long: true), face: face, size: 24 * scale,
-                                  variations: variations, lineLimit: nil, lineHeight: 24 * scale * 1.2)
+                                  weight: face.styleWeight, variations: variations, lineLimit: nil, lineHeight: 24 * scale * 1.2)
                 }
             } else {
                 QuickLookText(text: model.scriptSamples.text(preview.sampleText, for: face, long: true), face: face, size: 56 * scale,
-                              variations: variations, lineLimit: nil)
+                              weight: face.styleWeight, variations: variations, lineLimit: nil)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

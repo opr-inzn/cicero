@@ -140,6 +140,8 @@ struct ToolbarToggleStyle: ToggleStyle {
         if #available(macOS 26, *) {
             Button { configuration.isOn.toggle() } label: { configuration.label }
                 .buttonStyle(ToolbarButtonStyle(isOn: configuration.isOn, isToggle: true))
+                .accessibilityAddTraits(.isToggle)
+                .accessibilityValue(configuration.isOn ? "On" : "Off")
         } else {
             Toggle(configuration).toggleStyle(.button)
         }

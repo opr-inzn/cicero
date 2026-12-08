@@ -205,7 +205,7 @@ struct ImportSheet: View {
             }
         }
         if !library.tags.isEmpty || !library.classifications.isEmpty || !library.ratings.isEmpty || !library.comments.isEmpty
-            || !library.history.isEmpty || !library.active.isEmpty {
+            || !library.history.isEmpty || !library.active.isEmpty || (!library.leftoverCopies.isEmpty && !isWaiting) {
             section(prompt.source == .fontBase ? "Tags and Activations" : "Tags, Classifications, Ratings and Activations") {
                 if !library.tags.isEmpty, prompt.source == .fontBase {
                     checkbox("Tags", detail: "\(library.tags.map(\.name).listed()), given to each family whose styles have the tag.",
@@ -359,6 +359,7 @@ struct ImportSheet: View {
             || (choices.tags && !library.tags.isEmpty) || (choices.classifications && !library.classifications.isEmpty)
             || (choices.ratings && !library.ratings.isEmpty) || (choices.comments && !library.comments.isEmpty)
             || (choices.history && !library.history.isEmpty) || (choices.activate && !library.active.isEmpty)
+            || (choices.removeCopies && !library.leftoverCopies.isEmpty && !isWaiting)
     }
 
     private var activateDetail: String {

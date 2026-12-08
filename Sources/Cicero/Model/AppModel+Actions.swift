@@ -116,12 +116,19 @@ extension AppModel {
     }
 
     func confirm(_ prompt: ManyActivationPrompt) {
+        manyActivationPrompt = nil
         if let run = afterManyConfirmed.removeValue(forKey: prompt.id) { return run() }
         if prompt.temporarily {
             activateTemporarily(prompt.faces, confirmed: true)
         } else {
             activate(prompt.faces, title: prompt.title, confirmed: true)
         }
+    }
+
+    func dismissManyActivationPrompt(_ id: UUID? = nil) {
+        guard let current = manyActivationPrompt, id == nil || current.id == id else { return }
+        afterManyConfirmed[current.id] = nil
+        manyActivationPrompt = nil
     }
 
     func deactivate(_ families: [Family]) {
@@ -636,6 +643,7 @@ extension AppModel {
     }
 
     func addFolders(_ urls: [URL]) {
+        guard !store.isReadOnly else { return showToast(store.readOnlyMessage) }
         let paths = urls.map(\.standardizedFileURL.path)
         var added: [WatchedFolder] = []
         var absorbedNames: [String] = []
@@ -748,6 +756,7 @@ extension AppModel {
     func removeFolders(_ ids: Set<UUID>) {
         let removed = data.folders.filter { ids.contains($0.id) }
         guard !removed.isEmpty else { return }
+        guard !store.isReadOnly else { return showToast(store.readOnlyMessage) }
         let before = data
         let keptOn = removingFolders(ids)
         let names = removed.count > 3 ? "\(removed.count) locations" : removed.map { data.named($0).displayName }.listed()
@@ -1080,6 +1089,7 @@ extension AppModel {
     func deleteSets(_ ids: Set<UUID>, undoable: Bool = true) {
         let removed = data.sets.filter { ids.contains($0.id) }
         guard !removed.isEmpty else { return }
+        guard !store.isReadOnly else { return showToast(store.readOnlyMessage) }
         let before = data
         var allSets = ids
         var allSmartSets = Set<UUID>()
@@ -1984,6 +1994,7 @@ extension AppModel {
     func dragOutOfSidebar(_ rows: [SidebarRow]) {
         let rows = rows.filter { $0.canHide && isVisible($0.key) }
         guard !rows.isEmpty else { return }
+        guard !store.isReadOnly else { return showToast(store.readOnlyMessage) }
         let before = data
         var locations: [SidebarRow] = [], deleted: [SidebarRow] = [], hidden: [SidebarRow] = []
         for row in rows {

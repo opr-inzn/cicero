@@ -114,12 +114,13 @@ private struct ManyActivationConfirmation: ViewModifier {
     @Environment(AppModel.self) private var model
 
     func body(content: Content) -> some View {
+        let shownID = model.manyActivationPrompt?.id
         // On a view of its own, so the window's other alerts don't get the switch.
         content.background {
             Color.clear
                 .alert(
                     model.manyActivationPrompt.map { "Activate \($0.families.plain) Families?" } ?? "",
-                    isPresented: Binding(get: { isActive && model.manyActivationPrompt != nil }, set: { if !$0 { model.manyActivationPrompt = nil } }),
+                    isPresented: Binding(get: { isActive && model.manyActivationPrompt != nil }, set: { if !$0 { model.dismissManyActivationPrompt(shownID) } }),
                     presenting: model.manyActivationPrompt
                 ) { prompt in
                     Button(prompt.temporarily ? "Activate Temporarily" : "Activate") { model.confirm(prompt) }

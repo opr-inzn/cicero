@@ -48,7 +48,7 @@ final class AppModel {
             return storedLibrary
         }
         set {
-            if restoring != nil { finishRestoring() }
+            restoring = nil
             withMutation(keyPath: \.library) { storedLibrary = newValue }
         }
     }
@@ -494,8 +494,11 @@ final class AppModel {
         Measurements.record("restore.wait", ms: (ContinuousClock.now - waiting).milliseconds, detail: "\(saved?.families.count ?? 0) families")
         #endif
         guard let saved else { return }
-        withMutation(keyPath: \.library) { storedLibrary = saved }
-        FontLoader.shared.prefetch(visibleFamilies.prefix(Self.readAheadFirst).map(\.regular.face))
+        storedLibrary = saved
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            FontLoader.shared.prefetch(self.visibleFamilies.prefix(Self.readAheadFirst).map(\.regular.face))
+        }
     }
 
     private func dropAdobeFolders() {
@@ -614,6 +617,7 @@ final class AppModel {
             } catch is CancellationError {
             } catch {
                 await MainActor.run {
+                    guard !Task.isCancelled else { return }
                     self?.finishScan(id)
                     self?.endScan(id, applied: false)
                 }
@@ -651,7 +655,7 @@ final class AppModel {
         }
         dropExpectations(confirmedBy: id)
         mergeExpectations()
-        showOpenedFiles(after: id)
+        if applied { showOpenedFiles(after: id) }
         appSets.scanEnded()
     }
 

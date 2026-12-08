@@ -9,14 +9,16 @@ struct DocumentFontsSheet: View {
         @Bindable var model = model
         let matches = sorted(model.documentMatches(report))
         let off = matches.filter { $0.face?.canActivate == true && !isOn($0) }
-        let inApps = off.compactMap(appOnly)
+        let notOn = matches.filter { $0.face != nil && !isOn($0) }
+        let inApps = notOn.compactMap(appOnly)
         let online = DocumentFonts.onlineOnlyPaths(of: matches, in: model.library)
         let missing = matches.filter { $0.face == nil && !$0.isInstalled && online[$0.id] == nil }
+        let active = matches.count(where: isOn)
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Fonts in “\(report.name)”").font(.title2.bold()).lineLimit(1).truncationMode(.middle)
-                Text(summary(matches.count, active: matches.count - off.count - missing.count - online.count, inApps: inApps,
-                             inactive: off.count - inApps.count, online: online.count, missing: missing.count))
+                Text(summary(matches.count, active: active, inApps: inApps,
+                             inactive: notOn.count - inApps.count, online: online.count, missing: missing.count))
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

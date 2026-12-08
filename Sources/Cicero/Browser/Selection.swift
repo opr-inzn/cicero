@@ -365,7 +365,10 @@ struct FamilyItem: ViewModifier {
             .onTapGesture {
                 focus()
                 model.click(family, in: order.families, anchor: &anchor)
-                if NSApp.currentEvent?.clickCount == 2 { model.openFamilyID = family.id }
+                if let event = NSApp.currentEvent, event.clickCount == 2,
+                   event.modifierFlags.isDisjoint(with: [.command, .shift, .control, .option]) {
+                    model.openFamilyID = family.id
+                }
             }
             .contextMenu {
                 TargetsMenu(family: family, model: model)

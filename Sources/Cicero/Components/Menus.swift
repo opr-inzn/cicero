@@ -8,7 +8,8 @@ struct ActivationTitles {
     let deactivate: String
 
     init(_ families: [Family]) {
-        app = families.allSatisfy { $0.app != nil } ? families.first?.app.map { $0 == "Adobe" ? "Adobe Apps" : $0 } : nil
+        let apps = Set(families.compactMap(\.app))
+        app = families.allSatisfy { $0.app != nil } && apps.count == 1 ? apps.first.map { $0 == "Adobe" ? "Adobe Apps" : $0 } : nil
         let temporary = families.allSatisfy { $0.temporaryScope != nil }
         let partial = families.contains { $0.hasActive && $0.temporaryScope == nil }
         activate = temporary ? "Activate Permanently" : app != nil ? "Activate in All Apps" : partial ? "Activate Remaining Styles" : "Activate"

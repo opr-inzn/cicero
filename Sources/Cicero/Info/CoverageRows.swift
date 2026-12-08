@@ -561,7 +561,10 @@ private struct BlockList: View {
             }
             .buttonStyle(StillButtonStyle())
             .help(entry.isComplete ? "" : "Show the missing characters")
-            .popover(item: Binding(get: { showsMissing?.id == entry.block.id ? showsMissing : nil }, set: { showsMissing = $0 }), arrowEdge: .leading) { block in
+            .popover(item: Binding(
+                get: { showsMissing?.id == entry.block.id ? showsMissing : nil },
+                set: { if $0 != nil || showsMissing?.id == entry.block.id { showsMissing = $0 } }
+            ), arrowEdge: .leading) { block in
                 MissingCharacterList(missing: ranges.missing(sorted: block.scalars))
             }
         }

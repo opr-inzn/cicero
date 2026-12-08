@@ -691,13 +691,13 @@ private struct SidebarRowMenu: View {
             Button("Deactivate", systemImage: "xmark.seal") { model.deactivateFonts(in: own.map(\.item)) }
             Divider()
         }
-        if ids.count == 1, let id = ids.first {
+        if rows.count == 1, let id = ids.first {
             Button("Rename", systemImage: "pencil") { highlight.renaming = .folder(id) }
         }
         if !exported.isEmpty {
             Button("Export Fonts", systemImage: "square.and.arrow.up") { model.exportFonts(in: exported) }
         }
-        if ids.count == 1, let id = ids.first {
+        if rows.count == 1, let id = ids.first {
             switch id {
             case WatchedFolder.adobeFontsID:
                 Button("Manage in Creative Cloud", systemImage: "arrow.up.forward.app") { CreativeCloud.open() }
@@ -1155,8 +1155,16 @@ private struct SidebarChevronHitTarget: NSViewRepresentable {
                 guard let window = event.window, window.attachedSheet == nil else { return event }
                 for view in targets.allObjects {
                     guard view.window === window, !view.isHiddenOrHasHiddenAncestor else { continue }
-                    if let clip = view.enclosingScrollView?.contentView,
-                       !clip.bounds.contains(clip.convert(event.locationInWindow, from: nil)) { continue }
+                    if let clip = view.enclosingScrollView?.contentView {
+                        let insets = clip.contentInsets
+                        let visible = NSRect(
+                            x: clip.bounds.minX + insets.left,
+                            y: clip.bounds.minY + (clip.isFlipped ? insets.top : insets.bottom),
+                            width: max(0, clip.bounds.width - insets.left - insets.right),
+                            height: max(0, clip.bounds.height - insets.top - insets.bottom)
+                        )
+                        if !visible.contains(clip.convert(event.locationInWindow, from: nil)) { continue }
+                    }
                     if view.bounds.contains(view.convert(event.locationInWindow, from: nil)) {
                         view.toggle()
                         return nil
@@ -1682,13 +1690,14 @@ private enum SidebarDataSource {
     private static func followMoves(of outline: NSOutlineView) {
         guard let type = object_getClass(outline), !answering.contains(ObjectIdentifier(type)) else { return }
         let move = NSSelectorFromString("draggedImage:movedTo:")
-        guard let inherited = class_getInstanceMethod(type, move) else { return }
-        let appKit = unsafeBitCast(method_getImplementation(inherited), to: Moved.self)
-        let moved: @convention(block) (NSOutlineView, AnyObject?, NSPoint) -> Void = { outline, image, point in
-            appKit(outline, move, image, point)
-            sidebarDrag(of: outline)?.moved(to: point)
+        if let inherited = class_getInstanceMethod(type, move) {
+            let appKit = unsafeBitCast(method_getImplementation(inherited), to: Moved.self)
+            let moved: @convention(block) (NSOutlineView, AnyObject?, NSPoint) -> Void = { outline, image, point in
+                appKit(outline, move, image, point)
+                sidebarDrag(of: outline)?.moved(to: point)
+            }
+            replace(type, move, method: inherited, with: imp_implementationWithBlock(moved))
         }
-        replace(type, move, method: inherited, with: imp_implementationWithBlock(moved))
         // macOS 26 tells a drag's source of its moves this way, and there SwiftUI's outline view has the method itself.
         let movedTo = #selector(NSDraggingSource.draggingSession(_:movedTo:))
         if let own = class_getInstanceMethod(type, movedTo) {

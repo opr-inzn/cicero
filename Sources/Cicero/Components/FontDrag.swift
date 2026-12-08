@@ -51,6 +51,8 @@ final class FontDragSource: NSObject, NSDraggingSource {
     private var leftOut: (count: Int, report: (Int) -> Void)?
     fileprivate var droppedInCicero = false
 
+    var isDragging: Bool { !draggedPaths.isEmpty }
+
     func isDragging(_ url: URL) -> Bool {
         draggedPaths.contains(url.path)
     }

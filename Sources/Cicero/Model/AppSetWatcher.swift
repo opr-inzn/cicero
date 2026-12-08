@@ -162,7 +162,9 @@ final class AppSetWatcher {
             let untold = self.untoldOnlineOnly.union(failedOnline).count
             self.untoldOnlineOnly = []
             let others = result.failed.count - failedOnline.count
-            let activated = "\(FontNames.describe(self.faces(inFiles: Set(activeForAppSets).subtracting(before))) ?? "Fonts") activated for \(self.appNames(wanting: wanted))"
+            let newlyActive = Set(activeForAppSets).subtracting(before)
+            let activatedFor = wanted.filter { newlyActive.contains($0.key) }
+            let activated = "\(FontNames.describe(self.faces(inFiles: newlyActive)) ?? "Fonts") activated for \(self.appNames(wanting: activatedFor.isEmpty ? wanted : activatedFor))"
             if !result.failed.isEmpty {
                 let first = others > 0 ? "Couldn’t activate \(others.plain) of \((others + result.succeeded).plain) files" : result.succeeded > 0 ? activated : nil
                 model.showToast([first, untold > 0 ? Self.onlineOnlyMessage(untold) : nil].compactMap(\.self).joined(separator: ". "))
@@ -212,10 +214,12 @@ final class AppSetWatcher {
         }
         for family in model.library.families {
             for face in family.faces {
-                for app in apps[face.face.path] ?? [] {
-                    let inSet = inLocations[app]?.contains(face.id) == true || appSets.contains { entry in
-                        entry.apps.contains(app) && entry.lookup.contains(style: face.face.postScriptName, of: family.id)
-                    }
+                let copyApps = ([face.face.path] + face.otherCopies).reduce(into: Set<String>()) { $0.formUnion(apps[$1] ?? []) }
+                for app in copyApps {
+                    let inSet = ([face.id] + face.copies.map(\.face.id)).contains { inLocations[app]?.contains($0) == true }
+                        || appSets.contains { entry in
+                            entry.apps.contains(app) && entry.lookup.contains(style: face.face.postScriptName, of: family.id)
+                        }
                     if !inSet { requested[app, default: []].insert(face.face.postScriptName) }
                 }
             }

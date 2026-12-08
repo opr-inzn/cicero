@@ -341,6 +341,7 @@ private struct LanguagePicker: View {
     let catalog: LanguageCatalog
     @State private var isPresented = false
     @State private var search = ""
+    @State private var highlighted: String?
 
     var body: some View {
         Button {
@@ -356,14 +357,11 @@ private struct LanguagePicker: View {
                 TextField("Search", text: $search, prompt: Text("Search"))
                     .noAutoFill()
                     .textFieldStyle(.roundedBorder)
-                List(languages, selection: Binding<String?>(
-                    get: { selection },
-                    set: { id in
-                        guard let id else { return }
-                        selection = id
+                    .onSubmit {
+                        if let id = highlighted ?? languages.first?.id { selection = id }
                         isPresented = false
                     }
-                )) { language in
+                List(languages, selection: $highlighted) { language in
                     HStack {
                         Text(language.name)
                         if let autonym = language.autonym, autonym != language.name {
@@ -374,8 +372,19 @@ private struct LanguagePicker: View {
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
                     }
+                    .contentShape(.rect)
+                    .onTapGesture {
+                        selection = language.id
+                        isPresented = false
+                    }
+                }
+                .onKeyPress(.return) {
+                    if let id = highlighted { selection = id }
+                    isPresented = false
+                    return .handled
                 }
             }
+            .onAppear { highlighted = selection }
             .padding(10)
             .frame(width: 340, height: 380)
         }
