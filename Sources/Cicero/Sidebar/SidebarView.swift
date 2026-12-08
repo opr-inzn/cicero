@@ -1272,7 +1272,8 @@ private struct OutlineViewSetup: NSViewRepresentable {
             var view = superview
             while let current = view, !(current is NSOutlineView) { view = current.superview }
             guard let outline = view as? NSOutlineView else { return }
-            outline.selectionHighlightStyle = .none
+            // Only when it isn't yet: setting it reloads the list and selects its row again, which SwiftUI's split view takes for a new choice, closing the open font page.
+            if outline.selectionHighlightStyle != .none { outline.selectionHighlightStyle = .none }
             outline.refusesFirstResponder = true
             // Without the answers, a row dragged out of the list stops Cicero.
             if SidebarDataSource.answer(for: outline, drag: drag) { outline.draggingDestinationFeedbackStyle = .gap }
