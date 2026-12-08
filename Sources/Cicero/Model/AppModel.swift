@@ -210,6 +210,7 @@ final class AppModel {
     private(set) var searchTokens: [SearchToken] = []
     @ObservationIgnored var lastTyped = ""
     @ObservationIgnored private(set) var isOpeningSuggestion = false
+    @ObservationIgnored private(set) var isAddingSearchToken = false
     var isEditingSidebar = false
     enum InfoPanelState { case hidden, shown, forced }
     private var infoPanel = InfoPanelState.hidden
@@ -945,6 +946,10 @@ final class AppModel {
     func setSearchTokens(_ tokens: [SearchToken]) {
         let added = tokens.last { !searchTokens.contains($0) }
         searchTokens = SearchToken.normalized(tokens)
+        if added != nil {
+            isAddingSearchToken = true
+            DispatchQueue.main.async { self.isAddingSearchToken = false }
+        }
         guard let added, let rest = SearchToken.suggestions(for: lastTyped, besides: []).first(where: { $0.token == added })?.typed else { return }
         lastTyped = rest
         Task { @MainActor in self.searchText = rest }

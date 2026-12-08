@@ -6,7 +6,6 @@ struct MainWindow: View {
     @Environment(Updates.self) private var updates
     @State private var promptText = ""
     @FocusState private var isSearchFocused: Bool
-    @State private var addedFilterToken = false
     @State private var startFocus = StartFocus()
     @State private var autoHide = SidebarAutoHide()
 
@@ -31,7 +30,7 @@ struct MainWindow: View {
         .searchSuggestions { SearchSuggestions() }
         .searchFocused($isSearchFocused)
         .onSubmit(of: .search) {
-            if !addedFilterToken { isSearchFocused = false }
+            if !model.isAddingSearchToken { isSearchFocused = false }
         }
         .environment(\.startFocus, startFocus)
         .environment(\.isSearchFocused, isSearchFocused)
@@ -160,10 +159,6 @@ struct MainWindow: View {
             }
             let tokens = items.compactMap(\.filter)
             guard tokens != model.searchTokens else { return }
-            if tokens.count > model.searchTokens.count {
-                addedFilterToken = true
-                DispatchQueue.main.async { addedFilterToken = false }
-            }
             model.setSearchTokens(tokens)
         }
     }
@@ -234,7 +229,10 @@ struct TakesStartFocus: ViewModifier {
         content
             .onChange(of: LibraryFocus.shared.isKey, initial: true) { take() }
             .onChange(of: startFocus?.isPending) { take() }
-            .onChange(of: isSearchFocused) { take(onlyIfNothingFocused: true) }
+            .onChange(of: isSearchFocused) { _, isFocused in
+                take(onlyIfNothingFocused: true)
+                if !isFocused { restore() }
+            }
             .onChange(of: isCovered) { _, covered in if !covered { restore() } }
             .onChange(of: focused.wrappedValue) { _, isFocused in
                 guard !isFocused else { return }
@@ -267,7 +265,7 @@ struct TakesStartFocus: ViewModifier {
     private func restore() {
         guard LibraryFocus.shared.isKey, !isSearchFocused, !isCovered else { return }
         DispatchQueue.main.async {
-            guard LibraryFocus.shared.isKey, !isSearchFocused, !isCovered, startFocus?.shown.contains(id) == true else { return }
+            guard startFocus?.shown.contains(id) == true else { return }
             let window = TextEditingKeys.mainWindow, responder = window?.firstResponder
             guard (responder as? NSText)?.delegate as? NSSearchField == nil, responder === window else { return }
             focused.wrappedValue = true
@@ -407,7 +405,6 @@ private struct DetailColumn: View {
                 FontPage(familyID: familyID)
                     .id(familyID)
                     .modifier(DetailPage())
-                    .transition(.identity)
             }
         }
         .transaction(value: model.openFamilyID) { transaction in
