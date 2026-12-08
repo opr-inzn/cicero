@@ -17,7 +17,7 @@ struct SearchSuggestions: View {
                             .frame(width: 28)
                             .padding(.trailing, 2)
                     }
-                    .searchCompletion(token)
+                    .searchCompletion(SearchItem.filter(token))
                 }
             } header: {
                 SuggestionsHeader(title: "Filters")
@@ -34,11 +34,29 @@ struct SearchSuggestions: View {
                             .frame(width: 28)
                             .padding(.trailing, 2)
                     }
-                    .searchCompletion(family.name)
+                    .searchCompletion(SearchItem.family(id: family.id, name: family.name))
                 }
             } header: {
                 SuggestionsHeader(title: "Families")
             }
+        }
+    }
+}
+
+enum SearchItem: Hashable, Identifiable {
+    case filter(SearchToken)
+    case family(id: String, name: String)
+
+    var id: Self { self }
+
+    var filter: SearchToken? {
+        if case .filter(let token) = self { token } else { nil }
+    }
+
+    var title: String {
+        switch self {
+        case .filter(let token): token.title
+        case .family(_, let name): name
         }
     }
 }

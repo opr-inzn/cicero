@@ -949,6 +949,15 @@ final class AppModel {
         Task { @MainActor in self.searchText = rest }
     }
 
+    func openSuggestedFamily(id: String, name: String) {
+        lastTyped = name
+        // Later, not while the search field handles Return on the suggestion, or the navigation stack takes the page off again.
+        Task { @MainActor in
+            self.searchText = name
+            self.openFamilyID = id
+        }
+    }
+
     func clearSearch() {
         searchText = ""
         searchTokens = []

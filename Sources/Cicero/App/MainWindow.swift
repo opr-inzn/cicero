@@ -165,17 +165,21 @@ struct MainWindow: View {
         }
     }
 
-    private var searchTokens: Binding<[SearchToken]> {
+    private var searchTokens: Binding<[SearchItem]> {
         Binding {
-            model.searchTokens
-        } set: { tokens in
+            model.searchTokens.map(SearchItem.filter)
+        } set: { items in
+            if case .family(let id, let name)? = items.last(where: { $0.filter == nil }) {
+                return model.openSuggestedFamily(id: id, name: name)
+            }
+            let tokens = items.compactMap(\.filter)
             guard tokens != model.searchTokens else { return }
             model.setSearchTokens(tokens)
         }
     }
 
-    private func tokenLabel(_ token: SearchToken) -> Text {
-        Text(token.title)
+    private func tokenLabel(_ item: SearchItem) -> Text {
+        Text(item.title)
     }
 
     static func trashMessage(_ plan: TrashPlan) -> String {
