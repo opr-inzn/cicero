@@ -46,7 +46,8 @@ extension AppModel {
         let before = apps.count
         for url in urls {
             guard let bundleID = Bundle(url: url)?.bundleIdentifier, !apps.contains(where: { $0.bundleID == bundleID }) else { continue }
-            let name = (FileManager.default.displayName(atPath: url.path) as NSString).deletingPathExtension
+            let display = FileManager.default.displayName(atPath: url.path)
+            let name = display.lowercased().hasSuffix(".app") ? String(display.dropLast(4)) : display
             apps.append(LinkedApp(bundleID: bundleID, name: name, path: url.path))
         }
         setLinkedApps(apps, of: id)

@@ -338,7 +338,7 @@ private struct LanguagesTab: View {
                             Text(autonym).font(.title3).foregroundStyle(.secondary)
                         }
                     }
-                    Text(facts(language)).foregroundStyle(.secondary)
+                    Text(facts(language, shown: shown)).foregroundStyle(.secondary)
                     Text(language.sampleCharacters)
                         .font(.title3)
                         .textSelection(.enabled)
@@ -359,9 +359,9 @@ private struct LanguagesTab: View {
         }
     }
 
-    private func facts(_ language: Language) -> String {
+    private func facts(_ language: Language, shown: LanguageSupport) -> String {
         var parts = ["\(language.scripts.joined(separator: ", ")) · \(language.speakers.formatted(.number.notation(.compactName))) speakers"]
-        if let progress = model.coverageProgress, support.unindexed > 0 {
+        if let progress = model.coverageProgress, shown.unindexed > 0 {
             parts.append("checking characters, \(progress.done.plain) of \(progress.total.plain)…")
         }
         return parts.joined(separator: " · ")

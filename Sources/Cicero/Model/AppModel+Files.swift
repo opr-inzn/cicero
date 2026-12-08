@@ -161,7 +161,6 @@ extension AppModel {
 
     private func addFoldersIntoSet(_ sources: [URL], setID: UUID) {
         guard data.sets.contains(where: { $0.id == setID }) else { return }
-        let readFolders = readFolders
         Task {
             let found = await Task.detached(priority: .userInitiated) { sources.map(FolderCopy.fontStructure(in:)) }.value
             // Fonts join the set by their names, which a file still online only doesn't give, also when it stays where it is.
@@ -182,10 +181,11 @@ extension AppModel {
             var seen = Set<String>()
             let keepsFlat = !data.canHoldFolders(setID)
             var assignments: [(parentID: UUID, rootName: String?, groups: [(relativePath: String, paths: Set<String>, names: Set<String>)])] = []
+            let lookup = pathLookup(includingLibraryPaths: false)
             for entry in nonEmpty {
                 var mappedGroups: [(relativePath: String, paths: Set<String>, names: Set<String>)] = []
                 for (group, names) in zip(entry.groups, entry.names) {
-                    let paths = group.fontPaths.map { libraryPath(of: $0, folders: readFolders) }
+                    let paths = group.fontPaths.map { lookup.libraryPath(of: $0) }
                     for path in paths where seen.insert(path).inserted { allPaths.append(path) }
                     mappedGroups.append((group.relativePath, Set(paths), names))
                 }
@@ -281,7 +281,7 @@ extension AppModel {
             var expandedFiles = files
             var seen = seenFiles
             let found = await Task.detached(priority: .userInitiated) { opened.flatMap(LibraryScanner.fontFiles(in:)) }.value
-            let lookup = pathLookup()
+            let lookup = pathLookup(includingLibraryPaths: false)
             for raw in found {
                 let path = lookup.libraryPath(of: raw)
                 if seen.insert(path).inserted { expandedFiles.append(path) }
@@ -461,7 +461,7 @@ extension AppModel {
                 let message = (messages + [skipNote]).filter { !$0.isEmpty }.joined(separator: ". ")
                 let found = shown.union(copies.values).union(existing).union(replaced)
                 guard let then, !found.isEmpty else {
-                    model.showToast(message)
+                    if !message.isEmpty { model.showToast(message) }
                     model.rescan()
                     return
                 }
@@ -531,14 +531,16 @@ extension AppModel {
         }
     }
 
-    private func pathLookup() -> PathLookup {
+    private func pathLookup(includingLibraryPaths: Bool = true) -> PathLookup {
         let folders = readFolders
         let realFolders = folders.compactMap { folder in Self.realPath(folder).map { (folder, $0) } }
         var libraryPaths = Set<String>()
-        for family in library.families {
-            for face in family.faces {
-                libraryPaths.insert(face.face.path)
-                libraryPaths.formUnion(face.otherCopies)
+        if includingLibraryPaths {
+            for family in library.families {
+                for face in family.faces {
+                    libraryPaths.insert(face.face.path)
+                    libraryPaths.formUnion(face.otherCopies)
+                }
             }
         }
         return PathLookup(addedFiles: Set(data.fontFiles), libraryPaths: libraryPaths, folders: folders, realFolders: realFolders)
@@ -546,15 +548,6 @@ extension AppModel {
 
     private var readFolders: [String] {
         [locations.userFonts.path, locations.allUsersFonts.path] + locations.allInactiveFolders.map(\.path) + data.scannedFolders().map(\.path)
-    }
-
-    func libraryPath(of path: String, folders: [String]) -> String {
-        guard !folders.contains(where: { path.hasPrefix($0 + "/") }), let real = Self.realPath(path) else { return path }
-        for folder in folders {
-            guard let realFolder = Self.realPath(folder), real.hasPrefix(realFolder + "/") else { continue }
-            return folder + real.dropFirst(realFolder.count)
-        }
-        return path
     }
 
     nonisolated private static func realPath(_ path: String) -> String? {

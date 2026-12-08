@@ -320,6 +320,7 @@ struct SidebarItemReader: NSViewRepresentable {
     final class ReaderView: NSView {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            guard window != nil else { return }
             var view = superview
             while let current = view, !(current is NSSplitView) { view = current.superview }
             guard let controller = (view as? NSSplitView)?.delegate as? NSSplitViewController,

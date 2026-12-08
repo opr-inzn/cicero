@@ -34,10 +34,7 @@ struct AxisControls: View {
                     HStack {
                         Text("Axes")
                         Spacer()
-                        Button("Reset All") { model.familyAxes[family.id] = nil }
-                            .buttonStyle(.borderless)
-                            .disabled(moved.isEmpty)
-                            .help("Reset all axes to the style’s default values")
+                        resetAllButton(disabled: moved.isEmpty)
                     }
                 }
             }
@@ -48,8 +45,13 @@ struct AxisControls: View {
                         ForEach(hidden) { row($0, axes: axes, style: style, weight: weight, moved: moved, drawn: drawn) }
                     }
                 } header: {
-                    hiddenHeader(count: hidden.count, moved: hidden.count { moved[$0.tag] != nil }, isOpen: isOpen)
-                        .disabled(shown.isEmpty)
+                    HStack {
+                        hiddenHeader(count: hidden.count, moved: hidden.count { moved[$0.tag] != nil }, isOpen: isOpen)
+                            .disabled(shown.isEmpty)
+                        if shown.isEmpty {
+                            resetAllButton(disabled: moved.isEmpty)
+                        }
+                    }
                 } footer: {
                     if isOpen {
                         Text("These axes are marked hidden by the font, but they still affect its glyphs.")
@@ -60,6 +62,13 @@ struct AxisControls: View {
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
+    }
+
+    private func resetAllButton(disabled: Bool) -> some View {
+        Button("Reset All") { model.familyAxes[family.id] = nil }
+            .buttonStyle(.borderless)
+            .disabled(disabled)
+            .help("Reset all axes to the style’s default values")
     }
 
     private func hiddenHeader(count: Int, moved: Int, isOpen: Bool) -> some View {

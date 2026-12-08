@@ -14,6 +14,7 @@ struct RestoreSheet: View {
     @State private var settings = true
     @State private var fonts = true
     @State private var isRestoring = false
+    @State private var isStopping = false
     @State private var progress: (done: Int, total: Int)?
     @State private var task: Task<Void, Never>?
 
@@ -36,7 +37,10 @@ struct RestoreSheet: View {
             .disabled(isRestoring)
             if isRestoring {
                 VStack(alignment: .leading, spacing: 4) {
-                    if let progress {
+                    if isStopping {
+                        ProgressView()
+                        Text("Stopping…")
+                    } else if let progress {
                         ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1)))
                         Text("Restoring fonts, \(progress.done.plain) of \(progress.total.plain)…")
                     } else {
@@ -53,8 +57,14 @@ struct RestoreSheet: View {
                 Spacer()
                 // While restoring, the task closes the sheet once it has stopped: closing it discards the unzipped folder, which a copy may still be reading.
                 Button("Cancel", role: .cancel) {
-                    if let task { task.cancel() } else { dismiss() }
+                    if let task {
+                        isStopping = true
+                        task.cancel()
+                    } else {
+                        dismiss()
+                    }
                 }
+                .disabled(isStopping)
                 Button("Restore") { restore() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(isRestoring || (!settings && !(fonts && includesFonts)))

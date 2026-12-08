@@ -51,9 +51,9 @@ struct SpecimenList: View {
     }
 
     private func prefetchStyles(near family: Family) {
-        guard let index = families.firstIndex(where: { $0.id == family.id }) else { return }
-        let near = families[max(0, index - 4) ..< min(families.count, index + 12)]
-        FontLoader.shared.prefetch(near.flatMap { $0.faces.prefix(Specimen.styleLimit).map(\.face) })
+        ReadAhead.around(family, in: families, before: 4, after: 12) { near in
+            near.flatMap { $0.faces.prefix(Specimen.styleLimit).map(\.face) }
+        }
     }
 }
 

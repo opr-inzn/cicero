@@ -537,6 +537,7 @@ extension AppModel {
             if data.familyNotes[name] == nil { data.familyNotes[name] = before.familyNotes[name] }
             if data.activations[name] == nil { data.activations[name] = before.activations[name] }
             if data.foundryOverrides[name] == nil { data.foundryOverrides[name] = before.foundryOverrides[name] }
+            if data.classificationOverrides[name] == nil { data.classificationOverrides[name] = before.classificationOverrides[name] }
         }
         self.data = data
     }
@@ -595,6 +596,7 @@ extension AppModel {
             data.familyNotes[name] = nil
             data.activations[name] = nil
             data.foundryOverrides[name] = nil
+            data.classificationOverrides[name] = nil
         }
         self.data = data
         selectedIDs.subtract(removed)
@@ -1975,6 +1977,32 @@ extension AppModel {
     }
 
     func isVisible(_ key: String) -> Bool { SidebarRow.alwaysShown.contains(key) || !data.sidebar.hidden.contains(key) }
+
+    func setParents() -> [UUID: UUID?] {
+        Dictionary(data.sets.map { ($0.id, $0.parentID) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    func hasVisibleAncestors(_ row: SidebarRow, parents: [UUID: UUID?]) -> Bool {
+        func chainVisible(from id: UUID?) -> Bool {
+            var seen = Set<UUID>()
+            var current = id
+            while let set = current, seen.insert(set).inserted {
+                guard isVisible("set.\(set)") else { return false }
+                current = parents[set] ?? nil
+            }
+            return true
+        }
+        switch row.item {
+        case .subfolder(let id, _):
+            return isVisible("folder.\(id)")
+        case .set(let id):
+            return chainVisible(from: parents[id] ?? nil)
+        case .smartSet:
+            return chainVisible(from: row.parentKey.flatMap { $0.hasPrefix("set.") ? UUID(uuidString: String($0.dropFirst(4))) : nil })
+        default:
+            return true
+        }
+    }
 
     func setVisible(_ key: String, _ visible: Bool) {
         if visible { data.sidebar.hidden.remove(key) } else { hide([key]) }

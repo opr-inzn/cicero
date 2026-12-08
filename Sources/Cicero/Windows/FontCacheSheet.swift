@@ -84,6 +84,7 @@ struct FontCacheSheet: View {
         }
         .padding(20)
         .frame(width: 520)
+        .interactiveDismissDisabled(isClearing)
         .task {
             adobeCaches = await Task.detached(priority: .utility) { AppFontCaches.find(.adobe) }.value
         }

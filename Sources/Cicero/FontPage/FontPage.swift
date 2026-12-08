@@ -82,6 +82,7 @@ struct FontPage: View {
             }
             .onChange(of: GlyphScope(face: shown?.face.id, generation: shown?.content.generation, query: glyphQuery)) {
                 glyphSelection.clear()
+                openCell.cell = nil
             }
             .onChange(of: glyphSelection.items) { _, items in
                 if items.count < 2 { CellPopover.shared.closeOverlay() }

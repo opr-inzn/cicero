@@ -686,6 +686,9 @@ struct ColumnDivider: View {
                     if !isOver { NSCursor.arrow.set() }
                 }
             }
+            .onDisappear {
+                if isOver || isResizing { NSCursor.arrow.set() }
+            }
             .accessibilityHidden(true)
     }
 }

@@ -28,9 +28,10 @@ enum PlainTyping {
             before(responder)
             return appKit(responder, selector)
         }
+        let imp = imp_implementationWithBlock(become)
         // Added on the class itself, so the hook on NSTextView doesn't also run for NSResponder's other subclasses.
-        if !class_addMethod(type, selector, imp_implementationWithBlock(become), method_getTypeEncoding(method)) {
-            method_setImplementation(method, imp_implementationWithBlock(become))
+        if !class_addMethod(type, selector, imp, method_getTypeEncoding(method)) {
+            method_setImplementation(method, imp)
         }
     }
 

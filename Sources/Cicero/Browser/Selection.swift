@@ -221,6 +221,9 @@ struct FamilyKeys: ViewModifier {
             .onChange(of: quickLook.isOpen, initial: true) { _, isOpen in
                 if isOpen { quickLook.updateOrder(families.map(\.id)) }
             }
+            .onChange(of: order) { _, _ in
+                if quickLook.isOpen { quickLook.updateOrder(families.map(\.id)) }
+            }
             .onChange(of: model.selectedItems) { startAtTop() }
             .onChange(of: model.shownSort) { startAtTop() }
             .onChange(of: model.sortsAscending) { startAtTop() }
@@ -243,11 +246,6 @@ struct FamilyKeys: ViewModifier {
         if id == families.first?.id { proxy.scrollTo(ScrollTop.id, anchor: .top) } else { proxy.scrollTo(id, anchor: .top) }
     }
 
-    private func select(_ id: String) {
-        model.selectedIDs = [id]
-        anchor = SelectionAnchor(id: id)
-    }
-
     private func open() -> KeyPress.Result {
         if model.quickLook.isOpen, let shown = model.quickLook.shown {
             model.openFamilyID = shown.family.id
@@ -267,10 +265,14 @@ struct FamilyKeys: ViewModifier {
         let vertical = press.key == .upArrow || press.key == .downArrow
         let forward = press.key == .downArrow || press.key == .rightArrow
         var step = 1
+        var firstRowLimit = 1
         var target: ((Int) -> Int)?
         switch layout {
         case .grid(let columns, let groups):
-            if vertical { step = columns }
+            if vertical {
+                step = columns
+                firstRowLimit = groups.count > 1 ? min(columns, groups[1]) : columns
+            }
             if vertical, !groups.isEmpty {
                 let count = families.count - (pinned != nil && families.first?.id == pinned ? 1 : 0)
                 target = { FamilySelection.gridTarget(from: $0, forward: forward, columns: columns, groups: groups, count: count) }
@@ -282,19 +284,15 @@ struct FamilyKeys: ViewModifier {
                 return model.quickLook.step(forward ? 1 : -1) ? .handled : .ignored
             }
         }
-        var ids = families.map(\.id)
+        let ids = families.map(\.id)
         if let pinned, ids.first == pinned {
-            ids.removeFirst()
-            if !press.modifiers.contains(.shift), model.selectedIDs.count == 1, let selected = model.selectedIDs.first {
-                if selected == pinned {
-                    guard forward, let first = ids.first else { return .handled }
-                    select(first)
-                    proxy.scrollTo(first)
-                    return .handled
-                }
-                if !forward, let index = ids.firstIndex(of: selected), index < step {
-                    select(pinned)
-                    return .handled
+            if step > 1 || target != nil {
+                let gridStep: (Int) -> Int = target ?? { $0 + (forward ? step : -step) }
+                let rowLimit = firstRowLimit
+                target = { index in
+                    if index == 0 { return forward ? (ids.count > 1 ? 1 : 0) : 0 }
+                    if !forward, index - 1 < rowLimit { return 0 }
+                    return 1 + min(max(gridStep(index - 1), 0), ids.count - 2)
                 }
             }
         }
@@ -302,7 +300,7 @@ struct FamilyKeys: ViewModifier {
                                                 anchor: &anchor, extending: press.modifiers.contains(.shift), target: target) else {
             return .ignored
         }
-        proxy.scrollTo(target)
+        if target != pinned { proxy.scrollTo(target) }
         return .handled
     }
 }
@@ -402,13 +400,14 @@ enum ReadAhead {
 
     private static var last: (order: FamilyOrder, index: Int)?
 
-    static func around(_ family: Family, in families: [Family]) {
+    static func around(_ family: Family, in families: [Family], before: Int = Self.before, after: Int = Self.after,
+                       faces: (ArraySlice<Family>) -> [FontFace] = { $0.map(\.regular.face) }) {
         let order = FamilyOrder(families)
         let start = last?.order == order ? min(last!.index, families.count - 1) : 0
         guard let index = place(of: family.id, in: families, from: start) else { return }
         last = (order, index)
         let near = families[max(0, index - before) ..< min(families.count, index + after)]
-        FontLoader.shared.prefetch(near.map(\.regular.face))
+        FontLoader.shared.prefetch(faces(near))
     }
 
     private static func place(of id: String, in families: [Family], from start: Int) -> Int? {

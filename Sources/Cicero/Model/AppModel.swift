@@ -1007,7 +1007,7 @@ final class AppModel {
     func finishWork(within limit: Duration) async -> Bool {
         commandRequests?.stop()
         let deadline = ContinuousClock.now + limit
-        while isWorking, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
+        while isWorking || job != nil, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
         guard isWorking || job != nil else { return true }
         commandRequests?.start()
         return false

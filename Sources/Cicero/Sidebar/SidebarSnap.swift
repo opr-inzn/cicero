@@ -124,6 +124,7 @@ struct SidebarSnapReader: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            guard window != nil else { return }
             var view = superview
             while let current = view, !(current is NSSplitView) { view = current.superview }
             if let splitView = view as? NSSplitView {

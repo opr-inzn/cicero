@@ -35,7 +35,8 @@ struct SidebarSettings: View {
                             if rows.isEmpty {
                                 note("No \(section.title.lowercased()) yet.")
                             } else {
-                                ForEach(rows) { checkbox($0, in: section).padding(.leading, CGFloat($0.depth) * 18) }
+                                let parents = model.setParents()
+                                ForEach(rows) { checkbox($0, in: section, parents: parents).padding(.leading, CGFloat($0.depth) * 18) }
                             }
                         default:
                             // A section without rows still gets a card, or its header runs into the next one.
@@ -91,7 +92,7 @@ struct SidebarSettings: View {
         Text(text).foregroundStyle(.secondary)
     }
 
-    private func checkbox(_ row: SidebarRow, in section: SidebarSection? = nil) -> some View {
+    private func checkbox(_ row: SidebarRow, in section: SidebarSection? = nil, parents: [UUID: UUID?] = [:]) -> some View {
         Toggle(isOn: visibility(row.key)) {
             HStack(spacing: 6) {
                 SidebarIcon(row: row)
@@ -101,7 +102,7 @@ struct SidebarSettings: View {
             }
         }
         .toggleStyle(.checkbox)
-        .disabled(!row.canHide || (section.map { !model.isVisible($0.key) } ?? false))
+        .disabled(!row.canHide || (section.map { !model.isVisible($0.key) } ?? false) || !model.hasVisibleAncestors(row, parents: parents))
     }
 
     private func visibility(_ key: String) -> Binding<Bool> {

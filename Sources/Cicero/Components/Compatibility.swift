@@ -69,6 +69,7 @@ private struct FreshScrollEdges: ViewModifier {
     var refreshes = true
     @Environment(\.colorScheme) private var colorScheme
     @State private var isHard = false
+    @State private var resetTask: Task<Void, Never>?
 
     func body(content: Content) -> some View {
         content
@@ -76,8 +77,17 @@ private struct FreshScrollEdges: ViewModifier {
             .onChange(of: colorScheme) {
                 guard refreshes else { return }
                 // Hard for a moment, so macOS sets the edges up afresh: on macOS 26 glass over them could keep the old appearance until something scrolled.
+                resetTask?.cancel()
                 isHard = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { isHard = false }
+                resetTask = Task {
+                    try? await Task.sleep(for: .milliseconds(100))
+                    guard !Task.isCancelled else { return }
+                    isHard = false
+                }
+            }
+            .onDisappear {
+                resetTask?.cancel()
+                isHard = false
             }
     }
 }

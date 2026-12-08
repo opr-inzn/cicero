@@ -373,8 +373,10 @@ private struct SidebarContent: View {
         Task {
             while NSEvent.pressedMouseButtons & 1 != 0 { try? await Task.sleep(for: .milliseconds(100)) }
             try? await Task.sleep(for: .milliseconds(250))
-            if draggedGroup == group { draggedGroup = nil }
-            groupDropTarget = nil
+            if draggedGroup == group {
+                draggedGroup = nil
+                groupDropTarget = nil
+            }
         }
         return GroupDrag(group: group)
     }
@@ -383,29 +385,8 @@ private struct SidebarContent: View {
         if model.isEditingSidebar {
             return section == .folders ? rows.filter { $0.depth == 0 } : rows
         }
-        let parents = Dictionary(model.data.sets.map { ($0.id, $0.parentID) }, uniquingKeysWith: { first, _ in first })
-        func chainVisible(from id: UUID?) -> Bool {
-            var seen = Set<UUID>()
-            var current = id
-            while let set = current, seen.insert(set).inserted {
-                guard model.isVisible("set.\(set)") else { return false }
-                current = parents[set] ?? nil
-            }
-            return true
-        }
-        return rows.filter { row in
-            guard model.isVisible(row.key) else { return false }
-            switch row.item {
-            case .subfolder(let id, _):
-                return model.isVisible("folder.\(id)")
-            case .set(let id):
-                return chainVisible(from: parents[id] ?? nil)
-            case .smartSet:
-                return chainVisible(from: row.parentKey.flatMap { $0.hasPrefix("set.") ? UUID(uuidString: String($0.dropFirst(4))) : nil })
-            default:
-                return true
-            }
-        }
+        let parents = model.setParents()
+        return rows.filter { model.isVisible($0.key) && model.hasVisibleAncestors($0, parents: parents) }
     }
 
     private func expansion(_ section: SidebarSection) -> Binding<Bool> {
@@ -1287,6 +1268,7 @@ private struct OutlineViewSetup: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            guard window != nil else { return }
             var view = superview
             while let current = view, !(current is NSOutlineView) { view = current.superview }
             guard let outline = view as? NSOutlineView else { return }
@@ -1443,8 +1425,9 @@ final class SidebarDrag {
         let inList = outline.convert(point, from: nil)
         guard feedback != nil, let section, !draggedItems.isEmpty else { return endReparent() }
         let sectionRow = outline.row(forItem: section)
+        let lastRow = min(sectionRow + folderRows.count, outline.numberOfRows - 1)
         // Not row(at:): while a drag holds a gap open in the list, it finds no row.
-        guard sectionRow >= 0, let row = (sectionRow...(sectionRow + folderRows.count)).first(where: { row in
+        guard sectionRow >= 0, sectionRow <= lastRow, let row = (sectionRow...lastRow).first(where: { row in
             let frame = outline.rect(ofRow: row)
             return frame.minY <= inList.y && inList.y < frame.maxY
         }) else { return endReparent() }

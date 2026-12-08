@@ -11,9 +11,15 @@ final class QuickLook {
     @ObservationIgnored private weak var model: AppModel?
     @ObservationIgnored private var preview: PreviewSettings?
     @ObservationIgnored private weak var mainWindow: NSWindow?
-    @ObservationIgnored private var mainWindowObservers: [NSObjectProtocol] = []
+    @ObservationIgnored private nonisolated(unsafe) var mainWindowObservers: [NSObjectProtocol] = []
+    @ObservationIgnored private nonisolated(unsafe) var panelObservers: [NSObjectProtocol] = []
     @ObservationIgnored private var panel: QuickLookPanel?
     @ObservationIgnored private var opening = 0
+
+    deinit {
+        let center = NotificationCenter.default
+        for observer in mainWindowObservers + panelObservers { center.removeObserver(observer) }
+    }
 
     private static let sizeKey = "quickLook.panelSize"
     static let defaultSize = NSSize(width: 520, height: 440)
@@ -139,12 +145,15 @@ final class QuickLook {
         content.sizingOptions = []
         panel.contentView = content
         let center = NotificationCenter.default
-        center.addObserver(forName: NSWindow.willCloseNotification, object: panel, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.close() }
-        }
-        center.addObserver(forName: NSWindow.didEndLiveResizeNotification, object: panel, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.saveSize() }
-        }
+        for observer in panelObservers { center.removeObserver(observer) }
+        panelObservers = [
+            center.addObserver(forName: NSWindow.willCloseNotification, object: panel, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.close() }
+            },
+            center.addObserver(forName: NSWindow.didEndLiveResizeNotification, object: panel, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.saveSize() }
+            },
+        ]
         self.panel = panel
         return panel
     }

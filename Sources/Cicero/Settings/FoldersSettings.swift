@@ -47,6 +47,9 @@ struct FoldersSettings: View {
             },
             canRemove: !selection.isEmpty
         )
+        .onChange(of: model.data.folders.map(\.id)) { _, ids in
+            selection.formIntersection(ids)
+        }
     }
 }
 
