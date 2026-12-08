@@ -99,7 +99,7 @@ public struct Library: Sendable {
     public let offlinePaths: Set<String>
     public let onlineOnlyFamilies: [String: [String]]
     public let neverOnDisk: Set<String>
-    public let goneFiles: Set<String>
+    public internal(set) var goneFiles: Set<String>
     public let hasFacesOnUntilQuit: Bool
 
     public var folderTrees: [UUID: FolderTree] {
@@ -544,7 +544,9 @@ public final class LibraryScanner: Sendable {
                 guard state.last == nil, let restored = state.restored, state.restoredDigest == digest, number > state.lastBuiltScan else { return nil }
                 let inputs = Self.inputHash(found: found, records: input.records, reach: reach)
                 let treeFoldersMatch = Self.treeFolders(of: state.restoredFolders).elementsEqual(Self.treeFolders(of: input.folders), by: ==)
-                let library = treeFoldersMatch ? restored : restored.withFolderTrees(input.folders)
+                var library = treeFoldersMatch ? restored : restored.withFolderTrees(input.folders)
+                // library.cache doesn't hold the gone added files, so without this a warm launch restarts their grace each time.
+                library.goneFiles = reach.goneFiles
                 state.built = true
                 state.lastStamps = found.mapValues(\.stamp)
                 state.exactStamps = Self.coverageStamps(from: found)
