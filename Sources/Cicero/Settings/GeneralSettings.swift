@@ -19,9 +19,12 @@ struct GeneralSettings: View {
             if !hidesStarBanner {
                 Section {
                     HStack(spacing: 8) {
-                        Image(systemName: "star.fill")
-                            .foregroundStyle(.yellow)
-                        Text("Do you like Cicero? Give it a star on GitHub.")
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Image(systemName: "star.fill")
+                                .foregroundStyle(.yellow)
+                                .offset(y: -1)
+                            Text("Do you like Cicero? Give it a star on GitHub.")
+                        }
                         Spacer()
                         Button("Star on GitHub") { NSWorkspace.shared.open(URL(string: "https://github.com/opr-inzn/cicero")!) }
                         Button("Hide", systemImage: "xmark") { hidesStarBanner = true }
