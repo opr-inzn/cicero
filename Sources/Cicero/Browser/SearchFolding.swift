@@ -37,8 +37,22 @@ enum SearchFolding {
     private static func refold(_ item: NSSearchToolbarItem) {
         guard item.responds(to: setExpanded) else { return }
         typealias SetExpanded = @convention(c) (NSSearchToolbarItem, Selector, Bool, Bool) -> Void
-        // Folded first, then fitted to the room: an open field squeezes the title, so the toolbar always finds room for it and never folds it again by itself.
+        // An open field squeezes the title, so the toolbar never folds it by itself.
         unsafeBitCast(item.method(for: setExpanded), to: SetExpanded.self)(item, setExpanded, false, false)
         item.endSearchInteraction()
+        // Without a toolbar layout now, a field that has room stays blank until the next layout.
+        layoutToolbar(of: item.searchField)
+    }
+
+    private static func layoutToolbar(of field: NSSearchField) {
+        let themeFrame = field.window?.contentView?.superview
+        var view: NSView? = field
+        var root: NSView?
+        while let current = view, current !== themeFrame {
+            current.needsLayout = true
+            root = current
+            view = current.superview
+        }
+        root?.layoutSubtreeIfNeeded()
     }
 }
