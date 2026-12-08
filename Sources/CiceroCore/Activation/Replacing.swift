@@ -93,8 +93,17 @@ extension ActivationEngine {
         }
         let persistentBack = back(persistent)
         let sessionBack = back(session)
-        if !persistentBack.isEmpty { _ = await registerAndConfirm(persistentBack, scope: .persistent) }
-        if !sessionBack.isEmpty { _ = await registerAndConfirm(sessionBack, scope: .session) }
+        var notReactivated: [String] = []
+        if !persistentBack.isEmpty {
+            let stuck = await registerAndConfirm(persistentBack, scope: .persistent)
+            records.inPlace.subtract(stuck)
+            notReactivated += persistentBack.filter(stuck.contains)
+        }
+        if !sessionBack.isEmpty {
+            let stuck = await registerAndConfirm(sessionBack, scope: .session)
+            for path in stuck { records.temporary[path] = nil }
+            notReactivated += sessionBack.filter(stuck.contains)
+        }
 
         func new(_ replacement: FileReplacement) -> String { placed[replacement.old] ?? replacement.old }
         if moving {
@@ -118,6 +127,10 @@ extension ActivationEngine {
             if !failed.isEmpty {
                 let undone = FontNames.describe(FontNames.fonts(inFiles: failed.filter { fm.fileExists(atPath: $0) }))
                 message += ". Couldn’t replace " + (undone ?? (failed.count == 1 ? "1 file" : "\(failed.count.plain) files"))
+            }
+            if !notReactivated.isEmpty {
+                let stayedOff = FontNames.describe(FontNames.fonts(inFiles: notReactivated))
+                message += ". Couldn’t turn " + (stayedOff ?? (notReactivated.count == 1 ? "1 file" : "\(notReactivated.count.plain) files")) + " back on"
             }
             message += "."
         }
@@ -195,8 +208,11 @@ extension ActivationEngine {
         for name in (try? fm.contentsOfDirectory(atPath: replacingNotes.path)) ?? [] where name.hasSuffix(".json") {
             let note = replacingNotes.appendingPathComponent(name, isDirectory: false)
             if let replacing = (try? Data(contentsOf: note)).flatMap({ try? JSONDecoder().decode(Replacing.self, from: $0) }),
-               (replacing.staged as NSString).lastPathComponent.hasPrefix(Self.movingPrefix), Self.exists(replacing.staged) {
-                if Self.exists(replacing.old) || !Self.renameExclusively(replacing.staged, to: replacing.new ?? replacing.old) {
+               (replacing.staged as NSString).lastPathComponent.hasPrefix(Self.movingPrefix) {
+                guard Self.diskIsThere(replacing.staged) else { continue }
+                if Self.exists(replacing.staged),
+                   Self.exists(replacing.old) || !Self.renameExclusively(replacing.staged, to: replacing.new ?? replacing.old) {
+                    Self.unlock(Self.url(replacing.staged))
                     try? fm.removeItem(atPath: replacing.staged)
                 }
             }

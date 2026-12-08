@@ -124,7 +124,8 @@ enum CommandLineTool {
             if fm.isWritableFile(atPath: folder.path) {
                 try? fm.removeItem(at: link.at)
                 try? fm.createSymbolicLink(at: link.at, withDestinationURL: link.to)
-            } else {
+            }
+            if !link.isMade {
                 needPassword.append(link)
             }
         }

@@ -100,6 +100,8 @@ public final class CharacterSetCatalog: Sendable {
         var plain = ""
         var cursor = text.startIndex
         for match in text.matches(of: code) {
+            if match.range.lowerBound > text.startIndex,
+               let before = text[..<match.range.lowerBound].last, before.isLetter || before.isNumber { continue }
             plain += text[cursor..<match.range.lowerBound]
             cursor = match.range.upperBound
             guard var low = UInt32(match.1, radix: 16) else { continue }

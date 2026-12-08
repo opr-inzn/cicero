@@ -70,12 +70,15 @@ public enum FontExplorerImport {
                 if fm.fileExists(atPath: log.path) { try? fm.copyItem(at: log, to: URL(fileURLWithPath: copy.path + suffix)) }
             }
             let preferences = settings.flatMap { NSDictionary(contentsOf: $0) as? [String: Any] } ?? [:]
-            let file: SQLiteFile
-            do { file = try SQLiteFile(copy: copy) } catch { throw Failure.notALibrary }
-            var library = try Reader(file: file, preferences: preferences, home: home.path, backupFolder: backupFolder).library()
-            library.temporaryFolder = temporary
+            var library: ImportedLibrary = try {
+                let file: SQLiteFile
+                do { file = try SQLiteFile(copy: copy) } catch { throw Failure.notALibrary }
+                return try Reader(file: file, preferences: preferences, home: home.path, backupFolder: backupFolder).library()
+            }()
             if backupFolder == nil {
-                for suffix in ["", "-wal", "-shm", "-journal"] { try? fm.removeItem(atPath: copy.path + suffix) }
+                try? fm.removeItem(at: temporary)
+            } else {
+                library.temporaryFolder = temporary
             }
             return library
         } catch {
@@ -361,7 +364,7 @@ private struct Reader {
             guard let container = containers[id] else { return [] }
             return faces[id] ?? [ImportedFont(path: container.path)]
         }
-        var labelledSeen: [Int: Set<ImportedFont>] = [:]
+        var labelledSeen = labelled.mapValues(Set.init)
         for id in order {
             guard let container = containers[id] else { continue }
             if FontExplorerImport.labels[container.label] != nil {

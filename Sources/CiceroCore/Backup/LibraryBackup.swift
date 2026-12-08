@@ -220,6 +220,7 @@ public struct LibraryBackup: Sendable {
                 let target = folder.appendingPathComponent(archivePath, isDirectory: false)
                 try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try fm.copyItem(at: ActivationEngine.realFile(source), to: target)
+                ActivationEngine.unlock(target)
                 manifest.fonts[index].archivePath = archivePath
             }
             progress(.copying(done: fonts.count, total: fonts.count))

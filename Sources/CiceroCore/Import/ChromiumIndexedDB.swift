@@ -177,7 +177,7 @@ struct IndexedDBBytes {
         var shift: UInt64 = 0
         while true {
             let next = try byte()
-            guard shift < 64 else { throw Failure.malformed }
+            guard shift < 64, shift < 63 || next <= 1 else { throw Failure.malformed }
             result |= UInt64(next & 0x7F) << shift
             if next < 0x80 { break }
             shift += 7
@@ -470,6 +470,7 @@ enum V8Value {
     private struct Parser {
         var reader: IndexedDBBytes
         var objects: [JSValue?] = []
+        var sparseBudget = 1_000_000
 
         mutating func value(depth: Int) throws -> JSValue {
             guard depth < 64 else { throw IndexedDBBytes.Failure.malformed }
@@ -530,7 +531,10 @@ enum V8Value {
                     let count = min(try reader.varint(), reader.bytes.count)
                     let properties = try self.properties(until: UInt8(ascii: "@"), depth: depth)
                     _ = try reader.varint(); _ = try reader.varint()
-                    var items = [JSValue](repeating: .null, count: properties.isEmpty ? 0 : count)
+                    let length = properties.isEmpty ? 0 : count
+                    guard length <= sparseBudget else { throw IndexedDBBytes.Failure.malformed }
+                    sparseBudget -= length
+                    var items = [JSValue](repeating: .null, count: length)
                     for (key, item) in properties {
                         if let index = Int(key), index >= 0, index < items.count { items[index] = item }
                     }

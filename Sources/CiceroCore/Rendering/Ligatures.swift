@@ -290,7 +290,8 @@ enum GSUBSubstitutions {
             let lookup = list + offset
             guard let type = reader.u16(lookup), let count = reader.u16(lookup + 4) else { return [] }
             var entries: [Entry] = []
-            for subtable in 0..<count where step() {
+            for subtable in 0..<count {
+                guard step() else { break }
                 guard let offset = reader.u16(lookup + 6 + subtable * 2) else { continue }
                 entries += self.subtable(lookup + offset, type: type, visited: &visited, depth: depth)
             }
@@ -309,7 +310,8 @@ enum GSUBSubstitutions {
                 entries = ligatureSubstitution(start)
             case 5, 6:
                 var nested: [Entry] = []
-                for index in applied(in: start, chained: type == 6) where !isSpent {
+                for index in applied(in: start, chained: type == 6) {
+                    guard !isSpent else { break }
                     nested += ligatures(in: index, visited: &visited, depth: depth + 1)
                 }
                 return nested
@@ -345,9 +347,11 @@ enum GSUBSubstitutions {
         private func alternateSubstitution(_ start: Int) -> [Entry] {
             guard reader.u16(start) == 1, let coverage = reader.u16(start + 2), let setCount = reader.u16(start + 4) else { return [] }
             var entries: [Entry] = []
-            for (index, input) in reader.coverage(start + coverage).enumerated() where index < setCount && step() {
+            for (index, input) in reader.coverage(start + coverage).enumerated() {
+                guard index < setCount, step() else { break }
                 guard let offset = reader.u16(start + 6 + index * 2), let count = reader.u16(start + offset) else { continue }
-                for choice in 0..<count where step() {
+                for choice in 0..<count {
+                    guard step() else { break }
                     if let glyph = reader.u16(start + offset + 2 + choice * 2) { entries.append(Entry(glyph: CGGlyph(glyph), components: [input])) }
                 }
             }
@@ -358,10 +362,12 @@ enum GSUBSubstitutions {
             guard reader.u16(start) == 1, let coverage = reader.u16(start + 2), let setCount = reader.u16(start + 4) else { return [] }
             let firsts = reader.coverage(start + coverage)
             var entries: [Entry] = []
-            for (index, first) in firsts.enumerated() where index < setCount && step() {
+            for (index, first) in firsts.enumerated() {
+                guard index < setCount, step() else { break }
                 guard let setOffset = reader.u16(start + 6 + index * 2) else { continue }
                 let set = start + setOffset
-                for ligature in 0..<(reader.u16(set) ?? 0) where step() {
+                for ligature in 0..<(reader.u16(set) ?? 0) {
+                    guard step() else { break }
                     guard let offset = reader.u16(set + 2 + ligature * 2), let glyph = reader.u16(set + offset),
                           let count = reader.u16(set + offset + 2), count >= 2
                     else { continue }
@@ -380,10 +386,12 @@ enum GSUBSubstitutions {
                 let first = start + (chained && format == 2 ? 10 : format == 2 ? 6 : 4)
                 guard let setCount = reader.u16(first) else { return [] }
                 var indices: [Int] = []
-                for set in 0..<setCount where step() {
+                for set in 0..<setCount {
+                    guard step() else { break }
                     guard let setOffset = reader.u16(first + 2 + set * 2), setOffset != 0 else { continue }
                     let ruleSet = start + setOffset
-                    for rule in 0..<(reader.u16(ruleSet) ?? 0) where step() {
+                    for rule in 0..<(reader.u16(ruleSet) ?? 0) {
+                        guard step() else { break }
                         guard let offset = reader.u16(ruleSet + 2 + rule * 2) else { continue }
                         indices += chained ? chainedRuleRecords(ruleSet + offset) : ruleRecords(ruleSet + offset)
                     }

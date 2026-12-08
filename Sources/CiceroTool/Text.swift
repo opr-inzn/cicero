@@ -33,7 +33,7 @@ enum Text {
     static func int(_ value: JSON?) -> Int? {
         switch value {
         case .int(let number): number
-        case .double(let number): Int(number)
+        case .double(let number) where number.isFinite && abs(number) < 1e15: Int(number)
         default: nil
         }
     }
@@ -66,7 +66,7 @@ enum Text {
     static func number(_ value: JSON?) -> String {
         switch value {
         case .int(let number): String(number)
-        case .double(let number): number == number.rounded() ? String(Int(number)) : String(number)
+        case .double(let number): number.isFinite && number == number.rounded() && abs(number) < 1e15 ? String(Int(number)) : String(number)
         default: ""
         }
     }

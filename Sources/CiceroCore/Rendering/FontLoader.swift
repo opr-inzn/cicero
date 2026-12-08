@@ -101,7 +101,8 @@ public final class FontLoader: Sendable {
         let font = CTFontCreateWithFontDescriptor(descriptor, size + CGFloat(changes) / 1_000_000, nil)
         let isOwn = CTFontCopyPostScriptName(font) as String == face.postScriptName || file != nil && CTFontCopyAttribute(font, kCTFontURLAttribute) as? URL == file
         let made = MadeFont(font: font, isOwn: isOwn)
-        if cached, !list.isEmpty || !Reachability.isOnlineOnly(face.path) { fonts[key] = made }
+        if cached, !list.isEmpty || !Reachability.isOnlineOnly(face.path),
+           state.withLock({ ($0.generations[face.path] ?? 0) == generation }) { fonts[key] = made }
         return made
     }
 
@@ -128,8 +129,11 @@ public final class FontLoader: Sendable {
 
     public func axes(of face: FontFace) -> [AxisRange] {
         guard !face.axes.isEmpty else { return [] }
-        let key = state.withLock { "\(face.id)|\($0.generations[face.path] ?? 0)" }
-        if let axes = state.withLock({ $0.axes[key] }) { return axes }
+        let (key, cached): (String, [AxisRange]?) = state.withLock { state in
+            let key = "\(face.id)|\(state.generations[face.path] ?? 0)"
+            return (key, state.axes[key])
+        }
+        if let cached { return cached }
         let entries = CTFontCopyVariationAxes(font(face, size: 12)) as? [[String: Any]] ?? []
         if entries.isEmpty, Reachability.isOnlineOnly(face.path) { return [] }
         let axes = entries.compactMap { entry -> AxisRange? in
@@ -199,7 +203,7 @@ public final class FontLoader: Sendable {
     }
 
     private static func readAhead(_ path: String) {
-        let fd = open(path, O_RDONLY)
+        let fd = open(path, O_RDONLY | O_CLOEXEC)
         guard fd >= 0 else { return }
         defer { close(fd) }
         var info = stat()
@@ -238,8 +242,16 @@ public final class FontLoader: Sendable {
     }
 
     public func read(_ paths: [String]) async {
+        var iterator = paths.makeIterator()
         await withTaskGroup(of: Void.self) { group in
-            for path in paths { group.addTask { await self.read(path) } }
+            for _ in 0..<4 {
+                guard !Task.isCancelled, let path = iterator.next() else { break }
+                group.addTask { await self.read(path) }
+            }
+            for await _ in group {
+                guard !Task.isCancelled, let path = iterator.next() else { continue }
+                group.addTask { await self.read(path) }
+            }
         }
     }
 

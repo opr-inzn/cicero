@@ -96,7 +96,8 @@ struct ItemReplacement {
                 resolved = LibraryScanner.realPath(parent)
                 resolvedFolders[parent] = resolved
             }
-            if holds(item) || holds(resolved + "/" + (item as NSString).lastPathComponent) {
+            let resolvedItem = resolved + "/" + (item as NSString).lastPathComponent
+            if holds(item) || holds(resolvedItem) || (ActivationEngine.exists(item) && holds(LibraryScanner.realPath(item))) {
                 var isFolder: ObjCBool = false
                 FileManager.default.fileExists(atPath: path, isDirectory: &isFolder)
                 throw KeptItemError(name: destination.lastPathComponent, isFolder: isFolder.boolValue)

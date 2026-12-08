@@ -84,13 +84,14 @@ public enum Measurements {
         init?(path: String) {
             if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }
             guard let handle = FileHandle(forWritingAtPath: path) else { return nil }
-            handle.seekToEndOfFile()
+            _ = try? handle.seekToEnd()
             self.handle = handle
         }
 
         func write(name: String, ms: Double?, detail: String) {
-            var object: [String: Any] = ["t": (Measurements.sinceProcessStart * 1000).rounded() / 1000, "name": name]
-            if let ms { object["ms"] = (ms * 1000).rounded() / 1000 }
+            let elapsed = Measurements.sinceProcessStart
+            var object: [String: Any] = ["t": elapsed.isFinite ? (elapsed * 1000).rounded() / 1000 : 0, "name": name]
+            if let ms, ms.isFinite { object["ms"] = (ms * 1000).rounded() / 1000 }
             if !detail.isEmpty { object["detail"] = detail }
             guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
                   let line = String(data: data, encoding: .utf8) else { return }
@@ -104,7 +105,7 @@ public enum Measurements {
         func flush() {
             pending.withLock { lines in
                 guard !lines.isEmpty else { return }
-                handle.write(Data((lines.joined(separator: "\n") + "\n").utf8))
+                try? handle.write(contentsOf: Data((lines.joined(separator: "\n") + "\n").utf8))
                 lines.removeAll()
             }
         }

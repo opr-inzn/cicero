@@ -135,7 +135,7 @@ public enum FontBaseImport {
 
             var active: [String: String] = [:]
             for (id, relative) in values["fontbase_fontsStatus"]?.properties ?? [] {
-                guard let relative = relative.string, relative.hasPrefix("/") else { continue }
+                guard let relative = relative.string, relative.hasPrefix("/"), !relative.split(separator: "/").contains("..") else { continue }
                 library.active.append(font(id, at: relative))
                 if let path = located[relative] { active[id] = path }
             }

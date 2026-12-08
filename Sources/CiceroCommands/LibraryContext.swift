@@ -55,7 +55,7 @@ public final class LibraryContext: @unchecked Sendable {
             lastScan = environment.now
         } else {
             guard let saved = scanner.savedLibraryAsNow(records: data.records, folders: data.folders) else {
-                throw CommandError(.failed, "Cicero hasn't scanned the fonts yet. Open Cicero once, or run the command again with --rescan.")
+                throw CommandError(.failed, "Cicero hasn't scanned the fonts yet. Open Cicero once, or run cicero status --rescan.")
             }
             library = saved.library
             lastScan = saved.lastSaved

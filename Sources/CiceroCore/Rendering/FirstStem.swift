@@ -11,7 +11,8 @@ public enum FirstStem {
         for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
             let count = CTRunGetGlyphCount(run)
             let attributes = CTRunGetAttributes(run) as? [NSAttributedString.Key: Any] ?? [:]
-            guard count > 0, let value = attributes[NSAttributedString.Key(kCTFontAttributeName as String)] else { continue }
+            guard count > 0, let value = attributes[NSAttributedString.Key(kCTFontAttributeName as String)],
+                  CFGetTypeID(value as CFTypeRef) == CTFontGetTypeID() else { continue }
             let font = value as! CTFont
             var glyphs = [CGGlyph](repeating: 0, count: count)
             var positions = [CGPoint](repeating: .zero, count: count)

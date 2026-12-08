@@ -270,7 +270,6 @@ public struct Library: Sendable {
     }
 
     public func withFolderTrees(_ folders: [WatchedFolder]) -> Library {
-        guard !folders.isEmpty else { return self }
         var copy = self
         copy.cache = cache.copy(watchedFolders: folders, explicitTrees: nil)
         copy.snapshotToken = SnapshotToken()
@@ -671,9 +670,16 @@ public final class LibraryScanner: Sendable {
         var url = folder
         for component in components.dropLast() {
             url.appendPathComponent(String(component), isDirectory: true)
+            if !includingHidden, isHiddenFlagged(url.path) { return false }
             if (try? url.resourceValues(forKeys: [.isPackageKey]))?.isPackage == true { return false }
         }
+        if !includingHidden, isHiddenFlagged(path) { return false }
         return true
+    }
+
+    private static func isHiddenFlagged(_ path: String) -> Bool {
+        var info = stat()
+        return lstat(path, &info) == 0 && info.st_flags & UInt32(UF_HIDDEN) != 0
     }
 
     public func tookChanges(_ paths: Set<String>) {

@@ -178,24 +178,36 @@ public enum FindCommand {
         if let set = context.characterSet(id) { return set }
         let byName = context.allSets.filter { Names.fold($0.name) == Names.fold(id) }
         if byName.count == 1 { return byName[0] }
+        if byName.count > 1 {
+            throw CommandError(.ambiguous, "More than one coverage set is called “\(id)”. Use its id.", suggestions: byName.map(\.id))
+        }
         throw CommandError(.notFound, "No coverage set has the id “\(id)”. See cicero list coverage.",
                            suggestions: Names.suggestions(for: id, among: context.allSets.map(\.id)))
     }
 
     static func exact(_ typed: String, among names: Set<String>, kind: String) throws -> String {
         if names.contains(typed) { return typed }
-        let found = names.filter { Names.fold($0) == Names.fold(typed) }
-        if found.count == 1 { return found.first! }
+        let found = names.filter { Names.fold($0) == Names.fold(typed) }.sorted()
+        if found.count == 1 { return found[0] }
+        if found.count > 1 {
+            throw CommandError(.ambiguous, "More than one \(kind) is called “\(typed)”.", suggestions: found)
+        }
         throw CommandError(.notFound, "No \(kind) is called “\(typed)”.", suggestions: Names.suggestions(for: typed, among: names.sorted()))
     }
 
     // MARK: Ranges
 
+    private static func isDigits(_ part: some StringProtocol) -> Bool {
+        !part.isEmpty && part.allSatisfy { $0.isASCII && $0.isNumber }
+    }
+
     static func years(_ text: String) throws -> ClosedRange<Int> {
         let (low, high) = try bounds(text, name: "--released")
         func year(_ part: String?, _ fallback: Int) throws -> Int {
             guard let part else { return fallback }
-            guard let year = Int(part), part.count == 4 else { throw CommandError.invalid("--released takes years, like 2019 or 2015..2020.") }
+            guard part.count == 4, isDigits(part), let year = Int(part) else {
+                throw CommandError.invalid("--released takes years, like 2019 or 2015..2020.")
+            }
             return year
         }
         let range = (try year(low, Int.min), try year(high, Int.max))
@@ -207,8 +219,9 @@ public enum FindCommand {
         let (low, high) = try bounds(text, name: "--added")
         let calendar = Calendar.current
         func period(_ part: String) throws -> DateInterval {
-            let numbers = part.split(separator: "-", omittingEmptySubsequences: false).map { Int($0) }
-            guard (1...3).contains(numbers.count), numbers.allSatisfy({ $0 != nil }), part.split(separator: "-")[0].count == 4 else {
+            let parts = part.split(separator: "-", omittingEmptySubsequences: false)
+            let numbers = parts.map { isDigits($0) ? Int($0) : nil }
+            guard (1...3).contains(numbers.count), numbers.allSatisfy({ $0 != nil }), parts[0].count == 4 else {
                 throw CommandError.invalid("--added takes dates, like 2024, 2024-03 or 2024-03-15, or a range like 2024-03..")
             }
             var components = DateComponents(year: numbers[0]!, month: numbers.count > 1 ? numbers[1]! : 1, day: numbers.count > 2 ? numbers[2]! : 1)

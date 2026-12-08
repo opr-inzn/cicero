@@ -127,14 +127,14 @@ public struct FontExporter: Sendable {
             for path in item.paths {
                 try Task.checkCancellation()
                 let source = URL(fileURLWithPath: path, isDirectory: false)
-                try fm.copyItem(at: ActivationEngine.realFile(source), to: ActivationEngine.uniqueURL(for: source.lastPathComponent, in: target))
+                let destination = ActivationEngine.uniqueURL(for: source.lastPathComponent, in: target)
+                try fm.copyItem(at: ActivationEngine.realFile(source), to: destination)
+                ActivationEngine.unlock(destination)
             }
         }
     }
 
     static func folderName(for name: String) -> String {
-        let safe = name.replacingOccurrences(of: "/", with: ":")
-        // A folder named "." or ".." would put the copies outside the export, next to or above it.
-        return safe == "." || safe == ".." || safe.isEmpty ? "Untitled" : safe
+        ActivationEngine.folderName(forFamily: name)
     }
 }

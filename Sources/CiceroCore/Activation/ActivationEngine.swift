@@ -126,7 +126,10 @@ public struct CoreTextRegistrar: FontRegistrar {
         while true {
             // Asked about the files, fontd runs, and it lets go of gone files only while it does.
             for path in left { _ = CTFontManagerGetScopeForURL(URL(fileURLWithPath: path) as CFURL) }
-            left.formIntersection(Self.offListPaths())
+            let off = Self.offListPaths()
+            left = left.filter { path in
+                off.contains(path) || LibraryScanner.linkedPaths(path).contains(where: off.contains)
+            }
             if left.isEmpty || ContinuousClock.now >= deadline || Task.isCancelled { return left }
             do { try await Task.sleep(for: every) } catch { return left }
         }
@@ -480,7 +483,7 @@ public struct ActivationEngine: Sendable {
         // Never one of Creative Cloud's: one only Adobe apps load would be on in every app.
         for face in targets where !face.isAdobeFonts {
             let path = face.face.path
-            if records.temporary[path] != nil {
+            if records.temporary[path] != nil, face.state.isActive {
                 records.temporary[path] = TemporaryRecord(scope: .untilQuit, session: session)
                 done.insert(path)
                 succeeded += 1
@@ -491,6 +494,7 @@ public struct ActivationEngine: Sendable {
         let stuck = await registerAndConfirm(toRegister, scope: .session)
         for path in toRegister {
             if stuck.contains(path) {
+                records.temporary[path] = nil
                 failed.append(path)
             } else {
                 records.temporary[path] = TemporaryRecord(scope: .untilQuit, session: session)

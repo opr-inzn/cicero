@@ -512,6 +512,7 @@ public struct Family: Identifiable, Hashable, Sendable {
             var allAdobe = true
             var firstApp: String?
             var singleApp = true
+            var hasAppPosition = false
             var active = 0
             var activatable = false
             var tempActivatable = false
@@ -530,6 +531,7 @@ public struct Family: Identifiable, Hashable, Sendable {
                 } else if face.app != firstApp {
                     singleApp = false
                 }
+                if face.position == .app { hasAppPosition = true }
                 if face.state.isActive {
                     active += 1
                     let scope = face.state.temporaryScope
@@ -550,7 +552,7 @@ public struct Family: Identifiable, Hashable, Sendable {
             hasItalics = italic
             app = singleApp ? firstApp : nil
             isAdobeFonts = allAdobe
-            position = app == nil ? (active > 0 ? .on : .off) : SwitchPosition(faces.map(\.position))
+            position = app == nil ? (active > 0 ? .on : hasAppPosition ? .app : .off) : SwitchPosition(faces.map(\.position))
             activeCount = active
             hasActive = active > 0
             hasActivatable = activatable
@@ -659,7 +661,7 @@ public struct Family: Identifiable, Hashable, Sendable {
 
     public func position(overriding faces: [FaceID: SwitchPosition]) -> SwitchPosition {
         let positions = self.faces.map { faces[$0.id] ?? $0.position }
-        return app == nil ? (positions.contains(.on) ? .on : .off) : SwitchPosition(positions)
+        return app == nil ? (positions.contains(.on) ? .on : positions.contains(.app) ? .app : .off) : SwitchPosition(positions)
     }
 
     public func face(nearestWeight weight: Double) -> LibraryFace {
@@ -878,7 +880,8 @@ struct StyleName {
 extension Classification {
     static func of(name: String, faces: [LibraryFace]) -> Classification {
         if faces.contains(where: { $0.face.isMonospaced }) { return .monospaced }
-        if let byClass = Classification(familyClass: judged(faces)[0].familyClass) { return byClass }
+        let judged = judged(faces)
+        if let byClass = judged.lazy.compactMap({ Classification(familyClass: $0.familyClass) }).first { return byClass }
         let name = name.lowercased()
         let words = Set(name.split { !$0.isLetter }.map(String.init))
         let hints: [(Classification, [String])] = [
@@ -892,7 +895,6 @@ extension Classification {
         ]
         for (classification, hints) in hints where hints.contains(where: name.contains) { return classification }
         if words.contains("icons") { return .symbol }
-        let judged = judged(faces)
         func agreed(_ answers: [Classification?]) -> Classification? {
             let found = Set(answers.compactMap { $0 })
             return found.count == 1 ? found.first : nil

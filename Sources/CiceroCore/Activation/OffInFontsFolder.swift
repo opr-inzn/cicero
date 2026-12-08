@@ -275,8 +275,10 @@ extension ActivationEngine {
         // An empty list means it couldn't be read: the files turned off are on it.
         guard !off.isEmpty else { return 0 }
         let settled = state.settled
-        let unlisted = Array(paths.lazy.filter { !off.contains($0) && !settled.contains($0) && FileManager.default.fileExists(atPath: $0) }
-            .prefix(atMost))
+        let unlisted = Array(paths.lazy.filter { path in
+            !settled.contains(path) && !off.contains(path) && !LibraryScanner.linkedPaths(path).contains(where: off.contains)
+                && FileManager.default.fileExists(atPath: path)
+        }.prefix(atMost))
         guard !unlisted.isEmpty else { return 0 }
         let on = unlisted.filter { registrar.isActive(Self.url($0)) }
         let unregistered = unlisted.filter { !on.contains($0) && state.tries[$0, default: 0] < Self.registeringAgainAtMost }
@@ -335,7 +337,7 @@ extension ActivationEngine {
         for name in (try? Reachability.listing({ try fm.contentsOfDirectory(atPath: staging.path) })) ?? [] where name != ".DS_Store" {
             let item = staging.appendingPathComponent(name)
             if Self.isFolder(item.path), Self.removeIfEmpty(item.path) { continue }
-            try? fm.trashItem(at: item, resultingItemURL: nil)
+            _ = try? trash(item)
         }
     }
 
@@ -536,9 +538,12 @@ extension ActivationEngine {
         let fm = FileManager.default
         for name in (try? Reachability.listing({ try fm.contentsOfDirectory(atPath: movingNotes.path) })) ?? [] where name.hasSuffix(".txt") {
             let note = movingNotes.appendingPathComponent(name, isDirectory: false)
-            if let copy = try? String(contentsOf: note, encoding: .utf8), (copy as NSString).lastPathComponent.hasPrefix(Self.movingPrefix), Self.exists(copy) {
-                Self.unlock(Self.url(copy))
-                try? fm.removeItem(atPath: copy)
+            if let copy = try? String(contentsOf: note, encoding: .utf8), (copy as NSString).lastPathComponent.hasPrefix(Self.movingPrefix) {
+                guard Self.diskIsThere(copy) else { continue }
+                if Self.exists(copy) {
+                    Self.unlock(Self.url(copy))
+                    try? fm.removeItem(atPath: copy)
+                }
             }
             try? fm.removeItem(at: note)
         }

@@ -31,13 +31,14 @@ public enum KnownFamilies {
                 [own, earliest[Style(name: face.postScriptName, italic: face.isItalic)]].compactMap(\.self).min()
             }
             guard !faces.isEmpty || !copiesIn.isEmpty || !earliest.isEmpty else { return nil }
-            let order = LibraryScanner.axisOrder(of: faces.map(\.face))
-            let known = local.map {
+            let merged = local.map {
                 LibraryFace(face: $0.face, state: $0.state, otherCopies: $0.otherCopies, copies: $0.copies, dateAdded: added($0.face, $0.dateAdded),
                             app: $0.app, folderIDs: $0.folderIDs)
-            } + faces.sorted { LibraryScanner.stylePrecedes($0.face, $1.face, axisOrder: order) }.map {
+            } + faces.map {
                 LibraryFace(face: $0.face, state: .inactive, dateAdded: added($0.face, nil), folderIDs: folderIDs(of: $0.path))
             }
+            let order = LibraryScanner.axisOrder(of: merged.map(\.face))
+            let known = merged.sorted { LibraryScanner.stylePrecedes($0.face, $1.face, axisOrder: order) }
             return Family(name: name, faces: known, state: LibraryScanner.familyState(of: known), folderIDs: known.reduce(into: copiesIn) { $0.formUnion($1.folderIDs) },
                           manufacturer: known.lazy.compactMap { Foundry.normalized($0.face.manufacturer) }.first)
         }, like: listed)

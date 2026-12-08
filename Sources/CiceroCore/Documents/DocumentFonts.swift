@@ -127,6 +127,8 @@ public enum DocumentFonts {
         return idmlFonts(fonts, applying: applied)
     }
 
+    private static let unzipLimit = 32 * 1024 * 1024
+
     private static func unzip(_ url: URL, _ members: [String]) throws -> Data {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
@@ -136,7 +138,18 @@ public enum DocumentFonts {
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
         do { try process.run() } catch { throw Failure.unreadable }
-        let data = output.fileHandleForReading.readDataToEndOfFile()
+        let reader = output.fileHandleForReading
+        var data = Data()
+        while let chunk = try? reader.read(upToCount: 65_536), !chunk.isEmpty {
+            if data.count + chunk.count > Self.unzipLimit {
+                try? reader.close()
+                process.terminate()
+                process.waitUntilExit()
+                throw Failure.unreadable
+            }
+            data.append(chunk)
+        }
+        try? reader.close()
         process.waitUntilExit()
         guard process.terminationStatus == 0 || process.terminationStatus == 11 else { throw Failure.unreadable }
         return data

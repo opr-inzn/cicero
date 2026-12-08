@@ -327,7 +327,9 @@ public final class CoverageIndex: Sendable {
             writer.write(array: entry.coverage.bits.full)
         }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        return (try? writer.data.write(to: file, options: .atomic)) != nil
+        guard (try? writer.data.write(to: file, options: .atomic)) != nil else { return false }
+        try? FileManager.default.removeItem(at: plistFile)
+        return true
     }
 
     private struct CacheFile: Codable {

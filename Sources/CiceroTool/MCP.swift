@@ -128,6 +128,10 @@ enum MCPTools {
         }
         let required = inputs.filter(\.required).map { Value.string($0.property) }
         var description = [help.abstract, help.discussion].compactMap { $0 }.map { described($0, inputs) }.joined(separator: "\n\n")
+        if words == ["compare"] {
+            description = description.replacingOccurrences(of: " Without --png, the picture goes in the temporary folder; the answer says where.", with: "")
+            precondition(!description.contains("--png"), "compare's MCP description still mentions --png")
+        }
         if isChange {
             description += "\n\nA change that asks first answers with the code needsConfirmation and the question, and changes nothing: ask the user, then call again with yes: true."
         }

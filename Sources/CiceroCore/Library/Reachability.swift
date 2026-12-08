@@ -253,6 +253,10 @@ public enum Reachability {
 
     // A folder whose list of files is still in the cloud would look empty with downloads stopped. Listing it brings down names, never fonts.
     public static func listing<T>(_ body: () throws -> T) rethrows -> T {
+        try allowingDownloads(body)
+    }
+
+    private static func allowingDownloads<T>(_ body: () throws -> T) rethrows -> T {
         let before = getiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD)
         setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, IOPOL_MATERIALIZE_DATALESS_FILES_ON)
         defer { setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, max(before, IOPOL_MATERIALIZE_DATALESS_FILES_DEFAULT)) }
@@ -309,7 +313,7 @@ public enum Reachability {
                 })
                 // A coordinated read has the cloud service bring the file down first. Reading it then makes sure it's all there.
                 answer.coordinate(intent, queue: downloads) { error in
-                    answer.give(error == nil && readsToEnd(intent.url.path, until: { answer.isOver }))
+                    answer.give(error == nil && allowingDownloads { readsToEnd(intent.url.path, until: { answer.isOver }) })
                 }
             }
         } onCancel: {

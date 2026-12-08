@@ -87,7 +87,7 @@ public struct SimilarFonts: Sendable {
         case display
 
         public init?(name: String) {
-            let words = Set(name.lowercased().split { !$0.isLetter }.map(String.init))
+            let words = Set(StyleName.spaced(name).lowercased().split { !$0.isLetter }.map(String.init))
             if !words.isDisjoint(with: ["display", "headline", "poster", "deck", "banner", "titling", "fine"]) {
                 self = .display
             } else if !words.isDisjoint(with: ["text", "caption", "micro", "agate"]) {
@@ -221,7 +221,7 @@ public struct SimilarFonts: Sendable {
             roots.append(Self.familyRoot(of: designName))
             styleDesigns.append(Self.styleDesign(of: family.id))
             italicOnly.append(family.regular.face.isItalic)
-            let words = family.id.split { !$0.isLetter && !$0.isNumber && $0 != "." }.map(String.init)
+            let words = StyleName.spaced(family.id).split { !$0.isLetter && !$0.isNumber && $0 != "." }.map(String.init)
             let plain = words.filter { !Self.roundedWords.contains($0.lowercased()) }
             rounded.append(measured?[.rounded] == 1 || plain.count < words.count)
             plainDesigns.append(Self.design(of: plain.joined(separator: " ")))
@@ -378,7 +378,7 @@ public struct SimilarFonts: Sendable {
         let queryTags = tags?.count == tagCount ? tags : nil
         let isDecorative = classification.map(decorativeClassifications.contains) ?? false
         let isAllCaps = queryValues[LetterMeasurements.Measure.allCaps.rawValue] == 1
-        let words = (name ?? "").split { !$0.isLetter && !$0.isNumber && $0 != "." }.map(String.init)
+        let words = StyleName.spaced(name ?? "").split { !$0.isLetter && !$0.isNumber && $0 != "." }.map(String.init)
         let plainRounded = Self.design(of: words.filter { !Self.roundedWords.contains($0.lowercased()) }.joined(separator: " "))
         let isRounded = queryValues[LetterMeasurements.Measure.rounded.rawValue] == 1 || words.contains { Self.roundedWords.contains($0.lowercased()) }
         let plainStencil = Self.design(of: words.filter { !Self.stencilWords.contains($0.lowercased()) }.joined(separator: " "))

@@ -102,6 +102,7 @@ public final class UserDataStore: Sendable {
             return pending.data.map { ($0, pending.generation) }
         }
         guard let taken else { return true }
+        guard !isReadOnly else { return false }
         // Cleared only once written: a write that fails keeps the data for the next one, and flush says so, so no caller drops a journal the file doesn't yet cover.
         guard write(taken.data) else {
             failureHandler.withLock { $0 }?()

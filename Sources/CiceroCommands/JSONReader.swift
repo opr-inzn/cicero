@@ -8,6 +8,7 @@ extension JSON {
     }
 
     private struct Reader {
+        static let maxDepth = 128
         let scalars: [Unicode.Scalar]
         var index = 0
 
@@ -22,12 +23,13 @@ extension JSON {
             while index < scalars.count, [" ", "\n", "\r", "\t"].contains(scalars[index]) { index += 1 }
         }
 
-        mutating func value() -> JSON? {
+        mutating func value(depth: Int = 0) -> JSON? {
+            guard depth < Self.maxDepth else { return nil }
             skipSpace()
             guard index < scalars.count else { return nil }
             switch scalars[index] {
-            case "{": return object()
-            case "[": return array()
+            case "{": return object(depth: depth + 1)
+            case "[": return array(depth: depth + 1)
             case "\"": return string().map(JSON.string)
             case "t": return word("true") ? .bool(true) : nil
             case "f": return word("false") ? .bool(false) : nil
@@ -47,7 +49,7 @@ extension JSON {
             return word("null")
         }
 
-        mutating func object() -> JSON? {
+        mutating func object(depth: Int) -> JSON? {
             index += 1
             var object = JSONObject()
             skipSpace()
@@ -62,7 +64,7 @@ extension JSON {
                 guard index < scalars.count, scalars[index] == ":" else { return nil }
                 index += 1
                 if !null() {
-                    guard let value = value() else { return nil }
+                    guard let value = value(depth: depth) else { return nil }
                     object[key] = value
                 }
                 skipSpace()
@@ -73,7 +75,7 @@ extension JSON {
             }
         }
 
-        mutating func array() -> JSON? {
+        mutating func array(depth: Int) -> JSON? {
             index += 1
             var values: [JSON] = []
             skipSpace()
@@ -83,7 +85,7 @@ extension JSON {
             }
             while true {
                 if !null() {
-                    guard let value = value() else { return nil }
+                    guard let value = value(depth: depth) else { return nil }
                     values.append(value)
                 }
                 skipSpace()
@@ -124,24 +126,55 @@ extension JSON {
                         out.append(decoded)
                     default: return nil
                     }
-                default: out.append(scalar)
+                default:
+                    guard scalar.value >= 0x20 else { return nil }
+                    out.append(scalar)
                 }
             }
             return nil
         }
 
         mutating func hex() -> UInt32? {
-            guard index + 4 <= scalars.count, let code = UInt32(String(String.UnicodeScalarView(scalars[index..<index + 4])), radix: 16) else { return nil }
+            guard index + 4 <= scalars.count else { return nil }
+            let slice = scalars[index..<index + 4]
+            guard slice.allSatisfy({ ("0"..."9").contains($0) || ("a"..."f").contains($0) || ("A"..."F").contains($0) }),
+                  let code = UInt32(String(String.UnicodeScalarView(slice)), radix: 16) else { return nil }
             index += 4
             return code
         }
 
         mutating func number() -> JSON? {
             let start = index
-            while index < scalars.count, "+-0123456789.eE".unicodeScalars.contains(scalars[index]) { index += 1 }
+            if index < scalars.count, scalars[index] == "-" { index += 1 }
+            guard index < scalars.count else { return nil }
+            if scalars[index] == "0" {
+                index += 1
+            } else if ("1"..."9").contains(scalars[index]) {
+                index += 1
+                while index < scalars.count, ("0"..."9").contains(scalars[index]) { index += 1 }
+            } else {
+                return nil
+            }
+            var isFloat = false
+            if index < scalars.count, scalars[index] == "." {
+                isFloat = true
+                index += 1
+                let digitsStart = index
+                while index < scalars.count, ("0"..."9").contains(scalars[index]) { index += 1 }
+                guard index > digitsStart else { return nil }
+            }
+            if index < scalars.count, scalars[index] == "e" || scalars[index] == "E" {
+                isFloat = true
+                index += 1
+                if index < scalars.count, scalars[index] == "+" || scalars[index] == "-" { index += 1 }
+                let digitsStart = index
+                while index < scalars.count, ("0"..."9").contains(scalars[index]) { index += 1 }
+                guard index > digitsStart else { return nil }
+            }
             let text = String(String.UnicodeScalarView(scalars[start..<index]))
-            if let int = Int(text) { return .int(int) }
-            return Double(text).map(JSON.double)
+            if !isFloat, let int = Int(text) { return .int(int) }
+            guard let double = Double(text), double.isFinite else { return nil }
+            return .double(double)
         }
     }
 }

@@ -606,7 +606,8 @@ public struct GlyphSection: Identifiable, Sendable {
                 guard let glyph = font.glyph(for: value), let name = CTFontCopyNameForGlyph(font, glyph) as String? else { continue }
                 let parts = name.split(separator: ".")
                 guard let components = parts.first?.split(separator: "_"), let base = components.first else { continue }
-                named[value] = (String(base), Array(parts.dropFirst()), components.count > 1)
+                let baseName = String(base)
+                named[value] = (baseName, Array(parts.dropFirst()), components.count > 1 || Self.isUnicodeLigature(baseName))
             }
         }
         guard !named.isEmpty else { return .none }
@@ -658,16 +659,26 @@ public struct GlyphSection: Identifiable, Sendable {
         return found
     }
 
+    private static func isUnicodeLigature(_ name: String) -> Bool {
+        guard name.hasPrefix("uni") else { return false }
+        let digits = name.dropFirst(3)
+        return digits.count >= 8 && digits.count % 4 == 0 && digits.allSatisfy(isUppercaseHex)
+    }
+
+    private static func isUppercaseHex(_ character: Character) -> Bool {
+        character.isASCII && (character.isNumber || ("A"..."F").contains(character))
+    }
+
     static func character(named name: String) -> UInt32? {
         let hex: Substring
         if name.hasPrefix("uni") {
             let digits = name.dropFirst(3)
             // Groups of four digits only: SF Pro's uni10003A, a symbol, would otherwise read as the Myanmar letter U+1000.
-            guard !digits.isEmpty, digits.count % 4 == 0, digits.allSatisfy(\.isHexDigit) else { return nil }
+            guard !digits.isEmpty, digits.count % 4 == 0, digits.allSatisfy(isUppercaseHex) else { return nil }
             hex = digits.prefix(4)
         } else if name.hasPrefix("u") {
             hex = name.dropFirst()
-            guard (4...6).contains(hex.count), hex.allSatisfy(\.isHexDigit) else { return nil }
+            guard (4...6).contains(hex.count), hex.allSatisfy(isUppercaseHex) else { return nil }
         } else {
             return nil
         }

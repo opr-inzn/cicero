@@ -105,13 +105,17 @@ public final class MeasurementIndex: Sendable {
                     func addNext() {
                         guard !Task.isCancelled, let fileWork = pending.next() else { return }
                         group.addTask(priority: .utility) {
-                            let descriptors = FontFiles.descriptors(at: fileWork[0].0.path)
+                            let path = fileWork[0].0.path
+                            if Reachability.isOnlineOnly(path) { return (fileWork.count, []) }
+                            let descriptors = FontFiles.descriptors(at: path)
                             // A file a cloud service took off the Mac reads as empty, which kept would stay after the file comes back with the same stamp.
-                            if descriptors.isEmpty, Reachability.isOnlineOnly(fileWork[0].0.path) { return (fileWork.count, []) }
-                            return (0, fileWork.map { face, stamp in
+                            if descriptors.isEmpty, Reachability.isOnlineOnly(path) { return (fileWork.count, []) }
+                            let results = fileWork.map { face, stamp in
                                 let font = Self.font(face, in: descriptors)
                                 return (face.id, stamp, font.flatMap { LetterMeasurements.measure($0) }, font.flatMap { embedder?.outcome($0) })
-                            })
+                            }
+                            if Reachability.isOnlineOnly(path) { return (fileWork.count, []) }
+                            return (0, results)
                         }
                     }
                     for _ in 0..<max(2, ProcessInfo.processInfo.activeProcessorCount) { addNext() }
@@ -429,7 +433,9 @@ public final class MeasurementIndex: Sendable {
             if !tags.isEmpty { writer.write(array: tags) }
         }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        return (try? writer.data.write(to: file, options: .atomic)) != nil
+        guard (try? writer.data.write(to: file, options: .atomic)) != nil else { return false }
+        try? FileManager.default.removeItem(at: plistFile)
+        return true
     }
 
     private struct CacheFile: Codable {
