@@ -29,7 +29,7 @@ final class Updates {
     private(set) var canCheckForUpdates = false
     private(set) var sessionInProgress = false
     private(set) var sessionIsLong = false
-    var locksTrack: Bool { sessionInProgress && readyVersion == nil }
+    var locksTrack: Bool { sessionInProgress && readyVersion == nil || switching != nil }
     var showsTrackLockedReason: Bool { locksTrack && sessionIsLong }
     static let trackLockedReason = "An update is in progress."
     private(set) var status: Status = .idle
@@ -37,8 +37,12 @@ final class Updates {
     private(set) var readyNotes: ReleaseNotes?
     private(set) var available: Release?
     private(set) var availableNotes: ReleaseNotes?
-    var offeredVersion: String? { readyVersion ?? available?.version }
-    var offeredNotes: ReleaseNotes? { readyVersion != nil ? readyNotes : availableNotes }
+    private(set) var newer: Release?
+    private(set) var newerNotes: ReleaseNotes?
+    var offeredVersion: String? { newer?.version ?? readyVersion ?? available?.version }
+    var offeredNotes: ReleaseNotes? { newer != nil ? newerNotes : readyVersion != nil ? readyNotes : availableNotes }
+    var offeredIsDownloaded: Bool { newer == nil && readyVersion != nil }
+    var restartsToUpdate: Bool { readyVersion != nil || newer != nil }
     var showsReadyNotes = false
     var switchOffer: Release?
     private(set) var switching: Switching?
@@ -70,6 +74,18 @@ final class Updates {
     @ObservationIgnored private var checkWhenReady = false
     @ObservationIgnored private var checkTrackWhenReady = false
     @ObservationIgnored private var installReady: (() -> Void)?
+    @ObservationIgnored private var readyBuild: String?
+    @ObservationIgnored private var downloadNewestWhenReady = false
+    @ObservationIgnored private var installWhenReady = false
+    @ObservationIgnored private var isInstalling = false
+    @ObservationIgnored private var isRemovingInstaller = false
+    @ObservationIgnored private var isReplacing = false
+    @ObservationIgnored private var isLooking = false
+    @ObservationIgnored private var removal: Task<Void, Never>?
+    @ObservationIgnored private var removals = 0
+    @ObservationIgnored private var lastLook = Date()
+    @ObservationIgnored private var lookTimer: Timer?
+    @ObservationIgnored private var wakeObserver: NSObjectProtocol?
     @ObservationIgnored private var latest: [Track: Release] = [:]
     @ObservationIgnored private var checkingNewTrack = false
     @ObservationIgnored private var removedInstaller = false
@@ -99,6 +115,13 @@ final class Updates {
                 self?.controller.updater.checkForUpdatesInBackground()
             }
         }
+        lookTimer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.lookIfDue() }
+        }
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.lookIfDue() }
+            }
         observation = controller.updater.observe(\.canCheckForUpdates, options: [.initial, .new]) { [weak self] _, _ in
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -129,18 +152,112 @@ final class Updates {
         checkIfWaiting()
     }
 
-    func installReadyUpdate() {
-        guard canQuitNow() else { return }
-        installReady?()
+    func restartToUpdate() {
+        guard canQuitNow(), switching == nil, restartsToUpdate || available != nil else { return }
+        let track = track
+        switching = Switching(full: "Checking for a newer version")
+        Task {
+            await lookForNewer()
+            guard self.track == track, canQuitNow() else {
+                switching = nil
+                return
+            }
+            if newer == nil, let installReady {
+                return installNow(installReady)
+            }
+            if installReady == nil, sessionInProgress, controller.updater.canCheckForUpdates, !isRemovingInstaller, !downloadNewestWhenReady {
+                switching = nil
+                return checkForUpdates()
+            }
+            if installReady != nil || sessionInProgress || isRemovingInstaller || downloadNewestWhenReady {
+                return getNewest(thenInstall: true)
+            }
+            guard let release = newer ?? available, track == .nightly || !release.isNightly else {
+                switching = nil
+                return
+            }
+            do { try await replace(with: release) } catch { checkForUpdates() }
+        }
     }
 
-    func restartToUpdate() {
-        guard canQuitNow() else { return }
-        if let installReady { return installReady() }
-        guard let available, switching == nil, track == .nightly || !available.isNightly else { return }
-        Task {
-            do { try await replace(with: available) } catch { checkForUpdates() }
+    private func installNow(_ installReady: () -> Void) {
+        isInstalling = true
+        switching = Switching(full: "Restarting to install Cicero \(readyVersion ?? "")")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 35) { [weak self] in
+            self?.isInstalling = false
+            self?.switching = nil
         }
+        installReady()
+    }
+
+    private func switchDirectly(to release: Release) {
+        switching = Switching(full: "Downloading Cicero \(release.version)")
+        Task {
+            await removal?.value
+            guard track == .nightly || !release.isNightly else {
+                switching = nil
+                return
+            }
+            do {
+                try await replace(with: release)
+            } catch {
+                AppDelegate.launchModel?.showToast("Couldn’t update to Cicero \(release.version). \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func getNewest(thenInstall: Bool) {
+        checkWhenReady = false
+        if readyVersion != nil { dropReadyUpdate() }
+        guard controller.updater.automaticallyDownloadsUpdates else {
+            installWhenReady = false
+            downloadNewestWhenReady = false
+            guard thenInstall else { return }
+            guard let release = newer ?? available else {
+                switching = nil
+                return
+            }
+            return switchDirectly(to: release)
+        }
+        installWhenReady = thenInstall
+        if thenInstall, let version = newer?.version ?? available?.version {
+            switching = Switching(full: "Downloading Cicero \(version)")
+        }
+        downloadNewestWhenReady = true
+        checkIfWaiting()
+    }
+
+    private func lookIfDue() {
+        guard checksAutomatically, readyBuild != nil, switching == nil, !isInstalling, !isLooking,
+              Date().timeIntervalSince(lastLook) >= max(controller.updater.updateCheckInterval, 3600) else { return }
+        isLooking = true
+        Task {
+            if await replaceStaleReadyUpdate() { lastLook = Date() }
+            isLooking = false
+        }
+    }
+
+    @discardableResult
+    private func replaceStaleReadyUpdate() async -> Bool {
+        guard await lookForNewer() else { return false }
+        if newer != nil, readyVersion != nil, switching == nil, !isInstalling { getNewest(thenInstall: false) }
+        return true
+    }
+
+    @discardableResult
+    private func lookForNewer() async -> Bool {
+        guard let baseline = readyBuild ?? available?.build, let feed = controller.updater.feedURL else { return false }
+        let track = track
+        let request = URLRequest(url: feed, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode ?? 200 == 200,
+              let items = Channels.items(in: data) else { return false }
+        guard readyBuild ?? available?.build == baseline, self.track == track else { return false }
+        let best = items.filter { Channels.isOffered($0, on: track) && Channels.isOlder(baseline, than: $0.release.build) }
+            .max { Channels.isOlder($0.release.build, than: $1.release.build) }
+        newer = best?.release
+        newerNotes = best.flatMap { Channels.notes($0.description, version: $0.release.version) }
+        return true
     }
 
     private func canQuitNow() -> Bool {
@@ -150,15 +267,19 @@ final class Updates {
     }
 
     private func checkIfWaiting() {
-        guard controller.updater.canCheckForUpdates else { return }
+        guard controller.updater.canCheckForUpdates, !isRemovingInstaller else { return }
         let sessionOpen = controller.updater.sessionInProgress
         if checkWhenReady {
             checkWhenReady = false
+            downloadNewestWhenReady = false
             if !sessionOpen {
                 checkTrackWhenReady = false
                 status = .checking
             }
             controller.checkForUpdates(nil)
+        } else if downloadNewestWhenReady, !sessionOpen {
+            downloadNewestWhenReady = false
+            controller.updater.checkForUpdatesInBackground()
         } else if checkTrackWhenReady, !sessionOpen {
             checkTrackWhenReady = false
             checkingNewTrack = true
@@ -169,6 +290,8 @@ final class Updates {
 
     private func trackChanged() {
         switchOffer = nil
+        newer = nil
+        newerNotes = nil
         if track == .stable {
             if let readyVersion, Channels.isNightly(readyVersion) { dropReadyUpdate() }
             if available?.isNightly == true {
@@ -177,7 +300,10 @@ final class Updates {
                 if case .available = status { status = .idle }
             }
         }
-        guard readyVersion == nil else { return }
+        guard readyVersion == nil else {
+            Task { await replaceStaleReadyUpdate() }
+            return
+        }
         checkTrackWhenReady = true
         checkIfWaiting()
     }
@@ -193,6 +319,10 @@ final class Updates {
         status = .available(version)
         available = release
         availableNotes = notes
+        if let newer, let release, !Channels.isOlder(release.build, than: newer.build) {
+            self.newer = nil
+            newerNotes = nil
+        }
         checkingNewTrack = false
     }
 
@@ -200,17 +330,37 @@ final class Updates {
         status = .upToDate
         available = nil
         availableNotes = nil
+        newer = nil
+        newerNotes = nil
         guard checkingNewTrack else { return }
         checkingNewTrack = false
         guard readyVersion == nil, switching == nil else { return }
         if let release = latest[track], Channels.isOlder(release.build, than: build) { switchOffer = release }
     }
 
-    fileprivate func ready(_ version: String, notes: ReleaseNotes?, install: @escaping () -> Void) {
-        guard switching == nil, track == .nightly || !Channels.isNightly(version) else { return dropReadyUpdate() }
+    fileprivate func ready(_ version: String, build: String, notes: ReleaseNotes?, install: @escaping () -> Void) {
+        guard !isReplacing || installWhenReady, track == .nightly || !Channels.isNightly(version) else { return dropReadyUpdate() }
         readyVersion = version
+        readyBuild = build
         readyNotes = notes
         installReady = install
+        lastLook = Date()
+        if let newer, !Channels.isOlder(build, than: newer.build) {
+            self.newer = nil
+            newerNotes = nil
+        }
+        downloadNewestWhenReady = false
+        guard installWhenReady else { return }
+        installWhenReady = false
+        if let newer {
+            dropReadyUpdate()
+            return switchDirectly(to: newer)
+        }
+        guard canQuitNow() else {
+            switching = nil
+            return
+        }
+        installNow(install)
     }
 
     fileprivate func finished(error: Error?) {
@@ -218,12 +368,23 @@ final class Updates {
         checkingNewTrack = false
         let removedInstaller = self.removedInstaller
         self.removedInstaller = false
+        if readyVersion != nil, !removedInstaller { clearReady() }
         guard let error = error as NSError? else {
             if wasCheckingTrack, status == .checking { status = .idle }
+            if installWhenReady, readyVersion == nil, !downloadNewestWhenReady {
+                installWhenReady = false
+                switching = nil
+            }
             return
         }
         if removedInstaller, error.domain == SUSparkleErrorDomain, error.code == Int(SUError.installationError.rawValue) { return }
-        if error.domain == SUSparkleErrorDomain, error.code == Int(SUError.noUpdateError.rawValue) {
+        let noUpdate = error.domain == SUSparkleErrorDomain && error.code == Int(SUError.noUpdateError.rawValue)
+        if installWhenReady, !downloadNewestWhenReady {
+            installWhenReady = false
+            switching = nil
+            if !noUpdate { AppDelegate.launchModel?.showToast("Couldn’t download the update. \(error.localizedDescription)") }
+        }
+        if noUpdate {
             if status == .checking { status = .upToDate }
             return
         }
@@ -233,29 +394,56 @@ final class Updates {
         }
     }
 
-    private func dropReadyUpdate() {
+    private func clearReady() {
         readyVersion = nil
+        readyBuild = nil
         readyNotes = nil
         installReady = nil
         showsReadyNotes = false
-        removedInstaller = true
-        let remove = Process()
-        remove.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-        remove.arguments = ["remove", "\(Bundle.main.bundleIdentifier ?? "")-sparkle-updater"]
-        try? remove.run()
-        remove.waitUntilExit()
+    }
+
+    private func dropReadyUpdate() {
+        clearReady()
+        if sessionInProgress { removedInstaller = true }
+        isRemovingInstaller = true
+        let labels = ["updater", "progress"].map { "\(Bundle.main.bundleIdentifier ?? "")-sparkle-\($0)" }
+        let previous = removal
+        removals += 1
+        let number = removals
+        removal = Task {
+            await previous?.value
+            await Task.detached {
+                for label in labels { _ = Self.launchctl("remove", label) }
+                for _ in 0..<50 {
+                    guard labels.contains(where: { Self.launchctl("list", $0) }) else { break }
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+            }.value
+            guard number == removals else { return }
+            isRemovingInstaller = false
+            checkIfWaiting()
+        }
+    }
+
+    nonisolated private static func launchctl(_ arguments: String...) -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return false }
+        process.waitUntilExit()
+        return process.terminationStatus == 0
     }
 
     // MARK: Switching
 
     struct Switching {
-        let step: String
-        let version: String
-        var full: String { "\(step) Cicero \(version)" }
+        let full: String
     }
 
     func switchTo(_ release: Release) async {
-        guard readyVersion == nil, switching == nil else { return }
+        guard readyVersion == nil, switching == nil, canQuitNow() else { return }
         do {
             try await replace(with: release)
         } catch {
@@ -264,26 +452,31 @@ final class Updates {
     }
 
     private func replace(with release: Release) async throws {
-        switching = Switching(step: "Downloading", version: release.version)
+        isReplacing = true
+        switching = Switching(full: "Downloading Cicero \(release.version)")
         var staged: URL?
         do {
-            let copied = try await VersionSwitch.stage(release) { [weak self] step in self?.switching = Switching(step: step, version: release.version) }
+            let copied = try await VersionSwitch.stage(release) { [weak self] step in self?.switching = Switching(full: "\(step) Cicero \(release.version)") }
             staged = copied
             guard track == .nightly || !release.isNightly else {
                 try? FileManager.default.removeItem(at: copied)
                 switching = nil
+                isReplacing = false
                 return trackChanged()
             }
-            switching = Switching(step: "Opening", version: release.version)
+            await removal?.value
+            switching = Switching(full: "Opening Cicero \(release.version)")
             try VersionSwitch.replaceAfterQuit(current: Bundle.main.bundleURL, with: copied)
             NSApp.terminateFromRunLoop(ifCancelled: { [weak self] in
                 VersionSwitch.cancelReplace()
                 try? FileManager.default.removeItem(at: copied)
                 self?.switching = nil
+                self?.isReplacing = false
             })
         } catch {
             if let staged { try? FileManager.default.removeItem(at: staged) }
             switching = nil
+            isReplacing = false
             guard track == .nightly || !release.isNightly else { return trackChanged() }
             throw error
         }
@@ -329,13 +522,53 @@ private final class Channels: NSObject, SPUUpdaterDelegate {
 
     func bestValidUpdate(in appcast: SUAppcast, for updater: SPUUpdater) -> SUAppcastItem? {
         guard Self.getsNightlies else { return nil }
-        let currentBase = Self.baseVersion(Self.version)
         let eligible = appcast.items.filter { item in
-            guard Self.isOlder(Self.build, than: item.versionString) else { return false }
-            if item.channel == "nightly" { return true }
-            return item.channel == nil && !Self.isOlder(item.displayVersionString, than: currentBase)
+            Self.isOlder(Self.build, than: item.versionString)
+                && Self.isOffered(channel: item.channel, version: item.displayVersionString, on: .nightly)
         }
         return eligible.max { Self.isOlder($0.versionString, than: $1.versionString) } ?? SUAppcastItem.empty()
+    }
+
+    static func isOffered(channel: String?, version: String, on track: Updates.Track) -> Bool {
+        switch track {
+        case .stable: channel == nil
+        case .nightly: channel == "nightly" || channel == nil && !isOlder(version, than: baseVersion(Self.version))
+        }
+    }
+
+    static func isOffered(_ item: FeedItem, on track: Updates.Track) -> Bool {
+        isOffered(channel: item.channel, version: item.release.version, on: track)
+            && isOlder(build, than: item.release.build)
+            && item.minimumSystem.map { !isOlder(currentSystem, than: $0) } ?? true
+    }
+
+    private static var currentSystem: String {
+        let system = ProcessInfo.processInfo.operatingSystemVersion
+        return "\(system.majorVersion).\(system.minorVersion).\(system.patchVersion)"
+    }
+
+    struct FeedItem {
+        let release: Updates.Release
+        let channel: String?
+        let minimumSystem: String?
+        let description: String?
+    }
+
+    static func items(in feed: Data) -> [FeedItem]? {
+        guard let document = try? XMLDocument(data: feed, options: .nodeLoadExternalEntitiesNever),
+              let nodes = try? document.nodes(forXPath: "/rss/channel/item") else { return nil }
+        return nodes.compactMap { node in
+            guard let item = node as? XMLElement else { return nil }
+            func text(_ name: String) -> String? {
+                item.elements(forName: name).first?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            guard let build = text("sparkle:version"), let enclosure = item.elements(forName: "enclosure").first,
+                  let url = enclosure.attribute(forName: "url")?.stringValue.flatMap(URL.init(string:)),
+                  let signature = enclosure.attribute(forName: "sparkle:edSignature")?.stringValue else { return nil }
+            let release = Updates.Release(version: text("sparkle:shortVersionString") ?? build, build: build, url: url, signature: signature)
+            return FeedItem(release: release, channel: text("sparkle:channel"), minimumSystem: text("sparkle:minimumSystemVersion"),
+                            description: item.elements(forName: "description").first?.stringValue)
+        }
     }
 
     func updater(_ updater: SPUUpdater, didFinishLoading appcast: SUAppcast) {
@@ -351,7 +584,7 @@ private final class Channels: NSObject, SPUUpdaterDelegate {
 
     func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
         let version = "\(item.displayVersionString) (\(item.versionString))"
-        owner?.found(version, release: Self.release(item), notes: Self.notes(item))
+        owner?.found(version, release: Self.release(item), notes: Self.notes(item.itemDescription, version: item.displayVersionString))
     }
 
     func updaterDidNotFindUpdate(_ updater: SPUUpdater) {
@@ -359,7 +592,8 @@ private final class Channels: NSObject, SPUUpdaterDelegate {
     }
 
     func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem, immediateInstallationBlock immediateInstallHandler: @escaping () -> Void) -> Bool {
-        owner?.ready(item.displayVersionString, notes: Self.notes(item), install: immediateInstallHandler)
+        owner?.ready(item.displayVersionString, build: item.versionString,
+                     notes: Self.notes(item.itemDescription, version: item.displayVersionString), install: immediateInstallHandler)
         return true
     }
 
@@ -367,11 +601,11 @@ private final class Channels: NSObject, SPUUpdaterDelegate {
         owner?.finished(error: error)
     }
 
-    private static func notes(_ item: SUAppcastItem) -> ReleaseNotes? {
-        guard let description = item.itemDescription else { return nil }
+    static func notes(_ description: String?, version itemVersion: String) -> ReleaseNotes? {
+        guard let description else { return nil }
         let sections = ReleaseNotes.sources(description)
         guard !sections.isEmpty else {
-            return ReleaseNotes.sources("## \(item.displayVersionString)\n\(description)").first?.notes
+            return ReleaseNotes.sources("## \(itemVersion)\n\(description)").first?.notes
         }
         let newer = sections.filter { isOlderVersion(version, than: $0.version) }
             .sorted { isOlderVersion($1.version, than: $0.version) }

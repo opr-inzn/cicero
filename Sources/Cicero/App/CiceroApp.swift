@@ -115,12 +115,12 @@ struct CiceroCommands: Commands {
             Button("About Cicero", systemImage: "info.circle") {
                 NSApp.orderFrontStandardAboutPanel(options: [.credits: Self.credits])
             }
-            if updates.readyVersion != nil {
-                Button("Restart to Update", systemImage: "arrow.down.circle") { updates.installReadyUpdate() }
-                    .disabled(model.job != nil)
+            if updates.restartsToUpdate {
+                Button("Restart to Update", systemImage: "arrow.down.circle") { updates.restartToUpdate() }
+                    .disabled(model.job != nil || updates.switching != nil)
             } else {
                 Button("Check for Updates", systemImage: "arrow.triangle.2.circlepath") { updates.checkForUpdates() }
-                    .disabled(!updates.isAvailable)
+                    .disabled(!updates.isAvailable || !updates.canCheckForUpdates || updates.switching != nil)
             }
             if CommandLineTool.State.shared.installed {
                 Button("Cicero CLI Installed", systemImage: "checkmark") { CommandLineTool.install(model: model) }

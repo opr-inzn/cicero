@@ -136,9 +136,9 @@ struct GeneralSettings: View {
             }
             Section("Updates") {
                 LabeledContent {
-                    if updates.readyVersion != nil {
-                        Button("Restart to Update") { updates.installReadyUpdate() }
-                            .disabled(model.job != nil)
+                    if updates.restartsToUpdate {
+                        Button("Restart to Update") { updates.restartToUpdate() }
+                            .disabled(model.job != nil || updates.switching != nil)
                     } else if case .available = updates.status {
                         Button("Update") { updates.checkForUpdates() }
                             .disabled(!updates.canCheckForUpdates || updates.switching != nil)
@@ -203,6 +203,7 @@ struct GeneralSettings: View {
 
     private var updateStatus: String {
         if let switching = updates.switching { return switching.full }
+        if let newer = updates.newer { return "Cicero \(newer.version) is available." }
         if let version = updates.readyVersion { return "Cicero \(version) is ready to install." }
         switch updates.status {
         case .idle: return updates.isNightly ? "Nightly version." : "Stable version."

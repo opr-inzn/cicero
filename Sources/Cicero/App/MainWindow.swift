@@ -144,7 +144,7 @@ struct MainWindow: View {
             // In-window card rather than NSPopover so hovering doesn't steal focus or reset the button's pointer cursor.
             ZStack {
                 if updates.showsReadyNotes, let version = updates.offeredVersion {
-                    UpdateNotesCard(version: version, notes: updates.offeredNotes, downloaded: updates.readyVersion != nil,
+                    UpdateNotesCard(version: version, notes: updates.offeredNotes, downloaded: updates.offeredIsDownloaded,
                                     busy: model.job != nil)
                         .padding(.leading, 24)
                         .padding(.bottom, 56)
