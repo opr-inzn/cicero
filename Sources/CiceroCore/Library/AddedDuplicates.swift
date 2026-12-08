@@ -94,6 +94,10 @@ public enum AddedDuplicates {
     }
 
     public static func find(in added: [String: [FontFace]], library: Library) -> [AddedDuplicate] {
+        find(in: added, library: library, isWritable: isWritableFolder)
+    }
+
+    static func find(in added: [String: [FontFace]], library: Library, isWritable: (String) -> Bool) -> [AddedDuplicate] {
         var styles: [FaceKey: (family: Int, style: LibraryFace)] = [:]
         for (index, family) in library.families.enumerated() {
             for face in family.faces {
@@ -127,14 +131,14 @@ public enum AddedDuplicates {
         }
         return matched.keys.sorted().map { index in
             let entry = matched[index]!
-            let (replacements, block) = replacements(of: entry.styles, by: entry.paths, added: added, namesIn: namesIn, copyAt: copyAt)
+            let (replacements, block) = replacements(of: entry.styles, by: entry.paths, added: added, namesIn: namesIn, copyAt: copyAt, isWritable: isWritable)
             return AddedDuplicate(familyID: library.families[index].id, family: library.families[index].name, paths: entry.paths, styles: entry.styles, addedFaces: entry.faces,
                                   version: compare(entry.faces, with: entry.styles), replacements: replacements, replaceBlock: block)
         }
     }
 
     private static func replacements(of styles: [LibraryFace], by paths: [String], added: [String: [FontFace]],
-                                     namesIn: [String: Set<String>], copyAt: [String: FaceCopy]) -> ([FileReplacement], ReplaceBlock?) {
+                                     namesIn: [String: Set<String>], copyAt: [String: FaceCopy], isWritable: (String) -> Bool) -> ([FileReplacement], ReplaceBlock?) {
         let addedNames = Dictionary(paths.map { ($0, Set((added[$0] ?? []).map(\.postScriptName))) }, uniquingKeysWith: { first, _ in first })
         var olds: [String] = []
         for path in styles.flatMap({ [$0.face.path] + $0.otherCopies }) where !olds.contains(path) && addedNames[path] == nil {
@@ -142,18 +146,18 @@ public enum AddedDuplicates {
         }
         var replacements: [FileReplacement] = []
         for old in olds {
-            guard let copy = copyAt[old], mayReplace(copy) else { continue }
+            guard let copy = copyAt[old], mayReplace(copy, isWritable: isWritable) else { continue }
             guard let match = paths.first(where: { addedNames[$0] == namesIn[old] }) else { return ([], .differentFiles) }
             replacements.append(FileReplacement(old: old, added: match))
         }
         return replacements.isEmpty ? ([], .unchangeable) : (replacements, nil)
     }
 
-    static func mayReplace(_ copy: FaceCopy) -> Bool {
+    static func mayReplace(_ copy: FaceCopy, isWritable: (String) -> Bool = isWritableFolder) -> Bool {
         guard !ActivationEngine.isProtected(copy.face.path) else { return false }
         switch copy.state.source {
         case .macOS?, .allUsers?, .adobeFonts?: return false
-        default: return isWritableFolder(of: copy.face.path)
+        default: return isWritable(copy.face.path)
         }
     }
 
