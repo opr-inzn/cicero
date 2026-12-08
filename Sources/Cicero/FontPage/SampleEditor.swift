@@ -91,6 +91,11 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
             bottom = max(bottom, $0.layoutFragmentFrame.maxY)
             return true
         }
+        // SwiftUI keeps the answer for each width it asked about and may not ask again for the width it gives the view, so the lines must not keep the width of the last question.
+        let shownWidth = max(1, view.frame.width - 2 * margin)
+        if view.frame.width > 0, container.size.width != shownWidth {
+            container.size = NSSize(width: shownWidth, height: .greatestFiniteMagnitude)
+        }
         return CGSize(width: width, height: bottom.rounded(.up) + roomAbove + roomBelow)
     }
 
