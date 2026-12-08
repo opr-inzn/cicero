@@ -441,6 +441,11 @@ nonisolated private final class UnclippedFragment: NSTextLayoutFragment {
 
     override func draw(at point: CGPoint, in context: CGContext) {
         super.draw(at: CGPoint(x: point.x, y: point.y - raise), in: context)
+        // AppKit keeps only the area it thinks was drawn, which it guesses for text from the font's bounding box, too small in some variable fonts, so a clear fill claims the whole surface.
+        context.saveGState()
+        context.setFillColor(CGColor(gray: 0, alpha: 0))
+        context.fill(renderingSurfaceBounds.offsetBy(dx: point.x, dy: point.y))
+        context.restoreGState()
     }
 
     override var renderingSurfaceBounds: CGRect {
