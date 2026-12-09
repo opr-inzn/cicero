@@ -108,6 +108,11 @@ struct FontPage: View {
             .onKeyPress(phases: .down) { press in
                 // SwiftUI hands keys to this page before the sample text's NSTextView, which is inside it, so typing there would jump too.
                 guard !(NSApp.keyWindow?.firstResponder is NSTextView) else { return .ignored }
+                // Here, as the onExitCommand below never gets the Esc on this page.
+                if press.key == .escape, !glyphSelection.isEmpty {
+                    glyphSelection.clear()
+                    return .handled
+                }
                 if press.modifiers.subtracting(.capsLock) == .command, press.characters.lowercased() == "a" {
                     CellPopover.shared.close(animated: false)
                     glyphSelection.selectAll(glyphsSection(family, shown)?.shownItems() ?? [])
