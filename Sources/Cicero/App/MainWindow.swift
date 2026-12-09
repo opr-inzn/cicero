@@ -315,10 +315,10 @@ private struct LocationSwitchAlert: ViewModifier {
         let families = model.familyNames(of: swapping)
         let otherCopies = request.plan.others.map(FaceCopy.init)
         let others = model.activeCopyPlaces(otherCopies)
-        let onePlace = Set(otherCopies.map(model.activeCopyPlace)).count <= 1
+        let oneOther = Set(otherCopies.map(model.activeCopyPlace)).count <= 1 && request.plan.switches.allSatisfy { $0.others.count <= 1 }
         var parts = [
             families.count <= 1
-                ? "Activating the copy of \(families.first ?? "this font") in \(request.source) will deactivate the active \(onePlace ? "copy" : "copies") \(others)."
+                ? "Activating the copy of \(families.first ?? "this font") in \(request.source) will deactivate the active \(oneOther ? "copy" : "copies") \(others)."
                 : "Activating the copies of \(families.listed()) in \(request.source) will deactivate the active copies \(others).",
         ]
         if !request.plan.alsoTurnsOff.isEmpty {
