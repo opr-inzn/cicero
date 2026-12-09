@@ -210,6 +210,17 @@ public enum ProblemDetector {
             return "Inactive"
         }
 
+        func state(of path: String) -> String {
+            let detail = detail(of: path)
+            switch detail {
+            case "Active", "Active from its own folder":
+                return "Font active from " + ((path as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath
+            case "Inactive": return "Font is inactive"
+            case "Adobe Fonts": return "Font from Adobe Fonts"
+            default: return "Font " + detail.prefix(1).lowercased() + detail.dropFirst()
+            }
+        }
+
         func unreachable(_ path: String) -> String? {
             if let volume = Reachability.disconnectedVolume(of: path) { return "Disk “\(volume)” isn’t connected" }
             guard let folder = folders.first(where: { library.unavailableFolders[$0.id] != nil && path.hasPrefix($0.path + "/") }) else { return nil }
@@ -468,6 +479,7 @@ public enum ProblemDetector {
             var groups: [[String]] = []
             var keep = Set<String>()
             var styles = 0
+            var states = Set<String>()
             for face in family.faces {
                 // Never the Font Library's files: the library keeps its fonts while they're off, copies of fonts in the user's folders among them.
                 let inactive = ([face.face.path] + face.otherCopies).filter { path in
@@ -478,6 +490,7 @@ public enum ProblemDetector {
                     .flatMap(identicalGroups).filter { $0.count >= 2 }
                 guard !spares.isEmpty else { continue }
                 styles += 1
+                states.insert(context.state(of: ([face.face.path] + face.otherCopies).first { context.detail(of: $0) != "Inactive" } ?? face.face.path))
                 for copies in spares {
                     for path in copies where !paths.contains(path) { paths.append(path) }
                     if !groups.contains(copies) { groups.append(copies) }
@@ -503,10 +516,18 @@ public enum ProblemDetector {
                 var removed = Set<String>(), removedIDs = Set<SpareCopies.FileID>()
                 return !ActivationEngine.isProtected(path) && context.copies.takeIfSpare(path, removed: &removed, removedIDs: &removedIDs)
             }
+            var files = paths.map { context.file($0) }
+            if groups.count >= 2 {
+                for index in files.indices {
+                    let path = files[index].path
+                    guard !keep.contains(path), let kept = groups.first(where: { $0.contains(path) })?.first(where: keep.contains) else { continue }
+                    files[index].detail = "Same as " + (kept as NSString).lastPathComponent
+                }
+            }
             problems.append(Problem(
                 id: "duplicate.\(family.id)", kind: .duplicates, title: family.name, family: family.id,
-                summary: styles == 1 ? "Inactive, in \(paths.count) files." : "\(styles) inactive styles in \(paths.count) files.",
-                files: paths.map { context.file($0) },
+                summary: "Identical copies" + (styles == 1 ? "" : ", \(styles) styles") + (states.count == 1 ? " · " + states.first! : "") + ".",
+                files: files,
                 fixes: extras.isEmpty ? [] : [.trash(extras)],
                 fileFixes: Dictionary(uniqueKeysWithValues: paths.map { ($0, [ProblemFix.reveal([$0])]) }),
                 extraCopies: extras,

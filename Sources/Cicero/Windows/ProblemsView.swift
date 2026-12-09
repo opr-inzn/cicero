@@ -43,18 +43,19 @@ struct ProblemsView: View {
                                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if isFirst { headerTop = $0 } }
                             let lines = ConflictLine.lines(of: group.problems)
                             let natural = Self.naturalWidths(of: lines)
-                            let widths = fitted(self.widths(natural: natural), actions: FixButtons.width(of: lines), natural: natural)
+                            let columns = Self.columns(of: lines)
+                            let widths = fitted(self.widths(natural: natural), actions: FixButtons.width(of: lines), natural: natural, columns: columns)
                             Section {
                                 ForEach(lines) { line in
                                     switch line.content {
                                     case .heading(let problem):
                                         FamilyHeading(problem: problem)
                                     case .row(let row, let isStriped):
-                                        ConflictRowView(row: row, widths: widths, trashing: trashing, marked: marked, isStriped: isStriped, marks: $marks)
+                                        ConflictRowView(row: row, widths: widths, columns: columns, trashing: trashing, marked: marked, isStriped: isStriped, marks: $marks)
                                     }
                                 }
                             } header: {
-                                header(widths: widths).background(Color.canvas)
+                                header(widths: widths, columns: columns).background(Color.canvas)
                             }
                         }
                     }
@@ -154,32 +155,40 @@ struct ProblemsView: View {
         return widths
     }
 
-    private func fitted(_ widths: [ConflictColumn: CGFloat], actions: CGFloat, natural: [ConflictColumn: CGFloat]) -> [ConflictColumn: CGFloat] {
+    private static func columns(of lines: [ConflictLine]) -> [ConflictColumn] {
+        let hasDetails = lines.contains { line in
+            guard case .row(let row, _) = line.content else { return false }
+            return !row.details.isEmpty
+        }
+        return ConflictColumn.resizable.filter { $0 != .details || hasDetails }
+    }
+
+    private func fitted(_ widths: [ConflictColumn: CGFloat], actions: CGFloat, natural: [ConflictColumn: CGFloat], columns: [ConflictColumn]) -> [ConflictColumn: CGFloat] {
         var widths = widths
         let name = natural[.name] ?? 0
         widths[.actions] = actions
-        let gaps = CGFloat(ConflictColumn.resizable.count) * ConflictColumn.spacing + 2 * ConflictColumn.inset + actions
-        var over = gaps + max(ConflictColumn.name.minimumWidth, name) + ConflictColumn.resizable.reduce(0) { $0 + widths[$1]! } - visibleWidth
-        for column in [ConflictColumn.folder, .details, .modified, .version] where over > 0 {
+        let gaps = CGFloat(columns.count) * ConflictColumn.spacing + 2 * ConflictColumn.inset + actions
+        var over = gaps + max(ConflictColumn.name.minimumWidth, name) + columns.reduce(0) { $0 + widths[$1]! } - visibleWidth
+        for column in [ConflictColumn.folder, .details, .modified, .version] where over > 0 && columns.contains(column) {
             let taken = min(over, widths[column]! - column.minimumWidth)
             widths[column]! -= taken
             over -= taken
         }
-        var spare = visibleWidth - gaps - max(ConflictColumn.name.minimumWidth, name) - ConflictColumn.resizable.reduce(0) { $0 + widths[$1]! }
+        var spare = visibleWidth - gaps - max(ConflictColumn.name.minimumWidth, name) - columns.reduce(0) { $0 + widths[$1]! }
         let saved = saved
-        for column in [ConflictColumn.folder, .details] where spare > 0 && saved[column] == nil {
+        for column in [ConflictColumn.folder, .details] where spare > 0 && saved[column] == nil && columns.contains(column) {
             let grown = min(spare, max(0, (natural[column] ?? 0) - widths[column]!))
             widths[column]! += grown
             spare -= grown
         }
-        widths[.name] = max(ConflictColumn.name.minimumWidth, visibleWidth - gaps - ConflictColumn.resizable.reduce(0) { $0 + widths[$1]! })
+        widths[.name] = max(ConflictColumn.name.minimumWidth, visibleWidth - gaps - columns.reduce(0) { $0 + widths[$1]! })
         return widths
     }
 
-    private func header(widths: [ConflictColumn: CGFloat]) -> some View {
+    private func header(widths: [ConflictColumn: CGFloat], columns: [ConflictColumn]) -> some View {
         HStack(spacing: 0) {
             Text(ConflictColumn.name.title).frame(width: widths[.name], alignment: .leading)
-            ForEach(ConflictColumn.resizable, id: \.self) { column in
+            ForEach(columns, id: \.self) { column in
                 ColumnDivider(resize: { resize(column, by: -$0, widths: widths) }, endResize: endResize, fit: {})
                 Text(column.title).frame(width: widths[column], alignment: .leading)
             }
@@ -326,6 +335,7 @@ private struct ConflictRow: Identifiable {
                 let fixes = problem.fileFixes[file.path] ?? []
                 var details = file.detail
                 if problem.kind == .sharedNames { details = file.preferredStyles.map { "Preferred for \($0)" } ?? file.note ?? "" }
+                if problem.kind != .sharedNames, details == "Active" || details == "Inactive" { details = "" }
                 return ConflictRow(
                     id: file.path, name: (file.path as NSString).lastPathComponent, path: file.path, folder: folder(of: file.path),
                     version: file.version, modified: file.modified, details: details,
@@ -473,6 +483,7 @@ private struct ConflictRowView: View {
     @Environment(AppModel.self) private var model
     let row: ConflictRow
     let widths: [ConflictColumn: CGFloat]
+    let columns: [ConflictColumn]
     let trashing: [Problem]
     let marked: Set<String>
     let isStriped: Bool
@@ -494,7 +505,7 @@ private struct ConflictRowView: View {
                 if !row.preferredFor.isEmpty { PreferredTag(names: row.preferredFor) }
             }
             .frame(width: widths[.name], alignment: .leading)
-            ForEach(ConflictColumn.resizable, id: \.self) { column in
+            ForEach(columns, id: \.self) { column in
                 Text(row.text(of: column))
                     .lineLimit(1)
                     .truncationMode(column == .folder ? .middle : .tail)
