@@ -78,6 +78,7 @@ final class Updates {
     @ObservationIgnored private var downloadNewestWhenReady = false
     @ObservationIgnored private var installWhenReady = false
     @ObservationIgnored private var isInstalling = false
+    @ObservationIgnored private var installTimeout: DispatchWorkItem?
     @ObservationIgnored private var isRemovingInstaller = false
     @ObservationIgnored private var isReplacing = false
     @ObservationIgnored private var isLooking = false
@@ -183,11 +184,22 @@ final class Updates {
     private func installNow(_ installReady: () -> Void) {
         isInstalling = true
         switching = Switching(full: "Restarting to install Cicero \(readyVersion ?? "")")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 35) { [weak self] in
-            self?.isInstalling = false
-            self?.switching = nil
-        }
+        installTimeout?.cancel()
+        let timeout = DispatchWorkItem { [weak self] in self?.stopInstalling() }
+        installTimeout = timeout
+        DispatchQueue.main.asyncAfter(deadline: .now() + 35, execute: timeout)
         installReady()
+    }
+
+    func quitCanceled() {
+        if isInstalling { stopInstalling() }
+    }
+
+    private func stopInstalling() {
+        installTimeout?.cancel()
+        installTimeout = nil
+        isInstalling = false
+        switching = nil
     }
 
     private func switchDirectly(to release: Release) {
@@ -370,6 +382,7 @@ final class Updates {
         self.removedInstaller = false
         if readyVersion != nil, !removedInstaller { clearReady() }
         guard let error = error as NSError? else {
+            if isInstalling { stopInstalling() }
             if wasCheckingTrack, status == .checking { status = .idle }
             if installWhenReady, readyVersion == nil, !downloadNewestWhenReady {
                 installWhenReady = false
@@ -379,6 +392,11 @@ final class Updates {
         }
         if removedInstaller, error.domain == SUSparkleErrorDomain, error.code == Int(SUError.installationError.rawValue) { return }
         let noUpdate = error.domain == SUSparkleErrorDomain && error.code == Int(SUError.noUpdateError.rawValue)
+        let canceled = error.domain == SUSparkleErrorDomain && error.code == Int(SUError.installationCanceledError.rawValue)
+        if isInstalling {
+            stopInstalling()
+            if !noUpdate, !canceled { AppDelegate.launchModel?.showToast("Couldn’t install the update. \(error.localizedDescription)") }
+        }
         if installWhenReady, !downloadNewestWhenReady {
             installWhenReady = false
             switching = nil

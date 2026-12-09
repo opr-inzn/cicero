@@ -21,6 +21,7 @@ struct CiceroApp: App {
         _updates = State(initialValue: updates)
         _promptWatcher = State(initialValue: promptWatcher)
         AppDelegate.launchModel = model
+        AppDelegate.launchUpdates = updates
         NotificationCenter.default.addObserver(forName: NSApplication.didFinishLaunchingNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
                 model.start()
@@ -271,6 +272,7 @@ struct CiceroCommands: Commands {
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @MainActor static var launchModel: AppModel?
+    @MainActor static var launchUpdates: Updates?
     var model: AppModel? {
         didSet { flush() }
     }
@@ -296,6 +298,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if let job = model.job {
             NSApp.bringForward()
             model.showToast(job.waitMessage)
+            Self.launchUpdates?.quitCanceled()
             return .terminateCancel
         }
         guard model.isWorking else { return .terminateNow }
@@ -305,6 +308,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 NSApp.bringForward()
                 model.showToast(message)
             }
+            if !finished { Self.launchUpdates?.quitCanceled() }
             sender.reply(toApplicationShouldTerminate: finished)
         }
         return .terminateLater
