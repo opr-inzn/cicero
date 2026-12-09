@@ -8,6 +8,8 @@
 # them all, the app shows the ones newer than the version a user has, and the GitHub release only its own. The version, the notes and
 # help/version-history.md change in this copy only, for the build, and are put back after it, so nothing is committed: the nightly's
 # tag is main's commit.
+# After it publishes, it deletes the GitHub releases of all but the 3 newest nightlies, after it adds their download counts to
+# docs/downloads.tsv. It keeps their tags, because nightly-notes.sh and the next nightly's number read them.
 #   ./scripts/nightly.sh            build and publish a nightly
 #   ./scripts/nightly.sh --dry-run  say which version and notes (all the sections) it would publish, and stop
 #   SPARKLE_KEY_FILE                sign the update with the key in this file, not the keychain's (see make-appcast.sh)
@@ -68,3 +70,22 @@ rm "$WITH_NOTES"
 
 ./scripts/release.sh "$VERSION"
 CICERO_NIGHTLY_BUILD=1 ./scripts/publish.sh
+
+COUNTS=docs/downloads.tsv
+if ! OLD=$(gh release list --limit 200 --json tagName,publishedAt,isDraft,isPrerelease --jq \
+    '[.[] | select(.isPrerelease and (.isDraft | not) and (.tagName | test("-nightly\\.[0-9]+$")) and .tagName != "v'"$VERSION"'")]
+     | sort_by(.publishedAt) | reverse | .[2:] | .[].tagName'); then
+    echo "Couldn't list the nightlies, so no old nightly release was deleted." >&2
+    OLD=
+fi
+for TAG in $OLD; do
+    SAVED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    if ROWS=$(gh release view "$TAG" --json assets --jq ".assets[] | [\"$SAVED\", \"$TAG\", .name, .downloadCount] | @tsv") &&
+        { [[ -f "$COUNTS" ]] || printf 'saved\trelease\tfile\tdownloads\n' > "$COUNTS"; } &&
+        { [[ -z "$ROWS" ]] || printf '%s\n' "$ROWS" >> "$COUNTS"; } &&
+        gh release delete "$TAG" --yes; then
+        echo "Deleted the GitHub release of $TAG. Its tag stays."
+    else
+        echo "Couldn't delete the GitHub release of $TAG." >&2
+    fi
+done
