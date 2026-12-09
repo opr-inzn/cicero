@@ -399,6 +399,7 @@ private struct DetailColumn: View {
                 .modifier(DetailPage(isCovered: isPageOpen))
                 .opacity(isPageOpen ? 0 : 1)
                 .allowsHitTesting(!isPageOpen)
+                .disabled(isPageOpen)
                 .accessibilityHidden(isPageOpen)
             if let familyID = model.openFamilyID {
                 // A page of its own for each family, so one opened from another's starts at the top rather than scrolled where the other was.
