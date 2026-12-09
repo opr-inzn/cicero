@@ -2,7 +2,7 @@
 
 Each version’s notes here become its release notes on the [releases page](https://github.com/opr-inzn/cicero/releases), and what Cicero shows in **Help → What’s New in Cicero**. Only `## <version>` sections, their paragraphs and their `- ` items show there.
 
-## Unreleased
+## 0.14.0
 
 - **Several styles on a font page:** choose **Add Sample** in the style menu above the sample text to try your text in more styles of the family at once. Each style has its own text. The first keeps the style menu in the bar, and each one you add has the same menu above it, with a button next to it to remove it. Size, tracking, leading, alignment and case apply to all of them. Cicero keeps the styles of each family for the next time you open its page.
 - **Random sample texts:** in the preview text’s **Presets** menu, and when you Control-click the sample text on a font page, choose **Pangram** for a random pangram, or **Wikipedia** for a text from a random article in the language you choose. Your Mac’s languages show first, and the others are in **Other Languages**. On a font page, a line under a Wikipedia text names its article. Click it to open the article.
@@ -13,9 +13,7 @@ Each version’s notes here become its release notes on the [releases page](http
 - **Subfolders:** make folders inside your folders, or import them with their folders from FontExplorer X.
 - **Export a folder with its subfolders:** **Export Fonts** on a folder keeps its subfolders as folders in the export, with each font in the folders it is in.
 - **No surprise downloads:** Cicero no longer makes macOS download online-only fonts from iCloud Drive, Dropbox or Google Drive on its own. When an action needs them, Cicero asks first and shows the download. The `cicero` command asks too, and downloads with `--yes`. A font the cloud service brings back goes on only if it was on before.
-- **Add Fonts where you are:** with a folder, tag, location or subfolder selected, **File → Add Fonts** (⌘O) adds the files there, as a drop on the window does. The panel says where they go.
 - **Random texts in the CLI:** `cicero compare --sample pangram` draws a random pangram, and `--sample wikipedia --language de` the start of a random Wikipedia article.
-- **Opens faster:** with a large library, Cicero is ready about 3 times sooner when you open it.
 - Performance improvements and bug fixes.
 
 ## 0.13.0

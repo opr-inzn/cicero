@@ -4,6 +4,20 @@ What changed in each version of Cicero, newest first. To download a version, see
 
 <!-- Written by scripts/make-version-history.sh from CHANGELOG.md. Change CHANGELOG.md, not this file. -->
 
+## 0.14.0
+
+- **Several styles on a font page:** choose **Add Sample** in the style menu above the sample text to try your text in more styles of the family at once. Each style has its own text. The first keeps the style menu in the bar, and each one you add has the same menu above it, with a button next to it to remove it. Size, tracking, leading, alignment and case apply to all of them. Cicero keeps the styles of each family for the next time you open its page.
+- **Random sample texts:** in the preview text’s **Presets** menu, and when you Control-click the sample text on a font page, choose **Pangram** for a random pangram, or **Wikipedia** for a text from a random article in the language you choose. Your Mac’s languages show first, and the others are in **Other Languages**. On a font page, a line under a Wikipedia text names its article. Click it to open the article.
+- **Wikipedia texts, waiting and errors:** while Cicero gets a text, the preview text shows “Getting a text from Wikipedia…”. If it can’t get one, a message at the bottom of the window says why: no internet connection, or Wikipedia didn’t answer.
+- **Language support, clearer:** in the Info panel, a key under the list in **Show All** under Languages now explains the green and gray checks.
+- **Missing characters, one click away:** in the Info panel, **Show Missing** under Coverage now opens a list instead of a menu. Each set shows how many characters it misses, and you click it to see them. Under Unicode Blocks, an arrow marks each block that is not complete.
+- **Several glyphs in one popup:** on a font page, ⌘-click or ⇧-click glyphs to select two or more (or press ⌘A for all shown glyphs, and Esc to clear). A popup shows them on top of each other on the baseline, with the last glyph you clicked solid and the others see-through behind it. **Copy Characters** copies their characters with a space between them, and **Copy as Vectors** copies one SVG file for each glyph.
+- **Subfolders:** make folders inside your folders, or import them with their folders from FontExplorer X.
+- **Export a folder with its subfolders:** **Export Fonts** on a folder keeps its subfolders as folders in the export, with each font in the folders it is in.
+- **No surprise downloads:** Cicero no longer makes macOS download online-only fonts from iCloud Drive, Dropbox or Google Drive on its own. When an action needs them, Cicero asks first and shows the download. The `cicero` command asks too, and downloads with `--yes`. A font the cloud service brings back goes on only if it was on before.
+- **Random texts in the CLI:** `cicero compare --sample pangram` draws a random pangram, and `--sample wikipedia --language de` the start of a random Wikipedia article.
+- Performance improvements and bug fixes.
+
 ## 0.13.0
 
 - **A new app icon:** Cicero’s icon is now a map of glyphs, blue in Light Mode and dark in Dark Mode.
