@@ -20,6 +20,7 @@ struct ActivationTitles {
 struct FamilyMenu: View {
     let families: [Family]
     let model: AppModel
+    var inShownLocation: Bool? = nil
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -33,18 +34,18 @@ struct FamilyMenu: View {
         let app = titles.app
         let online = model.hasOnlineOnlyStyles(families)
         if online || families.contains(where: \.hasActivatable) {
-            Button(titles.activate, systemImage: "checkmark.seal") { model.activate(families) }
+            Button(titles.activate, systemImage: "checkmark.seal") { model.activate(families, inShownLocation: inShownLocation) }
         }
         if let app, online || families.contains(where: { $0.position != .app }) {
             Button("Activate in \(app) Only", systemImage: "circle.lefthalf.filled") { model.useInAppOnly(families) }
         }
         if online || families.contains(where: \.hasTemporarilyActivatable) {
             Button(app != nil ? "Activate Temporarily in All Apps" : "Activate Temporarily", systemImage: "clock") {
-                model.activateTemporarily(families)
+                model.activateTemporarily(families, inShownLocation: inShownLocation)
             }
         }
         if families.contains(where: \.hasDeactivatable) {
-            Button(titles.deactivate, systemImage: "xmark.seal") { model.deactivate(families) }
+            Button(titles.deactivate, systemImage: "xmark.seal") { model.deactivate(families, inShownLocation: inShownLocation) }
         }
         if families.contains(where: { $0.faces.contains(where: \.isAdobeFonts) }) {
             if families.count == 1, let page = CreativeCloud.page(for: families[0]) {
@@ -82,8 +83,11 @@ struct FamilyMenu: View {
 
         Divider()
 
+        let hasFile = online || families.contains { $0.faces.contains { !$0.isMissingFile } }
         Button("Reveal in Finder", systemImage: "finder") { model.reveal(families) }
+            .disabled(!hasFile)
         Button("Export", systemImage: "square.and.arrow.up") { model.afterDownloadingOnlineStyles(of: families, to: .export) { model.exportFonts($0, named: nil) } }
+            .disabled(!hasFile)
 
         Divider()
 
@@ -91,6 +95,7 @@ struct FamilyMenu: View {
             Button("Remove from Library", systemImage: "minus.circle") { model.removeFromLibrary(families) }
         }
         Button("Move to Trash", systemImage: "trash") { model.requestTrash(families) }
+            .disabled(!hasFile)
     }
 
     private var note: String? {
@@ -159,20 +164,25 @@ struct StyleMenu: View {
         Text(face.state.label)
         if face.canActivate {
             Button("Activate Style", systemImage: "checkmark.seal") {
-                model.activate([face], title: "\(family.name) \(face.face.styleName)")
+                model.activate([face], title: "\(family.name) \(face.face.styleName)", inShownLocation: !model.shownPlaces.isEmpty)
             }
         }
         if face.canActivateTemporarily {
-            Button("Activate Temporarily", systemImage: "clock") { model.activateTemporarily([face]) }
+            Button("Activate Temporarily", systemImage: "clock") {
+                model.activateTemporarily([face], inShownLocation: !model.shownPlaces.isEmpty)
+            }
         }
         if face.canDeactivate {
-            Button("Deactivate Style", systemImage: "xmark.seal") { model.deactivate([face]) }
+            Button("Deactivate Style", systemImage: "xmark.seal") {
+                model.deactivate([face], inShownLocation: !model.shownPlaces.isEmpty)
+            }
         }
         CopySourcesMenu(styles: [face], model: model)
         Divider()
         Button("Show Similar Fonts", systemImage: "sparkle.magnifyingglass") { model.showSimilar(to: family, style: face) }
             .disabled(!model.canShowSimilar(family, style: face))
         Button("Reveal in Finder", systemImage: "finder") { model.reveal(path: face.face.path) }
+            .disabled(face.isMissingFile)
         Button("Copy PostScript Name", systemImage: "doc.on.clipboard") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(face.face.postScriptName, forType: .string)
@@ -199,6 +209,7 @@ struct StyleMenu: View {
         Button("Move Style to Trash", systemImage: "trash") {
             model.requestTrash([face], removing: family.faces.count == 1 ? [family.id] : [], title: "“\(family.name) \(face.face.styleName)”")
         }
+        .disabled(face.isMissingFile)
     }
 }
 

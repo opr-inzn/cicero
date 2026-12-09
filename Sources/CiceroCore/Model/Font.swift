@@ -353,9 +353,10 @@ public struct LibraryFace: Identifiable, Hashable, Sendable {
     public let app: String?
     public let folderIDs: Set<UUID>
     public let isAdobeFonts: Bool
+    public let isMissingFile: Bool
 
     public init(face: FontFace, state: FaceState, otherCopies: [String] = [], copies: [FaceCopy] = [], dateAdded: Date? = nil, app: String? = nil,
-                folderIDs: Set<UUID> = []) {
+                folderIDs: Set<UUID> = [], isMissingFile: Bool = false) {
         self.face = face
         self.state = state
         self.otherCopies = copies.isEmpty ? otherCopies : copies.map(\.face.path)
@@ -364,12 +365,14 @@ public struct LibraryFace: Identifiable, Hashable, Sendable {
         self.app = app
         self.folderIDs = folderIDs
         isAdobeFonts = ActiveSource.isAdobeFonts(face.path)
+        self.isMissingFile = isMissingFile
     }
 
     public var id: FaceID { face.id }
-    public var canActivate: Bool { !isAdobeFonts && (!state.isActive || state.temporaryScope != nil) }
-    public var canActivateTemporarily: Bool { !isAdobeFonts && (!state.isActive || state.temporaryScope == .whileAppsRun) }
+    public var canActivate: Bool { !isMissingFile && !isAdobeFonts && (!state.isActive || state.temporaryScope != nil) }
+    public var canActivateTemporarily: Bool { !isMissingFile && !isAdobeFonts && (!state.isActive || state.temporaryScope == .whileAppsRun) }
     public var canDeactivate: Bool {
+        guard !isMissingFile else { return false }
         if case .appOnly = state { return !isAdobeFonts }
         return state.source?.canDeactivate ?? false
     }
@@ -659,8 +662,12 @@ public struct Family: Identifiable, Hashable, Sendable {
         storage = Storage(fields, picks: nil)
     }
 
-    public func position(overriding faces: [FaceID: SwitchPosition]) -> SwitchPosition {
-        let positions = self.faces.map { faces[$0.id] ?? $0.position }
+    public func position(overriding faces: [FaceID: SwitchPosition], anyCopy: Bool = false) -> SwitchPosition {
+        let positions = self.faces.map { face -> SwitchPosition in
+            if let own = faces[face.id] { return own }
+            if anyCopy, let copy = face.copies.compactMap({ faces[$0.face.id] }).first(where: { $0 == .on }) { return copy }
+            return face.position
+        }
         return app == nil ? (positions.contains(.on) ? .on : positions.contains(.app) ? .app : .off) : SwitchPosition(positions)
     }
 

@@ -130,13 +130,14 @@ struct AxisControls: View {
         }
         let whole = model.library.family(family.id) ?? family
         let shown = StyleTesterStore.shared.shown(in: family, whole: whole)
-        let taken = shown.isEmpty ? [] : Set(shown.dropFirst().map(\.style)).union(Set(family.faces.map(\.id)).subtracting(whole.faces.map(\.id)))
+        let taken = shown.isEmpty ? [] : Set(shown.dropFirst().compactMap { family.face(matching: $0.style)?.id })
+            .union(Set(family.faces.filter { whole.face(matching: $0.id) == nil }.map(\.id)))
         if model.openFamilyID == family.id, let other = otherStyle(at: position, axes: axes, besides: style, taken: taken) {
             model.pageStyleID = other.id
             model.familyAxes[family.id] = nil
             return
         }
-        model.familyAxes[family.id] = AdjustedAxes(face: style.id, values: values)
+        model.familyAxes[family.id] = AdjustedAxes(face: (whole.face(matching: style.id) ?? style).id, values: values)
     }
 
     private func place(of style: LibraryFace, weight: Double) -> [String: Double] {

@@ -49,6 +49,7 @@ struct MainWindow: View {
         .sheet(item: $model.earlierImportPrompt) { EarlierImportSheet(prompt: $0) }
         .sheet(item: $model.duplicatePrompt) { DuplicatesSheet(prompt: $0) }
         .modifier(ReplaceAlerts())
+        .modifier(LocationSwitchAlert())
         .fontCacheSheet(isPresented: $model.isClearingCaches)
         .sheet(item: $model.editingSmartSet) { SmartSetEditor(original: $0) }
         .sheet(item: $model.editingCharacterSet) { CharacterSetEditor(original: $0) }
@@ -283,6 +284,49 @@ struct TakesStartFocus: ViewModifier {
             guard responder === window || afterPage && responder === window?.contentView else { return }
             focused.wrappedValue = true
         }
+    }
+}
+
+private struct LocationSwitchAlert: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content
+            .alert(
+                model.locationSwitchPrompt.map(Self.title) ?? "",
+                isPresented: Binding(get: { model.locationSwitchPrompt != nil }, set: { if !$0 { model.locationSwitchPrompt = nil } }),
+                presenting: model.locationSwitchPrompt
+            ) { request in
+                let one = Set(request.plan.styles.map(\.face.familyName)).count <= 1
+                Button(one ? "Use This Copy" : "Use These Copies") { model.confirmLocationSwitch(request) }
+                    .keyboardShortcut(.defaultAction)
+                Button("Cancel", role: .cancel) {}
+            } message: { request in
+                Text(message(request))
+            }
+    }
+
+    private static func title(_ request: LocationSwitchRequest) -> String {
+        let one = Set(request.plan.styles.map(\.face.familyName)).count <= 1
+        return one ? "Use Copy in \(request.source) Instead?" : "Use Copies in \(request.source) Instead?"
+    }
+
+    private func message(_ request: LocationSwitchRequest) -> String {
+        let swapping = request.plan.switches.compactMap { $0.others.isEmpty ? nil : $0.target }
+        let one = Set(swapping.map(\.face.familyName)).count <= 1
+        var parts = [
+            model.activeCopyMessage(for: swapping, copies: request.plan.others.map(FaceCopy.init)) + ".",
+            one ? "Turning this copy on will deactivate that copy." : "Turning these copies on will deactivate those copies.",
+        ]
+        if !request.plan.alsoTurnsOff.isEmpty {
+            let styles = request.plan.alsoTurnsOff
+            let shown = styles.count > 6 ? Array(styles.prefix(5)) + ["\(styles.count - 5) more"] : styles
+            parts.append("The file being deactivated also contains \(shown.listed()). \(styles.count == 1 ? "It will be deactivated" : "They will be deactivated") too.")
+        }
+        if !request.plan.locked.isEmpty {
+            parts.append(model.activeCopyMessage(for: request.plan.locked.map(\.face), copies: request.plan.locked.flatMap(\.copies)) + ", so it will stay as it is.")
+        }
+        return parts.joined(separator: " ")
     }
 }
 

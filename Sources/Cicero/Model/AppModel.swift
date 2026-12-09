@@ -84,7 +84,7 @@ final class AppModel {
     @ObservationIgnored private var applyingScan: Int?
     var fileDownloads: [UUID: DownloadProgress] = [:]
     @ObservationIgnored var fileDownloadTasks: [UUID: Task<[String], Never>] = [:]
-    private(set) var expectedFamilyPositions: [String: SwitchPosition] = [:]
+    private(set) var expectedFamilyIDs: Set<String> = []
     private(set) var expectedFacePositions: [FaceID: SwitchPosition] = [:]
 
     // MARK: User data
@@ -235,6 +235,7 @@ final class AppModel {
     var installPrompt: InstallPrompt?
     var manyActivationPrompt: ManyActivationPrompt?
     var copySwitchPrompt: CopySwitchRequest?
+    var locationSwitchPrompt: LocationSwitchRequest?
     var duplicatePrompt: DuplicatePrompt?
     var replacePrompt: DuplicatePrompt?
     var openAppsReplacePrompt: OpenAppsReplacePrompt?
@@ -312,7 +313,7 @@ final class AppModel {
     @ObservationIgnored private var fontdChangedDuringScan = false
     @ObservationIgnored private var fontsFolderCheck: Task<Void, Never>?
     @ObservationIgnored var visibleCache: (key: VisibleKey, families: [Family], ids: Set<String>)?
-    @ObservationIgnored var locationOnlyCache: (fingerprint: Int, place: SidebarItem, families: [String: Family])?
+    @ObservationIgnored var locationOnlyCache: (fingerprint: Int, dataRevision: Int, places: Set<SidebarItem>, families: [String: Family])?
     @ObservationIgnored var visibleCountsCache: (key: VisibleKey, active: Int, appOnly: [String])?
     @ObservationIgnored var fontRowsCache: (key: FontRowsKey, rows: [FontRow], families: [Family])?
     @ObservationIgnored let characterSetLookup = CharacterSetLookup()
@@ -1104,20 +1105,25 @@ final class AppModel {
             faces.merge(expectation.faces) { _, new in new }
             names.formUnion(expectation.families)
         }
-        var families: [String: SwitchPosition] = [:]
-        for name in names {
-            if let family = library.family(name) { families[name] = family.position(overriding: faces) }
-        }
-        if families != expectedFamilyPositions { expectedFamilyPositions = families }
+        if names != expectedFamilyIDs { expectedFamilyIDs = names }
         if faces != expectedFacePositions { expectedFacePositions = faces }
     }
 
-    func position(of family: Family) -> SwitchPosition {
-        expectedFamilyPositions[family.id] ?? family.position
+    func isExpecting(_ family: Family) -> Bool {
+        expectedFamilyIDs.contains(family.id)
     }
 
-    func position(of face: LibraryFace) -> SwitchPosition {
-        expectedFacePositions[face.id] ?? face.position
+    func position(of family: Family, anyCopy: Bool) -> SwitchPosition {
+        guard expectedFamilyIDs.contains(family.id) else { return family.position }
+        return family.position(overriding: expectedFacePositions, anyCopy: anyCopy)
+    }
+
+    func position(of face: LibraryFace, anyCopy: Bool) -> SwitchPosition {
+        if let own = expectedFacePositions[face.id] { return own }
+        if anyCopy, let copy = face.copies.compactMap({ expectedFacePositions[$0.face.id] }).first(where: { $0 == .on }) {
+            return copy
+        }
+        return face.position
     }
 
     // MARK: Toasts
@@ -1214,6 +1220,7 @@ final class AppModel {
         _ = documentFonts != nil
         _ = manyActivationPrompt != nil
         _ = copySwitchPrompt != nil
+        _ = locationSwitchPrompt != nil
         _ = duplicatePrompt != nil
         _ = replacePrompt != nil
         _ = openAppsReplacePrompt != nil
@@ -1236,7 +1243,7 @@ final class AppModel {
 
     private func isAsking(overActivationSheets: Bool) -> Bool {
         let hosts = overActivationSheets ? false : installPrompt != nil || documentFonts != nil
-        return hosts || manyActivationPrompt != nil || copySwitchPrompt != nil || duplicatePrompt != nil
+        return hosts || manyActivationPrompt != nil || copySwitchPrompt != nil || locationSwitchPrompt != nil || duplicatePrompt != nil
             || replacePrompt != nil || openAppsReplacePrompt != nil || trashPlan != nil || textPrompt != nil || newTagRequest != nil
             || editingSmartSet != nil || editingApps != nil || editingCharacterSet != nil || !deletingCharacterSets.isEmpty
             || isClearingCaches || importing != nil || earlierImportPrompt != nil || showsGuessingQuestion || showsBackupSheet
@@ -1441,6 +1448,12 @@ struct CopySwitchRequest: Identifiable {
     let id = UUID()
     var source: String
     var plan: CopySwitchPlan
+}
+
+struct LocationSwitchRequest: Identifiable {
+    let id = UUID()
+    var source: String
+    var plan: LocationSwitchPlan
 }
 
 struct OpenAppsReplacePrompt: Identifiable {

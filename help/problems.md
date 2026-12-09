@@ -21,9 +21,9 @@ Cicero never moves files that come with macOS or an app to the Trash, and never 
 
 The same font is in more than one file. If more than one copy is active, macOS uses only one, so apps may get an older version.
 
-Families with copies that are active come first. Then come families with the same file more than once in one place in your locations, while they’re inactive, like twice in one client’s folder.
+Families with copies that are active in more than one file come first. Then come families with the same file more than once in one place in your locations while inactive (like twice in one client’s folder), and families that have a copy in one of your locations as well as an unrelated copy in your Fonts folder, Cicero’s Library or macOS.
 
-- The extra copies start selected. Cicero keeps one copy of each style: the file Cicero installed a copy from, if there is one, and otherwise the one with the highest version. **Deselect All** clears the checkboxes, and **Select Extra Copies** selects them again.
+- Same-folder extra copies start selected. Cicero keeps one copy of each style: the file Cicero installed a copy from, if there is one, and otherwise the one with the highest version. Copies split between a location and your Fonts folder, Cicero’s Library or macOS start unselected so you can choose which copy to move to the Trash. **Deselect All** clears the checkboxes, and **Select Extra Copies** selects the default extra copies again.
 - Each style always keeps one copy. When you select the copy that would stay, the other one is deselected.
 - A green **Newest** tag marks the file with the highest version, when some others are older. It’s usually the one to keep.
 - A copy from [Adobe Fonts](activating.md#adobe-fonts) can’t be selected: only Creative Cloud can deactivate it. Your own copy next to it can be selected, but then only the copy from Adobe Fonts is left, and Creative Cloud can remove it at any time. Cicero warns you before it moves your copy to the Trash. **Manage in Adobe Fonts** opens the family’s page on the Adobe Fonts website, or **Manage in Creative Cloud** opens the Creative Cloud app. Deactivate the font there, and Creative Cloud takes its copy away.

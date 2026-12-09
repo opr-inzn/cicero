@@ -89,7 +89,9 @@ extension AppModel {
         documentList = nil
         externalSimilar = nil
         similarFamilyID = family.id
-        similarStyleID = style?.id
+        similarStyleID = style.flatMap { chosen in
+            library.family(family.id)?.faces.first { $0.id == chosen.id || $0.copies.contains { $0.face.id == chosen.id } }?.id ?? chosen.id
+        }
         openFamilyID = nil
         selectedIDs = [family.id]
         jumpTargets = [family.id]

@@ -521,10 +521,11 @@ public struct ActivationEngine: Sendable {
     }
 
     @concurrent
-    public func switchCopies(_ switches: [CopySwitch], method: InstallMethod, records: ActivationRecords) async -> ActivationResult {
+    public func switchCopies(_ switches: [CopySwitch], method: InstallMethod, records: ActivationRecords,
+                             trashingCopies: Bool = true) async -> ActivationResult {
         let origins = records.installedCopies
         var moved: [String: String] = [:]
-        let off = await deactivate(switches.flatMap(\.others), records: records, trashingCopies: true, moved: &moved)
+        let off = await deactivate(switches.flatMap(\.others), records: records, trashingCopies: trashingCopies, moved: &moved)
         let on = await activate(switches.compactMap(\.target), method: method, records: off.records)
         var result = ActivationResult(records: on.records, succeeded: on.succeeded, failed: off.failed + on.failed, message: "Switched")
         let stuck = Set(on.failed)

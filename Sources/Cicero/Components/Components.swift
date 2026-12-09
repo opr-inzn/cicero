@@ -271,7 +271,8 @@ struct ActivationSwitch: View {
 
     var body: some View {
         let isEnabled = family.hasActivatable || family.hasDeactivatable
-        MiniSwitch(position: model.position(of: family), isEnabled: isEnabled) { model.toggle(family) }
+            || (family.faces.allSatisfy(\.isMissingFile) && model.hasOnlineOnlyStyles([family]))
+        MiniSwitch(position: model.position(of: family, anyCopy: model.shownPlaces.isEmpty), isEnabled: isEnabled) { model.toggle(family) }
             .help(help)
             .accessibilityElement()
             .accessibilityLabel("Active")
@@ -283,8 +284,16 @@ struct ActivationSwitch: View {
     private var help: String {
         if family.state == .system { return "Installed with macOS" }
         if family.isAdobeFonts { return "From Adobe Fonts, managed in Creative Cloud" }
-        guard let app = family.app.map(FaceState.appDescription) else { return family.hasActive ? "Deactivate" : "Activate" }
-        return switch model.position(of: family) {
+        guard let app = family.app.map(FaceState.appDescription) else {
+            if family.hasActive { return "Deactivate" }
+            if let elsewhere = model.activeElsewherePlaces(of: family) {
+                return elsewhere.isLocked
+                    ? "Another copy is already active \(elsewhere.places)."
+                    : "Another copy is already active \(elsewhere.places). Click to switch to this copy."
+            }
+            return "Activate"
+        }
+        return switch model.position(of: family, anyCopy: model.shownPlaces.isEmpty) {
         case .app: "Active in \(app) only. Click to activate in all apps."
         case .on: "Active in all apps. Click to deactivate everywhere, including \(app)."
         case .off: "Inactive. Click to activate in \(app) only."
@@ -292,7 +301,7 @@ struct ActivationSwitch: View {
     }
 
     private var accessibilityValue: String {
-        switch model.position(of: family) {
+        switch model.position(of: family, anyCopy: model.shownPlaces.isEmpty) {
         case .on: "On"
         case .app: "On in \(family.app.map(FaceState.appDescription) ?? "one app") only"
         case .off: "Off"

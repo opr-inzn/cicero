@@ -101,12 +101,18 @@ extension AppModel {
 
     func family(_ id: String) -> Family? { library.family(id).map(shown) }
 
+    var shownPlaces: Set<SidebarItem> {
+        guard documentList == nil, similarFamilyID == nil, externalSimilar == nil, !selectedItems.isEmpty else { return [] }
+        return selectedItems.allSatisfy {
+            switch $0 {
+            case .folder, .subfolder: true
+            default: false
+            }
+        } ? selectedItems : []
+    }
+
     var shownPlace: SidebarItem? {
-        guard documentList == nil, similarFamilyID == nil, externalSimilar == nil, selectedItems.count == 1, let first = selectedItems.first else { return nil }
-        switch first {
-        case .folder, .subfolder: return first
-        default: return nil
-        }
+        shownPlaces.count == 1 ? shownPlaces.first : nil
     }
 
     var shownLocation: UUID? {
@@ -117,30 +123,80 @@ extension AppModel {
     }
 
     func shown(_ family: Family) -> Family {
-        guard let place = shownPlace else { return family }
-        return onlyIn(place)[family.id] ?? family
+        let places = shownPlaces
+        guard !places.isEmpty else { return family }
+        return onlyIn(places)[family.id] ?? family
+    }
+
+    func copyMatcher(for place: SidebarItem) -> ((FaceCopy) -> Bool)? {
+        let records = data.records, locations = locations
+        switch place {
+        case .folder(WatchedFolder.adobeFontsID):
+            return { ActiveSource.isAdobeFonts($0.face.path) }
+        case .folder(WatchedFolder.adobeAppsID):
+            let prefixes = WatchedFolder.appFontFolders().flatMap { FolderPath.prefixes(of: $0) }
+            let isInside = { (path: String) in prefixes.contains(where: path.hasPrefix) || WatchedFolder.detectAppName(forPath: path) != nil }
+            return { copy in
+                isInside(copy.face.path) || records.appFolderOrigins[copy.face.path].map(isInside) == true
+            }
+        case .folder(WatchedFolder.addedFilesID):
+            let added = Set(data.fontFiles.flatMap(FolderPath.spellings(of:)))
+            return { copy in
+                added.contains(copy.face.path) || copy.state.isActive && records.installedCopies[copy.face.path].map(added.contains) == true
+            }
+        case .folder(let id):
+            guard let folder = folder(id) else { return nil }
+            let prefixes = FolderPath.prefixes(of: folder)
+            let isInside = { (path: String) in prefixes.contains(where: path.hasPrefix) && !locations.isInInactiveFolder(path) }
+            let hasApp = folder.appName != nil
+            return { copy in
+                isInside(copy.face.path)
+                    || copy.state.isActive && records.installedCopies[copy.face.path].map(isInside) == true
+                    || hasApp && records.appFolderOrigins[copy.face.path].map(isInside) == true
+            }
+        case .subfolder(let id, let relativePath):
+            guard let folder = folder(id) else { return nil }
+            let prefixes = FolderPath.prefixes(of: folder, relativePath: relativePath)
+            let isInside = { (path: String) in prefixes.contains(where: path.hasPrefix) && !locations.isInInactiveFolder(path) }
+            let hasApp = folder.appName != nil
+            return { copy in
+                isInside(copy.face.path)
+                    || copy.state.isActive && records.installedCopies[copy.face.path].map(isInside) == true
+                    || hasApp && records.appFolderOrigins[copy.face.path].map(isInside) == true
+            }
+        default:
+            return nil
+        }
+    }
+
+    func copyMatcher(for places: Set<SidebarItem>) -> ((FaceCopy) -> Bool)? {
+        let matchers = places.compactMap(copyMatcher(for:))
+        guard !matchers.isEmpty else { return nil }
+        if matchers.count == 1 { return matchers[0] }
+        return { copy in matchers.contains { $0(copy) } }
     }
 
     func onlyIn(_ place: SidebarItem) -> [String: Family] {
-        if let cached = locationOnlyCache, cached.fingerprint == library.fingerprint, cached.place == place { return cached.families }
+        onlyIn([place])
+    }
+
+    func onlyIn(_ places: Set<SidebarItem>) -> [String: Family] {
+        guard !places.isEmpty else { return [:] }
+        if let cached = locationOnlyCache, cached.fingerprint == library.fingerprint, cached.dataRevision == dataRevision, cached.places == places {
+            return cached.families
+        }
         var families: [String: Family] = [:]
-        switch place {
-        case .folder(let location):
-            for family in library.families where family.folderIDs.contains(location) {
-                if let only = family.only(inLocation: location), only != family { families[family.id] = only }
-            }
-        case .subfolder(let location, let relativePath):
-            if let folder = folder(location) {
-                let prefixes = FolderPath.prefixes(of: folder, relativePath: relativePath)
-                let ids = library.folderTree(for: location)?.nodes[relativePath]?.families ?? []
-                for family in library.families where ids.contains(family.id) {
-                    if let only = family.only(insidePrefixes: prefixes), only != family { families[family.id] = only }
+        if let matches = copyMatcher(for: places) {
+            let tests = places.map(filter(for:))
+            for family in library.families where tests.contains(where: { $0(family) }) {
+                if let only = family.only(where: matches) {
+                    if only != family { families[family.id] = only }
+                } else {
+                    families[family.id] = family.inactiveWithoutFile()
                 }
             }
-        default:
-            break
         }
-        locationOnlyCache = (library.fingerprint, place, families)
+        locationOnlyCache = (library.fingerprint, dataRevision, places, families)
         return families
     }
 
@@ -165,7 +221,8 @@ extension AppModel {
     }
 
     private func inLibraryOrder(_ ids: Set<String>) -> [Family] {
-        let library = library, only = shownPlace.map(onlyIn)
+        let library = library, places = shownPlaces
+        let only = places.isEmpty ? nil : onlyIn(places)
         return ids.compactMap { library.position(of: $0) }.sorted().map { index in
             let family = library.families[index]
             return only?[family.id] ?? family
@@ -193,12 +250,13 @@ extension AppModel {
     var searchFeatures: [FeatureSetting] { SearchToken.features(of: searchTokens) }
 
     func variations(for family: Family, face: FaceID? = nil) -> [String: Double] {
-        guard let adjusted = familyAxes[family.id], adjusted.face == face ?? family.regular.id else { return [:] }
-        return adjusted.values
+        guard let adjusted = familyAxes[family.id] else { return [:] }
+        let target = face.flatMap { family.face(matching: $0) } ?? family.regular
+        return target.hasID(adjusted.face) ? adjusted.values : [:]
     }
 
     func previewStyle(of family: Family) -> (face: LibraryFace, weight: Double) {
-        if openFamilyID == family.id, let id = pageStyleID, let chosen = family.faces.first(where: { $0.id == id }) {
+        if openFamilyID == family.id, let id = pageStyleID, let chosen = family.face(matching: id) {
             return (chosen, chosen.face.styleWeight)
         }
         return unchosenStyle(of: family)
@@ -311,8 +369,9 @@ extension AppModel {
         var kept: [Int] = []
         for index in families.indices where keeps(families[index]) { kept.append(index) }
         let listed = kept.count == families.count ? families : kept.map { families[$0] }
-        if let place = shownPlace {
-            let only = onlyIn(place)
+        let places = shownPlaces
+        if !places.isEmpty {
+            let only = onlyIn(places)
             return listed.map { only[$0.id] ?? $0 }
         }
         return selectedItems == [.recent] ? Family.latestFirst(listed) : listed
@@ -410,8 +469,9 @@ extension AppModel {
     }
 
     func missingCount(_ set: CharacterSetDefinition, _ family: Family) -> Int? {
-        characterSetLookup.missingCount(set, face: family.regular.id, revision: coverageRevision) { [coverage] in
-            coverage.coverage(of: family.regular.id)?.scalars
+        let face = coverage.coverage(of: family.regular.id) != nil ? family.regular.id : (library.family(family.id)?.regular.id ?? family.regular.id)
+        return characterSetLookup.missingCount(set, face: face, revision: coverageRevision) { [coverage] in
+            coverage.coverage(of: face)?.scalars
         }
     }
 

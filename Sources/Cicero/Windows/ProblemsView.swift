@@ -349,7 +349,7 @@ private struct ConflictRow: Identifiable {
                 let fixes = problem.fileFixes[file.path] ?? []
                 var details = file.detail
                 if problem.kind == .sharedNames { details = file.preferredStyles.map { "Preferred for \($0)" } ?? file.note ?? "" }
-                if problem.kind != .sharedNames, details == "Active" || details == "Inactive" { details = "" }
+                if problem.kind != .sharedNames, !problem.showsFileStates, details == "Active" || details == "Inactive" { details = "" }
                 return ConflictRow(
                     id: file.path, name: (file.path as NSString).lastPathComponent, path: file.path, folder: folder(of: file.path),
                     version: file.version, modified: file.modified, details: details,

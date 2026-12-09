@@ -37,7 +37,7 @@ struct CompareWindow: View {
 
     var body: some View {
         let entries = model.compareEntries.compactMap { entry in
-            model.family(entry.familyID).map { family in
+            model.library.family(entry.familyID).map { family in
                 (entry: entry, family: family, path: CompareSample.face(for: entry, in: family).face.path)
             }
         }
