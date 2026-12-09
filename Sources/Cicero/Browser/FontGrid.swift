@@ -160,7 +160,7 @@ struct FontGrid: View {
         return await Task.detached(priority: priority) {
             SampleWidths.measured(of: families.filter(data.lists)).map { family in
                 let (style, weight) = family.previewStyle(for: SearchQuery(""))
-                let variations = axes[family.id].flatMap { $0.face == style.id ? $0.values : nil } ?? [:]
+                let variations = axes[family.id].flatMap { style.hasID($0.face) ? $0.values : nil } ?? [:]
                 return SampleWidths.Sample(face: style.face, text: text, weight: weight, variations: variations, features: [])
             }
         }.value

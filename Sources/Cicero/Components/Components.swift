@@ -283,7 +283,15 @@ struct ActivationSwitch: View {
     private var help: String {
         if family.state == .system { return "Installed with macOS" }
         if family.isAdobeFonts { return "From Adobe Fonts, managed in Creative Cloud" }
-        guard let app = family.app.map(FaceState.appDescription) else { return family.hasActive ? "Deactivate" : "Activate" }
+        guard let app = family.app.map(FaceState.appDescription) else {
+            if family.hasActive { return "Deactivate" }
+            if let elsewhere = model.activeElsewherePlaces(of: family) {
+                return elsewhere.isLocked
+                    ? "Another copy is already active \(elsewhere.places)."
+                    : "Another copy is already active \(elsewhere.places). Click to switch to this copy."
+            }
+            return "Activate"
+        }
         return switch model.position(of: family) {
         case .app: "Active in \(app) only. Click to activate in all apps."
         case .on: "Active in all apps. Click to deactivate everywhere, including \(app)."

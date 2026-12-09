@@ -159,14 +159,18 @@ struct StyleMenu: View {
         Text(face.state.label)
         if face.canActivate {
             Button("Activate Style", systemImage: "checkmark.seal") {
-                model.activate([face], title: "\(family.name) \(face.face.styleName)")
+                model.activate([face], title: "\(family.name) \(face.face.styleName)", inShownLocation: !model.shownPlaces.isEmpty)
             }
         }
         if face.canActivateTemporarily {
-            Button("Activate Temporarily", systemImage: "clock") { model.activateTemporarily([face]) }
+            Button("Activate Temporarily", systemImage: "clock") {
+                model.activateTemporarily([face], inShownLocation: !model.shownPlaces.isEmpty)
+            }
         }
         if face.canDeactivate {
-            Button("Deactivate Style", systemImage: "xmark.seal") { model.deactivate([face]) }
+            Button("Deactivate Style", systemImage: "xmark.seal") {
+                model.deactivate([face], inShownLocation: !model.shownPlaces.isEmpty)
+            }
         }
         CopySourcesMenu(styles: [face], model: model)
         Divider()

@@ -30,7 +30,7 @@ public enum ProblemKind: String, CaseIterable, Sendable {
         case .external:
             "These fonts are installed from their own folder on a disk or location that isn’t available now, so they’re inactive. Connect the disk or make the location available again, or forget them if it’s gone for good."
         case .duplicates:
-            "The same font file appears more than once in the same location. You can move selected files to the Trash, and Cicero always keeps at least one copy of each font."
+            "The same font appears in more than one file. You can move selected files to the Trash, and Cicero always keeps at least one copy of each font."
         }
     }
 }
@@ -231,6 +231,20 @@ public enum ProblemDetector {
 
         func isInWatchedFolder(_ path: String) -> Bool {
             locations.isInInactiveFolder(path) || folders.contains { path.hasPrefix($0.path + "/") }
+        }
+
+        func isInUserLocation(_ path: String) -> Bool {
+            guard !locations.isInInactiveFolder(path), !ActiveSource.isAdobeFonts(path), !ActivationEngine.isProtected(path) else { return false }
+            if let library = data.fontLibrary, path.hasPrefix(library.path + "/") { return false }
+            return data.fontFiles.contains(path) || folders.contains { $0.appName == nil && path.hasPrefix($0.path + "/") }
+        }
+
+        func isOutsideLocation(_ path: String) -> Bool {
+            guard !ActiveSource.isAdobeFonts(path) else { return false }
+            return path.hasPrefix(locations.userFonts.path + "/")
+                || path.hasPrefix(locations.allUsersFonts.path + "/")
+                || ActivationEngine.isProtected(path)
+                || data.fontLibrary.map { path.hasPrefix($0.path + "/") } == true
         }
 
         func versionNumber(of path: String) -> [Double] {
@@ -478,22 +492,49 @@ public enum ProblemDetector {
             var paths: [String] = []
             var groups: [[String]] = []
             var keep = Set<String>()
+            var newest = Set<String>()
             var styles = 0
             var states = Set<String>()
+            var hasCrossPlace = false
+            var allIdentical = true
             for face in family.faces {
+                let allPaths = [face.face.path] + face.otherCopies
                 // Never the Font Library's files: the library keeps its fonts while they're off, copies of fonts in the user's folders among them.
-                let inactive = ([face.face.path] + face.otherCopies).filter { path in
+                let inactive = allPaths.filter { path in
                     !context.library.activePaths.contains(path) && context.isInWatchedFolder(path) && !(fontLibrary.map(path.hasPrefix) ?? false)
                 }
                 // Copies in different places, like each client's folder, are for Use Copy From to choose between, not spares.
                 let spares = Dictionary(grouping: inactive) { place[$0] ?? ($0 as NSString).deletingLastPathComponent }.values
                     .flatMap(identicalGroups).filter { $0.count >= 2 }
-                guard !spares.isEmpty else { continue }
+
+                let activeCount = allPaths.count { context.library.activePaths.contains($0) }
+                let locationPaths = activeCount < 2 ? allPaths.filter(context.isInUserLocation) : []
+                let outsidePaths = locationPaths.isEmpty ? [] : allPaths.filter { out in
+                    context.isOutsideLocation(out) && (records.installedCopies[out].map { !locationPaths.contains($0) } ?? true)
+                }
+                let crossGroup = outsidePaths.isEmpty ? [] : (locationPaths + outsidePaths)
+
+                guard !spares.isEmpty || !crossGroup.isEmpty else { continue }
                 styles += 1
-                states.insert(context.state(of: ([face.face.path] + face.otherCopies).first { context.detail(of: $0) != "Inactive" } ?? face.face.path))
+                if crossGroup.isEmpty {
+                    states.insert(context.state(of: allPaths.first { context.detail(of: $0) != "Inactive" } ?? face.face.path))
+                } else {
+                    hasCrossPlace = true
+                    if !crossGroup.dropFirst().allSatisfy({ ActivationEngine.isIdenticalCopy(crossGroup[0], of: $0) }) {
+                        allIdentical = false
+                    }
+                    for path in crossGroup {
+                        if !paths.contains(path) { paths.append(path) }
+                        _ = context.version(of: path)
+                    }
+                    let sortedGroup = crossGroup.sorted()
+                    if !groups.contains(sortedGroup) { groups.append(sortedGroup) }
+                    newest.formUnion(context.newest(of: sortedGroup))
+                    for path in crossGroup { keep.insert(path) }
+                }
                 for copies in spares {
                     for path in copies where !paths.contains(path) { paths.append(path) }
-                    if !groups.contains(copies) { groups.append(copies) }
+                    if crossGroup.isEmpty, !groups.contains(copies) { groups.append(copies) }
                     for path in copies { _ = context.version(of: path) }
                     let kept = copies.first { origins.contains($0) } ?? copies.max { a, b in
                         let (va, vb) = (context.versionNumber(of: a), context.versionNumber(of: b))
@@ -502,6 +543,7 @@ public enum ProblemDetector {
                         if ca != cb { return ca }
                         return (Context.modified(a) ?? .distantPast) < (Context.modified(b) ?? .distantPast)
                     }!
+                    for path in copies where path != kept { keep.remove(path) }
                     keep.insert(kept)
                 }
             }
@@ -517,22 +559,31 @@ public enum ProblemDetector {
                 return !ActivationEngine.isProtected(path) && context.copies.takeIfSpare(path, removed: &removed, removedIDs: &removedIDs)
             }
             var files = paths.map { context.file($0) }
-            if groups.count >= 2 {
+            if !hasCrossPlace, groups.count >= 2 {
                 for index in files.indices {
                     let path = files[index].path
                     guard !keep.contains(path), let kept = groups.first(where: { $0.contains(path) })?.first(where: keep.contains) else { continue }
                     files[index].detail = "Same as " + (kept as NSString).lastPathComponent
                 }
             }
+            let summary: String
+            if hasCrossPlace {
+                summary = allIdentical
+                    ? "Identical copies" + (styles == 1 ? "" : ", \(styles) styles") + "."
+                    : (styles == 1 ? "In \(paths.count) files." : "\(styles) styles in \(paths.count) files.")
+            } else {
+                summary = "Identical copies" + (styles == 1 ? "" : ", \(styles) styles") + (states.count == 1 ? " · " + states.first! : "") + "."
+            }
             problems.append(Problem(
                 id: "duplicate.\(family.id)", kind: .duplicates, title: family.name, family: family.id,
-                summary: "Identical copies" + (styles == 1 ? "" : ", \(styles) styles") + (states.count == 1 ? " · " + states.first! : "") + ".",
+                summary: summary,
                 files: files,
                 fixes: extras.isEmpty ? [] : [.trash(extras)],
                 fileFixes: Dictionary(uniqueKeysWithValues: paths.map { ($0, [ProblemFix.reveal([$0])]) }),
                 extraCopies: extras,
                 copyGroups: groups.map { $0.sorted() },
-                trashable: Set(trashable)
+                trashable: Set(trashable),
+                newest: newest
             ))
         }
         return problems

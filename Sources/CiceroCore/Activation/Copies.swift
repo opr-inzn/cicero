@@ -11,7 +11,7 @@ public struct FaceCopy: Hashable, Sendable {
         self.app = app
     }
 
-    init(_ face: LibraryFace) {
+    public init(_ face: LibraryFace) {
         self.init(face: face.face, state: face.state, app: face.app)
     }
 
@@ -51,6 +51,14 @@ public struct CopySwitchPlan: Sendable {
     public var leavesOtherCopiesOn: Bool
 
     public var isEmpty: Bool { switches.allSatisfy { $0.target == nil && $0.others.isEmpty } }
+}
+
+public struct LocationSwitchPlan: Sendable {
+    public var switches: [CopySwitch]
+    public var styles: [LibraryFace]
+    public var others: [LibraryFace]
+    public var alsoTurnsOff: [String]
+    public var locked: [(face: LibraryFace, copies: [FaceCopy])]
 }
 
 public enum CopyChooser {
@@ -139,7 +147,7 @@ public enum CopyChooser {
             let target = choice.isInUse ? nil : choice.copy.libraryFace
             switches.append(CopySwitch(target: target, others: others))
         }
-        let moving = Set(source.choices.map(\.style.id))
+        let moving = Set(source.choices.flatMap { [$0.style.id] + $0.style.copies.map(\.face.id) })
         var alsoTurnsOff: [String] = []
         for family in library.families {
             for face in family.faces where face.state.isActive && !moving.contains(face.id) && leaving.contains(face.face.path) {
@@ -148,6 +156,48 @@ public enum CopyChooser {
         }
         return CopySwitchPlan(switches: switches, styles: source.choices.map(\.style), alsoTurnsOff: alsoTurnsOff,
                               leavesOtherCopiesOn: leavesOtherCopiesOn)
+    }
+
+    public static func locationSwitchPlan(for faces: [LibraryFace], records: ActivationRecords, library: Library) -> LocationSwitchPlan? {
+        var switches: [CopySwitch] = []
+        var styles: [LibraryFace] = []
+        var others: [LibraryFace] = []
+        var locked: [(face: LibraryFace, copies: [FaceCopy])] = []
+        var leaving = Set<String>()
+        for face in faces {
+            guard !face.state.isActive else {
+                switches.append(CopySwitch(target: face, others: []))
+                styles.append(face)
+                continue
+            }
+            let chosen = face.face.path
+            let otherActive = face.copies.filter { $0.state.isActive && records.installedCopies[$0.face.path] != chosen }
+            guard !otherActive.isEmpty else {
+                switches.append(CopySwitch(target: face, others: []))
+                styles.append(face)
+                continue
+            }
+            let blocked = otherActive.filter { !($0.state.source?.canDeactivate == true && !ActiveSource.isAdobeFonts($0.face.path)) }
+            if !blocked.isEmpty {
+                locked.append((face, blocked))
+                continue
+            }
+            let all = [FaceCopy(face)] + face.copies
+            let deactivating = otherActive.map { $0.libraryFace(among: all) }
+            switches.append(CopySwitch(target: face, others: deactivating))
+            styles.append(face)
+            others += deactivating
+            leaving.formUnion(deactivating.map(\.face.path))
+        }
+        guard !others.isEmpty || !locked.isEmpty else { return nil }
+        let moving = Set(styles.flatMap { [$0.id] + $0.copies.map(\.face.id) })
+        var alsoTurnsOff: [String] = []
+        for family in library.families {
+            for face in family.faces where face.state.isActive && !moving.contains(face.id) && leaving.contains(face.face.path) {
+                alsoTurnsOff.append("\(family.name) \(face.face.styleName)")
+            }
+        }
+        return LocationSwitchPlan(switches: switches, styles: styles, others: others, alsoTurnsOff: alsoTurnsOff, locked: locked)
     }
 
     static func isChoosable(_ copy: FaceCopy, installedFrom origin: String?, locations: Locations) -> Bool {
@@ -232,33 +282,59 @@ extension FontFace {
 }
 
 extension Family {
-    public var adobeFontsOnly: Family? {
-        if isAdobeFonts { return self }
-        let faces = faces.compactMap(\.adobeFontsCopy)
-        guard !faces.isEmpty else { return nil }
-        return Family(name: id, faces: faces, state: LibraryScanner.familyState(of: faces), folderIDs: folderIDs, manufacturer: manufacturer)
+    public func face(matching id: FaceID) -> LibraryFace? {
+        faces.first { $0.id == id } ?? faces.first { $0.copies.contains { $0.face.id == id } }
     }
 
-    public func only(inLocation id: UUID) -> Family? {
-        if id == WatchedFolder.adobeFontsID { return adobeFontsOnly }
-        let faces = faces.filter { $0.folderIDs.contains(id) }
-        guard !faces.isEmpty else { return nil }
-        guard faces.count < self.faces.count else { return self }
-        return Family(name: self.id, faces: faces, state: LibraryScanner.familyState(of: faces), folderIDs: folderIDs, manufacturer: manufacturer)
+    public func only(where matches: (FaceCopy) -> Bool) -> Family? {
+        var changed = false
+        var projected: [LibraryFace] = []
+        projected.reserveCapacity(faces.count)
+        for face in faces {
+            guard let copy = face.copy(where: matches) else {
+                changed = true
+                continue
+            }
+            if copy.id != face.id { changed = true }
+            projected.append(copy)
+        }
+        guard !projected.isEmpty else { return nil }
+        guard changed else { return self }
+        return Family(name: id, faces: projected, state: LibraryScanner.familyState(of: projected), folderIDs: folderIDs, manufacturer: manufacturer)
     }
 
-    public func only(insidePrefixes prefixes: [String]) -> Family? {
-        let faces = faces.compactMap { $0.copy(insidePrefixes: prefixes) }
-        guard !faces.isEmpty else { return nil }
-        guard faces != self.faces else { return self }
-        return Family(name: self.id, faces: faces, state: LibraryScanner.familyState(of: faces), folderIDs: folderIDs, manufacturer: manufacturer)
+    public func inactive() -> Family {
+        let projected = faces.map { face in
+            LibraryFace(face: face.face, state: .inactive, copies: face.copies, dateAdded: face.dateAdded, app: nil, folderIDs: face.folderIDs)
+        }
+        return Family(name: id, faces: projected, state: .inactive, folderIDs: folderIDs, manufacturer: manufacturer)
     }
 }
 
 extension LibraryFace {
+    public func hasID(_ id: FaceID) -> Bool {
+        self.id == id || copies.contains { $0.face.id == id }
+    }
     public var everyCopy: [LibraryFace] {
         let all = [FaceCopy(self)] + copies
         return [self] + copies.map { $0.libraryFace(among: all) }
+    }
+
+    public func copy(where matches: (FaceCopy) -> Bool) -> LibraryFace? {
+        let own = FaceCopy(self)
+        if copies.isEmpty { return matches(own) ? self : nil }
+        let all = [own] + copies
+        guard let winner = all.filter(matches).min(by: Self.precedes) else { return nil }
+        if winner.face.path == face.path { return self }
+        let others = all.filter { $0.face.path != winner.face.path }
+        return LibraryFace(face: winner.face, state: winner.state, copies: others, dateAdded: dateAdded, app: winner.app, folderIDs: folderIDs)
+    }
+
+    public func copies(where matches: (FaceCopy) -> Bool) -> [LibraryFace] {
+        let own = FaceCopy(self)
+        if copies.isEmpty { return matches(own) ? [self] : [] }
+        let all = [own] + copies
+        return all.filter(matches).sorted(by: Self.precedes).map { $0.face.path == face.path ? self : $0.libraryFace(among: all) }
     }
 
     public func copies(inside folder: String, records: ActivationRecords, locations: Locations) -> [LibraryFace] {
@@ -274,18 +350,10 @@ extension LibraryFace {
             return a.face.id < b.face.id
         }.map { $0.face.path == face.path ? self : $0.libraryFace(among: all) }
     }
-}
 
-private extension LibraryFace {
-    var adobeFontsCopy: LibraryFace? {
-        if isAdobeFonts { return self }
-        guard let adobe = copies.first(where: { ActiveSource.isAdobeFonts($0.face.path) }) else { return nil }
-        let others = [FaceCopy(self)] + copies.filter { $0.face.path != adobe.face.path }
-        return LibraryFace(face: adobe.face, state: adobe.state, copies: others, dateAdded: dateAdded, app: adobe.app, folderIDs: folderIDs)
-    }
-
-    func copy(insidePrefixes prefixes: [String]) -> LibraryFace? {
-        let paths = [face.path] + copies.map(\.face.path)
-        return paths.contains { path in prefixes.contains(where: path.hasPrefix) } ? self : nil
+    private static func precedes(_ a: FaceCopy, _ b: FaceCopy) -> Bool {
+        let rankA = LibraryScanner.copyRank(a.state, path: a.face.path)
+        let rankB = LibraryScanner.copyRank(b.state, path: b.face.path)
+        return rankA != rankB ? rankA < rankB : a.face.id < b.face.id
     }
 }

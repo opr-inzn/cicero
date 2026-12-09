@@ -73,6 +73,8 @@ The item they’re over lights up in the accent color. To drop several families 
 
 Add folders of fonts to see their fonts in your library. They’re listed under **Locations** in the sidebar. Cicero watches these folders, so fonts you add to them or take out show up or go away by themselves.
 
+When you select a location, a folder inside one, **Proofing**, **Adobe Fonts** or **Added Fonts**, each family’s switch, status, subtitle count, font page and Info panel show whether the files in that place are on or off, not copies of the same font elsewhere. If another copy of the font is already on elsewhere, turning it on in a location asks first before turning the other copy off and this copy on, or tells you when macOS, another app or Adobe Fonts keeps the other copy on; turning it off turns off only that location’s copy. Your **Folders** under **Folders** in the sidebar hold family lists rather than files, so they show each family’s state across your library.
+
 ### Add a location
 
 Choose **File → Add Location** (⇧⌘O), click **+** next to **Locations**, or click **+** in **Preferences → Locations**, and pick a folder of fonts. You can pick several folders at once. Or drag folders from the Finder onto the sidebar.
