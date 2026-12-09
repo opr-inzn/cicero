@@ -358,7 +358,8 @@ private struct LanguagePicker: View {
                     .noAutoFill()
                     .textFieldStyle(.roundedBorder)
                     .onSubmit {
-                        if let id = highlighted ?? languages.first?.id { selection = id }
+                        let shown = languages
+                        if let id = shown.first(where: { $0.id == highlighted })?.id ?? shown.first?.id { selection = id }
                         isPresented = false
                     }
                 List(languages, selection: $highlighted) { language in
