@@ -31,14 +31,14 @@ extension DocumentFonts {
                   let length = reader.uint(isLarge && Self.longLayerInfoKeys.contains(key) ? 8 : 4)
             else { break }
             let start = reader.offset
-            let padded = length + (length & 1)
             let next = start + length
             guard next <= limit else { break }
             if key == "Lr16" || key == "Lr32" {
                 let fonts = parseLayerRecords(&reader, data: data, isLarge: isLarge)
                 if !fonts.isEmpty { return fonts }
             }
-            reader.offset = start + padded <= limit && padded != length && !hasSignature(data, at: next) ? start + padded : next
+            let candidates = [next, start + (length + 1) / 2 * 2, start + (length + 3) / 4 * 4]
+            reader.offset = candidates.first { $0 <= limit && hasSignature(data, at: $0) } ?? next
         }
         return []
     }
