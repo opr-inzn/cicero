@@ -20,6 +20,7 @@ struct ActivationTitles {
 struct FamilyMenu: View {
     let families: [Family]
     let model: AppModel
+    var inShownLocation: Bool? = nil
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -33,18 +34,18 @@ struct FamilyMenu: View {
         let app = titles.app
         let online = model.hasOnlineOnlyStyles(families)
         if online || families.contains(where: \.hasActivatable) {
-            Button(titles.activate, systemImage: "checkmark.seal") { model.activate(families) }
+            Button(titles.activate, systemImage: "checkmark.seal") { model.activate(families, inShownLocation: inShownLocation) }
         }
         if let app, online || families.contains(where: { $0.position != .app }) {
             Button("Activate in \(app) Only", systemImage: "circle.lefthalf.filled") { model.useInAppOnly(families) }
         }
         if online || families.contains(where: \.hasTemporarilyActivatable) {
             Button(app != nil ? "Activate Temporarily in All Apps" : "Activate Temporarily", systemImage: "clock") {
-                model.activateTemporarily(families)
+                model.activateTemporarily(families, inShownLocation: inShownLocation)
             }
         }
         if families.contains(where: \.hasDeactivatable) {
-            Button(titles.deactivate, systemImage: "xmark.seal") { model.deactivate(families) }
+            Button(titles.deactivate, systemImage: "xmark.seal") { model.deactivate(families, inShownLocation: inShownLocation) }
         }
         if families.contains(where: { $0.faces.contains(where: \.isAdobeFonts) }) {
             if families.count == 1, let page = CreativeCloud.page(for: families[0]) {

@@ -331,12 +331,11 @@ private struct ConflictRow: Identifiable {
 
     static func rows(of problem: Problem) -> [ConflictRow] {
         if problem.kind.listsFilesUnderTitle {
-            let hidesPlainState = problem.kind != .sharedNames && Set(problem.files.map(\.detail)).count <= 1
             return problem.files.map { file in
                 let fixes = problem.fileFixes[file.path] ?? []
                 var details = file.detail
                 if problem.kind == .sharedNames { details = file.preferredStyles.map { "Preferred for \($0)" } ?? file.note ?? "" }
-                if hidesPlainState, details == "Active" || details == "Inactive" { details = "" }
+                if problem.kind != .sharedNames, !problem.showsFileStates, details == "Active" || details == "Inactive" { details = "" }
                 return ConflictRow(
                     id: file.path, name: (file.path as NSString).lastPathComponent, path: file.path, folder: folder(of: file.path),
                     version: file.version, modified: file.modified, details: details,

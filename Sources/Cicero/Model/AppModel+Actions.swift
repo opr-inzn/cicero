@@ -4,13 +4,15 @@ import CiceroCore
 extension AppModel {
     // MARK: Activation
 
-    func activate(_ families: [Family], confirmed: Bool = false) {
-        let title = Self.title(for: families), inShownLocation = !shownPlaces.isEmpty
-        if !confirmed, askFirstAboutMany(families, title: title, temporarily: false, then: { [weak self] in self?.activate(families, confirmed: true) }) {
+    func activate(_ families: [Family], confirmed: Bool = false, inShownLocation: Bool? = nil) {
+        let title = Self.title(for: families), inLocation = inShownLocation ?? !shownPlaces.isEmpty
+        if !confirmed, askFirstAboutMany(families, title: title, temporarily: false, then: { [weak self] in
+            self?.activate(families, confirmed: true, inShownLocation: inLocation)
+        }) {
             return
         }
         afterDownloadingOnlineStyles(of: families, to: .turnOn) { [self] families in
-            activate(families.flatMap(\.faces), title: Self.title(for: families), confirmed: confirmed, inShownLocation: inShownLocation)
+            activate(families.flatMap(\.faces), title: Self.title(for: families), confirmed: confirmed, inShownLocation: inLocation)
         }
     }
 
@@ -82,7 +84,7 @@ extension AppModel {
             return ask(overActivationSheets: true) { $0.manyActivationPrompt = prompt }
         }
         if inShownLocation, let plan = CopyChooser.locationSwitchPlan(for: targets, records: data.records, library: library) {
-            return handleLocationSwitch(plan, temporarily: false)
+            return handleLocationSwitch(plan)
         }
         performActivation(targets)
     }
@@ -102,13 +104,15 @@ extension AppModel {
         }
     }
 
-    func activateTemporarily(_ families: [Family], confirmed: Bool = false) {
-        let inShownLocation = !shownPlaces.isEmpty
-        if !confirmed, askFirstAboutMany(families, title: "", temporarily: true, then: { [weak self] in self?.activateTemporarily(families, confirmed: true) }) {
+    func activateTemporarily(_ families: [Family], confirmed: Bool = false, inShownLocation: Bool? = nil) {
+        let inLocation = inShownLocation ?? !shownPlaces.isEmpty
+        if !confirmed, askFirstAboutMany(families, title: "", temporarily: true, then: { [weak self] in
+            self?.activateTemporarily(families, confirmed: true, inShownLocation: inLocation)
+        }) {
             return
         }
         afterDownloadingOnlineStyles(of: families, to: .turnOn) { [self] families in
-            activateTemporarily(families.flatMap(\.faces), confirmed: confirmed, inShownLocation: inShownLocation)
+            activateTemporarily(families.flatMap(\.faces), confirmed: confirmed, inShownLocation: inLocation)
         }
     }
 
@@ -121,8 +125,19 @@ extension AppModel {
             }
             return ask(overActivationSheets: true) { $0.manyActivationPrompt = prompt }
         }
-        if inShownLocation, let plan = CopyChooser.locationSwitchPlan(for: targets, records: data.records, library: library) {
-            return handleLocationSwitch(plan, temporarily: true)
+        if inShownLocation {
+            let installedCopies = data.records.installedCopies
+            var free: [LibraryFace] = []
+            var blocked: [(face: LibraryFace, copies: [FaceCopy])] = []
+            for face in targets {
+                let others = face.copies.filter { $0.state.isActive && installedCopies[$0.face.path] != face.face.path }
+                if others.isEmpty { free.append(face) } else { blocked.append((face, others)) }
+            }
+            if !blocked.isEmpty {
+                let note = activeCopyMessage(for: blocked.map(\.face), copies: blocked.flatMap(\.copies))
+                guard !free.isEmpty else { return showToast(note) }
+                return performTemporaryActivation(free, note: note)
+            }
         }
         performTemporaryActivation(targets)
     }
@@ -141,19 +156,14 @@ extension AppModel {
         }
     }
 
-    private func handleLocationSwitch(_ plan: LocationSwitchPlan, temporarily: Bool) {
+    private func handleLocationSwitch(_ plan: LocationSwitchPlan) {
         if plan.others.isEmpty {
             let note = activeCopyMessage(for: plan.locked.map(\.face), copies: plan.locked.flatMap(\.copies))
             guard !plan.styles.isEmpty else { return showToast(note) }
-            if temporarily {
-                performTemporaryActivation(plan.styles, note: note)
-            } else {
-                performActivation(plan.styles, note: note)
-            }
-            return
+            return performActivation(plan.styles, note: note)
         }
         let source = shownLocationName()
-        ask { $0.locationSwitchPrompt = LocationSwitchRequest(source: source, plan: plan, temporarily: temporarily) }
+        ask { $0.locationSwitchPrompt = LocationSwitchRequest(source: source, plan: plan) }
     }
 
     func confirmLocationSwitch(_ request: LocationSwitchRequest) {
@@ -166,12 +176,11 @@ extension AppModel {
             enqueue { model in
                 let records = model.data.records
                 var result = await model.engine.switchCopies(
-                    request.plan.switches, method: .inPlace, records: records, trashingCopies: false, temporarily: request.temporarily
+                    request.plan.switches, method: .inPlace, records: records, trashingCopies: false
                 )
                 if result.failed.isEmpty {
                     let count = Set(request.plan.styles.map(\.face.familyName)).count
                     result.message = (count == 1 ? "Using copy in \(request.source)" : "Using copies in \(request.source)")
-                        + (request.temporarily ? " until Cicero quits" : "")
                         + (lockedNote.map { ". \($0)" } ?? "")
                 }
                 let undo = result.failed.isEmpty ? model.undo(restoring: restoring, result: result, records: records) : nil
@@ -200,8 +209,8 @@ extension AppModel {
         manyActivationPrompt = nil
     }
 
-    func deactivate(_ families: [Family]) {
-        deactivate(families.flatMap(\.faces), inShownLocation: !shownPlaces.isEmpty)
+    func deactivate(_ families: [Family], inShownLocation: Bool? = nil) {
+        deactivate(families.flatMap(\.faces), inShownLocation: inShownLocation ?? !shownPlaces.isEmpty)
     }
 
     func deactivate(_ faces: [LibraryFace], inShownLocation: Bool = false) {
@@ -462,7 +471,7 @@ extension AppModel {
         switch copy.state.source {
         case .macOS: return "with macOS"
         case .allUsers: return "for all users"
-        case .app: return "in another app"
+        case .app, .otherApp: return "in another app"
         case .adobeFonts: return "in Adobe Fonts"
         default: break
         }
@@ -482,7 +491,7 @@ extension AppModel {
         }
         guard !others.isEmpty else { return nil }
         let places = others.map(activeCopyPlace).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.listed()
-        let isLocked = others.allSatisfy { !($0.state.source?.canDeactivate == true && !ActiveSource.isAdobeFonts($0.face.path)) }
+        let isLocked = others.contains { !CopyChooser.canSwapOff($0) }
         return (places, isLocked)
     }
 
@@ -970,7 +979,7 @@ extension AppModel {
         onlineOnlyFiles(in: DownloadScope(folder: id, relativePath: rel)).count
     }
 
-    private func onlineOnlyFiles(in scope: DownloadScope) -> [String] {
+    func onlineOnlyFiles(in scope: DownloadScope) -> [String] {
         let paths = library.onlineOnlyFiles[scope.folder] ?? []
         guard let rel = scope.relativePath, !paths.isEmpty else { return paths }
         guard let folder = folder(scope.folder) else { return [] }

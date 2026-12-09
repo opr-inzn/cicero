@@ -158,6 +158,14 @@ public enum CopyChooser {
                               leavesOtherCopiesOn: leavesOtherCopiesOn)
     }
 
+    public static func canSwapOff(_ copy: FaceCopy) -> Bool {
+        guard copy.app == nil, !ActiveSource.isAdobeFonts(copy.face.path) else { return false }
+        switch copy.state.source {
+        case .inPlace, .fontsFolder, .temporary(.untilQuit): return true
+        default: return false
+        }
+    }
+
     public static func locationSwitchPlan(for faces: [LibraryFace], records: ActivationRecords, library: Library) -> LocationSwitchPlan? {
         var switches: [CopySwitch] = []
         var styles: [LibraryFace] = []
@@ -177,7 +185,7 @@ public enum CopyChooser {
                 styles.append(face)
                 continue
             }
-            let blocked = otherActive.filter { !($0.state.source?.canDeactivate == true && !ActiveSource.isAdobeFonts($0.face.path)) }
+            let blocked = otherActive.filter { !canSwapOff($0) }
             if !blocked.isEmpty {
                 locked.append((face, blocked))
                 continue
@@ -303,9 +311,13 @@ extension Family {
         return Family(name: id, faces: projected, state: LibraryScanner.familyState(of: projected), folderIDs: folderIDs, manufacturer: manufacturer)
     }
 
-    public func inactive() -> Family {
+    public func inactive(at path: String) -> Family {
         let projected = faces.map { face in
-            LibraryFace(face: face.face, state: .inactive, copies: face.copies, dateAdded: face.dateAdded, app: nil, folderIDs: face.folderIDs)
+            LibraryFace(
+                face: face.face.at(path), state: .inactive,
+                copies: [FaceCopy(face)] + face.copies,
+                dateAdded: face.dateAdded, app: nil, folderIDs: face.folderIDs
+            )
         }
         return Family(name: id, faces: projected, state: .inactive, folderIDs: folderIDs, manufacturer: manufacturer)
     }

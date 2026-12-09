@@ -1,5 +1,6 @@
 import CoreText
 import Foundation
+import Synchronization
 
 public enum ProblemKind: String, CaseIterable, Sendable {
     case installedTwice, missing, unreadable, external, duplicates, sharedNames
@@ -101,11 +102,12 @@ public struct Problem: Identifiable, Hashable, Sendable {
     public var trashable: Set<String>
     public var newest: Set<String>
     public var leavesAdobeFonts: Set<String>
+    public var showsFileStates: Bool
 
     public init(id: String, kind: ProblemKind, title: String, family: String? = nil, summary: String, files: [ProblemFile], fixes: [ProblemFix],
                 fileFixes: [String: [ProblemFix]],
                 extraCopies: [String] = [], copyGroups: [[String]] = [], trashable: Set<String> = [], newest: Set<String> = [],
-                leavesAdobeFonts: Set<String> = []) {
+                leavesAdobeFonts: Set<String> = [], showsFileStates: Bool = false) {
         self.id = id
         self.kind = kind
         self.title = title
@@ -119,6 +121,7 @@ public struct Problem: Identifiable, Hashable, Sendable {
         self.trashable = trashable
         self.newest = newest
         self.leavesAdobeFonts = leavesAdobeFonts
+        self.showsFileStates = showsFileStates
     }
 }
 
@@ -150,6 +153,7 @@ public enum ProblemDetector {
         let data: UserData
         let locations: Locations
         let folders: [WatchedFolder]
+        let fontFiles: Set<String>
         let fileForName: (String) -> String?
         var copies: SpareCopies
         private var versions: [String: String?] = [:]
@@ -160,6 +164,7 @@ public enum ProblemDetector {
             self.locations = locations
             self.fileForName = fileForName
             folders = data.scannedFolders().map(data.named)
+            fontFiles = Set(data.fontFiles)
             copies = SpareCopies(library)
             var knownVersions: [String: String?] = [:]
             for family in library.families {
@@ -236,7 +241,7 @@ public enum ProblemDetector {
         func isInUserLocation(_ path: String) -> Bool {
             guard !locations.isInInactiveFolder(path), !ActiveSource.isAdobeFonts(path), !ActivationEngine.isProtected(path) else { return false }
             if let library = data.fontLibrary, path.hasPrefix(library.path + "/") { return false }
-            return data.fontFiles.contains(path) || folders.contains { $0.appName == nil && path.hasPrefix($0.path + "/") }
+            return fontFiles.contains(path) || folders.contains { $0.appName == nil && path.hasPrefix($0.path + "/") }
         }
 
         func isOutsideLocation(_ path: String) -> Bool {
@@ -520,7 +525,7 @@ public enum ProblemDetector {
                     states.insert(context.state(of: allPaths.first { context.detail(of: $0) != "Inactive" } ?? face.face.path))
                 } else {
                     hasCrossPlace = true
-                    if !crossGroup.dropFirst().allSatisfy({ ActivationEngine.isIdenticalCopy(crossGroup[0], of: $0) }) {
+                    if allIdentical, !crossGroup.dropFirst().allSatisfy({ IdenticalCopyCache.isIdenticalCopy(crossGroup[0], of: $0) }) {
                         allIdentical = false
                     }
                     for path in crossGroup {
@@ -583,7 +588,8 @@ public enum ProblemDetector {
                 extraCopies: extras,
                 copyGroups: groups.map { $0.sorted() },
                 trashable: Set(trashable),
-                newest: newest
+                newest: newest,
+                showsFileStates: hasCrossPlace
             ))
         }
         return problems
@@ -597,7 +603,7 @@ public enum ProblemDetector {
     private static func identicalGroups(_ paths: [String]) -> [[String]] {
         var groups: [[String]] = []
         for path in paths {
-            if let index = groups.firstIndex(where: { ActivationEngine.isIdenticalCopy($0[0], of: path) }) {
+            if let index = groups.firstIndex(where: { IdenticalCopyCache.isIdenticalCopy($0[0], of: path) }) {
                 groups[index].append(path)
             } else {
                 groups.append([path])
@@ -670,6 +676,43 @@ public enum ProblemDetector {
                 fixes: [.forgetInPlace(path)], fileFixes: [:]
             )
         }
+    }
+}
+
+private enum IdenticalCopyCache {
+    private struct Stamp: Hashable {
+        var path: String
+        var size: Int64
+        var mtimeSec: Int
+        var mtimeNsec: Int
+    }
+
+    private struct Key: Hashable {
+        var a: Stamp
+        var b: Stamp
+    }
+
+    private static let cache = Mutex<[Key: Bool]>([:])
+    private static let limit = 4096
+
+    static func isIdenticalCopy(_ path: String, of original: String) -> Bool {
+        var copy = stat(), source = stat()
+        guard stat(path, &copy) == 0, stat(original, &source) == 0,
+              copy.st_mode & S_IFMT == S_IFREG, source.st_mode & S_IFMT == S_IFREG,
+              copy.st_dev != source.st_dev || copy.st_ino != source.st_ino,
+              copy.st_size == source.st_size,
+              (copy.st_flags | source.st_flags) & UInt32(SF_DATALESS) == 0
+        else { return false }
+        let s1 = Stamp(path: path, size: copy.st_size, mtimeSec: copy.st_mtimespec.tv_sec, mtimeNsec: copy.st_mtimespec.tv_nsec)
+        let s2 = Stamp(path: original, size: source.st_size, mtimeSec: source.st_mtimespec.tv_sec, mtimeNsec: source.st_mtimespec.tv_nsec)
+        let key = path <= original ? Key(a: s1, b: s2) : Key(a: s2, b: s1)
+        if let hit = cache.withLock({ $0[key] }) { return hit }
+        let equal = FileManager.default.contentsEqual(atPath: path, andPath: original)
+        cache.withLock { store in
+            if store.count >= limit { store.removeAll(keepingCapacity: true) }
+            store[key] = equal
+        }
+        return equal
     }
 }
 

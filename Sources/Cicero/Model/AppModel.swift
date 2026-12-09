@@ -1450,7 +1450,6 @@ struct LocationSwitchRequest: Identifiable {
     let id = UUID()
     var source: String
     var plan: LocationSwitchPlan
-    var temporarily: Bool
 }
 
 struct OpenAppsReplacePrompt: Identifiable {

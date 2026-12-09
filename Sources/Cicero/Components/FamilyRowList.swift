@@ -91,8 +91,8 @@ struct FamilyRowList<Row: View>: View {
                 focused = true
                 FamilySelection.click(family.id, in: ids, selection: &selection, anchor: &anchor)
             })
-            .contextMenu { FamilyMenu(families: targets(for: family.id, in: ids).compactMap(model.family), model: model) }
-            .familyDrag { targets(for: family.id, in: ids).compactMap(model.family) }
+            .contextMenu { FamilyMenu(families: targets(for: family.id, in: ids).compactMap(model.library.family), model: model, inShownLocation: false) }
+            .familyDrag { targets(for: family.id, in: ids).compactMap(model.library.family) }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { open(family.id) }
