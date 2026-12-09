@@ -30,18 +30,27 @@ if ! xcrun notarytool history --keychain-profile "$PROFILE" >/dev/null 2>&1; the
 fi
 
 if [[ $# -ge 1 ]]; then
-    plutil -replace CFBundleShortVersionString -string "$1" Resources/Info.plist
+    CURRENT_VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resources/Info.plist)
     CURRENT_BUILD=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' Resources/Info.plist)
+    plutil -replace CFBundleShortVersionString -string "$1" Resources/Info.plist
     BASE="${CURRENT_BUILD%%.*}"
     if [[ "$1" =~ -nightly\.([0-9]+)$ ]]; then
         NIGHTLY_NUM="${BASH_REMATCH[1]}"
+        BASE_VER="${1%%-nightly.*}"
+        STABLE_VER="${CURRENT_VERSION%%-nightly.*}"
         FEED=${CICERO_FEED_URL:-https://github.com/opr-inzn/cicero/releases/latest/download/appcast.xml}
         if FEED_TEXT=$(curl -fsSL --max-time 30 "$FEED" 2>/dev/null); then
-            STABLE=$(awk '/<item>/{b=""} {b=b $0} /<\/item>/{if (b !~ /<sparkle:channel>/) print b}' <<<"$FEED_TEXT" |
-                sed -n 's|.*<sparkle:version>\([0-9.]*\)</sparkle:version>.*|\1|p' | sort -V | tail -1)
+            STABLE_ITEM=$(awk '/<item>/{b=""} {b=b $0} /<\/item>/{if (b !~ /<sparkle:channel>/) print b}' <<<"$FEED_TEXT")
+            STABLE=$(sed -n 's|.*<sparkle:version>\([0-9.]*\)</sparkle:version>.*|\1|p' <<<"$STABLE_ITEM" | sort -V | tail -1)
+            FEED_STABLE_VER=$(sed -n 's|.*<sparkle:shortVersionString>\([^<]*\)</sparkle:shortVersionString>.*|\1|p' <<<"$STABLE_ITEM" | tail -1)
             [[ -n "$STABLE" ]] && BASE="$STABLE"
+            [[ -n "$FEED_STABLE_VER" ]] && STABLE_VER="$FEED_STABLE_VER"
         fi
-        BUILD="$BASE.$NIGHTLY_NUM"
+        if [[ -n "$STABLE_VER" && "$BASE_VER" == "$STABLE_VER" ]]; then
+            BUILD="$BASE.0.$NIGHTLY_NUM"
+        else
+            BUILD="$BASE.$NIGHTLY_NUM"
+        fi
     else
         BUILD=$(( BASE + 1 ))
     fi

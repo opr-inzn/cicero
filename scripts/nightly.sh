@@ -2,7 +2,7 @@
 # Builds and publishes a nightly of main with release.sh and publish.sh. The nightly workflow (.github/workflows/nightly.yml)
 # runs it every 2 hours on the Mac that releases, and it works by hand too. It does nothing when main has no commits since the last
 # release or nightly, or when the last nightly is newer than CICERO_NIGHTLY_GAP_HOURS.
-# The version is the next one with -nightly.<n>: 0.14.0-nightly.3 after v0.13.0 and two nightlies of 0.14.0, or the version in
+# The version is the next one with -nightly.<n>: 0.14.1-nightly.3 after v0.14.0 and two nightlies of 0.14.1, or the version in
 # Resources/Info.plist when that isn't released yet. The notes are one "## <version>" section for this nightly and each earlier
 # nightly of its version, newest first, each with only the items that were new in it (see nightly-notes.sh). The feed's item holds
 # them all, the app shows the ones newer than the version a user has, and the GitHub release only its own. The version, the notes and
@@ -49,8 +49,8 @@ LAST=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD)
 BASE=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resources/Info.plist)
 BASE=${BASE%%-nightly.*}
 if git rev-parse -q --verify "refs/tags/v$BASE" >/dev/null; then
-    IFS=. read -r MAJOR MINOR _ <<<"$BASE"
-    BASE="$MAJOR.$((MINOR + 1)).0"
+    IFS=. read -r MAJOR MINOR PATCH <<<"$BASE"
+    BASE="$MAJOR.$MINOR.$(( ${PATCH:-0} + 1 ))"
 fi
 LAST_N=$(git tag -l "v$BASE-nightly.*" | sed -n "s/^v${BASE//./\\.}-nightly\.\([0-9][0-9]*\)$/\1/p" | sort -n | tail -1)
 VERSION="$BASE-nightly.$(( ${LAST_N:-0} + 1 ))"

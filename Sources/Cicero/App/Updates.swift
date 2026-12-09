@@ -173,7 +173,7 @@ final class Updates {
             if installReady != nil || sessionInProgress || isRemovingInstaller || downloadNewestWhenReady {
                 return getNewest(thenInstall: true)
             }
-            guard let release = newer ?? available, track == .nightly || !release.isNightly else {
+            guard let release = newer ?? available, matchesTrack(release.isNightly) else {
                 switching = nil
                 return
             }
@@ -206,7 +206,7 @@ final class Updates {
         switching = Switching(full: "Downloading Cicero \(release.version)")
         Task {
             await removal?.value
-            guard track == .nightly || !release.isNightly else {
+            guard matchesTrack(release.isNightly) else {
                 switching = nil
                 return
             }
@@ -300,17 +300,19 @@ final class Updates {
         }
     }
 
+    private func matchesTrack(_ isNightly: Bool) -> Bool {
+        isNightly == (track == .nightly)
+    }
+
     private func trackChanged() {
         switchOffer = nil
         newer = nil
         newerNotes = nil
-        if track == .stable {
-            if let readyVersion, Channels.isNightly(readyVersion) { dropReadyUpdate() }
-            if available?.isNightly == true {
-                available = nil
-                availableNotes = nil
-                if case .available = status { status = .idle }
-            }
+        if let readyVersion, !matchesTrack(Channels.isNightly(readyVersion)) { dropReadyUpdate() }
+        if let available, !matchesTrack(available.isNightly) {
+            self.available = nil
+            availableNotes = nil
+            if case .available = status { status = .idle }
         }
         guard readyVersion == nil else {
             Task { await replaceStaleReadyUpdate() }
@@ -327,7 +329,8 @@ final class Updates {
     }
 
     fileprivate func found(_ version: String, release: Release?, notes: ReleaseNotes?) {
-        guard track == .nightly || release?.isNightly != true else { return }
+        let isNightly = release?.isNightly ?? Channels.isNightly(version.split(separator: " ").first.map(String.init) ?? version)
+        guard matchesTrack(isNightly) else { return }
         status = .available(version)
         available = release
         availableNotes = notes
@@ -351,7 +354,7 @@ final class Updates {
     }
 
     fileprivate func ready(_ version: String, build: String, notes: ReleaseNotes?, install: @escaping () -> Void) {
-        guard !isReplacing || installWhenReady, track == .nightly || !Channels.isNightly(version) else { return dropReadyUpdate() }
+        guard !isReplacing || installWhenReady, matchesTrack(Channels.isNightly(version)) else { return dropReadyUpdate() }
         readyVersion = version
         readyBuild = build
         readyNotes = notes
@@ -476,7 +479,7 @@ final class Updates {
         do {
             let copied = try await VersionSwitch.stage(release) { [weak self] step in self?.switching = Switching(full: "\(step) Cicero \(release.version)") }
             staged = copied
-            guard track == .nightly || !release.isNightly else {
+            guard matchesTrack(release.isNightly) else {
                 try? FileManager.default.removeItem(at: copied)
                 switching = nil
                 isReplacing = false
@@ -495,7 +498,7 @@ final class Updates {
             if let staged { try? FileManager.default.removeItem(at: staged) }
             switching = nil
             isReplacing = false
-            guard track == .nightly || !release.isNightly else { return trackChanged() }
+            guard matchesTrack(release.isNightly) else { return trackChanged() }
             throw error
         }
     }
@@ -542,20 +545,20 @@ private final class Channels: NSObject, SPUUpdaterDelegate {
         guard Self.getsNightlies else { return nil }
         let eligible = appcast.items.filter { item in
             Self.isOlder(Self.build, than: item.versionString)
-                && Self.isOffered(channel: item.channel, version: item.displayVersionString, on: .nightly)
+                && Self.isOffered(channel: item.channel, on: .nightly)
         }
         return eligible.max { Self.isOlder($0.versionString, than: $1.versionString) } ?? SUAppcastItem.empty()
     }
 
-    static func isOffered(channel: String?, version: String, on track: Updates.Track) -> Bool {
+    static func isOffered(channel: String?, on track: Updates.Track) -> Bool {
         switch track {
         case .stable: channel == nil
-        case .nightly: channel == "nightly" || channel == nil && !isOlder(version, than: baseVersion(Self.version))
+        case .nightly: channel == "nightly"
         }
     }
 
     static func isOffered(_ item: FeedItem, on track: Updates.Track) -> Bool {
-        isOffered(channel: item.channel, version: item.release.version, on: track)
+        isOffered(channel: item.channel, on: track)
             && isOlder(build, than: item.release.build)
             && item.minimumSystem.map { !isOlder(currentSystem, than: $0) } ?? true
     }

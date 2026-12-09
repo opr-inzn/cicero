@@ -5,8 +5,9 @@
 # release.sh runs this before building, make-appcast.sh before writing the feed.
 #
 # Stable versions count on in whole numbers (83, 84, ...). A nightly's build is the latest stable build, a dot and
-# its number (0.14.0-nightly.1 after stable build 83 is 83.1), so nightlies fit between two stable builds and never
-# take the next stable one. Sparkle compares the parts one by one: 83 < 83.1 < 83.2 < 84.
+# its number (0.14.1-nightly.1 after stable build 85 is 85.1), or .0.<n> when its base version matches the latest
+# stable version (0.14.0-nightly.29 after 0.14.0 build 85 is 85.0.29), so nightlies fit between two stable builds
+# and never take the next stable one. Sparkle compares the parts one by one: 85 < 85.0.29 < 85.1 < 86.
 #   ./scripts/check-version.sh
 #   CICERO_SKIP_VERSION_CHECK=1   skip it, when GitHub can't be reached
 #   CICERO_FEED_URL               read the published feed from here instead of GitHub (for tests; a file:// URL works)
@@ -37,14 +38,20 @@ if [[ -z "$BUILDS" ]]; then
     exit 1
 fi
 PUBLISHED=$(sort -V <<<"$BUILDS" | tail -1)
-STABLE=$(awk '/<item>/{b=""} {b=b $0} /<\/item>/{if (b !~ /<sparkle:channel>/) print b}' <<<"$FEED_TEXT" |
-    sed -n 's|.*<sparkle:version>\([0-9.]*\)</sparkle:version>.*|\1|p' | sort -V | tail -1)
+STABLE_ITEM=$(awk '/<item>/{b=""} {b=b $0} /<\/item>/{if (b !~ /<sparkle:channel>/) print b}' <<<"$FEED_TEXT")
+STABLE=$(sed -n 's|.*<sparkle:version>\([0-9.]*\)</sparkle:version>.*|\1|p' <<<"$STABLE_ITEM" | sort -V | tail -1)
+STABLE_VER=$(sed -n 's|.*<sparkle:shortVersionString>\([^<]*\)</sparkle:shortVersionString>.*|\1|p' <<<"$STABLE_ITEM" | tail -1)
 
 if [[ "$VERSION" =~ -nightly\.([0-9]+)$ ]]; then
     [[ -n "$STABLE" ]] || { echo "The published feed has no stable version; publish a stable version first." >&2; exit 1; }
-    EXPECTED="$STABLE.${BASH_REMATCH[1]}"
+    BASE_VER="${VERSION%%-nightly.*}"
+    if [[ -n "$STABLE_VER" && "$BASE_VER" == "$STABLE_VER" ]]; then
+        EXPECTED="$STABLE.0.${BASH_REMATCH[1]}"
+    else
+        EXPECTED="$STABLE.${BASH_REMATCH[1]}"
+    fi
     [[ "$BUILD" == "$EXPECTED" ]] || {
-        echo "Build $BUILD: a nightly's build is the latest stable build, a dot and its nightly number, so $EXPECTED for $VERSION." >&2
+        echo "Build $BUILD: a nightly's build is the latest stable build, a dot and its nightly number (or .0.<n> for the same base version), so $EXPECTED for $VERSION." >&2
         echo "Set CFBundleVersion in Resources/Info.plist (or pass the version to release.sh, which does)." >&2
         exit 1
     }
