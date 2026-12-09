@@ -1115,11 +1115,15 @@ final class AppModel {
 
     func position(of family: Family) -> SwitchPosition {
         guard expectedFamilyIDs.contains(family.id) else { return family.position }
-        return family.position(overriding: expectedFacePositions, anyCopy: shownPlaces.isEmpty)
+        return family.position(overriding: expectedFacePositions, anyCopy: library.family(family.id) == family)
     }
 
     func position(of face: LibraryFace) -> SwitchPosition {
-        expectedFacePositions[face.id] ?? face.position
+        if let own = expectedFacePositions[face.id] { return own }
+        if shownPlaces.isEmpty, let copy = face.copies.compactMap({ expectedFacePositions[$0.face.id] }).first(where: { $0 == .on }) {
+            return copy
+        }
+        return face.position
     }
 
     // MARK: Toasts

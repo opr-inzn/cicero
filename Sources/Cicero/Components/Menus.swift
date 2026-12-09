@@ -86,7 +86,9 @@ struct FamilyMenu: View {
         let hasFile = online || families.contains { $0.faces.contains { !$0.isMissingFile } }
         Button("Reveal in Finder", systemImage: "finder") { model.reveal(families) }
             .disabled(!hasFile)
-        Button("Export", systemImage: "square.and.arrow.up") { model.afterDownloadingOnlineStyles(of: families, to: .export) { model.exportFonts($0, named: nil) } }
+        Button("Export", systemImage: "square.and.arrow.up") {
+            model.afterDownloadingOnlineStyles(of: families, to: .export) { model.exportFonts($0, named: nil, including: { !$1.isMissingFile }) }
+        }
             .disabled(!hasFile)
 
         Divider()

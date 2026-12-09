@@ -54,7 +54,7 @@ extension AppModel {
         let keys = Set(ids.map { "family." + $0 })
         guard fetchingStyles.isDisjoint(with: keys) else { return showToast("Wait for the download to finish first") }
         fetchingStyles.formUnion(keys)
-        let listed = families.flatMap(\.faces).map(\.face.path)
+        let listed = families.flatMap(\.faces).filter { !$0.isMissingFile }.map(\.face.path)
         afterDownloading(Array(unlisted) + listed, to: reason, otherwise: { [weak self] in self?.fetchingStyles.subtract(keys) }) { [weak self] in
             guard let self else { return }
             Task {

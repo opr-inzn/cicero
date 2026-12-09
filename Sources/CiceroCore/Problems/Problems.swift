@@ -542,9 +542,10 @@ public enum ProblemDetector {
                     for path in crossGroup { keep.insert(path) }
                 }
                 for copies in spares {
+                    let sortedCopies = copies.sorted()
                     for path in copies where !paths.contains(path) { paths.append(path) }
-                    if !sameFolderGroups.contains(copies) { sameFolderGroups.append(copies) }
-                    if (crossGroup.isEmpty || !copies.allSatisfy(crossGroup.contains)), !groups.contains(copies) { groups.append(copies) }
+                    if !sameFolderGroups.contains(sortedCopies) { sameFolderGroups.append(sortedCopies) }
+                    if crossGroup.isEmpty, !groups.contains(sortedCopies) { groups.append(sortedCopies) }
                     for path in copies { _ = context.version(of: path) }
                     let kept = copies.first { origins.contains($0) } ?? copies.max { a, b in
                         let (va, vb) = (context.versionNumber(of: a), context.versionNumber(of: b))
@@ -587,6 +588,7 @@ public enum ProblemDetector {
             } else {
                 summary = "Identical copies" + (styles == 1 ? "" : ", \(styles) styles") + (states.count == 1 ? " · " + states.first! : "") + "."
             }
+            let copyGroups = groups + sameFolderGroups.filter { !groups.contains($0) }
             problems.append(Problem(
                 id: "duplicate.\(family.id)", kind: .duplicates, title: family.name, family: family.id,
                 summary: summary,
@@ -594,7 +596,7 @@ public enum ProblemDetector {
                 fixes: extras.isEmpty ? [] : [.trash(extras)],
                 fileFixes: Dictionary(uniqueKeysWithValues: paths.map { ($0, [ProblemFix.reveal([$0])]) }),
                 extraCopies: extras,
-                copyGroups: groups.map { $0.sorted() },
+                copyGroups: copyGroups,
                 trashable: Set(trashable),
                 newest: newest,
                 showsFileStates: hasCrossPlace

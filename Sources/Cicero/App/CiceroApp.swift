@@ -216,12 +216,13 @@ struct CiceroCommands: Commands {
             Button(model.quickLook.isOpen ? "Close Quick Look" : "Quick Look", systemImage: "eye") { model.quickLook.toggle() }
                 .keyboardShortcut("y", modifiers: .command)
                 .disabled(!LibraryFocus.shared.isKey || !model.quickLook.isOpen && (selection.isEmpty || model.openFamilyID != nil))
+            let hasFile = online || selection.contains { $0.faces.contains { !$0.isMissingFile } }
             Button("Reveal in Finder", systemImage: "finder") { model.reveal(selection) }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
-                .disabled(selection.isEmpty)
+                .disabled(!hasFile)
             Button("Move to Trash", systemImage: "trash") { model.requestTrash(selection) }
                 .keyboardShortcut(DevBuild.deleteKeyShortcut(modifiers: .command))
-                .disabled(selection.isEmpty)
+                .disabled(!hasFile)
             Divider()
             Button("Compare", systemImage: "rectangle.split.1x2") {
                 if selection.count > 1 { model.compare(selection) } else { _ = model.addToCompare(selection.map(\.id)) }
