@@ -492,6 +492,42 @@ private enum TrashSelection {
     }
 }
 
+private struct DrawnCheckboxStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            HStack(spacing: 5) {
+                DrawnCheckbox(isOn: configuration.isOn).accessibilityHidden(true)
+                configuration.label
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(configuration.isOn ? "On" : "Off")
+    }
+}
+
+private struct DrawnCheckbox: View {
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.appearsActive) private var appearsActive
+    let isOn: Bool
+
+    var body: some View {
+        let isBlue = isOn && appearsActive
+        RoundedRectangle(cornerRadius: 4, style: .continuous)
+            .fill(isBlue ? Color.accentColor : Color(nsColor: .quaternaryLabelColor))
+            .overlay {
+                if isOn {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(isBlue ? Color.white : Color.primary)
+                }
+            }
+            .frame(width: 14, height: 14)
+            .opacity(isEnabled ? 1 : 0.5)
+    }
+}
+
 private struct ConflictRowView: View {
     @Environment(AppModel.self) private var model
     let row: ConflictRow
@@ -508,8 +544,9 @@ private struct ConflictRowView: View {
         HStack(spacing: 0) {
             HStack(spacing: 6) {
                 if row.problem.kind.trashesFromTable {
+                    // Drawn, not AppKit's checkbox: with those in the rows, the list snapped back while it bounced at the top.
                     Toggle(isOn: Binding(get: { isMarked }, set: { toggle($0) })) { name(isMarked: isMarked) }
-                        .toggleStyle(.checkbox)
+                        .toggleStyle(DrawnCheckboxStyle())
                         .disabled(blocker != nil)
                 } else {
                     name(isMarked: false)
