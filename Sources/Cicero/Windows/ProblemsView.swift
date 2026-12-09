@@ -36,7 +36,8 @@ struct ProblemsView: View {
                 }
             } else {
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
+                    // Not the group headings in a lazy stack: their much taller rows made SwiftUI swing its height guesses and lay the page out again and again at full CPU while scrolling.
+                    VStack(alignment: .leading, spacing: 0) {
                         ForEach(groups, id: \.kind) { group in
                             let isFirst = group.kind == groups.first?.kind
                             GroupHeading(kind: group.kind, problems: group.problems, isFirst: isFirst)
@@ -45,17 +46,14 @@ struct ProblemsView: View {
                             let natural = Self.naturalWidths(of: lines)
                             let columns = Self.columns(of: lines)
                             let widths = fitted(self.widths(natural: natural), actions: FixButtons.width(of: lines), natural: natural, columns: columns)
-                            Section {
-                                ForEach(lines) { line in
-                                    switch line.content {
-                                    case .heading(let problem):
-                                        FamilyHeading(problem: problem)
-                                    case .row(let row, let isStriped):
-                                        ConflictRowView(row: row, widths: widths, columns: columns, trashing: trashing, marked: marked, isStriped: isStriped, marks: $marks)
+                            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
+                                Section {
+                                    ForEach(lines) { line in
+                                        lineView(line, widths: widths, columns: columns, trashing: trashing, marked: marked)
                                     }
+                                } header: {
+                                    header(widths: widths, columns: columns).background(Color.canvas)
                                 }
-                            } header: {
-                                header(widths: widths, columns: columns).background(Color.canvas)
                             }
                         }
                     }
@@ -87,6 +85,22 @@ struct ProblemsView: View {
                 .focused($focused)
                 .focusEffectDisabled()
                 .modifier(TakesStartFocus(focused: $focused))
+        }
+    }
+
+    @ViewBuilder
+    private func lineView(_ line: ConflictLine, widths: [ConflictColumn: CGFloat], columns: [ConflictColumn], trashing: [Problem], marked: Set<String>) -> some View {
+        switch line.content {
+        case .heading(let problem):
+            FamilyHeading(problem: problem)
+        case .summary(let problem):
+            Text(problem.summary)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, ConflictColumn.inset)
+                .padding(.bottom, 5)
+        case .row(let row, let isStriped):
+            ConflictRowView(row: row, widths: widths, columns: columns, trashing: trashing, marked: marked, isStriped: isStriped, marks: $marks)
         }
     }
 
@@ -363,6 +377,7 @@ private struct ConflictRow: Identifiable {
 private struct ConflictLine: Identifiable {
     enum Content {
         case heading(Problem)
+        case summary(Problem)
         case row(ConflictRow, isStriped: Bool)
     }
 
@@ -375,6 +390,9 @@ private struct ConflictLine: Identifiable {
         for problem in problems {
             if problem.kind.listsFilesUnderTitle {
                 lines.append(ConflictLine(id: "heading." + problem.id, content: .heading(problem)))
+                if problem.kind == .sharedNames {
+                    lines.append(ConflictLine(id: "summary." + problem.id, content: .summary(problem)))
+                }
                 index = 0
             }
             for row in ConflictRow.rows(of: problem) {
@@ -437,20 +455,15 @@ private struct FamilyHeading: View {
     let problem: Problem
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 6) {
-                Text(problem.title).fontWeight(.semibold)
-                if problem.kind != .installedTwice {
-                    Text(heading).foregroundStyle(.secondary)
-                }
-            }
-            if problem.kind == .sharedNames {
-                Text(problem.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 6) {
+            Text(problem.title).fontWeight(.semibold).lineLimit(1).help(problem.title)
+            if problem.kind != .installedTwice {
+                Text(heading).foregroundStyle(.secondary).lineLimit(1).help(heading)
             }
         }
         .padding(.horizontal, ConflictColumn.inset)
         .padding(.top, 14)
-        .padding(.bottom, 5)
+        .padding(.bottom, problem.kind == .sharedNames ? 2 : 5)
     }
 
     private var heading: String {
