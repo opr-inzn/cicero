@@ -82,9 +82,16 @@ extension AppModel {
     func exportFonts(_ families: [Family], named name: String?, including: (Family, LibraryFace) -> Bool = { _, _ in true }, folders: (Family, LibraryFace) -> [[String]] = { _, _ in [[]] }) {
         let plan = FontExportPlan(families: families, including: including, folders: folders)
         guard !plan.isEmpty else {
-            let message = families.isEmpty ? "No fonts to export"
-                : families.allSatisfy({ $0.faces.allSatisfy(\.isMissingFile) }) ? "These fonts have no file in this location"
-                : "Fonts that come with macOS or an app can’t be exported"
+            let missing = families.filter { $0.faces.contains(where: \.isMissingFile) }
+            let message = if families.isEmpty {
+                "No fonts to export"
+            } else if missing.count == families.count {
+                families.count == 1 ? "“\(families[0].name)” has no file in this location" : "These fonts have no file in this location"
+            } else if missing.isEmpty {
+                "Fonts that come with macOS or an app can’t be exported"
+            } else {
+                "These fonts have no file in this location or come with macOS or an app"
+            }
             return showToast(message)
         }
         let defaultName = name ?? (families.count == 1 ? families[0].name : "\(families.count) Families")
