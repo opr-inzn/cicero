@@ -306,24 +306,28 @@ private struct LocationSwitchAlert: ViewModifier {
     }
 
     private static func title(_ request: LocationSwitchRequest) -> String {
-        let one = Set(request.plan.styles.map(\.face.familyName)).count <= 1
+        let one = Set(request.plan.switches.compactMap { $0.others.isEmpty ? nil : $0.target?.face.familyName }).count <= 1
         return one ? "Activate Copy in \(request.source) Instead?" : "Activate Copies in \(request.source) Instead?"
     }
 
     private func message(_ request: LocationSwitchRequest) -> String {
         let swapping = request.plan.switches.compactMap { $0.others.isEmpty ? nil : $0.target }
         let families = model.familyNames(of: swapping)
-        let others = model.activeCopyPlaces(request.plan.others.map(FaceCopy.init))
+        let otherCopies = request.plan.others.map(FaceCopy.init)
+        let others = model.activeCopyPlaces(otherCopies)
+        let onePlace = Set(otherCopies.map(model.activeCopyPlace)).count <= 1
         var parts = [
             families.count <= 1
-                ? "Activating the copy of \(families.first ?? "this font") in \(request.source) will deactivate the active copy \(others)."
+                ? "Activating the copy of \(families.first ?? "this font") in \(request.source) will deactivate the active \(onePlace ? "copy" : "copies") \(others)."
                 : "Activating the copies of \(families.listed()) in \(request.source) will deactivate the active copies \(others).",
         ]
         if !request.plan.alsoTurnsOff.isEmpty {
             let styles = request.plan.alsoTurnsOff
             let shown = styles.count > 6 ? Array(styles.prefix(5)) + ["\(styles.count - 5) more"] : styles
-            let files = Set(request.plan.others.map(\.face.path)).count
-            parts.append((files == 1 ? "The file \(others) also contains" : "The files \(others) also contain") + " \(shown.listed()). \(styles.count == 1 ? "It" : "They") will be deactivated too.")
+            let shared = request.plan.others.filter { request.plan.sharedFiles.contains($0.face.path) }
+            let files = Set(shared.map(\.face.path)).count
+            let places = model.activeCopyPlaces(shared.map(FaceCopy.init))
+            parts.append((files <= 1 ? "The file \(places) also contains" : "The files \(places) also contain") + " \(shown.listed()). \(styles.count == 1 ? "It" : "They") will be deactivated too.")
         }
         if !request.plan.locked.isEmpty {
             let locked = model.familyNames(of: request.plan.locked.map(\.face))

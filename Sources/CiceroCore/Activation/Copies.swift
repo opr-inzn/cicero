@@ -58,6 +58,7 @@ public struct LocationSwitchPlan: Sendable {
     public var styles: [LibraryFace]
     public var others: [LibraryFace]
     public var alsoTurnsOff: [String]
+    public var sharedFiles: Set<String>
     public var locked: [(face: LibraryFace, copies: [FaceCopy])]
 }
 
@@ -200,12 +201,14 @@ public enum CopyChooser {
         guard !others.isEmpty || !locked.isEmpty else { return nil }
         let moving = Set(styles.flatMap { [$0.id] + $0.copies.map(\.face.id) })
         var alsoTurnsOff: [String] = []
+        var sharedFiles = Set<String>()
         for family in library.families {
             for face in family.faces where face.state.isActive && !moving.contains(face.id) && leaving.contains(face.face.path) {
                 alsoTurnsOff.append("\(family.name) \(face.face.styleName)")
+                sharedFiles.insert(face.face.path)
             }
         }
-        return LocationSwitchPlan(switches: switches, styles: styles, others: others, alsoTurnsOff: alsoTurnsOff, locked: locked)
+        return LocationSwitchPlan(switches: switches, styles: styles, others: others, alsoTurnsOff: alsoTurnsOff, sharedFiles: sharedFiles, locked: locked)
     }
 
     static func isChoosable(_ copy: FaceCopy, installedFrom origin: String?, locations: Locations) -> Bool {
