@@ -1134,7 +1134,7 @@ private struct StyleRows: View {
                     }
                 } status: {
                     HStack(spacing: 8) {
-                        MiniSwitch(position: model.position(of: style), isEnabled: style.canActivate || style.canDeactivate) {
+                        MiniSwitch(position: model.position(of: style, anyCopy: model.shownPlaces.isEmpty), isEnabled: style.canActivate || style.canDeactivate) {
                             model.toggle(style, in: family)
                         }
                         Text(style.state.label).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)

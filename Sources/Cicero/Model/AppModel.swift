@@ -1113,14 +1113,14 @@ final class AppModel {
         expectedFamilyIDs.contains(family.id)
     }
 
-    func position(of family: Family) -> SwitchPosition {
+    func position(of family: Family, anyCopy: Bool) -> SwitchPosition {
         guard expectedFamilyIDs.contains(family.id) else { return family.position }
-        return family.position(overriding: expectedFacePositions, anyCopy: library.family(family.id) == family)
+        return family.position(overriding: expectedFacePositions, anyCopy: anyCopy)
     }
 
-    func position(of face: LibraryFace) -> SwitchPosition {
+    func position(of face: LibraryFace, anyCopy: Bool) -> SwitchPosition {
         if let own = expectedFacePositions[face.id] { return own }
-        if shownPlaces.isEmpty, let copy = face.copies.compactMap({ expectedFacePositions[$0.face.id] }).first(where: { $0 == .on }) {
+        if anyCopy, let copy = face.copies.compactMap({ expectedFacePositions[$0.face.id] }).first(where: { $0 == .on }) {
             return copy
         }
         return face.position

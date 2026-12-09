@@ -33,7 +33,7 @@ public struct FontExportPlan: Sendable {
             var shown: [[String]: [String]] = [:]
             var order: [[String]] = []
             var exported = false
-            for face in family.faces where including(family, face) {
+            for face in family.faces where !face.isMissingFile && including(family, face) {
                 let path = face.face.path
                 if ActivationEngine.isProtected(path) {
                     if counted.insert(path).inserted { protectedCount += 1 }
