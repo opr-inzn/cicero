@@ -9,16 +9,12 @@ Each version’s notes here become its release notes on the [releases page](http
 - **Wikipedia texts, waiting and errors:** while Cicero gets a text, the preview text shows “Getting a text from Wikipedia…”. If it can’t get one, a message at the bottom of the window says why: no internet connection, or Wikipedia didn’t answer.
 - **Language support, clearer:** in the Info panel, a key under the list in **Show All** under Languages now explains the green and gray checks.
 - **Missing characters, one click away:** in the Info panel, **Show Missing** under Coverage now opens a list instead of a menu. Each set shows how many characters it misses, and you click it to see them. Under Unicode Blocks, an arrow marks each block that is not complete.
-- **Sharper glyphs in Glyphs:** a glyph you drag or copy from a font page now comes in as a larger SVG, so Glyphs 3 shows it sharp. In other apps it comes in 10 times bigger.
-- **Several glyphs at once:** on a font page, ⌘-click glyphs to select them, or ⇧-click to select all glyphs between two. Press ⌘A to select all glyphs the filter shows, and Esc to clear the selection. Drag them to Finder or another app to get one SVG file for each glyph.
 - **Several glyphs in one popup:** when you select two or more glyphs, a popup shows them on top of each other on the baseline. The glyph you clicked last is solid, and the others are see-through behind it. **Copy Characters** copies their characters with a space between them, and **Copy as Vectors** copies one SVG file for each glyph.
 - **Subfolders:** make folders inside your folders, or import them with their folders from FontExplorer X.
 - **Export a folder with its subfolders:** **Export Fonts** on a folder keeps its subfolders as folders in the export, with each font in the folders it is in.
 - **No surprise downloads:** Cicero no longer makes macOS download online-only fonts from iCloud Drive, Dropbox or Google Drive on its own. When an action needs them, Cicero asks first and shows the download. The `cicero` command asks too, and downloads with `--yes`. A font the cloud service brings back goes on only if it was on before.
-- **Shared folders stay whole:** when an Adobe app folder syncs with a cloud service or is on a server, Cicero no longer moves a font out of it when you deactivate the font, because that would take the font away for everyone who shares the folder. The font goes off in every other app and stays on in Adobe apps. Cicero no longer asks about it, and the setting for that question is gone.
 - **Add Fonts where you are:** with a folder, tag, location or subfolder selected, **File → Add Fonts** (⌘O) adds the files there, as a drop on the window does. The panel says where they go.
 - **Random texts in the CLI:** `cicero compare --sample pangram` draws a random pangram, and `--sample wikipedia --language de` the start of a random Wikipedia article.
-- **Removing a location turns its fonts off:** the fonts Cicero turned on in a location now go off when you remove it, unless another location still holds them. Before, they went off only with **Activate Fonts** chosen next to **When you add a location**. **Undo** turns them on again.
 - **Opens faster:** with a large library, Cicero is ready about 3 times sooner when you open it.
 - Performance improvements and bug fixes.
 
