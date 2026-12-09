@@ -297,8 +297,7 @@ private struct LocationSwitchAlert: ViewModifier {
                 isPresented: Binding(get: { model.locationSwitchPrompt != nil }, set: { if !$0 { model.locationSwitchPrompt = nil } }),
                 presenting: model.locationSwitchPrompt
             ) { request in
-                let one = Set(request.plan.styles.map(\.face.familyName)).count <= 1
-                Button(one ? "Use This Copy" : "Use These Copies") { model.confirmLocationSwitch(request) }
+                Button("Activate") { model.confirmLocationSwitch(request) }
                     .keyboardShortcut(.defaultAction)
                 Button("Cancel", role: .cancel) {}
             } message: { request in
@@ -308,23 +307,28 @@ private struct LocationSwitchAlert: ViewModifier {
 
     private static func title(_ request: LocationSwitchRequest) -> String {
         let one = Set(request.plan.styles.map(\.face.familyName)).count <= 1
-        return one ? "Use Copy in \(request.source) Instead?" : "Use Copies in \(request.source) Instead?"
+        return one ? "Activate Copy in \(request.source) Instead?" : "Activate Copies in \(request.source) Instead?"
     }
 
     private func message(_ request: LocationSwitchRequest) -> String {
         let swapping = request.plan.switches.compactMap { $0.others.isEmpty ? nil : $0.target }
-        let one = Set(swapping.map(\.face.familyName)).count <= 1
+        let families = model.familyNames(of: swapping)
+        let others = model.activeCopyPlaces(request.plan.others.map(FaceCopy.init))
         var parts = [
-            model.activeCopyMessage(for: swapping, copies: request.plan.others.map(FaceCopy.init)) + ".",
-            one ? "Turning this copy on will deactivate that copy." : "Turning these copies on will deactivate those copies.",
+            families.count <= 1
+                ? "Activating the copy of \(families.first ?? "this font") in \(request.source) will deactivate the active copy \(others)."
+                : "Activating the copies of \(families.listed()) in \(request.source) will deactivate the active copies \(others).",
         ]
         if !request.plan.alsoTurnsOff.isEmpty {
             let styles = request.plan.alsoTurnsOff
             let shown = styles.count > 6 ? Array(styles.prefix(5)) + ["\(styles.count - 5) more"] : styles
-            parts.append("The file being deactivated also contains \(shown.listed()). \(styles.count == 1 ? "It will be deactivated" : "They will be deactivated") too.")
+            let files = Set(request.plan.others.map(\.face.path)).count
+            parts.append((files == 1 ? "The file \(others) also contains" : "The files \(others) also contain") + " \(shown.listed()). \(styles.count == 1 ? "It" : "They") will be deactivated too.")
         }
         if !request.plan.locked.isEmpty {
-            parts.append(model.activeCopyMessage(for: request.plan.locked.map(\.face), copies: request.plan.locked.flatMap(\.copies)) + ", so it will stay as it is.")
+            let locked = model.familyNames(of: request.plan.locked.map(\.face))
+            let places = model.activeCopyPlaces(request.plan.locked.flatMap(\.copies))
+            parts.append(locked.count <= 1 ? "\(locked.first ?? "This font") is active \(places) and will not change." : "\(locked.listed()) are active \(places) and will not change.")
         }
         return parts.joined(separator: " ")
     }

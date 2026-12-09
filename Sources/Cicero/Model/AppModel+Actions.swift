@@ -497,14 +497,19 @@ extension AppModel {
     }
 
     func activeCopyMessage(for faces: [LibraryFace], copies: [FaceCopy]) -> String {
-        let places = copies.map(activeCopyPlace).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.listed()
+        let places = activeCopyPlaces(copies)
+        let names = familyNames(of: faces)
+        if names.count <= 1 { return "Another copy of \(names.first ?? "this font") is already active \(places)" }
+        return "Other copies of \(names.listed()) are already active \(places)"
+    }
+
+    func activeCopyPlaces(_ copies: [FaceCopy]) -> String {
+        copies.map(activeCopyPlace).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.listed()
+    }
+
+    func familyNames(of faces: [LibraryFace]) -> [String] {
         let names = faces.map(\.face.familyName).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        if names.count <= 1 {
-            let family = names.first ?? "this font"
-            return "Another copy of \(family) is already active \(places)"
-        }
-        let shown = names.count > 3 ? Array(names.prefix(3)) + ["\(names.count - 3) more"] : names
-        return "Other copies of \(shown.listed()) are already active \(places)"
+        return names.count > 3 ? Array(names.prefix(3)) + ["\(names.count - 3) more"] : names
     }
 
     // MARK: Font Library
