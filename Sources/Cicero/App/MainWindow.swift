@@ -224,16 +224,27 @@ struct TakesStartFocus: ViewModifier {
     @Environment(\.isSearchFocused) private var isSearchFocused
     @Environment(\.isCovered) private var isCovered
     @State private var id = UUID()
+    @State private var restoresWhenKey = false
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: LibraryFocus.shared.isKey, initial: true) { take() }
+            .onChange(of: LibraryFocus.shared.isKey, initial: true) { _, isKey in
+                take()
+                if isKey, restoresWhenKey {
+                    restoresWhenKey = false
+                    restore(afterPage: true)
+                }
+            }
             .onChange(of: startFocus?.isPending) { take() }
             .onChange(of: isSearchFocused) { _, isFocused in
                 take(onlyIfNothingFocused: true)
                 if !isFocused { restore() }
             }
-            .onChange(of: isCovered) { _, covered in if !covered { restore() } }
+            .onChange(of: isCovered) { _, covered in
+                restoresWhenKey = false
+                guard !covered else { return }
+                if LibraryFocus.shared.isKey { restore(afterPage: true) } else { restoresWhenKey = true }
+            }
             .onChange(of: focused.wrappedValue) { _, isFocused in
                 guard !isFocused else { return }
                 DispatchQueue.main.async { if startFocus?.owner == id { startFocus?.owner = nil } }
@@ -262,12 +273,14 @@ struct TakesStartFocus: ViewModifier {
         }
     }
 
-    private func restore() {
+    private func restore(afterPage: Bool = false) {
         guard LibraryFocus.shared.isKey, !isSearchFocused, !isCovered else { return }
         DispatchQueue.main.async {
             guard startFocus?.shown.contains(id) == true else { return }
             let window = TextEditingKeys.mainWindow, responder = window?.firstResponder
-            guard (responder as? NSText)?.delegate as? NSSearchField == nil, responder === window else { return }
+            guard window?.isKeyWindow == true, (responder as? NSText)?.delegate as? NSSearchField == nil else { return }
+            // SwiftUI leaves the window's hosting view first responder when the focused font page goes away.
+            guard responder === window || afterPage && responder === window?.contentView else { return }
             focused.wrappedValue = true
         }
     }
