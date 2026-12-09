@@ -83,8 +83,11 @@ struct FamilyMenu: View {
 
         Divider()
 
+        let hasFile = online || families.contains { $0.faces.contains { !$0.isMissingFile } }
         Button("Reveal in Finder", systemImage: "finder") { model.reveal(families) }
+            .disabled(!hasFile)
         Button("Export", systemImage: "square.and.arrow.up") { model.afterDownloadingOnlineStyles(of: families, to: .export) { model.exportFonts($0, named: nil) } }
+            .disabled(!hasFile)
 
         Divider()
 
@@ -92,6 +95,7 @@ struct FamilyMenu: View {
             Button("Remove from Library", systemImage: "minus.circle") { model.removeFromLibrary(families) }
         }
         Button("Move to Trash", systemImage: "trash") { model.requestTrash(families) }
+            .disabled(!hasFile)
     }
 
     private var note: String? {
@@ -178,6 +182,7 @@ struct StyleMenu: View {
         Button("Show Similar Fonts", systemImage: "sparkle.magnifyingglass") { model.showSimilar(to: family, style: face) }
             .disabled(!model.canShowSimilar(family, style: face))
         Button("Reveal in Finder", systemImage: "finder") { model.reveal(path: face.face.path) }
+            .disabled(face.isMissingFile)
         Button("Copy PostScript Name", systemImage: "doc.on.clipboard") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(face.face.postScriptName, forType: .string)
@@ -204,6 +209,7 @@ struct StyleMenu: View {
         Button("Move Style to Trash", systemImage: "trash") {
             model.requestTrash([face], removing: family.faces.count == 1 ? [family.id] : [], title: "“\(family.name) \(face.face.styleName)”")
         }
+        .disabled(face.isMissingFile)
     }
 }
 

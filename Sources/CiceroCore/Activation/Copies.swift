@@ -311,12 +311,12 @@ extension Family {
         return Family(name: id, faces: projected, state: LibraryScanner.familyState(of: projected), folderIDs: folderIDs, manufacturer: manufacturer)
     }
 
-    public func inactive(at path: String) -> Family {
+    public func inactiveWithoutFile() -> Family {
         let projected = faces.map { face in
             LibraryFace(
-                face: face.face.at(path), state: .inactive,
+                face: face.face, state: .inactive,
                 copies: [FaceCopy(face)] + face.copies,
-                dateAdded: face.dateAdded, app: nil, folderIDs: face.folderIDs
+                dateAdded: face.dateAdded, app: nil, folderIDs: face.folderIDs, isMissingFile: true
             )
         }
         return Family(name: id, faces: projected, state: .inactive, folderIDs: folderIDs, manufacturer: manufacturer)

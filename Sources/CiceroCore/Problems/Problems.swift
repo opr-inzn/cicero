@@ -130,6 +130,7 @@ public enum ProblemDetector {
                               fileForName: @escaping (String) -> String? = activeFile(named:)) -> [Problem] {
         var context = Context(library: library, data: data, locations: locations, fileForName: fileForName)
         var problems = installedTwice(&context) + sharedNames(&context) + duplicates(&context) + missing(&context) + unreadable(&context) + external(&context)
+        context.identical.prune()
         let order = Dictionary(uniqueKeysWithValues: ProblemKind.allCases.enumerated().map { ($1, $0) })
         problems.sort { a, b in
             if a.kind != b.kind { return order[a.kind]! < order[b.kind]! }
@@ -155,6 +156,7 @@ public enum ProblemDetector {
         let folders: [WatchedFolder]
         let fontFiles: Set<String>
         let fileForName: (String) -> String?
+        let identical = IdenticalCopyCache()
         var copies: SpareCopies
         private var versions: [String: String?] = [:]
 
@@ -496,7 +498,9 @@ public enum ProblemDetector {
 
             var paths: [String] = []
             var groups: [[String]] = []
+            var sameFolderGroups: [[String]] = []
             var keep = Set<String>()
+            var sameFolderKeep = Set<String>()
             var newest = Set<String>()
             var styles = 0
             var states = Set<String>()
@@ -510,7 +514,7 @@ public enum ProblemDetector {
                 }
                 // Copies in different places, like each client's folder, are for Use Copy From to choose between, not spares.
                 let spares = Dictionary(grouping: inactive) { place[$0] ?? ($0 as NSString).deletingLastPathComponent }.values
-                    .flatMap(identicalGroups).filter { $0.count >= 2 }
+                    .flatMap { identicalGroups($0, using: context.identical) }.filter { $0.count >= 2 }
 
                 let activeCount = allPaths.count { context.library.activePaths.contains($0) }
                 let locationPaths = activeCount < 2 ? allPaths.filter(context.isInUserLocation) : []
@@ -525,7 +529,7 @@ public enum ProblemDetector {
                     states.insert(context.state(of: allPaths.first { context.detail(of: $0) != "Inactive" } ?? face.face.path))
                 } else {
                     hasCrossPlace = true
-                    if allIdentical, !crossGroup.dropFirst().allSatisfy({ IdenticalCopyCache.isIdenticalCopy(crossGroup[0], of: $0) }) {
+                    if allIdentical, !crossGroup.dropFirst().allSatisfy({ context.identical.isIdenticalCopy(crossGroup[0], of: $0) }) {
                         allIdentical = false
                     }
                     for path in crossGroup {
@@ -539,7 +543,8 @@ public enum ProblemDetector {
                 }
                 for copies in spares {
                     for path in copies where !paths.contains(path) { paths.append(path) }
-                    if crossGroup.isEmpty, !groups.contains(copies) { groups.append(copies) }
+                    if !sameFolderGroups.contains(copies) { sameFolderGroups.append(copies) }
+                    if (crossGroup.isEmpty || !copies.allSatisfy(crossGroup.contains)), !groups.contains(copies) { groups.append(copies) }
                     for path in copies { _ = context.version(of: path) }
                     let kept = copies.first { origins.contains($0) } ?? copies.max { a, b in
                         let (va, vb) = (context.versionNumber(of: a), context.versionNumber(of: b))
@@ -550,6 +555,7 @@ public enum ProblemDetector {
                     }!
                     for path in copies where path != kept { keep.remove(path) }
                     keep.insert(kept)
+                    sameFolderKeep.insert(kept)
                 }
             }
             guard !paths.isEmpty else { continue }
@@ -564,10 +570,12 @@ public enum ProblemDetector {
                 return !ActivationEngine.isProtected(path) && context.copies.takeIfSpare(path, removed: &removed, removedIDs: &removedIDs)
             }
             var files = paths.map { context.file($0) }
-            if !hasCrossPlace, groups.count >= 2 {
+            if groups.count >= 2, !sameFolderGroups.isEmpty {
                 for index in files.indices {
                     let path = files[index].path
-                    guard !keep.contains(path), let kept = groups.first(where: { $0.contains(path) })?.first(where: keep.contains) else { continue }
+                    guard !sameFolderKeep.contains(path),
+                          let kept = sameFolderGroups.first(where: { $0.contains(path) })?.first(where: sameFolderKeep.contains)
+                    else { continue }
                     files[index].detail = "Same as " + (kept as NSString).lastPathComponent
                 }
             }
@@ -600,10 +608,10 @@ public enum ProblemDetector {
         return name.range(of: #"([ _]\d+|[ _-]copy( \d+)?| \(\d+\))$"#, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
-    private static func identicalGroups(_ paths: [String]) -> [[String]] {
+    private static func identicalGroups(_ paths: [String], using cache: IdenticalCopyCache) -> [[String]] {
         var groups: [[String]] = []
         for path in paths {
-            if let index = groups.firstIndex(where: { IdenticalCopyCache.isIdenticalCopy($0[0], of: path) }) {
+            if let index = groups.firstIndex(where: { cache.isIdenticalCopy($0[0], of: path) }) {
                 groups[index].append(path)
             } else {
                 groups.append([path])
@@ -679,12 +687,17 @@ public enum ProblemDetector {
     }
 }
 
-private enum IdenticalCopyCache {
+private final class IdenticalCopyCache: @unchecked Sendable {
     private struct Stamp: Hashable {
         var path: String
+        var device: Int32
+        var inode: UInt64
         var size: Int64
+        var flags: UInt32
         var mtimeSec: Int
         var mtimeNsec: Int
+        var ctimeSec: Int
+        var ctimeNsec: Int
     }
 
     private struct Key: Hashable {
@@ -692,27 +705,40 @@ private enum IdenticalCopyCache {
         var b: Stamp
     }
 
-    private static let cache = Mutex<[Key: Bool]>([:])
-    private static let limit = 4096
+    private static let store = Mutex<[Key: Bool]>([:])
+    private var used = Set<Key>()
 
-    static func isIdenticalCopy(_ path: String, of original: String) -> Bool {
-        var copy = stat(), source = stat()
-        guard stat(path, &copy) == 0, stat(original, &source) == 0,
-              copy.st_mode & S_IFMT == S_IFREG, source.st_mode & S_IFMT == S_IFREG,
-              copy.st_dev != source.st_dev || copy.st_ino != source.st_ino,
-              copy.st_size == source.st_size,
-              (copy.st_flags | source.st_flags) & UInt32(SF_DATALESS) == 0
-        else { return false }
-        let s1 = Stamp(path: path, size: copy.st_size, mtimeSec: copy.st_mtimespec.tv_sec, mtimeNsec: copy.st_mtimespec.tv_nsec)
-        let s2 = Stamp(path: original, size: source.st_size, mtimeSec: source.st_mtimespec.tv_sec, mtimeNsec: source.st_mtimespec.tv_nsec)
-        let key = path <= original ? Key(a: s1, b: s2) : Key(a: s2, b: s1)
-        if let hit = cache.withLock({ $0[key] }) { return hit }
-        let equal = FileManager.default.contentsEqual(atPath: path, andPath: original)
-        cache.withLock { store in
-            if store.count >= limit { store.removeAll(keepingCapacity: true) }
-            store[key] = equal
+    func isIdenticalCopy(_ path: String, of original: String) -> Bool {
+        guard let key = Self.key(path, original) else {
+            return ActivationEngine.isIdenticalCopy(path, of: original)
         }
+        used.insert(key)
+        if let hit = Self.store.withLock({ $0[key] }) { return hit }
+        let equal = ActivationEngine.isIdenticalCopy(path, of: original)
+        Self.store.withLock { $0[key] = equal }
         return equal
+    }
+
+    func prune() {
+        let kept = used
+        Self.store.withLock { store in
+            store = store.filter { kept.contains($0.key) }
+        }
+    }
+
+    private static func key(_ a: String, _ b: String) -> Key? {
+        guard let sa = stamp(a), let sb = stamp(b) else { return nil }
+        return a <= b ? Key(a: sa, b: sb) : Key(a: sb, b: sa)
+    }
+
+    private static func stamp(_ path: String) -> Stamp? {
+        var info = stat()
+        guard stat(path, &info) == 0 else { return nil }
+        return Stamp(
+            path: path, device: info.st_dev, inode: info.st_ino, size: info.st_size, flags: info.st_flags,
+            mtimeSec: info.st_mtimespec.tv_sec, mtimeNsec: info.st_mtimespec.tv_nsec,
+            ctimeSec: info.st_ctimespec.tv_sec, ctimeNsec: info.st_ctimespec.tv_nsec
+        )
     }
 }
 

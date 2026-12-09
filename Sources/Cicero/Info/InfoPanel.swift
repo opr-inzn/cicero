@@ -295,12 +295,14 @@ private struct InfoRows: View {
             LanguagesRow(face: face.face)
             CharacterSetsRow(face: face.face)
             UnicodeBlocksRow(face: face.face)
-            VStack(alignment: .leading, spacing: 4) {
-                label("Location")
-                Text(face.face.path).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                Button("Reveal in Finder") { model.reveal(path: face.face.path) }
-                    .controlSize(.small)
-                    .padding(.top, 2)
+            if !face.isMissingFile {
+                VStack(alignment: .leading, spacing: 4) {
+                    label("Location")
+                    Text(face.face.path).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    Button("Reveal in Finder") { model.reveal(path: face.face.path) }
+                        .controlSize(.small)
+                        .padding(.top, 2)
+                }
             }
             if !face.otherCopies.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {

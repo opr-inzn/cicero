@@ -471,7 +471,8 @@ extension AppModel {
         switch copy.state.source {
         case .macOS: return "with macOS"
         case .allUsers: return "for all users"
-        case .app, .otherApp: return "in another app"
+        case .app: return "in another app"
+        case .otherApp: return "in another font manager"
         case .adobeFonts: return "in Adobe Fonts"
         default: break
         }
@@ -609,7 +610,8 @@ extension AppModel {
 
     func requestTrash(_ families: [Family]) {
         let title = families.count == 1 ? "“\(families[0].name)”" : "\(families.count) Families"
-        requestTrash(families.flatMap(\.faces), onlineOnly: onlineOnlyStylePaths(of: families).sorted(), removing: families.map(\.id), title: title)
+        requestTrash(families.flatMap(\.faces).filter { !$0.isMissingFile }, onlineOnly: onlineOnlyStylePaths(of: families).sorted(),
+                     removing: families.map(\.id), title: title)
     }
 
     func requestTrash(_ faces: [LibraryFace], onlineOnly: [String] = [], removing families: [String], title: String) {
@@ -746,7 +748,7 @@ extension AppModel {
 
     func reveal(_ families: [Family]) {
         var seen = Set<String>()
-        let urls = (families.flatMap(\.faces).flatMap { [$0.face.path] + $0.otherCopies } + onlineOnlyStylePaths(of: families).sorted())
+        let urls = (families.flatMap(\.faces).filter { !$0.isMissingFile }.flatMap { [$0.face.path] + $0.otherCopies } + onlineOnlyStylePaths(of: families).sorted())
             .filter { seen.insert($0).inserted }
             .map { URL(fileURLWithPath: $0) }
         guard !urls.isEmpty else { return }

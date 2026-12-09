@@ -271,6 +271,7 @@ struct ActivationSwitch: View {
 
     var body: some View {
         let isEnabled = family.hasActivatable || family.hasDeactivatable
+            || (family.faces.allSatisfy(\.isMissingFile) && model.hasOnlineOnlyStyles([family]))
         MiniSwitch(position: model.position(of: family), isEnabled: isEnabled) { model.toggle(family) }
             .help(help)
             .accessibilityElement()

@@ -192,25 +192,12 @@ extension AppModel {
                 if let only = family.only(where: matches) {
                     if only != family { families[family.id] = only }
                 } else {
-                    families[family.id] = family.inactive(at: onlineOnlyPath(of: family, in: places))
+                    families[family.id] = family.inactiveWithoutFile()
                 }
             }
         }
         locationOnlyCache = (library.fingerprint, dataRevision, places, families)
         return families
-    }
-
-    private func onlineOnlyPath(of family: Family, in places: Set<SidebarItem>) -> String {
-        guard let paths = library.onlineOnlyFamilies[family.id], !paths.isEmpty else { return "" }
-        var inPlaces = Set<String>()
-        for place in places {
-            switch place {
-            case .folder(let id): inPlaces.formUnion(library.onlineOnlyFiles[id] ?? [])
-            case .subfolder(let id, let rel): inPlaces.formUnion(onlineOnlyFiles(in: DownloadScope(folder: id, relativePath: rel)))
-            default: break
-            }
-        }
-        return paths.filter(inPlaces.contains).min() ?? ""
     }
 
     var openFamily: Family? { openFamilyID.flatMap(family) }

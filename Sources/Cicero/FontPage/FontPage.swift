@@ -215,7 +215,7 @@ private struct Header: View {
                 }
                 if family.hasDeactivatable {
                     Button(titles.deactivate) { model.deactivate([family]) }
-                } else if !family.hasActivatable && !hasAdobeFonts {
+                } else if !family.hasActivatable && !hasAdobeFonts && !family.faces.allSatisfy(\.isMissingFile) {
                     Button("Deactivate") {}
                         .disabled(true)
                         .help(lockedReason)

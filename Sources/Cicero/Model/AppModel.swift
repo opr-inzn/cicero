@@ -1115,7 +1115,7 @@ final class AppModel {
 
     func position(of family: Family) -> SwitchPosition {
         guard expectedFamilyIDs.contains(family.id) else { return family.position }
-        return family.position(overriding: expectedFacePositions)
+        return family.position(overriding: expectedFacePositions, anyCopy: shownPlaces.isEmpty)
     }
 
     func position(of face: LibraryFace) -> SwitchPosition {
