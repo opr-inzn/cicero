@@ -79,9 +79,11 @@ struct LigaturesSection: View {
                 .frame(maxWidth: .infinity)
                 .contentShape(.rect)
                 .onDrag { dragItem(ligature) }
-            Text(ligature.characters.compactMap(Unicode.Scalar.init).map { String(Character($0)) }.joined(separator: " + "))
-                .font(.title3)
-            Text("\(group.name) (\(group.tag))").font(.callout).foregroundStyle(.secondary)
+            VStack(spacing: 0) {
+                Text(ligature.characters.compactMap(Unicode.Scalar.init).map { String(Character($0)) }.joined(separator: " + "))
+                Text("\(group.name) (\(group.tag))").foregroundStyle(.secondary)
+            }
+            .font(.callout)
             if let character = characters[ligature.glyph] {
                 Text("\(CharacterCodes.unicode(character))\(GlyphSection.shownName(of: character).map { ", \($0)" } ?? "")")
                     .font(.callout)
