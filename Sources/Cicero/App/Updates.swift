@@ -191,6 +191,10 @@ final class Updates {
         installReady()
     }
 
+    func quitCanceled() {
+        if isInstalling { stopInstalling() }
+    }
+
     private func stopInstalling() {
         installTimeout?.cancel()
         installTimeout = nil
@@ -378,6 +382,7 @@ final class Updates {
         self.removedInstaller = false
         if readyVersion != nil, !removedInstaller { clearReady() }
         guard let error = error as NSError? else {
+            if isInstalling { stopInstalling() }
             if wasCheckingTrack, status == .checking { status = .idle }
             if installWhenReady, readyVersion == nil, !downloadNewestWhenReady {
                 installWhenReady = false
@@ -386,11 +391,12 @@ final class Updates {
             return
         }
         if removedInstaller, error.domain == SUSparkleErrorDomain, error.code == Int(SUError.installationError.rawValue) { return }
+        let noUpdate = error.domain == SUSparkleErrorDomain && error.code == Int(SUError.noUpdateError.rawValue)
+        let canceled = error.domain == SUSparkleErrorDomain && error.code == Int(SUError.installationCanceledError.rawValue)
         if isInstalling {
             stopInstalling()
-            AppDelegate.launchModel?.showToast("Couldn’t install the update. \(error.localizedDescription)")
+            if !noUpdate, !canceled { AppDelegate.launchModel?.showToast("Couldn’t install the update. \(error.localizedDescription)") }
         }
-        let noUpdate = error.domain == SUSparkleErrorDomain && error.code == Int(SUError.noUpdateError.rawValue)
         if installWhenReady, !downloadNewestWhenReady {
             installWhenReady = false
             switching = nil
