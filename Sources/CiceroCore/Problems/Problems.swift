@@ -243,6 +243,7 @@ public enum ProblemDetector {
         func isInUserLocation(_ path: String) -> Bool {
             guard !locations.isInInactiveFolder(path), !ActiveSource.isAdobeFonts(path), !ActivationEngine.isProtected(path) else { return false }
             if let library = data.fontLibrary, path.hasPrefix(library.path + "/") { return false }
+            if path.hasPrefix(locations.userFonts.path + "/") || path.hasPrefix(locations.allUsersFonts.path + "/") { return false }
             return fontFiles.contains(path) || folders.contains { $0.appName == nil && path.hasPrefix($0.path + "/") }
         }
 
