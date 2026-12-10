@@ -5,30 +5,35 @@ extension AppModel {
     // MARK: Activation
 
     func activate(_ families: [Family], confirmed: Bool = false, inShownLocation: Bool? = nil) {
-        let title = Self.title(for: families), inLocation = inShownLocation ?? !shownPlaces.isEmpty
-        if !confirmed, askFirstAboutMany(families, title: title, temporarily: false, then: { [weak self] in
-            self?.activate(families, confirmed: true, inShownLocation: inLocation)
+        let inLocation = inShownLocation ?? !shownPlaces.isEmpty
+        activate(families, confirmed: confirmed, inShownLocation: inLocation, places: inLocation ? shownPlaces : [])
+    }
+
+    private func activate(_ families: [Family], confirmed: Bool, inShownLocation inLocation: Bool, places: Set<SidebarItem>) {
+        let title = Self.title(for: families), source = locationName(of: places)
+        if !confirmed, askFirstAboutMany(families, in: places, title: title, temporarily: false, then: { [weak self] in
+            self?.activate(families, confirmed: true, inShownLocation: inLocation, places: places)
         }) {
             return
         }
-        afterDownloadingOnlineStyles(of: families, to: .turnOn) { [self] families in
-            activate(families.flatMap(\.faces), title: Self.title(for: families), confirmed: confirmed, inShownLocation: inLocation)
+        afterDownloadingOnlineStyles(of: families, in: places, to: .turnOn) { [self] families in
+            activate(families.flatMap(\.faces), title: Self.title(for: families), confirmed: confirmed, inShownLocation: inLocation, source: source)
         }
     }
 
-    private func askFirstAboutMany(_ families: [Family], title: String, temporarily: Bool, then run: @escaping () -> Void) -> Bool {
+    private func askFirstAboutMany(_ families: [Family], in places: Set<SidebarItem>, title: String, temporarily: Bool, then run: @escaping () -> Void) -> Bool {
         guard data.asksBeforeActivatingMany, families.count > UserData.manyFamilies else { return false }
-        let online = onlineOnlyStylePaths(of: families)
+        let online = onlineOnlyStylePaths(of: families, in: places)
         guard !online.isEmpty else { return false }
         let ids = families.filter { library.onlineOnlyFamilies[$0.id]?.contains(where: online.contains) == true }.map(\.id)
         return askFirstAboutMany(faces: families.flatMap(\.faces), alsoTurningOn: ids, title: title, temporarily: temporarily, then: run)
     }
 
-    func onlineOnlyStylePaths(of families: [Family]) -> Set<String> {
+    func onlineOnlyStylePaths(of families: [Family], in places: Set<SidebarItem>? = nil) -> Set<String> {
         guard !families.isEmpty, !library.onlineOnlyFamilies.isEmpty else { return [] }
         var paths = Set(families.flatMap { library.onlineOnlyFamilies[$0.id] ?? [] })
         guard !paths.isEmpty else { return [] }
-        let places = shownPlaces
+        let places = places ?? shownPlaces
         if !places.isEmpty {
             var inPlaces = Set<String>()
             for place in places {
@@ -43,13 +48,13 @@ extension AppModel {
         return paths
     }
 
-    func hasOnlineOnlyStyles(_ families: [Family]) -> Bool {
-        !onlineOnlyStylePaths(of: families).isEmpty
+    func hasOnlineOnlyStyles(_ families: [Family], in places: Set<SidebarItem>? = nil) -> Bool {
+        !onlineOnlyStylePaths(of: families, in: places).isEmpty
     }
 
-    func afterDownloadingOnlineStyles(of families: [Family], to reason: DownloadReason, then work: @escaping ([Family]) -> Void) {
-        let ids = families.map(\.id), places = shownPlaces
-        let unlisted = onlineOnlyStylePaths(of: families)
+    func afterDownloadingOnlineStyles(of families: [Family], in places: Set<SidebarItem>? = nil, to reason: DownloadReason, then work: @escaping ([Family]) -> Void) {
+        let ids = families.map(\.id), places = places ?? shownPlaces
+        let unlisted = onlineOnlyStylePaths(of: families, in: places)
         guard !unlisted.isEmpty else { return work(families) }
         let keys = Set(ids.map { "family." + $0 })
         guard fetchingStyles.isDisjoint(with: keys) else { return showToast("Wait for the download to finish first") }
@@ -74,17 +79,18 @@ extension AppModel {
         }
     }
 
-    func activate(_ faces: [LibraryFace], title: String, confirmed: Bool = false, inShownLocation: Bool = false) {
+    func activate(_ faces: [LibraryFace], title: String, confirmed: Bool = false, inShownLocation: Bool = false, source: String? = nil) {
         let targets = faces.filter(\.canActivate)
         guard !targets.isEmpty else { return showToast("Already active") }
+        let source = inShownLocation ? source ?? shownLocationName() : ""
         if !confirmed, let prompt = manyActivationPrompt(for: targets, title: title, temporarily: false) {
             if inShownLocation {
-                afterManyConfirmed[prompt.id] = { [weak self] in self?.activate(targets, title: title, confirmed: true, inShownLocation: true) }
+                afterManyConfirmed[prompt.id] = { [weak self] in self?.activate(targets, title: title, confirmed: true, inShownLocation: true, source: source) }
             }
             return ask(overActivationSheets: true) { $0.manyActivationPrompt = prompt }
         }
         if inShownLocation, let plan = CopyChooser.locationSwitchPlan(for: targets, records: data.records, library: library) {
-            return handleLocationSwitch(plan)
+            return handleLocationSwitch(plan, source: source)
         }
         performActivation(targets)
     }
@@ -106,12 +112,16 @@ extension AppModel {
 
     func activateTemporarily(_ families: [Family], confirmed: Bool = false, inShownLocation: Bool? = nil) {
         let inLocation = inShownLocation ?? !shownPlaces.isEmpty
-        if !confirmed, askFirstAboutMany(families, title: "", temporarily: true, then: { [weak self] in
-            self?.activateTemporarily(families, confirmed: true, inShownLocation: inLocation)
+        activateTemporarily(families, confirmed: confirmed, inShownLocation: inLocation, places: inLocation ? shownPlaces : [])
+    }
+
+    private func activateTemporarily(_ families: [Family], confirmed: Bool, inShownLocation inLocation: Bool, places: Set<SidebarItem>) {
+        if !confirmed, askFirstAboutMany(families, in: places, title: "", temporarily: true, then: { [weak self] in
+            self?.activateTemporarily(families, confirmed: true, inShownLocation: inLocation, places: places)
         }) {
             return
         }
-        afterDownloadingOnlineStyles(of: families, to: .turnOn) { [self] families in
+        afterDownloadingOnlineStyles(of: families, in: places, to: .turnOn) { [self] families in
             activateTemporarily(families.flatMap(\.faces), confirmed: confirmed, inShownLocation: inLocation)
         }
     }
@@ -156,13 +166,12 @@ extension AppModel {
         }
     }
 
-    private func handleLocationSwitch(_ plan: LocationSwitchPlan) {
+    private func handleLocationSwitch(_ plan: LocationSwitchPlan, source: String) {
         if plan.others.isEmpty {
             let note = activeCopyMessage(for: plan.locked.map(\.face), copies: plan.locked.flatMap(\.copies))
             guard !plan.styles.isEmpty else { return showToast(note) }
             return performActivation(plan.styles, note: note)
         }
-        let source = shownLocationName()
         ask { $0.locationSwitchPrompt = LocationSwitchRequest(source: source, plan: plan) }
     }
 
@@ -259,8 +268,8 @@ extension AppModel {
         }
     }
 
-    func useInAppOnly(_ families: [Family]) {
-        afterDownloadingOnlineStyles(of: families, to: .turnOn) { [self] families in
+    func useInAppOnly(_ families: [Family], in places: Set<SidebarItem>? = nil) {
+        afterDownloadingOnlineStyles(of: families, in: places, to: .turnOn) { [self] families in
             useInAppOnly(families.flatMap(\.faces))
         }
     }
@@ -457,7 +466,11 @@ extension AppModel {
     }
 
     func shownLocationName() -> String {
-        let names = shownPlaces.map { place -> String in
+        locationName(of: shownPlaces)
+    }
+
+    func locationName(of places: Set<SidebarItem>) -> String {
+        let names = places.map { place -> String in
             switch place {
             case .folder(let id): folderName(id)
             case .subfolder(_, let relativePath): (relativePath as NSString).lastPathComponent

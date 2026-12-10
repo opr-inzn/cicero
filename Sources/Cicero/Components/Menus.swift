@@ -32,12 +32,13 @@ struct FamilyMenu: View {
 
         let titles = ActivationTitles(families)
         let app = titles.app
-        let online = model.hasOnlineOnlyStyles(families)
+        let places: Set<SidebarItem>? = inShownLocation == false ? [] : nil
+        let online = model.hasOnlineOnlyStyles(families, in: places)
         if online || families.contains(where: \.hasActivatable) {
             Button(titles.activate, systemImage: "checkmark.seal") { model.activate(families, inShownLocation: inShownLocation) }
         }
         if let app, online || families.contains(where: { $0.position != .app }) {
-            Button("Activate in \(app) Only", systemImage: "circle.lefthalf.filled") { model.useInAppOnly(families) }
+            Button("Activate in \(app) Only", systemImage: "circle.lefthalf.filled") { model.useInAppOnly(families, in: places) }
         }
         if online || families.contains(where: \.hasTemporarilyActivatable) {
             Button(app != nil ? "Activate Temporarily in All Apps" : "Activate Temporarily", systemImage: "clock") {
@@ -83,7 +84,7 @@ struct FamilyMenu: View {
 
         Divider()
 
-        let hasFile = online || families.contains { $0.faces.contains { !$0.isMissingFile } }
+        let hasFile = model.hasOnlineOnlyStyles(families) || families.contains { $0.faces.contains { !$0.isMissingFile } }
         Button("Reveal in Finder", systemImage: "finder") { model.reveal(families) }
             .disabled(!hasFile)
         Button("Export", systemImage: "square.and.arrow.up") { model.afterDownloadingOnlineStyles(of: families, to: .export) { model.exportFonts($0, named: nil) } }
