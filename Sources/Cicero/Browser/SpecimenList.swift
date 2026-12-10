@@ -41,7 +41,7 @@ struct SpecimenList: View {
                 }
             })
             .visibleHeight($visibleHeight)
-            .modifier(KeepsTopOnResize(proxy: proxy))
+            .modifier(KeepsTopOnResize(proxy: proxy, order: FamilyOrder(families)))
             .background(Color.canvas)
             .focusable(!ignoresStartFocus || focused)
             .focused($focused)

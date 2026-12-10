@@ -113,8 +113,41 @@ extension View {
     func scrollTopAnchor() -> some View {
         VStack(alignment: .leading, spacing: 0) {
             // 1x1 so ScrollViewProxy does not ignore an empty rect.
-            Color.clear.frame(width: 1, height: 1).id(ScrollTop.id).padding(.bottom, -1)
+            Color.clear.frame(width: 1, height: 1).id(ScrollTop.id).background(ScrollViewAttach()).padding(.bottom, -1)
             self
+        }
+    }
+}
+
+private struct ScrollViewAttach: View {
+    @Environment(\.scrollViewRef) private var ref
+
+    var body: some View {
+        if let ref { ScrollViewReaderNS(ref: ref) }
+    }
+}
+
+private struct ScrollViewReaderNS: NSViewRepresentable {
+    let ref: ScrollViewRef
+
+    func makeNSView(context: Context) -> Marker { Marker(ref: ref) }
+    func updateNSView(_ view: Marker, context: Context) { view.ref = ref }
+
+    final class Marker: NSView {
+        var ref: ScrollViewRef
+
+        init(ref: ScrollViewRef) {
+            self.ref = ref
+            super.init(frame: .zero)
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window != nil { ref.view = enclosingScrollView }
         }
     }
 }

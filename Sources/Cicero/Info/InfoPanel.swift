@@ -100,32 +100,60 @@ extension EnvironmentValues {
     @Entry var infoPanelShown: CGFloat = 0
 }
 
+final class ScrollViewRef {
+    weak var view: NSScrollView?
+
+    var y: CGFloat? { view?.contentView.bounds.origin.y }
+
+    func scrollTo(y: CGFloat) {
+        guard let scrollView = view, let document = scrollView.documentView else { return }
+        let clip = scrollView.contentView
+        let insets = clip.contentInsets
+        let minY = clip.isFlipped ? -insets.top : -insets.bottom
+        let maxY = max(minY, document.bounds.height - clip.bounds.height + (clip.isFlipped ? insets.bottom : insets.top))
+        clip.setBoundsOrigin(NSPoint(x: clip.bounds.origin.x, y: min(max(y, minY), maxY)))
+        scrollView.reflectScrolledClipView(clip)
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var scrollViewRef: ScrollViewRef?
+}
+
 struct KeepsTopOnResize: ViewModifier {
     @Environment(AppModel.self) private var model
     // ScrollViewProxy, not .scrollPosition: in a sectioned LazyVGrid, SwiftUI's ScrollPosition jumps to the top when any view inside updates, such as on window resign-key or click.
     let proxy: ScrollViewProxy
+    let order: FamilyOrder
+    @State private var scroll = ScrollViewRef()
     @State private var topID: String?
     @State private var isAtTop = true
-    @State private var held: String?
+    @State private var width: CGFloat = 0
+    @State private var held: (id: String, y: CGFloat?, width: CGFloat)?
     @State private var settling: Task<Void, Never>?
     @State private var hasAppeared = false
-    @State private var beforeSearch: (items: Set<SidebarItem>, id: String?)?
+    @State private var beforeSearch: (items: Set<SidebarItem>, id: String?, y: CGFloat?, width: CGFloat)?
     private static var closedAt: (items: Set<SidebarItem>, id: String)?
     private static var isClosing = false
 
     func body(content: Content) -> some View {
         content
-            // Needs .scrollTargetLayout() on the content.
-            .onScrollTargetVisibilityChange(idType: String.self) { if let first = $0.first { topID = first } }
+            .environment(\.scrollViewRef, scroll)
+            // Needs .scrollTargetLayout() on the content, and macOS 26 can report visible IDs out of layout order.
+            .onScrollTargetVisibilityChange(idType: String.self) { ids in
+                let visible = Set(ids)
+                if let first = order.families.first(where: { visible.contains($0.id) }) { topID = first.id }
+            }
             .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < 1 } action: { isAtTop = $1 }
             // Reported before the visible families update, so `topID` is still the one from before.
             .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.width - $0.contentInsets.leading - $0.contentInsets.trailing } action: { old, new in
+                width = new
                 guard old > 0, new > 0, abs(new - old) >= 0.5 else { return }
                 keep()
             }
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { old, new in
-                guard let held, abs(new - old) >= 0.5 else { return }
-                proxy.scrollTo(held, anchor: .top)
+                guard held != nil, abs(new - old) >= 0.5 else { return }
+                applyHeld()
             }
             .onScrollPhaseChange { _, phase in
                 if phase == .interacting || phase == .decelerating { clearHeld() }
@@ -149,12 +177,16 @@ struct KeepsTopOnResize: ViewModifier {
             }
             .onChange(of: SearchState(model)) { old, new in
                 if !old.isActive, new.isActive {
-                    beforeSearch = (model.selectedItems, isAtTop ? nil : topID)
+                    beforeSearch = (model.selectedItems, isAtTop ? nil : topID, isAtTop ? nil : scroll.y, width)
                 } else if old.isActive, !new.isActive {
                     let before = beforeSearch
                     beforeSearch = nil
                     if let before, before.items == model.selectedItems {
-                        if let id = before.id { restore(id) } else { toTop() }
+                        if let id = before.id {
+                            restore(id, y: abs(width - before.width) < 0.5 ? before.y : nil)
+                        } else {
+                            toTop()
+                        }
                     }
                     return
                 }
@@ -168,22 +200,31 @@ struct KeepsTopOnResize: ViewModifier {
     }
 
     private func keep() {
-        if settling == nil { held = isAtTop ? nil : topID }
-        guard let id = held else { return }
-        hold(id)
+        if settling == nil { held = isAtTop ? nil : topID.map { ($0, nil, width) } }
+        guard let id = held?.id else { return }
+        hold(id, y: nil)
         // A turn later, after FontGrid's onGeometryChange updates its column count and rows reflow.
         DispatchQueue.main.async {
-            guard held == id else { return }
-            proxy.scrollTo(id, anchor: .top)
+            guard held?.id == id else { return }
+            applyHeld()
         }
     }
 
-    private func restore(_ id: String) {
+    private func restore(_ id: String, y: CGFloat? = nil) {
         guard model.jumpTargets == nil else { return }
-        hold(id)
+        hold(id, y: y)
         DispatchQueue.main.async {
-            guard held == id, !FamilyKeys.jumpedRecently else { return }
-            proxy.scrollTo(id, anchor: .top)
+            guard held?.id == id, !FamilyKeys.jumpedRecently else { return }
+            applyHeld()
+        }
+    }
+
+    private func applyHeld() {
+        guard let held else { return }
+        if let y = held.y, abs(width - held.width) < 0.5 {
+            scroll.scrollTo(y: y)
+        } else {
+            proxy.scrollTo(held.id, anchor: .top)
         }
     }
 
@@ -193,8 +234,8 @@ struct KeepsTopOnResize: ViewModifier {
         proxy.scrollTo(ScrollTop.id, anchor: .top)
     }
 
-    private func hold(_ id: String) {
-        held = id
+    private func hold(_ id: String, y: CGFloat?) {
+        held = (id, y, width)
         settling?.cancel()
         settling = Task {
             try? await Task.sleep(for: .milliseconds(250))

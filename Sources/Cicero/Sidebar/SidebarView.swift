@@ -1275,13 +1275,15 @@ private struct OutlineViewSetup: NSViewRepresentable {
             if SidebarDataSource.answer(for: outline, drag: drag) { outline.draggingDestinationFeedbackStyle = .gap }
             SidebarDoubleClick.install(on: outline, highlight: highlight, isEditing: isEditing)
             // A click on the row already selected doesn't reach the list's selection at all.
-            if !outline.gestureRecognizers.contains(where: { $0 is ReselectClick }) {
-                let click = ReselectClick()
-                click.delaysPrimaryMouseButtonEvents = false
-                click.onReselect = reselect
-                click.isReselectable = { [highlight, isPageOpen] in highlight.selected.count == 1 && (isPageOpen() || highlight.selected.allSatisfy(\.isLibrary)) }
-                outline.addGestureRecognizer(click)
-            }
+            let click = (outline.gestureRecognizers.first { $0 is ReselectClick } as? ReselectClick) ?? {
+                let created = ReselectClick()
+                created.delaysPrimaryMouseButtonEvents = false
+                outline.addGestureRecognizer(created)
+                return created
+            }()
+            click.onReselect = reselect
+            click.drag = drag
+            click.isReselectable = { [highlight, isPageOpen] in highlight.selected.count == 1 && (isPageOpen() || highlight.selected.allSatisfy(\.isLibrary)) }
             SidebarDrag.prepare(in: outline)
         }
     }
@@ -1349,6 +1351,7 @@ private final class SidebarDoubleClick {
 private final class ReselectClick: NSClickGestureRecognizer {
     var onReselect: () -> Void = {}
     var isReselectable: () -> Bool = { false }
+    var drag: SidebarDrag?
 
     override func mouseDown(with event: NSEvent) {
         super.mouseDown(with: event)
@@ -1358,11 +1361,15 @@ private final class ReselectClick: NSClickGestureRecognizer {
               event.modifierFlags.isDisjoint(with: [.command, .shift, .control, .option]) else { return }
         let row = outline.row(at: outline.convert(event.locationInWindow, from: nil))
         guard row >= 0, outline.selectedRowIndexes == IndexSet(integer: row) else { return }
-        let start = event.locationInWindow
-        // The outline view tracks the mouse until it goes up and keeps that event, so this recognizer never ends: look once the press is over.
-        RunLoop.main.perform(inModes: [.default]) { [weak self] in
+        let start = NSEvent.mouseLocation
+        let drags = drag?.sessionCount ?? 0
+        // The outline view keeps mouseUp in its tracking loop and another event (appKitDefined, pressure) can replace NSApp.currentEvent before .default runs.
+        RunLoop.main.perform(inModes: [.default]) { [weak self, weak outline] in
             MainActor.assumeIsolated {
-                guard let self, let up = NSApp.currentEvent, up.type == .leftMouseUp, hypot(up.locationInWindow.x - start.x, up.locationInWindow.y - start.y) < 4 else { return }
+                guard let self, let outline, outline.window?.isKeyWindow == true, self.isReselectable(),
+                      NSEvent.pressedMouseButtons & 1 == 0, (self.drag?.sessionCount ?? 0) == drags,
+                      outline.selectedRowIndexes == IndexSet(integer: row),
+                      hypot(NSEvent.mouseLocation.x - start.x, NSEvent.mouseLocation.y - start.y) < 6 else { return }
                 self.onReselect()
             }
         }
@@ -1371,6 +1378,7 @@ private final class ReselectClick: NSClickGestureRecognizer {
 
 final class SidebarDrag {
     var hide: ([SidebarRow]) -> Void = { _ in }
+    private(set) var sessionCount = 0
     private var rows: [SidebarRow] = []
     private var lastAsked: ContinuousClock.Instant?
     private var session: NSDraggingSession?
@@ -1474,6 +1482,7 @@ final class SidebarDrag {
     }
 
     func began(_ session: NSDraggingSession, count: Int, in outline: NSOutlineView) {
+        sessionCount += 1
         droppedOnRow = false
         guard count <= rows.count, let frame = Self.frame(of: outline) else { return rows = [] }
         rows = Array(rows.suffix(count))

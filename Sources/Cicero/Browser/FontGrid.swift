@@ -128,7 +128,7 @@ struct FontGrid: View {
             .onChange(of: factor, initial: true) { GridScale.shared.factor = factor }
             .onChange(of: isCovered, initial: true) { coveredHidden = isCovered ? SidebarRoom.shared.hiddenWidth : nil }
             .onDisappear { GridScale.shared.factor = nil }
-            .modifier(KeepsTopOnResize(proxy: proxy))
+            .modifier(KeepsTopOnResize(proxy: proxy, order: FamilyOrder(families)))
             .background(Color.canvas)
             .focusable(!ignoresStartFocus || focused)
             .focused($focused)

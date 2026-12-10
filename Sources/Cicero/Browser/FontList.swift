@@ -272,7 +272,7 @@ struct FontList: View {
             }
             .hardTopScrollEdge(!isCovered && !isEmpty)
             .visibleHeight($visibleHeight)
-            .modifier(KeepsTopOnResize(proxy: proxy))
+            .modifier(KeepsTopOnResize(proxy: proxy, order: FamilyOrder(families)))
             .background(Color.canvas)
             .focusable(!isEmpty || focused)
             .focused($focused)
