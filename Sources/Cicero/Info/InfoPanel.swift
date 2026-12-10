@@ -383,7 +383,7 @@ private struct TagsRow: View {
                 FlowLayout(spacing: 10, lineSpacing: 4) {
                     ForEach(tags, id: \.self) { tag in
                         HStack(spacing: 4) {
-                            TagDots(dots: [TagDot(name: tag, color: model.data.tagColors[tag])])
+                            TagDots(dots: [TagDot(color: model.data.tagColors[tag])])
                             Text(tag).font(.callout)
                         }
                     }

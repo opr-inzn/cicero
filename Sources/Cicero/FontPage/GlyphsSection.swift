@@ -552,17 +552,17 @@ struct GlyphsSection: View {
     private func gridCell(_ cell: Cell, in font: CTFont) -> GridCell {
         switch cell {
         case .character(let scalar):
-            let id = Self.text(scalar)
+            let id = CharacterCodes.unicode(scalar)
             if let glyph = GlyphVectors.glyph(of: scalar, in: font), Self.isCombining(scalar) || Self.takesNoRoom(glyph, in: font) {
                 return GridCell(content: .glyph(glyph), id: id)
             }
-            return GridCell(content: .text(id), id: id)
+            return GridCell(content: .text(Self.text(scalar)), id: id)
         case .feature(let glyph):
             return GridCell(content: .glyph(glyph.glyph), isAlternate: cell.isAlternate,
-                            id: "\(Self.text(glyph.character)), \(glyph.featureNames.listed())")
+                            id: "\(CharacterCodes.unicode(glyph.character)), \(glyph.featureNames.listed())")
         case .alternate(let alternate):
             return GridCell(content: .glyph(alternate.glyph), isAlternate: cell.isAlternate,
-                            id: "\(Self.text(alternate.character)), \(alternate.listedNames)")
+                            id: "\(CharacterCodes.unicode(alternate.character)), \(alternate.listedNames)")
         }
     }
 

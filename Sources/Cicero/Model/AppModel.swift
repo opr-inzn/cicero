@@ -1174,7 +1174,7 @@ final class AppModel {
         var dots: [String: [TagDot]] = [:]
         let order = data.orderedTags
         for family in data.familyTags.keys {
-            let tags = data.tags(of: family, in: order).map { TagDot(name: $0, color: data.tagColors[$0]) }
+            let tags = data.tags(of: family, in: order).map { TagDot(color: data.tagColors[$0]) }
             if !tags.isEmpty { dots[family] = tags }
         }
         if dots != tagDots { tagDots = dots }

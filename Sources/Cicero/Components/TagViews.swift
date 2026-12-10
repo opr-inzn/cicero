@@ -43,7 +43,6 @@ extension NSImage {
 }
 
 nonisolated struct TagDot: Hashable, Sendable {
-    let name: String
     let color: TagColor?
 }
 
