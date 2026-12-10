@@ -255,10 +255,10 @@ public final class MeasurementIndex: Sendable {
 
     static func font(_ face: FontFace, in descriptors: [CTFontDescriptor]? = nil) -> CTFont? {
         // From the file's own descriptors, never those kept for drawing, so what CoreText works out for measuring goes with the font.
-        let descriptor = FontFiles.descriptor(for: face, in: descriptors ?? FontFiles.descriptors(at: face.path))
-            ?? FontFiles.installedDescriptor(named: face.postScriptName)
+        let fromFile = FontFiles.descriptor(for: face, in: descriptors ?? FontFiles.descriptors(at: face.path))
+        let descriptor = fromFile ?? FontFiles.installedDescriptor(named: face.postScriptName)
         let font = CTFontCreateWithFontDescriptor(descriptor, 0, nil)
-        guard CTFontCopyPostScriptName(font) as String == face.postScriptName else { return nil }
+        guard FontFiles.isOwn(font, for: face, file: fromFile.flatMap(FontFiles.fileURL)) else { return nil }
         guard let axis = face.weightAxis else { return font }
         let weighted = CTFontDescriptorCreateCopyWithVariation(descriptor, NSNumber(value: AxisTag.weight), min(max(400, axis.minimum), axis.maximum))
         return CTFontCreateWithFontDescriptor(weighted, 0, nil)

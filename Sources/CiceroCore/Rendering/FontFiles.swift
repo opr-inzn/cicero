@@ -22,6 +22,15 @@ enum FontFiles {
         CTFontDescriptorCopyAttribute(descriptor, kCTFontNameAttribute) as? String
     }
 
+    static func fileURL(of descriptor: CTFontDescriptor) -> URL? {
+        CTFontDescriptorCopyAttribute(descriptor, kCTFontURLAttribute) as? URL
+    }
+
+    static func isOwn(_ font: CTFont, for face: FontFace, file: URL?) -> Bool {
+        CTFontCopyPostScriptName(font) as String == face.postScriptName
+            || file != nil && CTFontCopyAttribute(font, kCTFontURLAttribute) as? URL == file
+    }
+
     static func installedDescriptor(named postScriptName: String) -> CTFontDescriptor {
         CTFontCopyFontDescriptor(CTFontCreateWithName(postScriptName as CFString, 0, nil))
     }

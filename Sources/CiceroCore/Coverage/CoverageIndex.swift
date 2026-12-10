@@ -188,10 +188,10 @@ public final class CoverageIndex: Sendable {
 
     static func scalars(of face: FontFace) -> ScalarRanges {
         // From the file's own descriptors, never those kept for drawing: the outline of every glyph asked for its bounds stays as long as the font does.
-        let descriptor = FontFiles.descriptor(for: face, in: FontFiles.descriptors(at: face.path))
-            ?? FontFiles.installedDescriptor(named: face.postScriptName)
+        let fromFile = FontFiles.descriptor(for: face, in: FontFiles.descriptors(at: face.path))
+        let descriptor = fromFile ?? FontFiles.installedDescriptor(named: face.postScriptName)
         let font = CTFontCreateWithFontDescriptor(descriptor, 0, nil)
-        guard CTFontCopyPostScriptName(font) as String == face.postScriptName else { return .empty }
+        guard FontFiles.isOwn(font, for: face, file: fromFile.flatMap(FontFiles.fileURL)) else { return .empty }
         return EmptyGlyphs(font: font).drawn(CharacterMap.characters(of: font))
     }
 

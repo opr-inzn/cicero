@@ -88,9 +88,10 @@ public final class FontLoader: Sendable {
         if let made = fonts[key] { return made }
 
         let list = cached ? fileDescriptors(at: face.path).list : descriptors(at: face.path)
-        var descriptor = descriptor(for: face, in: list)
-        // Its name before the variation is set again, which makes CoreText rename a variable font's named style, like ".SFNS-Thin" to ".SFNS-Regular_Thin".
-        let file = FontFiles.postScriptName(of: descriptor) == face.postScriptName ? CTFontDescriptorCopyAttribute(descriptor, kCTFontURLAttribute) as? URL : nil
+        let fromFile = FontFiles.descriptor(for: face, in: list)
+        var descriptor = fromFile ?? FontFiles.installedDescriptor(named: face.postScriptName)
+        // Its URL before the variation is set again, which makes CoreText rename a variable font's named style, like ".SFNS-Thin" to ".SFNS-Regular_Thin", and for files without a PostScript name, whose made-up CoreText name changes across launches.
+        let file = fromFile != nil || FontFiles.postScriptName(of: descriptor) == face.postScriptName ? FontFiles.fileURL(of: descriptor) : nil
         if face.weightAxis != nil || !face.axes.isEmpty {
             descriptor = Self.descriptor(descriptor, weight: weight, variations: variations)
         }
@@ -99,7 +100,7 @@ public final class FontLoader: Sendable {
         }
         // A millionth of a point larger for each time the file changed: CoreText calls fonts of the same file, name and size equal whatever the file holds now, and text reuses an equal font it already has, so it kept drawing the old letters.
         let font = CTFontCreateWithFontDescriptor(descriptor, size + CGFloat(changes) / 1_000_000, nil)
-        let isOwn = CTFontCopyPostScriptName(font) as String == face.postScriptName || file != nil && CTFontCopyAttribute(font, kCTFontURLAttribute) as? URL == file
+        let isOwn = FontFiles.isOwn(font, for: face, file: file)
         let made = MadeFont(font: font, isOwn: isOwn)
         if cached, !list.isEmpty || !Reachability.isOnlineOnly(face.path),
            state.withLock({ ($0.generations[face.path] ?? 0) == generation }) { fonts[key] = made }
@@ -268,10 +269,6 @@ public final class FontLoader: Sendable {
                 !paths.contains { key.hasPrefix($0 + "#") }
             }
         }
-    }
-
-    private func descriptor(for face: FontFace, in descriptors: [CTFontDescriptor]) -> CTFontDescriptor {
-        FontFiles.descriptor(for: face, in: descriptors) ?? FontFiles.installedDescriptor(named: face.postScriptName)
     }
 
     private func fileDescriptors(at path: String) -> FileDescriptors {
