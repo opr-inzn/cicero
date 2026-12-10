@@ -8,7 +8,6 @@ struct MainWindow: View {
     @FocusState private var isSearchFocused: Bool
     @State private var startFocus = StartFocus()
     @State private var autoHide = SidebarAutoHide()
-    @State private var detailFrame: CGRect?
 
     var body: some View {
         @Bindable var model = model
@@ -23,7 +22,6 @@ struct MainWindow: View {
         } detail: {
             DetailColumn()
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { SidebarRoom.shared.detailStart = $0 }
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { detailFrame = $0 }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { fitSidebar(width: $0) }
         .onChange(of: model.isInfoPresented) { fitSidebar(width: autoHide.windowWidth) }
@@ -104,33 +102,7 @@ struct MainWindow: View {
             Button("Cancel", role: .cancel) {}
         }
         .onChange(of: model.textPrompt?.id) { promptText = model.textPrompt?.initialText ?? "" }
-        .overlay(alignment: .bottom) {
-            // Animated in here only: on the window, everything that changed with a toast would slide into place too.
-            ZStack {
-                if let toast = model.toast {
-                    HStack(spacing: 12) {
-                        Text(toast)
-                        if model.toastUndo != nil {
-                            Button("Undo") { model.undoToast() }
-                                .buttonStyle(.plain)
-                                .fontWeight(.semibold)
-                                .foregroundStyle(.tint)
-                        }
-                    }
-                    .font(.callout)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .glass(in: .capsule)
-                    .padding(.bottom, model.fileDownloads.isEmpty ? 24 : 64)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-            }
-            .animation(.snappy, value: model.toast)
-            .frame(width: detailFrame.map { max($0.width - (model.isInfoShown ? InfoPanelOverlay.room(shown: 1, scale: 1) : 0), 0) })
-            .padding(.leading, detailFrame?.minX ?? 0)
-            .frame(maxWidth: .infinity, alignment: detailFrame == nil ? .center : .leading)
-            .animation(InfoPanelOverlay.slide, value: model.isInfoShown)
-        }
+        .overlay(alignment: .bottom) { ToastOverlay() }
         .overlay(alignment: .bottomLeading) {
             // In-window card rather than NSPopover so hovering doesn't steal focus or reset the button's pointer cursor.
             ZStack {
@@ -420,6 +392,38 @@ private struct SidebarAutoHide {
     var hidSidebar = false
     var grownFrom: NSRect?
     var grownTo: NSRect?
+}
+
+private struct ToastOverlay: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        // Animated in here only: on the window, everything that changed with a toast would slide into place too.
+        ZStack {
+            if let toast = model.toast {
+                HStack(spacing: 12) {
+                    Text(toast)
+                    if model.toastUndo != nil {
+                        Button("Undo") { model.undoToast() }
+                            .buttonStyle(.plain)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(.tint)
+                    }
+                }
+                .font(.callout)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .glass(in: .capsule)
+                .padding(.bottom, model.fileDownloads.isEmpty ? 24 : 64)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy, value: model.toast)
+        .frame(maxWidth: .infinity)
+        .padding(.trailing, model.isInfoShown ? InfoPanelOverlay.room(shown: 1, scale: 1) : 0)
+        .animation(InfoPanelOverlay.slide, value: model.isInfoShown)
+        .padding(.leading, SidebarRoom.shared.detailStart ?? 0)
+    }
 }
 
 private extension MainWindow {
