@@ -40,15 +40,12 @@ struct FontPage: View {
                     Divider()
                     TypeTester(family: family)
                     StyleRows(family: family)
-                    // Not the styles in this lazy stack: their rows, far taller than glyph rows, made it lay the page out again and again at full CPU.
-                    LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
-                        if let shown {
-                            if let glyphs = glyphsSection(family, shown) {
-                                glyphs
-                            }
-                        } else {
-                            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 56)
+                    if let shown {
+                        if let glyphs = glyphsSection(family, shown) {
+                            glyphs
                         }
+                    } else {
+                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 56)
                     }
                 }
                 .modifier(GlyphColumnsReader(columns: $glyphColumns))

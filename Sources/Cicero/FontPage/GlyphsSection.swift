@@ -115,13 +115,17 @@ struct GlyphsSection: View {
                        description: Text(query.isEmpty ? "Cicero couldn’t read the glyphs in this font." : "Try a character, part of its name or a code like U+00E9."))
                 .padding(.vertical, 40)
         } else if prepared.isShort {
-            // In one stack: as rows of the page's lazy stack under the tall title, a few rows made it lay the page out again and again at full CPU.
             VStack(alignment: .leading, spacing: 0) {
                 groups(prepared.items, style: style, lifted: prepared.lifted)
             }
+            .padding(.bottom, 6)
             .environment(\.pinsHeadings, false)
         } else {
-            groups(prepared.items, style: style, lifted: prepared.lifted)
+            // Only the glyph sections in the lazy stack, not the styles, title or bottom gap, whose different heights skewed SwiftUI's height estimates and sent layout into an endless loop at full CPU.
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
+                groups(prepared.items, style: style, lifted: prepared.lifted)
+            }
+            .padding(.bottom, 6)
         }
     }
 
@@ -230,7 +234,6 @@ struct GlyphsSection: View {
                                  firstIndex: index, category: category, after: previous, categories: categories, lifted: lifted)
             }
         }
-        Color.clear.frame(height: 6)
     }
 
     static func bottom(of index: Int, in categories: [String], lifted: Set<Int>) -> CGFloat {
