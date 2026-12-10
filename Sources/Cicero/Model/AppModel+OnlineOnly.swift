@@ -49,9 +49,13 @@ extension AppModel {
             for path in paths where services[path] == nil {
                 var service = ActivationEngine.cloudService(ofPath: path) ?? synced
                 if service == nil {
-                    let parent = (path as NSString).deletingLastPathComponent
-                    if parents[parent] == nil { parents[parent] = ActivationEngine.cloudService(syncing: URL(fileURLWithPath: parent, isDirectory: true)) }
-                    service = parents[parent] ?? nil
+                    let real = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+                    if real != path { service = ActivationEngine.cloudService(ofPath: real) }
+                    if service == nil {
+                        let parent = (real as NSString).deletingLastPathComponent
+                        if parents[parent] == nil { parents[parent] = ActivationEngine.cloudService(syncing: URL(fileURLWithPath: parent, isDirectory: true)) }
+                        service = parents[parent] ?? nil
+                    }
                 }
                 if let service { services[path] = service }
             }
