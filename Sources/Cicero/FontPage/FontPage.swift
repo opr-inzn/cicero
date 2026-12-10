@@ -467,7 +467,7 @@ private struct TypeTester: View {
                     }
                     return
                 }
-                if testers.map(\.id) != saved.map(\.id) { testerStore.set(testers, of: family.id) }
+                if testers.map(\.id) != saved.map(\.id) || testers.map(\.style) != saved.map(\.style) { testerStore.set(testers, of: family.id) }
             } else {
                 testerStore.set([], of: family.id)
             }
