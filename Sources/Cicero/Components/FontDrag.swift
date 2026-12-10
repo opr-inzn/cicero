@@ -124,12 +124,13 @@ extension View {
         })
     }
 
-    func familyDrag(_ families: @escaping () -> [Family]) -> some View {
-        modifier(FamilyDrag(families: families))
+    func familyDrag(in places: Set<SidebarItem>? = nil, _ families: @escaping () -> [Family]) -> some View {
+        modifier(FamilyDrag(places: places, families: families))
     }
 }
 
 private struct FamilyDrag: ViewModifier {
+    let places: Set<SidebarItem>?
     let families: () -> [Family]
     @Environment(AppModel.self) private var model
 
@@ -140,8 +141,8 @@ private struct FamilyDrag: ViewModifier {
                 FontDragSource.Entry(drag: FontDrag(families: [family.id]), paths: { FontDragSource.paths(of: family) },
                                      preview: { AnyView(FamilyDragPreview(family: family)) })
             }
-            let model = model
-            FontDragSource.shared.begin(entries, from: value.startLocation, leftOut: { [model] in model.onlineOnlyStylePaths(of: families).count }) { [weak model] count in
+            let model = model, places = places
+            FontDragSource.shared.begin(entries, from: value.startLocation, leftOut: { [model] in model.onlineOnlyStylePaths(of: families, in: places).count }) { [weak model] count in
                 model?.showToast(count == 1 ? "1 font file is online only, so it was left out. Download it first"
                     : "\(count.plain) font files are online only, so they were left out. Download them first")
             }

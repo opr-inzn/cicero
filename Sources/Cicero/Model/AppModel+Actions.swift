@@ -626,9 +626,9 @@ extension AppModel {
 
     // MARK: Trash
 
-    func requestTrash(_ families: [Family]) {
+    func requestTrash(_ families: [Family], in places: Set<SidebarItem>? = nil) {
         let title = families.count == 1 ? "“\(families[0].name)”" : "\(families.count) Families"
-        requestTrash(families.flatMap(\.faces).filter { !$0.isMissingFile }, onlineOnly: onlineOnlyStylePaths(of: families).sorted(),
+        requestTrash(families.flatMap(\.faces).filter { !$0.isMissingFile }, onlineOnly: onlineOnlyStylePaths(of: families, in: places).sorted(),
                      removing: families.map(\.id), title: title)
     }
 
@@ -764,9 +764,9 @@ extension AppModel {
 
     // MARK: Finder
 
-    func reveal(_ families: [Family]) {
+    func reveal(_ families: [Family], in places: Set<SidebarItem>? = nil) {
         var seen = Set<String>()
-        let urls = (families.flatMap(\.faces).filter { !$0.isMissingFile }.flatMap { [$0.face.path] + $0.otherCopies } + onlineOnlyStylePaths(of: families).sorted())
+        let urls = (families.flatMap(\.faces).filter { !$0.isMissingFile }.flatMap { [$0.face.path] + $0.otherCopies } + onlineOnlyStylePaths(of: families, in: places).sorted())
             .filter { seen.insert($0).inserted }
             .map { URL(fileURLWithPath: $0) }
         guard !urls.isEmpty else { return }

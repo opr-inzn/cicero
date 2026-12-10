@@ -84,10 +84,10 @@ struct FamilyMenu: View {
 
         Divider()
 
-        let hasFile = model.hasOnlineOnlyStyles(families) || families.contains { $0.faces.contains { !$0.isMissingFile } }
-        Button("Reveal in Finder", systemImage: "finder") { model.reveal(families) }
+        let hasFile = online || families.contains { $0.faces.contains { !$0.isMissingFile } }
+        Button("Reveal in Finder", systemImage: "finder") { model.reveal(families, in: places) }
             .disabled(!hasFile)
-        Button("Export", systemImage: "square.and.arrow.up") { model.afterDownloadingOnlineStyles(of: families, to: .export) { model.exportFonts($0, named: nil) } }
+        Button("Export", systemImage: "square.and.arrow.up") { model.afterDownloadingOnlineStyles(of: families, in: places, to: .export) { model.exportFonts($0, named: nil) } }
             .disabled(!hasFile)
 
         Divider()
@@ -95,7 +95,7 @@ struct FamilyMenu: View {
         if model.canRemoveFromLibrary(families) {
             Button("Remove from Library", systemImage: "minus.circle") { model.removeFromLibrary(families) }
         }
-        Button("Move to Trash", systemImage: "trash") { model.requestTrash(families) }
+        Button("Move to Trash", systemImage: "trash") { model.requestTrash(families, in: places) }
             .disabled(!hasFile)
     }
 
