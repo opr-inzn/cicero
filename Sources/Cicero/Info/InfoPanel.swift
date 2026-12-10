@@ -129,6 +129,7 @@ struct KeepsTopOnResize: ViewModifier {
         var id: String
         var offset: SavedOffset?
         var usedOffset = false
+        var appliedY: CGFloat?
     }
 
     private struct PreviewSnapshot: Equatable {
@@ -200,7 +201,15 @@ struct KeepsTopOnResize: ViewModifier {
             .onChange(of: model.selectedItems) {
                 beforeSearch = nil
                 clearHeld()
+                topID = nil
+                tracker.unfilteredTopID = nil
+                tracker.unfilteredY = nil
+                tracker.unfilteredIsAtTop = true
+                tracker.unfilteredWidth = width
+                tracker.unfilteredTopInset = topInset
+                DispatchQueue.main.async { syncUnfiltered() }
             }
+            .onChange(of: model.selectedIDs) { clearHeld() }
             .onChange(of: model.shownSort) { clearHeld() }
             .onChange(of: model.sortsAscending) { clearHeld() }
             .onChange(of: model.scrollsToTop) { clearHeld() }
@@ -231,7 +240,7 @@ struct KeepsTopOnResize: ViewModifier {
                         preview: PreviewSnapshot(preview), count: base?.families.count, index: index, prefix: prefix
                     )
                 } else if old.isActive, !new.isActive {
-                    tracker.unfilteredOrder = order
+                    syncUnfiltered()
                     let before = beforeSearch
                     beforeSearch = nil
                     if let before, before.items == model.selectedItems {
@@ -254,6 +263,7 @@ struct KeepsTopOnResize: ViewModifier {
                             toTop()
                         }
                     }
+                    DispatchQueue.main.async { syncUnfiltered() }
                     return
                 }
                 if new.isActive { toTop() }
@@ -287,17 +297,33 @@ struct KeepsTopOnResize: ViewModifier {
 
     private func applyHeld() {
         guard var current = held else { return }
+        if let applied = current.appliedY, let y = scroll.y, abs(y - applied) >= 1 {
+            clearHeld()
+            return
+        }
         if let offset = current.offset,
            abs(width - offset.width) < 0.5,
            abs(topInset - offset.topInset) < 0.5 {
             current.usedOffset = true
-            held = current
             scroll.scrollTo(y: offset.y)
+            current.appliedY = scroll.y
+            held = current
         } else {
             current.usedOffset = false
+            current.appliedY = nil
             held = current
             proxy.scrollTo(current.id, anchor: .top)
         }
+    }
+
+    private func syncUnfiltered() {
+        guard !SearchState(model).isActive else { return }
+        tracker.unfilteredOrder = order
+        tracker.unfilteredTopID = topID.flatMap { tracker.position(of: $0, in: order) != nil ? $0 : nil }
+        tracker.unfilteredIsAtTop = scroll.isAtTop ?? isAtTop
+        tracker.unfilteredY = scroll.y
+        tracker.unfilteredWidth = width
+        tracker.unfilteredTopInset = topInset
     }
 
     private func toTop() {
@@ -315,7 +341,8 @@ struct KeepsTopOnResize: ViewModifier {
             let finished = held
             held = nil
             settling = nil
-            if let finished, finished.usedOffset,
+            let moved = finished?.appliedY.flatMap { applied in scroll.y.map { abs($0 - applied) >= 1 } } ?? false
+            if let finished, finished.usedOffset, !moved,
                tracker.position(of: finished.id, in: order) != nil,
                topID != finished.id || !tracker.visibleIDs.contains(finished.id),
                model.jumpTargets == nil, !FamilyKeys.jumpedRecently {
@@ -342,8 +369,25 @@ struct KeepsTopOnResize: ViewModifier {
 }
 
 private final class ScrollOrderTracker {
-    private var order: FamilyOrder?
-    private var positions: [String: Int] = [:]
+    private struct Index {
+        var order: FamilyOrder?
+        var positions: [String: Int] = [:]
+
+        mutating func positions(for order: FamilyOrder) -> [String: Int] {
+            if self.order != order {
+                self.order = order
+                var map = [String: Int](minimumCapacity: order.families.count)
+                for (index, family) in order.families.enumerated() where map[family.id] == nil {
+                    map[family.id] = index
+                }
+                positions = map
+            }
+            return positions
+        }
+    }
+
+    private var current = Index()
+    private var unfiltered = Index()
     var visibleIDs: Set<String> = []
     var unfilteredOrder: FamilyOrder?
     var unfilteredTopID: String?
@@ -353,12 +397,11 @@ private final class ScrollOrderTracker {
     var unfilteredTopInset: CGFloat = 0
 
     func position(of id: String, in order: FamilyOrder) -> Int? {
-        ensure(order)
-        return positions[id]
+        map(for: order)[id]
     }
 
     func first(among ids: [String], in order: FamilyOrder) -> String? {
-        ensure(order)
+        let positions = map(for: order)
         var bestID: String?
         var bestIndex = Int.max
         for id in ids {
@@ -370,14 +413,9 @@ private final class ScrollOrderTracker {
         return bestID
     }
 
-    private func ensure(_ order: FamilyOrder) {
-        guard self.order != order else { return }
-        self.order = order
-        var map = [String: Int](minimumCapacity: order.families.count)
-        for (index, family) in order.families.enumerated() where map[family.id] == nil {
-            map[family.id] = index
-        }
-        positions = map
+    private func map(for order: FamilyOrder) -> [String: Int] {
+        if order == unfilteredOrder { return unfiltered.positions(for: order) }
+        return current.positions(for: order)
     }
 }
 

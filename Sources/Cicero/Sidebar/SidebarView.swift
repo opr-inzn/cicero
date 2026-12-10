@@ -1273,7 +1273,6 @@ private struct OutlineViewSetup: NSViewRepresentable {
             outline.refusesFirstResponder = true
             // Without the answers, a row dragged out of the list stops Cicero.
             if SidebarDataSource.answer(for: outline, drag: drag) { outline.draggingDestinationFeedbackStyle = .gap }
-            SidebarDoubleClick.install(on: outline, highlight: highlight, isEditing: isEditing)
             // A click on the row already selected doesn't reach the list's selection at all.
             let click = (outline.gestureRecognizers.first { $0 is ReselectClick } as? ReselectClick) ?? {
                 let created = ReselectClick()
@@ -1286,6 +1285,10 @@ private struct OutlineViewSetup: NSViewRepresentable {
             click.isReselectable = { [highlight, isPageOpen, isEditing] in
                 !isEditing() && highlight.renaming == nil && highlight.selected.count == 1 && (isPageOpen() || highlight.selected.allSatisfy(\.isLibrary))
             }
+            click.waitsForDoubleClick = { [highlight] in
+                highlight.selected.count == 1 && highlight.selected.first?.isRenamable == true
+            }
+            SidebarDoubleClick.install(on: outline, highlight: highlight, isEditing: isEditing, onSecondClick: { [weak click] in click?.cancelPending() })
             SidebarDrag.prepare(in: outline)
         }
     }
@@ -1297,8 +1300,9 @@ private final class SidebarDoubleClick {
     private nonisolated(unsafe) var monitor: Any?
     var highlight: SidebarHighlight?
     var isEditing: () -> Bool = { false }
+    var onSecondClick: () -> Void = {}
 
-    static func install(on outline: NSOutlineView, highlight: SidebarHighlight, isEditing: @escaping () -> Bool) {
+    static func install(on outline: NSOutlineView, highlight: SidebarHighlight, isEditing: @escaping () -> Bool, onSecondClick: @escaping () -> Void) {
         let handler = (objc_getAssociatedObject(outline, key) as? SidebarDoubleClick) ?? {
             let created = SidebarDoubleClick(outline: outline)
             objc_setAssociatedObject(outline, key, created, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
@@ -1306,6 +1310,7 @@ private final class SidebarDoubleClick {
         }()
         handler.highlight = highlight
         handler.isEditing = isEditing
+        handler.onSecondClick = onSecondClick
     }
 
     private init(outline: NSOutlineView) {
@@ -1322,8 +1327,9 @@ private final class SidebarDoubleClick {
     }
 
     private func handle(_ event: NSEvent) {
-        guard event.clickCount == 2, !isEditing(),
-              let outline, let window = outline.window, event.window === window, window.isKeyWindow,
+        guard event.clickCount >= 2, let outline, let window = outline.window, event.window === window else { return }
+        onSecondClick()
+        guard event.clickCount == 2, !isEditing(), window.isKeyWindow,
               event.modifierFlags.isDisjoint(with: [.command, .shift, .control, .option]) else { return }
         let point = outline.convert(event.locationInWindow, from: nil)
         guard outline.visibleRect.contains(point) else { return }
@@ -1353,12 +1359,16 @@ private final class SidebarDoubleClick {
 private final class ReselectClick: NSClickGestureRecognizer {
     var onReselect: () -> Void = {}
     var isReselectable: () -> Bool = { false }
+    var waitsForDoubleClick: () -> Bool = { false }
     var drag: SidebarDrag?
+    private var pending: DispatchWorkItem?
+    private var generation = 0
 
     override func mouseDown(with event: NSEvent) {
         super.mouseDown(with: event)
         // Never recognized, so it can't hold back the double click that renames.
         state = .failed
+        cancelPending()
         guard event.clickCount == 1, let outline = view as? NSOutlineView, outline.window?.isKeyWindow == true, isReselectable(),
               event.modifierFlags.isDisjoint(with: [.command, .shift, .control, .option]) else { return }
         if let superview = outline.superview,
@@ -1370,16 +1380,40 @@ private final class ReselectClick: NSClickGestureRecognizer {
         guard row >= 0, outline.selectedRowIndexes == IndexSet(integer: row) else { return }
         let start = NSEvent.mouseLocation
         let drags = drag?.sessionCount ?? 0
+        let token = generation
+        let wait = waitsForDoubleClick()
         // The outline view keeps mouseUp in its tracking loop and another event (appKitDefined, pressure) can replace NSApp.currentEvent before .default runs.
         RunLoop.main.perform(inModes: [.default]) { [weak self, weak outline] in
             MainActor.assumeIsolated {
-                guard let self, let outline, outline.window?.isKeyWindow == true, self.isReselectable(),
+                guard let self, self.generation == token,
+                      let outline, outline.window?.isKeyWindow == true, self.isReselectable(),
                       NSEvent.pressedMouseButtons & 1 == 0, (self.drag?.sessionCount ?? 0) == drags,
                       outline.selectedRowIndexes == IndexSet(integer: row),
                       hypot(NSEvent.mouseLocation.x - start.x, NSEvent.mouseLocation.y - start.y) < 6 else { return }
-                self.onReselect()
+                guard wait else {
+                    self.onReselect()
+                    return
+                }
+                let work = DispatchWorkItem { [weak self, weak outline] in
+                    MainActor.assumeIsolated {
+                        guard let self, self.generation == token, RunLoop.main.currentMode != .eventTracking,
+                              let outline, outline.window?.isKeyWindow == true, self.isReselectable(),
+                              NSEvent.pressedMouseButtons == 0, (self.drag?.sessionCount ?? 0) == drags,
+                              outline.selectedRowIndexes == IndexSet(integer: row) else { return }
+                        self.pending = nil
+                        self.onReselect()
+                    }
+                }
+                self.pending = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval, execute: work)
             }
         }
+    }
+
+    func cancelPending() {
+        generation += 1
+        pending?.cancel()
+        pending = nil
     }
 }
 

@@ -124,6 +124,15 @@ final class ScrollViewRef {
 
     var y: CGFloat? { view?.contentView.bounds.origin.y }
 
+    var isAtTop: Bool? {
+        guard let scrollView = view, let document = scrollView.documentView else { return nil }
+        let clip = scrollView.contentView
+        let insets = clip.contentInsets
+        if clip.isFlipped { return clip.bounds.origin.y + insets.top < 1 }
+        let topY = max(-insets.bottom, document.bounds.height - clip.bounds.height + insets.top)
+        return topY - clip.bounds.origin.y < 1
+    }
+
     func scrollTo(y: CGFloat) {
         guard let scrollView = view, let document = scrollView.documentView else { return }
         let clip = scrollView.contentView
