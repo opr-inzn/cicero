@@ -365,9 +365,10 @@ extension ActivationEngine {
     }
 
     public static func cloudService(syncing folder: URL) -> CloudService? {
-        let paths = [folder.standardizedFileURL.path, folder.resolvingSymlinksInPath().path].map { $0 + "/" }
+        let resolved = folder.resolvingSymlinksInPath()
+        let paths = [folder.standardizedFileURL.path, resolved.path].map { $0 + "/" }
         if let service = paths.lazy.compactMap(cloudService(ofPath:)).first { return service }
-        return (try? folder.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true ? .iCloudDrive : nil
+        return (try? resolved.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true ? .iCloudDrive : nil
     }
 
     public static func cloudService(ofPath path: String) -> CloudService? {

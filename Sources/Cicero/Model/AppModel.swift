@@ -53,7 +53,9 @@ final class AppModel {
         }
     }
     @ObservationIgnored private var storedLibrary = Library.empty {
-        didSet { onlineOnlyNotes = nil }
+        didSet {
+            if storedLibrary.onlineOnlyFiles != oldValue.onlineOnlyFiles || storedLibrary.onlineOnlyFamilies != oldValue.onlineOnlyFamilies { onlineOnlyNotes = nil }
+        }
     }
     @ObservationIgnored var onlineOnlyNotes: OnlineOnlyNotes?
     @ObservationIgnored private var restoring: SavedLibraryRead?

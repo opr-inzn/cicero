@@ -42,10 +42,18 @@ extension AppModel {
     private var onlineOnlyCache: OnlineOnlyNotes {
         if let cache = onlineOnlyNotes { return cache }
         var services: [String: ActivationEngine.CloudService] = [:]
+        var parents: [String: ActivationEngine.CloudService?] = [:]
         for (id, paths) in library.onlineOnlyFiles where !paths.isEmpty {
-            let synced = folder(id).flatMap { ActivationEngine.cloudService(syncing: URL(fileURLWithPath: $0.path, isDirectory: true)) }
-            for path in paths {
-                services[path] = ActivationEngine.cloudService(ofPath: path) ?? synced
+            let watched = folder(id)
+            let synced = watched.flatMap { ActivationEngine.cloudService(syncing: URL(fileURLWithPath: $0.path, isDirectory: true)) }
+            for path in paths where services[path] == nil {
+                var service = ActivationEngine.cloudService(ofPath: path) ?? synced
+                if service == nil, watched == nil {
+                    let parent = (path as NSString).deletingLastPathComponent
+                    if parents[parent] == nil { parents[parent] = ActivationEngine.cloudService(syncing: URL(fileURLWithPath: parent, isDirectory: true)) }
+                    service = parents[parent] ?? nil
+                }
+                if let service { services[path] = service }
             }
         }
         let cache = OnlineOnlyNotes(services: services)
