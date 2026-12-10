@@ -1283,7 +1283,9 @@ private struct OutlineViewSetup: NSViewRepresentable {
             }()
             click.onReselect = reselect
             click.drag = drag
-            click.isReselectable = { [highlight, isPageOpen] in highlight.selected.count == 1 && (isPageOpen() || highlight.selected.allSatisfy(\.isLibrary)) }
+            click.isReselectable = { [highlight, isPageOpen, isEditing] in
+                !isEditing() && highlight.renaming == nil && highlight.selected.count == 1 && (isPageOpen() || highlight.selected.allSatisfy(\.isLibrary))
+            }
             SidebarDrag.prepare(in: outline)
         }
     }
@@ -1359,6 +1361,11 @@ private final class ReselectClick: NSClickGestureRecognizer {
         state = .failed
         guard event.clickCount == 1, let outline = view as? NSOutlineView, outline.window?.isKeyWindow == true, isReselectable(),
               event.modifierFlags.isDisjoint(with: [.command, .shift, .control, .option]) else { return }
+        if let superview = outline.superview,
+           let hit = outline.hitTest(superview.convert(event.locationInWindow, from: nil)),
+           hit is NSButton || hit is NSTextView || (hit as? NSTextField)?.isEditable == true {
+            return
+        }
         let row = outline.row(at: outline.convert(event.locationInWindow, from: nil))
         guard row >= 0, outline.selectedRowIndexes == IndexSet(integer: row) else { return }
         let start = NSEvent.mouseLocation

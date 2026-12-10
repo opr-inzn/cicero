@@ -119,15 +119,35 @@ extension View {
     }
 }
 
+final class ScrollViewRef {
+    weak var view: NSScrollView?
+
+    var y: CGFloat? { view?.contentView.bounds.origin.y }
+
+    func scrollTo(y: CGFloat) {
+        guard let scrollView = view, let document = scrollView.documentView else { return }
+        let clip = scrollView.contentView
+        let insets = clip.contentInsets
+        let minY = clip.isFlipped ? -insets.top : -insets.bottom
+        let maxY = max(minY, document.bounds.height - clip.bounds.height + (clip.isFlipped ? insets.bottom : insets.top))
+        clip.setBoundsOrigin(NSPoint(x: clip.bounds.origin.x, y: min(max(y, minY), maxY)))
+        scrollView.reflectScrolledClipView(clip)
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var scrollViewRef: ScrollViewRef?
+}
+
 private struct ScrollViewAttach: View {
     @Environment(\.scrollViewRef) private var ref
 
     var body: some View {
-        if let ref { ScrollViewReaderNS(ref: ref) }
+        if let ref { ScrollViewFinder(ref: ref) }
     }
 }
 
-private struct ScrollViewReaderNS: NSViewRepresentable {
+private struct ScrollViewFinder: NSViewRepresentable {
     let ref: ScrollViewRef
 
     func makeNSView(context: Context) -> Marker { Marker(ref: ref) }
