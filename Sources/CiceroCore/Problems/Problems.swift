@@ -243,6 +243,7 @@ public enum ProblemDetector {
         func isInUserLocation(_ path: String) -> Bool {
             guard !locations.isInInactiveFolder(path), !ActiveSource.isAdobeFonts(path), !ActivationEngine.isProtected(path) else { return false }
             if let library = data.fontLibrary, path.hasPrefix(library.path + "/") { return false }
+            if path.hasPrefix(locations.userFonts.path + "/") || path.hasPrefix(locations.allUsersFonts.path + "/") { return false }
             return fontFiles.contains(path) || folders.contains { $0.appName == nil && path.hasPrefix($0.path + "/") }
         }
 
@@ -521,8 +522,7 @@ public enum ProblemDetector {
                 let outsidePaths = locationPaths.isEmpty ? [] : allPaths.filter { out in
                     context.isOutsideLocation(out) && (records.installedCopies[out].map { !locationPaths.contains($0) } ?? true)
                 }
-                let joined = locationPaths + outsidePaths.filter { !locationPaths.contains($0) }
-                let crossGroup = outsidePaths.isEmpty || joined.count < 2 ? [] : joined
+                let crossGroup = outsidePaths.isEmpty ? [] : (locationPaths + outsidePaths)
 
                 guard !spares.isEmpty || !crossGroup.isEmpty else { continue }
                 styles += 1
