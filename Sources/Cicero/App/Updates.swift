@@ -512,7 +512,7 @@ private final class Channels: NSObject, SPUUpdaterDelegate {
     weak var owner: Updates?
 
     static func isNightly(_ version: String) -> Bool {
-        version.wholeMatch(of: /[0-9.]+-nightly\.[0-9]+/) != nil
+        version.wholeMatch(of: /[0-9.]+-nightly\.[0-9]+(\.[0-9]+)?/) != nil
     }
 
     static func isOlder(_ a: String, than b: String) -> Bool {
@@ -520,12 +520,16 @@ private final class Channels: NSObject, SPUUpdaterDelegate {
     }
 
     static func isOlderVersion(_ a: String, than b: String) -> Bool {
-        func nightly(_ version: String) -> Int {
-            version.firstMatch(of: /-nightly\.([0-9]+)$/).flatMap { Int($0.1) } ?? .max
+        func nightly(_ version: String) -> String? {
+            version.firstMatch(of: /-nightly\.([0-9.]+)$/).map { String($0.1) }
         }
         let order = SUStandardVersionComparator.default.compareVersion(baseVersion(a), toVersion: baseVersion(b))
         guard order == .orderedSame else { return order == .orderedAscending }
-        return nightly(a) < nightly(b)
+        switch (nightly(a), nightly(b)) {
+        case let (a?, b?): return isOlder(a, than: b)
+        case (.some, nil): return true
+        default: return false
+        }
     }
 
     static var getsNightlies: Bool {
