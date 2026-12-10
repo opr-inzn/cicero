@@ -31,9 +31,9 @@ enum FontFiles {
         return fileURL(of: descriptor)
     }
 
-    // Fonts without a PostScript name get a made-up CoreText name that changes on each launch, so matching the file URL still finds them.
     static func isOwn(_ font: CTFont, for face: FontFace, file: URL?) -> Bool {
         CTFontCopyPostScriptName(font) as String == face.postScriptName
+            // Fonts without a PostScript name get a made-up CoreText name that changes on each launch, so matching the file URL still finds them.
             || file != nil && CTFontCopyAttribute(font, kCTFontURLAttribute) as? URL == file
     }
 
