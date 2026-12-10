@@ -32,9 +32,8 @@ struct BrowserView: View {
             .environment(\.ignoresStartFocus, isEmpty)
             .zIndex(isEmpty ? 0 : 1)
             if isEmpty || emptyFocused {
-                EmptyBrowser(isEmpty: isEmpty, initial: .init(model))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.canvas)
+                // Focusable on the canvas instead of EmptyBrowser so switching empty-state branches never tears down the focused view and hands the cursor to search.
+                Color.canvas
                     .focusable(isEmpty || emptyFocused)
                     .focused($emptyFocused)
                     .focusEffectDisabled()
@@ -43,6 +42,11 @@ struct BrowserView: View {
                     .allowsHitTesting(isEmpty)
                     .accessibilityHidden(!isEmpty)
                     .zIndex(isEmpty ? 1 : 0)
+            }
+            if isEmpty {
+                EmptyBrowser()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .zIndex(2)
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) { onlineOnlyBar(families) }
@@ -400,44 +404,20 @@ private struct MembersOnlineOnly: View {
 
 private struct EmptyBrowser: View {
     @Environment(AppModel.self) private var model
-    let isEmpty: Bool
-    @State private var frozen: Snapshot
-
-    struct Snapshot: Equatable {
-        let query: String
-        let hasTokens: Bool
-        let selection: SidebarItem
-
-        init(_ model: AppModel) {
-            query = model.appliedSearch.trimmingCharacters(in: .whitespaces)
-            hasTokens = !model.searchTokens.isEmpty
-            selection = model.selection ?? .all
-        }
-    }
-
-    init(isEmpty: Bool, initial: Snapshot) {
-        self.isEmpty = isEmpty
-        _frozen = State(initialValue: initial)
-    }
 
     var body: some View {
-        // Freeze the displayed empty state while handing focus back to the browser, or switching its branch tears down the focused view and hands the cursor to search.
-        Group {
-            if !frozen.query.isEmpty {
-                EmptyState.search(text: frozen.query)
-            } else if frozen.hasTokens {
-                EmptyState.search()
-            } else {
-                content(selection: frozen.selection)
-            }
-        }
-        .onChange(of: isEmpty ? Snapshot(model) : nil) { _, next in
-            if let next { frozen = next }
+        let query = model.appliedSearch.trimmingCharacters(in: .whitespaces)
+        if !query.isEmpty {
+            EmptyState.search(text: query)
+        } else if !model.searchTokens.isEmpty {
+            EmptyState.search()
+        } else {
+            content
         }
     }
 
     @ViewBuilder
-    private func content(selection: SidebarItem) -> some View {
+    private var content: some View {
         if model.similarFamilyID != nil {
             EmptyState("Font Not Available", systemImage: "textformat",
                        description: Text("This font is no longer in your library."))
@@ -448,13 +428,13 @@ private struct EmptyBrowser: View {
             EmptyState("No Fonts in Your Library", systemImage: "doc.text.magnifyingglass",
                        description: Text("None of the fonts used in “\(list.name)” are in your library."))
         } else {
-            sidebarItemContent(selection)
+            sidebarItemContent
         }
     }
 
     @ViewBuilder
-    private func sidebarItemContent(_ selection: SidebarItem) -> some View {
-        switch selection {
+    private var sidebarItemContent: some View {
+        switch model.selection ?? .all {
         case .folder(let id) where model.availability(ofFolder: id) != nil || model.onlineOnlyCount(inFolder: id) > 0:
             FolderOutOfReach(folderID: id)
         case .subfolder(let id, let rel) where model.onlineOnlyCount(inSubfolder: rel, of: id) > 0:
