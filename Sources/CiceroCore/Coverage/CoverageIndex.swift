@@ -188,17 +188,19 @@ public final class CoverageIndex: Sendable {
 
     static func scalars(of face: FontFace) -> ScalarRanges {
         // From the file's own descriptors, never those kept for drawing: the outline of every glyph asked for its bounds stays as long as the font does.
-        let fromFile = FontFiles.descriptor(for: face, in: FontFiles.descriptors(at: face.path))
+        let list = FontFiles.descriptors(at: face.path)
+        let fromFile = FontFiles.descriptor(for: face, in: list)
         let descriptor = fromFile ?? FontFiles.installedDescriptor(named: face.postScriptName)
         let font = CTFontCreateWithFontDescriptor(descriptor, 0, nil)
-        guard FontFiles.isOwn(font, for: face, file: fromFile.flatMap(FontFiles.fileURL)) else { return .empty }
+        guard FontFiles.isOwn(font, for: face, file: FontFiles.ownFile(of: fromFile, for: face, in: list)) else { return .empty }
         return EmptyGlyphs(font: font).drawn(CharacterMap.characters(of: font))
     }
 
     // MARK: - Disk cache
 
     private static let binaryMagic: UInt32 = 0x434F_5643
-    private static let binaryVersion: UInt32 = 1
+    private static let binaryVersion: UInt32 = 2
+    private static let previousBinaryVersion: UInt32 = 1
 
     @discardableResult
     private func loadIfNeeded(removingOldFile: Bool = true) -> Bool {
@@ -210,21 +212,22 @@ public final class CoverageIndex: Sendable {
             var needsUpgrade = false
             if let data = files.readData() {
                 if let binary = decodeBinary(data) {
-                    decoded = binary
+                    decoded = binary.entries
+                    needsUpgrade = binary.needsUpgrade
                 } else if let cache = try? PropertyListDecoder().decode(CacheFile.self, from: data),
                           cache.language == languages.dataVersion {
                     let order = languages.order
                     decoded.reserveCapacity(cache.entries.count)
                     for entry in cache.entries {
                         let bounds = entry.bounds.array(of: UInt32.self)
-                        guard ScalarRanges.isValid(bounds: bounds) else { continue }
+                        guard ScalarRanges.isValid(bounds: bounds), !bounds.isEmpty else { continue }
                         let coverage = FaceCoverage(
                             scalars: ScalarRanges(bounds: bounds), order: order,
                             bits: LanguageBits(base: entry.base.array(of: UInt64.self), full: entry.full.array(of: UInt64.self))
                         )
                         decoded[FaceID(path: entry.path, index: entry.index)] = Entry(stamp: CoverageStamp(modified: entry.modified, size: entry.size), coverage: coverage)
                     }
-                    needsUpgrade = !decoded.isEmpty
+                    needsUpgrade = true
                 }
             }
             let loaded = state.withLock { state -> Bool in
@@ -239,13 +242,16 @@ public final class CoverageIndex: Sendable {
         }
     }
 
-    private func decodeBinary(_ data: Data) -> [FaceID: Entry]? {
-        data.withUnsafeBytes { buffer -> [FaceID: Entry]? in
+    private func decodeBinary(_ data: Data) -> (entries: [FaceID: Entry], needsUpgrade: Bool)? {
+        data.withUnsafeBytes { buffer -> (entries: [FaceID: Entry], needsUpgrade: Bool)? in
             var reader = ByteReader(buffer: buffer)
             do {
-                guard try reader.u32() == Self.binaryMagic, try reader.u32() == Self.binaryVersion else { return nil }
+                guard try reader.u32() == Self.binaryMagic else { return nil }
+                let version = try reader.u32()
+                guard version == Self.binaryVersion || version == Self.previousBinaryVersion else { return nil }
+                let dropEmpty = version == Self.previousBinaryVersion
                 let language = try reader.string()
-                guard language == languages.dataVersion else { return [:] }
+                guard language == languages.dataVersion else { return ([:], false) }
                 let order = languages.order
                 let count = Int(try reader.u32())
                 var decoded: [FaceID: Entry] = [:]
@@ -259,10 +265,11 @@ public final class CoverageIndex: Sendable {
                     let base = try reader.array(of: UInt64.self)
                     let full = try reader.array(of: UInt64.self)
                     guard ScalarRanges.isValid(bounds: bounds) else { continue }
+                    if dropEmpty, bounds.isEmpty { continue }
                     let coverage = FaceCoverage(scalars: ScalarRanges(bounds: bounds), order: order, bits: LanguageBits(base: base, full: full))
                     decoded[FaceID(path: path, index: index)] = Entry(stamp: CoverageStamp(modified: modified, size: size), coverage: coverage)
                 }
-                return decoded
+                return (decoded, dropEmpty)
             } catch {
                 return nil
             }

@@ -90,8 +90,10 @@ public final class FontLoader: Sendable {
         let list = cached ? fileDescriptors(at: face.path).list : descriptors(at: face.path)
         let fromFile = FontFiles.descriptor(for: face, in: list)
         var descriptor = fromFile ?? FontFiles.installedDescriptor(named: face.postScriptName)
-        // Its URL before the variation is set again, which makes CoreText rename a variable font's named style, like ".SFNS-Thin" to ".SFNS-Regular_Thin", and for files without a PostScript name, whose made-up CoreText name changes across launches.
-        let file = fromFile != nil || FontFiles.postScriptName(of: descriptor) == face.postScriptName ? FontFiles.fileURL(of: descriptor) : nil
+        // Its name before the variation is set again, which makes CoreText rename a variable font's named style, like ".SFNS-Thin" to ".SFNS-Regular_Thin".
+        let file = FontFiles.postScriptName(of: descriptor) == face.postScriptName
+            ? FontFiles.fileURL(of: descriptor)
+            : FontFiles.ownFile(of: fromFile, for: face, in: list)
         if face.weightAxis != nil || !face.axes.isEmpty {
             descriptor = Self.descriptor(descriptor, weight: weight, variations: variations)
         }

@@ -9,7 +9,8 @@ public final class MeasurementIndex: Sendable {
     private let loadLock = Mutex(())
     private let saveQueue = DispatchQueue(label: "Cicero.MeasurementIndex.save", qos: .utility)
 
-    public static let version = 11
+    public static let version = 12
+    private static let previousVersion = 11
 
     public struct Snapshot: Sendable {
         fileprivate let entries: [FaceID: Entry]
@@ -255,10 +256,11 @@ public final class MeasurementIndex: Sendable {
 
     static func font(_ face: FontFace, in descriptors: [CTFontDescriptor]? = nil) -> CTFont? {
         // From the file's own descriptors, never those kept for drawing, so what CoreText works out for measuring goes with the font.
-        let fromFile = FontFiles.descriptor(for: face, in: descriptors ?? FontFiles.descriptors(at: face.path))
+        let list = descriptors ?? FontFiles.descriptors(at: face.path)
+        let fromFile = FontFiles.descriptor(for: face, in: list)
         let descriptor = fromFile ?? FontFiles.installedDescriptor(named: face.postScriptName)
         let font = CTFontCreateWithFontDescriptor(descriptor, 0, nil)
-        guard FontFiles.isOwn(font, for: face, file: fromFile.flatMap(FontFiles.fileURL)) else { return nil }
+        guard FontFiles.isOwn(font, for: face, file: FontFiles.ownFile(of: fromFile, for: face, in: list)) else { return nil }
         guard let axis = face.weightAxis else { return font }
         let weighted = CTFontDescriptorCreateCopyWithVariation(descriptor, NSNumber(value: AxisTag.weight), min(max(400, axis.minimum), axis.maximum))
         return CTFontCreateWithFontDescriptor(weighted, 0, nil)
@@ -279,8 +281,10 @@ public final class MeasurementIndex: Sendable {
                 if let binary = decodeBinary(data) {
                     decoded = binary.entries
                     tagNames = binary.tagNames
+                    needsUpgrade = binary.needsUpgrade
                 } else if let cache = try? PropertyListDecoder().decode(CacheFile.self, from: data),
-                          cache.version == Self.version {
+                          cache.version == Self.version || cache.version == Self.previousVersion {
+                    let dropEmpty = cache.version == Self.previousVersion
                     let count = LetterMeasurements.Measure.allCases.count
                     decoded.reserveCapacity(cache.entries.count)
                     tagNames = cache.tagNames
@@ -290,6 +294,7 @@ public final class MeasurementIndex: Sendable {
                         let tags = (entry.tags ?? Data()).array(of: Float.self)
                         guard values.isEmpty || values.count == count, embedding.isEmpty || embedding.count == LetterEmbedding.dimensions,
                               classification.isEmpty || classification.count == LetterEmbedding.classifications.count else { continue }
+                        if dropEmpty, values.isEmpty { continue }
                         decoded[FaceID(path: entry.path, index: entry.index)] = Entry(
                             stamp: CoverageStamp(modified: entry.modified, size: entry.size),
                             measurements: values.isEmpty ? nil : LetterMeasurements(values: values),
@@ -299,7 +304,7 @@ public final class MeasurementIndex: Sendable {
                             undrawable: entry.undrawable ?? false
                         )
                     }
-                    needsUpgrade = !decoded.isEmpty
+                    needsUpgrade = true
                 }
             }
             state.withLock { state in
@@ -313,12 +318,14 @@ public final class MeasurementIndex: Sendable {
         }
     }
 
-    private func decodeBinary(_ data: Data) -> (entries: [FaceID: Entry], tagNames: [String]?)? {
-        data.withUnsafeBytes { buffer -> (entries: [FaceID: Entry], tagNames: [String]?)? in
+    private func decodeBinary(_ data: Data) -> (entries: [FaceID: Entry], tagNames: [String]?, needsUpgrade: Bool)? {
+        data.withUnsafeBytes { buffer -> (entries: [FaceID: Entry], tagNames: [String]?, needsUpgrade: Bool)? in
             var reader = ByteReader(buffer: buffer)
             do {
                 guard try reader.u32() == Self.binaryMagic else { return nil }
-                guard Int(try reader.u32()) == Self.version else { return ([:], nil) }
+                let version = Int(try reader.u32())
+                guard version == Self.version || version == Self.previousVersion else { return ([:], nil, false) }
+                let dropEmpty = version == Self.previousVersion
                 let tagNames: [String]?
                 if try reader.u8() == 1 {
                     let n = Int(try reader.u32())
@@ -345,6 +352,7 @@ public final class MeasurementIndex: Sendable {
                     let tags = flags & 16 != 0 ? try reader.array(of: Float.self) : []
                     guard values.isEmpty || values.count == measureCount, embedding.isEmpty || embedding.count == LetterEmbedding.dimensions,
                           classification.isEmpty || classification.count == LetterEmbedding.classifications.count else { continue }
+                    if dropEmpty, values.isEmpty { continue }
                     decoded[FaceID(path: path, index: index)] = Entry(
                         stamp: CoverageStamp(modified: modified, size: size),
                         measurements: values.isEmpty ? nil : LetterMeasurements(values: values),
@@ -354,7 +362,7 @@ public final class MeasurementIndex: Sendable {
                         undrawable: flags & 1 != 0
                     )
                 }
-                return (decoded, tagNames)
+                return (decoded, tagNames, dropEmpty)
             } catch {
                 return nil
             }
