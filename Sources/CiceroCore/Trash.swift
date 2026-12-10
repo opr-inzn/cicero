@@ -13,6 +13,17 @@ public enum Trash {
     }
 
     public static func isCloudItem(_ url: URL) -> Bool {
-        (try? url.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true
+        if (try? url.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true { return true }
+        let path = url.standardizedFileURL.path
+        return path.contains("/Library/Mobile Documents/") || path.contains("/Library/CloudStorage/")
+    }
+
+    public static func moves(_ url: URL) -> Bool {
+        do {
+            try move(url)
+            return true
+        } catch {
+            return false
+        }
     }
 }
