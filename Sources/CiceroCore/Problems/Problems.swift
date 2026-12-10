@@ -521,7 +521,8 @@ public enum ProblemDetector {
                 let outsidePaths = locationPaths.isEmpty ? [] : allPaths.filter { out in
                     context.isOutsideLocation(out) && (records.installedCopies[out].map { !locationPaths.contains($0) } ?? true)
                 }
-                let crossGroup = outsidePaths.isEmpty ? [] : (locationPaths + outsidePaths)
+                let joined = locationPaths + outsidePaths.filter { !locationPaths.contains($0) }
+                let crossGroup = outsidePaths.isEmpty || joined.count < 2 ? [] : joined
 
                 guard !spares.isEmpty || !crossGroup.isEmpty else { continue }
                 styles += 1
