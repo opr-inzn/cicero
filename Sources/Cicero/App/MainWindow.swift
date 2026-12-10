@@ -189,19 +189,23 @@ extension FocusedValues {
 final class StartFocus {
     var isPending = true
     var owner: UUID?
+    var ownerIsEmpty = false
     @ObservationIgnored var shown: Set<UUID> = []
 }
 
 extension EnvironmentValues {
     @Entry var startFocus: StartFocus?
     @Entry var isSearchFocused = false
+    @Entry var ignoresStartFocus = false
 }
 
 struct TakesStartFocus: ViewModifier {
     let focused: FocusState<Bool>.Binding
+    var isEmptyState = false
     @Environment(\.startFocus) private var startFocus
     @Environment(\.isSearchFocused) private var isSearchFocused
     @Environment(\.isCovered) private var isCovered
+    @Environment(\.ignoresStartFocus) private var ignoresStartFocus
     @State private var id = UUID()
     @State private var restoresWhenKey = false
 
@@ -215,6 +219,14 @@ struct TakesStartFocus: ViewModifier {
                 }
             }
             .onChange(of: startFocus?.isPending) { take() }
+            .onChange(of: ignoresStartFocus) { _, ignored in
+                if ignored {
+                    startFocus?.shown.remove(id)
+                } else {
+                    startFocus?.shown.insert(id)
+                    take()
+                }
+            }
             .onChange(of: isSearchFocused) { _, isFocused in
                 take(onlyIfNothingFocused: true)
                 if !isFocused { restore() }
@@ -225,22 +237,32 @@ struct TakesStartFocus: ViewModifier {
                 if LibraryFocus.shared.isKey { restore(afterPage: true) } else { restoresWhenKey = true }
             }
             .onChange(of: focused.wrappedValue) { _, isFocused in
-                guard !isFocused else { return }
-                DispatchQueue.main.async { if startFocus?.owner == id { startFocus?.owner = nil } }
+                if isFocused {
+                    startFocus?.owner = id
+                    startFocus?.ownerIsEmpty = isEmptyState
+                } else {
+                    DispatchQueue.main.async {
+                        if startFocus?.owner == id {
+                            startFocus?.owner = nil
+                            startFocus?.ownerIsEmpty = false
+                        }
+                    }
+                }
             }
-            .onAppear { startFocus?.shown.insert(id) }
+            .onAppear { if !ignoresStartFocus { startFocus?.shown.insert(id) } }
             // SwiftUI makes the browser twice as the window opens and removes the first, which hands the cursor to the sidebar.
             .onDisappear {
                 guard let startFocus else { return }
                 startFocus.shown.remove(id)
                 guard startFocus.owner == id else { return }
                 startFocus.owner = nil
+                startFocus.ownerIsEmpty = false
                 startFocus.isPending = true
             }
     }
 
     private func take(onlyIfNothingFocused: Bool = false) {
-        guard LibraryFocus.shared.isKey, !isSearchFocused, !isCovered, let startFocus, startFocus.isPending else { return }
+        guard LibraryFocus.shared.isKey, !isSearchFocused, !isCovered, !ignoresStartFocus, let startFocus, startFocus.isPending else { return }
         // A turn later: as the window becomes key, the sidebar's outline takes the cursor.
         DispatchQueue.main.async {
             guard startFocus.isPending, startFocus.shown.contains(id) else { return }
@@ -248,18 +270,21 @@ struct TakesStartFocus: ViewModifier {
             guard (responder as? NSText)?.delegate as? NSSearchField == nil, !onlyIfNothingFocused || responder === window else { return }
             startFocus.isPending = false
             startFocus.owner = id
+            startFocus.ownerIsEmpty = isEmptyState
             focused.wrappedValue = true
         }
     }
 
     private func restore(afterPage: Bool = false) {
-        guard LibraryFocus.shared.isKey, !isSearchFocused, !isCovered else { return }
+        guard LibraryFocus.shared.isKey, !isSearchFocused, !isCovered, !ignoresStartFocus else { return }
         DispatchQueue.main.async {
             guard startFocus?.shown.contains(id) == true else { return }
             let window = TextEditingKeys.mainWindow, responder = window?.firstResponder
             guard window?.isKeyWindow == true, (responder as? NSText)?.delegate as? NSSearchField == nil else { return }
             // SwiftUI leaves the window's hosting view first responder when the focused font page goes away.
             guard responder === window || afterPage && responder === window?.contentView else { return }
+            startFocus?.owner = id
+            startFocus?.ownerIsEmpty = isEmptyState
             focused.wrappedValue = true
         }
     }

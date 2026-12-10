@@ -1,9 +1,14 @@
+import AppKit
 import CiceroCore
 import SwiftUI
 
 struct BrowserView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.startFocus) private var startFocus
+    @Environment(\.isSearchFocused) private var isSearchFocused
     @AppStorage("browser.mode") private var mode: BrowserMode = .grid
+    @State private var keepingEmpty = false
+    @FocusState private var emptyFocused: Bool
 
     var body: some View {
         if model.selection == .problems {
@@ -16,22 +21,46 @@ struct BrowserView: View {
     private var browser: some View {
         let families = model.visibleFamilies
         let isEmpty = families.isEmpty && model.hasScanned
-        // Kept mounted under EmptyBrowser so SwiftUI doesn't tear down the focused list and hand the cursor to the toolbar's search field.
-        return Group {
-            switch mode {
-            case .list: FontList()
-            case .grid: FontGrid(families: model.sortedFamilies)
-            case .specimens: SpecimenList(families: model.sortedFamilies)
+        // Kept mounted under EmptyBrowser in a ZStack so neither an empty list nor a mode change tears down the focused view and hands the cursor to search.
+        return ZStack {
+            Group {
+                switch mode {
+                case .list: FontList()
+                case .grid: FontGrid(families: model.sortedFamilies)
+                case .specimens: SpecimenList(families: model.sortedFamilies)
+                }
             }
-        }
-        .allowsHitTesting(!isEmpty)
-        .accessibilityHidden(isEmpty)
-        .overlay {
-            if isEmpty {
+            .allowsHitTesting(!isEmpty)
+            .accessibilityHidden(isEmpty)
+            .environment(\.ignoresStartFocus, isEmpty)
+            if isEmpty || keepingEmpty {
                 EmptyBrowser()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color.canvas)
+                    .focusable()
+                    .focused($emptyFocused)
+                    .focusEffectDisabled()
+                    .modifier(TakesStartFocus(focused: $emptyFocused, isEmptyState: true))
+                    .environment(\.ignoresStartFocus, !isEmpty)
+                    .opacity(isEmpty ? 1 : 0)
+                    .allowsHitTesting(isEmpty)
+                    .accessibilityHidden(!isEmpty)
             }
+        }
+        .onChange(of: isEmpty, initial: true) { _, empty in
+            if empty {
+                keepingEmpty = true
+                if !isSearchFocused, !(TextEditingKeys.mainWindow?.firstResponder is NSOutlineView) {
+                    startFocus?.isPending = true
+                }
+            } else if emptyFocused {
+                startFocus?.isPending = true
+            } else {
+                keepingEmpty = false
+            }
+        }
+        .onChange(of: emptyFocused) { _, focused in
+            if !focused, !isEmpty { keepingEmpty = false }
         }
         .safeAreaInset(edge: .top, spacing: 0) { onlineOnlyBar(families) }
         .topBar {
@@ -133,9 +162,22 @@ struct BrowserToolbar: ToolbarContent {
 
 private struct BrowserModePicker: View {
     @AppStorage("browser.mode") private var mode: BrowserMode = .grid
+    @Environment(\.startFocus) private var startFocus
 
     var body: some View {
-        ToolbarPicker("View", values: BrowserMode.allCases, selection: $mode, title: \.title, symbol: \.icon,
+        let selection = Binding {
+            mode
+        } set: { next in
+            // Release focus before the old browser view is torn down, or AppKit hands the cursor to the toolbar's search field.
+            if next != mode, let startFocus, startFocus.owner != nil, !startFocus.ownerIsEmpty,
+               let window = TextEditingKeys.mainWindow,
+               (window.firstResponder as? NSText)?.delegate as? NSSearchField == nil {
+                window.makeFirstResponder(nil)
+                startFocus.isPending = true
+            }
+            mode = next
+        }
+        ToolbarPicker("View", values: BrowserMode.allCases, selection: selection, title: \.title, symbol: \.icon,
                       help: "Show as a list, a grid or specimens")
     }
 }

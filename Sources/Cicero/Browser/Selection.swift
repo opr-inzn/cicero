@@ -147,7 +147,12 @@ struct FamilyKeys: ViewModifier {
             .onKeyPress(.escape) {
                 guard model.openFamilyID == nil else { return .ignored }
                 stopTyping()
-                if quickLook.isOpen { quickLook.close() } else { model.selectedIDs = [] }
+                if quickLook.isOpen {
+                    quickLook.close()
+                    return .handled
+                }
+                guard !families.isEmpty else { return .ignored }
+                model.selectedIDs = []
                 return .handled
             }
             .onKeyPress(.space, phases: [.down, .repeat]) { press in
@@ -183,7 +188,7 @@ struct FamilyKeys: ViewModifier {
             .onKeyPress(characters: .alphanumerics, phases: .down) { press in
                 guard model.openFamilyID == nil else { return .ignored }
                 if press.modifiers.contains(.command) {
-                    guard press.characters == "a" else { return .ignored }
+                    guard press.characters == "a", !families.isEmpty else { return .ignored }
                     model.selectedIDs = Set(families.map(\.id))
                     return .handled
                 }

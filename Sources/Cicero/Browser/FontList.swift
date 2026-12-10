@@ -242,6 +242,7 @@ struct FontList: View {
         let sort = model.shownSort.map { columns.contains($0) ? $0 : .name }
         let sortsByCoverage = sort.map { $0.isSeries || $0.isSingleSet } ?? false
         let (rows, families) = model.fontRows(sortedBy: sort.map(model.sortOrder) ?? [], coverageColumns: sortsByCoverage ? sort.map { [$0] } ?? [] : [])
+        let isEmpty = rows.isEmpty && model.hasScanned
         let widths = Self.fit(columns, widths: self.widths, in: visibleWidth)
         let moved = moving.map { MovingColumn(column: $0.column, offset: $0.offset) }
         ScrollViewReader { proxy in
@@ -267,9 +268,9 @@ struct FontList: View {
                 if width > 0 { visibleWidth = width }
             }
             .topBar {
-                if !rows.isEmpty { header(columns: columns, widths: widths, sort: sort).topBarTint() }
+                if !isEmpty { header(columns: columns, widths: widths, sort: sort).topBarTint() }
             }
-            .hardTopScrollEdge(!isCovered && !rows.isEmpty)
+            .hardTopScrollEdge(!isCovered && !isEmpty)
             .visibleHeight($visibleHeight)
             .modifier(KeepsTopOnResize(proxy: proxy))
             .background(Color.canvas)
