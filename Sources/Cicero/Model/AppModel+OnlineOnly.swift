@@ -48,7 +48,7 @@ extension AppModel {
             let synced = watched.flatMap { ActivationEngine.cloudService(syncing: URL(fileURLWithPath: $0.path, isDirectory: true)) }
             for path in paths where services[path] == nil {
                 var service = ActivationEngine.cloudService(ofPath: path) ?? synced
-                if service == nil, watched == nil {
+                if service == nil {
                     let parent = (path as NSString).deletingLastPathComponent
                     if parents[parent] == nil { parents[parent] = ActivationEngine.cloudService(syncing: URL(fileURLWithPath: parent, isDirectory: true)) }
                     service = parents[parent] ?? nil
