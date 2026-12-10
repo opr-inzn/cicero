@@ -7,7 +7,7 @@
 # feed to the latest stable release, so https://github.com/opr-inzn/cicero/releases/latest/download/appcast.xml
 # (SUFeedURL) always describes the latest version.
 #
-# A nightly (0.14.0-nightly.1) goes in Sparkle's "nightly" channel, which only the Nightly track is offered,
+# A nightly (0.14.1-nightly.20261210.1832) goes in Sparkle's "nightly" channel, which only the Nightly track is offered,
 # next to the stable item of the published feed, so the Stable track keeps its offer. A stable fix (0.13.1)
 # keeps a published nightly of a newer version (0.14.0-nightly.2); the stable version it leads to (0.14.0)
 # becomes the feed's only item.
@@ -32,7 +32,7 @@ BUILT=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" build/Cicero.app/Cont
     { echo "build/Cicero.app is build ${BUILT:-(missing)}, Info.plist says $BUILD — run ./scripts/release.sh again." >&2; exit 1; }
 ./scripts/check-version.sh
 
-if [[ "$VERSION" =~ -nightly\.[0-9]+$ ]]; then
+if [[ "$VERSION" =~ -nightly\.[0-9.]+$ ]]; then
     NOTES=$(awk -v v="$VERSION" -v base="## ${VERSION%%-nightly.*}-nightly." \
         '$0 == "## " v { found = 1 } found && /^## / && index($0, base) != 1 { exit } found' CHANGELOG.md)
     OWN=$(awk -v v="$VERSION" '$0 == "## " v { found = 1; next } found && /^## / { exit } found' CHANGELOG.md)
@@ -58,7 +58,7 @@ CHANNEL=
 KEPT_ITEMS=
 FEED_URL=${CICERO_FEED_URL:-https://github.com/opr-inzn/cicero/releases/latest/download/appcast.xml}
 items() { awk '/<item>/{b=""; i=1} i{b=b $0 "\n"} /<\/item>/{printf "%s%c", b, 0; i=0}' <<<"$1"; }
-if [[ "$VERSION" =~ -nightly\.[0-9]+$ ]]; then
+if [[ "$VERSION" =~ -nightly\.[0-9.]+$ ]]; then
     CHANNEL=$'\n            <sparkle:channel>nightly</sparkle:channel>'
     PUBLISHED=$(curl -fsSL --max-time 30 "$FEED_URL") ||
         { echo "Couldn't read the published feed at $FEED_URL; a nightly's feed must keep the stable version." >&2; exit 1; }
