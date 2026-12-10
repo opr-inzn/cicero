@@ -418,7 +418,6 @@ private struct Tile: View {
                             // Small, or the symbol makes the line taller than a card without it.
                             .imageScale(.small)
                             .help("\(family.rangeLabel) · \(online.count.plain) \(online.place)")
-                            .accessibilityLabel("\(family.rangeLabel) · \(online.count.plain) \(online.place)")
                     } else {
                         Text(family.rangeLabel)
                             .lineLimit(1)

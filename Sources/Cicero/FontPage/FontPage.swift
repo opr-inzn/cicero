@@ -188,7 +188,6 @@ private struct Header: View {
                         Text(" · ")
                             .foregroundStyle(.secondary)
                             .fixedSize()
-                            .accessibilityHidden(true)
                         if model.isDownloading(any: online) {
                             Text("Downloading…")
                                 .foregroundStyle(.secondary)
@@ -202,7 +201,6 @@ private struct Header: View {
                             .buttonStyle(.plain)
                             .foregroundStyle(Color.accentColor)
                             .fixedSize()
-                            .accessibilityLabel("Download \(online.count.plain) more")
                             .help(online.count == 1
                                 ? "Download it from the cloud service so its styles are listed."
                                 : "Download them from the cloud service so their styles are listed.")

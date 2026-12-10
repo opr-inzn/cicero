@@ -28,7 +28,6 @@ struct BrowserView: View {
                 }
             }
             .allowsHitTesting(!isEmpty)
-            .accessibilityHidden(isEmpty)
             .environment(\.ignoresStartFocus, isEmpty)
             .zIndex(isEmpty ? 0 : 1)
             if isEmpty || emptyFocused {
@@ -40,7 +39,6 @@ struct BrowserView: View {
                     .modifier(TakesStartFocus(focused: $emptyFocused, isEmptyState: true))
                     .environment(\.ignoresStartFocus, !isEmpty)
                     .allowsHitTesting(isEmpty)
-                    .accessibilityHidden(!isEmpty)
                     .zIndex(isEmpty ? 1 : 0)
             }
             if isEmpty {
