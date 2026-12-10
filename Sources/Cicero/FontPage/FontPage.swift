@@ -467,7 +467,7 @@ private struct TypeTester: View {
                     }
                     return
                 }
-                if testers.map(\.id) != saved.map(\.id) { testerStore.set(testers, of: family.id) }
+                if testers.map(\.id) != saved.map(\.id) || testers.map(\.style) != saved.map(\.style) { testerStore.set(testers, of: family.id) }
             } else {
                 testerStore.set([], of: family.id)
             }
@@ -959,9 +959,11 @@ final class StyleTesterStore {
 
     func testers(of family: Family) -> [StyleTester] {
         var shown = Set<FaceID>()
-        return saved(of: family.id).filter { tester in
-            guard let match = family.face(matching: tester.style)?.id else { return false }
-            return shown.insert(match).inserted
+        return saved(of: family.id).compactMap { tester in
+            guard let match = family.face(matching: tester.style)?.id, shown.insert(match).inserted else { return nil }
+            var tester = tester
+            tester.style = match
+            return tester
         }
     }
 
