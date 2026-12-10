@@ -13,9 +13,11 @@ public enum Trash {
     }
 
     public static func isCloudItem(_ url: URL) -> Bool {
-        if (try? url.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true { return true }
-        let path = url.standardizedFileURL.path
-        return path.contains("/Library/Mobile Documents/") || path.contains("/Library/CloudStorage/")
+        let resolved = url.resolvingSymlinksInPath()
+        if (try? resolved.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true { return true }
+        let home = URL(fileURLWithPath: NSHomeDirectoryForUser(NSUserName()) ?? NSHomeDirectory()).resolvingSymlinksInPath().path
+        let clouds = ["/Library/Mobile Documents/", "/Library/CloudStorage/"].map { home + $0 }
+        return [url.standardizedFileURL.path, resolved.path].contains { path in clouds.contains { path.hasPrefix($0) } }
     }
 
     public static func moves(_ url: URL) -> Bool {
