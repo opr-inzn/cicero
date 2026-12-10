@@ -285,11 +285,7 @@ public struct TrashPlan: Sendable, Identifiable {
 public struct ActivationEngine: Sendable {
     let locations: Locations
     let registrar: any FontRegistrar
-    public var trash: @Sendable (URL) throws -> URL? = { url in
-        var location: NSURL?
-        try FileManager.default.trashItem(at: url, resultingItemURL: &location)
-        return location as URL?
-    }
+    public var trash: @Sendable (URL) throws -> URL? = { try Trash.move($0) }
     public var trashAsAdministrator: @Sendable ([URL]) async -> Set<String> = { await AdministratorTrash.move($0) }
     public var fontLibrary: URL?
     public var installsIntoFontLibrary = false
@@ -825,7 +821,7 @@ public struct ActivationEngine: Sendable {
             do {
                 if let location = try trash(Self.url(path)) { inTrash[path] = location.path }
                 trashed(path)
-            } catch CocoaError.fileWriteNoPermission where !Self.isLocked(path) {
+            } catch CocoaError.fileWriteNoPermission where !Self.isLocked(path) && !Trash.isCloudItem(Self.url(path)) {
                 forbidden.append(path)
             } catch {
                 failed.append(path)

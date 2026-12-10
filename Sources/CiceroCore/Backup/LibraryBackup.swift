@@ -106,11 +106,7 @@ public struct LibraryBackup: Sendable {
         }
     }
 
-    public var trash: @Sendable (URL) throws -> URL? = { url in
-        var location: NSURL?
-        try FileManager.default.trashItem(at: url, resultingItemURL: &location)
-        return location as URL?
-    }
+    public var trash: @Sendable (URL) throws -> URL? = { try Trash.move($0) }
     private let locations: Locations
     private let home: URL
 

@@ -71,11 +71,7 @@ public struct FontExportPlan: Sendable {
 }
 
 public struct FontExporter: Sendable {
-    public var trash: @Sendable (URL) throws -> URL? = { url in
-        var location: NSURL?
-        try FileManager.default.trashItem(at: url, resultingItemURL: &location)
-        return location as URL?
-    }
+    public var trash: @Sendable (URL) throws -> URL? = { try Trash.move($0) }
 
     public init() {}
 

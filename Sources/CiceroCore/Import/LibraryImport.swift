@@ -99,7 +99,7 @@ public enum LibraryImport {
         imported.leftoverCopies.count { path in
             imported.leftoverCopyOrigins[path].map(isInLibrary) == true
                 && FontFormat.isFontFile(path)
-                && (try? FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)) != nil
+                && (try? Trash.move(URL(fileURLWithPath: path))) != nil
         }
     }
 

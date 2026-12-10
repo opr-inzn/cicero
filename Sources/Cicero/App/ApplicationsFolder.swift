@@ -104,7 +104,7 @@ enum ApplicationsFolder {
         let previousOpenAtLogin = UserDefaults.standard.object(forKey: openAtLoginKey)
         try AppLocation.install(running, at: move.destination)
         if let original = move.originalToTrash {
-            try? FileManager.default.trashItem(at: original, resultingItemURL: nil)
+            _ = try? Trash.move(original)
         }
         if forOpenAtLogin { UserDefaults.standard.set(true, forKey: openAtLoginKey) }
         let processes = [ProcessInfo.processInfo.processIdentifier] + replaced.map(\.processIdentifier)
