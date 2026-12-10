@@ -7,6 +7,7 @@ struct FontGrid: View {
     @Environment(\.infoPanelShown) private var infoShown
     @Environment(\.displayScale) private var scale
     @Environment(\.isCovered) private var isCovered
+    @Environment(\.ignoresStartFocus) private var ignoresStartFocus
     @State private var coveredHidden: CGFloat?
     let families: [Family]
     @State private var anchor = SelectionAnchor()
@@ -129,7 +130,7 @@ struct FontGrid: View {
             .onDisappear { GridScale.shared.factor = nil }
             .modifier(KeepsTopOnResize(proxy: proxy))
             .background(Color.canvas)
-            .focusable()
+            .focusable(!ignoresStartFocus || focused)
             .focused($focused)
             .focusEffectDisabled()
             .modifier(TakesStartFocus(focused: $focused))

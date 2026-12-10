@@ -4,10 +4,7 @@ import SwiftUI
 
 struct BrowserView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.startFocus) private var startFocus
-    @Environment(\.isSearchFocused) private var isSearchFocused
     @AppStorage("browser.mode") private var mode: BrowserMode = .grid
-    @State private var keepingEmpty = false
     @FocusState private var emptyFocused: Bool
 
     var body: some View {
@@ -21,7 +18,7 @@ struct BrowserView: View {
     private var browser: some View {
         let families = model.visibleFamilies
         let isEmpty = families.isEmpty && model.hasScanned
-        // Kept mounted under EmptyBrowser in a ZStack so neither an empty list nor a mode change tears down the focused view and hands the cursor to search.
+        // Kept mounted under EmptyBrowser in a ZStack so an empty list, or a mode change while empty, never tears down the focused view and hands the cursor to search.
         return ZStack {
             Group {
                 switch mode {
@@ -33,34 +30,20 @@ struct BrowserView: View {
             .allowsHitTesting(!isEmpty)
             .accessibilityHidden(isEmpty)
             .environment(\.ignoresStartFocus, isEmpty)
-            if isEmpty || keepingEmpty {
-                EmptyBrowser()
+            .zIndex(isEmpty ? 0 : 1)
+            if isEmpty || emptyFocused {
+                EmptyBrowser(isEmpty: isEmpty, initial: .init(model))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color.canvas)
-                    .focusable()
+                    .focusable(isEmpty || emptyFocused)
                     .focused($emptyFocused)
                     .focusEffectDisabled()
                     .modifier(TakesStartFocus(focused: $emptyFocused, isEmptyState: true))
                     .environment(\.ignoresStartFocus, !isEmpty)
-                    .opacity(isEmpty ? 1 : 0)
                     .allowsHitTesting(isEmpty)
                     .accessibilityHidden(!isEmpty)
+                    .zIndex(isEmpty ? 1 : 0)
             }
-        }
-        .onChange(of: isEmpty, initial: true) { _, empty in
-            if empty {
-                keepingEmpty = true
-                if !isSearchFocused, !(TextEditingKeys.mainWindow?.firstResponder is NSOutlineView) {
-                    startFocus?.isPending = true
-                }
-            } else if emptyFocused {
-                startFocus?.isPending = true
-            } else {
-                keepingEmpty = false
-            }
-        }
-        .onChange(of: emptyFocused) { _, focused in
-            if !focused, !isEmpty { keepingEmpty = false }
         }
         .safeAreaInset(edge: .top, spacing: 0) { onlineOnlyBar(families) }
         .topBar {
@@ -171,8 +154,8 @@ private struct BrowserModePicker: View {
             // Release focus before the old browser view is torn down, or AppKit hands the cursor to the toolbar's search field.
             if next != mode, let startFocus, startFocus.owner != nil, !startFocus.ownerIsEmpty,
                let window = TextEditingKeys.mainWindow,
-               (window.firstResponder as? NSText)?.delegate as? NSSearchField == nil {
-                window.makeFirstResponder(nil)
+               !(window.firstResponder is NSText), !(window.firstResponder is NSOutlineView),
+               window.makeFirstResponder(nil) {
                 startFocus.isPending = true
             }
             mode = next
@@ -417,20 +400,44 @@ private struct MembersOnlineOnly: View {
 
 private struct EmptyBrowser: View {
     @Environment(AppModel.self) private var model
+    let isEmpty: Bool
+    @State private var frozen: Snapshot
+
+    struct Snapshot: Equatable {
+        let query: String
+        let hasTokens: Bool
+        let selection: SidebarItem
+
+        init(_ model: AppModel) {
+            query = model.appliedSearch.trimmingCharacters(in: .whitespaces)
+            hasTokens = !model.searchTokens.isEmpty
+            selection = model.selection ?? .all
+        }
+    }
+
+    init(isEmpty: Bool, initial: Snapshot) {
+        self.isEmpty = isEmpty
+        _frozen = State(initialValue: initial)
+    }
 
     var body: some View {
-        let query = model.appliedSearch.trimmingCharacters(in: .whitespaces)
-        if !query.isEmpty {
-            EmptyState.search(text: query)
-        } else if !model.searchTokens.isEmpty {
-            EmptyState.search()
-        } else {
-            content
+        // Freeze the displayed empty state while handing focus back to the browser, or switching its branch tears down the focused view and hands the cursor to search.
+        Group {
+            if !frozen.query.isEmpty {
+                EmptyState.search(text: frozen.query)
+            } else if frozen.hasTokens {
+                EmptyState.search()
+            } else {
+                content(selection: frozen.selection)
+            }
+        }
+        .onChange(of: isEmpty ? Snapshot(model) : nil) { _, next in
+            if let next { frozen = next }
         }
     }
 
     @ViewBuilder
-    private var content: some View {
+    private func content(selection: SidebarItem) -> some View {
         if model.similarFamilyID != nil {
             EmptyState("Font Not Available", systemImage: "textformat",
                        description: Text("This font is no longer in your library."))
@@ -441,13 +448,13 @@ private struct EmptyBrowser: View {
             EmptyState("No Fonts in Your Library", systemImage: "doc.text.magnifyingglass",
                        description: Text("None of the fonts used in “\(list.name)” are in your library."))
         } else {
-            sidebarItemContent
+            sidebarItemContent(selection)
         }
     }
 
     @ViewBuilder
-    private var sidebarItemContent: some View {
-        switch model.selection ?? .all {
+    private func sidebarItemContent(_ selection: SidebarItem) -> some View {
+        switch selection {
         case .folder(let id) where model.availability(ofFolder: id) != nil || model.onlineOnlyCount(inFolder: id) > 0:
             FolderOutOfReach(folderID: id)
         case .subfolder(let id, let rel) where model.onlineOnlyCount(inSubfolder: rel, of: id) > 0:

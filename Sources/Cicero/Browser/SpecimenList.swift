@@ -5,6 +5,7 @@ struct SpecimenList: View {
     @Environment(AppModel.self) private var model
     @Environment(\.infoPanelShown) private var infoShown
     @Environment(\.displayScale) private var scale
+    @Environment(\.ignoresStartFocus) private var ignoresStartFocus
     let families: [Family]
     @State private var anchor = SelectionAnchor()
     @FocusState private var focused: Bool
@@ -42,7 +43,7 @@ struct SpecimenList: View {
             .visibleHeight($visibleHeight)
             .modifier(KeepsTopOnResize(proxy: proxy))
             .background(Color.canvas)
-            .focusable()
+            .focusable(!ignoresStartFocus || focused)
             .focused($focused)
             .focusEffectDisabled()
             .modifier(TakesStartFocus(focused: $focused))

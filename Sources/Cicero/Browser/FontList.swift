@@ -274,7 +274,7 @@ struct FontList: View {
             .visibleHeight($visibleHeight)
             .modifier(KeepsTopOnResize(proxy: proxy))
             .background(Color.canvas)
-            .focusable()
+            .focusable(!isEmpty || focused)
             .focused($focused)
             .focusEffectDisabled()
             .modifier(TakesStartFocus(focused: $focused))
