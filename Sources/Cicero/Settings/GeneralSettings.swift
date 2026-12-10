@@ -156,8 +156,7 @@ struct GeneralSettings: View {
                     Text(updateStatus)
                 }
                 LabeledContent {
-                    PopUpPicker(options: Updates.Track.allCases.map { (title: $0.title, value: $0) }, selection: $updates.track,
-                                accessibilityLabel: "Update track")
+                    PopUpPicker(options: Updates.Track.allCases.map { (title: $0.title, value: $0) }, selection: $updates.track)
                         .disabled(updates.locksTrack)
                 } label: {
                     Text("Update track")

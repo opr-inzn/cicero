@@ -230,9 +230,6 @@ private struct AddFamilies: View {
             highlighted = family.id
             toggle(family.id)
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isCompared ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { toggle(family.id) }
     }
 }
 
@@ -573,15 +570,5 @@ private final class TintMenuView: NSView {
 
     @objc private func chooseTint(_ item: NSMenuItem) {
         choose(item.tag)
-    }
-
-    override func isAccessibilityElement() -> Bool { true }
-    override func accessibilityRole() -> NSAccessibility.Role? { .popUpButton }
-    override func accessibilityLabel() -> String? { "Color" }
-    override func accessibilityValue() -> Any? { tints.indices.contains(chosen) ? tints[chosen].title : nil }
-
-    override func accessibilityPerformPress() -> Bool {
-        showMenu()
-        return true
     }
 }

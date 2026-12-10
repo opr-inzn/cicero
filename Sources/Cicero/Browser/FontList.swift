@@ -637,10 +637,6 @@ private struct HeaderCell: View {
             .onChanged { drag in move(drag.translation.width) }
             .onEnded { _ in endMove() }, isEnabled: isMovable)
         .onChange(of: isMoving) { _, now in if !now { endMove() } }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(column.comparator != nil ? .isButton : [])
-        .accessibilityValue(column == sortColumn ? (ascending ? "Ascending" : "Descending") : "")
-        .accessibilityAction { if column.comparator != nil { sort() } }
     }
 }
 
@@ -691,7 +687,6 @@ struct ColumnDivider: View {
             .onDisappear {
                 if isOver || isResizing { NSCursor.arrow.set() }
             }
-            .accessibilityHidden(true)
     }
 }
 
@@ -740,7 +735,7 @@ private struct FontListRow: View {
         let family = row.family
         switch column {
         case .status:
-            ActivationSwitch(family: family, model: model).accessibilityHidden(true)
+            ActivationSwitch(family: family, model: model)
         case .name:
             HStack(spacing: 6) {
                 Text(row.name).lineLimit(1).truncationMode(.middle)
@@ -767,7 +762,7 @@ private struct FontListRow: View {
             }
         case .rating:
             if row.rating > 0 {
-                Text(Rating.stars(row.rating)).foregroundStyle(.secondary).lineLimit(1).accessibilityLabel(Rating.description(row.rating))
+                Text(Rating.stars(row.rating)).foregroundStyle(.secondary).lineLimit(1)
             }
         case .series:
             if case .largest(let name, _) = model.coverageCell(column, of: row) {
@@ -776,10 +771,9 @@ private struct FontListRow: View {
         case .characterSet:
             switch model.coverageCell(column, of: row) {
             case .missing(0, _):
-                Image(systemName: "checkmark").foregroundStyle(.secondary).accessibilityLabel("Has all of \(column.title(model))")
+                Image(systemName: "checkmark").foregroundStyle(.secondary)
             case .missing(let missing, _):
                 Text("\(missing.plain) missing").foregroundStyle(.secondary).lineLimit(1)
-                    .accessibilityLabel("\(missing.plain) \(missing == 1 ? "character" : "characters") missing from \(column.title(model))")
             default:
                 EmptyView()
             }

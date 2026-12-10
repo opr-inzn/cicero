@@ -60,12 +60,9 @@ struct GlyphHeader: View {
         VStack(alignment: .leading, spacing: 0) {
             CategoryBar(heading: heading)
                 .modifier(WhenPinned(always: heading.startsCategory || heading.name == nil))
-                .accessibilityHidden(!heading.startsCategory && heading.name != nil)
             if let name = heading.name {
                 HStack(spacing: 4) {
                     Text(name).font(.headline).foregroundStyle(.secondary)
-                        .accessibilityLabel("\(heading.category), \(name)")
-                        .accessibilityAddTraits(.isHeader)
                     Text(heading.detail).font(.callout).foregroundStyle(.secondary)
                     Spacer()
                 }
@@ -104,7 +101,6 @@ private struct CategoryBar: View {
     var body: some View {
         HStack(spacing: 4) {
             Text(heading.category).font(.headline).modifier(WindowTitleTint())
-                .accessibilityAddTraits(.isHeader)
             if heading.name == nil {
                 Text(heading.detail).font(.callout).modifier(WindowSubtitleTint())
             }

@@ -87,7 +87,6 @@ struct AxisControls: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
         .help(isOpen ? "Collapse hidden axes" : "Show hidden axes")
     }
 
@@ -110,7 +109,6 @@ struct AxisControls: View {
                 ValueField(axis.name, value: value, range: range, step: axis.step, scope: family.id)
             }
             ValueSlider(value: value, range: range, step: axis.step)
-                .accessibilityLabel(axis.name)
         }
         .help("\(axis.name) (\(axis.tag)), from \(Self.number(low)) to \(Self.number(high)), \(Self.number(axis.defaultValue)) by default")
     }

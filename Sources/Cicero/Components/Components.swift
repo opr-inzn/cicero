@@ -118,8 +118,6 @@ struct FontLine: View {
             .padding(.bottom, height - bottom)
             .padding(.leading, -left)
             .padding(.trailing, -right)
-            .accessibilityElement()
-            .accessibilityLabel(text)
         } else {
             Color.clear
                 .frame(height: height)
@@ -182,7 +180,6 @@ struct SamplePlaceholder: View {
             .frame(height: size * 0.6)
             .opacity(isShown ? 1 : 0)
             .animation(.easeIn(duration: 0.2), value: isShown)
-            .accessibilityHidden(true)
             .task {
                 try? await Task.sleep(for: .milliseconds(250))
                 isShown = true
@@ -274,11 +271,6 @@ struct ActivationSwitch: View {
             || (family.faces.allSatisfy(\.isMissingFile) && model.hasOnlineOnlyStyles([family]))
         MiniSwitch(position: model.position(of: family, anyCopy: model.shownPlaces.isEmpty), isEnabled: isEnabled) { model.toggle(family) }
             .help(help)
-            .accessibilityElement()
-            .accessibilityLabel("Active")
-            .accessibilityValue(accessibilityValue)
-            .accessibilityAddTraits(.isToggle)
-            .accessibilityAction { if isEnabled { model.toggle(family) } }
     }
 
     private var help: String {
@@ -299,14 +291,6 @@ struct ActivationSwitch: View {
         case .off: "Inactive. Click to activate in \(app) only."
         }
     }
-
-    private var accessibilityValue: String {
-        switch model.position(of: family, anyCopy: model.shownPlaces.isEmpty) {
-        case .on: "On"
-        case .app: "On in \(family.app.map(FaceState.appDescription) ?? "one app") only"
-        case .off: "Off"
-        }
-    }
 }
 
 struct Tag: View {
@@ -318,7 +302,6 @@ struct Tag: View {
         HStack(alignment: .firstTextBaseline, spacing: 2.5) {
             if let systemImage {
                 Text(Image(systemName: systemImage))
-                    .accessibilityHidden(true)
             }
             Text(text)
         }
@@ -472,12 +455,6 @@ struct ValueSlider: View {
             })
         }
         .frame(height: knob + 4)
-        .accessibilityElement()
-        .accessibilityValue(Text(value, format: .number.precision(.fractionLength(0...1))))
-        .accessibilityAdjustableAction { direction in
-            let next = direction == .increment ? value + step : value - step
-            value = rounded(min(max(next, range.lowerBound), range.upperBound))
-        }
     }
 
     private func rounded(_ value: Double) -> Double {
@@ -717,7 +694,6 @@ extension View {
 struct PopUpPicker<Value: Hashable>: NSViewRepresentable {
     let options: [(title: String, value: Value)]
     @Binding var selection: Value
-    var accessibilityLabel: String? = nil
 
     func makeNSView(context: Context) -> NSPopUpButton {
         let button = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -737,7 +713,6 @@ struct PopUpPicker<Value: Hashable>: NSViewRepresentable {
         }
         button.selectItem(at: options.firstIndex { $0.value == selection } ?? -1)
         button.isEnabled = context.environment.isEnabled
-        if let accessibilityLabel { button.setAccessibilityLabel(accessibilityLabel) }
         context.coordinator.onChoose = { index in
             guard options.indices.contains(index) else { return }
             selection = options[index].value
@@ -760,20 +735,18 @@ final class PopUpTarget: NSObject {
 }
 
 struct IconSegments<Value: Hashable>: NSViewRepresentable {
-    let title: String
-    let options: [(title: String, systemImage: String, value: Value)]
+    let options: [(systemImage: String, value: Value)]
     @Binding var selection: Value
     private let segmentWidth: CGFloat = 24
 
     func makeNSView(context: Context) -> NSSegmentedControl {
-        let images = options.map { NSImage(systemSymbolName: $0.systemImage, accessibilityDescription: $0.title) ?? NSImage() }
+        let images = options.map { NSImage(systemSymbolName: $0.systemImage, accessibilityDescription: nil) ?? NSImage() }
         let control = NSSegmentedControl(images: images, trackingMode: .selectOne, target: context.coordinator,
                                          action: #selector(SegmentTarget.choose(_:)))
         // A set width: segments that size themselves measure 77 pt before the control is in a window and 74 pt once it is.
         for index in options.indices {
             control.setWidth(segmentWidth, forSegment: index)
         }
-        control.setAccessibilityLabel(title)
         return control
     }
 
@@ -844,7 +817,6 @@ struct CaseButtons: NSViewRepresentable {
             control.setWidth(segmentWidth, forSegment: index)
             control.setToolTip(conversion.title, forSegment: index)
         }
-        control.setAccessibilityLabel("Case")
         return control
     }
 

@@ -35,7 +35,6 @@ struct ToolboxWindow: View {
             .opacity(isShown ? 1 : 0)
             .allowsHitTesting(isShown)
             .disabled(!isShown)
-            .accessibilityHidden(!isShown)
     }
 }
 

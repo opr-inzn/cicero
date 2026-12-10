@@ -57,7 +57,7 @@ struct LigaturesSection: View {
                                      copyCharacters: copyCharacters, overlay: overlay, selection: selection, help: { shown[$0].text })
         let items = selection.items
         let marked = items.isEmpty ? [] : Set(shown.indices.filter { items.contains(.ligature(tag: group.tag, shown[$0])) })
-        return GlyphGridRow(cells: shown.map { GridCell(content: .glyph($0.glyph), label: "Ligature of \($0.text)") }, columns: columns,
+        return GlyphGridRow(cells: shown.map { GridCell(content: .glyph($0.glyph), id: "Ligature of \($0.text)") }, columns: columns,
                             face: face, generation: generation, weight: weight, variations: variations, padding: 2, selected: column,
                             marked: marked, actions: actions)
     }
@@ -160,6 +160,5 @@ struct GlyphImage: View {
                 GlyphDrawing.draw(glyph, font: font, in: CGRect(origin: .zero, size: area), color: color, into: cg)
             }
         }
-        .accessibilityHidden(true)
     }
 }

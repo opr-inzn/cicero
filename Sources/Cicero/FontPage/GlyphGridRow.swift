@@ -10,7 +10,7 @@ struct GridCell: Hashable {
 
     let content: Content
     var isAlternate = false
-    let label: String
+    let id: String
 }
 
 struct GridRowActions {
@@ -55,7 +55,6 @@ struct GlyphGridRow: View {
         let drawing = GridRowDrawing(cells: cells, columns: columns, face: face, generation: generation, weight: weight,
                                      variations: variations, padding: padding, selected: selected, marked: marked, room: room)
         drawing.equatable()
-            .accessibilityHidden(true)
             // The drawing reaches past the row, over the rows next to it, where it took their clicks: a font with tall glyphs, like STIX Two Math, reaches over whole rows.
             .allowsHitTesting(false)
             .padding(EdgeInsets(top: -room.top, leading: -room.leading, bottom: -room.bottom, trailing: -room.trailing))
@@ -66,7 +65,7 @@ struct GlyphGridRow: View {
             .onChange(of: cells) { [keeper, rowID] _, new in keeper?.update(rowID, cells: new) }
             .onDisappear { [keeper, rowID] in keeper?.gone(rowID) }
             .overlay {
-                GridRowEvents(labels: cells.map(\.label), columns: columns, actions: actions) { index, size, isDark, scale in
+                GridRowEvents(ids: cells.map(\.id), columns: columns, actions: actions) { index, size, isDark, scale in
                     let cell = GridRowDrawing(cells: [cells[index]], columns: 1, face: face, generation: generation, weight: weight,
                                               variations: variations, padding: padding, selected: nil, room: EdgeInsets())
                     let renderer = ImageRenderer(content: cell.frame(width: size.width, height: size.height)
@@ -443,7 +442,7 @@ enum GlyphDrawing {
 }
 
 private struct GridRowEvents: NSViewRepresentable {
-    let labels: [String]
+    let ids: [String]
     let columns: Int
     let actions: GridRowActions
     let picture: (Int, CGSize, Bool, CGFloat) -> NSImage?
@@ -453,13 +452,13 @@ private struct GridRowEvents: NSViewRepresentable {
     }
 
     func updateNSView(_ view: GridRowEventView, context: Context) {
-        view.update(labels: labels, columns: columns, actions: actions, picture: picture)
+        view.update(ids: ids, columns: columns, actions: actions, picture: picture)
     }
 }
 
 final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
-    private var labels: [String] = []
-    private var count: Int { labels.count }
+    private var ids: [String] = []
+    private var count: Int { ids.count }
     private var columns = 1
     private var actions: GridRowActions?
     private var picture: ((Int, CGSize, Bool, CGFloat) -> NSImage?)?
@@ -474,14 +473,10 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
     // Nonisolated, as a drag of many items asks it from a background thread while it places them.
     nonisolated override var isFlipped: Bool { true }
 
-    fileprivate func update(labels: [String], columns: Int, actions: GridRowActions, picture: @escaping (Int, CGSize, Bool, CGFloat) -> NSImage?) {
+    fileprivate func update(ids: [String], columns: Int, actions: GridRowActions, picture: @escaping (Int, CGSize, Bool, CGFloat) -> NSImage?) {
         let hadHelp = self.actions?.help != nil
-        let changed = labels != self.labels
-        if changed, cellElements != nil {
-            cellElements = nil
-            NSAccessibility.post(element: self, notification: .layoutChanged)
-        }
-        (self.labels, self.columns, self.actions, self.picture) = (labels, columns, actions, picture)
+        let changed = ids != self.ids
+        (self.ids, self.columns, self.actions, self.picture) = (ids, columns, actions, picture)
         if hadHelp || actions.help != nil { updateToolTips() }
         if let index = CellPopover.shared.index(shownFrom: self) {
             let frames = frames
@@ -566,44 +561,6 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
         if window == nil, CellPopover.shared.index(shownFrom: self) != nil {
             CellPopover.shared.close(animated: false)
         }
-    }
-
-    // MARK: - Accessibility
-
-    private var cellElements: [GridCellElement]?
-
-    private var elements: [GridCellElement] {
-        if let cellElements { return cellElements }
-        let made = labels.indices.map { GridCellElement(row: self, index: $0, label: labels[$0]) }
-        cellElements = made
-        return made
-    }
-
-    override func isAccessibilityElement() -> Bool { false }
-
-    override func accessibilityChildren() -> [Any]? { elements }
-
-    // AppKit asks on the main thread.
-    nonisolated override func accessibilityHitTest(_ point: NSPoint) -> Any? {
-        MainActor.assumeIsolated { element(at: point) } ?? super.accessibilityHitTest(point)
-    }
-
-    private func element(at point: NSPoint) -> GridCellElement? {
-        guard let window, let index = index(at: convert(window.convertPoint(fromScreen: point), from: nil)) else { return nil }
-        return elements[index]
-    }
-
-    fileprivate func screenFrame(of index: Int) -> CGRect {
-        let frames = frames
-        guard let window, frames.indices.contains(index) else { return .zero }
-        return window.convertToScreen(convert(frames[index], to: nil))
-    }
-
-    fileprivate func press(_ index: Int) -> Bool {
-        guard let actions, frames.indices.contains(index) else { return false }
-        actions.selection.click(actions.item(index))
-        if CellPopover.shared.showsOverlay || CellPopover.shared.index(shownFrom: self) != index { open(index) }
-        return true
     }
 
     private var scale: CGFloat { window?.backingScaleFactor ?? 2 }
@@ -766,33 +723,6 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
 
     func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
         index(at: point).flatMap { actions?.help?($0) } ?? ""
-    }
-}
-
-nonisolated private final class GridCellElement: NSAccessibilityElement, @unchecked Sendable {
-    private weak var row: GridRowEventView?
-    private let index: Int
-
-    @MainActor
-    init(row: GridRowEventView, index: Int, label: String) {
-        self.row = row
-        self.index = index
-        super.init()
-        setAccessibilityRole(.button)
-        setAccessibilityLabel(label)
-        setAccessibilityParent(row)
-    }
-
-    override func isAccessibilityElement() -> Bool { true }
-
-    override func accessibilityFrame() -> NSRect {
-        let (row, index) = (row, index)
-        return MainActor.assumeIsolated { row?.screenFrame(of: index) ?? .zero }
-    }
-
-    override func accessibilityPerformPress() -> Bool {
-        let (row, index) = (row, index)
-        return MainActor.assumeIsolated { row?.press(index) ?? false }
     }
 }
 

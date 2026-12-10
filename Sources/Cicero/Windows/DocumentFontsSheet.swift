@@ -90,15 +90,15 @@ struct DocumentFontsSheet: View {
     @ViewBuilder
     private func statusIcon(_ match: DocumentFontMatch, online: Bool) -> some View {
         if online {
-            Image(systemName: "icloud.and.arrow.down").foregroundStyle(.secondary).accessibilityLabel("Online only")
+            Image(systemName: "icloud.and.arrow.down").foregroundStyle(.secondary)
         } else if isOn(match) {
-            Image(systemName: "checkmark.seal.fill").foregroundStyle(.green).accessibilityLabel("Active")
-        } else if let app = appOnly(match) {
-            Image(systemName: "checkmark.seal").foregroundStyle(.red).accessibilityLabel("Active in \(app)")
+            Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
+        } else if appOnly(match) != nil {
+            Image(systemName: "checkmark.seal").foregroundStyle(.red)
         } else if match.face != nil {
-            Image(systemName: "xmark.seal").foregroundStyle(.secondary).accessibilityLabel("Inactive")
+            Image(systemName: "xmark.seal").foregroundStyle(.secondary)
         } else {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityLabel("Missing")
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
         }
     }
 

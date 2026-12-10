@@ -75,8 +75,6 @@ struct TagDots: View {
             }
             .frame(width: starts[starts.count - 1] + Self.width(marks[marks.count - 1]),
                    height: marks.contains(nil) ? Self.iconSize.height : Self.size, alignment: .leading)
-            .accessibilityElement()
-            .accessibilityLabel("Tags: \(dots.map(\.name).listed())")
         }
     }
 

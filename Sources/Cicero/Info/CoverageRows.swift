@@ -104,7 +104,6 @@ private struct LanguageList: View {
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -234,7 +233,6 @@ private struct LanguageList: View {
     private static func check(full: Bool) -> some View {
         Image(systemName: "checkmark")
             .foregroundStyle(full ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
-            .accessibilityLabel(full ? "All letters" : "Some rare letters missing")
     }
 
     private func gapRow(_ language: Language, help: String, missing: @escaping () -> [UInt32], @ViewBuilder trailing: () -> some View) -> some View {
@@ -404,7 +402,7 @@ private struct PopoverSectionHeader: View {
 
 private struct MissingArrow: View {
     var body: some View {
-        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true).padding(.trailing, 8)
+        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).padding(.trailing, 8)
     }
 }
 

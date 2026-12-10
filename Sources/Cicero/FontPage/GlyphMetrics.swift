@@ -147,6 +147,5 @@ struct GlyphMetrics: View {
             }
         }
         .frame(height: layout.height)
-        .accessibilityHidden(true)
     }
 }

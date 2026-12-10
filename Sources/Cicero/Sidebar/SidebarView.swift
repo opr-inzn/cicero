@@ -510,7 +510,6 @@ private struct SidebarContent: View {
                     .transaction { $0.animation = nil }
                     .frame(width: 16, height: 22)
                     .background(SidebarChevronHitTarget { model.toggleExpanded(for: row) })
-                    .accessibilityLabel(row.isExpanded ? "Collapse" : "Expand")
                     .offset(x: -14)
             }
         }
@@ -817,7 +816,6 @@ private struct SectionHeader<Leading: View, Trailing: View>: View {
             Text(title)
                 .sidebarTitle(title, key: key, fit: fit)
                 .opacity(isDimmed ? 0.45 : 1)
-                .accessibilityAction(named: isExpanded ? "Collapse" : "Expand", toggle)
             Image(systemName: "chevron.right")
                 .foregroundStyle(.secondary)
                 .rotationEffect(.degrees(isExpanded ? 90 : 0))
@@ -825,7 +823,6 @@ private struct SectionHeader<Leading: View, Trailing: View>: View {
                 .frame(width: 14)
                 .padding(.trailing, 4)
                 .opacity(isHovered ? 1 : 0)
-                .accessibilityHidden(true)
             trailing
         }
         .padding(.trailing, 10)
@@ -1082,7 +1079,6 @@ struct SidebarIcon: View {
         if let color = row.color {
             // A picture, not a symbol in the colour, which the list darkens on the accent colour behind a row families are over.
             Image(nsImage: color.menuImage)
-                .accessibilityLabel(color.title)
         } else {
             Image(systemName: row.icon)
         }

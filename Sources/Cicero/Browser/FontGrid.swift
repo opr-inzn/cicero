@@ -361,7 +361,6 @@ private struct Tile: View {
                 VariableTag(family: family)
                 Spacer()
                 ActivationSwitch(family: family, model: model)
-                    .accessibilityHidden(true)
             }
             let (style, weight) = model.previewStyle(of: family)
             let sample = SampleWidths.Sample(face: style.face, text: sampleText, weight: weight,

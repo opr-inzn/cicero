@@ -83,14 +83,6 @@ struct ToolbarPicker<Value: Hashable>: View {
         }
         .padding(ToolbarButtonStyle.segmentInset)
         .fixedSize()
-        // To accessibility, a segmented control: as buttons in a toolbar item, every segment took its name from the item, the first segment's title, as soon as the window updated.
-        .accessibilityRepresentation {
-            Picker(label, selection: $selection) {
-                ForEach(values, id: \.self) { Text(title($0)).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .accessibilityLabel(label)
-        }
     }
 }
 
@@ -140,8 +132,6 @@ struct ToolbarToggleStyle: ToggleStyle {
         if #available(macOS 26, *) {
             Button { configuration.isOn.toggle() } label: { configuration.label }
                 .buttonStyle(ToolbarButtonStyle(isOn: configuration.isOn, isToggle: true))
-                .accessibilityAddTraits(.isToggle)
-                .accessibilityValue(configuration.isOn ? "On" : "Off")
         } else {
             Toggle(configuration).toggleStyle(.button)
         }

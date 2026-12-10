@@ -549,32 +549,20 @@ struct GlyphsSection: View {
         Unicode.Scalar(scalar).map { String(Character($0)) } ?? ""
     }
 
-    private static func accessibleLabel(_ scalar: UInt32) -> String {
-        if let character = Unicode.Scalar(scalar) {
-            switch character.properties.generalCategory {
-            case .spaceSeparator, .lineSeparator, .paragraphSeparator, .control, .format,
-                 .nonspacingMark, .enclosingMark, .spacingMark:
-                return GlyphSection.shownName(of: scalar) ?? CharacterCodes.unicode(scalar)
-            default: break
-            }
-        }
-        return text(scalar)
-    }
-
     private func gridCell(_ cell: Cell, in font: CTFont) -> GridCell {
         switch cell {
         case .character(let scalar):
-            let label = Self.accessibleLabel(scalar)
+            let id = Self.text(scalar)
             if let glyph = GlyphVectors.glyph(of: scalar, in: font), Self.isCombining(scalar) || Self.takesNoRoom(glyph, in: font) {
-                return GridCell(content: .glyph(glyph), label: label)
+                return GridCell(content: .glyph(glyph), id: id)
             }
-            return GridCell(content: .text(Self.text(scalar)), label: label)
+            return GridCell(content: .text(id), id: id)
         case .feature(let glyph):
             return GridCell(content: .glyph(glyph.glyph), isAlternate: cell.isAlternate,
-                            label: "\(Self.text(glyph.character)), \(glyph.featureNames.listed())")
+                            id: "\(Self.text(glyph.character)), \(glyph.featureNames.listed())")
         case .alternate(let alternate):
             return GridCell(content: .glyph(alternate.glyph), isAlternate: cell.isAlternate,
-                            label: "\(Self.text(alternate.character)), \(alternate.listedNames)")
+                            id: "\(Self.text(alternate.character)), \(alternate.listedNames)")
         }
     }
 

@@ -228,7 +228,6 @@ final class QuickLookPanel: NSPanel {
         }
         let closeButton = QuickLookTitleButton { [weak self] in self?.close() }
         closeButton.toolTip = "Close"
-        closeButton.setAccessibilityLabel("Close")
         let top: NSView.AutoresizingMask = bar.isFlipped ? .maxYMargin : .minYMargin
         let centre = NSPoint(x: close.frame.midX + 1.5, y: close.frame.midY)
         let side = QuickLookTitleButton.side

@@ -360,7 +360,6 @@ struct FamilyItem: ViewModifier {
     let focus: () -> Void
 
     func body(content: Content) -> some View {
-        let isSelected = model.selectedIDs.contains(family.id)
         content
             .id(family.id)
             .contentShape(.rect)
@@ -377,11 +376,6 @@ struct FamilyItem: ViewModifier {
                 TargetsMenu(family: family, model: model)
             }
             .familyDrag { model.targets(for: family) }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-            .accessibilityAction { model.openFamilyID = family.id }
-            .accessibilityAction(named: "Select") { model.click(family, in: order.families, anchor: &anchor) }
-            .accessibilityAction(named: family.hasActive ? "Deactivate" : "Activate") { model.toggle(family) }
     }
 }
 

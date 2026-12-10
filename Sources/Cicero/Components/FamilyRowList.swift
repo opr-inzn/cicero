@@ -93,10 +93,6 @@ struct FamilyRowList<Row: View>: View {
             })
             .contextMenu { FamilyMenu(families: targets(for: family.id, in: ids).compactMap(model.library.family), model: model, inShownLocation: false) }
             .familyDrag(in: []) { targets(for: family.id, in: ids).compactMap(model.library.family) }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-            .accessibilityAction { open(family.id) }
-            .accessibilityAction(named: "Select") { FamilySelection.click(family.id, in: ids, selection: &selection, anchor: &anchor) }
     }
 
     private func targets(for id: String, in ids: [String]) -> [String] {

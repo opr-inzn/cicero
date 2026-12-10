@@ -39,7 +39,6 @@ private struct SidebarTitle: ViewModifier {
                 Text(title)
                     .fixedSize()
                     .hidden()
-                    .accessibilityHidden(true)
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
                         widths.title = $0
                         fit.set(key, room: widths.room, title: widths.title)

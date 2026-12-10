@@ -258,7 +258,6 @@ struct RatingMenuItems: View {
                 get: { families.allSatisfy { model.rating(of: $0) == stars } },
                 set: { model.setRating($0 ? stars : nil, for: families) }
             ))
-            .accessibilityLabel(Rating.description(stars))
         }
     }
 }
@@ -278,7 +277,6 @@ struct RatingStars: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize()
-                .accessibilityLabel(Rating.description(rating))
         }
     }
 }
@@ -292,8 +290,6 @@ struct NoteMark: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .help(note)
-                .accessibilityLabel("Note")
-                .accessibilityValue(note)
         }
     }
 }

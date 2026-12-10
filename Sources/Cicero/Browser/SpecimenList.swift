@@ -79,7 +79,6 @@ private struct Specimen: View {
                 }
                 Spacer(minLength: 8)
                 ActivationSwitch(family: family, model: model)
-                    .accessibilityHidden(true)
             }
             let (style, weight) = model.previewStyle(of: family)
             FontText(

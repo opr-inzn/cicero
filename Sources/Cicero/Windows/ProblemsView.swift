@@ -496,14 +496,12 @@ private struct DrawnCheckboxStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         Button { configuration.isOn.toggle() } label: {
             HStack(spacing: 5) {
-                DrawnCheckbox(isOn: configuration.isOn).accessibilityHidden(true)
+                DrawnCheckbox(isOn: configuration.isOn)
                 configuration.label
             }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(.isToggle)
-        .accessibilityValue(configuration.isOn ? "On" : "Off")
     }
 }
 

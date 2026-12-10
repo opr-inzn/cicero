@@ -288,9 +288,6 @@ private struct FamilyName: View {
         .padding(.top, -Self.above)
         .padding(.bottom, -Self.below)
         .padding(.leading, -Self.lead)
-        .accessibilityElement()
-        .accessibilityLabel(name)
-        .accessibilityAddTraits(.isHeader)
     }
 
     private static func draw(_ name: String, face: FontFace, in area: CGSize, color: CGColor, into context: CGContext) {
@@ -581,7 +578,6 @@ private struct TypeTester: View {
                 Picker("Style", selection: .constant(0)) { Text(longestStyleTitle).tag(0) }
                     .labelsHidden()
                     .hidden()
-                    .accessibilityHidden(true)
                 Picker("Style", selection: selection) {
                     ForEach(family.faces) {
                         Text($0.face.styleName).tag(StyleChoice.style($0.id))
@@ -634,12 +630,10 @@ private struct TypeTester: View {
         Group {
             Image(systemName: symbol)
                 .help(title)
-                .accessibilityLabel(title)
                 .foregroundStyle(.secondary)
                 .fixedSize()
                 .layoutValue(key: TesterControls.RoleKey.self, value: .label)
             ValueSlider(value: value, range: range, step: step)
-                .accessibilityLabel(title)
                 .frame(minWidth: 80, idealWidth: 80, maxWidth: .infinity)
                 .layoutValue(key: TesterControls.RoleKey.self, value: .slider)
             ValueField(title, value: value, range: range, step: step, unit: unit, alignment: .leading)
@@ -649,7 +643,7 @@ private struct TypeTester: View {
 
     @ViewBuilder
     private func buttons(hasAxes: Bool) -> some View {
-        IconSegments(title: "Alignment", options: SampleAlignment.allCases.map { ($0.title, $0.icon, $0) }, selection: $alignment)
+        IconSegments(options: SampleAlignment.allCases.map { ($0.icon, $0) }, selection: $alignment)
             .help("Align left, center or right")
         CaseButtons { caseChange = .next($0, after: caseChange) }
         if hasAxes {

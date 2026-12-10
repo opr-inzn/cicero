@@ -98,14 +98,6 @@ enum SavedSoon {
 enum SampleAlignment: String, CaseIterable {
     case leading, center, trailing
 
-    var title: String {
-        switch self {
-        case .leading: "Left"
-        case .center: "Center"
-        case .trailing: "Right"
-        }
-    }
-
     var icon: String {
         switch self {
         case .leading: "text.alignleft"

@@ -241,7 +241,6 @@ private struct OnlineOnlyBanner: View {
                     Spacer()
                     Button("Download", action: download)
                         .controlSize(.small)
-                        .accessibilityLabel("Download")
                         .help(count == 1
                             ? "Download it from the cloud service so it’s listed. To keep it on this Mac, make the folder available offline in the Finder."
                             : "Download them from the cloud service so they’re listed. To keep them on this Mac, make the folder available offline in the Finder.")
@@ -374,7 +373,6 @@ private struct FolderOnlineOnly: View {
                     .foregroundStyle(.secondary)
             } else {
                 Button("Download") { model.downloadOnlineOnlyFonts(in: scope) }
-                    .accessibilityLabel("Download")
             }
         }
     }
@@ -394,7 +392,6 @@ private struct MembersOnlineOnly: View {
                     .foregroundStyle(.secondary)
             } else {
                 Button("Download") { model.downloadUnlisted(paths) }
-                    .accessibilityLabel("Download")
             }
         }
     }

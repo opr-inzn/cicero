@@ -85,7 +85,6 @@ struct SidebarSettings: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
     }
 
     private func note(_ text: String) -> some View {

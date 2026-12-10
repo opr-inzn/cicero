@@ -67,7 +67,5 @@ struct NewTagSheet: View {
         }
         .buttonStyle(.plain)
         .help(option?.title ?? "No Color")
-        .accessibilityLabel(option?.title ?? "No Color")
-        .accessibilityAddTraits(picked ? .isSelected : [])
     }
 }

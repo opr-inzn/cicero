@@ -383,7 +383,7 @@ private struct TagsRow: View {
                 FlowLayout(spacing: 10, lineSpacing: 4) {
                     ForEach(tags, id: \.self) { tag in
                         HStack(spacing: 4) {
-                            TagDots(dots: [TagDot(name: tag, color: model.data.tagColors[tag])]).accessibilityHidden(true)
+                            TagDots(dots: [TagDot(name: tag, color: model.data.tagColors[tag])])
                             Text(tag).font(.callout)
                         }
                     }
@@ -415,16 +415,6 @@ private struct RatingRow: View {
                 }
             }
             .font(.callout)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Rating")
-            .accessibilityValue(rating == 0 ? "No rating" : Rating.description(rating))
-            .accessibilityAdjustableAction { direction in
-                switch direction {
-                case .increment: model.setRating(min(rating + 1, 5), for: [family])
-                case .decrement: model.setRating(rating > 1 ? rating - 1 : nil, for: [family])
-                @unknown default: break
-                }
-            }
         }
     }
 }

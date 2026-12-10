@@ -13,7 +13,7 @@ struct FoldersSettings: View {
                 Text("When you add a location")
                 Spacer()
                 PopUpPicker(options: [(title: "Leave Fonts Inactive", value: false), (title: "Activate Fonts", value: true)],
-                            selection: $model.data.activatesLocationFonts, accessibilityLabel: "When you add a location")
+                            selection: $model.data.activatesLocationFonts)
                     .fixedSize()
             }
             .padding(.horizontal, 14)
@@ -102,7 +102,6 @@ private struct FolderRow: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Button("Download") { model.downloadOnlineOnlyFonts(in: DownloadScope(folder: folder.id)) }
-                        .accessibilityLabel("Download")
                         .buttonStyle(.link)
                         .font(.caption)
                         .help(onlineOnly == 1 ? "Download it from the cloud service so it’s listed" : "Download them from the cloud service so they’re listed")
