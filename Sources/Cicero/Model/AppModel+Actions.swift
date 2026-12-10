@@ -1625,7 +1625,7 @@ extension AppModel {
             if let location = data.folders.first(where: { $0.id == id }) {
                 listed += ownCopies(in: location, turningOn: false).map(\.face.path)
             } else {
-                listed += faces(in: .folder(id)).map(\.face.path)
+                listed += faces(in: .folder(id)).filter { !$0.isMissingFile }.map(\.face.path)
             }
         }
         let others = items.filter { item in
@@ -1641,7 +1641,7 @@ extension AppModel {
             listed += faces(in: .tag(name)).map(\.face.path)
         }
         for case .subfolder(let id, let rel) in subfolders {
-            listed += faces(in: .subfolder(id, rel)).map(\.face.path)
+            listed += faces(in: .subfolder(id, rel)).filter { !$0.isMissingFile }.map(\.face.path)
         }
         for id in sets {
             let members = data.members(ofSet: id)
