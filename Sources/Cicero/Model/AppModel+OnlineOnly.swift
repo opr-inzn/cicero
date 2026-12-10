@@ -18,6 +18,19 @@ extension AppModel {
         return Array(Set(library.onlineOnlyPaths(ofMembers: data.families(tagged: name)).values.joined()))
     }
 
+    func onlineOnlyNote(of family: Family) -> (count: Int, place: String)? {
+        guard library.onlineOnlyFamilies[family.id] != nil, !family.faces.allSatisfy(\.isMissingFile) else { return nil }
+        let paths = onlineOnlyStylePaths(of: [family])
+        guard !paths.isEmpty else { return nil }
+        let place = switch ActivationEngine.CloudService.holding(paths) {
+        case .iCloudDrive: "in iCloud"
+        case .dropbox: "in Dropbox"
+        case .googleDrive: "in Google Drive"
+        case .other, nil: "online only"
+        }
+        return (paths.count, place)
+    }
+
     func downloadUnlisted(_ paths: [String]) {
         let paths = Array(Set(paths)).sorted()
         guard !paths.isEmpty else { return }
@@ -33,5 +46,16 @@ extension AppModel {
             })
             showDownloadToast(total: paths.count, failed: failed.count, stopped: stopped)
         }
+    }
+}
+
+extension ActivationEngine.CloudService {
+    static func holding(_ paths: some Sequence<String>) -> Self? {
+        var found: Self?
+        for path in paths {
+            guard let service = ActivationEngine.cloudService(ofPath: path), service != .other, found == nil || found == service else { return nil }
+            found = service
+        }
+        return found
     }
 }

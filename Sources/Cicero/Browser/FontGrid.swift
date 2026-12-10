@@ -411,9 +411,16 @@ private struct Tile: View {
                     }
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(family.rangeLabel)
-                        .lineLimit(1)
-                        .help(family.rangeLabel)
+                    if let online = model.onlineOnlyNote(of: family) {
+                        Text("\(family.rangeLabel) · \(Image(systemName: "icloud.and.arrow.down")) \(online.count.plain) \(online.place)")
+                            .lineLimit(1)
+                            .help("\(family.rangeLabel) · \(online.count.plain) \(online.place)")
+                            .accessibilityLabel("\(family.rangeLabel) · \(online.count.plain) \(online.place)")
+                    } else {
+                        Text(family.rangeLabel)
+                            .lineLimit(1)
+                            .help(family.rangeLabel)
+                    }
                     Spacer(minLength: 0)
                     Text(family.fileKinds)
                         .foregroundStyle(.tertiary)

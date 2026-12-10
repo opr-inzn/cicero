@@ -359,6 +359,8 @@ extension ActivationEngine {
 
     public enum CloudService: Equatable, Sendable {
         case iCloudDrive
+        case dropbox
+        case googleDrive
         case other
     }
 
@@ -368,7 +370,16 @@ extension ActivationEngine {
             || paths.contains(where: { $0.contains("/Library/Mobile Documents/") }) {
             return .iCloudDrive
         }
-        return paths.contains { $0.contains("/Library/CloudStorage/") } ? .other : nil
+        return paths.lazy.compactMap(cloudService(ofPath:)).first
+    }
+
+    public static func cloudService(ofPath path: String) -> CloudService? {
+        if path.contains("/Library/Mobile Documents/") { return .iCloudDrive }
+        guard let range = path.range(of: "/Library/CloudStorage/") else { return nil }
+        let provider = path[range.upperBound...]
+        if provider.hasPrefix("Dropbox") { return .dropbox }
+        if provider.hasPrefix("GoogleDrive-") { return .googleDrive }
+        return .other
     }
 
     public static func fontLibraryFolder(in folder: URL) -> URL {

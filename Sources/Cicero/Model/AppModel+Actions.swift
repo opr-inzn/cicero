@@ -2550,7 +2550,7 @@ private final class FontLibraryFolderCheck: NSObject, NSOpenSavePanelDelegate {
         case .iCloudDrive:
             alert.messageText = "“\(url.lastPathComponent)” Syncs With iCloud Drive"
             alert.informativeText = "iCloud Drive can remove fonts from this Mac to save space, which can stop them from working in your apps. To keep them on this Mac, right-click Cicero’s Library in the Finder and choose Keep Downloaded."
-        case .other:
+        case .dropbox, .googleDrive, .other:
             alert.messageText = "“\(url.lastPathComponent)” Syncs With a Cloud Service"
             alert.informativeText = "The service can remove fonts from this Mac to save space, which can stop them from working in your apps. To keep them on this Mac, right-click Cicero’s Library in the Finder and make it available offline."
         }

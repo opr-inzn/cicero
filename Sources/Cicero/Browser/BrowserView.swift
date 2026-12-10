@@ -164,12 +164,11 @@ private struct OnlineOnlyBar: View {
     @Environment(AppModel.self) private var model
     let folderID: UUID
     let relativePath: String?
-    var place = "here"
+    var place: String?
 
     var body: some View {
-        let count = relativePath.map { model.onlineOnlyCount(inSubfolder: $0, of: folderID) } ?? model.onlineOnlyCount(inFolder: folderID)
         let scope = DownloadScope(folder: folderID, relativePath: relativePath)
-        OnlineOnlyBanner(count: count, place: place, progress: model.downloadProgress(in: scope).map { "Downloading \($0.done.plain) of \($0.total.plain)…" }) {
+        OnlineOnlyBanner(paths: model.onlineOnlyFiles(in: scope), place: place, progress: model.downloadProgress(in: scope).map { "Downloading \($0.done.plain) of \($0.total.plain)…" }) {
             model.downloadOnlineOnlyFonts(in: scope)
         }
     }
@@ -181,7 +180,7 @@ private struct MembersOnlineOnlyBar: View {
 
     var body: some View {
         if !paths.isEmpty {
-            OnlineOnlyBanner(count: paths.count, progress: model.isDownloading(any: paths) ? "Downloading…" : nil) {
+            OnlineOnlyBanner(paths: paths, progress: model.isDownloading(any: paths) ? "Downloading…" : nil) {
                 model.downloadUnlisted(paths)
             }
         }
@@ -189,12 +188,13 @@ private struct MembersOnlineOnlyBar: View {
 }
 
 private struct OnlineOnlyBanner: View {
-    let count: Int
-    var place = "here"
+    let paths: [String]
+    var place: String?
     let progress: String?
     let download: () -> Void
 
     var body: some View {
+        let count = paths.count
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Image(systemName: "icloud.and.arrow.down")
@@ -203,7 +203,7 @@ private struct OnlineOnlyBanner: View {
                     Text(progress)
                     Spacer()
                 } else {
-                    Text(count == 1 ? "1 font file \(place) is online only, so it isn’t listed." : "\(count.plain) font files \(place) are online only, so they aren’t listed.")
+                    Text(message)
                     Spacer()
                     Button("Download", action: download)
                         .controlSize(.small)
@@ -219,6 +219,26 @@ private struct OnlineOnlyBanner: View {
             Divider()
         }
         .background(.bar)
+    }
+
+    private var message: String {
+        let service = ActivationEngine.CloudService.holding(paths)
+        if paths.count == 1 {
+            let place = switch service {
+            case .iCloudDrive: "in iCloud Drive"
+            case .dropbox: "in Dropbox"
+            case .googleDrive: "in Google Drive"
+            case .other, nil: "in a cloud service"
+            }
+            return "“\((paths[0] as NSString).lastPathComponent)” is \(place), not on this Mac."
+        }
+        let source = switch service {
+        case .iCloudDrive: "from iCloud Drive"
+        case .dropbox: "from Dropbox"
+        case .googleDrive: "from Google Drive"
+        case .other, nil: "from the cloud"
+        }
+        return "\(paths.count.plain) fonts\(place.map { " " + $0 } ?? "") aren’t downloaded \(source) yet."
     }
 }
 
