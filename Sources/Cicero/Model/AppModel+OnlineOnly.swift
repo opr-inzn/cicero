@@ -43,14 +43,24 @@ extension AppModel {
         if let cache = onlineOnlyNotes { return cache }
         var services: [String: ActivationEngine.CloudService] = [:]
         var parents: [String: ActivationEngine.CloudService?] = [:]
+        let home = NSHomeDirectory()
+        let syncedHome = ["Desktop", "Documents"].map { home + "/" + $0 }
+            .filter { ActivationEngine.cloudService(syncing: URL(fileURLWithPath: $0, isDirectory: true)) == .iCloudDrive }
+            .map { $0 + "/" }
+        func inSyncedHome(_ path: String) -> Bool { syncedHome.contains { path.hasPrefix($0) } }
         for (id, paths) in library.onlineOnlyFiles where !paths.isEmpty {
             let watched = folder(id)
             let synced = watched.flatMap { ActivationEngine.cloudService(syncing: URL(fileURLWithPath: $0.path, isDirectory: true)) }
             for path in paths where services[path] == nil {
                 var service = ActivationEngine.cloudService(ofPath: path) ?? synced
-                if service == nil {
-                    let real = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
-                    if real != path { service = ActivationEngine.cloudService(ofPath: real) }
+                if service == nil, inSyncedHome(path) { service = .iCloudDrive }
+                if service == nil, watched == nil {
+                    var real = path
+                    var info = stat()
+                    if lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFLNK {
+                        real = URL(fileURLWithPath: path, isDirectory: false).resolvingSymlinksInPath().path
+                        service = ActivationEngine.cloudService(ofPath: real) ?? (inSyncedHome(real) ? .iCloudDrive : nil)
+                    }
                     if service == nil {
                         let parent = (real as NSString).deletingLastPathComponent
                         if parents[parent] == nil { parents[parent] = ActivationEngine.cloudService(syncing: URL(fileURLWithPath: parent, isDirectory: true)) }
