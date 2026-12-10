@@ -8,6 +8,7 @@ struct MainWindow: View {
     @FocusState private var isSearchFocused: Bool
     @State private var startFocus = StartFocus()
     @State private var autoHide = SidebarAutoHide()
+    @State private var detailFrame: CGRect?
 
     var body: some View {
         @Bindable var model = model
@@ -22,6 +23,7 @@ struct MainWindow: View {
         } detail: {
             DetailColumn()
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { SidebarRoom.shared.detailStart = $0 }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { detailFrame = $0 }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { fitSidebar(width: $0) }
         .onChange(of: model.isInfoPresented) { fitSidebar(width: autoHide.windowWidth) }
@@ -124,6 +126,10 @@ struct MainWindow: View {
                 }
             }
             .animation(.snappy, value: model.toast)
+            .frame(width: detailFrame.map { max($0.width - (model.isInfoShown ? InfoPanelOverlay.room(shown: 1, scale: 1) : 0), 0) })
+            .padding(.leading, detailFrame?.minX ?? 0)
+            .frame(maxWidth: .infinity, alignment: detailFrame == nil ? .center : .leading)
+            .animation(InfoPanelOverlay.slide, value: model.isInfoShown)
         }
         .overlay(alignment: .bottomLeading) {
             // In-window card rather than NSPopover so hovering doesn't steal focus or reset the button's pointer cursor.
