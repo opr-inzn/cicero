@@ -32,12 +32,13 @@ struct FamilyMenu: View {
 
         let titles = ActivationTitles(families)
         let app = titles.app
-        let online = model.hasOnlineOnlyStyles(families)
+        let places: Set<SidebarItem>? = inShownLocation == false ? [] : nil
+        let online = model.hasOnlineOnlyStyles(families, in: places)
         if online || families.contains(where: \.hasActivatable) {
             Button(titles.activate, systemImage: "checkmark.seal") { model.activate(families, inShownLocation: inShownLocation) }
         }
         if let app, online || families.contains(where: { $0.position != .app }) {
-            Button("Activate in \(app) Only", systemImage: "circle.lefthalf.filled") { model.useInAppOnly(families) }
+            Button("Activate in \(app) Only", systemImage: "circle.lefthalf.filled") { model.useInAppOnly(families, in: places) }
         }
         if online || families.contains(where: \.hasTemporarilyActivatable) {
             Button(app != nil ? "Activate Temporarily in All Apps" : "Activate Temporarily", systemImage: "clock") {
@@ -84,9 +85,9 @@ struct FamilyMenu: View {
         Divider()
 
         let hasFile = online || families.contains { $0.faces.contains { !$0.isMissingFile } }
-        Button("Reveal in Finder", systemImage: "finder") { model.reveal(families) }
+        Button("Reveal in Finder", systemImage: "finder") { model.reveal(families, in: places) }
             .disabled(!hasFile)
-        Button("Export", systemImage: "square.and.arrow.up") { model.afterDownloadingOnlineStyles(of: families, to: .export) { model.exportFonts($0, named: nil) } }
+        Button("Export", systemImage: "square.and.arrow.up") { model.afterDownloadingOnlineStyles(of: families, in: places, to: .export) { model.exportFonts($0, named: nil) } }
             .disabled(!hasFile)
 
         Divider()
@@ -94,7 +95,7 @@ struct FamilyMenu: View {
         if model.canRemoveFromLibrary(families) {
             Button("Remove from Library", systemImage: "minus.circle") { model.removeFromLibrary(families) }
         }
-        Button("Move to Trash", systemImage: "trash") { model.requestTrash(families) }
+        Button("Move to Trash", systemImage: "trash") { model.requestTrash(families, in: places) }
             .disabled(!hasFile)
     }
 
