@@ -18,17 +18,39 @@ extension AppModel {
         return Array(Set(library.onlineOnlyPaths(ofMembers: data.families(tagged: name)).values.joined()))
     }
 
-    func onlineOnlyNote(of family: Family) -> (count: Int, place: String)? {
+    func onlineOnlyNote(of family: Family) -> OnlineOnlyCardNote? {
         guard library.onlineOnlyFamilies[family.id] != nil, !family.faces.allSatisfy(\.isMissingFile) else { return nil }
-        let paths = onlineOnlyStylePaths(of: [family])
-        guard !paths.isEmpty else { return nil }
-        let place = switch ActivationEngine.CloudService.holding(paths) {
-        case .iCloudDrive: "in iCloud"
-        case .dropbox: "in Dropbox"
-        case .googleDrive: "in Google Drive"
-        case .other, nil: "online only"
+        let places = shownPlaces, cache = onlineOnlyCache
+        if cache.places != places {
+            let inPlaces = places.isEmpty ? nil : onlineOnlyFiles(in: places)
+            var notes: [String: OnlineOnlyCardNote] = [:]
+            for (id, paths) in library.onlineOnlyFamilies {
+                let shown = Set(inPlaces.map { inPlaces in paths.filter(inPlaces.contains) } ?? paths)
+                guard !shown.isEmpty else { continue }
+                notes[id] = OnlineOnlyCardNote(count: shown.count, service: .holding(shown, in: cache.services))
+            }
+            cache.places = places
+            cache.notes = notes
         }
-        return (paths.count, place)
+        return cache.notes[family.id]
+    }
+
+    func cloudService(holding paths: some Sequence<String>) -> ActivationEngine.CloudService? {
+        .holding(paths, in: onlineOnlyCache.services)
+    }
+
+    private var onlineOnlyCache: OnlineOnlyNotes {
+        if let cache = onlineOnlyNotes { return cache }
+        var services: [String: ActivationEngine.CloudService] = [:]
+        for (id, paths) in library.onlineOnlyFiles where !paths.isEmpty {
+            let synced = folder(id).flatMap { ActivationEngine.cloudService(syncing: URL(fileURLWithPath: $0.path, isDirectory: true)) }
+            for path in paths {
+                services[path] = ActivationEngine.cloudService(ofPath: path) ?? synced
+            }
+        }
+        let cache = OnlineOnlyNotes(services: services)
+        onlineOnlyNotes = cache
+        return cache
     }
 
     func downloadUnlisted(_ paths: [String]) {
@@ -49,11 +71,35 @@ extension AppModel {
     }
 }
 
+struct OnlineOnlyCardNote {
+    let count: Int
+    let service: ActivationEngine.CloudService?
+
+    var place: String {
+        switch service {
+        case .iCloudDrive: "in iCloud"
+        case .dropbox: "in Dropbox"
+        case .googleDrive: "in Google Drive"
+        case .other, nil: "online only"
+        }
+    }
+}
+
+final class OnlineOnlyNotes {
+    let services: [String: ActivationEngine.CloudService]
+    var places: Set<SidebarItem>?
+    var notes: [String: OnlineOnlyCardNote] = [:]
+
+    init(services: [String: ActivationEngine.CloudService]) {
+        self.services = services
+    }
+}
+
 extension ActivationEngine.CloudService {
-    static func holding(_ paths: some Sequence<String>) -> Self? {
+    static func holding(_ paths: some Sequence<String>, in services: [String: Self]) -> Self? {
         var found: Self?
         for path in paths {
-            guard let service = ActivationEngine.cloudService(ofPath: path), service != .other, found == nil || found == service else { return nil }
+            guard let service = services[path] ?? ActivationEngine.cloudService(ofPath: path), service != .other, found == nil || found == service else { return nil }
             found = service
         }
         return found

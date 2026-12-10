@@ -34,18 +34,20 @@ extension AppModel {
         var paths = Set(families.flatMap { library.onlineOnlyFamilies[$0.id] ?? [] })
         guard !paths.isEmpty else { return [] }
         let places = places ?? shownPlaces
-        if !places.isEmpty {
-            var inPlaces = Set<String>()
-            for place in places {
-                switch place {
-                case .folder(let id): inPlaces.formUnion(library.onlineOnlyFiles[id] ?? [])
-                case .subfolder(let id, let rel): inPlaces.formUnion(onlineOnlyFiles(in: DownloadScope(folder: id, relativePath: rel)))
-                default: break
-                }
-            }
-            paths.formIntersection(inPlaces)
-        }
+        if !places.isEmpty { paths.formIntersection(onlineOnlyFiles(in: places)) }
         return paths
+    }
+
+    func onlineOnlyFiles(in places: Set<SidebarItem>) -> Set<String> {
+        var inPlaces = Set<String>()
+        for place in places {
+            switch place {
+            case .folder(let id): inPlaces.formUnion(library.onlineOnlyFiles[id] ?? [])
+            case .subfolder(let id, let rel): inPlaces.formUnion(onlineOnlyFiles(in: DownloadScope(folder: id, relativePath: rel)))
+            default: break
+            }
+        }
+        return inPlaces
     }
 
     func hasOnlineOnlyStyles(_ families: [Family], in places: Set<SidebarItem>? = nil) -> Bool {

@@ -52,7 +52,10 @@ final class AppModel {
             withMutation(keyPath: \.library) { storedLibrary = newValue }
         }
     }
-    @ObservationIgnored private var storedLibrary = Library.empty
+    @ObservationIgnored private var storedLibrary = Library.empty {
+        didSet { onlineOnlyNotes = nil }
+    }
+    @ObservationIgnored var onlineOnlyNotes: OnlineOnlyNotes?
     @ObservationIgnored private var restoring: SavedLibraryRead?
     @ObservationIgnored private var rebuildScanID: Int?
     @ObservationIgnored private var quietLocations: [UUID: Int] = [:]
@@ -78,7 +81,7 @@ final class AppModel {
     @ObservationIgnored var fetchingStyles: Set<String> = []
     @ObservationIgnored var readingKnown: Set<String> = []
     @ObservationIgnored var afterManyConfirmed: [UUID: () -> Void] = [:]
-    @ObservationIgnored var downloadingPaths: [UUID: Set<String>] = [:]
+    var downloadingPaths: [UUID: Set<String>] = [:]
     @ObservationIgnored private var downloadedBefore: [String: Int] = [:]
     @ObservationIgnored private var scanScopes: [Int: ScanScope] = [:]
     @ObservationIgnored private var applyingScan: Int?

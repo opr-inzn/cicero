@@ -168,7 +168,8 @@ private struct OnlineOnlyBar: View {
 
     var body: some View {
         let scope = DownloadScope(folder: folderID, relativePath: relativePath)
-        OnlineOnlyBanner(paths: model.onlineOnlyFiles(in: scope), place: place, progress: model.downloadProgress(in: scope).map { "Downloading \($0.done.plain) of \($0.total.plain)…" }) {
+        let paths = model.onlineOnlyFiles(in: scope)
+        OnlineOnlyBanner(paths: paths, service: model.cloudService(holding: paths), place: place, progress: model.downloadProgress(in: scope).map { "Downloading \($0.done.plain) of \($0.total.plain)…" }) {
             model.downloadOnlineOnlyFonts(in: scope)
         }
     }
@@ -180,7 +181,7 @@ private struct MembersOnlineOnlyBar: View {
 
     var body: some View {
         if !paths.isEmpty {
-            OnlineOnlyBanner(paths: paths, progress: model.isDownloading(any: paths) ? "Downloading…" : nil) {
+            OnlineOnlyBanner(paths: paths, service: model.cloudService(holding: paths), progress: model.isDownloading(any: paths) ? "Downloading…" : nil) {
                 model.downloadUnlisted(paths)
             }
         }
@@ -189,6 +190,7 @@ private struct MembersOnlineOnlyBar: View {
 
 private struct OnlineOnlyBanner: View {
     let paths: [String]
+    let service: ActivationEngine.CloudService?
     var place: String?
     let progress: String?
     let download: () -> Void
@@ -222,7 +224,6 @@ private struct OnlineOnlyBanner: View {
     }
 
     private var message: String {
-        let service = ActivationEngine.CloudService.holding(paths)
         if paths.count == 1 {
             let place = switch service {
             case .iCloudDrive: "in iCloud Drive"

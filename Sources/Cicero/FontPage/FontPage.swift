@@ -188,6 +188,7 @@ private struct Header: View {
                         Text(" · ")
                             .foregroundStyle(.secondary)
                             .fixedSize()
+                            .accessibilityHidden(true)
                         if model.isDownloading(any: online) {
                             Text("Downloading…")
                                 .foregroundStyle(.secondary)
@@ -195,6 +196,8 @@ private struct Header: View {
                         } else {
                             Button { model.downloadUnlisted(online) } label: {
                                 Text("\(Image(systemName: "icloud.and.arrow.down")) Download \(online.count.plain) more")
+                                    // Small, or the symbol makes the line taller than with "Downloading…".
+                                    .imageScale(.small)
                             }
                             .buttonStyle(.plain)
                             .foregroundStyle(Color.accentColor)

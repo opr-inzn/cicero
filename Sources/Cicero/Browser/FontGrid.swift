@@ -414,6 +414,8 @@ private struct Tile: View {
                     if let online = model.onlineOnlyNote(of: family) {
                         Text("\(family.rangeLabel) · \(Image(systemName: "icloud.and.arrow.down")) \(online.count.plain) \(online.place)")
                             .lineLimit(1)
+                            // Small, or the symbol makes the line taller than a card without it.
+                            .imageScale(.small)
                             .help("\(family.rangeLabel) · \(online.count.plain) \(online.place)")
                             .accessibilityLabel("\(family.rangeLabel) · \(online.count.plain) \(online.place)")
                     } else {
