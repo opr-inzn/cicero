@@ -589,7 +589,6 @@ public enum ProblemDetector {
             } else {
                 summary = "Identical copies" + (styles == 1 ? "" : ", \(styles) styles") + (states.count == 1 ? " · " + states.first! : "") + "."
             }
-            let copyGroups = groups + sameFolderGroups.filter { !groups.contains($0) }
             problems.append(Problem(
                 id: "duplicate.\(family.id)", kind: .duplicates, title: family.name, family: family.id,
                 summary: summary,
@@ -597,7 +596,7 @@ public enum ProblemDetector {
                 fixes: extras.isEmpty ? [] : [.trash(extras)],
                 fileFixes: Dictionary(uniqueKeysWithValues: paths.map { ($0, [ProblemFix.reveal([$0])]) }),
                 extraCopies: extras,
-                copyGroups: copyGroups,
+                copyGroups: groups,
                 trashable: Set(trashable),
                 newest: newest,
                 showsFileStates: hasCrossPlace
