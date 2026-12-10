@@ -267,9 +267,9 @@ struct FontList: View {
                 if width > 0 { visibleWidth = width }
             }
             .topBar {
-                header(columns: columns, widths: widths, sort: sort).topBarTint()
+                if !rows.isEmpty { header(columns: columns, widths: widths, sort: sort).topBarTint() }
             }
-            .hardTopScrollEdge(!isCovered)
+            .hardTopScrollEdge(!isCovered && !rows.isEmpty)
             .visibleHeight($visibleHeight)
             .modifier(KeepsTopOnResize(proxy: proxy))
             .background(Color.canvas)

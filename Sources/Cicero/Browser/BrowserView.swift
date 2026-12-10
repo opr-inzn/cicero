@@ -15,17 +15,22 @@ struct BrowserView: View {
 
     private var browser: some View {
         let families = model.visibleFamilies
+        let isEmpty = families.isEmpty && model.hasScanned
+        // Kept mounted under EmptyBrowser so SwiftUI doesn't tear down the focused list and hand the cursor to the toolbar's search field.
         return Group {
-            if families.isEmpty && model.hasScanned {
+            switch mode {
+            case .list: FontList()
+            case .grid: FontGrid(families: model.sortedFamilies)
+            case .specimens: SpecimenList(families: model.sortedFamilies)
+            }
+        }
+        .allowsHitTesting(!isEmpty)
+        .accessibilityHidden(isEmpty)
+        .overlay {
+            if isEmpty {
                 EmptyBrowser()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color.canvas)
-            } else {
-                switch mode {
-                case .list: FontList()
-                case .grid: FontGrid(families: model.sortedFamilies)
-                case .specimens: SpecimenList(families: model.sortedFamilies)
-                }
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) { onlineOnlyBar(families) }
@@ -370,7 +375,6 @@ private struct MembersOnlineOnly: View {
 
 private struct EmptyBrowser: View {
     @Environment(AppModel.self) private var model
-    @FocusState private var focused: Bool
 
     var body: some View {
         let query = model.appliedSearch.trimmingCharacters(in: .whitespaces)
@@ -379,13 +383,7 @@ private struct EmptyBrowser: View {
         } else if !model.searchTokens.isEmpty {
             EmptyState.search()
         } else {
-            // Focusable, or SwiftUI hands the cursor of the list it replaces to the toolbar's search field.
             content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .focusable()
-                .focused($focused)
-                .focusEffectDisabled()
-                .modifier(TakesStartFocus(focused: $focused))
         }
     }
 
