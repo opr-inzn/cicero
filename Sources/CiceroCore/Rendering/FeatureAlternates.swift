@@ -112,7 +112,7 @@ public enum FeatureAlternates {
                           !excluding.contains(entry.glyph)
                     else { continue }
                     let before = together[input] ?? Array(tags[input]!.prefix(1))
-                    guard !before.contains(feature) else { continue }
+                    guard !before.contains(feature), !before.contains(where: { FeatureGlyph.opposites[$0] == feature }) else { continue }
                     order.append(entry.glyph)
                     drawnFor[entry.glyph] = character
                     together[entry.glyph] = (before + [feature]).sorted { rankOf[$0]! < rankOf[$1]! }
@@ -175,6 +175,7 @@ public enum FeatureAlternates {
         "titl": "Titling Alternates", "hist": "Historical Forms", "calt": "Contextual Alternates", "rand": "Randomize",
         "nalt": "Alternate Annotation Forms", "ornm": "Ornaments", "jalt": "Justification Alternates",
         "locl": "Localized Forms", "tnum": "Tabular Figures", "init": "Initial Forms", "medi": "Medial Forms",
-        "fina": "Terminal Forms", "isol": "Isolated Forms",
+        "fina": "Terminal Forms", "isol": "Isolated Forms", "case": "Case-Sensitive Forms", "sups": "Superscript",
+        "subs": "Subscript", "sinf": "Scientific Inferiors", "numr": "Numerators", "dnom": "Denominators", "ordn": "Ordinals",
     ]
 }

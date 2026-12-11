@@ -645,7 +645,7 @@ public struct FeatureGlyph: Hashable, Sendable {
         for feature in features where !letterGroups.contains(feature.group) && !others.contains(feature.group) { others.append(feature.group) }
         let setGroups = sets.map { GlyphGroup.featureSet(tag: $0.tag, name: $0.name) }
         let order = letterGroups + others + setGroups
-        let setTags = Set(sets.map(\.tag))
+        let setTags = Set(found.keys.filter { FeatureAlternates.setRank(of: $0) != nil })
         var ownOf: [GlyphGroup: [FeatureGlyph]] = byGroup
         for (group, own) in zip(setGroups, owns) { ownOf[group] = own }
         func tags(of group: GlyphGroup) -> Set<String> {
@@ -653,9 +653,21 @@ public struct FeatureGlyph: Hashable, Sendable {
             return Set(features.filter { $0.group == group }.map(\.tag))
         }
         let positionTags = Set(features.filter { exclusiveKinds[0].contains($0.group) }.map(\.tag))
-        let spacingTags: Set<String> = ["tnum", "pnum", "case", "lnum", "onum"]
+        var plain = Set<CGGlyph>()
+        if !setGroups.isEmpty {
+            var level = Array(characters.keys)
+            for _ in 0..<FeatureAlternates.chainLength where !level.isEmpty {
+                var following: [CGGlyph] = []
+                for glyph in level {
+                    for edge in ways.next[glyph] ?? [] where !setTags.contains(edge.tag) && plain.insert(edge.glyph).inserted {
+                        following.append(edge.glyph)
+                    }
+                }
+                level = following
+            }
+        }
         func avoided(by group: GlyphGroup) -> Set<String> {
-            if setGroups.contains(group) { return spacingTags }
+            if setGroups.contains(group) { return [] }
             if exclusiveKinds[0].contains(group) { return setTags.union(spacingTags) }
             if group == .tabularFigures || group == .caseSensitiveForms { return setTags.union(positionTags) }
             return setTags
@@ -664,12 +676,13 @@ public struct FeatureGlyph: Hashable, Sendable {
         var closest: [CGGlyph: (closeness: Closeness, index: Int)] = [:]
         for (index, group) in order.enumerated() {
             let own = ownOf[group] ?? []
+            let isSet = setGroups.contains(group)
             let byGlyph = group == .localizedForms ? Dictionary(own.map { ($0.glyph, $0) }, uniquingKeysWith: { first, _ in first }) : [:]
             var list: [(glyph: FeatureGlyph, of: CGGlyph?, closeness: Closeness)] = []
             for (alternate, of, closeness) in groupAlternates(of: group, tags: tags(of: group), in: found,
                                                               ways: ways, characters: characters, listed: own, names: names,
                                                               avoiding: avoided(by: group))
-            where !isLeftOut(alternate.feature, of: alternate.character) && !seen.contains(alternate.glyph) {
+            where !isLeftOut(alternate.feature, of: alternate.character) && !seen.contains(alternate.glyph) && !(isSet && plain.contains(alternate.glyph)) {
                 var glyph = alternate
                 if case .featureSet(_, let name) = group {
                     glyph = FeatureGlyph(glyph: alternate.glyph, character: alternate.character, feature: alternate.feature,
@@ -767,7 +780,8 @@ public struct FeatureGlyph: Hashable, Sendable {
 
         init(_ found: [String: [GSUBSubstitutions.Entry]], characters: [CGGlyph: UInt32]) {
             let groupsTags = Set(FeatureGlyph.features.map(\.tag))
-            for tag in found.keys.filter({ groupsTags.contains($0) || drawsGroupAlternates($0) }).sorted() {
+            let tags = found.keys.filter { groupsTags.contains($0) || drawsGroupAlternates($0) }
+            for tag in tags.sorted(by: { (FeatureAlternates.rank(of: $0) ?? .max, $0) < (FeatureAlternates.rank(of: $1) ?? .max, $1) }) {
                 for entry in found[tag] ?? [] {
                     guard let input = entry.components.first, input != entry.glyph,
                           characters[entry.glyph].map(isPrivateUse) ?? true
@@ -791,8 +805,15 @@ public struct FeatureGlyph: Hashable, Sendable {
         [.initialForms, .medialForms, .finalForms, .isolatedForms],
     ]
 
+    static let spacingTags: Set<String> = ["tnum", "pnum", "case", "lnum", "onum"]
+
+    static let opposites = ["tnum": "pnum", "pnum": "tnum", "onum": "lnum", "lnum": "onum"]
+
     static func clashes(_ tag: String, with tags: [String]) -> Bool {
+        if let opposite = opposites[tag], tags.contains(opposite) { return true }
+        if spacingTags.contains(tag) { return tags.contains { exclusiveGroups[$0]?.kind == 0 } }
         guard let group = exclusiveGroups[tag] else { return false }
+        if group.kind == 0, tags.contains(where: spacingTags.contains) { return true }
         return tags.contains { exclusiveGroups[$0].map { $0.kind == group.kind && $0.group != group.group } == true }
     }
 
@@ -866,7 +887,7 @@ public struct FeatureGlyph: Hashable, Sendable {
                 let path = paths[step]!
                 guard path.tags.count < FeatureAlternates.chainLength else { continue }
                 for (glyph, tag) in next(step.glyph) where !path.tags.contains(tag) && !avoiding.contains(tag) && !clashes(tag, with: path.tags)
-                    && !isOtherPosition(tag, of: path.character) {
+                    && !isLeftOut(tag, of: path.character) {
                     let to = Step(glyph: glyph, small: step.small || groupTags.contains(tag))
                     guard paths[to] == nil, to.small || reaches(glyph, after: path.tags.count + 1) else { continue }
                     paths[to] = Path(character: path.character, tags: path.tags + [tag],
