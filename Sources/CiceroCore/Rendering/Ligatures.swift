@@ -536,7 +536,7 @@ public struct FeatureGlyph: Hashable, Sendable {
     public var featureTags: [String] { [feature] + alongWith }
     public var featureNames: [String] { [featureName] + alongWithNames }
     public var group: GlyphGroup {
-        if let setName { return .stylisticSet(tag: feature, name: setName) }
+        if let setName { return .featureSet(tag: feature, name: setName) }
         return Self.features.first { $0.tag == feature }?.group ?? .graphical
     }
 
@@ -554,20 +554,13 @@ public struct FeatureGlyph: Hashable, Sendable {
         let characters = LigatureGroup.characterGlyphs(of: font, needed: glyphs)
         let names = FeatureAlternates.names(in: font)
         return resolve(found, characters: characters, names: names, localized: localized, shared: shared,
-                       sets: bigSets(in: found, characters: characters, names: names))
+                       sets: featureSets(in: found, names: names))
     }
 
-    static func bigSets(in found: [String: [GSUBSubstitutions.Entry]], characters: [CGGlyph: UInt32],
-                        names: [String: String]) -> [(tag: String, name: String)] {
-        var taken = Set(features.flatMap { found[$0.tag] ?? [] }.map(\.glyph))
-        return found.keys.filter { $0.hasPrefix("ss") && Int($0.dropFirst(2)).map { (1...20).contains($0) } == true }.sorted().compactMap { tag in
-            let entries = (found[tag] ?? []).filter { entry in
-                guard let input = entry.components.first, entry.glyph != input, characters[entry.glyph] == nil else { return false }
-                return characters[input] != nil && !taken.contains(entry.glyph)
-            }
-            guard Set(entries.compactMap { characters[$0.components[0]] }).count >= 15 else { return nil }
-            taken.formUnion(entries.map(\.glyph))
-            return (tag, FeatureAlternates.name(of: tag, in: names))
+    static func featureSets(in found: [String: [GSUBSubstitutions.Entry]], names: [String: String]) -> [(tag: String, name: String)] {
+        let tags = found.keys.compactMap { tag in FeatureAlternates.setRank(of: tag).map { (rank: $0, tag: tag) } }
+        return tags.sorted { ($0.rank, $0.tag) < ($1.rank, $1.tag) }.map { set in
+            (set.tag, FeatureAlternates.name(of: set.tag, in: set.rank < 2 ? names : [:]))
         }
     }
 
@@ -639,23 +632,24 @@ public struct FeatureGlyph: Hashable, Sendable {
         }
         let ways = Ways(found, characters: characters)
         let byGroup = Dictionary(grouping: result, by: \.group)
-        let owns = sets.map { set in
-            (found[set.tag] ?? []).compactMap { entry -> FeatureGlyph? in
+        let claimed = sets.map { set in
+            (set: set, own: (found[set.tag] ?? []).compactMap { entry -> FeatureGlyph? in
                 guard let input = entry.components.first, let character = characters[input], entry.glyph != input,
                       characters[entry.glyph] == nil, seen.insert(entry.glyph).inserted
                 else { return nil }
                 return FeatureGlyph(glyph: entry.glyph, character: character, feature: set.tag, setName: set.name)
-            }
-        }
+            })
+        }.filter { !$0.own.isEmpty }
+        let sets = claimed.map(\.set), owns = claimed.map(\.own)
         var others: [GlyphGroup] = []
         for feature in features where !letterGroups.contains(feature.group) && !others.contains(feature.group) { others.append(feature.group) }
-        let setGroups = sets.map { GlyphGroup.stylisticSet(tag: $0.tag, name: $0.name) }
+        let setGroups = sets.map { GlyphGroup.featureSet(tag: $0.tag, name: $0.name) }
         let order = letterGroups + others + setGroups
         let setTags = Set(sets.map(\.tag))
         var ownOf: [GlyphGroup: [FeatureGlyph]] = byGroup
         for (group, own) in zip(setGroups, owns) { ownOf[group] = own }
         func tags(of group: GlyphGroup) -> Set<String> {
-            if case .stylisticSet(let tag, _) = group { return [tag] }
+            if case .featureSet(let tag, _) = group { return [tag] }
             return Set(features.filter { $0.group == group }.map(\.tag))
         }
         let positionTags = Set(features.filter { exclusiveKinds[0].contains($0.group) }.map(\.tag))
@@ -677,7 +671,7 @@ public struct FeatureGlyph: Hashable, Sendable {
                                                               avoiding: avoided(by: group))
             where !isLeftOut(alternate.feature, of: alternate.character) && !seen.contains(alternate.glyph) {
                 var glyph = alternate
-                if case .stylisticSet(_, let name) = group {
+                if case .featureSet(_, let name) = group {
                     glyph = FeatureGlyph(glyph: alternate.glyph, character: alternate.character, feature: alternate.feature,
                                          alongWith: alternate.alongWith, alongWithNames: alternate.alongWithNames, isAlternate: true, setName: name)
                 } else if group == .localizedForms {
@@ -709,7 +703,7 @@ public struct FeatureGlyph: Hashable, Sendable {
                 if group == .smallCaps { return letterOrder(of: character) }
                 let order = GlyphSection.letterOrder(of: character)
                 var kind = GlyphGroup.of(character) ?? .graphical
-                if case .stylisticSet = group {
+                if case .featureSet = group {
                     if kind == .uppercaseAccents { kind = .uppercase } else if kind == .lowercaseAccents { kind = .lowercase }
                 }
                 return (kind, order.0, order.1, order.2, order.3, order.4)
@@ -1018,7 +1012,7 @@ public enum PageSubstitutions {
         let ligatures = gsub.ligatures.isEmpty ? [] : LigatureGroup.resolve(gsub.ligatures, characters: characters)
         let features = gsub.features.isEmpty ? [] : FeatureGlyph.resolve(
             gsub.features, characters: characters, names: names, localized: gsub.localized, shared: shared,
-            sets: FeatureGlyph.bigSets(in: gsub.features, characters: characters, names: names)
+            sets: FeatureGlyph.featureSets(in: gsub.features, names: names)
         )
         let alternates = gsub.alternates.isEmpty ? [:] : FeatureAlternates.resolve(gsub.alternates, characters: characters, excluding: [], names: names)
         let privateUse = GlyphSection.resolvePrivateUse(pua, characters: characters)

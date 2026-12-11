@@ -60,8 +60,7 @@ nonisolated struct PageContent: Sendable {
     }
 
     private static func isChoice(_ tag: String) -> Bool {
-        let number = Int(tag.dropFirst(2)) ?? 0
-        return tag == "salt" || tag == "swsh" || tag.hasPrefix("ss") && 1...20 ~= number || tag.hasPrefix("cv") && 1...99 ~= number
+        FeatureAlternates.setRank(of: tag) != nil
     }
 
     func isCurrent(for face: FontFace) -> Bool {

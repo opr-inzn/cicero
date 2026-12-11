@@ -9,7 +9,7 @@ public enum GlyphGroup: Hashable, Comparable, Sendable {
     case caseSensitiveForms, arrows
     case script(String)
     case scriptPart(String, ScriptPart)
-    case stylisticSet(tag: String, name: String)
+    case featureSet(tag: String, name: String)
     case graphical, diacriticalMarks, combiningMarks
 
     public static let greek = GlyphGroup.script("Greek")
@@ -76,7 +76,13 @@ public enum GlyphGroup: Hashable, Comparable, Sendable {
         case .punctuationAndSymbols, .currency, .mathematicalOperators, .letterlikeSymbols, .arrows, .caseSensitiveForms: "Symbols"
         case .initialForms, .medialForms, .finalForms, .isolatedForms, .scriptPart(_, .initialForms), .scriptPart(_, .medialForms),
              .scriptPart(_, .finalForms), .scriptPart(_, .isolatedForms): "Forms"
-        case .stylisticSet: "Stylistic Sets"
+        case .featureSet(let tag, _):
+            switch FeatureAlternates.setRank(of: tag) {
+            case 0: "Stylistic Sets"
+            case 1: "Character Variants"
+            case 2: "Stylistic Alternates"
+            default: "Swashes"
+            }
         case .script(let name), .scriptPart(let name, _): name
         case .graphical: "Graphical"
         case .diacriticalMarks, .combiningMarks: "Marks"
@@ -110,7 +116,7 @@ public enum GlyphGroup: Hashable, Comparable, Sendable {
         case .arrows: "Arrows"
         case .script(let name): name
         case .scriptPart(_, let part): part.title
-        case .stylisticSet(_, let name): name
+        case .featureSet(_, let name): name
         case .localizedForms: "Localized Forms"
         case .initialForms: "Initial Forms"
         case .medialForms: "Medial Forms"
@@ -123,14 +129,16 @@ public enum GlyphGroup: Hashable, Comparable, Sendable {
     }
 
     public var kind: String? {
-        guard case .stylisticSet(let tag, let name) = self else { return nil }
+        guard case .featureSet(let tag, let name) = self, FeatureAlternates.setRank(of: tag).map({ $0 < 2 }) == true else { return nil }
         let standard = FeatureAlternates.name(of: tag, in: [:])
         return standard.caseInsensitiveCompare(name) == .orderedSame ? nil : standard
     }
 
     public static func < (left: GlyphGroup, right: GlyphGroup) -> Bool {
         if let a = left.scriptKey, let b = right.scriptKey { return a < b }
-        if case .stylisticSet(let a, _) = left, case .stylisticSet(let b, _) = right { return a < b }
+        if case .featureSet(let a, _) = left, case .featureSet(let b, _) = right {
+            return (FeatureAlternates.setRank(of: a) ?? .max, a) < (FeatureAlternates.setRank(of: b) ?? .max, b)
+        }
         return left.rank < right.rank
     }
 
@@ -144,7 +152,7 @@ public enum GlyphGroup: Hashable, Comparable, Sendable {
         case .phoneticLetters: 5
         case .ligatures: 6
         case .localizedForms: 7
-        case .stylisticSet: 8
+        case .featureSet: 8
         case .proportionalFigures: 9
         case .tabularFigures: 10
         case .fractions: 11

@@ -29,13 +29,14 @@ public struct FeatureAlternate: Hashable, Sendable {
 }
 
 public enum FeatureAlternates {
+    private static func numbered(_ tag: String, _ prefix: String, through last: Int) -> Bool {
+        tag.hasPrefix(prefix) && Int(tag.dropFirst(2)).map { (1...last).contains($0) } == true
+    }
+
     static func rank(of tag: String) -> Int? {
-        func numbered(_ prefix: String, through last: Int) -> Bool {
-            tag.hasPrefix(prefix) && Int(tag.dropFirst(2)).map { (1...last).contains($0) } == true
-        }
         if tag == "salt" { return 0 }
-        if numbered("ss", through: 20) { return 1 }
-        if numbered("cv", through: 99) { return 2 }
+        if numbered(tag, "ss", through: 20) { return 1 }
+        if numbered(tag, "cv", through: 99) { return 2 }
         switch tag {
         case "swsh", "cswh": return 3
         case "pcap", "unic": return 4
@@ -44,6 +45,12 @@ public enum FeatureAlternates {
         case "titl", "hist", "calt", "rand", "nalt", "ornm", "jalt": return 7
         default: return nil
         }
+    }
+
+    public static func setRank(of tag: String) -> Int? {
+        if numbered(tag, "ss", through: 20) { return 0 }
+        if numbered(tag, "cv", through: 99) { return 1 }
+        return ["salt": 2, "swsh": 3, "cswh": 4][tag]
     }
 
     public static func read(_ face: FontFace, excluding: Set<CGGlyph> = []) -> [UInt32: [FeatureAlternate]] {
