@@ -756,7 +756,7 @@ private struct FeatureControls: View {
                         .tag(choice.id)
                 }
             } label: {
-                label(control.name, tag: chosen.tag)
+                label(control.name, tag: nil)
             }
             .pickerStyle(.menu)
         }
