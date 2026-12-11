@@ -13,11 +13,16 @@ public enum Trash {
     }
 
     public static func isCloudItem(_ url: URL) -> Bool {
-        let resolved = url.resolvingSymlinksInPath()
-        if (try? resolved.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true { return true }
+        let standardized = url.standardizedFileURL
+        // trashItem moves a link itself, not its target, so only the folders above the item are resolved.
+        let parent = standardized.deletingLastPathComponent().resolvingSymlinksInPath()
+        let resolved = parent.appendingPathComponent(standardized.lastPathComponent)
+        let values = try? resolved.resourceValues(forKeys: [.isUbiquitousItemKey, .isSymbolicLinkKey])
+        let judged = values?.isSymbolicLink == true ? (try? parent.resourceValues(forKeys: [.isUbiquitousItemKey])) : values
+        if judged?.isUbiquitousItem == true { return true }
         let home = URL(fileURLWithPath: NSHomeDirectoryForUser(NSUserName()) ?? NSHomeDirectory()).resolvingSymlinksInPath().path
         let clouds = ["/Library/Mobile Documents/", "/Library/CloudStorage/"].map { home + $0 }
-        return [url.standardizedFileURL.path, resolved.path].contains { path in clouds.contains { path.hasPrefix($0) } }
+        return clouds.contains { resolved.path.hasPrefix($0) }
     }
 
     public static func moves(_ url: URL) -> Bool {
