@@ -63,7 +63,7 @@ final class SampleWidths {
             var key = "\(face.id)|\(FontLoader.shared.generation(of: face.path))|"
             if face.weightAxis != nil { key += "w\(weight)" }
             for (tag, value) in variations.sorted(by: { $0.key < $1.key }) { key += "|\(tag)=\(value)" }
-            for feature in features.sorted(by: { ($0.type, $0.selector) < ($1.type, $1.selector) }) { key += "|\(feature.type):\(feature.selector)" }
+            for feature in features.sorted(by: { $0.key < $1.key }) { key += "|\(feature.key)" }
             return key + "|" + text
         }
 
@@ -71,7 +71,7 @@ final class SampleWidths {
             var key = "\(face.id.path)|\(face.id.index)|\(file.st_mtimespec.tv_sec).\(file.st_mtimespec.tv_nsec)|\(file.st_size)|"
             if face.weightAxis != nil { key += "w\(weight)" }
             for (tag, value) in variations.sorted(by: { $0.key < $1.key }) { key += "|\(tag)=\(value)" }
-            for feature in features.sorted(by: { ($0.type, $0.selector) < ($1.type, $1.selector) }) { key += "|\(feature.type):\(feature.selector)" }
+            for feature in features.sorted(by: { $0.key < $1.key }) { key += "|\(feature.key)" }
             return key + "|" + text
         }
     }

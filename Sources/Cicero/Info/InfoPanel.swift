@@ -683,6 +683,7 @@ private struct NoteRow: View {
 
 private struct FeatureControls: View {
     @Environment(AppModel.self) private var model
+    @AppStorage("features.showsOther") private var showsOther = false
     let family: Family
     let face: FontFace
     @State private var loaded: Loaded<[FontFeatureGroup]>?
@@ -694,18 +695,7 @@ private struct FeatureControls: View {
                 EmptyState("No Features", systemImage: "textformat.abc",
                            description: Text("This font has no optional OpenType features."))
             } else if let groups {
-                Form {
-                    ForEach(groups) { group in
-                        Section(group.name) {
-                            ForEach(group.options) { option in
-                                Toggle(option.name, isOn: group.isExclusive ? choice(group, option) : toggle(group, option))
-                                    .toggleStyle(.switch)
-                            }
-                        }
-                    }
-                }
-                .formStyle(.grouped)
-                .scrollContentBackground(.hidden)
+                form(groups)
             } else {
                 ProgressView().controlSize(.small)
             }
@@ -717,50 +707,99 @@ private struct FeatureControls: View {
         }
     }
 
+    private func form(_ groups: [FontFeatureGroup]) -> some View {
+        Form {
+            ForEach(groups) { group in
+                let isFirst = group.id == groups.first?.id
+                if group.kind == .other {
+                    let isOpen = showsOther || groups.count == 1
+                    Section {
+                        if isOpen { ForEach(group.controls) { row($0) } }
+                    } header: {
+                        HStack {
+                            otherHeader(group, isOpen: isOpen).disabled(groups.count == 1)
+                            if isFirst { resetAllButton }
+                        }
+                    }
+                } else {
+                    Section {
+                        ForEach(group.controls) { row($0) }
+                    } header: {
+                        HStack {
+                            Text(group.name)
+                            if isFirst {
+                                Spacer()
+                                resetAllButton
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+    }
+
+    @ViewBuilder private func row(_ control: FontFeatureGroup.Control) -> some View {
+        let chosen = control.chosen(in: settings)
+        if control.isSwitch {
+            Toggle(isOn: Binding { chosen.id == control.choices[1].id } set: { choose(control.choices[$0 ? 1 : 0], in: control) }) {
+                label(control.name, tag: control.choices[1].tag ?? control.choices[0].tag)
+            }
+            .toggleStyle(.switch)
+        } else {
+            Picker(selection: Binding { chosen.id } set: { id in
+                if let choice = control.choices.first(where: { $0.id == id }) { choose(choice, in: control) }
+            }) {
+                ForEach(control.choices) { choice in
+                    (choice.tag.map { Text("\(choice.name)  ") + Text($0).foregroundStyle(.secondary) } ?? Text(choice.name))
+                        .tag(choice.id)
+                }
+            } label: {
+                label(control.name, tag: chosen.tag)
+            }
+            .pickerStyle(.menu)
+        }
+    }
+
+    private func label(_ name: String, tag: String?) -> some View {
+        HStack(spacing: 6) {
+            Text(name).lineLimit(1)
+            if let tag { Text(tag).foregroundStyle(.secondary) }
+        }
+    }
+
+    private func otherHeader(_ group: FontFeatureGroup, isOpen: Bool) -> some View {
+        Button {
+            showsOther.toggle()
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(isOpen ? 90 : 0))
+                Text(group.name)
+                Text(group.controls.count.plain).foregroundStyle(.secondary)
+                Spacer()
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help(isOpen ? "Collapse other features" : "Show other features")
+    }
+
+    private var resetAllButton: some View {
+        Button("Reset All") { model.familyFeatures[family.id] = nil }
+            .buttonStyle(.borderless)
+            .disabled(settings.isEmpty)
+            .help("Turn every feature back to the font’s default")
+    }
+
     private var settings: [FeatureSetting] { model.familyFeatures[family.id] ?? [] }
 
-    private func set(_ settings: [FeatureSetting]) {
-        model.familyFeatures[family.id] = settings.isEmpty ? nil : settings
-    }
-
-    private func exclusive(_ group: FontFeatureGroup) -> Binding<Int> {
-        Binding(
-            get: { settings.first { $0.type == group.type }?.selector ?? group.options.first(where: \.isDefault)?.selector ?? group.options[0].selector },
-            set: { selector in
-                var list = settings.filter { $0.type != group.type }
-                if selector != group.options.first(where: \.isDefault)?.selector { list.append(FeatureSetting(type: group.type, selector: selector)) }
-                set(list)
-            }
-        )
-    }
-
-    private func choice(_ group: FontFeatureGroup, _ option: FontFeatureGroup.Option) -> Binding<Bool> {
-        let picked = exclusive(group)
-        let fallback = group.options.first(where: \.isDefault)?.selector ?? group.options[0].selector
-        return Binding(
-            get: { picked.wrappedValue == option.selector },
-            set: { on in
-                if on { picked.wrappedValue = option.selector } else if picked.wrappedValue == option.selector { picked.wrappedValue = fallback }
-            }
-        )
-    }
-
-    private func toggle(_ group: FontFeatureGroup, _ option: FontFeatureGroup.Option) -> Binding<Bool> {
-        // The selector after an option's turns it off, as CoreText numbers them.
-        let off = option.selector + 1
-        return Binding(
-            get: {
-                if let chosen = settings.first(where: { $0.type == group.type && ($0.selector == option.selector || $0.selector == off) }) {
-                    return chosen.selector == option.selector
-                }
-                return option.isDefault
-            },
-            set: { on in
-                var list = settings.filter { !($0.type == group.type && ($0.selector == option.selector || $0.selector == off)) }
-                if on != option.isDefault { list.append(FeatureSetting(type: group.type, selector: on ? option.selector : off)) }
-                set(list)
-            }
-        )
+    private func choose(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) {
+        let list = control.choosing(choice, in: settings)
+        model.familyFeatures[family.id] = list.isEmpty ? nil : list
     }
 }
 

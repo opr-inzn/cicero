@@ -176,9 +176,19 @@ Many fonts have optional features, like small caps, old-style figures or stylist
 
 1. Select a family and open the Info panel.
 2. Click **Features**.
-3. Turn features on or off with their switches.
+3. Turn features on or off with their switches, or choose one in a menu.
 
-Some features let you choose one option of several; turning one on turns the others off, and turning the chosen one off goes back to the font’s default. Kerning has no switch: fonts are made to be kerned.
+The features are in groups, in this order:
+
+- **Stylistic Sets**, with the names the font gives them.
+- **Figures:** **Style** (lining or old-style), **Width** (tabular or proportional), **Position** (superiors, inferiors, ordinals, numerators and denominators), **Fractions** and **Slashed Zero**.
+- **Case:** small caps and case-sensitive forms.
+- **Ligatures:** **Standard**, **Discretionary** and more.
+- **Alternates:** **Contextual**, **Stylistic**, **Swash** and more.
+- **Character Variants**, with the names the font gives them.
+- **Other:** the rest. Click it to open it.
+
+Most features show their OpenType tag, like `liga`. A menu shows the tag of the option you chose. A menu’s first option, like **Default** or **Normal**, is the font’s own setting. **Reset All**, in the header of the first group, turns every feature back to the font’s default. Kerning has no switch: fonts are made to be kerned.
 
 The features you choose change the text on that family’s font page, until Cicero quits; everywhere else, like the list, grid and specimens and the page’s list of styles, its styles show as they are. Every alternate a feature offers is under **Glyphs** too, whether the feature is on or not: after the character it’s for, with a dot in your accent color, or in a group of its own, like **Small Caps**. They don’t change the font file.
 

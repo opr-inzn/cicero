@@ -244,7 +244,7 @@ extension AppModel {
 
     func features(for family: Family) -> [FeatureSetting] {
         let chosen = familyFeatures[family.id] ?? []
-        return chosen + searchFeatures.filter { feature in !chosen.contains { $0.type == feature.type } }
+        return chosen + searchFeatures.filter { feature in !chosen.contains { $0.feature == feature.feature } }
     }
 
     var searchFeatures: [FeatureSetting] { SearchToken.features(of: searchTokens) }

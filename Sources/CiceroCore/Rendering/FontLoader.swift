@@ -3,12 +3,29 @@ import Foundation
 import Synchronization
 
 public struct FeatureSetting: Hashable, Codable, Sendable {
-    public var type: Int
+    public enum Feature: Hashable, Codable, Sendable {
+        case type(Int)
+        case tag(String)
+    }
+
+    public var feature: Feature
     public var selector: Int
 
     public init(type: Int, selector: Int) {
-        self.type = type
+        feature = .type(type)
         self.selector = selector
+    }
+
+    public init(tag: String, value: Int) {
+        feature = .tag(tag)
+        selector = value
+    }
+
+    public var key: String {
+        switch feature {
+        case .type(let type): "\(type):\(selector)"
+        case .tag(let tag): "\(tag)=\(selector)"
+        }
     }
 }
 
@@ -75,7 +92,7 @@ public final class FontLoader: Sendable {
                       features: [FeatureSetting], cached: Bool) -> MadeFont {
         let weight = face.weightAxis.flatMap { axis in weight.map { min(max($0, axis.minimum), axis.maximum) } }
         let variations = face.axes.isEmpty ? [] : variations.sorted { $0.key < $1.key }
-        let features = features.sorted { ($0.type, $0.selector) < ($1.type, $1.selector) }
+        let features = features.sorted { $0.key < $1.key }
         let (generation, changes) = state.withLock { state in
             state.drawn.insert(face.path)
             if state.descriptors[face.path] != nil { state.use(face.path) }
@@ -84,7 +101,7 @@ public final class FontLoader: Sendable {
         var key = "\(face.id)|\(generation)|\(Int((size * 2).rounded()))"
         if let weight { key += "|w\(Int(weight.rounded()))" }
         for (tag, value) in variations { key += "|\(tag)=\(value)" }
-        for feature in features { key += "|\(feature.type):\(feature.selector)" }
+        for feature in features { key += "|\(feature.key)" }
         if let made = fonts[key] { return made }
 
         let list = cached ? fileDescriptors(at: face.path).list : descriptors(at: face.path)
@@ -98,7 +115,14 @@ public final class FontLoader: Sendable {
             descriptor = Self.descriptor(descriptor, weight: weight, variations: variations)
         }
         for feature in features {
-            descriptor = CTFontDescriptorCreateCopyWithFeature(descriptor, NSNumber(value: feature.type), NSNumber(value: feature.selector))
+            switch feature.feature {
+            case .type(let type):
+                descriptor = CTFontDescriptorCreateCopyWithFeature(descriptor, NSNumber(value: type), NSNumber(value: feature.selector))
+            case .tag(let tag):
+                let settings = CTFontDescriptorCopyAttribute(descriptor, kCTFontFeatureSettingsAttribute) as? [[String: Any]] ?? []
+                let setting: [String: Any] = [kCTFontOpenTypeFeatureTag as String: tag, kCTFontOpenTypeFeatureValue as String: feature.selector]
+                descriptor = CTFontDescriptorCreateCopyWithAttributes(descriptor, [kCTFontFeatureSettingsAttribute: settings + [setting]] as CFDictionary)
+            }
         }
         // A millionth of a point larger for each time the file changed: CoreText calls fonts of the same file, name and size equal whatever the file holds now, and text reuses an equal font it already has, so it kept drawing the old letters.
         let font = CTFontCreateWithFontDescriptor(descriptor, size + CGFloat(changes) / 1_000_000, nil)
