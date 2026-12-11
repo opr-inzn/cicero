@@ -4,10 +4,12 @@ import Foundation
 public struct Ligature: Hashable, Sendable, Identifiable {
     public let glyph: CGGlyph
     public let characters: [UInt32]
+    public let languages: [String]
 
-    public init(glyph: CGGlyph, characters: [UInt32]) {
+    public init(glyph: CGGlyph, characters: [UInt32], languages: [String] = []) {
         self.glyph = glyph
         self.characters = characters
+        self.languages = languages
     }
 
     public var id: Ligature { self }
@@ -43,20 +45,41 @@ public struct LigatureGroup: Identifiable, Sendable {
     public static let features: [(tag: String, name: String)] = [
         ("liga", "Standard Ligatures"), ("dlig", "Discretionary Ligatures"), ("hlig", "Historical Ligatures"),
         ("clig", "Contextual Ligatures"), ("rlig", "Required Ligatures"),
+        ("calt", "Contextual Alternates"), ("locl", "Localized Forms"),
     ]
 
     public var name: String { Self.features.first { $0.tag == tag }?.name ?? tag }
+
+    public func name(of ligature: Ligature) -> String {
+        tag == "locl" && !ligature.languages.isEmpty ? OpenTypeLanguages.names(of: ligature.languages) : name
+    }
 
     public static func read(_ face: FontFace) -> [LigatureGroup] {
         guard let font = FontLoader.shared.ownFont(face, size: 12),
               let table = CTFontCopyTable(font, CTFontTableTag(kCTFontTableGSUB), []) as Data? else { return [] }
         // Only ligatures: a feature's lookups can substitute single glyphs too.
-        let found = GSUBSubstitutions.read(table, features: Set(features.map(\.tag))).mapValues { $0.filter { $0.components.count >= 2 } }.filter { !$0.value.isEmpty }
+        let classic = GSUBSubstitutions.read(table, features: Set(features.map(\.tag).filter { !isAlternate($0) }))
+        let found = classic.merging(GSUBSubstitutions.read(table, including: isAlternate)) { $1 }
+            .mapValues { $0.filter { $0.components.count >= 2 } }.filter { !$0.value.isEmpty }
         guard !found.isEmpty else { return [] }
-        return resolve(found, characters: characterGlyphs(of: font, needed: Set(found.values.flatMap { $0.flatMap(\.components) })))
+        return resolve(found, characters: characterGlyphs(of: font, needed: neededGlyphs(found)))
     }
 
-    static func resolve(_ found: [String: [GSUBSubstitutions.Entry]], characters: [CGGlyph: UInt32]) -> [LigatureGroup] {
+    static func isAlternate(_ tag: String) -> Bool { tag == "calt" || tag == "locl" }
+
+    static func neededGlyphs(_ found: [String: [GSUBSubstitutions.Entry]]) -> Set<CGGlyph> {
+        var needed = Set<CGGlyph>()
+        for (tag, entries) in found {
+            for entry in entries {
+                needed.formUnion(entry.components)
+                if isAlternate(tag) { needed.insert(entry.glyph) }
+            }
+        }
+        return needed
+    }
+
+    static func resolve(_ found: [String: [GSUBSubstitutions.Entry]], characters: [CGGlyph: UInt32],
+                        languages: [CGGlyph: [String]] = [:]) -> [LigatureGroup] {
         var made: [CGGlyph: [UInt32]] = [:]
         var pending = features.flatMap { feature in (found[feature.tag] ?? []).map { (feature.tag, $0) } }
         var resolved: [(String, GSUBSubstitutions.Entry, [UInt32])] = []
@@ -84,13 +107,17 @@ public struct LigatureGroup: Identifiable, Sendable {
             guard !next.isEmpty, next.count < pending.count else { break }
             pending = next
         }
+        var listed = Set<CGGlyph>()
         return features.compactMap { feature in
             var seen = Set<Ligature>()
             var ligatures: [Ligature] = []
-            for (tag, entry, text) in resolved where tag == feature.tag {
-                let ligature = Ligature(glyph: entry.glyph, characters: text)
+            let isAlternate = Self.isAlternate(feature.tag)
+            // Dutch locl makes I and J into Ĳ, which already has a tile as U+0132.
+            for (tag, entry, text) in resolved where tag == feature.tag && !(isAlternate && (listed.contains(entry.glyph) || characters[entry.glyph] != nil)) {
+                let ligature = Ligature(glyph: entry.glyph, characters: text, languages: tag == "locl" ? languages[entry.glyph] ?? [] : [])
                 if seen.insert(ligature).inserted { ligatures.append(ligature) }
             }
+            listed.formUnion(ligatures.map(\.glyph))
             return ligatures.isEmpty ? nil : LigatureGroup(tag: feature.tag, ligatures: ligatures)
         }
     }
@@ -989,36 +1016,42 @@ public enum PageSubstitutions {
         fileprivate let features: [String: [GSUBSubstitutions.Entry]]
         fileprivate let alternates: [String: [GSUBSubstitutions.Entry]]
         fileprivate let localized: [(languages: [String], entries: [GSUBSubstitutions.Entry])]
+        fileprivate let localizedLigatures: [CGGlyph: [String]]
         fileprivate let needed: Set<CGGlyph>
         fileprivate let sharedNeeded: Set<CGGlyph>
     }
 
     public static func readGSUB(ownFont: CTFont?) -> GSUBData? {
         guard let ownFont, let table = CTFontCopyTable(ownFont, CTFontTableTag(kCTFontTableGSUB), []) as Data? else { return nil }
-        let ligatureTags = Set(LigatureGroup.features.map(\.tag))
+        let ligatureTags = Set(LigatureGroup.features.map(\.tag).filter { !LigatureGroup.isAlternate($0) })
+        let featureTags = Set(FeatureGlyph.features.map(\.tag)).union(FeatureGlyph.figureStyles)
+        let featureRead = GSUBSubstitutions.read(table) { featureTags.contains($0) || FeatureGlyph.drawsGroupAlternates($0) }
         let ligatureFound = GSUBSubstitutions.read(table, features: ligatureTags)
+            .merging(featureRead.filter { LigatureGroup.isAlternate($0.key) }) { $1 }
             .mapValues { $0.filter { $0.components.count >= 2 } }
             .filter { !$0.value.isEmpty }
-        let featureTags = Set(FeatureGlyph.features.map(\.tag)).union(FeatureGlyph.figureStyles)
-        let featureFound = GSUBSubstitutions.read(table) { featureTags.contains($0) || FeatureGlyph.drawsGroupAlternates($0) }
+        let featureFound = featureRead
             .mapValues { $0.filter { $0.components.count == 1 } }
             .filter { !$0.value.isEmpty }
         let alternateFound = featureFound.filter { FeatureAlternates.rank(of: $0.key) != nil }
-        var needed = Set<CGGlyph>()
-        for entries in ligatureFound.values {
-            for entry in entries { needed.formUnion(entry.components) }
-        }
+        var needed = LigatureGroup.neededGlyphs(ligatureFound)
         for entries in featureFound.values {
             for entry in entries {
                 needed.insert(entry.glyph)
                 needed.formUnion(entry.components)
             }
         }
-        let localized = featureFound["locl"] == nil ? [] : GSUBSubstitutions.readByLanguage(table, feature: "locl")
-            .map { (languages: $0.languages, entries: $0.entries.filter { $0.components.count == 1 }) }
+        let byLanguage = featureFound["locl"] == nil && ligatureFound["locl"] == nil ? [] : GSUBSubstitutions.readByLanguage(table, feature: "locl")
+        let localized = featureFound["locl"] == nil ? [] : byLanguage.map { (languages: $0.languages, entries: $0.entries.filter { $0.components.count == 1 }) }
+        var localizedLigatures: [CGGlyph: [String]] = [:]
+        for (languages, entries) in byLanguage {
+            for entry in entries where entry.components.count >= 2 {
+                localizedLigatures[entry.glyph, default: []] += languages.filter { !localizedLigatures[entry.glyph, default: []].contains($0) }
+            }
+        }
         let sharedNeeded = localized.isEmpty ? Set<CGGlyph>() : Set(localized.flatMap { $0.entries.compactMap(\.components.first) })
         return GSUBData(ligatures: ligatureFound, features: featureFound, alternates: alternateFound,
-                        localized: localized, needed: needed, sharedNeeded: sharedNeeded)
+                        localized: localized, localizedLigatures: localizedLigatures, needed: needed, sharedNeeded: sharedNeeded)
     }
 
     public static func resolve(_ gsub: GSUBData?, ownFont: CTFont?, font: CTFont, coverage: ScalarRanges) -> Result {
@@ -1030,12 +1063,18 @@ public enum PageSubstitutions {
         }
         let (characters, shared) = LigatureGroup.characterMaps(of: ownFont, firstNeeded: gsub.needed.union(pua.needed), allNeeded: gsub.sharedNeeded)
         let names = gsub.features.isEmpty && gsub.alternates.isEmpty ? [:] : FeatureAlternates.names(in: ownFont)
-        let ligatures = gsub.ligatures.isEmpty ? [] : LigatureGroup.resolve(gsub.ligatures, characters: characters)
         let features = gsub.features.isEmpty ? [] : FeatureGlyph.resolve(
             gsub.features, characters: characters, names: names, localized: gsub.localized, shared: shared,
             sets: FeatureGlyph.featureSets(in: gsub.features, names: names)
         )
         let alternates = gsub.alternates.isEmpty ? [:] : FeatureAlternates.resolve(gsub.alternates, characters: characters, excluding: [], names: names)
+        let tiles = Set(features.map(\.glyph)).union(alternates.values.lazy.flatMap { $0.map(\.glyph) })
+        let ligatures: [LigatureGroup] = gsub.ligatures.isEmpty ? [] : LigatureGroup.resolve(gsub.ligatures, characters: characters, languages: gsub.localizedLigatures)
+            .compactMap { group -> LigatureGroup? in
+                guard LigatureGroup.isAlternate(group.tag) else { return group }
+                let left = group.ligatures.filter { !tiles.contains($0.glyph) }
+                return left.isEmpty ? nil : LigatureGroup(tag: group.tag, ligatures: left)
+            }
         let privateUse = GlyphSection.resolvePrivateUse(pua, characters: characters)
         return Result(ligatures: ligatures, features: features, alternates: alternates, privateUse: privateUse)
     }

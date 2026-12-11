@@ -81,7 +81,7 @@ struct LigaturesSection: View {
                 .onDrag { dragItem(ligature) }
             VStack(spacing: 0) {
                 Text(ligature.characters.compactMap(Unicode.Scalar.init).map { String(Character($0)) }.joined(separator: " + "))
-                Text("\(group.name) (\(group.tag))").foregroundStyle(.secondary)
+                Text("\(group.name(of: ligature)) (\(group.tag))").foregroundStyle(.secondary)
             }
             .font(.callout)
             if let character = characters[ligature.glyph] {
@@ -92,8 +92,9 @@ struct LigaturesSection: View {
                     .textSelection(.enabled)
             }
             VStack {
+                let drawn = group.tag == "locl" && !ligature.languages.isEmpty ? "in \(group.name(of: ligature)) text" : "with \(group.name) on"
                 Button("Copy Characters", systemImage: "doc.on.doc") { copyCharacters(ligature, in: group) }
-                    .help("Copy “\(ligature.text)” (appears as this ligature in the preview above, and in other apps with \(group.name) on)")
+                    .help("Copy “\(ligature.text)” (appears as this ligature in the preview above, and in other apps \(drawn))")
                 Button("Copy as Vector", systemImage: "doc.on.doc") { copyVector(ligature, in: group) }
                     .disabled(outline(ligature) == nil)
                     .help("Copy the ligature’s outline as an editable vector shape or SVG code")
