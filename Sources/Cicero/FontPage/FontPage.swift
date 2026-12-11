@@ -10,7 +10,8 @@ struct FontPage: View {
     @State private var loaded: (face: FaceID, content: PageContent)?
 
     @FocusState private var focused: Bool
-    @State private var position = ScrollPosition()
+    @State private var scrollView = ScrollViewRef()
+    @AppStorage(GlyphsSection.tileKey) private var tileSize = Double(GlyphsSection.cell)
     @State private var keeper = TopRowKeeper()
     @State private var title = GlyphsTitle()
     @State private var solidTop = false
@@ -48,12 +49,12 @@ struct FontPage: View {
                         ProgressView().frame(maxWidth: .infinity).padding(.vertical, 56)
                     }
                 }
-                .modifier(GlyphColumnsReader(columns: $glyphColumns))
+                .modifier(GlyphColumnsReader(columns: $glyphColumns, tile: GlyphsSection.tile(tileSize)))
+                .findsScrollView(scrollView)
                 .environment(\.topRowKeeper, keeper)
                 .environment(\.glyphsTitle, title)
                 .coordinateSpace(.named(TopRowKeeper.space))
             }
-            .scrollPosition($position)
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { [keeper] in keeper.visibleTop = $1 }
             .onScrollGeometryChange(for: Bool.self) { [titleY = title.y] geometry in titleY.map { geometry.contentOffset.y >= $0 - GlyphsSection.titleGap + 2 } ?? false } action: { solidTop = $1 }
             .hardTopScrollEdge(solidTop)
@@ -62,7 +63,14 @@ struct FontPage: View {
                     Color.canvas.frame(height: 2).background(Color.canvas.ignoresSafeArea(edges: .top))
                 }
             }
-            .onAppear { [keeper, _position] in keeper.scrollTo = { _position.wrappedValue.scrollTo(y: $0) } }
+            // The scroll view itself, not .scrollPosition, whose scrollTo(y:) SwiftUI ignored while the rows changed size, so the page jumped as the info panel slid.
+            .onAppear { [keeper, scrollView] in keeper.scrollTo = { scrollView.scrollTo(y: $0 - (scrollView.view?.contentView.contentInsets.top ?? 0)) } }
+            .onChange(of: tileSize) {
+                keeper.resizing { cell in
+                    if let row = glyphsSection(family, shown)?.row(ofCell: cell.id) { proxy.scrollTo(row, anchor: .top) }
+                }
+            }
+            .focusedSceneValue(\.glyphTileSize, Binding { GlyphsSection.tile(tileSize) } set: { tileSize = $0 })
             .onDisappear { [keeper] in keeper.scrollTo = nil }
             // The font list under this page keeps the focus, and defaultFocus counts only when the window opens.
             .task { focused = true }
@@ -1014,6 +1022,7 @@ private extension TypeTester {
 
 private struct GlyphColumnsReader: ViewModifier {
     @Binding var columns: Int?
+    let tile: CGFloat
     @Environment(\.infoPanelShown) private var infoShown
     @Environment(\.displayScale) private var scale
     @State private var width: CGFloat?
@@ -1029,10 +1038,13 @@ private struct GlyphColumnsReader: ViewModifier {
             .onChange(of: isSliding) { _, sliding in
                 if !sliding, let width { columns = resting(width) }
             }
+            .onChange(of: tile) {
+                if let width { columns = resting(width) }
+            }
     }
 
     private func resting(_ width: CGFloat) -> Int {
-        GlyphsSection.columns(fitting: width + InfoPanelOverlay.room(shown: infoShown, scale: scale) - SidebarRoom.shared.hiddenWidth)
+        GlyphsSection.columns(fitting: width + InfoPanelOverlay.room(shown: infoShown, scale: scale) - SidebarRoom.shared.hiddenWidth, tile: tile)
     }
 }
 

@@ -13,8 +13,8 @@
 | ⌥⌘N | **File → New Smart Folder** |
 | ⇧⌘E | **File → Export Fonts** |
 | ⌘← | **View → Back** (a font page) |
-| ⌘+ | **View → Zoom In** (the Compare window) |
-| ⌘− | **View → Zoom Out** (the Compare window) |
+| ⌘+ | **View → Zoom In** (the Compare window, or a font page’s glyphs) |
+| ⌘− | **View → Zoom Out** (the Compare window, or a font page’s glyphs) |
 | ⌘↩ | **Fonts → Activate** |
 | ⌥⌘↩ | **Fonts → Activate Temporarily** |
 | ⌫ | **Fonts → Deactivate** |

@@ -105,6 +105,7 @@ struct CiceroCommands: Commands {
     let promptWatcher: PromptWatcher
     @Environment(\.openWindow) private var openWindow
     @FocusedBinding(\.compareSize) private var compareSize
+    @FocusedBinding(\.glyphTileSize) private var glyphTileSize
     @FocusedValue(\.focusSearch) private var focusSearch
 
     private var opensSelection: Bool { LibraryFocus.shared.isKey && model.openFamilyID == nil && !model.shownSelection.isEmpty }
@@ -182,16 +183,25 @@ struct CiceroCommands: Commands {
                 .keyboardShortcut(.leftArrow, modifiers: .command)
                 .disabled(model.openFamilyID == nil)
             Divider()
+            let tile = model.openFamilyID == nil || !LibraryFocus.shared.isKey ? nil : glyphTileSize
             Button("Zoom In", systemImage: "plus.magnifyingglass") {
-                if let size = compareSize { compareSize = CompareWindow.bigger(than: size) }
+                if let size = compareSize {
+                    compareSize = CompareWindow.bigger(than: size)
+                } else if let tile, let bigger = GlyphsSection.bigger(than: tile) {
+                    glyphTileSize = bigger
+                }
             }
             .keyboardShortcut("+", modifiers: .command)
-            .disabled(compareSize.map { $0 >= CompareWindow.sizes.upperBound } ?? true)
+            .disabled(compareSize.map { $0 >= CompareWindow.sizes.upperBound } ?? tile.map { GlyphsSection.bigger(than: $0) == nil } ?? true)
             Button("Zoom Out", systemImage: "minus.magnifyingglass") {
-                if let size = compareSize { compareSize = CompareWindow.smaller(than: size) }
+                if let size = compareSize {
+                    compareSize = CompareWindow.smaller(than: size)
+                } else if let tile, let smaller = GlyphsSection.smaller(than: tile) {
+                    glyphTileSize = smaller
+                }
             }
             .keyboardShortcut("-", modifiers: .command)
-            .disabled(compareSize.map { $0 <= CompareWindow.sizes.lowerBound } ?? true)
+            .disabled(compareSize.map { $0 <= CompareWindow.sizes.lowerBound } ?? tile.map { GlyphsSection.smaller(than: $0) == nil } ?? true)
         }
         CommandMenu("Fonts") {
             let selection = LibraryFocus.shared.isKey ? model.selectedFamilies : []

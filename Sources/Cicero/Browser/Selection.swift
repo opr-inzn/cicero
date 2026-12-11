@@ -110,6 +110,10 @@ extension View {
         onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom } action: { height.wrappedValue = $1 }
     }
 
+    func findsScrollView(_ ref: ScrollViewRef) -> some View {
+        background(ScrollViewFinder(ref: ref))
+    }
+
     func scrollTopAnchor() -> some View {
         VStack(alignment: .leading, spacing: 0) {
             // 1x1 so ScrollViewProxy does not ignore an empty rect.

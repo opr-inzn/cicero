@@ -100,7 +100,7 @@ struct GlyphGridRow: View {
     }
 
     nonisolated static func zoom(side: CGFloat) -> CGFloat {
-        side / GlyphsSection.cell
+        min(side / GlyphsSection.cell, mostZoom)
     }
 
     private static let mostZoom: CGFloat = 3

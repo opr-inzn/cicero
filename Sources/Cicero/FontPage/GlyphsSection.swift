@@ -76,19 +76,42 @@ struct GlyphsSection: View {
     }
 
     func row(of scalar: UInt32) -> RowID? {
+        row { $0 == .character(scalar) }
+    }
+
+    func row(ofCell id: String) -> RowID? {
+        row { Self.cellID($0) == id }
+    }
+
+    private func row(where matches: (Cell) -> Bool) -> RowID? {
         let filter = Filter(query)
         for section in filtered(sections) {
             var row = 0
             for run in section.labeledRuns(alternates: { shownAlternates(of: $0, filter) }) {
-                if let index = run.cells.firstIndex(of: .character(scalar)) { return RowID(group: section.group, row: row + index / columns) }
+                if let index = run.cells.firstIndex(where: matches) { return RowID(group: section.group, row: row + index / columns) }
                 row += (run.cells.count + columns - 1) / columns
             }
         }
         return nil
     }
 
-    nonisolated static func columns(fitting width: CGFloat) -> Int {
-        max(1, Int((width - 2 * inset + spacing) / (cell + spacing)))
+    nonisolated static func columns(fitting width: CGFloat, tile: CGFloat = cell) -> Int {
+        max(1, Int((width - 2 * inset + spacing) / (tile + spacing)))
+    }
+
+    static let tileKey = "glyphs.tileSize"
+    static let tileSizes: [Double] = [36, 44, 52, 64, 80, 100, 128]
+
+    static func tile(_ saved: Double) -> Double {
+        saved.isFinite ? min(max(saved, tileSizes[0]), tileSizes[tileSizes.count - 1]) : Double(cell)
+    }
+
+    static func bigger(than tile: Double) -> Double? {
+        tileSizes.first { $0 > tile }
+    }
+
+    static func smaller(than tile: Double) -> Double? {
+        tileSizes.last { $0 < tile }
     }
 
     var body: some View {
@@ -552,20 +575,26 @@ struct GlyphsSection: View {
         Unicode.Scalar(scalar).map { String(Character($0)) } ?? ""
     }
 
+    private static func cellID(_ cell: Cell) -> String {
+        switch cell {
+        case .character(let scalar): CharacterCodes.unicode(scalar)
+        case .feature(let glyph): "\(CharacterCodes.unicode(glyph.character)), \(glyph.featureNames.listed())"
+        case .alternate(let alternate): "\(CharacterCodes.unicode(alternate.character)), \(alternate.listedNames)"
+        }
+    }
+
     private func gridCell(_ cell: Cell, in font: CTFont) -> GridCell {
+        let id = Self.cellID(cell)
         switch cell {
         case .character(let scalar):
-            let id = CharacterCodes.unicode(scalar)
             if let glyph = GlyphVectors.glyph(of: scalar, in: font), Self.isCombining(scalar) || Self.takesNoRoom(glyph, in: font) {
                 return GridCell(content: .glyph(glyph), id: id)
             }
             return GridCell(content: .text(Self.text(scalar)), id: id)
         case .feature(let glyph):
-            return GridCell(content: .glyph(glyph.glyph), isAlternate: cell.isAlternate,
-                            id: "\(CharacterCodes.unicode(glyph.character)), \(glyph.featureNames.listed())")
+            return GridCell(content: .glyph(glyph.glyph), isAlternate: cell.isAlternate, id: id)
         case .alternate(let alternate):
-            return GridCell(content: .glyph(alternate.glyph), isAlternate: cell.isAlternate,
-                            id: "\(CharacterCodes.unicode(alternate.character)), \(alternate.listedNames)")
+            return GridCell(content: .glyph(alternate.glyph), isAlternate: cell.isAlternate, id: id)
         }
     }
 
@@ -652,6 +681,10 @@ struct GlyphsSection: View {
             return matches.isEmpty ? nil : LigatureGroup(tag: group.tag, ligatures: matches, script: group.script)
         }
     }
+}
+
+extension FocusedValues {
+    @Entry var glyphTileSize: Binding<Double>?
 }
 
 @Observable
