@@ -287,6 +287,7 @@ private enum ExportPanel {
     static func run(name: String) -> (url: URL, format: FontExportFormat)? {
         let panel = NSSavePanel()
         panel.title = "Export Fonts"
+        panel.directoryURL = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
         panel.canCreateDirectories = true
         panel.prompt = "Export"
         panel.nameFieldLabel = "Export As:"
