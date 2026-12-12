@@ -13,13 +13,17 @@ public enum Trash {
     }
 
     public static func isCloudItem(_ url: URL) -> Bool {
-        // trashItem moves a link itself, so only the folders above the file are followed, never the file.
-        let resolved = url.deletingLastPathComponent().resolvingSymlinksInPath().appendingPathComponent(url.lastPathComponent)
-        if (try? resolved.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true { return true }
+        let standardized = url.standardizedFileURL
+        // trashItem moves a link itself, not its target, so only the folders above the item are resolved.
+        let parent = standardized.deletingLastPathComponent().resolvingSymlinksInPath()
+        let resolved = parent.appendingPathComponent(standardized.lastPathComponent)
+        let values = try? resolved.resourceValues(forKeys: [.isUbiquitousItemKey, .isSymbolicLinkKey])
+        let judged = values?.isSymbolicLink == true ? (try? parent.resourceValues(forKeys: [.isUbiquitousItemKey])) : values
+        if judged?.isUbiquitousItem == true { return true }
         let home = URL(fileURLWithPath: NSHomeDirectoryForUser(NSUserName()) ?? NSHomeDirectory())
         let homes = Set([home.standardizedFileURL.path, home.resolvingSymlinksInPath().path])
         let clouds = homes.flatMap { home in ["/Library/Mobile Documents/", "/Library/CloudStorage/"].map { home + $0 } }
-        return [url.standardizedFileURL.path, resolved.path].contains { path in clouds.contains { path.hasPrefix($0) } }
+        return [standardized.path, resolved.path].contains { path in clouds.contains { path.hasPrefix($0) } }
     }
 
     public static func moves(_ url: URL) -> Bool {
