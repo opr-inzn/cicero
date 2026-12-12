@@ -312,11 +312,6 @@ private struct RulesPanel: View {
                 HStack(spacing: 8) {
                     if model.similarFamilyID == nil, model.externalSimilar == nil, model.documentList == nil {
                         Text("In:").foregroundStyle(.secondary)
-                        if !model.selectedItems.isEmpty, model.selectedItems != [.all] {
-                            Button("All Fonts") { model.selectSidebarItems([.all]) }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(.secondary)
-                        }
                         Text(model.selectionTitle(joinedBy: "or"))
                             .fontWeight(.semibold)
                             .lineLimit(1)
@@ -333,13 +328,7 @@ private struct RulesPanel: View {
                         Text("of these rules").foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Add Group", systemImage: "plus.rectangle.on.rectangle") {
-                        model.searchRules.append(.group(matchAll: false, rules: [SmartRule(), SmartRule()]))
-                    }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .help("Add rules of which all or any must match, like Tag is A or Tag is B")
-                    Button("Save as Smart Folder…") {
+                    Button("Save as Smart Folder") {
                         guard let smartSet else { return }
                         model.smartSetFromSearch = smartSet.id
                         model.ask { $0.editingSmartSet = smartSet }
