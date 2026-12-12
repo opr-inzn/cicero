@@ -70,7 +70,7 @@ A green **Variable** tag, with the symbol of sliders, marks a variable family, i
 
 ## Search
 
-Type in the search field in the toolbar. Cicero shows the families in the current sidebar item whose name, foundry or [note](organizing.md#notes) has a word that begins with what you type, or the name, PostScript name, designer or vendor ID of one of its styles. So **am** finds American Typewriter, but not every family from a foundry with “am” inside its name. When no word begins with what you type, Cicero looks inside the words of names too, so **vetica** still finds Helvetica.
+Type in the search field in the toolbar. Cicero shows the families in the current sidebar item whose name, foundry or [note](organizing.md#notes) has a word that begins with what you type, or the name, PostScript name, designer or vendor ID of one of its styles. So **am** finds American Typewriter, but not every family from a foundry with “am” inside its name. When no word begins with what you type, Cicero looks inside the words of names too, so **vetica** still finds Helvetica. Spaces, hyphens, underscores and dots in names don’t have to be typed: **sourcetype** finds Source Type, from four letters on.
 
 As you type, the search field suggests up to eight families whose names begin with it, or have a word that does, each with “Aa” in its own letters. Choose one to search for its whole name: that family is selected and brought into view.
 
@@ -97,6 +97,16 @@ Search for a style, like **italic**, **bold**, **light** or **condensed bold**, 
 To narrow the search to a style, to figures or to variable fonts, choose a filter from the suggestions as you type. Type **ital**, **bold**, **cond**, **fig** or **var**, say, and choose **Italic**, **Bold**, **Condensed**, **Tabular Figures**, **Old-Style Figures** or **Variable** under **Filters**. Type **weight** for all the weights, from **Thin** to **Black**, and **width** for **Condensed** and **Extended**. A filter goes into the search field as a token, next to what you type, and you can add more: **Italic** and **Bold** show the families that have a bold italic, in their bold italic, and **Variable** and **Italic** those with a variable italic. A second weight takes the place of the first. Delete a token to take its filter away.
 
 Tabular figures are all as wide, for columns of numbers; old-style figures sit like lowercase letters, for numbers in text. A family has them when its figures are made like that, or when one of its features turns them on. With the filter, the previews show them.
+
+### Filter by rules
+
+Most items in the sidebar can be a filter too: **Active**, **Inactive**, **System Fonts**, a location or a folder inside it, a folder, a tag, a foundry, a classification or a coverage set, also one you hid from the sidebar, like the foundries. **All Fonts**, **Recents**, **Temporary**, **Conflicts** and smart folders can’t; click them in the sidebar instead. Type a word of its name, like **lic** for the tag Licensed, and choose it from the suggestions, under the name of its section. Type **not** first, like **not lic**, for the opposite. Or right-click the item in the sidebar and choose **Add “Licensed” to Search** or **Add “Not Licensed” to Search**.
+
+Each filter becomes a rule under the toolbar, as in the Finder: a field, a comparison and a value, like **Tag is Licensed**, with **−** to remove it and **+** to add a rule after it. Change any part of a rule there, or pick another field: every field a [smart folder](organizing.md#smart-folders) has, like **Rating**, **Designer**, **Format** or **Date Added**. With more than one rule, choose **All** or **Any** of them. The group button adds a group of rules, like **Any** of **Tag is Licensed** and **Tag is Trial**.
+
+The rules filter the sidebar item you’re in, shown after **In:**, and stay while you click other sidebar items; click **All Fonts** there to look in your whole library. So with **Inactive** selected, **Classification is Serif**, **Folder isn’t in Client A** and **Tag is Licensed** show the inactive serif families with the tag Licensed that aren’t in the folder Client A. Select several sidebar items to start from the fonts in any of them.
+
+Click **Clear** to remove the rules and the search, or **Save as Smart Folder…** to keep them as a smart folder, with the sidebar item as one more rule (several sidebar items as a group of **Any**). The button is dimmed when a smart folder can’t keep the same fonts: for typed words, weights, widths, figures, **Italic** with **Variable**, **Recents**, **Temporary**, a smart folder with no rules, **Any** of rules that hold a group (in the panel, or in a smart folder you’re in), or among several sidebar items one that needs more than one rule, like a smart folder with several rules. The rules also filter a list of similar fonts or of a document’s fonts; there, the panel has no **In:** and can’t be saved. When no family matches, click **Remove Last Rule** under the message.
 
 ## Find similar fonts
 

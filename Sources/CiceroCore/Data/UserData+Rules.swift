@@ -72,8 +72,8 @@ extension UserData {
             familyTags[family] = names.map { $0 == old ? trimmed : $0 }
         }
         for set in smartSets.indices {
-            for rule in smartSets[set].rules.indices where smartSets[set].rules[rule].field == .tag && smartSets[set].rules[rule].value == old {
-                smartSets[set].rules[rule].value = trimmed
+            smartSets[set].updateRules { rule in
+                if rule.field == .tag && rule.value == old { rule.value = trimmed }
             }
         }
         sidebar.rename("tag.\(old)", to: "tag.\(trimmed)")
@@ -87,7 +87,7 @@ extension UserData {
             familyTags[family] = left.isEmpty ? nil : left
         }
         for index in smartSets.indices {
-            smartSets[index].rules.removeAll { $0.field == .tag && names.contains($0.value) }
+            smartSets[index].removeRules { $0.field == .tag && names.contains($0.value) }
         }
         for name in names {
             tagColors[name] = nil
@@ -253,7 +253,7 @@ extension UserData {
         for id in allSets { sidebar.forget("set.\(id)") }
         for id in allSmartSets { sidebar.forget("smartset.\(id)") }
         for index in smartSets.indices {
-            smartSets[index].rules.removeAll { $0.field == .set && values.contains($0.value) }
+            smartSets[index].removeRules { $0.field == .set && values.contains($0.value) }
         }
     }
 
@@ -361,13 +361,12 @@ extension UserData {
         let innerPrefix = inner.id.uuidString + "/"
         let innerExact = inner.id.uuidString
         for setIndex in smartSets.indices {
-            for ruleIndex in smartSets[setIndex].rules.indices where smartSets[setIndex].rules[ruleIndex].field == .folder {
-                let value = smartSets[setIndex].rules[ruleIndex].value
-                if value == innerExact {
-                    smartSets[setIndex].rules[ruleIndex].value = "\(outerID.uuidString)/\(rel)"
-                } else if value.hasPrefix(innerPrefix) {
-                    let tail = value.dropFirst(innerPrefix.count)
-                    smartSets[setIndex].rules[ruleIndex].value = "\(outerID.uuidString)/\(rel)/\(tail)"
+            smartSets[setIndex].updateRules { rule in
+                guard rule.field == .folder else { return }
+                if rule.value == innerExact {
+                    rule.value = "\(outerID.uuidString)/\(rel)"
+                } else if rule.value.hasPrefix(innerPrefix) {
+                    rule.value = "\(outerID.uuidString)/\(rel)/\(rule.value.dropFirst(innerPrefix.count))"
                 }
             }
         }

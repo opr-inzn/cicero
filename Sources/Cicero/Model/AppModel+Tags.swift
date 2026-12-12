@@ -18,6 +18,7 @@ extension AppModel {
         if selectedItems.contains(.tag(old)) {
             selectSidebarItems(Set(selectedItems.map { $0 == .tag(old) ? .tag(trimmed) : $0 }))
         }
+        renameSearchPlace(.tag(old), to: .tag(trimmed))
     }
 
     func deleteTags(_ names: Set<String>) {

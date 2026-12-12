@@ -52,11 +52,11 @@ Items that are gone for now, like **System Fonts** while system fonts are hidden
 
 ### Select several items
 
-⌘-click or ⇧-click items in the same section to select several. The browser then shows the fonts in any of them, and the window title names them, like “Serif and Script”. Drag them to move them together.
+⌘-click or ⇧-click items to select several, also in different sections, like a tag and a folder. The browser then shows the fonts in any of them, and the window title names them, like “Serif and Script”. Drag several items of one section to move them together.
 
-Right-click one of the selected items for a menu that acts on all of them: delete several folders, tags or coverage sets at once, remove several locations, activate or deactivate several folders, give tags a color, export their fonts or hide them from the sidebar. Renaming and editing are for one item at a time, so they aren’t in that menu. Right-clicking an item that isn’t selected acts on that item alone.
+Right-click one of the selected items for a menu that acts on all of them: delete several folders, tags or coverage sets at once, remove several locations, activate or deactivate several folders, give tags a color, export their fonts or hide them from the sidebar. Renaming and editing are for one item at a time, so they aren’t in that menu. When the selected items are of several kinds, like tags and folders, the menu acts on the selected items of the kind you right-clicked. Right-clicking an item that isn’t selected acts on that item alone.
 
-Selected items have to be in one section, or in one group under **Coverage**. ⌘-clicking an item somewhere else starts a new selection there.
+Items under **Library**, like **Active** or **Recents**, are selected one at a time: ⌘-clicking one of them starts a new selection.
 
 ### Drop fonts onto the sidebar
 
@@ -216,7 +216,8 @@ A smart folder picks its families by rules, and stays up to date as your library
 2. Give it a name.
 3. Next to **Match**, choose **All of the rules** or **Any of the rules**.
 4. Set up each rule: a field, a comparison and a value. Click the **+** at the end of a rule to add one after it, or **−** to remove it.
-5. Watch the count at the bottom, like “24 families match”, and click **Create**.
+5. To mix “all” and “any”, click **Add Group** under the rules. A group is one rule made of other rules: choose **Any** or **All** at its start, then set up its rules under it. So **All of the rules** with **Classification is Serif** and a group of **Any** with **Tag is Licensed** and **Tag is Trial** finds the serif families that have either tag. A group can’t hold another group. Removing its last rule removes the group.
+6. Watch the count at the bottom, like “24 families match”, and click **Create**.
 
 To change it later, right-click it and choose **Edit Smart Folder**. To remove it, choose **Delete Smart Folder**.
 
@@ -234,7 +235,7 @@ To change it later, right-click it and choose **Edit Smart Folder**. To remove i
 | Has Note | Yes, No | Whether the family has a [note](#notes) |
 | Folder | is in, isn’t in | One of your folders |
 | Location | is in, isn’t in | One of your locations or a folder inside one, Proofing, Adobe Fonts, or Added Fonts |
-| Status | is, is not | Active, Partly Active, Inactive, Active in Adobe Apps Only or Installed with macOS. **Active in Adobe Apps Only** is for the fonts only Adobe apps load: those in [Adobe apps’ folders](activating.md#fonts-in-adobe-apps-folders) and [Adobe Fonts](activating.md#adobe-fonts) that Adobe apps turned on by themselves |
+| Status | is, is not | Active, Has Active Styles, Partly Active, Inactive, Has Inactive Styles, Active in Adobe Apps Only or Installed with macOS. **Has Active Styles** and **Has Inactive Styles** find the families **Active** and **Inactive** in the sidebar show: those with at least one style that is on, or off, partly active ones too. **Active in Adobe Apps Only** is for the fonts only Adobe apps load: those in [Adobe apps’ folders](activating.md#fonts-in-adobe-apps-folders) and [Adobe Fonts](activating.md#adobe-fonts) that Adobe apps turned on by themselves |
 | Kind | is, is not | Italic, for a family with italic styles, Monospaced or Variable |
 | Format | is, is not | OpenType PostScript, OpenType TrueType, Font Collection, Datafork TrueType and others |
 | Number of Styles | is, is more than, is less than | A number |

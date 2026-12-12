@@ -15,10 +15,10 @@ extension AppModel {
         if !selected.isEmpty {
             afterDownloadingOnlineStyles(of: selected, to: .export) { [self] in exportFonts($0, named: nil) }
         } else {
-            let items = Array(selectedItems), search = (appliedSearch, searchTokens), list = (documentList, similarFamilyID, externalSimilar, similarStyleID)
+            let items = Array(selectedItems), search = (appliedSearch, searchTokens, searchRules, searchMatchAll), list = (documentList, similarFamilyID, externalSimilar, similarStyleID)
             let showsMembers = list.0 == nil && list.1 == nil && list.2 == nil
             let export = { [self] in
-                guard Set(items) == selectedItems, search == (appliedSearch, searchTokens), list == (documentList, similarFamilyID, externalSimilar, similarStyleID) else {
+                guard Set(items) == selectedItems, search == (appliedSearch, searchTokens, searchRules, searchMatchAll), list == (documentList, similarFamilyID, externalSimilar, similarStyleID) else {
                     return showToast("The selection or search changed, so nothing was exported")
                 }
                 var including: (Family, LibraryFace) -> Bool = { _, _ in true }
@@ -28,7 +28,7 @@ extension AppModel {
                 }
                 exportFonts(visibleFamilies, named: items.count == 1 ? selectionTitle : nil, including: including, folders: showsMembers ? exportFolders(for: items) : { _, _ in [[]] })
             }
-            if showsMembers, search.0.isEmpty, search.1.isEmpty {
+            if showsMembers, search.0.isEmpty, search.1.isEmpty, search.2.isEmpty {
                 afterDownloadingMembers(of: items, to: .export, then: export)
             } else {
                 afterDownloadingOnlineStyles(of: visibleFamilies, to: .export) { _ in export() }
@@ -197,6 +197,7 @@ extension AppModel {
                 data.keepFormerFontLibraryAsLocation(hasFonts: model.fontLibraryHasFonts)
                 model.data = data
                 model.selection = .all
+                model.clearSearch()
             }
             if let fallbackFolder { model.addFallbackFolder(fallbackFolder) }
             let off = await model.engine.moveIntoFontsFolderOff(fontResult?.turningOff ?? [:])

@@ -131,10 +131,12 @@ struct MainWindow: View {
 
     private var searchTokens: Binding<[SearchItem]> {
         Binding {
-            model.searchTokens.map(SearchItem.filter)
+            model.searchTokens.map { SearchItem.filter($0, title: $0.title) }
         } set: { items in
-            if case .family(let id, let name)? = items.last(where: { $0.filter == nil }) {
-                return model.openSuggestedFamily(id: id, name: name)
+            switch items.last(where: { $0.filter == nil }) {
+            case .family(let id, let name)?: return model.openSuggestedFamily(id: id, name: name)
+            case .place(let item, let isExcluded, _)?: return model.addSuggestedPlace(item, isExcluded: isExcluded)
+            default: break
             }
             let tokens = items.compactMap(\.filter)
             guard tokens != model.searchTokens else { return }

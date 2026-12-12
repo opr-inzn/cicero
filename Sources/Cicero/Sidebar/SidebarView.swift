@@ -582,6 +582,11 @@ private struct SidebarRowMenu: View {
         if rows.count > 1 {
             Text("\(rows.count.plain) \(noun)")
         }
+        if rows.count == 1, !model.selectedItems.contains(row.item), model.data.smartRule(for: row.item, isExcluded: false) != nil {
+            Button("Add “\(row.title)” to Search", systemImage: "line.3.horizontal.decrease") { model.addSearchPlace(row.item, isExcluded: false) }
+            Button("Add “Not \(row.title)” to Search", systemImage: "minus.circle") { model.addSearchPlace(row.item, isExcluded: true) }
+            Divider()
+        }
         switch row.item {
         case .temporary:
             if rows.count == 1 {

@@ -944,8 +944,8 @@ extension AppModel {
             let matches = { (rule: SmartRule) in
                 rule.field == .folder && (values.contains(rule.value) || prefixes.contains(where: rule.value.hasPrefix))
             }
-            if data.smartSets[index].rules.contains(where: matches) {
-                data.smartSets[index].rules.removeAll(where: matches)
+            if data.smartSets[index].leafRules.contains(where: matches) {
+                data.smartSets[index].removeRules(where: matches)
             }
         }
         forgetFolders(ids)
@@ -1608,7 +1608,7 @@ extension AppModel {
         let added = Set(data.fontFiles), watched = data.folders, onlineFiles = library.onlineOnlyFiles, onlineFamilies = library.onlineOnlyFamilies
         let bySubfolder = facts.contains { item in
             guard case .smartSet(let id) = item, let smartSet = data.smartSets.first(where: { $0.id == id }) else { return false }
-            return smartSet.rules.contains { $0.field == .folder && $0.value.contains("/") }
+            return smartSet.leafRules.contains { $0.field == .folder && $0.value.contains("/") }
         }
         let (known, trees) = await Task.detached {
             (KnownFamilies.of(unread, caches: caches, listed: listed, folders: folders, addedFiles: added),
@@ -1761,16 +1761,22 @@ extension AppModel {
             guard let smartSet = data.smartSets.first(where: { $0.id == id }), !smartSet.rules.isEmpty else { return [] }
             guard library.onlineOnlyFamilies.keys.contains(where: { library.family($0) == nil }) else { return [] }
             var paths = Set<String>(), prefixes: [String: [String]] = [:]
-            for rule in smartSet.rules where rule.field == .folder && prefixes[rule.value] == nil {
+            for rule in smartSet.leafRules where rule.field == .folder && prefixes[rule.value] == nil {
                 let parts = rule.value.split(separator: "/", maxSplits: 1).map(String.init)
                 if let id = parts.first.flatMap(UUID.init(uuidString:)), let folder = folder(id) {
                     prefixes[rule.value] = FolderPath.prefixes(of: folder, relativePath: parts.count > 1 ? parts[1] : nil)
                 }
             }
             for (name, files) in library.onlineOnlyFamilies where library.family(name) == nil {
-                let results = smartSet.rules.map { onlineOnlyFamily(name, files: files, matches: $0, prefixes: prefixes) }
-                let matches = smartSet.matchAll ? results.allSatisfy { $0 == true } : results.contains { $0 == true }
-                if matches { paths.formUnion(files) }
+                func matches(_ rules: [SmartRule], all: Bool) -> Bool {
+                    let results = rules.map { rule in
+                        rule.field == .group
+                            ? rule.rules.isEmpty || matches(rule.rules, all: rule.matchAll)
+                            : onlineOnlyFamily(name, files: files, matches: rule, prefixes: prefixes) == true
+                    }
+                    return all ? results.allSatisfy { $0 } : results.contains(true)
+                }
+                if matches(smartSet.rules, all: smartSet.matchAll) { paths.formUnion(files) }
             }
             return paths
         default:
@@ -1843,7 +1849,9 @@ extension AppModel {
             data.sidebar.hidden.remove(SidebarSection.sets.key)
             if let parentID = smartSet.parentID { data.sidebar.collapsed.remove("set.\(parentID)") }
             selection = .smartSet(smartSet.id)
+            if smartSetFromSearch == smartSet.id { clearSearch() }
         }
+        smartSetFromSearch = nil
     }
 
     func deleteSmartSets(_ ids: Set<UUID>) {
@@ -1874,12 +1882,12 @@ extension AppModel {
         }
         for (family, foundry) in data.foundryOverrides where foundry == old { data.foundryOverrides[family] = trimmed }
         for set in data.smartSets.indices {
-            for rule in data.smartSets[set].rules.indices where data.smartSets[set].rules[rule].field == .foundry
-                && data.smartSets[set].rules[rule].comparison != .contains && data.smartSets[set].rules[rule].value == old {
-                data.smartSets[set].rules[rule].value = trimmed
+            data.smartSets[set].updateRules { rule in
+                if rule.field == .foundry && rule.comparison != .contains && rule.value == old { rule.value = trimmed }
             }
         }
         data.sidebar.rename("foundry.\(old)", to: "foundry.\(trimmed)")
+        if !store.isReadOnly { renameSearchPlace(.foundry(old), to: .foundry(trimmed)) }
         self.data = data
         if selectedItems.contains(.foundry(old)) {
             selectSidebarItems(Set(selectedItems.map { $0 == .foundry(old) ? .foundry(trimmed) : $0 }))
@@ -2124,15 +2132,17 @@ extension AppModel {
         }
     }
 
-    var selectionTitle: String {
+    var selectionTitle: String { selectionTitle(joinedBy: "and") }
+
+    func selectionTitle(joinedBy conjunction: String) -> String {
         if let name = similarName { return "Similar to \(name)" }
         if let list = externalSimilar { return "Similar to \(list.name)" }
         if let list = documentList { return "Fonts in “\(list.name)”" }
         let item = selection ?? .all
         if selectedItems.count > 1 {
-            return rows(inList: sidebarList(of: item))
+            return SidebarSection.allCases.flatMap(allRows(for:))
                 .filter { selectedItems.contains($0.item) }
-                .map(\.title).listed()
+                .map(\.title).listed(conjunction)
         }
         if let row = libraryRows.first(where: { $0.item == item }) { return row.title }
         if case .subfolder(_, let rel) = item { return (rel as NSString).lastPathComponent }
@@ -2176,7 +2186,7 @@ extension AppModel {
 
     func hide(_ keys: [String]) {
         data.sidebar.hidden.formUnion(keys.filter { !SidebarRow.alwaysShown.contains($0) })
-        deselect { !isShown($0) }
+        deselect(where: { !isShown($0) }, keepingSearch: true)
     }
 
     func menuTargets(of row: SidebarRow, selected: Set<SidebarItem>) -> [SidebarRow] {
@@ -2239,9 +2249,9 @@ extension AppModel {
     func selectSidebarItems(_ items: Set<SidebarItem>) {
         let items = sidebarSelection(items, from: selectedItems)
         guard let any = items.first else { selection = nil; return }
-        let list = sidebarList(of: any)
+        let rows = sidebarList(of: any) == "library" ? libraryRows : SidebarSection.allCases.flatMap(allRows(for:))
         let primary = selection.flatMap { items.contains($0) ? $0 : nil }
-            ?? rows(inList: list).first { items.contains($0.item) }?.item ?? items.first
+            ?? rows.first { items.contains($0.item) }?.item ?? items.first
         if selection != primary { selection = primary }
         if selectedItems != items {
             selectedItems = items
@@ -2254,12 +2264,12 @@ extension AppModel {
         guard !items.isEmpty else { return [] }
         let added = items.subtracting(current)
         let anchor = added.count == 1 ? added.first! : selection.flatMap { items.contains($0) ? $0 : nil } ?? items.first!
-        let list = sidebarList(of: anchor)
-        guard list != "library" else { return [anchor] }
-        return items.filter { sidebarList(of: $0) == list }
+        guard sidebarList(of: anchor) != "library" else { return [anchor] }
+        return items.filter { sidebarList(of: $0) != "library" }
     }
 
-    func deselect(where remove: (SidebarItem) -> Bool) {
+    func deselect(where remove: (SidebarItem) -> Bool, keepingSearch: Bool = false) {
+        if !keepingSearch { removeSearchPlaces(where: remove) }
         let kept = selectedItems.filter { !remove($0) }
         guard kept != selectedItems else { return }
         if kept.isEmpty { selection = .all } else { selectSidebarItems(kept) }
@@ -2326,16 +2336,24 @@ extension AppModel {
         }
         for section in SidebarSection.allCases {
             if let row = allRows(for: section).first(where: { $0.item == item }) {
-                if case .set(let id) = item {
-                    return isVisible(section.key) && isVisible(row.key) && data.ancestorIDs(ofSet: id).allSatisfy { isVisible("set.\($0)") }
-                }
-                if case .smartSet(let id) = item, let parent = data.smartSets.first(where: { $0.id == id })?.parentID {
-                    return isVisible(section.key) && isVisible(row.key) && isVisible("set.\(parent)") && data.ancestorIDs(ofSet: parent).allSatisfy { isVisible("set.\($0)") }
-                }
-                return isVisible(section.key) && isVisible(row.key)
+                return isVisible(section.key) && isShown(row)
             }
         }
         return true
+    }
+
+    private func isShown(_ row: SidebarRow) -> Bool {
+        switch row.item {
+        case .subfolder(let id, _):
+            return isVisible("folder.\(id)")
+        case .set(let id):
+            return isVisible(row.key) && data.ancestorIDs(ofSet: id).allSatisfy { isVisible("set.\($0)") }
+        case .smartSet(let id):
+            guard let parent = data.smartSets.first(where: { $0.id == id })?.parentID else { return isVisible(row.key) }
+            return isVisible(row.key) && isVisible("set.\(parent)") && data.ancestorIDs(ofSet: parent).allSatisfy { isVisible("set.\($0)") }
+        default:
+            return isVisible(row.key)
+        }
     }
 
     func isExpanded(_ section: SidebarSection) -> Bool { !data.sidebar.collapsed.contains(section.rawValue) }

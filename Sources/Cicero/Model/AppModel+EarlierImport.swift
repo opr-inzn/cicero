@@ -30,7 +30,7 @@ extension AppModel {
         else { return }
         let candidates = earlierImportCandidates(in: folder)
         guard !candidates.isEmpty else { return }
-        let smartSets = data.smartSets.filter { $0.rules.contains { $0.field == .folder && $0.value == folder.id.uuidString } }.map(\.name)
+        let smartSets = data.smartSets.filter { $0.leafRules.contains { $0.field == .folder && $0.value == folder.id.uuidString } }.map(\.name)
         let engine = importEngine
         let intoFontLibrary = data.installsIntoFontLibrary
         Task {

@@ -2,7 +2,7 @@ import Foundation
 
 public struct UserData: Codable, Equatable, Sendable {
     // Raised with each key an older build would drop when it saves: an older build then leaves the file alone, rather than lose what only newer ones know.
-    public static let currentVersion = 4
+    public static let currentVersion = 5
     public static let newerVersionMessage = "This library was saved by a newer version of Cicero. Update Cicero to make changes."
     public static let unreadableMessage = "Cicero can’t read its saved data, so changes won’t be saved. Check the disk, then reopen Cicero."
 
@@ -75,7 +75,7 @@ public struct UserData: Codable, Equatable, Sendable {
 
     private mutating func removeUnusedTags(_ candidates: [(name: String, color: TagColor)]) {
         let used = Set(familyTags.values.joined())
-            .union(smartSets.flatMap(\.rules).filter { $0.field == .tag }.map(\.value))
+            .union(smartSets.flatMap(\.leafRules).filter { $0.field == .tag }.map(\.value))
         for (name, color) in candidates {
             guard tags.contains(name), tagColors[name] == color, !used.contains(name) else { continue }
             tags.removeAll { $0 == name }
@@ -455,6 +455,26 @@ public struct SmartSet: Codable, Hashable, Identifiable, Sendable {
         parentID = try c.decodeIfPresent(UUID.self, forKey: .parentID)
         matchAll = try c.decode(Bool.self, forKey: .matchAll)
         rules = try c.decode([Readable<SmartRule>].self, forKey: .rules).compactMap(\.value)
+            .filter { $0.field != .group || !$0.rules.isEmpty }
+    }
+
+    public var leafRules: [SmartRule] { rules.flatMap(\.leaves) }
+
+    public mutating func updateRules(_ change: (inout SmartRule) -> Void) {
+        for index in rules.indices { rules[index].updateLeaves(change) }
+    }
+
+    public mutating func removeRules(where remove: (SmartRule) -> Bool) {
+        rules = Self.removing(rules, where: remove)
+    }
+
+    public static func removing(_ rules: [SmartRule], where remove: (SmartRule) -> Bool) -> [SmartRule] {
+        rules.compactMap { rule in
+            guard rule.field == .group else { return remove(rule) ? nil : rule }
+            var group = rule
+            group.rules = removing(rule.rules, where: remove)
+            return group.rules.isEmpty ? nil : group
+        }
     }
 }
 
@@ -471,6 +491,8 @@ public struct SmartRule: Codable, Hashable, Identifiable, Sendable {
     public var field: Field
     public var comparison: Comparison
     public var value: String
+    public var matchAll = true
+    public var rules: [SmartRule] = []
 
     public init(id: UUID = UUID(), field: Field = .name, comparison: Comparison? = nil, value: String = "") {
         self.id = id
@@ -479,11 +501,73 @@ public struct SmartRule: Codable, Hashable, Identifiable, Sendable {
         self.value = value
     }
 
+    public static func group(matchAll: Bool, rules: [SmartRule]) -> SmartRule {
+        var group = SmartRule(field: .group)
+        group.matchAll = matchAll
+        group.rules = rules
+        return group
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, field, comparison, value, matchAll, rules
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        field = try c.decode(Field.self, forKey: .field)
+        comparison = try c.decode(Comparison.self, forKey: .comparison)
+        value = try c.decode(String.self, forKey: .value)
+        guard field == .group else { return }
+        matchAll = try c.decodeIfPresent(Bool.self, forKey: .matchAll) ?? true
+        rules = try c.decodeIfPresent([Readable<SmartRule>].self, forKey: .rules)?.compactMap(\.value).filter { $0.field != .group } ?? []
+    }
+
+    public var withNewIDs: SmartRule {
+        var copy = self
+        copy.id = UUID()
+        copy.rules = rules.map(\.withNewIDs)
+        return copy
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(field, forKey: .field)
+        try c.encode(comparison, forKey: .comparison)
+        try c.encode(value, forKey: .value)
+        guard field == .group else { return }
+        try c.encode(matchAll, forKey: .matchAll)
+        try c.encode(rules, forKey: .rules)
+    }
+
+    public var leaves: [SmartRule] { field == .group ? rules.flatMap(\.leaves) : [self] }
+
+    public var sidebarItem: SidebarItem? {
+        switch field {
+        case .tag: return .tag(value)
+        case .set: return UUID(uuidString: value).map(SidebarItem.set)
+        case .folder:
+            let parts = value.split(separator: "/", maxSplits: 1).map(String.init)
+            guard let id = parts.first.flatMap(UUID.init(uuidString:)) else { return nil }
+            return parts.count > 1 ? .subfolder(id, parts[1]) : .folder(id)
+        case .classification: return .classification(value)
+        case .foundry where comparison != .contains: return .foundry(value)
+        case .characterSet: return .characterSet(value)
+        default: return nil
+        }
+    }
+
+    public mutating func updateLeaves(_ change: (inout SmartRule) -> Void) {
+        guard field == .group else { return change(&self) }
+        for index in rules.indices { rules[index].updateLeaves(change) }
+    }
+
     public enum Field: String, Codable, CaseIterable, Sendable {
         case name, foundry, designer, classification, tag, rating, note, hasNote, set, folder, status, kind, format, styles, feature, embedding
-        case language, characterSet, added, timesActivated, lastActivated
+        case language, characterSet, added, timesActivated, lastActivated, group
 
-        public static let offered = allCases.filter { $0 != .timesActivated && $0 != .lastActivated }
+        public static let offered = allCases.filter { $0 != .timesActivated && $0 != .lastActivated && $0 != .group }
 
         public var comparisons: [Comparison] {
             switch self {
@@ -505,7 +589,7 @@ public struct SmartRule: Codable, Hashable, Identifiable, Sendable {
 }
 
 public enum SmartRuleValue {
-    public static let statuses = ["active", "partial", "inactive", "appOnly", "system"]
+    public static let statuses = ["active", "hasActive", "partial", "inactive", "hasInactive", "appOnly", "system"]
     public static let kinds = ["italics", "monospaced", "variable"]
 }
 

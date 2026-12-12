@@ -75,12 +75,12 @@ extension AppModel {
         }
         for (family, name) in data.classificationOverrides where name == old { data.classificationOverrides[family] = trimmed }
         for set in data.smartSets.indices {
-            for rule in data.smartSets[set].rules.indices
-            where data.smartSets[set].rules[rule].field == .classification && data.smartSets[set].rules[rule].value == old {
-                data.smartSets[set].rules[rule].value = trimmed
+            data.smartSets[set].updateRules { rule in
+                if rule.field == .classification && rule.value == old { rule.value = trimmed }
             }
         }
         data.sidebar.rename("classification.\(old)", to: "classification.\(trimmed)")
+        if !store.isReadOnly { renameSearchPlace(.classification(old), to: .classification(trimmed)) }
         self.data = data
         if selectedItems.contains(.classification(old)) {
             selectSidebarItems(Set(selectedItems.map { $0 == .classification(old) ? .classification(trimmed) : $0 }))
@@ -94,7 +94,7 @@ extension AppModel {
         data.classifications.removeAll(where: names.contains)
         data.classificationOverrides = data.classificationOverrides.filter { !names.contains($0.value) }
         for index in data.smartSets.indices {
-            data.smartSets[index].rules.removeAll { $0.field == .classification && names.contains($0.value) }
+            data.smartSets[index].removeRules { $0.field == .classification && names.contains($0.value) }
         }
         for name in names { data.sidebar.forget("classification.\(name)") }
         self.data = data

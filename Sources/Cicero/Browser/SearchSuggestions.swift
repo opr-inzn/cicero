@@ -17,10 +17,27 @@ struct SearchSuggestions: View {
                             .frame(width: 28)
                             .padding(.trailing, 2)
                     }
-                    .searchCompletion(SearchItem.filter(token))
+                    .searchCompletion(SearchItem.filter(token, title: token.title))
                 }
             } header: {
                 SuggestionsHeader(title: "Filters")
+            }
+        }
+        ForEach(model.placeSuggestions(for: model.searchText), id: \.section) { section in
+            Section {
+                ForEach(section.rows, id: \.id) { match in
+                    let title = match.isExcluded ? "Not \(match.row.title)" : match.row.title
+                    Label {
+                        Text(title)
+                    } icon: {
+                        PlaceIcon(row: match.row)
+                            .frame(width: 28)
+                            .padding(.trailing, 2)
+                    }
+                    .searchCompletion(SearchItem.place(match.item, isExcluded: match.isExcluded, title: title))
+                }
+            } header: {
+                SuggestionsHeader(title: section.section)
             }
         }
         let families = model.searchSuggestions(for: model.searchText)
@@ -44,18 +61,19 @@ struct SearchSuggestions: View {
 }
 
 enum SearchItem: Hashable, Identifiable {
-    case filter(SearchToken)
+    case filter(SearchToken, title: String)
+    case place(SidebarItem, isExcluded: Bool, title: String)
     case family(id: String, name: String)
 
     var id: Self { self }
 
     var filter: SearchToken? {
-        if case .filter(let token) = self { token } else { nil }
+        if case .filter(let token, _) = self { token } else { nil }
     }
 
     var title: String {
         switch self {
-        case .filter(let token): token.title
+        case .filter(_, let title), .place(_, _, let title): title
         case .family(_, let name): name
         }
     }
@@ -68,6 +86,18 @@ private struct SuggestionsHeader: View {
         Text(title)
             .padding(.top, 7)
             .padding(.bottom, -3)
+    }
+}
+
+private struct PlaceIcon: View {
+    let row: SidebarRow
+
+    var body: some View {
+        if let color = row.color {
+            Image(nsImage: color.menuImage)
+        } else {
+            Image(systemName: row.icon).font(.system(size: 13))
+        }
     }
 }
 

@@ -65,6 +65,8 @@ struct VisibleKey: Equatable {
     var selection: Set<SidebarItem>
     var search: String
     var tokens: [SearchToken]
+    var rules: [SmartRule]
+    var matchAll: Bool
     var dataRevision: Int
     var coverageRevision: Int
     var guessRevision: Int
@@ -278,6 +280,79 @@ extension AppModel {
         SearchToken.suggestions(for: typed, besides: searchTokens).map(\.token)
     }
 
+    func placeMatches(for typed: String) -> [(item: SidebarItem, isExcluded: Bool, typed: String)] {
+        let places = searchPlaces.filter { !selectedItems.contains($0.item) }
+        let chosen = Set(searchRules.map { SearchPlace(field: $0.field, comparison: $0.comparison, value: $0.value) })
+        return SearchToken.placeSuggestions(for: typed, among: places.map { ($0.item, $0.title) }).filter { match in
+            guard let rule = data.smartRule(for: match.item, isExcluded: match.isExcluded) else { return false }
+            return !chosen.contains(SearchPlace(field: rule.field, comparison: rule.comparison, value: rule.value))
+        }
+    }
+
+    private struct SearchPlace: Hashable {
+        var field: SmartRule.Field
+        var comparison: SmartRule.Comparison
+        var value: String
+    }
+
+    struct PlaceSuggestion {
+        var item: SidebarItem
+        var isExcluded: Bool
+        var row: SidebarRow
+
+        var id: String { (isExcluded ? "not." : "") + row.key }
+    }
+
+    func placeSuggestions(for typed: String) -> [(section: String, rows: [PlaceSuggestion])] {
+        guard typed.split(whereSeparator: \.isWhitespace).contains(where: { $0.count >= 2 }) else { return [] }
+        let rows = Dictionary(searchPlaces.map { ($0.item, $0) }) { first, _ in first }
+        let found = placeMatches(for: typed).prefix(Self.placeSuggestionLimit)
+            .compactMap { match in rows[match.item].map { PlaceSuggestion(item: match.item, isExcluded: match.isExcluded, row: $0) } }
+        var sections: [(section: String, rows: [PlaceSuggestion])] = []
+        for match in found {
+            let section = placeSection(of: match.row.item)
+            if let index = sections.firstIndex(where: { $0.section == section }) {
+                sections[index].rows.append(match)
+            } else {
+                sections.append((section, [match]))
+            }
+        }
+        return sections
+    }
+
+    static let placeSuggestionLimit = 8
+
+    var orderedSelection: [SidebarItem] {
+        guard selectedItems.count > 1 else { return Array(selectedItems) }
+        return SidebarSection.allCases.flatMap(allRows(for:)).map(\.item).filter(selectedItems.contains)
+    }
+
+    var searchPlaces: [SidebarRow] {
+        libraryRows.filter { $0.item != .all && $0.item != .problems } + SidebarSection.allCases.flatMap(allRows(for:))
+    }
+
+    func placeSection(of item: SidebarItem) -> String {
+        SidebarSection(rawValue: sidebarList(of: item))?.title ?? "Library"
+    }
+
+    func placeRow(_ item: SidebarItem) -> SidebarRow? {
+        searchPlaces.first { $0.item == item }
+    }
+
+    var searchSmartSet: SmartSet? {
+        guard appliedSearch.trimmingCharacters(in: .whitespaces).isEmpty, searchText.trimmingCharacters(in: .whitespaces).isEmpty,
+              documentList == nil, similarFamilyID == nil, externalSimilar == nil,
+              let rules = data.smartRules(showing: orderedSelection, tokens: searchTokens, rules: searchRules, matchAll: searchMatchAll),
+              !rules.isEmpty else { return nil }
+        let statuses: [String: SidebarItem] = ["hasActive": .active, "hasInactive": .inactive, "system": .system]
+        let ruleNames = searchRules.flatMap(\.leaves).compactMap { rule in
+            (rule.field == .status ? statuses[rule.value] : rule.sidebarItem).flatMap(placeRow)
+                .map { rule.comparison == .isNot ? "Not \($0.title)" : $0.title }
+        }
+        let names = orderedSelection.filter { $0 != .all }.compactMap { placeRow($0)?.title } + searchTokens.map(\.title) + ruleNames
+        return SmartSet(name: names.joined(separator: ", "), rules: rules)
+    }
+
     // MARK: The list
 
     var visibleFamilies: [Family] {
@@ -305,6 +380,7 @@ extension AppModel {
     private var visibleKey: VisibleKey {
         VisibleKey(
             fingerprint: library.fingerprint, selection: selectedItems, search: appliedSearch, tokens: searchTokens,
+            rules: searchRules, matchAll: searchMatchAll,
             dataRevision: dataRevision, coverageRevision: listDependsOnCoverage ? coverageRevision : 0, guessRevision: guessRevision,
             similar: similarFamilyID, similarStyle: similarStyleID, document: documentList, externalSimilar: externalSimilar,
             measurementRevision: similarFamilyID == nil ? 0 : measurementRevision
@@ -312,11 +388,11 @@ extension AppModel {
     }
 
     var listDependsOnCoverage: Bool {
-        selectedItems.contains { item in
+        searchRules.flatMap(\.leaves).contains { $0.field == .language || $0.field == .characterSet } || selectedItems.contains { item in
             switch item {
             case .characterSet: true
             case .smartSet(let id):
-                data.smartSets.first { $0.id == id }?.rules.contains { $0.field == .language || $0.field == .characterSet } ?? false
+                data.smartSets.first { $0.id == id }?.leafRules.contains { $0.field == .language || $0.field == .characterSet } ?? false
             default: false
             }
         }
@@ -342,8 +418,14 @@ extension AppModel {
 
     private func computeVisibleFamilies() -> [Family] {
         let query = SearchQuery(appliedSearch)
-        var found = listedFamilies(where: searchMatcher(query, tokens: searchTokens))
-        if found.isEmpty, !query.isEmpty { found = listedFamilies(where: searchMatcher(query.anywhereInNames, tokens: searchTokens)) }
+        let rules = searchRules.isEmpty ? nil : matcher(for: SmartSet(name: "", matchAll: searchMatchAll, rules: searchRules))
+        func matching(_ query: SearchQuery) -> (Family) -> Bool {
+            let search = searchMatcher(query, tokens: searchTokens)
+            guard let rules else { return search }
+            return { search($0) && rules($0) }
+        }
+        var found = listedFamilies(where: matching(query))
+        if found.isEmpty, !query.isEmpty { found = listedFamilies(where: matching(query.anywhereInNames)) }
         FontLoader.shared.prefetch(found.prefix(Self.readAheadNewList).map(\.regular.face))
         return found
     }
@@ -385,17 +467,20 @@ extension AppModel {
         let candidates = listedFamilies(where: { _ in true })
         if !hasOwnOrder && documentList == nil {
             var prefix: [Family] = []
-            var other: [Family] = []
+            var word: [Family] = []
+            var gapless: [Family] = []
             for family in candidates {
                 guard let rank = query.suggestionRank(of: family.name.lowercased()) else { continue }
                 if rank == 0 {
                     prefix.append(family)
                     if prefix.count >= 8 { return prefix }
-                } else if other.count < 8 {
-                    other.append(family)
+                } else if rank == 1, word.count < 8 {
+                    word.append(family)
+                } else if rank == 2, gapless.count < 8 {
+                    gapless.append(family)
                 }
             }
-            return Array((prefix + other).prefix(8))
+            return Array((prefix + word + gapless).prefix(8))
         }
         var found: [(family: Family, rank: Int)] = []
         for family in candidates {
@@ -414,8 +499,8 @@ extension AppModel {
         guard !query.isEmpty else { return listed }
         var found = listed.filter(searchMatcher(query))
         if found.isEmpty { found = listed.filter(searchMatcher(query.anywhereInNames)) }
-        let ranks = found.map { query.suggestionRank(of: $0.name.lowercased()) ?? 2 }
-        return (0...2).flatMap { rank in zip(found, ranks).filter { $0.1 == rank }.map(\.0) }
+        let ranks = found.map { query.suggestionRank(of: $0.name.lowercased()) ?? 3 }
+        return (0...3).flatMap { rank in zip(found, ranks).filter { $0.1 == rank }.map(\.0) }
     }
 
     var familyFilters: FamilyFilters { familyFilters(on: library) }

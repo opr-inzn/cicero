@@ -139,6 +139,10 @@ public struct FamilyFilters {
             negate ? { !test($0) } : test
         }
         switch rule.field {
+        case .group:
+            let checks = rule.rules.map(check(for:))
+            guard !checks.isEmpty else { return { _ in true } }
+            return rule.matchAll ? { family in checks.allSatisfy { $0(family) } } : { family in checks.contains { $0(family) } }
         case .name:
             let lower = value.lowercased()
             func names(_ family: Family) -> [String] {
@@ -202,6 +206,10 @@ public struct FamilyFilters {
             }
             let id = UUID(uuidString: value)
             return compare { id.map($0.folderIDs.contains) ?? false }
+        case .status where value == "hasActive":
+            return compare { $0.hasActive }
+        case .status where value == "hasInactive":
+            return compare { family in family.faces.contains { $0.state == .inactive } }
         case .status:
             return compare { family in
                 switch (family.state, value) {
@@ -270,5 +278,67 @@ public struct FamilyFilters {
                 return (last > cutoff) == recent
             }
         }
+    }
+}
+
+extension UserData {
+    public func smartRules(showing items: [SidebarItem], tokens: [SearchToken], rules searchRules: [SmartRule] = [],
+                           matchAll: Bool = true) -> [SmartRule]? {
+        var rules: [SmartRule] = []
+        if items.count > 1 {
+            var anyOf: [SmartRule] = []
+            for item in items {
+                guard let found = selectionRules(for: item), found.count == 1, found[0].field != .group else { return nil }
+                anyOf += found
+            }
+            rules.append(.group(matchAll: false, rules: anyOf))
+        } else if let item = items.first, item != .all {
+            guard let found = selectionRules(for: item) else { return nil }
+            rules += found
+        }
+        if tokens.contains(.italic) && tokens.contains(.variable) { return nil }
+        for token in tokens {
+            switch token {
+            case .italic: rules.append(SmartRule(field: .kind, comparison: .is, value: "italics"))
+            case .variable: rules.append(SmartRule(field: .kind, comparison: .is, value: "variable"))
+            case .weight, .condensed, .extended, .tabularFigures, .oldStyleFigures: return nil
+            }
+        }
+        let own = searchRules.map(\.withNewIDs)
+        if matchAll || own.count == 1 {
+            rules += own
+        } else if !own.isEmpty {
+            guard !own.contains(where: { $0.field == .group }) else { return nil }
+            rules.append(.group(matchAll: false, rules: own))
+        }
+        return rules
+    }
+
+    public func smartRule(for item: SidebarItem, isExcluded: Bool) -> SmartRule? {
+        func rule(_ field: SmartRule.Field, _ value: String) -> SmartRule {
+            SmartRule(field: field, comparison: isExcluded ? .isNot : .is, value: value)
+        }
+        switch item {
+        case .all, .recent, .temporary, .problems, .smartSet: return nil
+        case .active: return rule(.status, "hasActive")
+        case .inactive: return rule(.status, "hasInactive")
+        case .system: return rule(.status, "system")
+        case .folder(let id): return rule(.folder, id.uuidString)
+        case .subfolder(let id, let relativePath): return rule(.folder, "\(id.uuidString)/\(relativePath)")
+        case .set(let id): return rule(.set, id.uuidString)
+        case .tag(let name): return rule(.tag, name)
+        case .foundry(let name): return rule(.foundry, name)
+        case .classification(let name): return rule(.classification, name)
+        case .characterSet(let id): return rule(.characterSet, id)
+        }
+    }
+
+    private func selectionRules(for item: SidebarItem) -> [SmartRule]? {
+        guard case .smartSet(let id) = item else { return smartRule(for: item, isExcluded: false).map { [$0] } }
+        guard let smartSet = smartSets.first(where: { $0.id == id }), !smartSet.rules.isEmpty else { return nil }
+        let rules = smartSet.rules.map(\.withNewIDs)
+        if smartSet.matchAll || rules.count == 1 { return rules }
+        guard !rules.contains(where: { $0.field == .group }) else { return nil }
+        return [.group(matchAll: false, rules: rules)]
     }
 }

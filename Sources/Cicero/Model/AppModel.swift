@@ -213,7 +213,12 @@ final class AppModel {
     }
     private(set) var appliedSearch = ""
     private(set) var searchTokens: [SearchToken] = []
+    var searchRules: [SmartRule] = [] {
+        didSet { if searchRules.isEmpty, !searchMatchAll { searchMatchAll = true } }
+    }
+    var searchMatchAll = true
     @ObservationIgnored var lastTyped = ""
+    @ObservationIgnored var smartSetFromSearch: UUID?
     @ObservationIgnored private(set) var isOpeningSuggestion = false
     @ObservationIgnored private(set) var isAddingSearchToken = false
     var isEditingSidebar = false
@@ -974,6 +979,45 @@ final class AppModel {
     func clearSearch() {
         searchText = ""
         searchTokens = []
+        searchRules = []
+        searchMatchAll = true
+    }
+
+    func addSearchPlace(_ item: SidebarItem, isExcluded: Bool) {
+        guard let rule = data.smartRule(for: item, isExcluded: isExcluded),
+              !searchRules.contains(where: { $0.field == rule.field && $0.comparison == rule.comparison && $0.value == rule.value }) else { return }
+        let opposite = data.smartRule(for: item, isExcluded: !isExcluded)
+        searchRules.removeAll { $0.field == opposite?.field && $0.comparison == opposite?.comparison && $0.value == opposite?.value }
+        searchRules.append(rule)
+    }
+
+    func addSuggestedPlace(_ item: SidebarItem, isExcluded: Bool) {
+        let rest = placeMatches(for: lastTyped).first { $0.item == item && $0.isExcluded == isExcluded }?.typed ?? ""
+        addSearchPlace(item, isExcluded: isExcluded)
+        isAddingSearchToken = true
+        DispatchQueue.main.async { self.isAddingSearchToken = false }
+        lastTyped = rest
+        Task { @MainActor in self.searchText = rest }
+    }
+
+    func removeSearchToken(_ token: SearchToken) {
+        searchTokens.removeAll { $0 == token }
+    }
+
+    func removeSearchPlaces(where remove: (SidebarItem) -> Bool) {
+        guard !store.isReadOnly else { return }
+        let kept = SmartSet.removing(searchRules) { $0.sidebarItem.map(remove) ?? false }
+        if kept != searchRules { searchRules = kept }
+    }
+
+    func renameSearchPlace(_ old: SidebarItem, to new: SidebarItem) {
+        guard !store.isReadOnly, let value = data.smartRule(for: new, isExcluded: false)?.value,
+              searchRules.contains(where: { $0.leaves.contains { $0.sidebarItem == old } }) else { return }
+        for index in searchRules.indices {
+            searchRules[index].updateLeaves { rule in
+                if rule.sidebarItem == old { rule.value = value }
+            }
+        }
     }
 
     private func scheduleSearch() {

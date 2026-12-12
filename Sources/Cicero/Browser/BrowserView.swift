@@ -49,15 +49,20 @@ struct BrowserView: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) { onlineOnlyBar(families) }
         .topBar {
-            if let id = model.similarFamilyID {
-                SimilarBar(familyID: id)
-            } else if let list = model.externalSimilar {
-                ListBar(symbol: "sparkle.magnifyingglass", message: "Families most similar to \(list.name), closest first.") {
-                    model.endExternalSimilar()
+            VStack(spacing: 0) {
+                if let id = model.similarFamilyID {
+                    SimilarBar(familyID: id)
+                } else if let list = model.externalSimilar {
+                    ListBar(symbol: "sparkle.magnifyingglass", message: "Families most similar to \(list.name), closest first.") {
+                        model.endExternalSimilar()
+                    }
+                } else if let list = model.documentList {
+                    ListBar(symbol: "doc.text.magnifyingglass", message: "Fonts used in “\(list.name)” that are in your library.") {
+                        model.endDocumentList()
+                    }
                 }
-            } else if let list = model.documentList {
-                ListBar(symbol: "doc.text.magnifyingglass", message: "Fonts used in “\(list.name)” that are in your library.") {
-                    model.endDocumentList()
+                if !model.searchRules.isEmpty {
+                    RulesPanel()
                 }
             }
         }
@@ -296,6 +301,69 @@ private struct SimilarBar: View {
     }
 }
 
+private struct RulesPanel: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        let smartSet = model.searchSmartSet
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    if model.similarFamilyID == nil, model.externalSimilar == nil, model.documentList == nil {
+                        Text("In:").foregroundStyle(.secondary)
+                        if !model.selectedItems.isEmpty, model.selectedItems != [.all] {
+                            Button("All Fonts") { model.selectSidebarItems([.all]) }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(.secondary)
+                        }
+                        Text(model.selectionTitle(joinedBy: "or"))
+                            .fontWeight(.semibold)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    if model.searchRules.count > 1 {
+                        Picker("Match", selection: $model.searchMatchAll) {
+                            Text("All").tag(true)
+                            Text("Any").tag(false)
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                        .padding(.leading, 8)
+                        Text("of these rules").foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Add Group", systemImage: "plus.rectangle.on.rectangle") {
+                        model.searchRules.append(.group(matchAll: false, rules: [SmartRule(), SmartRule()]))
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help("Add rules of which all or any must match, like Tag is A or Tag is B")
+                    Button("Save as Smart Folder…") {
+                        guard let smartSet else { return }
+                        model.smartSetFromSearch = smartSet.id
+                        model.ask { $0.editingSmartSet = smartSet }
+                    }
+                    .disabled(smartSet == nil)
+                    .help(smartSet == nil ? "Smart Folders have no rule for some of these filters" : "Keep these rules as a Smart Folder")
+                    Button("Clear") { model.clearSearch() }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.tint)
+                        .help("Remove all rules and the search")
+                }
+                RuleList(rules: $model.searchRules, minimum: 0)
+            }
+            .controlSize(.small)
+            .font(.callout)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            Divider()
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        .background(.bar)
+    }
+}
+
 private struct ListBar: View {
     let symbol: String
     let message: String
@@ -404,8 +472,14 @@ private struct EmptyBrowser: View {
         let query = model.appliedSearch.trimmingCharacters(in: .whitespaces)
         if !query.isEmpty {
             EmptyState.search(text: query)
-        } else if !model.searchTokens.isEmpty {
-            EmptyState.search()
+        } else if !model.searchRules.isEmpty {
+            EmptyState("No Results", systemImage: "magnifyingglass", description: Text("Change or remove a rule.")) {
+                Button("Remove Last Rule") { model.searchRules.removeLast() }
+            }
+        } else if let last = model.searchTokens.last {
+            EmptyState("No Results", systemImage: "magnifyingglass", description: Text("Remove a filter or try a new search.")) {
+                Button("Remove “\(last.title)”") { model.removeSearchToken(last) }
+            }
         } else {
             content
         }

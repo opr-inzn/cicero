@@ -250,7 +250,7 @@ public struct Library: Sendable {
                 others.append(face.postScriptName)
                 for word in [face.designer, face.vendorID].compactMap({ $0 }) where credits.insert(word).inserted { others.append(word) }
             }
-            return SearchFields(names: names.joined(separator: " ").lowercased(), others: others.joined(separator: " ").lowercased(),
+            return SearchFields(names: names.joined(separator: "\n").lowercased(), others: others.joined(separator: "\n").lowercased(),
                                 terms: family.searchTerms)
         }
     }

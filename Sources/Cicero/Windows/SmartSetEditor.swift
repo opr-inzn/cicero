@@ -30,14 +30,18 @@ struct SmartSetEditor: View {
                     Text("All of the rules").tag(true)
                     Text("Any of the rules").tag(false)
                 }
-                Section("Rules") {
-                    ForEach(draft.rules) { rule in
-                        RuleRow(rule: binding(to: rule), canRemove: draft.rules.count > 1) {
-                            draft.rules.removeAll { $0.id == rule.id }
-                        } add: {
-                            let position = draft.rules.firstIndex { $0.id == rule.id } ?? draft.rules.count - 1
-                            draft.rules.insert(SmartRule(), at: position + 1)
+                Section {
+                    RuleList(rules: $draft.rules)
+                } header: {
+                    Text("Rules")
+                } footer: {
+                    HStack {
+                        Spacer()
+                        Button("Add Rule", systemImage: "plus") { draft.rules.append(SmartRule()) }
+                        Button("Add Group", systemImage: "plus.rectangle.on.rectangle") {
+                            draft.rules.append(.group(matchAll: false, rules: [SmartRule(), SmartRule()]))
                         }
+                        .help("Add rules of which all or any must match, like Tag is A or Tag is B")
                     }
                 }
             }
@@ -62,16 +66,6 @@ struct SmartSetEditor: View {
         .onAppear { openedAsNew = isNew }
     }
 
-    // By id, not index: a number field commits its edit after a click on another row's − has removed its own row.
-    private func binding(to rule: SmartRule) -> Binding<SmartRule> {
-        Binding {
-            draft.rules.first { $0.id == rule.id } ?? rule
-        } set: { new in
-            guard let index = draft.rules.firstIndex(where: { $0.id == rule.id }) else { return }
-            draft.rules[index] = new
-        }
-    }
-
     private var matchSummary: String {
         let key = (draft.matchAll, draft.rules, model.library.fingerprint, model.dataRevision, model.coverageRevision, model.guessRevision)
         if let cached = summaryCache.key, cached.matchAll == key.0, cached.rules == key.1,
@@ -86,6 +80,101 @@ struct SmartSetEditor: View {
         summaryCache.key = key
         summaryCache.summary = summary
         return summary
+    }
+}
+
+struct RuleList: View {
+    @Binding var rules: [SmartRule]
+    var minimum = 1
+
+    var body: some View {
+        ForEach(rules) { rule in
+            if rule.field == .group {
+                GroupRow(matchAll: matchAll(of: rule), canRemove: rules.count > minimum) {
+                    rules.removeAll { $0.id == rule.id }
+                }
+                ForEach(rule.rules) { inner in
+                    RuleRow(rule: binding(to: inner, in: rule), canRemove: rule.rules.count > 1 || rules.count > minimum) {
+                        remove(inner, from: rule)
+                    } add: {
+                        add(after: inner, in: rule)
+                    }
+                    .padding(.leading, 28)
+                }
+            } else {
+                RuleRow(rule: binding(to: rule), canRemove: rules.count > minimum) {
+                    rules.removeAll { $0.id == rule.id }
+                } add: {
+                    let position = rules.firstIndex { $0.id == rule.id } ?? rules.count - 1
+                    rules.insert(SmartRule(), at: position + 1)
+                }
+            }
+        }
+    }
+
+    private func matchAll(of group: SmartRule) -> Binding<Bool> {
+        Binding {
+            rules.first { $0.id == group.id }?.matchAll ?? group.matchAll
+        } set: { new in
+            guard let index = rules.firstIndex(where: { $0.id == group.id }) else { return }
+            rules[index].matchAll = new
+        }
+    }
+
+    private func binding(to rule: SmartRule, in group: SmartRule) -> Binding<SmartRule> {
+        Binding {
+            rules.first { $0.id == group.id }?.rules.first { $0.id == rule.id } ?? rule
+        } set: { new in
+            guard let index = rules.firstIndex(where: { $0.id == group.id }),
+                  let inner = rules[index].rules.firstIndex(where: { $0.id == rule.id }) else { return }
+            rules[index].rules[inner] = new
+        }
+    }
+
+    private func remove(_ rule: SmartRule, from group: SmartRule) {
+        guard let index = rules.firstIndex(where: { $0.id == group.id }) else { return }
+        rules[index].rules.removeAll { $0.id == rule.id }
+        if rules[index].rules.isEmpty { rules.remove(at: index) }
+    }
+
+    private func add(after rule: SmartRule, in group: SmartRule) {
+        guard let index = rules.firstIndex(where: { $0.id == group.id }) else { return }
+        let position = rules[index].rules.firstIndex { $0.id == rule.id } ?? rules[index].rules.count - 1
+        rules[index].rules.insert(SmartRule(), at: position + 1)
+    }
+
+    // By id, not index: a number field commits its edit after a click on another row's − has removed its own row.
+    private func binding(to rule: SmartRule) -> Binding<SmartRule> {
+        Binding {
+            rules.first { $0.id == rule.id } ?? rule
+        } set: { new in
+            guard let index = rules.firstIndex(where: { $0.id == rule.id }) else { return }
+            rules[index] = new
+        }
+    }
+}
+
+private struct GroupRow: View {
+    @Binding var matchAll: Bool
+    let canRemove: Bool
+    let remove: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Picker("Match", selection: $matchAll) {
+                Text("Any").tag(false)
+                Text("All").tag(true)
+            }
+            .labelsHidden()
+            .fixedSize()
+            Text("of these rules")
+            Spacer(minLength: 0)
+            Button("Remove Group", systemImage: "minus.circle", action: remove)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .fixedSize()
+                .disabled(!canRemove)
+        }
     }
 }
 
@@ -201,6 +290,7 @@ private struct RuleRow: View {
         case .timesActivated: "0"
         case .language: model.languages.preferredLanguageID
         case .characterSet: model.characterSetCatalog.builtIn.first?.id ?? ""
+        case .group: ""
         }
     }
 
@@ -213,7 +303,8 @@ private struct RuleRow: View {
             if rule.comparison == .contains {
                 text
             } else {
-                options(model.foundryNames.map { ($0, $0) }, empty: "No foundries yet")
+                let gone = rule.value.isEmpty || model.foundryNames.contains(rule.value) ? [] : [rule.value]
+                options((model.foundryNames + gone).map { ($0, $0) }, empty: "No foundries yet")
             }
         case .designer:
             text
@@ -251,6 +342,8 @@ private struct RuleRow: View {
             LanguagePicker(selection: $rule.value, catalog: model.languages)
         case .characterSet:
             characterSets
+        case .group:
+            EmptyView()
         }
     }
 
@@ -321,7 +414,9 @@ private struct RuleRow: View {
         switch value {
         case "active": "Active"
         case "partial": "Partly Active"
+        case "hasActive": "Has Active Styles"
         case "inactive": "Inactive"
+        case "hasInactive": "Has Inactive Styles"
         case "appOnly": "Active in Adobe Apps Only"
         default: "Installed with macOS"
         }
@@ -427,6 +522,7 @@ private extension SmartRule.Field {
         case .added: "Date Added"
         case .timesActivated: "Times Activated"
         case .lastActivated: "Last Activated"
+        case .group: "Group"
         }
     }
 }

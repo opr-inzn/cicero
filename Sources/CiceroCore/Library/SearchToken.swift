@@ -80,6 +80,31 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
         }
     }
 
+    public static func placeSuggestions(for typed: String, among places: [(item: SidebarItem, title: String)])
+        -> [(item: SidebarItem, isExcluded: Bool, typed: String)] {
+        let words = typed.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+        return places.compactMap { place in
+            let title = place.title.lowercased()
+            func names(_ run: String) -> Bool {
+                run.count >= 2 && (SearchQuery.beginsWord(run, in: title) || SearchQuery.beginsWordAcrossGaps(run, in: title))
+            }
+            for start in words.indices {
+                let run = words[start...].joined(separator: " ")
+                let rest = words[(start + 1)...].joined(separator: " ")
+                let isExcluded: Bool
+                if names(run) {
+                    isExcluded = false
+                } else if words[start] == "not", names(rest) {
+                    isExcluded = true
+                } else {
+                    continue
+                }
+                return (place.item, isExcluded, words[..<start].joined(separator: " "))
+            }
+            return nil
+        }
+    }
+
     static func style(of tokens: [SearchToken], over typed: SearchQuery.Style? = nil) -> SearchQuery.Style? {
         var style = typed ?? SearchQuery.Style()
         for token in tokens {

@@ -8,6 +8,7 @@ public struct SearchQuery: Sendable {
     private struct Run: Sendable {
         var text: String
         var isKeyword: Bool
+        var gapless: [Unicode.Scalar]?
     }
 
     public init(_ typed: String) {
@@ -16,7 +17,7 @@ public struct SearchQuery: Sendable {
         runs = words.indices.map { start in
             (start..<words.count).map { end in
                 let run = words[start...end].joined(separator: " ")
-                return Run(text: run, isKeyword: Self.keywords.contains(run))
+                return Run(text: run, isKeyword: Self.keywords.contains(run), gapless: Self.gapless(run))
             }
         }
     }
@@ -35,6 +36,10 @@ public struct SearchQuery: Sendable {
             terms.contains { $0.hasPrefix(run.text) }
                 || names.contains { isAnywhereInNames ? Self.contains(run.text, in: $0) : Self.beginsWord(run.text, in: $0) }
                 || !run.isKeyword && texts.contains { Self.beginsWord(run.text, in: $0) }
+                || run.gapless.map { gapless in
+                    names.contains { Self.find(gapless, in: $0, wordStart: !isAnywhereInNames) }
+                        || !run.isKeyword && texts.contains { Self.find(gapless, in: $0, wordStart: true) }
+                } ?? false
         }
         var covered = [true] + Array(repeating: false, count: runs.count)
         for start in runs.indices where covered[start] {
@@ -49,7 +54,8 @@ public struct SearchQuery: Sendable {
     public func suggestionRank(of name: String) -> Int? {
         guard !isEmpty else { return nil }
         if name.hasPrefix(text) { return 0 }
-        return Self.beginsWord(text, in: name) ? 1 : nil
+        if Self.beginsWord(text, in: name) { return 1 }
+        return Self.beginsWordAcrossGaps(text, in: name) ? 2 : nil
     }
 
     static func beginsWord(_ run: String, in text: String) -> Bool {
@@ -67,6 +73,45 @@ public struct SearchQuery: Sendable {
 
     static func contains(_ run: String, in text: String) -> Bool {
         asciiFind(run, in: text, wordStart: false) ?? text.contains(run)
+    }
+
+    static func beginsWordAcrossGaps(_ run: String, in text: String) -> Bool {
+        gapless(run).map { find($0, in: text, wordStart: true) } ?? false
+    }
+
+    private static func gapless(_ run: String) -> [Unicode.Scalar]? {
+        let scalars = Array(run.precomposedStringWithCanonicalMapping.unicodeScalars.filter { !isGap($0) })
+        return scalars.count >= 4 ? scalars : nil
+    }
+
+    private static func find(_ run: [Unicode.Scalar], in text: String, wordStart: Bool) -> Bool {
+        guard let first = run.first, isWord(first) else { return false }
+        let text = (text.utf8.contains { $0 >= 0x80 } ? text.precomposedStringWithCanonicalMapping : text).unicodeScalars
+        var start = text.startIndex, previousIsWord = false
+        while start != text.endIndex {
+            let scalar = text[start]
+            if scalar == first && !(wordStart && previousIsWord) {
+                var index = text.index(after: start), matched = 1
+                while matched < run.count, index != text.endIndex {
+                    let next = text[index]
+                    if next == run[matched] { matched += 1 } else if !isGap(next) { break }
+                    index = text.index(after: index)
+                }
+                if matched == run.count { return true }
+            }
+            previousIsWord = isWord(scalar)
+            start = text.index(after: start)
+        }
+        return false
+    }
+
+    private static func isGap(_ scalar: Unicode.Scalar) -> Bool { scalar == " " || scalar == "-" || scalar == "_" || scalar == "." }
+
+    private static func isWord(_ scalar: Unicode.Scalar) -> Bool {
+        if scalar.isASCII { return isASCIILetterOrDigit(UInt8(scalar.value)) }
+        let properties = scalar.properties
+        return properties.isAlphabetic || properties.numericType != nil
+            || [.nonspacingMark, .spacingMark, .enclosingMark].contains(properties.generalCategory)
     }
 
     private static func asciiFind(_ run: String, in text: String, wordStart: Bool) -> Bool? {
