@@ -8,6 +8,8 @@ public struct UserData: Codable, Equatable, Sendable {
 
     public var version = currentVersion
     public var isFromNewerVersion: Bool { version > Self.currentVersion }
+    // Only a Smart Folder group needs 5: a version 4 build would drop it when it saves, and reads and saves everything else.
+    public var savedVersion: Int { smartSets.contains { $0.rules.contains { $0.field == .group } } ? 5 : 4 }
 
     public static func isFromNewerVersion(_ file: Data) -> Bool {
         struct Saved: Decodable { var version: Int? }

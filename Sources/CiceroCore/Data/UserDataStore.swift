@@ -118,7 +118,7 @@ public final class UserDataStore: Sendable {
     private func write(_ data: UserData) -> Bool {
         guard !isReadOnly else { return false }
         var data = data
-        data.version = UserData.currentVersion
+        data.version = data.savedVersion
         guard let encoded = try? Self.encoded(data) else { return false }
         try? FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         return (try? encoded.write(to: fileURL, options: .atomic)) != nil
@@ -126,7 +126,7 @@ public final class UserDataStore: Sendable {
 
     public static func encoded(_ data: UserData) throws -> Data {
         var data = data
-        data.version = UserData.currentVersion
+        data.version = data.savedVersion
         // JSONEncoder refuses a date that isn't a finite number, and would then refuse every later save too.
         for (family, history) in data.activations where history.last.map({ !$0.timeIntervalSinceReferenceDate.isFinite }) == true {
             data.activations[family]?.last = nil

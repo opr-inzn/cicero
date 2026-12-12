@@ -373,6 +373,10 @@ final class AppModel {
             if store.flush(durably: true) { AppFolderMoves.remove(support: locations.support) }
         }
         if data.fontLibraryPath.isEmpty { data.fontLibraryPath = locations.defaultFontLibrary.path }
+        if appLock != nil, !store.isReadOnly, store.hasSavedData, data.version > data.savedVersion {
+            data.version = data.savedVersion
+            store.save(data)
+        }
         if guessesClassifications { classificationGuesses = guesser.guesses }
         refreshTagDots()
         restoreGroups()
