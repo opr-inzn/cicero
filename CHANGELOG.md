@@ -2,6 +2,16 @@
 
 Each version’s notes here become its release notes on the [releases page](https://github.com/opr-inzn/cicero/releases), and what Cicero shows in **Help → What’s New in Cicero**. Only `## <version>` sections, their paragraphs and their `- ` items show there.
 
+## Unreleased
+
+- **Filter by sidebar items:** in the search field, type a word of a tag, folder, location, foundry, classification or coverage set, and choose it from the suggestions, or right-click it in the sidebar and choose **Add “…” to Search**. Type **not** first for the opposite. Each filter becomes a rule under the toolbar, as in the Finder: change it, combine rules with **All** or **Any**, or keep them with **Save as Smart Folder…**.
+- **Groups in smart folders:** click **Add Group** to mix “all” and “any”, like serif families with the tag Licensed or Trial. Status has two new choices, **Has Active Styles** and **Has Inactive Styles**.
+- **Select across sections:** ⌘-click a tag and a folder to see the fonts in either.
+- **Features, as type designers list them:** in the Info panel, features are in groups: Stylistic Sets with the font’s own names, Ligatures and Alternates. They show their OpenType tags, a feature with several options is a menu, and **Reset All** turns them all back to the font’s default.
+- **More glyph groups:** on a font page, Character Variants, Stylistic Alternates and Swashes each have their own group, a stylistic set’s tabular and case-sensitive glyphs show in its group, and Ligatures also lists contextual and local ligatures.
+- **Zoom glyphs:** ⌘+ and ⌘− make the glyph tiles on a font page bigger or smaller.
+- Performance improvements and bug fixes.
+
 ## 0.14.0
 
 - **Several styles on a font page:** choose **Add Sample** in the style menu above the sample text to try your text in more styles of the family at once. Each style has its own text. The first keeps the style menu in the bar, and each one you add has the same menu above it, with a button next to it to remove it. Size, tracking, leading, alignment and case apply to all of them. Cicero keeps the styles of each family for the next time you open its page.
