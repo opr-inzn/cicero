@@ -308,3 +308,6 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   and the appcast to a new GitHub release. `SUFeedURL` points at the latest release's appcast. If the
   version's release exists, it replaces its files in place, after it adds their download counts to
   `docs/downloads.tsv`, a local file git ignores: GitHub starts a replaced file's count again at 0.
+- `scripts/nightly.sh` (the Nightly workflow) publishes main as `<next version>-nightly.<UTC date>.<UTC time>`, whose build
+  is that date and time. `scripts/stable.sh` (the Stable workflow, started by hand) publishes the latest nightly's commit as
+  the version it previewed, then commits that version, its build and its notes to main.

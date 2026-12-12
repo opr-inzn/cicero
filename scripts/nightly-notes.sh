@@ -5,14 +5,14 @@
 # version has all the items. The new nightly's items come from CHANGELOG.md here, the earlier ones' from their tags. An earlier
 # nightly keeps only the items that are still in "## Unreleased" of CHANGELOG.md here, so a deleted note never shows again and a
 # changed one shows only in the nightly where its words first appeared.
-#   ./scripts/nightly-notes.sh 0.14.0-nightly.5
+#   ./scripts/nightly-notes.sh 0.14.1-nightly.20261210.1832
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 SMALL_FIXES='- Small fixes and changes.'
 
 VERSION=${1:?Usage: nightly-notes.sh <version>-nightly.<n>}
-[[ "$VERSION" =~ ^(.+)-nightly\.([0-9]+)$ ]] || { echo "$VERSION isn't a nightly's version." >&2; exit 1; }
+[[ "$VERSION" =~ ^(.+)-nightly\.([0-9.]+)$ ]] || { echo "$VERSION isn't a nightly's version." >&2; exit 1; }
 BASE=${BASH_REMATCH[1]}
 NUMBER=${BASH_REMATCH[2]}
 
@@ -32,8 +32,8 @@ changelog() {
     if [[ "$1" == "$VERSION" ]]; then cat CHANGELOG.md; else git show "v$1:CHANGELOG.md"; fi
 }
 
-NUMBERS=$( (git tag -l "v$BASE-nightly.*" | sed -n "s/^v${BASE//./\\.}-nightly\.\([0-9][0-9]*\)$/\1/p"; echo "$NUMBER") |
-    awk -v n="$NUMBER" '$1 <= n' | sort -n -u)
+NUMBERS=$( (git tag -l "v$BASE-nightly.*" | sed -n "s/^v${BASE//./\\.}-nightly\.\([0-9][0-9.]*\)$/\1/p"; echo "$NUMBER") |
+    sort -V -u | awk -v n="$NUMBER" '{ print } $0 == n { exit }')
 PREVIOUS=
 SECTIONS=
 for n in $NUMBERS; do

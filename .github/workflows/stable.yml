@@ -1,0 +1,53 @@
+name: Stable
+
+# Publishes a stable version of the code the latest nightly shipped with scripts/stable.sh, and commits the version to main.
+# Start it by hand (Actions, Stable, Run workflow) after you check "## Unreleased" in CHANGELOG.md at that nightly's commit:
+# those notes become the version's notes. Run it with dry_run first to see the nightly, the version and the notes.
+# It runs on the Mac that releases (a self-hosted runner with the label cicero-release), like the nightly workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, like 0.15.0. Empty takes the version the latest nightly previewed.
+        type: string
+        default: ""
+      nightly:
+        description: The nightly a dry run named, like v0.14.1-nightly.20261210.1832. It stops if a newer nightly came out since.
+        type: string
+        default: ""
+      dry_run:
+        description: Only say which nightly, version and notes it would publish
+        type: boolean
+        default: false
+
+concurrency:
+  group: stable
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  stable:
+    name: Build and publish a stable version
+    if: github.repository == 'opr-inzn/cicero' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, macOS, ARM64, cicero-release]
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          clean: false
+
+      - name: Remove what earlier runs left
+        run: git clean -ffdx -e .build -e docs/downloads.tsv
+
+      - name: Build and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CICERO_STABLE_VERSION: ${{ inputs.version }}
+          CICERO_STABLE_NIGHTLY: ${{ inputs.nightly }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: SPARKLE_KEY_FILE="$HOME/.config/cicero/sparkle-key" ./scripts/stable.sh $DRY_RUN

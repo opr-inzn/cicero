@@ -2,8 +2,9 @@
 # Builds and publishes a nightly of main with release.sh and publish.sh. The nightly workflow (.github/workflows/nightly.yml)
 # runs it every 2 hours on the Mac that releases, and it works by hand too. It does nothing when main has no commits since the last
 # release or nightly, or when the last nightly is newer than CICERO_NIGHTLY_GAP_HOURS.
-# The version is the next one with -nightly.<n>: 0.14.1-nightly.3 after v0.14.0 and two nightlies of 0.14.1, or the version in
-# Resources/Info.plist when that isn't released yet. The notes are one "## <version>" section for this nightly and each earlier
+# It does nothing either when only the version, the notes or help/version-history.md changed since then (a stable version's commit).
+# The version is the next one with -nightly.<UTC date>.<UTC time>, which is also its build: 0.14.1-nightly.20261210.1832, build
+# 20261210.1832, after v0.14.0, or the version in Resources/Info.plist when that isn't released yet. The notes are one "## <version>" section for this nightly and each earlier
 # nightly of its version, newest first, each with only the items that were new in it (see nightly-notes.sh). The feed's item holds
 # them all, the app shows the ones newer than the version a user has, and the GitHub release only its own. The version, the notes and
 # help/version-history.md change in this copy only, for the build, and are put back after it, so nothing is committed: the nightly's
@@ -31,7 +32,7 @@ if [[ -n "$TAGGED" ]]; then
     exit 0
 fi
 LAST_NIGHTLY=$(gh release list --limit 100 --json tagName,publishedAt,isDraft --jq \
-    '[.[] | select((.isDraft | not) and (.tagName | test("-nightly\\.[0-9]+$")))] | max_by(.publishedAt) // empty | [.tagName, .publishedAt] | @tsv')
+    '[.[] | select((.isDraft | not) and (.tagName | test("-nightly\\.[0-9.]+$")))] | max_by(.publishedAt) // empty | [.tagName, .publishedAt] | @tsv')
 if [[ -n "$LAST_NIGHTLY" ]]; then
     IFS=$'\t' read -r NIGHTLY_TAG NIGHTLY_AT <<<"$LAST_NIGHTLY"
     if [[ "$(gh api "repos/{owner}/{repo}/commits/$NIGHTLY_TAG" --jq .sha)" == "$(git rev-parse HEAD)" ]]; then
@@ -45,15 +46,18 @@ if [[ -n "$LAST_NIGHTLY" ]]; then
     fi
 fi
 LAST=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD)
+if git diff --quiet "$LAST" HEAD -- . ':!Resources/Info.plist' ':!CHANGELOG.md' ':!help/version-history.md'; then
+    echo "No nightly: since $LAST, only the version, the notes or the version history changed."
+    exit 0
+fi
 
 BASE=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resources/Info.plist)
 BASE=${BASE%%-nightly.*}
-if git rev-parse -q --verify "refs/tags/v$BASE" >/dev/null; then
+while git rev-parse -q --verify "refs/tags/v$BASE" >/dev/null; do
     IFS=. read -r MAJOR MINOR PATCH <<<"$BASE"
     BASE="$MAJOR.$MINOR.$(( ${PATCH:-0} + 1 ))"
-fi
-LAST_N=$(git tag -l "v$BASE-nightly.*" | sed -n "s/^v${BASE//./\\.}-nightly\.\([0-9][0-9]*\)$/\1/p" | sort -n | tail -1)
-VERSION="$BASE-nightly.$(( ${LAST_N:-0} + 1 ))"
+done
+VERSION="$BASE-nightly.$(date -u +%Y%m%d.%H%M)"
 
 NOTES=$(./scripts/nightly-notes.sh "$VERSION")
 
@@ -69,11 +73,11 @@ cat "$WITH_NOTES" > CHANGELOG.md
 rm "$WITH_NOTES"
 
 ./scripts/release.sh "$VERSION"
-CICERO_NIGHTLY_BUILD=1 ./scripts/publish.sh
+CICERO_BUILD_ONLY=1 ./scripts/publish.sh
 
 COUNTS=docs/downloads.tsv
 if ! OLD=$(gh release list --limit 200 --json tagName,publishedAt,isDraft,isPrerelease --jq \
-    '[.[] | select(.isPrerelease and (.isDraft | not) and (.tagName | test("-nightly\\.[0-9]+$")) and .tagName != "v'"$VERSION"'")]
+    '[.[] | select(.isPrerelease and (.isDraft | not) and (.tagName | test("-nightly\\.[0-9.]+$")) and .tagName != "v'"$VERSION"'")]
      | sort_by(.publishedAt) | reverse | .[2:] | .[].tagName'); then
     echo "Couldn't list the nightlies, so no old nightly release was deleted." >&2
     OLD=
