@@ -187,9 +187,11 @@ struct KeepsTopOnResize: ViewModifier {
                 guard old > 0, new > 0, abs(new - old) >= 0.5 else { return }
                 keep()
             }
-            .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.top } action: { _, new in
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.top } action: { old, new in
                 topInset = new
                 if !SearchState(model).isActive { tracker.unfilteredTopInset = new }
+                // The scroll view keeps its offset as the rules panel grows, which leaves the first row under the panel.
+                if SearchState(model).isActive, held == nil, let y = scroll.y, y + min(old, new) < 1 { toTop() }
             }
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { old, new in
                 guard held != nil, abs(new - old) >= 0.5 else { return }
@@ -422,13 +424,17 @@ private final class ScrollOrderTracker {
 private struct SearchState: Equatable {
     let text: String
     let tokens: [SearchToken]
+    let rules: [SmartRule]
+    let matchAll: Bool
 
     init(_ model: AppModel) {
         text = model.appliedSearch
         tokens = model.searchTokens
+        rules = model.searchRules
+        matchAll = model.searchMatchAll
     }
 
-    var isActive: Bool { !text.isEmpty || !tokens.isEmpty }
+    var isActive: Bool { !text.isEmpty || !tokens.isEmpty || !rules.isEmpty }
 }
 
 private struct InfoPanel: View {
