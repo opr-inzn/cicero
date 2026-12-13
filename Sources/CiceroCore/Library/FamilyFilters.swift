@@ -283,7 +283,7 @@ public struct FamilyFilters {
 
 extension UserData {
     public func smartRules(showing items: [SidebarItem], tokens: [SearchToken], rules searchRules: [SmartRule] = [],
-                           matchAll: Bool = true) -> [SmartRule]? {
+                           matchAll: Bool = true) -> (matchAll: Bool, rules: [SmartRule])? {
         var rules: [SmartRule] = []
         if items.count > 1 {
             var anyOf: [SmartRule] = []
@@ -305,13 +305,10 @@ extension UserData {
             }
         }
         let own = searchRules.map(\.withNewIDs)
-        if matchAll || own.count == 1 {
-            rules += own
-        } else if !own.isEmpty {
-            guard !own.contains(where: { $0.field == .group }) else { return nil }
-            rules.append(.group(matchAll: false, rules: own))
-        }
-        return rules
+        if matchAll || own.count < 2 { return (true, rules + own) }
+        if rules.isEmpty { return (false, own) }
+        guard !own.contains(where: { $0.field == .group }) else { return nil }
+        return (true, rules + [.group(matchAll: false, rules: own)])
     }
 
     public func smartRule(for item: SidebarItem, isExcluded: Bool) -> SmartRule? {
