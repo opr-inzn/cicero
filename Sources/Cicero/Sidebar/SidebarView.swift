@@ -183,8 +183,8 @@ struct UpdateNotesCard: View {
 
     private var heading: String {
         let state = downloaded ? "Update \(version) downloaded." : "Update \(version) is available."
-        if busy { return "\(state)\nCicero can restart when the current task is done." }
-        return downloaded ? "\(state)\nClick to restart and install." : "\(state)\nClick to download it and restart."
+        if busy { return "\(state) Cicero can restart when the current task is done." }
+        return downloaded ? "\(state) Click to restart and install." : "\(state) Click to download it and restart."
     }
 
     var body: some View {
