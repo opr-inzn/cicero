@@ -981,6 +981,10 @@ final class AppModel {
         }
     }
 
+    var hasSearch: Bool {
+        !searchRules.isEmpty || !searchTokens.isEmpty || !searchText.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
     func clearSearch() {
         searchText = ""
         searchTokens = []

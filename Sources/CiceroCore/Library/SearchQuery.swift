@@ -67,12 +67,19 @@ public struct SearchQuery: Sendable {
 
     public func placeSuggestion(for title: String) -> (isExcluded: Bool, remaining: String)? {
         let name = title.lowercased()
+        func matches(_ run: Run) -> Bool {
+            run.text.count >= 2 && (Self.beginsWord(run.text, in: name) || run.beginsWordAcrossGaps(in: name))
+        }
         for start in runs.indices {
-            guard let suffix = runs[start].last, suffix.text.count >= 2,
-                  Self.beginsWord(suffix.text, in: name) || suffix.beginsWordAcrossGaps(in: name) else { continue }
-            let excluded = start > 0 && runs[start - 1].first?.text == "not"
-            let kept = excluded ? start - 1 : start
-            return (excluded, kept == 0 ? "" : runs[0][kept - 1].text)
+            guard let suffix = runs[start].last else { continue }
+            let spaced = start > 0 && runs[start - 1][0].text == "!"
+            let kept = spaced ? start - 1 : start
+            let remaining = kept == 0 ? "" : runs[0][kept - 1].text
+            if matches(suffix) { return (spaced, remaining) }
+            let word = runs[start][0].text
+            guard word.count > 1, word.hasPrefix("!") else { continue }
+            let text = String(suffix.text.dropFirst())
+            if matches(Run(text: text, isKeyword: false, gapless: Self.gapless(text))) { return (true, remaining) }
         }
         return nil
     }

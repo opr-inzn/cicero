@@ -4,7 +4,7 @@ Each version’s notes here become its release notes on the [releases page](http
 
 ## Unreleased
 
-- **Filter by sidebar items:** in the search field, type a word of a tag, folder, location, foundry, classification or coverage set, and choose it from the suggestions, or right-click it in the sidebar and choose **Add “…” to Search**. Type **not** first for the opposite. Each filter becomes a rule under the toolbar, as in the Finder: change it, combine rules with **All** or **Any**, or keep them with **Save as Smart Folder**.
+- **Filter by sidebar items:** in the search field, type a word of a tag, folder, location, foundry, classification or coverage set, and choose it from the suggestions, or right-click it in the sidebar and choose **Add “…” to Search**. Type **!** first, like **!lic**, for the opposite. Each filter becomes a rule under the toolbar, as in the Finder: change it, combine rules with **All** or **Any**, or keep them with **Save as Smart Folder**.
 - **Groups in smart folders:** click **Add Group** to mix “all” and “any”, like serif families with the tag Licensed or Trial. Status has two new choices, **Has Active Styles** and **Has Inactive Styles**.
 - **Select across sections:** ⌘-click a tag and a folder to see the fonts in either.
 - **Features, as type designers list them:** in the Info panel, features are in groups: Stylistic Sets with the font’s own names, Ligatures and Alternates. They show their OpenType tags, a feature with several options is a menu, and **Reset All** turns them all back to the font’s default.

@@ -282,7 +282,7 @@ extension AppModel {
     }
 
     func placeSuggestions(for query: SearchQuery) -> [(section: String, rows: [PlaceSuggestion])] {
-        guard query.input.split(whereSeparator: \.isWhitespace).contains(where: { $0.count >= 2 }) else { return [] }
+        guard query.input.split(whereSeparator: \.isWhitespace).contains(where: { $0.drop { $0 == "!" }.count >= 2 }) else { return [] }
         let chosen = Set(searchRules.map { SearchPlace(field: $0.field, comparison: $0.comparison, value: $0.value) })
         let selected = selectedItems
         var sections: [(section: String, rows: [PlaceSuggestion])] = []

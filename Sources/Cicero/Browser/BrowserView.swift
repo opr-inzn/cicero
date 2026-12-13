@@ -4,8 +4,10 @@ import SwiftUI
 
 struct BrowserView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.isSearchFocused) private var isSearchFocused
     @AppStorage("browser.mode") private var mode: BrowserMode = .grid
     @FocusState private var emptyFocused: Bool
+    @FocusState private var isAddRuleFocused: Bool
     @State private var gridRoom = FontGrid.GridRoom(width: 0, infoShown: 0)
     @State private var gridHeight: CGFloat = 0
     @State private var listWidth: CGFloat = 900
@@ -66,8 +68,8 @@ struct BrowserView: View {
                         model.endDocumentList()
                     }
                 }
-                if !model.searchRules.isEmpty {
-                    RulesPanel()
+                if isSearchFocused || isAddRuleFocused || model.hasSearch {
+                    RulesPanel(isAddRuleFocused: $isAddRuleFocused)
                 }
             }
         }
@@ -308,6 +310,7 @@ private struct SimilarBar: View {
 
 private struct RulesPanel: View {
     @Environment(AppModel.self) private var model
+    var isAddRuleFocused: FocusState<Bool>.Binding
 
     var body: some View {
         @Bindable var model = model
@@ -339,14 +342,25 @@ private struct RulesPanel: View {
                         model.smartSetFromSearch = smartSet.id
                         model.ask { $0.editingSmartSet = smartSet }
                     }
-                    .disabled(found == nil)
-                    .help(found == nil ? "Smart Folders have no rule for some of these filters" : "Keep these rules as a Smart Folder")
-                    Button("Clear") { model.clearSearch() }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.tint)
-                        .help("Remove all rules and the search")
+                    .disabled(found == nil || !model.hasSearch)
+                    .help(!model.hasSearch ? "Add a rule first" : found == nil ? "Smart Folders have no rule for some of these filters" : "Keep these rules as a Smart Folder")
+                    Button("Clear") {
+                        // Before the rules go, or AppKit hands the cursor from a focused rule's field to the toolbar's search field.
+                        TextEditingKeys.mainWindow?.makeFirstResponder(nil)
+                        model.clearSearch()
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.tint)
+                    .help("Remove all rules and the search")
                 }
-                RuleList(rules: $model.searchRules, minimum: 0)
+                if model.searchRules.isEmpty {
+                    Button("Add Rule", systemImage: "plus.circle") { model.searchRules.append(SmartRule()) }
+                        .buttonStyle(.borderless)
+                        .fixedSize()
+                        .focused(isAddRuleFocused)
+                } else {
+                    RuleList(rules: $model.searchRules, minimum: 0)
+                }
             }
             .controlSize(.small)
             .font(.callout)
