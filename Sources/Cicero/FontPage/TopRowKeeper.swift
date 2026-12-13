@@ -71,6 +71,7 @@ final class TopRowKeeper {
             return
         }
         if isResizing {
+            guard rows[id]?.epoch != epoch else { return }
             shownWhileResizing[id] = (cells, frame)
         } else {
             rows[id] = Row(frame: frame, cells: cells, epoch: epoch)
@@ -108,16 +109,32 @@ final class TopRowKeeper {
                     tries += 1
                 }
                 guard !Task.isCancelled, let self else { return }
-                let moved = hasMoved
+                backIfUnmoved()
                 stampShown()
                 // A lazy stack makes no row far off screen, so the kept glyph's new row has to be brought into view first.
-                if let held, moved, row(holding: held).map({ !isNear($0.frame) }) ?? true { reveal(held.cell) }
+                if let held, row(holding: held).map({ !isNear($0.frame) }) ?? true { reveal(held.cell) }
             }
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled, let self else { return }
             backIfUnmoved()
             stampShown()
-            if let held, let row = row(holding: held), isNear(row.frame) { keep(held, at: row.frame) }
+            if let held, revealing != nil {
+                // A scroll can make the lazy stack revise both the row position and the scroll offset on the next layout pass.
+                var aligned = 0
+                for _ in 0..<20 {
+                    if let row = row(holding: held), isNear(row.frame) {
+                        aligned = keep(held, at: row.frame) ? aligned + 1 : 0
+                        if aligned == 3 { break }
+                    } else {
+                        aligned = 0
+                    }
+                    try? await Task.sleep(for: .milliseconds(16))
+                    guard !Task.isCancelled else { return }
+                    stampShown()
+                }
+            } else if let held, let row = row(holding: held), isNear(row.frame) {
+                keep(held, at: row.frame)
+            }
             settled()
         }
     }
@@ -153,8 +170,12 @@ final class TopRowKeeper {
         rows.values.first { $0.epoch == epoch && $0.cells.contains(held.cell) }
     }
 
-    private func keep(_ held: Held, at frame: CGRect) {
-        scrollTo?(held.gap.map { frame.minY - $0 } ?? frame.minY + (held.fraction ?? 0) * frame.height)
+    @discardableResult
+    private func keep(_ held: Held, at frame: CGRect) -> Bool {
+        let target = held.gap.map { frame.minY - $0 } ?? frame.minY + (held.fraction ?? 0) * frame.height
+        if let shown = visible?(), abs(shown.minY - target) <= 0.5 { return true }
+        scrollTo?(target)
+        return false
     }
 
     private func top() -> Held? {
@@ -162,7 +183,7 @@ final class TopRowKeeper {
               // A row the lazy stack keeps off screen isn't laid out again, and its frame is from before the last change of size.
               let row = rows.values.filter({ $0.epoch == epoch && $0.frame.maxY > shown.minY && $0.frame.minY < shown.maxY && !$0.cells.isEmpty })
                   .min(by: { $0.frame.minY < $1.frame.minY }),
-              let cell = row.cells.first
+              let cell = row.cells.first(where: { $0 == held?.cell }) ?? row.cells.first
         else { return nil }
         return row.frame.minY <= shown.minY ? Held(cell: cell, fraction: (shown.minY - row.frame.minY) / max(row.frame.height, 1))
             : Held(cell: cell, gap: row.frame.minY - shown.minY)
