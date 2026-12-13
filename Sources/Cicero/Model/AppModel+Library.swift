@@ -342,15 +342,15 @@ extension AppModel {
     var searchSmartSet: SmartSet? {
         guard appliedSearch.trimmingCharacters(in: .whitespaces).isEmpty, searchText.trimmingCharacters(in: .whitespaces).isEmpty,
               documentList == nil, similarFamilyID == nil, externalSimilar == nil,
-              let rules = data.smartRules(showing: orderedSelection, tokens: searchTokens, rules: searchRules, matchAll: searchMatchAll),
-              !rules.isEmpty else { return nil }
+              let found = data.smartRules(showing: orderedSelection, tokens: searchTokens, rules: searchRules, matchAll: searchMatchAll),
+              !found.rules.isEmpty else { return nil }
         let statuses: [String: SidebarItem] = ["hasActive": .active, "hasInactive": .inactive, "system": .system]
         let ruleNames = searchRules.flatMap(\.leaves).compactMap { rule in
             (rule.field == .status ? statuses[rule.value] : rule.sidebarItem).flatMap(placeRow)
                 .map { rule.comparison == .isNot ? "Not \($0.title)" : $0.title }
         }
         let names = orderedSelection.filter { $0 != .all }.compactMap { placeRow($0)?.title } + searchTokens.map(\.title) + ruleNames
-        return SmartSet(name: names.joined(separator: ", "), rules: rules)
+        return SmartSet(name: names.joined(separator: ", "), matchAll: found.matchAll, rules: found.rules)
     }
 
     // MARK: The list
