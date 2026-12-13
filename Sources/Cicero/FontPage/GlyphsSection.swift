@@ -79,8 +79,17 @@ struct GlyphsSection: View {
         row { $0 == .character(scalar) }
     }
 
-    func row(ofCell id: String) -> RowID? {
-        row { Self.cellID($0) == id }
+    struct LigatureRowID: Hashable {
+        let group: String
+        let row: Int
+    }
+
+    func row(ofCell cell: GridCell) -> AnyHashable? {
+        if let row = row(where: { Self.cellID($0) == cell.id }) { return row }
+        for group in filtered(ligatures) {
+            if let index = group.ligatures.firstIndex(where: { LigaturesSection.cell(of: $0, in: group) == cell }) { return LigatureRowID(group: group.id, row: index / columns) }
+        }
+        return nil
     }
 
     private func row(where matches: (Cell) -> Bool) -> RowID? {

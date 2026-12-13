@@ -50,13 +50,16 @@ struct FontPage: View {
                         ProgressView().frame(maxWidth: .infinity).padding(.vertical, 56)
                     }
                 }
-                .modifier(GlyphColumnsReader(columns: $glyphColumns, tile: GlyphsSection.tile(tileSize)))
+                .modifier(GlyphColumnsReader(columns: $glyphColumns, tile: GlyphsSection.tile(tileSize)) { [keeper] in
+                    keeper.resizing { cell in
+                        if let row = glyphsSection(family, shown)?.row(ofCell: cell) { proxy.scrollTo(row, anchor: .top) }
+                    }
+                })
                 .findsScrollView(scrollView)
                 .environment(\.topRowKeeper, keeper)
                 .environment(\.glyphsTitle, title)
                 .coordinateSpace(.named(TopRowKeeper.space))
             }
-            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { [keeper] in keeper.visibleTop = $1 }
             .onScrollGeometryChange(for: Bool.self) { [titleY = title.y] geometry in titleY.map { geometry.contentOffset.y >= $0 - GlyphsSection.titleGap + 2 } ?? false } action: { solidTop = $1 }
             .hardTopScrollEdge(solidTop)
             .overlay(alignment: .top) {
@@ -65,14 +68,36 @@ struct FontPage: View {
                 }
             }
             // The scroll view itself, not .scrollPosition, whose scrollTo(y:) SwiftUI ignored while the rows changed size, so the page jumped as the info panel slid.
-            .onAppear { [keeper, scrollView] in keeper.scrollTo = { scrollView.scrollTo(y: $0 - (scrollView.view?.contentView.contentInsets.top ?? 0)) } }
-            .onChange(of: tileSize) {
-                keeper.resizing { cell in
-                    if let row = glyphsSection(family, shown)?.row(ofCell: cell.id) { proxy.scrollTo(row, anchor: .top) }
+            .onAppear { [keeper, scrollView] in
+                // From the scroll view itself, not onScrollGeometryChange, which missed the page's own scrolls during a zoom and kept an old place.
+                keeper.visible = {
+                    guard let clip = scrollView.view?.contentView else { return nil }
+                    let inset = clip.contentInsets.top
+                    return CGRect(x: 0, y: clip.bounds.minY + inset, width: clip.bounds.width, height: max(0, clip.bounds.height - inset))
+                }
+                keeper.scrollTo = { scrollView.scrollTo(y: $0 - (scrollView.view?.contentView.contentInsets.top ?? 0)) }
+                keeper.isOwnScroll = { event in
+                    guard let view = scrollView.view, let window = view.window, event.window != nil else { return false }
+                    if event.type == .scrollWheel, event.scrollingDeltaY == 0 { return false }
+                    guard event.window === window else { return false }
+                    if event.type == .keyDown { return event.modifierFlags.isDisjoint(with: [.command, .control]) }
+                    guard let content = window.contentView,
+                          let hit = content.hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow)
+                    else { return false }
+                    if event.type == .scrollWheel {
+                        return hit.isDescendant(of: view) || view.isDescendant(of: hit) && view.bounds.contains(view.convert(event.locationInWindow, from: nil))
+                    }
+                    guard let scroller = view.verticalScroller else { return false }
+                    return hit.isDescendant(of: scroller)
                 }
             }
             .focusedSceneValue(\.glyphTileSize, Binding { GlyphsSection.tile(tileSize) } set: { tileSize = $0 })
-            .onDisappear { [keeper] in keeper.scrollTo = nil }
+            .onDisappear { [keeper] in
+                keeper.stop()
+                keeper.scrollTo = nil
+                keeper.isOwnScroll = nil
+                keeper.visible = nil
+            }
             // The font list under this page keeps the focus, and defaultFocus counts only when the window opens.
             .task { focused = true }
             .task(id: FileFace(family.regular.face)) {
@@ -1045,6 +1070,7 @@ private extension TypeTester {
 private struct GlyphColumnsReader: ViewModifier {
     @Binding var columns: Int?
     let tile: CGFloat
+    let zooming: () -> Void
     @Environment(\.infoPanelShown) private var infoShown
     @Environment(\.displayScale) private var scale
     @State private var width: CGFloat?
@@ -1061,7 +1087,9 @@ private struct GlyphColumnsReader: ViewModifier {
                 if !sliding, let width { columns = resting(width) }
             }
             .onChange(of: tile) {
-                if let width { columns = resting(width) }
+                guard let width, resting(width) != columns else { return }
+                zooming()
+                columns = resting(width)
             }
     }
 

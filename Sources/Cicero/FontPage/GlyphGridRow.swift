@@ -48,6 +48,7 @@ struct GlyphGridRow: View {
     let actions: GridRowActions
     @Environment(\.topRowKeeper) private var keeper
     @State private var rowID = UUID()
+    @State private var place = RowPlace()
 
     var body: some View {
         let font = FontLoader.shared.font(face, size: GlyphsSection.glyphSize, weight: weight, variations: variations)
@@ -59,11 +60,13 @@ struct GlyphGridRow: View {
             .allowsHitTesting(false)
             .padding(EdgeInsets(top: -room.top, leading: -room.leading, bottom: -room.bottom, trailing: -room.trailing))
             .modifier(SquareRow(columns: columns))
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(TopRowKeeper.space)) } action: { [keeper, rowID, cells] in
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(TopRowKeeper.space)) } action: { [keeper, rowID, cells, place] in
+                place.frame = $0
                 keeper?.moved(rowID, cells: cells, to: $0)
             }
             .onChange(of: cells) { [keeper, rowID] _, new in keeper?.update(rowID, cells: new) }
             .onDisappear { [keeper, rowID] in keeper?.gone(rowID) }
+            .onScrollVisibilityChange(threshold: 0.01) { [keeper, rowID, cells, place] visible in keeper?.shown(rowID, cells: cells, at: visible ? place.frame : nil) }
             .overlay {
                 GridRowEvents(ids: cells.map(\.id), columns: columns, actions: actions) { index, size, isDark, scale in
                     let cell = GridRowDrawing(cells: [cells[index]], columns: 1, face: face, generation: generation, weight: weight,
@@ -119,6 +122,10 @@ struct GlyphGridRow: View {
         return EdgeInsets(top: max(0, (above * mostZoom).rounded(.up)), leading: GlyphsSection.inset,
                           bottom: max(0, (below * mostZoom).rounded(.up)), trailing: GlyphsSection.inset)
     }
+}
+
+private final class RowPlace {
+    var frame: CGRect?
 }
 
 private struct SquareRow: ViewModifier {

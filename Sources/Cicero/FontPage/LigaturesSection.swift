@@ -38,6 +38,7 @@ struct LigaturesSection: View {
                     ligatureRow(group.ligatures[row * columns ..< min((row + 1) * columns, group.ligatures.count)], in: group)
                         .padding(.horizontal, Self.inset)
                         .padding(.bottom, row == rows - 1 ? GlyphsSection.bottom(of: firstIndex + index, in: categories, lifted: lifted) : Self.spacing)
+                        .id(GlyphsSection.LigatureRowID(group: group.id, row: row))
                 }
             } header: {
                 GlyphHeader(heading: heading)
@@ -57,9 +58,13 @@ struct LigaturesSection: View {
                                      copyCharacters: copyCharacters, overlay: overlay, selection: selection, help: { shown[$0].text })
         let items = selection.items
         let marked = items.isEmpty ? [] : Set(shown.indices.filter { items.contains(.ligature(tag: group.tag, shown[$0])) })
-        return GlyphGridRow(cells: shown.map { GridCell(content: .glyph($0.glyph), id: "Ligature of \($0.text)") }, columns: columns,
+        return GlyphGridRow(cells: shown.map { Self.cell(of: $0, in: group) }, columns: columns,
                             face: face, generation: generation, weight: weight, variations: variations, padding: 2, selected: column,
                             marked: marked, actions: actions)
+    }
+
+    static func cell(of ligature: Ligature, in group: LigatureGroup) -> GridCell {
+        GridCell(content: .glyph(ligature.glyph), id: "Ligature of \(ligature.text) in \(group.id)")
     }
 
     private func menu(_ ligature: Ligature, in group: LigatureGroup) -> [GridMenuItem] {
