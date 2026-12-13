@@ -1,4 +1,5 @@
 import AppKit
+import AudioToolbox
 import CiceroCore
 
 extension AppModel {
@@ -650,6 +651,7 @@ extension AppModel {
                 model.forget(families: plan.removedFamilies)
             }
             let trashed = result.trashed
+            if result.succeeded > 0 { TrashSound.play() }
             let unknown = result.succeeded - trashed.count
             #if CICERO_MEASURE
             model.lastTrashed = trashed
@@ -2590,5 +2592,18 @@ private final class FontLibraryFolderCheck: NSObject, NSOpenSavePanelDelegate {
             response = alert.runModal()
         }
         guard response == .alertSecondButtonReturn else { throw CocoaError(.userCancelled) }
+    }
+}
+
+private enum TrashSound {
+    private static let sound: SystemSoundID? = {
+        let url = URL(fileURLWithPath: "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/finder/move to trash.aif")
+        var id: SystemSoundID = 0
+        return AudioServicesCreateSystemSoundID(url as CFURL, &id) == noErr ? id : nil
+    }()
+
+    static func play() {
+        guard UserDefaults.standard.object(forKey: "com.apple.sound.uiaudio.enabled") as? Bool ?? true, let sound else { return }
+        AudioServicesPlaySystemSound(sound)
     }
 }
