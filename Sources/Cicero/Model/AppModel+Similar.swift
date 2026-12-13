@@ -62,7 +62,7 @@ extension AppModel {
 
     func shownStyle(of family: Family) -> LibraryFace? {
         let chosen = openFamilyID == family.id && pageStyleID != nil
-        let searched = family.namesStyle(SearchQuery(appliedSearch), tokens: searchTokens)
+        let searched = family.namesStyle(appliedQuery, tokens: searchTokens)
         guard chosen || searched || similarStyle != nil else { return nil }
         let face = previewStyle(of: family).face
         return face.id == family.regular.id ? nil : face

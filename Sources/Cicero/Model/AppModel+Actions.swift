@@ -864,12 +864,7 @@ extension AppModel {
                     data.folderNames[id.uuidString] = nil
                     data.sidebar.forget("folder.\(id)")
                 }
-                deselect { item in
-                    switch item {
-                    case .folder(let id), .subfolder(let id, _): removedIDs.contains(id)
-                    default: false
-                    }
-                }
+                deselect { $0.location.map { removedIDs.contains($0.id) } ?? false }
             }
             data.sidebar.expanded.insert("folder.\(newFolder.id)")
             added.append(newFolder)
@@ -988,12 +983,7 @@ extension AppModel {
             data.folderNames[id.uuidString] = nil
         }
         self.data = data
-        deselect { item in
-            switch item {
-            case .folder(let id), .subfolder(let id, _): ids.contains(id)
-            default: false
-            }
-        }
+        deselect { $0.location.map { ids.contains($0.id) } ?? false }
     }
 
     func availability(ofFolder id: UUID) -> FolderAvailability? {
@@ -1611,17 +1601,20 @@ extension AppModel {
     private func knownFamilyPaths(for items: [SidebarItem]) async -> Set<String> {
         let facts = byFileFacts(items), unread = unreadFamilies(for: facts)
         guard !unread.isEmpty else { return [] }
-        let caches = locations.caches, listed = library.families, folders = data.folders + [data.fontLibrary].compactMap(\.self)
-        let added = Set(data.fontFiles), watched = data.folders, onlineFiles = library.onlineOnlyFiles, onlineFamilies = library.onlineOnlyFamilies
-        let bySubfolder = facts.contains { item in
-            guard case .smartSet(let id) = item, let smartSet = data.smartSets.first(where: { $0.id == id }) else { return false }
-            return smartSet.leafRules.contains { $0.field == .folder && $0.value.contains("/") }
+        let caches = locations.caches, added = Set(data.fontFiles), folders = data.folders + [data.fontLibrary].compactMap(\.self)
+        var roots = Set<UUID>()
+        for case .smartSet(let id) in facts {
+            guard let smartSet = data.smartSets.first(where: { $0.id == id }) else { continue }
+            for rule in smartSet.leafRules {
+                if case .subfolder(let root, _) = rule.sidebarItem { roots.insert(root) }
+            }
         }
-        let (known, trees) = await Task.detached {
-            (KnownFamilies.of(unread, caches: caches, listed: listed, folders: folders, addedFiles: added),
-             bySubfolder ? FolderTree.build(families: listed, folders: watched, onlineOnlyFiles: onlineFiles, onlineOnlyFamilies: onlineFamilies) : nil)
+        let snapshot = library.withWatchedFolders(data.folders)
+        let known = await Task.detached { [roots] in
+            for root in roots { _ = snapshot.folderTree(for: root) }
+            return KnownFamilies.of(unread, caches: caches, listed: snapshot.families, folders: folders, addedFiles: added)
         }.value
-        return onlineOnlyPaths(of: known, among: unread, in: facts, trees: trees)
+        return onlineOnlyPaths(of: known, among: unread, in: facts, filters: familyFilters(on: snapshot))
     }
 
     func afterDownloadingMembers(of items: [SidebarItem], to reason: DownloadReason = .turnOn, known: Set<String>? = nil,
@@ -1736,8 +1729,7 @@ extension AppModel {
     }
 
     private func onlineOnlyPaths(of known: [Family], among unread: [String: [String]], in items: [SidebarItem],
-                                 trees: [UUID: FolderTree]?) -> Set<String> {
-        let filters = trees.map { familyFilters(on: library.with(folderTrees: $0)) } ?? familyFilters
+                                 filters: FamilyFilters) -> Set<String> {
         let tests = items.map(filters.filter(for:))
         var paths = Set<String>()
         for family in known where data.lists(family) && tests.contains(where: { $0(family) }) { paths.formUnion(unread[family.id] ?? []) }
@@ -1767,23 +1759,10 @@ extension AppModel {
         case .smartSet(let id):
             guard let smartSet = data.smartSets.first(where: { $0.id == id }), !smartSet.rules.isEmpty else { return [] }
             guard library.onlineOnlyFamilies.keys.contains(where: { library.family($0) == nil }) else { return [] }
-            var paths = Set<String>(), prefixes: [String: [String]] = [:]
-            for rule in smartSet.leafRules where rule.field == .folder && prefixes[rule.value] == nil {
-                let parts = rule.value.split(separator: "/", maxSplits: 1).map(String.init)
-                if let id = parts.first.flatMap(UUID.init(uuidString:)), let folder = folder(id) {
-                    prefixes[rule.value] = FolderPath.prefixes(of: folder, relativePath: parts.count > 1 ? parts[1] : nil)
-                }
-            }
-            for (name, files) in library.onlineOnlyFamilies where library.family(name) == nil {
-                func matches(_ rules: [SmartRule], all: Bool) -> Bool {
-                    let results = rules.map { rule in
-                        rule.field == .group
-                            ? rule.rules.isEmpty || matches(rule.rules, all: rule.matchAll)
-                            : onlineOnlyFamily(name, files: files, matches: rule, prefixes: prefixes) == true
-                    }
-                    return all ? results.allSatisfy { $0 } : results.contains(true)
-                }
-                if matches(smartSet.rules, all: smartSet.matchAll) { paths.formUnion(files) }
+            let matches = onlineOnlyMatcher(smartSet.rules, all: smartSet.matchAll)
+            var paths = Set<String>()
+            for (name, files) in library.onlineOnlyFamilies where library.family(name) == nil && matches(name, files) {
+                paths.formUnion(files)
             }
             return paths
         default:
@@ -1791,52 +1770,62 @@ extension AppModel {
         }
     }
 
-    private func onlineOnlyFamily(_ name: String, files: [String], matches rule: SmartRule, prefixes known: [String: [String]]) -> Bool? {
-        let value = rule.value, lower = rule.value.lowercased(), negate = rule.comparison == .isNot
-        func compare(_ found: Bool) -> Bool { found != negate }
+    private func onlineOnlyMatcher(_ rules: [SmartRule], all: Bool) -> (String, [String]) -> Bool {
+        let checks = rules.map(onlineOnlyCheck)
+        guard !checks.isEmpty else { return { _, _ in true } }
+        return all ? { name, files in checks.allSatisfy { $0(name, files) } } : { name, files in checks.contains { $0(name, files) } }
+    }
+
+    private func onlineOnlyCheck(_ rule: SmartRule) -> (String, [String]) -> Bool {
+        let value = rule.value, lower = value.lowercased(), negate = rule.comparison == .isNot
+        let data = data
         switch rule.field {
+        case .group:
+            return onlineOnlyMatcher(rule.rules, all: rule.matchAll)
         case .name:
-            let own = name.lowercased()
             switch rule.comparison {
-            case .contains: return lower.isEmpty || own.contains(lower)
-            case .doesNotContain: return lower.isEmpty || !own.contains(lower)
-            case .beginsWith: return own.hasPrefix(lower)
-            default: return own == lower
+            case .contains: return { name, _ in lower.isEmpty || name.lowercased().contains(lower) }
+            case .doesNotContain: return { name, _ in lower.isEmpty || !name.lowercased().contains(lower) }
+            case .beginsWith: return { name, _ in name.lowercased().hasPrefix(lower) }
+            default: return { name, _ in name.lowercased() == lower }
             }
         case .tag:
-            return compare(data.families(tagged: value).contains(name))
+            return { name, _ in (data.familyTags[name]?.contains(value) == true) != negate }
         case .set:
-            return compare(UUID(uuidString: value).map { data.members(ofSet: $0).families.contains(name) } ?? false)
+            let members = UUID(uuidString: value).map { data.members(ofSet: $0).families } ?? []
+            return { name, _ in members.contains(name) != negate }
         case .folder:
-            let parts = value.split(separator: "/", maxSplits: 1).map(String.init)
-            guard let id = parts.first.flatMap(UUID.init(uuidString:)) else { return compare(false) }
-            if id == WatchedFolder.addedFilesID, parts.count == 1 {
+            guard let location = rule.sidebarItem?.location else { return { _, _ in negate } }
+            if location.id == WatchedFolder.addedFilesID, location.relativePath == nil {
                 let added = Set(data.fontFiles)
-                return compare(files.contains(where: added.contains))
+                return { _, files in files.contains(where: added.contains) != negate }
             }
-            guard let prefixes = known[value] else { return compare(false) }
-            return compare(files.contains { path in prefixes.contains(where: path.hasPrefix) })
+            guard let folder = folder(location.id) else { return { _, _ in negate } }
+            let prefixes = FolderPath.prefixes(of: folder, relativePath: location.relativePath)
+            return { _, files in files.contains { path in prefixes.contains(where: path.hasPrefix) } != negate }
         case .rating:
-            let rating = data.familyRatings[name, default: 0], stars = Int(value) ?? 0
-            switch rule.comparison {
-            case .greaterThan: return rating > stars
-            case .lessThan: return rating < stars
-            default: return compare(rating == stars)
-            }
+            let matches = data.ratingMatcher(for: rule)
+            return { name, _ in matches(name) }
         case .hasNote:
-            return compare(data.familyNotes[name] != nil)
+            return { name, _ in (data.familyNotes[name] != nil) != negate }
         case .note:
             let contains = rule.comparison != .doesNotContain
-            guard let note = data.familyNotes[name]?.lowercased() else { return !contains }
-            return (lower.isEmpty || note.contains(lower)) == contains
+            return { name, _ in
+                guard let note = data.familyNotes[name]?.lowercased() else { return !contains }
+                return (lower.isEmpty || note.contains(lower)) == contains
+            }
         case .foundry:
-            guard let foundry = data.foundryOverrides[name] else { return nil }
-            return rule.comparison == .contains ? !lower.isEmpty && foundry.lowercased().contains(lower) : compare(foundry == value)
+            return { name, _ in
+                guard let foundry = data.foundryOverrides[name] else { return false }
+                return rule.comparison == .contains ? !lower.isEmpty && foundry.lowercased().contains(lower) : (foundry == value) != negate
+            }
         case .classification:
-            guard let classification = data.classificationOverrides[name] else { return nil }
-            return compare(classification == value)
+            return { name, _ in
+                guard let classification = data.classificationOverrides[name] else { return false }
+                return (classification == value) != negate
+            }
         default:
-            return nil
+            return { _, _ in false }
         }
     }
 
@@ -2147,16 +2136,11 @@ extension AppModel {
         if let list = documentList { return "Fonts in “\(list.name)”" }
         let item = selection ?? .all
         if selectedItems.count > 1 {
-            return SidebarSection.allCases.flatMap(allRows(for:))
-                .filter { selectedItems.contains($0.item) }
-                .map(\.title).listed(conjunction)
+            return orderedSelectionRows.map(\.title).listed(conjunction)
         }
-        if let row = libraryRows.first(where: { $0.item == item }) { return row.title }
         if case .subfolder(_, let rel) = item { return (rel as NSString).lastPathComponent }
-        for section in SidebarSection.allCases {
-            if let row = allRows(for: section).first(where: { $0.item == item }) { return row.title }
-        }
-        return "Fonts"
+        let rows = if case .folder = item { topLevelLocationRows } else { rows(inList: sidebarList(of: item)) }
+        return rows.first { $0.item == item }?.title ?? "Fonts"
     }
 
     func isVisible(_ key: String) -> Bool { SidebarRow.alwaysShown.contains(key) || !data.sidebar.hidden.contains(key) }
@@ -2294,7 +2278,7 @@ extension AppModel {
         }
     }
 
-    private func rows(inList list: String) -> [SidebarRow] {
+    func rows(inList list: String) -> [SidebarRow] {
         if list == "library" { return libraryRows }
         return SidebarSection(rawValue: list).map(allRows(for:)) ?? []
     }

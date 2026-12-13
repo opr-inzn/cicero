@@ -30,12 +30,6 @@ public final class MeasurementIndex: Sendable {
         public func classifications(of face: FaceID) -> [Float]? {
             entries[face]?.classification
         }
-
-        public func classification(of face: FaceID) -> (classification: Classification, likelihood: Float)? {
-            guard let chances = entries[face]?.classification,
-                  let best = chances.indices.max(by: { chances[$0] < chances[$1] }) else { return nil }
-            return (LetterEmbedding.classifications[best], chances[best])
-        }
     }
 
     fileprivate struct Entry: Sendable {
@@ -182,10 +176,6 @@ public final class MeasurementIndex: Sendable {
 
     public func embedding(of face: FaceID) -> [Float]? {
         state.withLock { $0.entries[face]?.embedding }
-    }
-
-    public func tags(of face: FaceID) -> [Float]? {
-        state.withLock { $0.entries[face]?.tags }
     }
 
     public var tagNames: [String] {

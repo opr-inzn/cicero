@@ -242,8 +242,7 @@ public enum LibraryImport {
             let flatExistingIndex = set.path.flatMap { path in
                 path != set.name ? data.sets.firstIndex(where: { $0.parentID == nil && $0.name == path && takesApps($0) }) : nil
             }
-            let changed: Bool
-            if let index = flatExistingIndex {
+            func merge(into index: Int) -> Bool {
                 let before = data.sets[index]
                 data.sets[index].add(families: whole)
                 for (family, names) in styles { for name in names { data.sets[index].add(style: name, of: family) } }
@@ -251,7 +250,11 @@ public enum LibraryImport {
                     data.sets[index].apps.append(app)
                 }
                 setIDs[set.id] = data.sets[index].id
-                changed = data.sets[index] != before
+                return data.sets[index] != before
+            }
+            let changed: Bool
+            if let index = flatExistingIndex {
+                changed = merge(into: index)
             } else if whole.isEmpty, styles.isEmpty, set.count > 0 {
                 summary.emptySets.append(set.path ?? set.name)
                 continue
@@ -259,14 +262,7 @@ public enum LibraryImport {
                 let spot = set.isApplicationSet ? (parent: nil, name: set.path ?? set.name) : placed(set.name, under: set.parentID)
                 let parent = spot.parent, name = spot.name
                 if let index = data.sets.firstIndex(where: { $0.parentID == parent && $0.name == name && takesApps($0) }) {
-                    let before = data.sets[index]
-                    data.sets[index].add(families: whole)
-                    for (family, names) in styles { for name in names { data.sets[index].add(style: name, of: family) } }
-                    for app in linked where !data.sets[index].apps.contains(where: { $0.bundleID == app.bundleID }) {
-                        data.sets[index].apps.append(app)
-                    }
-                    setIDs[set.id] = data.sets[index].id
-                    changed = data.sets[index] != before
+                    changed = merge(into: index)
                 } else {
                     let new = FontSet(name: name, parentID: parent, families: whole, styles: styles, apps: linked)
                     data.sets.append(new)

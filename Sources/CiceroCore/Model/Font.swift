@@ -15,6 +15,19 @@ public struct FaceID: Hashable, Codable, Sendable, Comparable, CustomStringConve
     public static func < (a: FaceID, b: FaceID) -> Bool { (a.path, a.index) < (b.path, b.index) }
 }
 
+struct FaceKey: Hashable, Sendable {
+    let family: String
+    let postScriptName: String
+    // Some fonts’ italics are named exactly like their uprights, so the name alone doesn’t make two files copies.
+    let isItalic: Bool
+
+    init(_ face: FontFace) {
+        family = face.familyName
+        postScriptName = face.postScriptName
+        isItalic = face.isItalic
+    }
+}
+
 public struct WeightAxis: Hashable, Codable, Sendable {
     public var minimum: Double
     public var maximum: Double

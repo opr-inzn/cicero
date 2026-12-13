@@ -1,6 +1,7 @@
 import Foundation
 
 public struct SearchQuery: Sendable {
+    public let input: String
     public let text: String
     public private(set) var isAnywhereInNames = false
     private let runs: [[Run]]
@@ -9,9 +10,14 @@ public struct SearchQuery: Sendable {
         var text: String
         var isKeyword: Bool
         var gapless: [Unicode.Scalar]?
+
+        func beginsWordAcrossGaps(in name: String) -> Bool {
+            gapless.map { SearchQuery.find($0, in: name, wordStart: true) } ?? false
+        }
     }
 
     public init(_ typed: String) {
+        input = typed
         let words = typed.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
         text = words.joined(separator: " ")
         runs = words.indices.map { start in
@@ -41,6 +47,7 @@ public struct SearchQuery: Sendable {
                         || !run.isKeyword && texts.contains { Self.find(gapless, in: $0, wordStart: true) }
                 } ?? false
         }
+        if runs.count == 1 { return found(runs[0][0]) }
         var covered = [true] + Array(repeating: false, count: runs.count)
         for start in runs.indices where covered[start] {
             for (length, run) in runs[start].enumerated() where !covered[start + length + 1] && found(run) {
@@ -52,10 +59,22 @@ public struct SearchQuery: Sendable {
     }
 
     public func suggestionRank(of name: String) -> Int? {
-        guard !isEmpty else { return nil }
+        guard let whole = runs.first?.last else { return nil }
         if name.hasPrefix(text) { return 0 }
         if Self.beginsWord(text, in: name) { return 1 }
-        return Self.beginsWordAcrossGaps(text, in: name) ? 2 : nil
+        return whole.beginsWordAcrossGaps(in: name) ? 2 : nil
+    }
+
+    public func placeSuggestion(for title: String) -> (isExcluded: Bool, remaining: String)? {
+        let name = title.lowercased()
+        for start in runs.indices {
+            guard let suffix = runs[start].last, suffix.text.count >= 2,
+                  Self.beginsWord(suffix.text, in: name) || suffix.beginsWordAcrossGaps(in: name) else { continue }
+            let excluded = start > 0 && runs[start - 1].first?.text == "not"
+            let kept = excluded ? start - 1 : start
+            return (excluded, kept == 0 ? "" : runs[0][kept - 1].text)
+        }
+        return nil
     }
 
     static func beginsWord(_ run: String, in text: String) -> Bool {
@@ -75,17 +94,15 @@ public struct SearchQuery: Sendable {
         asciiFind(run, in: text, wordStart: false) ?? text.contains(run)
     }
 
-    static func beginsWordAcrossGaps(_ run: String, in text: String) -> Bool {
-        gapless(run).map { find($0, in: text, wordStart: true) } ?? false
-    }
-
     private static func gapless(_ run: String) -> [Unicode.Scalar]? {
-        let scalars = Array(run.precomposedStringWithCanonicalMapping.unicodeScalars.filter { !isGap($0) })
+        let text = run.precomposedStringWithCanonicalMapping.unicodeScalars
+        guard let first = text.first, isWord(first) else { return nil }
+        let scalars = Array(text.filter { !isGap($0) })
         return scalars.count >= 4 ? scalars : nil
     }
 
     private static func find(_ run: [Unicode.Scalar], in text: String, wordStart: Bool) -> Bool {
-        guard let first = run.first, isWord(first) else { return false }
+        guard let first = run.first else { return false }
         let text = (text.utf8.contains { $0 >= 0x80 } ? text.precomposedStringWithCanonicalMapping : text).unicodeScalars
         var start = text.startIndex, previousIsWord = false
         while start != text.endIndex {

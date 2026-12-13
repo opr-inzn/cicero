@@ -78,11 +78,6 @@ public final class AppLock: Sendable {
         return fstat(descriptor, &held) == 0 && stat(path, &named) == 0 && held.st_dev == named.st_dev && held.st_ino == named.st_ino
     }
 
-    public static func take(support: URL, holder: Holder = .command) -> AppLock? {
-        if case .taken(let lock) = attempt(support: support, holder: holder) { return lock }
-        return nil
-    }
-
     public static func holder(support: URL) -> Holder {
         Holder(text: (try? String(contentsOf: url(support: support), encoding: .utf8)) ?? "")
     }

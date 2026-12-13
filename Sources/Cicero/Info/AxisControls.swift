@@ -29,7 +29,7 @@ struct AxisControls: View {
         return Form {
             if !shown.isEmpty {
                 Section {
-                    ForEach(shown) { row($0, axes: axes, style: style, weight: weight, moved: moved, drawn: drawn) }
+                    ForEach(shown) { row($0, axes: axes, style: style, weight: weight, drawn: drawn) }
                 } header: {
                     HStack {
                         Text("Axes")
@@ -42,7 +42,7 @@ struct AxisControls: View {
                 let isOpen = showsHidden || shown.isEmpty
                 Section {
                     if isOpen {
-                        ForEach(hidden) { row($0, axes: axes, style: style, weight: weight, moved: moved, drawn: drawn) }
+                        ForEach(hidden) { row($0, axes: axes, style: style, weight: weight, drawn: drawn) }
                     }
                 } header: {
                     HStack {
@@ -90,8 +90,7 @@ struct AxisControls: View {
         .help(isOpen ? "Collapse hidden axes" : "Show hidden axes")
     }
 
-    private func row(_ axis: AxisRange, axes: [AxisRange], style: LibraryFace, weight: Double, moved: [String: Double],
-                     drawn: [String: Double]) -> some View {
+    private func row(_ axis: AxisRange, axes: [AxisRange], style: LibraryFace, weight: Double, drawn: [String: Double]) -> some View {
         let low = min(axis.minimum, axis.maximum)
         let high = max(axis.minimum, axis.maximum)
         let range = low...high
@@ -99,7 +98,7 @@ struct AxisControls: View {
         let value = Binding {
             model.variations(for: family, face: style.id)[axis.tag] ?? drawn[axis.tag] ?? axis.defaultValue
         } set: {
-            set(axis.tag, to: $0, axes: axes, on: style, weight: weight, moved: model.variations(for: family, face: style.id))
+            set(axis.tag, to: $0, axes: axes, on: style, weight: weight)
         }
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
@@ -117,8 +116,8 @@ struct AxisControls: View {
         value.formatted(.number.grouping(.never))
     }
 
-    private func set(_ tag: String, to value: Double, axes: [AxisRange], on style: LibraryFace, weight: Double, moved: [String: Double]) {
-        var values = moved
+    private func set(_ tag: String, to value: Double, axes: [AxisRange], on style: LibraryFace, weight: Double) {
+        var values = model.variations(for: family, face: style.id)
         values[tag] = value
         let own = place(of: style, weight: weight)
         let position = axes.reduce(into: [String: Double]()) { $0[$1.tag] = values[$1.tag] ?? own[$1.tag] ?? $1.defaultValue }

@@ -81,18 +81,6 @@ public enum AddedDuplicates {
         Dictionary(paths.map { ($0, FontFileReader.faces(atPath: $0)) }, uniquingKeysWith: { first, _ in first })
     }
 
-    private struct FaceKey: Hashable {
-        var family: String
-        var postScriptName: String
-        var isItalic: Bool
-
-        init(_ face: FontFace) {
-            family = face.familyName
-            postScriptName = face.postScriptName
-            isItalic = face.isItalic
-        }
-    }
-
     public static func find(in added: [String: [FontFace]], library: Library) -> [AddedDuplicate] {
         find(in: added, library: library, isWritable: isWritableFolder)
     }

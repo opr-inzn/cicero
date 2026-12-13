@@ -115,25 +115,13 @@ public struct Library: Sendable {
     }
 
     public func hasSameSnapshot(as other: Library) -> Bool {
-        snapshotToken === other.snapshotToken
+        cache === other.cache
     }
 
     public init(families: [Family], unreadableFiles: [String], activePaths: Set<String>, fingerprint: Int, changedPaths: Set<String> = [],
                 unavailableFolders: [UUID: FolderAvailability] = [:], onlineOnlyFiles: [UUID: [String]] = [:], offlineFamilies: Set<String> = [],
                 offlinePaths: Set<String> = [], onlineOnlyFamilies: [String: [String]] = [:], neverOnDisk: Set<String> = [], goneFiles: Set<String> = [],
-                folderTrees: [UUID: FolderTree] = [:]) {
-        self.init(
-            families: families, unreadableFiles: unreadableFiles, activePaths: activePaths, fingerprint: fingerprint, changedPaths: changedPaths,
-            unavailableFolders: unavailableFolders, onlineOnlyFiles: onlineOnlyFiles, offlineFamilies: offlineFamilies,
-            offlinePaths: offlinePaths, onlineOnlyFamilies: onlineOnlyFamilies, neverOnDisk: neverOnDisk, goneFiles: goneFiles,
-            explicitFolderTrees: folderTrees.isEmpty ? nil : folderTrees, watchedFolders: []
-        )
-    }
-
-    init(families: [Family], unreadableFiles: [String], activePaths: Set<String>, fingerprint: Int, changedPaths: Set<String> = [],
-         unavailableFolders: [UUID: FolderAvailability] = [:], onlineOnlyFiles: [UUID: [String]] = [:], offlineFamilies: Set<String> = [],
-         offlinePaths: Set<String> = [], onlineOnlyFamilies: [String: [String]] = [:], neverOnDisk: Set<String> = [], goneFiles: Set<String> = [],
-         explicitFolderTrees: [UUID: FolderTree]? = nil, watchedFolders: [WatchedFolder] = []) {
+                watchedFolders: [WatchedFolder] = []) {
         self.families = families
         self.unreadableFiles = unreadableFiles
         self.activePaths = activePaths
@@ -146,8 +134,7 @@ public struct Library: Sendable {
         self.onlineOnlyFamilies = onlineOnlyFamilies
         self.neverOnDisk = neverOnDisk
         self.goneFiles = goneFiles
-        self.cache = LazyCache(watchedFolders: watchedFolders, explicitTrees: explicitFolderTrees)
-        self.snapshotToken = SnapshotToken()
+        self.cache = LazyCache(watchedFolders: watchedFolders.filter(FolderTree.isTreeFolder))
         var index: [String: Int] = [:]
         index.reserveCapacity(families.count)
         var onUntilQuit = false
@@ -163,9 +150,6 @@ public struct Library: Sendable {
 
     private let index: [String: Int]
     private var cache: LazyCache
-    private var snapshotToken: SnapshotToken
-
-    private final class SnapshotToken: Sendable {}
 
     struct SearchFields: Sendable {
         var names: String
@@ -175,58 +159,40 @@ public struct Library: Sendable {
 
     private final class LazyCache: Sendable {
         struct State: Sendable {
-            var watchedFolders: [WatchedFolder]
-            var explicitTrees: [UUID: FolderTree]?
             var trees: [UUID: FolderTree?] = [:]
             var hasSubfolders: [UUID: Bool] = [:]
             var search: [SearchFields]?
         }
 
+        let watchedFolders: [WatchedFolder]
         let state: Mutex<State>
         private let searchBuildLock = Mutex(())
         private let treeBuildLock = Mutex(())
 
-        init(watchedFolders: [WatchedFolder] = [], explicitTrees: [UUID: FolderTree]? = nil, search: [SearchFields]? = nil) {
-            state = Mutex(State(watchedFolders: watchedFolders, explicitTrees: explicitTrees, search: search))
-        }
-
-        func copy(watchedFolders: [WatchedFolder], explicitTrees: [UUID: FolderTree]?) -> LazyCache {
-            let search = state.withLock { $0.search }
-            return LazyCache(watchedFolders: watchedFolders, explicitTrees: explicitTrees, search: search)
+        init(watchedFolders: [WatchedFolder], search: [SearchFields]? = nil) {
+            self.watchedFolders = watchedFolders
+            state = Mutex(State(search: search))
         }
 
         func folderTree(for id: UUID, families: [Family], onlineOnlyFiles: [UUID: [String]], onlineOnlyFamilies: [String: [String]]) -> FolderTree? {
-            let fast: (done: Bool, tree: FolderTree?, folder: WatchedFolder?) = state.withLock { state in
-                if let explicit = state.explicitTrees { return (true, explicit[id], nil) }
-                if let cached = state.trees[id] { return (true, cached, nil) }
-                return (false, nil, state.watchedFolders.first { $0.id == id })
-            }
-            if fast.done { return fast.tree }
-            guard let folder = fast.folder else { return nil }
+            if let cached = state.withLock({ $0.trees[id] }) { return cached }
+            guard let folder = watchedFolders.first(where: { $0.id == id }) else { return nil }
             return treeBuildLock.withLock { _ in
-                if let existing = state.withLock({ $0.trees[id] }) { return existing }
-                let built = FolderTree.build(families: families, folders: [folder], onlineOnlyFiles: onlineOnlyFiles, onlineOnlyFamilies: onlineOnlyFamilies)[id]
-                return state.withLock { state in
-                    state.trees[id] = built
-                    state.hasSubfolders[id] = !(built?.isEmpty ?? true)
-                    return built
+                if let cached = state.withLock({ $0.trees[id] }) { return cached }
+                let tree = FolderTree.build(in: folder, families: families, onlineOnlyFiles: onlineOnlyFiles[id] ?? [], onlineOnlyFamilies: onlineOnlyFamilies)
+                state.withLock {
+                    $0.trees[id] = .some(tree)
+                    $0.hasSubfolders[id] = tree != nil
                 }
+                return tree
             }
         }
 
         func hasSubfolders(in folder: WatchedFolder, families: [Family], onlineOnlyFiles: [UUID: [String]]) -> Bool {
-            let known: Bool? = state.withLock { state in
-                if let explicit = state.explicitTrees { return !(explicit[folder.id]?.isEmpty ?? true) }
-                if let cached = state.hasSubfolders[folder.id] { return cached }
-                if let cachedTree = state.trees[folder.id] { return !(cachedTree?.isEmpty ?? true) }
-                return nil
-            }
-            if let known { return known }
+            if let cached = state.withLock({ $0.hasSubfolders[folder.id] }) { return cached }
             let has = FolderTree.hasSubfolders(in: folder, families: families, onlineOnlyFiles: onlineOnlyFiles)
-            return state.withLock { state in
-                state.hasSubfolders[folder.id] = has
-                return has
-            }
+            state.withLock { $0.hasSubfolders[folder.id] = has }
+            return has
         }
 
         func search(for families: [Family]) -> [SearchFields] {
@@ -269,17 +235,11 @@ public struct Library: Sendable {
         }
     }
 
-    public func withFolderTrees(_ folders: [WatchedFolder]) -> Library {
+    public func withWatchedFolders(_ folders: [WatchedFolder]) -> Library {
+        let watched = folders.filter(FolderTree.isTreeFolder)
+        if cache.watchedFolders.elementsEqual(watched, by: { $0.id == $1.id && $0.path == $1.path }) { return self }
         var copy = self
-        copy.cache = cache.copy(watchedFolders: folders, explicitTrees: nil)
-        copy.snapshotToken = SnapshotToken()
-        return copy
-    }
-
-    public func with(folderTrees: [UUID: FolderTree]) -> Library {
-        var copy = self
-        copy.cache = cache.copy(watchedFolders: [], explicitTrees: folderTrees)
-        copy.snapshotToken = SnapshotToken()
+        copy.cache = LazyCache(watchedFolders: watched, search: cache.state.withLock { $0.search })
         return copy
     }
 
@@ -333,7 +293,6 @@ public final class LibraryScanner: Sendable {
         var restored: Library?
         var restoredDigest: ScanDigest?
         var onDiskDigest: ScanDigest?
-        var restoredFolders: [WatchedFolder] = []
         var onlineBeforeRebuild: (seen: Set<String>, neverOnDisk: Set<String>)?
         var offlineKnown: [String: Set<String>] = [:]
         var changedSinceTaken = Set<String>()
@@ -403,7 +362,7 @@ public final class LibraryScanner: Sendable {
                 if let app, records.appFolderOrigins[path] == nil { return .appOnly(app) }
                 return .inactive
             }
-            let library = decoded?.library.withFolderTrees(folders)
+            let library = decoded?.library.withWatchedFolders(folders)
             let unchanged = asSaved.withLock { $0 }
             let digest = unchanged && decoded?.facesVersion == FaceCache.version ? decoded?.digest : nil
             state.withLock { state in
@@ -411,7 +370,6 @@ public final class LibraryScanner: Sendable {
                 state.onDisk = unchanged && digest != nil ? library : nil
                 state.restoredDigest = digest
                 state.onDiskDigest = digest
-                state.restoredFolders = folders
             }
             return library
         }
@@ -452,7 +410,7 @@ public final class LibraryScanner: Sendable {
             }
             let file = FoundFile(stamp: FaceStamp(modified: .distantPast, size: 0), isActive: active, appName: app)
             return Self.faceState(of: path, file: file, locations: locations, records: records)
-        }?.withFolderTrees(folders)
+        }?.withWatchedFolders(folders)
         return library.map { ($0, saved) }
     }
 
@@ -514,8 +472,7 @@ public final class LibraryScanner: Sendable {
             let reused: Library? = state.withLock { state in
                 guard state.last == nil, let restored = state.restored, state.restoredDigest == digest, number > state.lastBuiltScan else { return nil }
                 let inputs = Self.inputHash(found: found, records: input.records, reach: reach)
-                let treeFoldersMatch = Self.treeFolders(of: state.restoredFolders).elementsEqual(Self.treeFolders(of: input.folders), by: ==)
-                var library = treeFoldersMatch ? restored : restored.withFolderTrees(input.folders)
+                var library = restored.withWatchedFolders(input.folders)
                 // library.cache doesn't hold the gone added files, so without this a warm launch restarts their grace each time.
                 library.goneFiles = reach.goneFiles
                 state.built = true
@@ -738,14 +695,6 @@ public final class LibraryScanner: Sendable {
             hasher.combine(reach.goneFiles)
         }
         return Int(bitPattern: UInt(sum))
-    }
-
-    private static func treeFolders(of folders: [WatchedFolder]) -> [(UUID, String)] {
-        folders.filter {
-            $0.id != WatchedFolder.adobeAppsID && $0.id != WatchedFolder.adobeFontsID
-                && $0.id != WatchedFolder.addedFilesID && $0.id != WatchedFolder.fontLibraryID
-                && $0.id != WatchedFolder.inactiveFolderID
-        }.map { ($0.id, $0.path) }
     }
 
     private struct StableHasher {
@@ -1115,91 +1064,63 @@ public final class LibraryScanner: Sendable {
                                   _ body: (String, FaceStamp, Double) -> Void) {
         let chosen = folder.path + "/"
         let resolved = realPath(folder.path) + "/"
-        let checkOnline = onlineOnly != nil
+        let checkOnline = onlineOnly != nil, sameRoot = resolved == chosen
         var rootSubdirs: [(resolved: String, chosen: String)] = []
         var rootFiles: [(String, FaceStamp, Double)] = []
         var rootOnline: [String] = []
         let supported: Bool = Reachability.listing {
             var buffer = [UInt8](repeating: 0, count: 65_536)
             return scanDirectoryBulk(
-                dirPath: resolved, chosenDirPath: chosen, resolvedRoot: resolved, chosenRoot: chosen,
+                dirPath: resolved, chosenDirPath: chosen, sameRoot: sameRoot,
                 includingHidden: includingHidden, skipping: skipping, checkOnlineOnly: checkOnline,
                 buffer: &buffer, subdirs: &rootSubdirs, files: &rootFiles, onlineOnly: &rootOnline
             )
         }
         guard supported else {
-            enumerateWithFileManager(folder, chosen: chosen, resolved: resolved, includingHidden: includingHidden,
+            enumerateWithFileManager(chosen: chosen, resolved: resolved, includingHidden: includingHidden,
                                      skipping: skipping, onlineOnly: onlineOnly, body)
             return
         }
         for file in rootFiles { body(file.0, file.1, file.2) }
         if let onlineOnly { for path in rootOnline { onlineOnly(path) } }
         guard !rootSubdirs.isEmpty else { return }
-        if rootSubdirs.count < 4 {
-            var files: [(String, FaceStamp, Double)] = []
-            var online: [String] = []
-            var fallback: [(resolved: String, chosen: String)] = []
-            Reachability.listing {
-                var buffer = [UInt8](repeating: 0, count: 65_536)
-                var stack = rootSubdirs
-                while let next = stack.popLast() {
-                    let ok = scanDirectoryBulk(
-                        dirPath: next.resolved, chosenDirPath: next.chosen, resolvedRoot: resolved, chosenRoot: chosen,
-                        includingHidden: includingHidden, skipping: skipping, checkOnlineOnly: checkOnline,
-                        buffer: &buffer, subdirs: &stack, files: &files, onlineOnly: &online
-                    )
-                    if !ok { fallback.append(next) }
-                }
-            }
-            for file in files { body(file.0, file.1, file.2) }
-            if let onlineOnly { for path in online { onlineOnly(path) } }
-            for sub in fallback {
-                enumerateWithFileManager(URL(fileURLWithPath: String(sub.chosen.dropLast()), isDirectory: true),
-                                         chosen: sub.chosen, resolved: sub.resolved, includingHidden: includingHidden,
-                                         skipping: skipping, onlineOnly: onlineOnly, body)
-            }
-            return
-        }
-        let workers = min(max(2, ProcessInfo.processInfo.activeProcessorCount), rootSubdirs.count)
         struct LaneResult: Sendable {
             var files: [(String, FaceStamp, Double)] = []
             var onlineOnly: [String] = []
             var fallback: [(resolved: String, chosen: String)] = []
         }
-        let cursor = Mutex(0)
-        let subdirs = rootSubdirs
-        let results = Array(0..<workers).concurrentMap { _ -> LaneResult in
+        @Sendable func walk(_ nextRoot: () -> (resolved: String, chosen: String)?) -> LaneResult {
             var lane = LaneResult()
             // Downloads are on in here for listing, so nothing in it may read a file, only names and stamps.
             Reachability.listing {
                 var buffer = [UInt8](repeating: 0, count: 65_536)
                 var stack: [(resolved: String, chosen: String)] = []
-                while true {
-                    let index: Int? = cursor.withLock { current in
-                        guard current < subdirs.count else { return nil }
-                        defer { current += 1 }
-                        return current
-                    }
-                    guard let index else { break }
-                    stack.append(subdirs[index])
-                    while let next = stack.popLast() {
-                        let ok = scanDirectoryBulk(
-                            dirPath: next.resolved, chosenDirPath: next.chosen, resolvedRoot: resolved, chosenRoot: chosen,
-                            includingHidden: includingHidden, skipping: skipping, checkOnlineOnly: checkOnline,
-                            buffer: &buffer, subdirs: &stack, files: &lane.files, onlineOnly: &lane.onlineOnly
-                        )
-                        if !ok { lane.fallback.append(next) }
-                    }
+                while let next = stack.popLast() ?? nextRoot() {
+                    let ok = scanDirectoryBulk(
+                        dirPath: next.resolved, chosenDirPath: next.chosen, sameRoot: sameRoot,
+                        includingHidden: includingHidden, skipping: skipping, checkOnlineOnly: checkOnline,
+                        buffer: &buffer, subdirs: &stack, files: &lane.files, onlineOnly: &lane.onlineOnly
+                    )
+                    if !ok { lane.fallback.append(next) }
                 }
             }
             return lane
+        }
+        let results: [LaneResult]
+        if rootSubdirs.count < 4 {
+            results = [walk { rootSubdirs.popLast() }]
+        } else {
+            let workers = min(max(2, ProcessInfo.processInfo.activeProcessorCount), rootSubdirs.count)
+            let pending = Mutex(rootSubdirs[...])
+            results = Array(0..<workers).concurrentMap { _ in
+                walk { pending.withLock { $0.popFirst() } }
+            }
         }
         for lane in results {
             for file in lane.files { body(file.0, file.1, file.2) }
             if let onlineOnly { for path in lane.onlineOnly { onlineOnly(path) } }
             for sub in lane.fallback {
-                enumerateWithFileManager(URL(fileURLWithPath: String(sub.chosen.dropLast()), isDirectory: true),
-                                         chosen: sub.chosen, resolved: sub.resolved, includingHidden: includingHidden,
+                enumerateWithFileManager(chosen: sub.chosen, resolved: sub.resolved, includingHidden: includingHidden,
                                          skipping: skipping, onlineOnly: onlineOnly, body)
             }
         }
@@ -1217,7 +1138,7 @@ public final class LibraryScanner: Sendable {
     }
 
     private static func scanDirectoryBulk(
-        dirPath: String, chosenDirPath: String, resolvedRoot: String, chosenRoot: String,
+        dirPath: String, chosenDirPath: String, sameRoot: Bool,
         includingHidden: Bool, skipping: [String], checkOnlineOnly: Bool,
         buffer: inout [UInt8], subdirs: inout [(resolved: String, chosen: String)],
         files: inout [(String, FaceStamp, Double)], onlineOnly: inout [String]
@@ -1232,7 +1153,6 @@ public final class LibraryScanner: Sendable {
             | attrgroup_t(ATTR_CMN_OBJTYPE) | attrgroup_t(ATTR_CMN_MODTIME)
             | attrgroup_t(ATTR_CMN_FNDRINFO) | attrgroup_t(ATTR_CMN_FLAGS)
         attrList.fileattr = attrgroup_t(ATTR_FILE_DATALENGTH)
-        let sameRoot = resolvedRoot == chosenRoot
         let hasSkipping = !skipping.isEmpty
         let subdirsStart = subdirs.count
         let filesStart = files.count
@@ -1339,7 +1259,7 @@ public final class LibraryScanner: Sendable {
         }
     }
 
-    private static func enumerateWithFileManager(_ folder: URL, chosen: String, resolved: String, includingHidden: Bool,
+    private static func enumerateWithFileManager(chosen: String, resolved: String, includingHidden: Bool,
                                                  skipping: [String], onlineOnly: ((String) -> Void)?,
                                                  _ body: (String, FaceStamp, Double) -> Void) {
         // Downloads are on in here for listing, so nothing in it may read a file, only names and stamps.
@@ -1540,13 +1460,6 @@ public final class LibraryScanner: Sendable {
 
     // MARK: Building
 
-    private struct FaceKey: Hashable {
-        var family: String
-        var postScriptName: String
-        // Some fonts' italics are named exactly like their uprights, so the name alone doesn't make two files copies.
-        var isItalic: Bool
-    }
-
     private struct Candidate {
         var face: FontFace
         var state: FaceState
@@ -1571,7 +1484,7 @@ public final class LibraryScanner: Sendable {
             }
             let state = Self.faceState(of: path, file: file, locations: locations, records: input.records)
             for face in cached.faces where !face.familyName.hasPrefix(".") && !face.familyName.isEmpty {
-                candidates[FaceKey(family: face.familyName, postScriptName: face.postScriptName, isItalic: face.isItalic), default: []].append(
+                candidates[FaceKey(face), default: []].append(
                     Candidate(face: face, state: state, dateAdded: cached.dateAdded, folderIDs: file.folderIDs, stamp: cached.stamp, app: file.appName)
                 )
             }
@@ -1667,7 +1580,7 @@ public final class LibraryScanner: Sendable {
         let library = Library(families: families, unreadableFiles: unreadable, activePaths: activePaths, fingerprint: hasher.finalize(), changedPaths: [],
                               unavailableFolders: reach.folders, onlineOnlyFiles: reach.onlineOnly, offlineFamilies: offline, offlinePaths: offlinePaths,
                               onlineOnlyFamilies: onlineOnlyFamilies.mapValues { $0.sorted() }, neverOnDisk: neverOnDisk, goneFiles: reach.goneFiles,
-                              explicitFolderTrees: nil, watchedFolders: input.folders)
+                              watchedFolders: input.folders)
         return (library, offlineKnown)
     }
 

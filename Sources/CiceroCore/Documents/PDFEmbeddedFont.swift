@@ -6,14 +6,6 @@ public struct PDFEmbeddedFont: Sendable {
     public let fontData: Data
     public let glyphMap: [Character: CGGlyph]
     public let glyphNames: [Character: String]
-    public let isCID: Bool
-
-    public init(fontData: Data, glyphMap: [Character: CGGlyph], glyphNames: [Character: String] = [:], isCID: Bool) {
-        self.fontData = fontData
-        self.glyphMap = glyphMap
-        self.glyphNames = glyphNames
-        self.isCID = isCID
-    }
 
     public func makeFont() -> (font: CTFont, glyphMap: ((Character) -> CGGlyph?)?)? {
         guard let provider = CGDataProvider(data: fontData as CFData),
@@ -178,7 +170,7 @@ private enum EmbeddedCollector {
                 if let name = encodingNames[Int(code)] { glyphNames[ch] = name }
             }
         }
-        return (base.lowercased(), PDFEmbeddedFont(fontData: fontData, glyphMap: glyphMap, glyphNames: glyphNames, isCID: isCID))
+        return (base.lowercased(), PDFEmbeddedFont(fontData: fontData, glyphMap: glyphMap, glyphNames: glyphNames))
     }
 
     private static func isSFNT(_ data: Data) -> Bool {

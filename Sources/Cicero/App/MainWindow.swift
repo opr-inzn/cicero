@@ -135,7 +135,8 @@ struct MainWindow: View {
         } set: { items in
             switch items.last(where: { $0.filter == nil }) {
             case .family(let id, let name)?: return model.openSuggestedFamily(id: id, name: name)
-            case .place(let item, let isExcluded, _)?: return model.addSuggestedPlace(item, isExcluded: isExcluded)
+            case .place(let item, let isExcluded, let title)?:
+                return model.addSuggestedPlace(item, isExcluded: isExcluded, title: title)
             default: break
             }
             let tokens = items.compactMap(\.filter)

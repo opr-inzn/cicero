@@ -16,19 +16,18 @@ public enum KnownFamilies {
         }
         return LibraryScanner.unifyingManufacturerCase(onlineOnly.sorted { $0.key < $1.key }.compactMap { name, paths in
             let local = listedByID[name]?.faces ?? []
-            struct Style: Hashable { let name: String, italic: Bool }
-            var seen = Set(local.map { Style(name: $0.face.postScriptName, italic: $0.face.isItalic) })
-            var copiesIn = Set<UUID>(), earliest: [Style: Date] = [:]
+            var seen = Set(local.map { FaceKey($0.face) })
+            var copiesIn = Set<UUID>(), earliest: [FaceKey: Date] = [:]
             let faces = paths.flatMap { path in (files[path]?.faces ?? []).map { (face: $0, path: path) } }.filter { found in
                 guard found.face.familyName == name else { return false }
-                let style = Style(name: found.face.postScriptName, italic: found.face.isItalic)
+                let style = FaceKey(found.face)
                 if let added = files[found.path]?.dateAdded { earliest[style] = min(earliest[style] ?? added, added) }
                 if seen.insert(style).inserted { return true }
                 copiesIn.formUnion(folderIDs(of: found.path))
                 return false
             }
             func added(_ face: FontFace, _ own: Date?) -> Date? {
-                [own, earliest[Style(name: face.postScriptName, italic: face.isItalic)]].compactMap(\.self).min()
+                [own, earliest[FaceKey(face)]].compactMap(\.self).min()
             }
             guard !faces.isEmpty || !copiesIn.isEmpty || !earliest.isEmpty else { return nil }
             let merged = local.map {

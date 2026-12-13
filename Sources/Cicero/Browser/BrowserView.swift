@@ -6,6 +6,11 @@ struct BrowserView: View {
     @Environment(AppModel.self) private var model
     @AppStorage("browser.mode") private var mode: BrowserMode = .grid
     @FocusState private var emptyFocused: Bool
+    @State private var gridRoom = FontGrid.GridRoom(width: 0, infoShown: 0)
+    @State private var gridHeight: CGFloat = 0
+    @State private var listWidth: CGFloat = 900
+    @State private var listHeight: CGFloat = 0
+    @State private var specimenHeight: CGFloat = 0
 
     var body: some View {
         if model.selection == .problems {
@@ -22,9 +27,9 @@ struct BrowserView: View {
         return ZStack {
             Group {
                 switch mode {
-                case .list: FontList()
-                case .grid: FontGrid(families: model.sortedFamilies)
-                case .specimens: SpecimenList(families: model.sortedFamilies)
+                case .list: FontList(visibleWidth: $listWidth, visibleHeight: $listHeight)
+                case .grid: FontGrid(families: model.sortedFamilies, gridRoom: $gridRoom, visibleHeight: $gridHeight)
+                case .specimens: SpecimenList(families: model.sortedFamilies, visibleHeight: $specimenHeight)
                 }
             }
             .allowsHitTesting(!isEmpty)
@@ -306,7 +311,7 @@ private struct RulesPanel: View {
 
     var body: some View {
         @Bindable var model = model
-        let smartSet = model.searchSmartSet
+        let rules = model.rulesToSave
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
@@ -329,12 +334,13 @@ private struct RulesPanel: View {
                     }
                     Spacer()
                     Button("Save as Smart Folder") {
-                        guard let smartSet else { return }
+                        guard let rules else { return }
+                        let smartSet = SmartSet(name: model.searchSmartSetName, rules: rules)
                         model.smartSetFromSearch = smartSet.id
                         model.ask { $0.editingSmartSet = smartSet }
                     }
-                    .disabled(smartSet == nil)
-                    .help(smartSet == nil ? "Smart Folders have no rule for some of these filters" : "Keep these rules as a Smart Folder")
+                    .disabled(rules == nil)
+                    .help(rules == nil ? "Smart Folders have no rule for some of these filters" : "Keep these rules as a Smart Folder")
                     Button("Clear") { model.clearSearch() }
                         .buttonStyle(.plain)
                         .foregroundStyle(.tint)

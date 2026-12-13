@@ -229,13 +229,14 @@ struct FontList: View {
     @AppStorage("fontList.columnWidths") private var columnWidths = ""
     @AppStorage("fontList.columnOrder") private var columnOrder = ""
     @State private var anchor = SelectionAnchor()
+    @State private var readAhead = ReadAhead()
     @State private var resizing: (column: FontListColumn, start: [FontListColumn: CGFloat])?
     @State private var dragWidths: [FontListColumn: CGFloat]?
     @State private var fitting: FontListColumn?
     @State private var moving: (column: FontListColumn, start: CGFloat, offset: CGFloat)?
     @FocusState private var focused: Bool
-    @State private var visibleWidth: CGFloat = 900
-    @State private var visibleHeight: CGFloat = 0
+    @Binding var visibleWidth: CGFloat
+    @Binding var visibleHeight: CGFloat
 
     var body: some View {
         let columns = shownColumns
@@ -255,7 +256,7 @@ struct FontList: View {
                                     previous: row.position > 0 ? rows[row.position - 1].id : nil,
                                     next: row.position + 1 < rows.count ? rows[row.position + 1].id : nil)
                             .modifier(FamilyItem(family: row.family, order: FamilyOrder(families), model: model, anchor: $anchor) { focused = true })
-                            .onAppear { ReadAhead.around(row.family, in: families) }
+                            .onAppear { readAhead.around(row.family, in: families) }
                     }
                 }
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
@@ -265,7 +266,7 @@ struct FontList: View {
                 .modifier(DeselectsOnEmptyClick(model: model, height: visibleHeight) { focused = true })
             }
             .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.width - $0.contentInsets.leading - $0.contentInsets.trailing } action: { _, width in
-                if width > 0 { visibleWidth = width }
+                if width > 0, width != visibleWidth { visibleWidth = width }
             }
             .topBar {
                 if !isEmpty { header(columns: columns, widths: widths, sort: sort).topBarTint() }

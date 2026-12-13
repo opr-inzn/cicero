@@ -11,9 +11,10 @@ struct FontGrid: View {
     @State private var coveredHidden: CGFloat?
     let families: [Family]
     @State private var anchor = SelectionAnchor()
+    @State private var readAhead = ReadAhead()
     @FocusState private var focused: Bool
-    @State private var gridRoom = GridRoom(width: 0, infoShown: 0)
-    @State private var visibleHeight: CGFloat = 0
+    @Binding var gridRoom: GridRoom
+    @Binding var visibleHeight: CGFloat
     @State private var shown: Shown?
 
     static let spacing: CGFloat = 12
@@ -97,7 +98,7 @@ struct FontGrid: View {
                                 Tile(family: family, sampleText: shown.text, sampleHeight: sampleHeight, baselineBelowCentre: measure.baselineBelowCentre, fit: fit,
                                      wraps: wraps, model: model)
                                     .modifier(FamilyItem(family: family, order: FamilyOrder(families), model: model, anchor: $anchor) { focused = true })
-                                    .onAppear { ReadAhead.around(family, in: families) }
+                                    .onAppear { readAhead.around(family, in: families) }
                             }
                         } header: {
                             if group.title != nil { FamilyGroupHeader(group: group, isFirst: group.id == groups.first?.id) }
@@ -109,7 +110,9 @@ struct FontGrid: View {
                 .frame(width: rowWidth)
                 // As wide as the scroll view leaves, never the tiles': measured from the tiles, a grid as wide as before the Info panel opened kept its columns and pushed the window's panes aside.
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                .onGeometryChange(for: GridRoom.self) { [infoShown] in GridRoom(width: $0.size.width, infoShown: infoShown) } action: { gridRoom = $0 }
+                .onGeometryChange(for: GridRoom.self) { [infoShown] in GridRoom(width: $0.size.width, infoShown: infoShown) } action: { room in
+                    if room.width > 0, room != gridRoom { gridRoom = room }
+                }
                 .cardsPadding(infoShown: infoShown, scale: scale, top: pinned == nil)
                 .scrollTopAnchor()
                 .modifier(DeselectsOnEmptyClick(model: model, height: visibleHeight) { focused = true })

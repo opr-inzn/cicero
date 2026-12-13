@@ -131,83 +131,27 @@ enum LibraryCache {
                 guard facesVersion == FaceCache.version || facesVersion == FaceCache.withoutSymbols || facesVersion == FaceCache.withoutFigures else { return nil }
                 let fingerprint = Int(try reader.i64())
                 let families: [Family]
-                var anyStateChanged = false
+                let anyStateChanged: Bool
                 if savedVersion == version {
+                    struct Chunk: @unchecked Sendable {
+                        let bytes: UnsafeRawBufferPointer
+                    }
                     let chunkCount = Int(try reader.u32())
-                    var lengths: [Int] = []
-                    lengths.reserveCapacity(chunkCount)
-                    for _ in 0..<chunkCount { lengths.append(Int(try reader.u32())) }
-                    var slices: [(offset: Int, length: Int)] = []
-                    slices.reserveCapacity(chunkCount)
-                    for length in lengths {
-                        let start = reader.offset
-                        _ = try reader.rawSlice(length)
-                        slices.append((start, length))
-                    }
-                    struct BufferBox: @unchecked Sendable {
-                        let base: UnsafeRawPointer
-                        let count: Int
-                    }
-                    guard let rawBase = buffer.baseAddress else { return nil }
-                    let box = BufferBox(base: rawBase, count: buffer.count)
-                    let results = slices.concurrentMap { slice -> (families: [Family], changed: Bool)? in
-                        guard slice.offset + slice.length <= box.count else { return nil }
-                        let sub = UnsafeRawBufferPointer(start: box.base + slice.offset, count: slice.length)
-                        return try? decodeChunk(sub, current: current)
-                    }
+                    guard chunkCount <= reader.remaining / 8 else { return nil }
+                    let lengths = try (0..<chunkCount).map { _ in Int(try reader.u32()) }
+                    let chunks = try lengths.map { Chunk(bytes: try reader.rawSlice($0)) }
+                    let parts = chunks.concurrentMap { chunk in
+                        var reader = ByteReader(buffer: chunk.bytes)
+                        return try? decodeFamilies(&reader, legacy: false, current: current)
+                    }.compactMap { $0 }
+                    guard parts.count == chunkCount else { return nil }
+                    anyStateChanged = parts.contains(where: \.changed)
                     var combined: [Family] = []
-                    var totalFamilies = 0
-                    for part in results {
-                        guard let part else { return nil }
-                        totalFamilies += part.families.count
-                        if part.changed { anyStateChanged = true }
-                    }
-                    combined.reserveCapacity(totalFamilies)
-                    for part in results { combined.append(contentsOf: part!.families) }
+                    combined.reserveCapacity(parts.reduce(0) { $0 + $1.families.count })
+                    for part in parts { combined.append(contentsOf: part.families) }
                     families = combined
                 } else {
-                    let count = Int(try reader.u32())
-                    var members: [SavedFamily] = []
-                    members.reserveCapacity(min(count, reader.remaining / 32))
-                    for _ in 0..<count {
-                        let name = try reader.string()
-                        let manufacturer = try reader.optionalString()
-                        var folderIDs = Set<UUID>()
-                        for _ in 0..<Int(try reader.u32()) { folderIDs.insert(try reader.uuid()) }
-                        let faceCount = Int(try reader.u32())
-                        var faces: [LibraryFace] = []
-                        faces.reserveCapacity(min(faceCount, reader.remaining / 16))
-                        for _ in 0..<faceCount {
-                            let path = try reader.string()
-                            let face = try reader.face(path: path)
-                            let app = try reader.optionalString()
-                            let savedState = try reader.state()
-                            let state = current(savedState, path, app)
-                            var faceChanged = state != savedState
-                            let dateAdded = try reader.optionalDouble().map { Date(timeIntervalSinceReferenceDate: $0) }
-                            var faceFolderIDs = Set<UUID>()
-                            for _ in 0..<Int(try reader.u32()) { faceFolderIDs.insert(try reader.uuid()) }
-                            var copies: [FaceCopy] = []
-                            for _ in 0..<Int(try reader.u32()) {
-                                let path = try reader.string()
-                                let face = try reader.face(path: path)
-                                let app = try reader.optionalString()
-                                let savedCopyState = try reader.state()
-                                let copyState = current(savedCopyState, path, app)
-                                if copyState != savedCopyState { faceChanged = true }
-                                copies.append(FaceCopy(face: face, state: copyState, app: app))
-                            }
-                            if faceChanged { anyStateChanged = true }
-                            faces.append(rankedFace(face: face, state: state, app: app, copies: copies, dateAdded: dateAdded,
-                                                    folderIDs: faceFolderIDs, rerank: faceChanged))
-                        }
-                        guard !faces.isEmpty else { return nil }
-                        members.append(SavedFamily(name: name, manufacturer: manufacturer, folderIDs: folderIDs, faces: faces))
-                    }
-                    families = members.concurrentMap { family in
-                        Family(name: family.name, faces: family.faces, state: LibraryScanner.familyState(of: family.faces),
-                               folderIDs: family.folderIDs, manufacturer: family.manufacturer)
-                    }
+                    (families, anyStateChanged) = try decodeFamilies(&reader, legacy: true, current: current)
                 }
                 let unreadable = try reader.strings()
                 var activePaths = Set(try reader.strings())
@@ -287,14 +231,10 @@ enum LibraryCache {
         return LibraryFace(face: winner.face, state: winner.state, copies: Array(all.dropFirst()), dateAdded: dateAdded, app: winner.app, folderIDs: folderIDs)
     }
 
-    private static func decodeChunk(_ buffer: UnsafeRawBufferPointer, current: (FaceState, String, String?) -> FaceState) throws -> (families: [Family], changed: Bool) {
-        var reader = ByteReader(buffer: buffer)
+    private static func decodeFamilies(_ reader: inout ByteReader, legacy: Bool, current: (FaceState, String, String?) -> FaceState) throws -> (families: [Family], changed: Bool) {
         let count = Int(try reader.u32())
-        var families: [Family] = []
-        families.reserveCapacity(min(count, reader.remaining / 32))
         var anyChanged = false
         var singleFolderCache: [UUID: Set<UUID>] = [:]
-        var manufacturerCache: [String: String] = [:]
         func folderSet() throws -> Set<UUID> {
             let n = Int(try reader.u32())
             if n == 0 { return [] }
@@ -305,25 +245,13 @@ enum LibraryCache {
                 singleFolderCache[id] = set
                 return set
             }
+            guard n <= reader.remaining / 16 else { throw LibraryCacheUnknown() }
             var set = Set<UUID>()
             set.reserveCapacity(n)
             for _ in 0..<n { set.insert(try reader.uuid()) }
             return set
         }
-        for _ in 0..<count {
-            let name = try reader.string()
-            var manufacturer = try reader.optionalString()
-            if let m = manufacturer {
-                if let interned = manufacturerCache[m] { manufacturer = interned } else { manufacturerCache[m] = m }
-            }
-            let folderIDs = try folderSet()
-            let regularIndex = Int(try reader.u32())
-            let classCode = Int(try reader.u8())
-            guard classCode < classifications.count else { throw LibraryCacheUnknown() }
-            let classification = classifications[classCode]
-            let mixesSerifAndSans = try reader.u8() != 0
-            let rangeLabel = try reader.string()
-            let fileKinds = try reader.string()
+        func readFaces(regularIndex: Int) throws -> [LibraryFace] {
             let faceCount = Int(try reader.u32())
             guard faceCount > 0, regularIndex < faceCount else { throw LibraryCacheUnknown() }
             var faces: [LibraryFace] = []
@@ -353,6 +281,42 @@ enum LibraryCache {
                 faces.append(rankedFace(face: face, state: state, app: app, copies: copies, dateAdded: dateAdded,
                                         folderIDs: faceFolderIDs, rerank: faceChanged))
             }
+            return faces
+        }
+        if legacy {
+            var members: [SavedFamily] = []
+            members.reserveCapacity(min(count, reader.remaining / 32))
+            for _ in 0..<count {
+                let name = try reader.string()
+                let manufacturer = try reader.optionalString()
+                let folderIDs = try folderSet()
+                let faces = try readFaces(regularIndex: 0)
+                members.append(SavedFamily(name: name, manufacturer: manufacturer, folderIDs: folderIDs, faces: faces))
+            }
+            let families = members.concurrentMap { family in
+                Family(name: family.name, faces: family.faces, state: LibraryScanner.familyState(of: family.faces),
+                       folderIDs: family.folderIDs, manufacturer: family.manufacturer)
+            }
+            return (families, anyChanged)
+        }
+        var manufacturerCache: [String: String] = [:]
+        var families: [Family] = []
+        families.reserveCapacity(min(count, reader.remaining / 32))
+        for _ in 0..<count {
+            let name = try reader.string()
+            var manufacturer = try reader.optionalString()
+            if let m = manufacturer {
+                if let interned = manufacturerCache[m] { manufacturer = interned } else { manufacturerCache[m] = m }
+            }
+            let folderIDs = try folderSet()
+            let regularIndex = Int(try reader.u32())
+            let classCode = Int(try reader.u8())
+            guard classCode < classifications.count else { throw LibraryCacheUnknown() }
+            let classification = classifications[classCode]
+            let mixesSerifAndSans = try reader.u8() != 0
+            let rangeLabel = try reader.string()
+            let fileKinds = try reader.string()
+            let faces = try readFaces(regularIndex: regularIndex)
             families.append(Family(
                 name: name, faces: faces, state: LibraryScanner.familyState(of: faces), folderIDs: folderIDs,
                 manufacturer: manufacturer, regularIndex: regularIndex, classification: classification,

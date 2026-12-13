@@ -107,7 +107,9 @@ nonisolated enum ScrollTop: Hashable {
 
 extension View {
     func visibleHeight(_ height: Binding<CGFloat>) -> some View {
-        onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom } action: { height.wrappedValue = $1 }
+        onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom } action: { _, value in
+            if value > 0, value != height.wrappedValue { height.wrappedValue = value }
+        }
     }
 
     func findsScrollView(_ ref: ScrollViewRef) -> some View {
@@ -459,20 +461,31 @@ private struct TargetsMenu: View {
     }
 }
 
-enum ReadAhead {
-    static let before = 20
-    static let after = 80
+final class ReadAhead {
+    private var last: (order: FamilyOrder, index: Int)?
+    private var requested: Range<Int>?
 
-    private static var last: (order: FamilyOrder, index: Int)?
-
-    static func around(_ family: Family, in families: [Family], before: Int = Self.before, after: Int = Self.after,
-                       faces: (ArraySlice<Family>) -> [FontFace] = { $0.map(\.regular.face) }) {
+    func around(_ family: Family, in families: [Family], before: Int = 20, after: Int = 80,
+                faces: (ArraySlice<Family>) -> [FontFace] = { $0.map(\.regular.face) }) {
         let order = FamilyOrder(families)
-        let start = last?.order == order ? min(last!.index, families.count - 1) : 0
-        guard let index = place(of: family.id, in: families, from: start) else { return }
+        if last?.order != order { last = nil }
+        guard let index = Self.place(of: family.id, in: families, from: last?.index ?? 0) else { return }
+        let previous = last == nil ? nil : requested
         last = (order, index)
-        let near = families[max(0, index - before) ..< min(families.count, index + after)]
-        FontLoader.shared.prefetch(faces(near))
+        let range = max(0, index - before) ..< min(families.count, index + after)
+        if requested == nil { DispatchQueue.main.async { self.requested = nil } }
+        guard let previous, previous.overlaps(range) else {
+            requested = range
+            FontLoader.shared.prefetch(faces(families[range]))
+            return
+        }
+        requested = min(range.lowerBound, previous.lowerBound)..<max(range.upperBound, previous.upperBound)
+        if range.lowerBound < previous.lowerBound {
+            FontLoader.shared.prefetch(faces(families[range.lowerBound..<previous.lowerBound]))
+        }
+        if range.upperBound > previous.upperBound {
+            FontLoader.shared.prefetch(faces(families[previous.upperBound..<range.upperBound]))
+        }
     }
 
     private static func place(of id: String, in families: [Family], from start: Int) -> Int? {

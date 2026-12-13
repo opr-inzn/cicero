@@ -98,6 +98,16 @@ extension Classification {
     }
 }
 
+extension SidebarItem {
+    var location: (id: UUID, relativePath: String?)? {
+        switch self {
+        case .folder(let id): (id, nil)
+        case .subfolder(let id, let path): (id, path)
+        default: nil
+        }
+    }
+}
+
 extension AppModel {
     // MARK: Families
 
@@ -105,24 +115,14 @@ extension AppModel {
 
     var shownPlaces: Set<SidebarItem> {
         guard documentList == nil, similarFamilyID == nil, externalSimilar == nil, !selectedItems.isEmpty else { return [] }
-        return selectedItems.allSatisfy {
-            switch $0 {
-            case .folder, .subfolder: true
-            default: false
-            }
-        } ? selectedItems : []
+        return selectedItems.allSatisfy { $0.location != nil } ? selectedItems : []
     }
 
     var shownPlace: SidebarItem? {
         shownPlaces.count == 1 ? shownPlaces.first : nil
     }
 
-    var shownLocation: UUID? {
-        switch shownPlace {
-        case .folder(let id), .subfolder(let id, _): id
-        default: nil
-        }
-    }
+    var shownLocation: UUID? { shownPlace?.location?.id }
 
     func shown(_ family: Family) -> Family {
         let places = shownPlaces
@@ -146,28 +146,16 @@ extension AppModel {
             return { copy in
                 added.contains(copy.face.path) || copy.state.isActive && records.installedCopies[copy.face.path].map(added.contains) == true
             }
-        case .folder(let id):
-            guard let folder = folder(id) else { return nil }
-            let prefixes = FolderPath.prefixes(of: folder)
-            let isInside = { (path: String) in prefixes.contains(where: path.hasPrefix) && !locations.isInInactiveFolder(path) }
-            let hasApp = folder.appName != nil
-            return { copy in
-                isInside(copy.face.path)
-                    || copy.state.isActive && records.installedCopies[copy.face.path].map(isInside) == true
-                    || hasApp && records.appFolderOrigins[copy.face.path].map(isInside) == true
-            }
-        case .subfolder(let id, let relativePath):
-            guard let folder = folder(id) else { return nil }
-            let prefixes = FolderPath.prefixes(of: folder, relativePath: relativePath)
-            let isInside = { (path: String) in prefixes.contains(where: path.hasPrefix) && !locations.isInInactiveFolder(path) }
-            let hasApp = folder.appName != nil
-            return { copy in
-                isInside(copy.face.path)
-                    || copy.state.isActive && records.installedCopies[copy.face.path].map(isInside) == true
-                    || hasApp && records.appFolderOrigins[copy.face.path].map(isInside) == true
-            }
         default:
-            return nil
+            guard let location = place.location, let folder = folder(location.id) else { return nil }
+            let prefixes = FolderPath.prefixes(of: folder, relativePath: location.relativePath)
+            let isInside = { (path: String) in prefixes.contains(where: path.hasPrefix) && !locations.isInInactiveFolder(path) }
+            let hasApp = folder.appName != nil
+            return { copy in
+                isInside(copy.face.path)
+                    || copy.state.isActive && records.installedCopies[copy.face.path].map(isInside) == true
+                    || hasApp && records.appFolderOrigins[copy.face.path].map(isInside) == true
+            }
         }
     }
 
@@ -273,20 +261,11 @@ extension AppModel {
     }
 
     func automaticStyle(of family: Family) -> (face: LibraryFace, weight: Double) {
-        family.previewStyle(for: SearchQuery(appliedSearch), tokens: searchTokens)
+        family.previewStyle(for: appliedQuery, tokens: searchTokens)
     }
 
     func tokenSuggestions(for typed: String) -> [SearchToken] {
         SearchToken.suggestions(for: typed, besides: searchTokens).map(\.token)
-    }
-
-    func placeMatches(for typed: String) -> [(item: SidebarItem, isExcluded: Bool, typed: String)] {
-        let places = searchPlaces.filter { !selectedItems.contains($0.item) }
-        let chosen = Set(searchRules.map { SearchPlace(field: $0.field, comparison: $0.comparison, value: $0.value) })
-        return SearchToken.placeSuggestions(for: typed, among: places.map { ($0.item, $0.title) }).filter { match in
-            guard let rule = data.smartRule(for: match.item, isExcluded: match.isExcluded) else { return false }
-            return !chosen.contains(SearchPlace(field: rule.field, comparison: rule.comparison, value: rule.value))
-        }
     }
 
     private struct SearchPlace: Hashable {
@@ -296,61 +275,72 @@ extension AppModel {
     }
 
     struct PlaceSuggestion {
-        var item: SidebarItem
-        var isExcluded: Bool
         var row: SidebarRow
+        var isExcluded: Bool
 
         var id: String { (isExcluded ? "not." : "") + row.key }
     }
 
-    func placeSuggestions(for typed: String) -> [(section: String, rows: [PlaceSuggestion])] {
-        guard typed.split(whereSeparator: \.isWhitespace).contains(where: { $0.count >= 2 }) else { return [] }
-        let rows = Dictionary(searchPlaces.map { ($0.item, $0) }) { first, _ in first }
-        let found = placeMatches(for: typed).prefix(Self.placeSuggestionLimit)
-            .compactMap { match in rows[match.item].map { PlaceSuggestion(item: match.item, isExcluded: match.isExcluded, row: $0) } }
+    func placeSuggestions(for query: SearchQuery) -> [(section: String, rows: [PlaceSuggestion])] {
+        guard query.input.split(whereSeparator: \.isWhitespace).contains(where: { $0.count >= 2 }) else { return [] }
+        let chosen = Set(searchRules.map { SearchPlace(field: $0.field, comparison: $0.comparison, value: $0.value) })
+        let selected = selectedItems
         var sections: [(section: String, rows: [PlaceSuggestion])] = []
-        for match in found {
-            let section = placeSection(of: match.row.item)
-            if let index = sections.firstIndex(where: { $0.section == section }) {
-                sections[index].rows.append(match)
-            } else {
-                sections.append((section, [match]))
+        var count = 0
+        for list in ["library"] + SidebarSection.allCases.map(\.rawValue) {
+            var matches: [PlaceSuggestion] = []
+            for row in rows(inList: list) where !selected.contains(row.item) {
+                guard let match = query.placeSuggestion(for: row.title),
+                      let rule = data.smartRule(for: row.item, isExcluded: match.isExcluded),
+                      !chosen.contains(SearchPlace(field: rule.field, comparison: rule.comparison, value: rule.value)) else { continue }
+                matches.append(PlaceSuggestion(row: row, isExcluded: match.isExcluded))
+                count += 1
+                if count == Self.placeSuggestionLimit { break }
             }
+            if !matches.isEmpty { sections.append((SidebarSection(rawValue: list)?.title ?? "Library", matches)) }
+            if count == Self.placeSuggestionLimit { break }
         }
         return sections
     }
 
     static let placeSuggestionLimit = 8
 
-    var orderedSelection: [SidebarItem] {
-        guard selectedItems.count > 1 else { return Array(selectedItems) }
-        return SidebarSection.allCases.flatMap(allRows(for:)).map(\.item).filter(selectedItems.contains)
+    var orderedSelectionRows: [SidebarRow] {
+        let selected = selectedItems
+        let lists = Set(selected.map(sidebarList(of:)))
+        return SidebarSection.allCases.filter { lists.contains($0.rawValue) }.flatMap { section in
+            allRows(for: section).filter { selected.contains($0.item) }
+        }
     }
 
-    var searchPlaces: [SidebarRow] {
-        libraryRows.filter { $0.item != .all && $0.item != .problems } + SidebarSection.allCases.flatMap(allRows(for:))
+    private var orderedSelection: [SidebarItem] {
+        selectedItems.count > 1 ? orderedSelectionRows.map(\.item) : Array(selectedItems)
     }
 
-    func placeSection(of item: SidebarItem) -> String {
-        SidebarSection(rawValue: sidebarList(of: item))?.title ?? "Library"
-    }
-
-    func placeRow(_ item: SidebarItem) -> SidebarRow? {
-        searchPlaces.first { $0.item == item }
-    }
-
-    var searchSmartSet: SmartSet? {
+    var rulesToSave: [SmartRule]? {
         guard appliedSearch.trimmingCharacters(in: .whitespaces).isEmpty, searchText.trimmingCharacters(in: .whitespaces).isEmpty,
               documentList == nil, similarFamilyID == nil, externalSimilar == nil,
               let rules = data.smartRules(showing: orderedSelection, tokens: searchTokens, rules: searchRules, matchAll: searchMatchAll),
               !rules.isEmpty else { return nil }
+        return rules
+    }
+
+    var searchSmartSetName: String {
+        var lists: [String: [SidebarRow]] = [:]
+        func title(_ item: SidebarItem) -> String? {
+            guard item != .all, item != .problems else { return nil }
+            let list = sidebarList(of: item)
+            if lists[list] == nil { lists[list] = rows(inList: list) }
+            return lists[list]?.first { $0.item == item }?.title
+        }
         let statuses: [String: SidebarItem] = ["hasActive": .active, "hasInactive": .inactive, "system": .system]
         let ruleNames = searchRules.flatMap(\.leaves).compactMap { rule in
-            (rule.field == .status ? statuses[rule.value] : rule.sidebarItem).flatMap(placeRow)
-                .map { rule.comparison == .isNot ? "Not \($0.title)" : $0.title }
+            (rule.field == .status ? statuses[rule.value] : rule.sidebarItem).flatMap(title)
+                .map { rule.comparison == .isNot ? "Not \($0)" : $0 }
         }
-        let names = orderedSelection.filter { $0 != .all }.compactMap { placeRow($0)?.title } + searchTokens.map(\.title) + ruleNames
-        return SmartSet(name: names.joined(separator: ", "), rules: rules)
+        let selected = selectedItems.count > 1 ? orderedSelectionRows.map(\.title) : selectedItems.compactMap(title)
+        let names = selected + searchTokens.map(\.title) + ruleNames
+        return names.joined(separator: ", ")
     }
 
     // MARK: The list
@@ -408,16 +398,17 @@ extension AppModel {
         defer { measuring.end(detail: "\(visibleFamilies.count) rows") }
         #endif
         let inputs = FontRow.Inputs(self)
-        let unsorted = visibleFamilies.map { FontRow($0, coverage: sources, inputs: inputs, model: self) }
-        var rows = order.isEmpty ? unsorted : unsorted.sorted(using: order)
+        let listed = visibleFamilies
+        var rows = listed.map { FontRow($0, coverage: sources, inputs: inputs, model: self) }
+        if !order.isEmpty { rows.sort(using: order) }
         for index in rows.indices { rows[index].position = index }
-        let families = rows.map(\.family)
+        let families = order.isEmpty ? listed : rows.map(\.family)
         fontRowsCache = (key, rows, families)
         return (rows, families)
     }
 
     private func computeVisibleFamilies() -> [Family] {
-        let query = SearchQuery(appliedSearch)
+        let query = appliedQuery
         let rules = searchRules.isEmpty ? nil : matcher(for: SmartSet(name: "", matchAll: searchMatchAll, rules: searchRules))
         func matching(_ query: SearchQuery) -> (Family) -> Bool {
             let search = searchMatcher(query, tokens: searchTokens)
@@ -460,12 +451,12 @@ extension AppModel {
     }
 
     var hasOwnOrder: Bool { similarFamilyID != nil || externalSimilar != nil || selectedItems == [.recent] }
+    var listsInLibraryOrder: Bool { !hasOwnOrder && documentList == nil }
 
-    func searchSuggestions(for typed: String) -> [Family] {
-        let query = SearchQuery(typed)
+    func searchSuggestions(for query: SearchQuery) -> [Family] {
         guard !query.isEmpty else { return [] }
         let candidates = listedFamilies(where: { _ in true })
-        if !hasOwnOrder && documentList == nil {
+        if listsInLibraryOrder {
             var prefix: [Family] = []
             var word: [Family] = []
             var gapless: [Family] = []

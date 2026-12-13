@@ -211,7 +211,8 @@ final class AppModel {
             if !searchText.isEmpty { lastTyped = searchText }
         }
     }
-    private(set) var appliedSearch = ""
+    private(set) var appliedQuery = SearchQuery("")
+    var appliedSearch: String { appliedQuery.input }
     private(set) var searchTokens: [SearchToken] = []
     var searchRules: [SmartRule] = [] {
         didSet { if searchRules.isEmpty, !searchMatchAll { searchMatchAll = true } }
@@ -995,13 +996,14 @@ final class AppModel {
         searchRules.append(rule)
     }
 
-    func addSuggestedPlace(_ item: SidebarItem, isExcluded: Bool) {
-        let rest = placeMatches(for: lastTyped).first { $0.item == item && $0.isExcluded == isExcluded }?.typed ?? ""
+    func addSuggestedPlace(_ item: SidebarItem, isExcluded: Bool, title: String) {
+        let query = appliedSearch == lastTyped ? appliedQuery : SearchQuery(lastTyped)
+        let remaining = if let match = query.placeSuggestion(for: title), match.isExcluded == isExcluded { match.remaining } else { "" }
         addSearchPlace(item, isExcluded: isExcluded)
         isAddingSearchToken = true
         DispatchQueue.main.async { self.isAddingSearchToken = false }
-        lastTyped = rest
-        Task { @MainActor in self.searchText = rest }
+        lastTyped = remaining
+        Task { @MainActor in self.searchText = remaining }
     }
 
     func removeSearchToken(_ token: SearchToken) {
@@ -1027,7 +1029,7 @@ final class AppModel {
     private func scheduleSearch() {
         searchTask?.cancel()
         guard !searchText.isEmpty else {
-            appliedSearch = ""
+            if !appliedSearch.isEmpty { appliedQuery = SearchQuery("") }
             return
         }
         let currentLibrary = library
@@ -1038,8 +1040,8 @@ final class AppModel {
             #if CICERO_MEASURE
             self.searchApplies?()
             #endif
-            self.appliedSearch = self.searchText
-            let name = SearchQuery(self.searchText).text
+            self.appliedQuery = SearchQuery(self.searchText)
+            let name = self.appliedQuery.text
             if let family = self.visibleFamilies.first(where: { $0.name.lowercased() == name }) {
                 self.jumpTargets = [family.id]
             }

@@ -81,39 +81,46 @@ public enum ListCommand {
 
     public static func run(_ what: What, options: FindOptions = FindOptions(), in context: LibraryContext) throws -> JSON {
         var answer = JSONObject.answer()
-        let families = context.listedFamilies
         switch what {
         case .families:
             return try FindCommand.run(options, in: context)
         case .tags:
-            func onlineOnly(_ id: String) -> Bool { context.library.onlineOnlyFamilies[id] != nil && context.library.family(id) == nil }
-            let counts = Dictionary(grouping: families.flatMap { context.data.tags(of: $0.id) }, by: { $0 }).mapValues(\.count)
+            var counts: [String: Int] = [:], onlineCounts: [String: Int] = [:]
+            for (id, tags) in context.data.familyTags {
+                if let family = context.library.family(id) {
+                    guard context.data.lists(family) else { continue }
+                    for tag in Set(tags) { counts[tag, default: 0] += 1 }
+                } else if context.library.onlineOnlyFamilies[id] != nil {
+                    for tag in Set(tags) { onlineCounts[tag, default: 0] += 1 }
+                }
+            }
             answer.set("tags", context.data.orderedTags.map { tag -> JSON in
                 var object = JSONObject()
                 object.set("name", tag)
                 object.set("color", context.data.tagColors[tag]?.rawValue)
                 object.set("familyCount", counts[tag] ?? 0)
-                object.set("onlineOnlyFamilyCount", context.data.families(tagged: tag).count { onlineOnly($0) })
+                object.set("onlineOnlyFamilyCount", onlineCounts[tag] ?? 0)
                 return object.json
             })
         case .folders:
-            let listed = Set(families.map(\.id))
             func onlineOnly(_ id: String) -> Bool { context.library.onlineOnlyFamilies[id] != nil && context.library.family(id) == nil }
+            let listed = Set(context.listedFamilies.map(\.id))
             answer.set("folders", context.data.sets.map { set -> JSON in
+                let members = context.data.members(ofSet: set.id).families
                 var object = JSONObject()
                 object.set("id", set.id.uuidString)
                 object.set("name", set.name)
                 object.set("parent", set.parentID?.uuidString)
                 object.set("path", context.data.path(ofSet: set.id))
-                object.set("familyCount", context.data.members(ofSet: set.id).families.count { listed.contains($0) })
-                object.set("ownFamilyCount", set.memberFamilies.count { listed.contains($0) })
-                object.set("onlineOnlyFamilyCount", context.data.members(ofSet: set.id).families.count { onlineOnly($0) })
+                object.set("familyCount", members.count(where: listed.contains))
+                object.set("ownFamilyCount", set.memberFamilies.count(where: listed.contains))
+                object.set("onlineOnlyFamilyCount", members.count(where: onlineOnly))
                 return object.json
             })
         case .locations:
             answer.set("locations", locations(context))
         case .foundries:
-            let counts = Dictionary(grouping: families.compactMap(context.foundryName), by: { $0 }).mapValues(\.count)
+            let counts = Dictionary(grouping: context.listedFamilies.compactMap(context.foundryName), by: { $0 }).mapValues(\.count)
             answer.set("foundries", counts.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map { name -> JSON in
                 var object = JSONObject()
                 object.set("name", name)

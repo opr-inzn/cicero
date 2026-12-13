@@ -745,18 +745,6 @@ private final class IdenticalCopyCache: @unchecked Sendable {
 }
 
 struct SpareCopies: Sendable {
-    private struct FaceKey: Hashable {
-        var family: String
-        var postScriptName: String
-        var isItalic: Bool
-
-        init(_ face: FontFace) {
-            family = face.familyName
-            postScriptName = face.postScriptName
-            isItalic = face.isItalic
-        }
-    }
-
     struct FileID: Hashable {
         var device: Int32
         var inode: UInt64

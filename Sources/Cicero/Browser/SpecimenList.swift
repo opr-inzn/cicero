@@ -8,8 +8,9 @@ struct SpecimenList: View {
     @Environment(\.ignoresStartFocus) private var ignoresStartFocus
     let families: [Family]
     @State private var anchor = SelectionAnchor()
+    @State private var readAhead = ReadAhead()
     @FocusState private var focused: Bool
-    @State private var visibleHeight: CGFloat = 0
+    @Binding var visibleHeight: CGFloat
 
     var body: some View {
         let pinned = model.similarFamilyID.flatMap { id in families.first?.id == id ? families.first : nil }
@@ -52,7 +53,7 @@ struct SpecimenList: View {
     }
 
     private func prefetchStyles(near family: Family) {
-        ReadAhead.around(family, in: families, before: 4, after: 12) { near in
+        readAhead.around(family, in: families, before: 4, after: 12) { near in
             near.flatMap { $0.faces.prefix(Specimen.styleLimit).map(\.face) }
         }
     }

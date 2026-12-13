@@ -23,24 +23,25 @@ struct SearchSuggestions: View {
                 SuggestionsHeader(title: "Filters")
             }
         }
-        ForEach(model.placeSuggestions(for: model.searchText), id: \.section) { section in
+        let query = SearchQuery(model.searchText)
+        ForEach(model.placeSuggestions(for: query), id: \.section) { section in
             Section {
                 ForEach(section.rows, id: \.id) { match in
-                    let title = match.isExcluded ? "Not \(match.row.title)" : match.row.title
+                    let suggestion = SearchItem.place(match.row.item, isExcluded: match.isExcluded, title: match.row.title)
                     Label {
-                        Text(title)
+                        Text(suggestion.title)
                     } icon: {
                         PlaceIcon(row: match.row)
                             .frame(width: 28)
                             .padding(.trailing, 2)
                     }
-                    .searchCompletion(SearchItem.place(match.item, isExcluded: match.isExcluded, title: title))
+                    .searchCompletion(suggestion)
                 }
             } header: {
                 SuggestionsHeader(title: section.section)
             }
         }
-        let families = model.searchSuggestions(for: model.searchText)
+        let families = model.searchSuggestions(for: query)
         if !families.isEmpty {
             Section {
                 ForEach(families) { family in
@@ -73,7 +74,8 @@ enum SearchItem: Hashable, Identifiable {
 
     var title: String {
         switch self {
-        case .filter(_, let title), .place(_, _, let title): title
+        case .filter(_, let title): title
+        case .place(_, let isExcluded, let title): isExcluded ? "Not \(title)" : title
         case .family(_, let name): name
         }
     }

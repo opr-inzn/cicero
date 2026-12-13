@@ -68,6 +68,7 @@ public struct FamilyFilters {
         let library = library, data = data
         let searchFields = library.resolvedSearchFields()
         let notes = data.familyNotes.mapValues { $0.lowercased() }
+        let tagTerms = Dictionary(data.tags.map { ($0, $0.lowercased()) }, uniquingKeysWith: { first, _ in first })
         let foundryName = data.foundryNamer(), classificationName = classificationNamer()
         var classificationTerms: [String: [String]] = [:]
         for name in data.classifications { classificationTerms[name] = [name.lowercased()] }
@@ -79,7 +80,12 @@ public struct FamilyFilters {
             guard tokens.isEmpty || family.matches(tokens) else { return false }
             let foundry = foundryName(family).flatMap { $0 == family.manufacturer ? nil : $0.lowercased() }
             let classification = classificationName(family)
-            let terms = (classificationTerms[classification] ?? [classification.lowercased()]) + data.tags(of: family.id).map { $0.lowercased() }
+            var terms = classificationTerms[classification] ?? [classification.lowercased()]
+            if let tags = data.familyTags[family.id] {
+                for tag in tags {
+                    if let term = tagTerms[tag] { terms.append(term) }
+                }
+            }
             return library.matches(family, search: search, fields: searchFields, note: notes[family.id],
                                    texts: (foundry.map { [$0] } ?? []) + moreTexts(family), terms: terms)
         }
@@ -154,13 +160,17 @@ public struct FamilyFilters {
             case .beginsWith: return { family in names(family).contains { $0.hasPrefix(lower) } }
             default: return { family in names(family).contains(lower) }
             }
-        case .foundry:
+        case .foundry where rule.comparison == .contains:
             let foundryName = data.foundryNamer()
-            if rule.comparison == .contains {
-                let lower = value.lowercased()
-                return { lower.isEmpty || (foundryName($0) ?? "").lowercased().contains(lower) }
-            }
-            return compare { foundryName($0) == value }
+            let lower = value.lowercased()
+            return { lower.isEmpty || (foundryName($0) ?? "").lowercased().contains(lower) }
+        case .folder:
+            let parts = value.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
+            guard let first = parts.first, let id = UUID(uuidString: String(first)) else { return { _ in negate } }
+            return compare(filter(for: parts.count == 1 ? .folder(id) : .subfolder(id, String(parts[1]))))
+        case .foundry, .classification, .tag, .set:
+            guard let item = rule.sidebarItem else { return { _ in negate } }
+            return compare(filter(for: item))
         case .designer:
             let lower = value.lowercased()
             func designers(_ family: Family) -> [String] { family.faces.compactMap { $0.face.designer?.lowercased() } }
@@ -169,12 +179,6 @@ public struct FamilyFilters {
             case .doesNotContain: return { family in lower.isEmpty || !designers(family).contains { $0.contains(lower) } }
             default: return { family in designers(family).contains(lower) }
             }
-        case .classification:
-            let classificationName = classificationNamer()
-            return compare { classificationName($0) == value }
-        case .tag:
-            let tagged = data.families(tagged: value)
-            return compare { tagged.contains($0.id) }
         case .note:
             let lower = value.lowercased()
             guard !lower.isEmpty else { return { _ in true } }
@@ -188,28 +192,12 @@ public struct FamilyFilters {
             let noted = data.familyNotes
             return compare { noted[$0.id] != nil }
         case .rating:
-            let ratings = data.familyRatings
-            let stars = Int(value) ?? 0
-            switch rule.comparison {
-            case .greaterThan: return { ratings[$0.id, default: 0] > stars }
-            case .lessThan: return { ratings[$0.id, default: 0] < stars }
-            default: return compare { ratings[$0.id, default: 0] == stars }
-            }
-        case .set:
-            let members = UUID(uuidString: value).map { data.members(ofSet: $0).families } ?? []
-            return compare { members.contains($0.id) }
-        case .folder:
-            if let slash = value.firstIndex(of: "/"), let id = UUID(uuidString: String(value[..<slash])) {
-                let relativePath = String(value[value.index(after: slash)...])
-                let families = library.folderTree(for: id)?.nodes[relativePath]?.families ?? []
-                return compare { families.contains($0.id) }
-            }
-            let id = UUID(uuidString: value)
-            return compare { id.map($0.folderIDs.contains) ?? false }
+            let matches = data.ratingMatcher(for: rule)
+            return { matches($0.id) }
         case .status where value == "hasActive":
-            return compare { $0.hasActive }
+            return compare(filter(for: .active))
         case .status where value == "hasInactive":
-            return compare { family in family.faces.contains { $0.state == .inactive } }
+            return compare(filter(for: .inactive))
         case .status:
             return compare { family in
                 switch (family.state, value) {
@@ -282,6 +270,16 @@ public struct FamilyFilters {
 }
 
 extension UserData {
+    public func ratingMatcher(for rule: SmartRule) -> (String) -> Bool {
+        let ratings = familyRatings, stars = Int(rule.value) ?? 0
+        switch rule.comparison {
+        case .greaterThan: return { ratings[$0, default: 0] > stars }
+        case .lessThan: return { ratings[$0, default: 0] < stars }
+        case .isNot: return { ratings[$0, default: 0] != stars }
+        default: return { ratings[$0, default: 0] == stars }
+        }
+    }
+
     public func smartRules(showing items: [SidebarItem], tokens: [SearchToken], rules searchRules: [SmartRule] = [],
                            matchAll: Bool = true) -> [SmartRule]? {
         var rules: [SmartRule] = []

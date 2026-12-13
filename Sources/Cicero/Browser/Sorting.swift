@@ -11,6 +11,7 @@ extension AppModel {
     }
 
     func sortOrder(_ column: FontListColumn) -> [KeyPathComparator<FontRow>] {
+        if column == .name, sortsAscending, listsInLibraryOrder { return [] }
         var comparator = column.comparator ?? KeyPathComparator(\FontRow.libraryPosition)
         comparator.order = sortsAscending ? .forward : .reverse
         return [comparator]
