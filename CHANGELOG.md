@@ -4,12 +4,11 @@ Each version’s notes here become its release notes on the [releases page](http
 
 ## Unreleased
 
-- **Filters in search:** click in the search field, and the rules panel opens under the toolbar with a first rule row ready to use, as in the Finder. You can also type a word of a sidebar item and choose it from the suggestions, with **!** first for the opposite, like **!lic**, or right-click it in the sidebar and choose **Add “…” to Search**. Change any rule, add more with **+**, combine rules with **All** or **Any**, or keep them with **Save as Smart Folder**, now also for the weights and widths in your library (plus lighter/heavier and narrower/wider), all four figure styles (Tabular, Proportional, Lining and Oldstyle), and more kinds (Color and Optical Size). Esc clears the text, then the rules. The style filters are no longer suggested as you type **ital** or **bold**.
-- **Groups in smart folders:** click **Add Group** to mix “all” and “any”, like serif families with the tag Licensed or Trial. Status has two new choices, **Has Active Styles** and **Has Inactive Styles**, Kind adds **Color** and **Optical Size**, and there are new rules for **Weight**, **Width** and **Figures**.
-- **Select across sections:** ⌘-click a tag and a folder to see the fonts in either.
-- **Features, as type designers list them:** in the Info panel, features are in groups: Stylistic Sets with the font’s own names, Ligatures and Alternates. They show their OpenType tags, a feature with several options is a menu, and **Reset All** turns them all back to the font’s default.
-- **More glyph groups:** on a font page, Character Variants, Stylistic Alternates and Swashes each have their own group, a stylistic set’s tabular and case-sensitive glyphs show in its group, and Ligatures also lists contextual and local ligatures.
-- **Zoom glyphs:** ⌘+ and ⌘− make the glyph tiles on a font page bigger or smaller.
+- **Filters in search:** click the search field to build rules under the toolbar with **All** or **Any**, or keep them with **Save as Smart Folder**. Type a sidebar item to pick it from suggestions (start with **!** to exclude), or right-click it and choose **Add “…” to Search**.
+- **Groups in smart folders:** click **Add Group** to mix “all” and “any” rules, like serif families tagged Licensed or Trial. You can also filter by **Weight**, **Width** and **Figures**, with **Has Active Styles** and **Has Inactive Styles** in Status, and **Color** and **Optical Size** in Kind.
+- **Grouped OpenType features:** in the Info panel, features are grouped into Stylistic Sets (with the font’s own names), Ligatures and Alternates, each showing its OpenType tag. Features with several options use a menu, and **Reset All** restores the font’s defaults.
+- **More glyph groups:** on a font page, Character Variants, Stylistic Alternates and Swashes each have their own group. Stylistic sets now show their tabular and case-sensitive glyphs, and Ligatures also lists contextual and local ligatures.
+- **Zoom glyphs:** press ⌘+ and ⌘− on a font page to make glyph tiles bigger or smaller.
 - Performance improvements and bug fixes.
 
 ## 0.14.0
