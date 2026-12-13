@@ -183,11 +183,12 @@ struct CiceroCommands: Commands {
                 .keyboardShortcut(.leftArrow, modifiers: .command)
                 .disabled(model.openFamilyID == nil)
             Divider()
+            // The actions read the size now, not tile: a second fast press comes before the menu is made again, while tile is still the size before the first.
             let tile = model.openFamilyID == nil || !LibraryFocus.shared.isKey ? nil : glyphTileSize
             Button("Zoom In", systemImage: "plus.magnifyingglass") {
                 if let size = compareSize {
                     compareSize = CompareWindow.bigger(than: size)
-                } else if let tile, let bigger = GlyphsSection.bigger(than: tile) {
+                } else if tile != nil, let now = glyphTileSize, let bigger = GlyphsSection.bigger(than: now) {
                     glyphTileSize = bigger
                 }
             }
@@ -196,7 +197,7 @@ struct CiceroCommands: Commands {
             Button("Zoom Out", systemImage: "minus.magnifyingglass") {
                 if let size = compareSize {
                     compareSize = CompareWindow.smaller(than: size)
-                } else if let tile, let smaller = GlyphsSection.smaller(than: tile) {
+                } else if tile != nil, let now = glyphTileSize, let smaller = GlyphsSection.smaller(than: now) {
                     glyphTileSize = smaller
                 }
             }
