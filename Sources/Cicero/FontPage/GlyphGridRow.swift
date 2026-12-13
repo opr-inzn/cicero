@@ -163,6 +163,7 @@ final class CellPopover: NSObject, NSPopoverDelegate {
         let index: Int
         let closed: () -> Void
         let isOverlay: Bool
+        let edge: NSRectEdge
 
         var isPlaced: Bool { popover.isShown && host.view.window != nil }
     }
@@ -183,8 +184,8 @@ final class CellPopover: NSObject, NSPopoverDelegate {
         if !isOverlay, let current = shown, current.isPlaced, let window = row.window, current.row?.window === window {
             current.closed()
             current.host.rootView = content
-            shown = Shown(popover: current.popover, host: current.host, row: row, index: index, closed: closed, isOverlay: false)
-            current.popover.show(relativeTo: rect, of: row, preferredEdge: row.edge(for: index, at: rect, height: current.host.view.fittingSize.height))
+            shown = Shown(popover: current.popover, host: current.host, row: row, index: index, closed: closed, isOverlay: false, edge: current.edge)
+            current.popover.show(relativeTo: rect, of: row, preferredEdge: current.edge)
             guard shown?.isPlaced == true else {
                 close(animated: false)
                 return false
@@ -200,8 +201,8 @@ final class CellPopover: NSObject, NSPopoverDelegate {
         popover.behavior = .applicationDefined
         popover.contentViewController = host
         popover.delegate = self
-        let edge = isOverlay ? NSRectEdge.minY : row.edge(for: index, at: rect, height: host.view.fittingSize.height)
-        shown = Shown(popover: popover, host: host, row: row, index: index, closed: closed, isOverlay: isOverlay)
+        let edge = row.edge(for: index, at: rect, height: host.view.fittingSize.height)
+        shown = Shown(popover: popover, host: host, row: row, index: index, closed: closed, isOverlay: isOverlay, edge: edge)
         popover.show(relativeTo: rect, of: row, preferredEdge: edge)
         guard shown?.isPlaced == true else {
             forget()
@@ -276,8 +277,8 @@ final class CellPopover: NSObject, NSPopoverDelegate {
         }
         if !current.isOverlay { current.closed() }
         current.host.rootView = content
-        shown = Shown(popover: current.popover, host: current.host, row: row, index: index, closed: {}, isOverlay: true)
-        current.popover.show(relativeTo: rect, of: row, preferredEdge: .minY)
+        shown = Shown(popover: current.popover, host: current.host, row: row, index: index, closed: {}, isOverlay: true, edge: current.edge)
+        current.popover.show(relativeTo: rect, of: row, preferredEdge: current.edge)
         if shown?.isPlaced != true { close(animated: false) }
     }
 
