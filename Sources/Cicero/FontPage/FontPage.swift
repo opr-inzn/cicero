@@ -171,6 +171,10 @@ struct FontPage: View {
                 styleSelection.clear()
             }
             .onChange(of: focused) { _, isFocused in if !isFocused { takeFocusBack() } }
+            .onReceive(NotificationCenter.default.publisher(for: .leaveSampleText)) { note in
+                guard (note.object as? NSWindow) === TextEditingKeys.mainWindow else { return }
+                focusPage()
+            }
             .onChange(of: isSearchFocused) { _, isFocused in
                 guard !isFocused else { return }
                 // Leaving the search field leaves the focus with the window, where the page never sees a key.

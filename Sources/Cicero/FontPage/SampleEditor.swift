@@ -255,7 +255,11 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
     }
 }
 
-private final class SampleTextView: NSTextView {
+extension Notification.Name {
+    static let leaveSampleText = Notification.Name("leaveSampleText")
+}
+
+final class SampleTextView: NSTextView {
     var content: NSTextContentStorage?
     var makeMenu: (() -> NSMenu?)?
     var roomAbove: CGFloat = 0 {
@@ -275,7 +279,7 @@ private final class SampleTextView: NSTextView {
     override var textContainerOrigin: NSPoint { NSPoint(x: textContainerInset.width, y: roomAbove) }
 
     override func cancelOperation(_ sender: Any?) {
-        nextResponder?.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: sender)
+        NotificationCenter.default.post(name: .leaveSampleText, object: window)
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
