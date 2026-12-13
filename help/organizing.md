@@ -237,6 +237,9 @@ To change it later, right-click it and choose **Edit Smart Folder**. To remove i
 | Location | is in, isn’t in | One of your locations or a folder inside one, Proofing, Adobe Fonts, or Added Fonts |
 | Status | is, is not | Active, Has Active Styles, Partly Active, Inactive, Has Inactive Styles, Active in Adobe Apps Only or Installed with macOS. **Has Active Styles** and **Has Inactive Styles** find the families **Active** and **Inactive** in the sidebar show: those with at least one style that is on, or off, partly active ones too. **Active in Adobe Apps Only** is for the fonts only Adobe apps load: those in [Adobe apps’ folders](activating.md#fonts-in-adobe-apps-folders) and [Adobe Fonts](activating.md#adobe-fonts) that Adobe apps turned on by themselves |
 | Kind | is, is not | Italic, for a family with italic styles, Monospaced or Variable |
+| Weight | is, is not | Thin to Black, for a family with a style of that weight |
+| Width | is, is not | Condensed or Extended, for a family with a style narrower or wider than normal |
+| Figures | is, is not | Tabular or Old-Style, for a family with a style that has them or can turn them on |
 | Format | is, is not | OpenType PostScript, OpenType TrueType, Font Collection, Datafork TrueType and others |
 | Number of Styles | is, is more than, is less than | A number |
 | OpenType Feature | is supported, isn’t supported | Small Capitals, Old-Style Figures, Tabular Figures, Fractions, Stylistic Sets, Swashes and others, in any of the family’s styles |
@@ -244,6 +247,8 @@ To change it later, right-click it and choose **Edit Smart Folder**. To remove i
 | Language | is supported, isn’t supported | A language, chosen from a searchable list that starts with yours |
 | Coverage | includes, doesn’t include | Any built-in set or one of your coverage sets |
 | Date Added | is in the last, isn’t in the last | A number of days |
+
+With **All**, the rules for Italic, Variable, a weight, a width and figures hold for one style together: **Kind is Italic** and **Weight is Bold** find the families that have a bold italic.
 
 A smart folder with a language or coverage rule can grow for a while after launch, as Cicero checks the characters in each font. The subtitle says so while it does.
 

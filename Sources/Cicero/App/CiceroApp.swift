@@ -46,7 +46,6 @@ struct CiceroApp: App {
                 .frame(minWidth: 960, minHeight: 600)
                 .onAppear {
                     TextEditingKeys.install()
-                    SearchTokenTint.install()
                     SearchFolding.install()
                     model.start()
                     ApplicationsFolder.checkAtLaunch(model: model)

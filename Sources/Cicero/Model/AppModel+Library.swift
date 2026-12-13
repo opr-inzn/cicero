@@ -64,7 +64,6 @@ struct VisibleKey: Equatable {
     var fingerprint: Int
     var selection: Set<SidebarItem>
     var search: String
-    var tokens: [SearchToken]
     var rules: [SmartRule]
     var matchAll: Bool
     var dataRevision: Int
@@ -264,10 +263,6 @@ extension AppModel {
         family.previewStyle(for: appliedQuery, tokens: searchTokens)
     }
 
-    func tokenSuggestions(for typed: String) -> [SearchToken] {
-        SearchToken.suggestions(for: typed, besides: searchTokens).map(\.token)
-    }
-
     private struct SearchPlace: Hashable {
         var field: SmartRule.Field
         var comparison: SmartRule.Comparison
@@ -305,6 +300,26 @@ extension AppModel {
 
     static let placeSuggestionLimit = 8
 
+    var placeMenuSections: [(section: String, rows: [SidebarRow])] {
+        let selected = selectedItems
+        return (["library"] + SidebarSection.allCases.map(\.rawValue)).compactMap { list in
+            let rows = rows(inList: list).filter { !selected.contains($0.item) && data.smartRule(for: $0.item, isExcluded: false) != nil }
+            return rows.isEmpty ? nil : (SidebarSection(rawValue: list)?.title ?? "Library", rows)
+        }
+    }
+
+    var unsearchedCount: Int {
+        var key = visibleKey
+        key.search = ""
+        key.rules = []
+        key.matchAll = true
+        key.coverageRevision = selectionDependsOnCoverage ? coverageRevision : 0
+        if let cached = unsearchedCountCache, cached.key == key { return cached.count }
+        let count = listedFamilies { _ in true }.count
+        unsearchedCountCache = (key, count)
+        return count
+    }
+
     var orderedSelectionRows: [SidebarRow] {
         let selected = selectedItems
         let lists = Set(selected.map(sidebarList(of:)))
@@ -320,7 +335,7 @@ extension AppModel {
     var rulesToSave: (matchAll: Bool, rules: [SmartRule])? {
         guard appliedSearch.trimmingCharacters(in: .whitespaces).isEmpty, searchText.trimmingCharacters(in: .whitespaces).isEmpty,
               documentList == nil, similarFamilyID == nil, externalSimilar == nil,
-              let found = data.smartRules(showing: orderedSelection, tokens: searchTokens, rules: searchRules, matchAll: searchMatchAll),
+              let found = data.smartRules(showing: orderedSelection, rules: searchRules, matchAll: searchMatchAll),
               !found.rules.isEmpty else { return nil }
         return found
     }
@@ -335,11 +350,12 @@ extension AppModel {
         }
         let statuses: [String: SidebarItem] = ["hasActive": .active, "hasInactive": .inactive, "system": .system]
         let ruleNames = searchRules.flatMap(\.leaves).compactMap { rule in
-            (rule.field == .status ? statuses[rule.value] : rule.sidebarItem).flatMap(title)
+            let style = SearchToken(rule: SmartRule(field: rule.field, comparison: .is, value: rule.value))?.title
+            return (style ?? (rule.field == .status ? statuses[rule.value] : rule.sidebarItem).flatMap(title))
                 .map { rule.comparison == .isNot ? "Not \($0)" : $0 }
         }
         let selected = selectedItems.count > 1 ? orderedSelectionRows.map(\.title) : selectedItems.compactMap(title)
-        let names = selected + searchTokens.map(\.title) + ruleNames
+        let names = selected + ruleNames
         return names.joined(separator: ", ")
     }
 
@@ -369,7 +385,7 @@ extension AppModel {
 
     private var visibleKey: VisibleKey {
         VisibleKey(
-            fingerprint: library.fingerprint, selection: selectedItems, search: appliedSearch, tokens: searchTokens,
+            fingerprint: library.fingerprint, selection: selectedItems, search: appliedSearch,
             rules: searchRules, matchAll: searchMatchAll,
             dataRevision: dataRevision, coverageRevision: listDependsOnCoverage ? coverageRevision : 0, guessRevision: guessRevision,
             similar: similarFamilyID, similarStyle: similarStyleID, document: documentList, externalSimilar: externalSimilar,
@@ -378,7 +394,11 @@ extension AppModel {
     }
 
     var listDependsOnCoverage: Bool {
-        searchRules.flatMap(\.leaves).contains { $0.field == .language || $0.field == .characterSet } || selectedItems.contains { item in
+        searchRules.flatMap(\.leaves).contains { $0.field == .language || $0.field == .characterSet } || selectionDependsOnCoverage
+    }
+
+    private var selectionDependsOnCoverage: Bool {
+        selectedItems.contains { item in
             switch item {
             case .characterSet: true
             case .smartSet(let id):
@@ -411,7 +431,7 @@ extension AppModel {
         let query = appliedQuery
         let rules = searchRules.isEmpty ? nil : matcher(for: SmartSet(name: "", matchAll: searchMatchAll, rules: searchRules))
         func matching(_ query: SearchQuery) -> (Family) -> Bool {
-            let search = searchMatcher(query, tokens: searchTokens)
+            let search = searchMatcher(query)
             guard let rules else { return search }
             return { search($0) && rules($0) }
         }
@@ -514,8 +534,8 @@ extension AppModel {
         )
     }
 
-    private func searchMatcher(_ search: SearchQuery, tokens: [SearchToken] = []) -> (Family) -> Bool {
-        familyFilters.searchMatcher(search, tokens: tokens)
+    private func searchMatcher(_ search: SearchQuery) -> (Family) -> Bool {
+        familyFilters.searchMatcher(search)
     }
 
     func filter(for item: SidebarItem) -> (Family) -> Bool {

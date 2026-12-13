@@ -213,9 +213,8 @@ final class AppModel {
     }
     private(set) var appliedQuery = SearchQuery("")
     var appliedSearch: String { appliedQuery.input }
-    private(set) var searchTokens: [SearchToken] = []
     var searchRules: [SmartRule] = [] {
-        didSet { if searchRules.isEmpty, !searchMatchAll { searchMatchAll = true } }
+        didSet { if searchRules.count < 2, !searchMatchAll { searchMatchAll = true } }
     }
     var searchMatchAll = true
     @ObservationIgnored var lastTyped = ""
@@ -326,6 +325,7 @@ final class AppModel {
     @ObservationIgnored var visibleCache: (key: VisibleKey, families: [Family], ids: Set<String>)?
     @ObservationIgnored var locationOnlyCache: (fingerprint: Int, dataRevision: Int, places: Set<SidebarItem>, families: [String: Family])?
     @ObservationIgnored var visibleCountsCache: (key: VisibleKey, active: Int, appOnly: [String])?
+    @ObservationIgnored var unsearchedCountCache: (key: VisibleKey, count: Int)?
     @ObservationIgnored var fontRowsCache: (key: FontRowsKey, rows: [FontRow], families: [Family])?
     @ObservationIgnored let characterSetLookup = CharacterSetLookup()
     @ObservationIgnored var customSetsCache: (sets: [CustomCharacterSet], definitions: [CharacterSetDefinition])?
@@ -959,17 +959,7 @@ final class AppModel {
 
     // MARK: Search
 
-    func setSearchTokens(_ tokens: [SearchToken]) {
-        let added = tokens.last { !searchTokens.contains($0) }
-        searchTokens = SearchToken.normalized(tokens)
-        if added != nil {
-            isAddingSearchToken = true
-            DispatchQueue.main.async { self.isAddingSearchToken = false }
-        }
-        guard let added, let rest = SearchToken.suggestions(for: lastTyped, besides: []).first(where: { $0.token == added })?.typed else { return }
-        lastTyped = rest
-        Task { @MainActor in self.searchText = rest }
-    }
+    var searchTokens: [SearchToken] { searchMatchAll ? SearchToken.tokens(in: searchRules) : [] }
 
     func openSuggestedFamily(id: String, name: String) {
         lastTyped = name
@@ -982,12 +972,11 @@ final class AppModel {
     }
 
     var hasSearch: Bool {
-        !searchRules.isEmpty || !searchTokens.isEmpty || !searchText.trimmingCharacters(in: .whitespaces).isEmpty
+        !searchRules.isEmpty || !searchText.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     func clearSearch() {
         searchText = ""
-        searchTokens = []
         searchRules = []
         searchMatchAll = true
     }
@@ -1010,8 +999,11 @@ final class AppModel {
         Task { @MainActor in self.searchText = remaining }
     }
 
-    func removeSearchToken(_ token: SearchToken) {
-        searchTokens.removeAll { $0 == token }
+    func addSearchRule(_ rule: SmartRule) {
+        let same = { (other: SmartRule) in other.field == rule.field && other.value == rule.value }
+        guard !searchRules.contains(where: { same($0) && $0.comparison == rule.comparison }) else { return }
+        searchRules.removeAll(where: same)
+        searchRules.append(rule)
     }
 
     func removeSearchPlaces(where remove: (SidebarItem) -> Bool) {

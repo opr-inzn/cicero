@@ -6,23 +6,6 @@ struct SearchSuggestions: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let tokens = model.tokenSuggestions(for: model.searchText)
-        if !tokens.isEmpty {
-            Section {
-                ForEach(tokens) { token in
-                    Label {
-                        Text(token.title)
-                    } icon: {
-                        TokenSample(token: token)
-                            .frame(width: 28)
-                            .padding(.trailing, 2)
-                    }
-                    .searchCompletion(SearchItem.filter(token, title: token.title))
-                }
-            } header: {
-                SuggestionsHeader(title: "Filters")
-            }
-        }
         let query = SearchQuery(model.searchText)
         ForEach(model.placeSuggestions(for: query), id: \.section) { section in
             Section {
@@ -62,19 +45,13 @@ struct SearchSuggestions: View {
 }
 
 enum SearchItem: Hashable, Identifiable {
-    case filter(SearchToken, title: String)
     case place(SidebarItem, isExcluded: Bool, title: String)
     case family(id: String, name: String)
 
     var id: Self { self }
 
-    var filter: SearchToken? {
-        if case .filter(let token, _) = self { token } else { nil }
-    }
-
     var title: String {
         switch self {
-        case .filter(_, let title): title
         case .place(_, let isExcluded, let title): isExcluded ? "Not \(title)" : title
         case .family(_, let name): name
         }
@@ -101,33 +78,4 @@ private struct PlaceIcon: View {
             Image(systemName: row.icon).font(.system(size: 13))
         }
     }
-}
-
-private struct TokenSample: View {
-    let token: SearchToken
-
-    var body: some View {
-        switch token {
-        case .italic: Text("Aa").font(.system(size: 14)).italic()
-        case .weight(let weight): Text("Aa").font(.system(size: 14, weight: Self.weight(weight)))
-        case .condensed: Text("Aa").font(.system(size: 14)).fontWidth(.condensed)
-        case .extended: Text("Aa").font(.system(size: 14)).fontWidth(.expanded)
-        case .tabularFigures: Text("123").font(.system(size: 14)).monospacedDigit()
-        case .oldStyleFigures: Text("123").font(Self.oldStyle)
-        case .variable: Image(systemName: "slider.horizontal.3").font(.system(size: 14))
-        }
-    }
-
-    private static func weight(_ weight: Int) -> Font.Weight {
-        [.ultraLight, .thin, .light, .regular, .medium, .semibold, .bold, .heavy, .black][min(max(weight / 100, 1), 9) - 1]
-    }
-
-    private static let oldStyle: Font = {
-        let system = NSFont.systemFont(ofSize: 14)
-        let serif = system.fontDescriptor.withDesign(.serif) ?? system.fontDescriptor
-        let descriptor = serif.addingAttributes([.featureSettings: [[
-            NSFontDescriptor.FeatureKey.typeIdentifier: kNumberCaseType, .selectorIdentifier: kLowerCaseNumbersSelector,
-        ]]])
-        return Font(NSFont(descriptor: descriptor, size: 14) ?? system)
-    }()
 }

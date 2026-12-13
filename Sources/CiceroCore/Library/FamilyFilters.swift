@@ -133,9 +133,16 @@ public struct FamilyFilters {
     // MARK: Smart folders
 
     public func matcher(for smartSet: SmartSet) -> (Family) -> Bool {
-        let checks = smartSet.rules.map(check(for:))
-        guard !checks.isEmpty else { return { _ in false } }
-        return smartSet.matchAll ? { family in checks.allSatisfy { $0(family) } } : { family in checks.contains { $0(family) } }
+        guard !smartSet.rules.isEmpty else { return { _ in false } }
+        return matcher(for: smartSet.rules, matchAll: smartSet.matchAll)
+    }
+
+    private func matcher(for rules: [SmartRule], matchAll: Bool) -> (Family) -> Bool {
+        var checks = rules.map(check(for:))
+        guard !checks.isEmpty else { return { _ in true } }
+        let tokens = matchAll ? SearchToken.oneStyle(in: rules) : []
+        if tokens.count > 1 { checks.append { $0.matches(tokens) } }
+        return matchAll ? { family in checks.allSatisfy { $0(family) } } : { family in checks.contains { $0(family) } }
     }
 
     private func check(for rule: SmartRule) -> (Family) -> Bool {
@@ -146,9 +153,7 @@ public struct FamilyFilters {
         }
         switch rule.field {
         case .group:
-            let checks = rule.rules.map(check(for:))
-            guard !checks.isEmpty else { return { _ in true } }
-            return rule.matchAll ? { family in checks.allSatisfy { $0(family) } } : { family in checks.contains { $0(family) } }
+            return matcher(for: rule.rules, matchAll: rule.matchAll)
         case .name:
             let lower = value.lowercased()
             func names(_ family: Family) -> [String] {
@@ -215,6 +220,9 @@ public struct FamilyFilters {
                 default: false
                 }
             }
+        case .weight, .width, .figures:
+            guard let token = SearchToken(rule: SmartRule(field: rule.field, comparison: .is, value: value)) else { return { _ in negate } }
+            return compare { $0.matches([token]) }
         case .format:
             return compare { $0.faces.contains { FontFormat.of(path: $0.face.path).rawValue == value } }
         case .styles:
@@ -280,7 +288,7 @@ extension UserData {
         }
     }
 
-    public func smartRules(showing items: [SidebarItem], tokens: [SearchToken], rules searchRules: [SmartRule] = [],
+    public func smartRules(showing items: [SidebarItem], rules searchRules: [SmartRule] = [],
                            matchAll: Bool = true) -> (matchAll: Bool, rules: [SmartRule])? {
         var rules: [SmartRule] = []
         if items.count > 1 {
@@ -292,14 +300,12 @@ extension UserData {
             rules.append(.group(matchAll: false, rules: anyOf))
         } else if let item = items.first, item != .all {
             guard let found = selectionRules(for: item) else { return nil }
-            rules += found
-        }
-        if tokens.contains(.italic) && tokens.contains(.variable) { return nil }
-        for token in tokens {
-            switch token {
-            case .italic: rules.append(SmartRule(field: .kind, comparison: .is, value: "italics"))
-            case .variable: rules.append(SmartRule(field: .kind, comparison: .is, value: "variable"))
-            case .weight, .condensed, .extended, .tabularFigures, .oldStyleFigures: return nil
+            let styled = { (rules: [SmartRule]) in rules.contains { SearchToken(rule: $0) != nil } }
+            if styled(found), styled(searchRules) {
+                guard !found.contains(where: { $0.field == .group }) else { return nil }
+                rules.append(.group(matchAll: true, rules: found))
+            } else {
+                rules += found
             }
         }
         let own = searchRules.map(\.withNewIDs)

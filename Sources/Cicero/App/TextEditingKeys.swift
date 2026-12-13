@@ -3,6 +3,7 @@ import AppKit
 enum TextEditingKeys {
     private static var monitor: Any?
     static weak var mainWindow: NSWindow?
+    static var clearSearchRules: (() -> Bool)?
 
     static func install() {
         guard monitor == nil else { return }
@@ -14,6 +15,12 @@ enum TextEditingKeys {
     static func handle(_ event: NSEvent, in window: NSWindow?) -> NSEvent? {
         if isTextShortcut(event), let text = window?.firstResponder as? NSTextView, text.isEditable {
             text.keyDown(with: event)
+            return nil
+        }
+        if event.keyCode == 53, event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty,
+           let window, window === mainWindow, let field = (window.firstResponder as? NSTextView)?.delegate as? NSSearchField,
+           field.stringValue.isEmpty, window.toolbar?.items.contains(where: { ($0 as? NSSearchToolbarItem)?.searchField === field }) == true {
+            if clearSearchRules?() != true { window.makeFirstResponder(nil) }
             return nil
         }
         if isDelete(event), let window, window !== mainWindow {

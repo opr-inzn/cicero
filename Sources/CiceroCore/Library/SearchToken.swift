@@ -67,17 +67,41 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
         tokens.indices.filter { index in !tokens[(index + 1)...].contains { $0.kind == tokens[index].kind } }.map { tokens[$0] }
     }
 
-    public static func suggestions(for typed: String, besides chosen: [SearchToken]) -> [(token: SearchToken, typed: String)] {
-        let words = typed.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
-        return all.filter { !chosen.contains($0) }.compactMap { token in
-            for start in words.indices {
-                let run = words[start...].joined(separator: " ")
-                if run.count >= 2, token.words.contains(where: { SearchQuery.beginsWord(run, in: $0) }) {
-                    return (token, words[..<start].joined(separator: " "))
-                }
-            }
-            return nil
+    public init?(rule: SmartRule) {
+        guard rule.comparison == .is else { return nil }
+        switch (rule.field, rule.value) {
+        case (.kind, "italics"): self = .italic
+        case (.kind, "variable"): self = .variable
+        case (.weight, let value): guard let weight = Int(value) else { return nil }
+            self = .weight(weight)
+        case (.width, "condensed"): self = .condensed
+        case (.width, "extended"): self = .extended
+        case (.figures, "tabular"): self = .tabularFigures
+        case (.figures, "oldStyle"): self = .oldStyleFigures
+        default: return nil
         }
+    }
+
+    public var rule: SmartRule {
+        switch self {
+        case .italic: SmartRule(field: .kind, comparison: .is, value: "italics")
+        case .variable: SmartRule(field: .kind, comparison: .is, value: "variable")
+        case .weight(let weight): SmartRule(field: .weight, comparison: .is, value: String(weight))
+        case .condensed: SmartRule(field: .width, comparison: .is, value: "condensed")
+        case .extended: SmartRule(field: .width, comparison: .is, value: "extended")
+        case .tabularFigures: SmartRule(field: .figures, comparison: .is, value: "tabular")
+        case .oldStyleFigures: SmartRule(field: .figures, comparison: .is, value: "oldStyle")
+        }
+    }
+
+    public static func tokens(in rules: [SmartRule]) -> [SearchToken] {
+        normalized(rules.compactMap(SearchToken.init(rule:)))
+    }
+
+    public static func oneStyle(in rules: [SmartRule]) -> [SearchToken] {
+        let all = rules.compactMap(SearchToken.init(rule:))
+        let tokens = normalized(all)
+        return tokens.count == Set(all).count ? tokens : []
     }
 
     static func style(of tokens: [SearchToken], over typed: SearchQuery.Style? = nil) -> SearchQuery.Style? {

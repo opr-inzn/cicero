@@ -8,8 +8,11 @@ public struct UserData: Codable, Equatable, Sendable {
 
     public var version = currentVersion
     public var isFromNewerVersion: Bool { version > Self.currentVersion }
-    // Only a Smart Folder group needs 5: a version 4 build would drop it when it saves, and reads and saves everything else.
-    public var savedVersion: Int { smartSets.contains { $0.rules.contains { $0.field == .group } } ? 5 : 4 }
+    // Only a Smart Folder group or a Weight, Width or Figures rule needs 5: a version 4 build would drop it when it saves, and reads and saves everything else.
+    public var savedVersion: Int {
+        let newer: Set<SmartRule.Field> = [.group, .weight, .width, .figures]
+        return smartSets.contains { $0.rules.contains { newer.contains($0.field) } } ? 5 : 4
+    }
 
     public static func isFromNewerVersion(_ file: Data) -> Bool {
         struct Saved: Decodable { var version: Int? }
@@ -566,7 +569,8 @@ public struct SmartRule: Codable, Hashable, Identifiable, Sendable {
     }
 
     public enum Field: String, Codable, CaseIterable, Sendable {
-        case name, foundry, designer, classification, tag, rating, note, hasNote, set, folder, status, kind, format, styles, feature, embedding
+        case name, foundry, designer, classification, tag, rating, note, hasNote, set, folder, status, kind, weight, width, figures, format, styles
+        case feature, embedding
         case language, characterSet, added, timesActivated, lastActivated, group
 
         public static let offered = allCases.filter { $0 != .timesActivated && $0 != .lastActivated && $0 != .group }
@@ -593,6 +597,9 @@ public struct SmartRule: Codable, Hashable, Identifiable, Sendable {
 public enum SmartRuleValue {
     public static let statuses = ["active", "hasActive", "partial", "inactive", "hasInactive", "appOnly", "system"]
     public static let kinds = ["italics", "monospaced", "variable"]
+    public static let weights = ["100", "200", "300", "400", "500", "600", "700", "800", "900"]
+    public static let widths = ["condensed", "extended"]
+    public static let figures = ["tabular", "oldStyle"]
 }
 
 public struct CustomCharacterSet: Codable, Hashable, Identifiable, Sendable {

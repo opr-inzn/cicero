@@ -39,6 +39,13 @@ struct MainWindow: View {
         .modifier(InfoPanelOverlay())
         .background { QuickLookHost() }
         .background { WindowReader { TextEditingKeys.mainWindow = $0 } }
+        .onAppear {
+            TextEditingKeys.clearSearchRules = { [model] in
+                guard !model.searchRules.isEmpty, model.openFamilyID == nil else { return false }
+                model.searchRules = []
+                return true
+            }
+        }
         .sheet(item: Binding(get: { model.documentFonts == nil ? model.installPrompt : nil }, set: { model.installPrompt = $0 })) {
             InstallSheet(prompt: $0)
         }
@@ -131,17 +138,13 @@ struct MainWindow: View {
 
     private var searchTokens: Binding<[SearchItem]> {
         Binding {
-            model.searchTokens.map { SearchItem.filter($0, title: $0.title) }
+            []
         } set: { items in
-            switch items.last(where: { $0.filter == nil }) {
-            case .family(let id, let name)?: return model.openSuggestedFamily(id: id, name: name)
-            case .place(let item, let isExcluded, let title)?:
-                return model.addSuggestedPlace(item, isExcluded: isExcluded, title: title)
-            default: break
+            switch items.last {
+            case .family(let id, let name)?: model.openSuggestedFamily(id: id, name: name)
+            case .place(let item, let isExcluded, let title)?: model.addSuggestedPlace(item, isExcluded: isExcluded, title: title)
+            case nil: break
             }
-            let tokens = items.compactMap(\.filter)
-            guard tokens != model.searchTokens else { return }
-            model.setSearchTokens(tokens)
         }
     }
 

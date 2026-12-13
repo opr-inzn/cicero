@@ -7,7 +7,7 @@ struct BrowserView: View {
     @Environment(\.isSearchFocused) private var isSearchFocused
     @AppStorage("browser.mode") private var mode: BrowserMode = .grid
     @FocusState private var emptyFocused: Bool
-    @FocusState private var isAddRuleFocused: Bool
+    @FocusState private var focusedFilter: String?
     @State private var gridRoom = FontGrid.GridRoom(width: 0, infoShown: 0)
     @State private var gridHeight: CGFloat = 0
     @State private var listWidth: CGFloat = 900
@@ -68,8 +68,8 @@ struct BrowserView: View {
                         model.endDocumentList()
                     }
                 }
-                if isSearchFocused || isAddRuleFocused || model.hasSearch {
-                    RulesPanel(isAddRuleFocused: $isAddRuleFocused)
+                if isSearchFocused || focusedFilter != nil || model.hasSearch {
+                    RulesPanel(focusedFilter: $focusedFilter)
                 }
             }
         }
@@ -310,56 +310,25 @@ private struct SimilarBar: View {
 
 private struct RulesPanel: View {
     @Environment(AppModel.self) private var model
-    var isAddRuleFocused: FocusState<Bool>.Binding
+    var focusedFilter: FocusState<String?>.Binding
 
     var body: some View {
         @Bindable var model = model
-        let found = model.rulesToSave
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    if model.similarFamilyID == nil, model.externalSimilar == nil, model.documentList == nil {
-                        Text("In:").foregroundStyle(.secondary)
-                        Text(model.selectionTitle(joinedBy: "or"))
-                            .fontWeight(.semibold)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                    if model.searchRules.count > 1 {
-                        Picker("Match", selection: $model.searchMatchAll) {
-                            Text("All").tag(true)
-                            Text("Any").tag(false)
-                        }
-                        .labelsHidden()
-                        .fixedSize()
-                        .padding(.leading, 8)
-                        Text("of these rules").foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Save as Smart Folder") {
-                        guard let found else { return }
-                        let smartSet = SmartSet(name: model.searchSmartSetName, matchAll: found.matchAll, rules: found.rules)
-                        model.smartSetFromSearch = smartSet.id
-                        model.ask { $0.editingSmartSet = smartSet }
-                    }
-                    .disabled(found == nil || !model.hasSearch)
-                    .help(!model.hasSearch ? "Add a rule first" : found == nil ? "Smart Folders have no rule for some of these filters" : "Keep these rules as a Smart Folder")
-                    Button("Clear") {
-                        // Before the rules go, or AppKit hands the cursor from a focused rule's field to the toolbar's search field.
-                        TextEditingKeys.mainWindow?.makeFirstResponder(nil)
-                        model.clearSearch()
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.tint)
-                    .help("Remove all rules and the search")
-                }
+            VStack(alignment: .leading, spacing: 6) {
                 if model.searchRules.isEmpty {
-                    Button("Add Rule", systemImage: "plus.circle") { model.searchRules.append(SmartRule()) }
-                        .buttonStyle(.borderless)
-                        .fixedSize()
-                        .focused(isAddRuleFocused)
+                    FlowLayout(spacing: 6, lineSpacing: 6) {
+                        Text("Filter:").foregroundStyle(.secondary)
+                        StarterFilters(focusedFilter: focusedFilter)
+                        Text("⌥-click for Not").foregroundStyle(.tertiary).padding(.leading, 6)
+                    }
                 } else {
+                    header
                     RuleList(rules: $model.searchRules, minimum: 0)
+                    FlowLayout(spacing: 6, lineSpacing: 6) {
+                        Text("Add:").foregroundStyle(.secondary)
+                        StarterFilters(focusedFilter: focusedFilter)
+                    }
                 }
             }
             .controlSize(.small)
@@ -370,6 +339,103 @@ private struct RulesPanel: View {
         }
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .background(.bar)
+    }
+
+    private var header: some View {
+        @Bindable var model = model
+        let found = model.rulesToSave
+        return HStack(spacing: 8) {
+            if model.similarFamilyID == nil, model.externalSimilar == nil, model.documentList == nil {
+                Text("In:").foregroundStyle(.secondary)
+                Text(model.selectionTitle(joinedBy: "or"))
+                    .fontWeight(.semibold)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            if model.searchRules.count > 1 {
+                Picker("Match", selection: $model.searchMatchAll) {
+                    Text("All").tag(true)
+                    Text("Any").tag(false)
+                }
+                .labelsHidden()
+                .fixedSize()
+                .padding(.leading, 8)
+                Text("of these rules").foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text("\(model.visibleFamilies.count.plain) of \(model.unsearchedCount.plain) \(model.unsearchedCount == 1 ? "family" : "families")")
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .lineLimit(1)
+            Button("Save as Smart Folder") {
+                guard let found else { return }
+                let smartSet = SmartSet(name: model.searchSmartSetName, matchAll: found.matchAll, rules: found.rules)
+                model.smartSetFromSearch = smartSet.id
+                model.ask { $0.editingSmartSet = smartSet }
+            }
+            .disabled(found == nil)
+            .help(found == nil ? "Smart Folders have no rule for some of these filters" : "Keep these rules as a Smart Folder")
+            Button("Clear") {
+                // Before the rules go, or AppKit hands the cursor from a focused rule's field to the toolbar's search field.
+                TextEditingKeys.mainWindow?.makeFirstResponder(nil)
+                model.clearSearch()
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.tint)
+            .help("Remove all rules and the search")
+        }
+    }
+}
+
+private struct StarterFilters: View {
+    @Environment(AppModel.self) private var model
+    var focusedFilter: FocusState<String?>.Binding
+
+    private static let starters: [(title: String, rule: SmartRule)] = [
+        ("Italic", SearchToken.italic.rule), ("Bold", SearchToken.weight(700).rule), ("Condensed", SearchToken.condensed.rule),
+        ("Variable", SearchToken.variable.rule), ("Tabular Figures", SearchToken.tabularFigures.rule),
+        ("Inactive", SmartRule(field: .status, comparison: .is, value: "hasInactive")),
+    ]
+
+    var body: some View {
+        ForEach(Self.starters.filter { starter in
+            !model.searchRules.contains { $0.field == starter.rule.field && $0.value == starter.rule.value }
+                && !(starter.rule.value == "hasInactive" && model.selectedItems.contains(.inactive))
+        },
+                id: \.title) { starter in
+            Button(starter.title) {
+                let isNot = NSEvent.modifierFlags.contains(.option)
+                model.addSearchRule(SmartRule(field: starter.rule.field, comparison: isNot ? .isNot : .is, value: starter.rule.value))
+            }
+            .buttonBorderShape(.capsule)
+            .help("Option-click for Not \(starter.title)")
+            .focused(focusedFilter, equals: starter.title)
+        }
+        PlaceMenu()
+            .focused(focusedFilter, equals: "places")
+        Button("Add Rule", systemImage: "plus") { model.searchRules.append(SmartRule()) }
+            .buttonStyle(.borderless)
+            .focused(focusedFilter, equals: "rule")
+    }
+}
+
+private struct PlaceMenu: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Menu("Tag, Folder, Foundry") {
+            ForEach(model.placeMenuSections, id: \.section) { section in
+                Menu(section.section) {
+                    ForEach(section.rows, id: \.key) { row in
+                        Button(String(repeating: "    ", count: row.depth) + row.title) {
+                            model.addSearchPlace(row.item, isExcluded: NSEvent.modifierFlags.contains(.option))
+                        }
+                    }
+                }
+            }
+        }
+        .fixedSize()
+        .help("Option-choose for Not")
     }
 }
 
@@ -484,10 +550,6 @@ private struct EmptyBrowser: View {
         } else if !model.searchRules.isEmpty {
             EmptyState("No Results", systemImage: "magnifyingglass", description: Text("Change or remove a rule.")) {
                 Button("Remove Last Rule") { model.searchRules.removeLast() }
-            }
-        } else if let last = model.searchTokens.last {
-            EmptyState("No Results", systemImage: "magnifyingglass", description: Text("Remove a filter or try a new search.")) {
-                Button("Remove “\(last.title)”") { model.removeSearchToken(last) }
             }
         } else {
             content

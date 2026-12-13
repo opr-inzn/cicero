@@ -282,6 +282,9 @@ private struct RuleRow: View {
         case .folder: folderOptions.first?.id ?? ""
         case .status: SmartRuleValue.statuses[0]
         case .kind: SmartRuleValue.kinds[0]
+        case .weight: "700"
+        case .width: SmartRuleValue.widths[0]
+        case .figures: SmartRuleValue.figures[0]
         case .format: FontFormat.openTypePostScript.rawValue
         case .styles: "2"
         case .feature: OpenTypeFeature.smallCaps.rawValue
@@ -326,6 +329,8 @@ private struct RuleRow: View {
             options(SmartRuleValue.statuses.map { ($0, Self.statusTitle($0)) })
         case .kind:
             options(SmartRuleValue.kinds.map { ($0, Self.kindTitle($0)) })
+        case .weight, .width, .figures:
+            options(Self.styleOptions(for: rule.field))
         case .format:
             options(FontFormat.allCases.filter { $0 != .other }.map { ($0.rawValue, Self.formatTitle($0)) })
         case .styles:
@@ -422,6 +427,17 @@ private struct RuleRow: View {
         }
     }
 
+    static func styleOptions(for field: SmartRule.Field) -> [(id: String, title: String)] {
+        let values = switch field {
+        case .weight: SmartRuleValue.weights
+        case .width: SmartRuleValue.widths
+        default: SmartRuleValue.figures
+        }
+        return values.compactMap { value in
+            SearchToken(rule: SmartRule(field: field, comparison: .is, value: value)).map { (value, $0.title.replacingOccurrences(of: " Figures", with: "")) }
+        }
+    }
+
     private static func kindTitle(_ value: String) -> String {
         switch value {
         case "variable": "Variable"
@@ -513,6 +529,9 @@ private extension SmartRule.Field {
         case .folder: "Location"
         case .status: "Status"
         case .kind: "Kind"
+        case .weight: "Weight"
+        case .width: "Width"
+        case .figures: "Figures"
         case .format: "Format"
         case .styles: "Number of Styles"
         case .feature: "OpenType Feature"

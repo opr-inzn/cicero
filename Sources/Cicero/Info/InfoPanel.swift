@@ -424,18 +424,16 @@ private final class ScrollOrderTracker {
 
 private struct SearchState: Equatable {
     let text: String
-    let tokens: [SearchToken]
     let rules: [SmartRule]
     let matchAll: Bool
 
     init(_ model: AppModel) {
         text = model.appliedSearch
-        tokens = model.searchTokens
         rules = model.searchRules
         matchAll = model.searchMatchAll
     }
 
-    var isActive: Bool { !text.isEmpty || !tokens.isEmpty || !rules.isEmpty }
+    var isActive: Bool { !text.isEmpty || !rules.isEmpty }
 }
 
 private struct InfoPanel: View {
