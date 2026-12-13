@@ -311,7 +311,7 @@ private struct RulesPanel: View {
 
     var body: some View {
         @Bindable var model = model
-        let rules = model.rulesToSave
+        let found = model.rulesToSave
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
@@ -334,13 +334,13 @@ private struct RulesPanel: View {
                     }
                     Spacer()
                     Button("Save as Smart Folder") {
-                        guard let rules else { return }
-                        let smartSet = SmartSet(name: model.searchSmartSetName, rules: rules)
+                        guard let found else { return }
+                        let smartSet = SmartSet(name: model.searchSmartSetName, matchAll: found.matchAll, rules: found.rules)
                         model.smartSetFromSearch = smartSet.id
                         model.ask { $0.editingSmartSet = smartSet }
                     }
-                    .disabled(rules == nil)
-                    .help(rules == nil ? "Smart Folders have no rule for some of these filters" : "Keep these rules as a Smart Folder")
+                    .disabled(found == nil)
+                    .help(found == nil ? "Smart Folders have no rule for some of these filters" : "Keep these rules as a Smart Folder")
                     Button("Clear") { model.clearSearch() }
                         .buttonStyle(.plain)
                         .foregroundStyle(.tint)

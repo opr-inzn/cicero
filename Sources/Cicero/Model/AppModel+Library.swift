@@ -317,12 +317,12 @@ extension AppModel {
         selectedItems.count > 1 ? orderedSelectionRows.map(\.item) : Array(selectedItems)
     }
 
-    var rulesToSave: [SmartRule]? {
+    var rulesToSave: (matchAll: Bool, rules: [SmartRule])? {
         guard appliedSearch.trimmingCharacters(in: .whitespaces).isEmpty, searchText.trimmingCharacters(in: .whitespaces).isEmpty,
               documentList == nil, similarFamilyID == nil, externalSimilar == nil,
-              let rules = data.smartRules(showing: orderedSelection, tokens: searchTokens, rules: searchRules, matchAll: searchMatchAll),
-              !rules.isEmpty else { return nil }
-        return rules
+              let found = data.smartRules(showing: orderedSelection, tokens: searchTokens, rules: searchRules, matchAll: searchMatchAll),
+              !found.rules.isEmpty else { return nil }
+        return found
     }
 
     var searchSmartSetName: String {
