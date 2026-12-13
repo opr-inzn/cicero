@@ -40,10 +40,8 @@ final class TopRowKeeper {
     }
 
     func resizing(reveal: ((GridCell) -> Void)? = nil) {
-        if !isResizing {
-            held = top()
-            epoch += 1
-        }
+        if !isResizing { held = top() }
+        if !isResizing || reveal != nil { epoch += 1 }
         settling?.cancel()
         settling = Task { [weak self] in
             if let reveal {
