@@ -236,8 +236,8 @@ final class CellPopover: NSObject, NSPopoverDelegate {
             if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) {
                 if event.window != nil, event.window === shown.host.view.window { return event }
                 if let row = Self.selectingRow(at: event), row.cell(at: event) != nil { return event }
-                if !shown.isOverlay, let from = shown.row, let row = Self.clickedRow(at: event), let cell = row.cell(at: event),
-                   row !== from || cell != shown.index, from.isNeighbor(shown.index, of: cell, in: row) {
+                if let from = shown.row, let row = Self.clickedRow(at: event), let cell = row.cell(at: event),
+                   shown.isOverlay || row !== from || cell != shown.index, from.isNeighbor(shown.index, of: cell, in: row) {
                     return event
                 }
                 if !shown.isOverlay, let row = shown.row { self.lastClosed = (ObjectIdentifier(row), shown.index, event.timestamp) }
@@ -617,7 +617,7 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
             showOverlay(at: index)
         } else if let index = index(at: point) {
             // CellPopover closes the popover on a mouse down outside it before this view gets the event, so this cell's popover may be closed already.
-            let wasOpen = CellPopover.shared.index(shownFrom: self) == index || CellPopover.shared.closed(index, of: self, by: event)
+            let wasOpen = !CellPopover.shared.showsOverlay && CellPopover.shared.index(shownFrom: self) == index || CellPopover.shared.closed(index, of: self, by: event)
             press = .cell(index, point, wasOpen: wasOpen)
         } else {
             press = .passedOn
