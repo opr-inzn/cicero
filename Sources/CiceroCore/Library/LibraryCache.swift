@@ -128,7 +128,8 @@ enum LibraryCache {
                 let savedVersion = try reader.u32()
                 guard savedVersion == version || savedVersion == legacyVersion else { return nil }
                 let facesVersion = try reader.u32()
-                guard facesVersion == FaceCache.version || facesVersion == FaceCache.withoutSymbols || facesVersion == FaceCache.withoutFigures else { return nil }
+                guard facesVersion == FaceCache.version || facesVersion == FaceCache.withoutColorAndFigures
+                    || facesVersion == FaceCache.withoutSymbols || facesVersion == FaceCache.withoutFigures else { return nil }
                 let fingerprint = Int(try reader.i64())
                 let families: [Family]
                 let anyStateChanged: Bool

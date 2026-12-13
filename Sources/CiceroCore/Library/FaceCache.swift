@@ -27,7 +27,8 @@ extension Classification {
 
 enum FaceCache {
     private static let magic: UInt32 = 0x4346_5450
-    static let version: UInt32 = 13
+    static let version: UInt32 = 14
+    static let withoutColorAndFigures: UInt32 = 13
     static let withoutSymbols: UInt32 = 12
     static let withoutFigures: UInt32 = 11
 
@@ -70,7 +71,7 @@ enum FaceCache {
             do {
                 guard try reader.u32() == magic else { return nil }
                 let saved = try reader.u32()
-                guard saved == version || saved == withoutSymbols || saved == withoutFigures else { return nil }
+                guard saved == version || saved == withoutColorAndFigures || saved == withoutSymbols || saved == withoutFigures else { return nil }
                 let count = Int(try reader.u32())
                 var files: [String: CachedFile] = [:]
                 files.reserveCapacity(min(count, reader.remaining / 32))
@@ -78,15 +79,12 @@ enum FaceCache {
                     let path = try reader.string()
                     var stamp = FaceStamp(modified: try reader.i64(), size: try reader.i64())
                     // Kept for what it says of files out of reach. One there is read again for what the older layout lacks.
-                    if saved == withoutFigures { stamp.size = -1 }
+                    if saved != version { stamp.size = -1 }
                     let dateAdded = try reader.optionalDouble().map { Date(timeIntervalSinceReferenceDate: $0) }
                     let faceCount = Int(try reader.u32())
                     var faces: [FontFace] = []
                     faces.reserveCapacity(min(faceCount, reader.remaining / 16))
                     for _ in 0..<faceCount { faces.append(try reader.face(path: path)) }
-                    if saved == withoutSymbols, faces.contains(where: { $0.familyClass == 0 && !$0.isMonospaced && $0.letterShape == nil }) {
-                        stamp.size = -1
-                    }
                     files[path] = CachedFile(stamp: stamp, dateAdded: dateAdded, faces: faces)
                 }
                 return files
@@ -165,7 +163,7 @@ struct ByteWriter {
         write(UInt8(face.familyClass))
         write(face.panose)
         write(face.letterShape)
-        write(UInt8((face.isItalic ? 1 : 0) | (face.isMonospaced ? 2 : 0) | (face.isAtOrigin ? 4 : 0)) | face.figures.rawValue << 3)
+        write(UInt8((face.isItalic ? 1 : 0) | (face.isMonospaced ? 2 : 0) | (face.isAtOrigin ? 4 : 0) | (face.isColor ? 128 : 0)) | (face.figures.rawValue & 0x0F) << 3)
         write(face.manufacturer)
         write(face.version)
         write(face.designer)
@@ -313,10 +311,10 @@ struct ByteReader {
         return FontFace(
             id: FaceID(path: path, index: index), postScriptName: postScriptName, familyName: familyName,
             styleName: styleName, fullName: fullName, weight: weight, isItalic: flags & 1 != 0,
-            isMonospaced: flags & 2 != 0, familyClass: familyClass, panose: panose, letterShape: letterShape, manufacturer: manufacturer,
+            isMonospaced: flags & 2 != 0, isColor: flags & 128 != 0, familyClass: familyClass, panose: panose, letterShape: letterShape, manufacturer: manufacturer,
             version: version, designer: designer, vendorID: vendorID, weightAxis: axis, width: width, axes: axes,
             isAtOrigin: flags & 4 != 0, year: year == 0 ? nil : year, embedding: embedding == 0 ? nil : Embedding.allCases[embedding - 1], features: features,
-            figures: Figures(rawValue: flags >> 3 & 3), localizedFamilyNames: localizedFamilyNames
+            figures: Figures(rawValue: flags >> 3 & 0x0F), localizedFamilyNames: localizedFamilyNames
         )
     }
 }

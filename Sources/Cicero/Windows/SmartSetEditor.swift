@@ -1,3 +1,4 @@
+import AppKit
 import CiceroCore
 import SwiftUI
 
@@ -83,9 +84,15 @@ struct SmartSetEditor: View {
     }
 }
 
+struct RuleFocus: Hashable {
+    var ruleID: UUID
+    var control: Int
+}
+
 struct RuleList: View {
     @Binding var rules: [SmartRule]
     var minimum = 1
+    var focusedRule: FocusState<RuleFocus?>.Binding?
 
     var body: some View {
         ForEach(rules) { rule in
@@ -94,7 +101,7 @@ struct RuleList: View {
                     rules.removeAll { $0.id == rule.id }
                 }
                 ForEach(rule.rules) { inner in
-                    RuleRow(rule: binding(to: inner, in: rule), canRemove: rule.rules.count > 1 || rules.count > minimum) {
+                    RuleRow(rule: binding(to: inner, in: rule), canRemove: rule.rules.count > 1 || rules.count > minimum, focusedRule: focusedRule) {
                         remove(inner, from: rule)
                     } add: {
                         add(after: inner, in: rule)
@@ -102,7 +109,7 @@ struct RuleList: View {
                     .padding(.leading, 28)
                 }
             } else {
-                RuleRow(rule: binding(to: rule), canRemove: rules.count > minimum) {
+                RuleRow(rule: binding(to: rule), canRemove: rules.count > minimum, focusedRule: focusedRule) {
                     rules.removeAll { $0.id == rule.id }
                 } add: {
                     let position = rules.firstIndex { $0.id == rule.id } ?? rules.count - 1
@@ -182,27 +189,28 @@ private struct RuleRow: View {
     @Environment(AppModel.self) private var model
     @Binding var rule: SmartRule
     let canRemove: Bool
+    var focusedRule: FocusState<RuleFocus?>.Binding?
     let remove: () -> Void
     let add: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
-            Picker("Field", selection: field) {
-                ForEach(fields, id: \.self) { Text($0.title).tag($0) }
-            }
-            .fixedSize()
-            Picker("Comparison", selection: comparison) {
-                ForEach(rule.field.comparisons, id: \.self) { Text($0.title(for: rule.field)).tag($0) }
-            }
-            .fixedSize()
+            RulePopUp(label: "Field", selection: field, items: fields.map { .option($0, title: $0.title) })
+                .focusedRule(focusedRule, id: rule.id, control: 0)
+            RulePopUp(label: "Comparison", selection: comparison,
+                      items: rule.field.comparisons.map { .option($0, title: $0.title(for: rule.field)) })
+                .focusedRule(focusedRule, id: rule.id, control: 1)
             value
             Spacer(minLength: 0)
             rowButton("Remove Rule", icon: "minus.circle", action: remove)
                 .fixedSize()
                 .disabled(!canRemove)
+                .focusedRule(focusedRule, id: rule.id, control: 3)
             rowButton("Add Rule", icon: "plus.circle", action: add)
                 .fixedSize()
+                .focusedRule(focusedRule, id: rule.id, control: 4)
         }
+        .frame(minHeight: 23)
         .labelsHidden()
     }
 
@@ -221,31 +229,7 @@ private struct RuleRow: View {
     }
 
     private var folderOptions: [(id: String, title: String)] {
-        let own = (model.data.showAdobeAppFolders ? [WatchedFolder.adobeAppsID] : [])
-            + (model.ownFoldersWithFonts.contains(WatchedFolder.adobeFontsID) ? [WatchedFolder.adobeFontsID] : [])
-            + (model.data.fontFiles.isEmpty ? [] : [WatchedFolder.addedFilesID])
-            + (rule.value == WatchedFolder.fontLibraryID.uuidString ? [WatchedFolder.fontLibraryID] : [])
-        var result: [(id: String, title: String)] = []
-        for folder in model.data.namedFolders {
-            result.append((folder.id.uuidString, folder.displayName))
-            if model.data.showsSubfolders(for: folder), let tree = model.library.folderTree(for: folder.id) {
-                func appendNodes(_ paths: [String], depth: Int) {
-                    for rel in paths {
-                        guard let node = tree.nodes[rel] else { continue }
-                        let indent = String(repeating: "    ", count: depth)
-                        result.append(("\(folder.id.uuidString)/\(rel)", indent + node.name))
-                        if depth < UserData.folderLevels - 1 { appendNodes(node.children, depth: depth + 1) }
-                    }
-                }
-                appendNodes(tree.rootChildren, depth: 1)
-            }
-        }
-        result += own.map { ($0.uuidString, model.folderName($0)) }
-        if rule.value.contains("/"), !result.contains(where: { $0.id == rule.value }),
-           let slash = rule.value.firstIndex(of: "/"), let id = UUID(uuidString: String(rule.value[..<slash])) {
-            result.append((rule.value, "\(model.folderName(id)) / \(rule.value[rule.value.index(after: slash)...].replacingOccurrences(of: "/", with: " / "))"))
-        }
-        return result
+        model.folderRuleOptions(including: rule.value)
     }
 
     private var fields: [SmartRule.Field] {
@@ -258,6 +242,9 @@ private struct RuleRow: View {
             rule.comparison = new
             if rule.field == .foundry, new != .contains, !model.foundryNames.contains(rule.value) {
                 rule.value = model.foundryNames.first ?? ""
+            } else if rule.field == .width, new != .is, new != .isNot {
+                if rule.value == "condensed" { rule.value = "3" }
+                if rule.value == "extended" { rule.value = "7" }
             }
         })
     }
@@ -265,36 +252,8 @@ private struct RuleRow: View {
     private var field: Binding<SmartRule.Field> {
         Binding(get: { rule.field }, set: { new in
             guard new != rule.field else { return }
-            rule = SmartRule(id: rule.id, field: new, value: defaultValue(for: new))
+            rule = SmartRule(id: rule.id, field: new, value: model.defaultRuleValue(for: new))
         })
-    }
-
-    private func defaultValue(for field: SmartRule.Field) -> String {
-        switch field {
-        case .name: ""
-        case .foundry: model.foundryNames.first ?? ""
-        case .designer: ""
-        case .classification: model.classificationNames[0]
-        case .tag: model.data.tags.first ?? ""
-        case .rating: "5"
-        case .note, .hasNote: ""
-        case .set: model.data.sets.first?.id.uuidString ?? ""
-        case .folder: folderOptions.first?.id ?? ""
-        case .status: SmartRuleValue.statuses[0]
-        case .kind: SmartRuleValue.kinds[0]
-        case .weight: "700"
-        case .width: SmartRuleValue.widths[0]
-        case .figures: SmartRuleValue.figures[0]
-        case .format: FontFormat.openTypePostScript.rawValue
-        case .styles: "2"
-        case .feature: OpenTypeFeature.smallCaps.rawValue
-        case .embedding: Embedding.installable.rawValue
-        case .added, .lastActivated: "30"
-        case .timesActivated: "0"
-        case .language: model.languages.preferredLanguageID
-        case .characterSet: model.characterSetCatalog.builtIn.first?.id ?? ""
-        case .group: ""
-        }
     }
 
     @ViewBuilder
@@ -330,7 +289,7 @@ private struct RuleRow: View {
         case .kind:
             options(SmartRuleValue.kinds.map { ($0, Self.kindTitle($0)) })
         case .weight, .width, .figures:
-            options(Self.styleOptions(for: rule.field))
+            options(styleOptions(for: rule.field, including: rule.value))
         case .format:
             options(FontFormat.allCases.filter { $0 != .other }.map { ($0.rawValue, Self.formatTitle($0)) })
         case .styles:
@@ -345,6 +304,7 @@ private struct RuleRow: View {
             number(in: 0...99_999)
         case .language:
             LanguagePicker(selection: $rule.value, catalog: model.languages)
+                .focusedRule(focusedRule, id: rule.id, control: 2)
         case .characterSet:
             characterSets
         case .group:
@@ -352,10 +312,19 @@ private struct RuleRow: View {
         }
     }
 
+    private func unfocus() {
+        focusedRule?.wrappedValue = nil
+        NSApp.keyWindow?.makeFirstResponder(nil)
+    }
+
     private var text: some View {
-        TextField("Text", text: $rule.value, prompt: Text("Text"))
+        TextField("", text: $rule.value)
+            .accessibilityLabel("Text")
             .textFieldStyle(.roundedBorder)
             .frame(minWidth: 140, maxWidth: 260)
+            .focusedRule(focusedRule, id: rule.id, control: 2)
+            .onSubmit { unfocus() }
+            .onExitCommand { unfocus() }
     }
 
     private static func formatTitle(_ format: FontFormat) -> String {
@@ -368,18 +337,13 @@ private struct RuleRow: View {
         if options.isEmpty {
             Text(empty).foregroundStyle(.secondary)
         } else {
-            Picker("Value", selection: $rule.value) {
-                ForEach(options, id: \.id) { option in
-                    if let color = colors[option.id] {
-                        Label { Text(option.title) } icon: { Image(nsImage: color.menuImage) }
-                            .labelStyle(.titleAndIcon)
-                            .tag(option.id)
-                    } else {
-                        Text(option.title).tag(option.id)
-                    }
-                }
-            }
-            .frame(maxWidth: 260, alignment: .leading)
+            RulePopUp(
+                label: "Value",
+                selection: $rule.value,
+                items: options.map { .option($0.id, title: $0.title, image: colors[$0.id]?.menuImage) },
+                maxWidth: 320
+            )
+            .focusedRule(focusedRule, id: rule.id, control: 2)
         }
     }
 
@@ -389,9 +353,13 @@ private struct RuleRow: View {
             set: { rule.value = String(min(max($0, range.lowerBound), range.upperBound)) }
         )
         return HStack(spacing: 6) {
-            TextField("Number", value: number, format: .number.grouping(.never))
+            TextField("", value: number, format: .number.grouping(.never))
+                .accessibilityLabel("Number")
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 80)
+                .focusedRule(focusedRule, id: rule.id, control: 2)
+                .onSubmit { unfocus() }
+                .onExitCommand { unfocus() }
             if let unit {
                 Text(unit)
             }
@@ -399,20 +367,18 @@ private struct RuleRow: View {
     }
 
     private var characterSets: some View {
-        Picker("Coverage Set", selection: $rule.value) {
-            ForEach(model.characterSetCatalog.groups) { group in
-                Section(group.name) {
-                    ForEach(group.sets) { Text($0.name).tag($0.id) }
-                }
-            }
-            let custom = model.customCharacterSets
-            if !custom.isEmpty {
-                Section("Your Coverage Sets") {
-                    ForEach(custom) { Text($0.name).tag($0.id) }
-                }
-            }
+        var items: [RulePopUpItem<String>] = []
+        for group in model.characterSetCatalog.groups {
+            items.append(.header(group.name))
+            items += group.sets.map { .option($0.id, title: $0.name) }
         }
-        .frame(maxWidth: 260, alignment: .leading)
+        let custom = model.customCharacterSets
+        if !custom.isEmpty {
+            items.append(.header("Your Coverage Sets"))
+            items += custom.map { .option($0.id, title: $0.name) }
+        }
+        return RulePopUp(label: "Coverage Set", selection: $rule.value, items: items, maxWidth: 260)
+            .focusedRule(focusedRule, id: rule.id, control: 2)
     }
 
     private static func statusTitle(_ value: String) -> String {
@@ -427,21 +393,38 @@ private struct RuleRow: View {
         }
     }
 
-    static func styleOptions(for field: SmartRule.Field) -> [(id: String, title: String)] {
-        let values = switch field {
-        case .weight: SmartRuleValue.weights
-        case .width: SmartRuleValue.widths
-        default: SmartRuleValue.figures
-        }
-        return values.compactMap { value in
-            SearchToken(rule: SmartRule(field: field, comparison: .is, value: value)).map { (value, $0.title.replacingOccurrences(of: " Figures", with: "")) }
+    private func styleOptions(for field: SmartRule.Field, including current: String = "") -> [(id: String, title: String)] {
+        switch field {
+        case .weight:
+            var options = model.libraryWeightOptions
+            if !current.isEmpty, !options.contains(where: { $0.value == current }), let extra = SearchToken.weightOption(for: current) {
+                options = SearchToken.allWeights.filter { extra.value == $0.value || options.contains($0) }
+            }
+            return options.map { ($0.value, $0.title) }
+        case .width:
+            var options = model.libraryWidthOptions
+            if !current.isEmpty, !options.contains(where: { $0.value == current }), let extra = SearchToken.widthOption(for: current) {
+                options = SearchToken.allWidths.filter { extra.value == $0.value || options.contains($0) }
+            }
+            var result = options.map { (id: $0.value, title: $0.title) }
+            if current == "condensed", !result.contains(where: { $0.id == "condensed" }) {
+                result.append(("condensed", "Any Condensed"))
+            }
+            if current == "extended", !result.contains(where: { $0.id == "extended" }) {
+                result.append(("extended", "Any Extended"))
+            }
+            return result
+        default:
+            return SearchToken.figureOptions.map { ($0.value, $0.menuTitle) }
         }
     }
 
     private static func kindTitle(_ value: String) -> String {
         switch value {
+        case "color": "Color"
         case "variable": "Variable"
         case "monospaced": "Monospaced"
+        case "opticalSize": "Optical Size"
         default: "Italic"
         }
     }
@@ -514,6 +497,71 @@ private struct LanguagePicker: View {
     }
 }
 
+private struct RulePopUpItem<Value: Hashable> {
+    var value: Value?
+    var title: String
+    var image: NSImage?
+
+    static func option(_ value: Value, title: String, image: NSImage? = nil) -> Self {
+        Self(value: value, title: title, image: image)
+    }
+
+    static func header(_ title: String) -> Self {
+        Self(value: nil, title: title)
+    }
+}
+
+private struct RulePopUp<Value: Hashable>: View {
+    let label: String
+    @Binding var selection: Value
+    let items: [RulePopUpItem<Value>]
+    var maxWidth: CGFloat?
+
+    var body: some View {
+        let selected = items.first { $0.value == selection }
+        Menu {
+            ForEach(items.indices, id: \.self) { index in
+                let item = items[index]
+                if let value = item.value {
+                    Toggle(isOn: Binding(get: { selection == value }, set: { _ in selection = value })) {
+                        title(item)
+                    }
+                } else {
+                    Text(item.title).fontWeight(.semibold).disabled(true)
+                }
+            }
+        } label: {
+            if let selected {
+                title(selected)
+            } else {
+                Text(" ")
+            }
+        }
+        .menuStyle(.button)
+        .fixedSize()
+        .accessibilityLabel(Text(label))
+        .accessibilityValue(Text(selected?.title ?? ""))
+    }
+
+    private func title(_ item: RulePopUpItem<Value>) -> some View {
+        HStack(spacing: 4) {
+            if let image = item.image { Image(nsImage: image) }
+            Text(item.title).lineLimit(1).frame(maxWidth: maxWidth)
+        }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func focusedRule(_ binding: FocusState<RuleFocus?>.Binding?, id: UUID, control: Int) -> some View {
+        if let binding {
+            focused(binding, equals: RuleFocus(ruleID: id, control: control))
+        } else {
+            self
+        }
+    }
+}
+
 private extension SmartRule.Field {
     var title: String {
         switch self {
@@ -555,13 +603,25 @@ private extension SmartRule.Comparison {
         case (.language, .isNot), (.feature, .isNot), (.characterSet, .isNot): "doesn’t include"
         case (.hasNote, .is): "Yes"
         case (.hasNote, .isNot): "No"
+        case (.figures, .is): "are"
+        case (.figures, .isNot): "aren’t"
+        case (.weight, .lessThan): "is lighter than"
+        case (.weight, .notLessThan): "isn’t lighter than"
+        case (.weight, .greaterThan): "is heavier than"
+        case (.weight, .notGreaterThan): "isn’t heavier than"
+        case (.width, .lessThan): "is narrower than"
+        case (.width, .notLessThan): "isn’t narrower than"
+        case (.width, .greaterThan): "is wider than"
+        case (.width, .notGreaterThan): "isn’t wider than"
         case (_, .contains): "contains"
         case (_, .doesNotContain): "doesn’t contain"
         case (_, .beginsWith): "begins with"
         case (_, .is): "is"
         case (_, .isNot): "isn’t"
         case (_, .greaterThan): "is more than"
+        case (_, .notGreaterThan): "isn’t more than"
         case (_, .lessThan): "is less than"
+        case (_, .notLessThan): "isn’t less than"
         case (_, .inLast): "is in the last"
         case (_, .notInLast): "isn’t in the last"
         }

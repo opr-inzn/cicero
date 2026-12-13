@@ -300,26 +300,6 @@ extension AppModel {
 
     static let placeSuggestionLimit = 8
 
-    var placeMenuSections: [(section: String, rows: [SidebarRow])] {
-        let selected = selectedItems
-        return (["library"] + SidebarSection.allCases.map(\.rawValue)).compactMap { list in
-            let rows = rows(inList: list).filter { !selected.contains($0.item) && data.smartRule(for: $0.item, isExcluded: false) != nil }
-            return rows.isEmpty ? nil : (SidebarSection(rawValue: list)?.title ?? "Library", rows)
-        }
-    }
-
-    var unsearchedCount: Int {
-        var key = visibleKey
-        key.search = ""
-        key.rules = []
-        key.matchAll = true
-        key.coverageRevision = selectionDependsOnCoverage ? coverageRevision : 0
-        if let cached = unsearchedCountCache, cached.key == key { return cached.count }
-        let count = listedFamilies { _ in true }.count
-        unsearchedCountCache = (key, count)
-        return count
-    }
-
     var orderedSelectionRows: [SidebarRow] {
         let selected = selectedItems
         let lists = Set(selected.map(sidebarList(of:)))
@@ -333,11 +313,86 @@ extension AppModel {
     }
 
     var rulesToSave: (matchAll: Bool, rules: [SmartRule])? {
-        guard appliedSearch.trimmingCharacters(in: .whitespaces).isEmpty, searchText.trimmingCharacters(in: .whitespaces).isEmpty,
+        guard !searchRules.isEmpty,
+              appliedSearch.trimmingCharacters(in: .whitespaces).isEmpty, searchText.trimmingCharacters(in: .whitespaces).isEmpty,
               documentList == nil, similarFamilyID == nil, externalSimilar == nil,
               let found = data.smartRules(showing: orderedSelection, rules: searchRules, matchAll: searchMatchAll),
               !found.rules.isEmpty else { return nil }
         return found
+    }
+
+    func folderRuleOptions(including current: String = "") -> [(id: String, title: String)] {
+        let own = (data.showAdobeAppFolders ? [WatchedFolder.adobeAppsID] : [])
+            + (ownFoldersWithFonts.contains(WatchedFolder.adobeFontsID) ? [WatchedFolder.adobeFontsID] : [])
+            + (data.fontFiles.isEmpty ? [] : [WatchedFolder.addedFilesID])
+            + (current == WatchedFolder.fontLibraryID.uuidString ? [WatchedFolder.fontLibraryID] : [])
+        var result: [(id: String, title: String)] = []
+        for folder in data.namedFolders {
+            result.append((folder.id.uuidString, folder.displayName))
+            if data.showsSubfolders(for: folder), let tree = library.folderTree(for: folder.id) {
+                func appendNodes(_ paths: [String], depth: Int) {
+                    for rel in paths {
+                        guard let node = tree.nodes[rel] else { continue }
+                        let indent = String(repeating: "    ", count: depth)
+                        result.append(("\(folder.id.uuidString)/\(rel)", indent + node.name))
+                        if depth < UserData.folderLevels - 1 { appendNodes(node.children, depth: depth + 1) }
+                    }
+                }
+                appendNodes(tree.rootChildren, depth: 1)
+            }
+        }
+        result += own.map { ($0.uuidString, folderName($0)) }
+        if current.contains("/"), !result.contains(where: { $0.id == current }),
+           let slash = current.firstIndex(of: "/"), let id = UUID(uuidString: String(current[..<slash])) {
+            result.append((current, "\(folderName(id)) / \(current[current.index(after: slash)...].replacingOccurrences(of: "/", with: " / "))"))
+        }
+        return result
+    }
+
+    private var cachedStyleOptions: (weights: [SearchToken.StyleOption], widths: [SearchToken.StyleOption]) {
+        if let cached = styleOptionsCache, cached.fingerprint == library.fingerprint, cached.dataRevision == dataRevision {
+            return (cached.weights, cached.widths)
+        }
+        let families = library.families.filter(data.lists)
+        let weights = SearchToken.libraryWeights(in: families)
+        let widths = SearchToken.libraryWidths(in: families)
+        styleOptionsCache = (library.fingerprint, dataRevision, weights, widths)
+        return (weights, widths)
+    }
+
+    var libraryWeightOptions: [SearchToken.StyleOption] { cachedStyleOptions.weights }
+    var libraryWidthOptions: [SearchToken.StyleOption] { cachedStyleOptions.widths }
+
+    func defaultRuleValue(for field: SmartRule.Field) -> String {
+        switch field {
+        case .name: ""
+        case .foundry: foundryNames.first ?? ""
+        case .designer: ""
+        case .classification: classificationNames[0]
+        case .tag: data.tags.first ?? ""
+        case .rating: "5"
+        case .note, .hasNote: ""
+        case .set: data.sets.first?.id.uuidString ?? ""
+        case .folder: folderRuleOptions().first?.id ?? ""
+        case .status: SmartRuleValue.statuses[0]
+        case .kind: "italics"
+        case .weight:
+            libraryWeightOptions.first { $0.value == "700" }?.value ?? libraryWeightOptions.first?.value ?? "700"
+        case .width:
+            libraryWidthOptions.first { $0.value == "3" }?.value
+                ?? libraryWidthOptions.first { $0.rank < 5 }?.value
+                ?? libraryWidthOptions.first?.value ?? "3"
+        case .figures: SmartRuleValue.figures[0]
+        case .format: FontFormat.openTypePostScript.rawValue
+        case .styles: "2"
+        case .feature: OpenTypeFeature.smallCaps.rawValue
+        case .embedding: Embedding.installable.rawValue
+        case .added, .lastActivated: "30"
+        case .timesActivated: "0"
+        case .language: languages.preferredLanguageID
+        case .characterSet: characterSetCatalog.builtIn.first?.id ?? ""
+        case .group: ""
+        }
     }
 
     var searchSmartSetName: String {
@@ -349,9 +404,9 @@ extension AppModel {
             return lists[list]?.first { $0.item == item }?.title
         }
         let statuses: [String: SidebarItem] = ["hasActive": .active, "hasInactive": .inactive, "system": .system]
-        let ruleNames = searchRules.flatMap(\.leaves).compactMap { rule in
-            let style = SearchToken(rule: SmartRule(field: rule.field, comparison: .is, value: rule.value))?.title
-            return (style ?? (rule.field == .status ? statuses[rule.value] : rule.sidebarItem).flatMap(title))
+        let ruleNames = searchRules.flatMap(\.leaves).compactMap { rule -> String? in
+            if let style = SearchToken.ruleName(for: rule) { return style }
+            return (rule.field == .status ? statuses[rule.value] : rule.sidebarItem).flatMap(title)
                 .map { rule.comparison == .isNot ? "Not \($0)" : $0 }
         }
         let selected = selectedItems.count > 1 ? orderedSelectionRows.map(\.title) : selectedItems.compactMap(title)

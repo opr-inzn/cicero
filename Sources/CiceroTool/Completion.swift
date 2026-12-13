@@ -35,9 +35,13 @@ extension CompletionKind {
     static let styleWords = list(SearchToken.all.map { token in
         switch token {
         case .tabularFigures: "tnum"
+        case .proportionalFigures: "pnum"
+        case .liningFigures: "lnum"
         case .oldStyleFigures: "onum"
+        case .opticalSize: "opsz"
+        case .width(5): "normalwidth"
         default: token.title.lowercased().replacingOccurrences(of: " ", with: "")
         }
-    })
+    } + ["extended"])
     static let colors = list(TagColor.allCases.map(\.rawValue))
 }

@@ -7,7 +7,8 @@ struct BrowserView: View {
     @Environment(\.isSearchFocused) private var isSearchFocused
     @AppStorage("browser.mode") private var mode: BrowserMode = .grid
     @FocusState private var emptyFocused: Bool
-    @FocusState private var focusedFilter: String?
+    @FocusState private var focusedRule: RuleFocus?
+    @State private var isRulesOpen = false
     @State private var gridRoom = FontGrid.GridRoom(width: 0, infoShown: 0)
     @State private var gridHeight: CGFloat = 0
     @State private var listWidth: CGFloat = 900
@@ -68,14 +69,28 @@ struct BrowserView: View {
                         model.endDocumentList()
                     }
                 }
-                if isSearchFocused || focusedFilter != nil || model.hasSearch {
-                    RulesPanel(focusedFilter: $focusedFilter)
+                if shouldShowRules || isRulesOpen {
+                    RulesPanel(focusedRule: $focusedRule)
+                }
+            }
+        }
+        .onChange(of: shouldShowRules, initial: true) { _, shown in
+            if shown {
+                isRulesOpen = true
+            } else {
+                // Wait a tick before hiding: clicking a rule's text field resigns search before the rule's focus state updates.
+                DispatchQueue.main.async {
+                    if !shouldShowRules { isRulesOpen = false }
                 }
             }
         }
         .overlay(alignment: .bottomTrailing) { ScanCapsule() }
         .background { PagePreloader() }
         .background { SampleWidthsAhead() }
+    }
+
+    private var shouldShowRules: Bool {
+        isSearchFocused || focusedRule != nil || model.hasSearch
     }
 
     @ViewBuilder
@@ -310,27 +325,16 @@ private struct SimilarBar: View {
 
 private struct RulesPanel: View {
     @Environment(AppModel.self) private var model
-    var focusedFilter: FocusState<String?>.Binding
+    var focusedRule: FocusState<RuleFocus?>.Binding
+    @State private var draftID = UUID()
 
     var body: some View {
-        @Bindable var model = model
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
-                if model.searchRules.isEmpty {
-                    FlowLayout(spacing: 6, lineSpacing: 6) {
-                        Text("Filter:").foregroundStyle(.secondary)
-                        StarterFilters(focusedFilter: focusedFilter)
-                        Text("⌥-click for Not").foregroundStyle(.tertiary).padding(.leading, 6)
-                    }
-                } else {
-                    header
-                    RuleList(rules: $model.searchRules, minimum: 0)
-                    FlowLayout(spacing: 6, lineSpacing: 6) {
-                        Text("Add:").foregroundStyle(.secondary)
-                        StarterFilters(focusedFilter: focusedFilter)
-                    }
-                }
+                header
+                RuleList(rules: displayedRules, minimum: model.searchRules.isEmpty ? 1 : 0, focusedRule: focusedRule)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .controlSize(.small)
             .font(.callout)
             .padding(.horizontal, 14)
@@ -338,7 +342,43 @@ private struct RulesPanel: View {
             Divider()
         }
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-        .background(.bar)
+        .background {
+            Color.clear
+                .background(.bar)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    focusedRule.wrappedValue = nil
+                    TextEditingKeys.mainWindow?.makeFirstResponder(nil)
+                }
+        }
+        .overlay { RulesPanelViewReader().allowsHitTesting(false) }
+        .onAppear {
+            TextEditingKeys.unfocusRuleField = {
+                guard focusedRule.wrappedValue?.control == 2 else { return false }
+                focusedRule.wrappedValue = nil
+                TextEditingKeys.mainWindow?.makeFirstResponder(nil)
+                return true
+            }
+        }
+        .onDisappear {
+            TextEditingKeys.unfocusRuleField = nil
+            TextEditingKeys.rulesPanelView = nil
+        }
+    }
+
+    private var displayedRules: Binding<[SmartRule]> {
+        Binding {
+            model.searchRules.isEmpty ? [SmartRule(id: draftID)] : model.searchRules
+        } set: { new in
+            if model.searchRules.isEmpty {
+                if new.count > 1 || (new.count == 1 && (new[0].field != .name || new[0].comparison != .contains || !new[0].value.isEmpty)) {
+                    model.searchRules = new
+                }
+            } else {
+                model.searchRules = new
+                if new.isEmpty { draftID = UUID() }
+            }
+        }
     }
 
     private var header: some View {
@@ -363,10 +403,6 @@ private struct RulesPanel: View {
                 Text("of these rules").foregroundStyle(.secondary)
             }
             Spacer()
-            Text("\(model.visibleFamilies.count.plain) of \(model.unsearchedCount.plain) \(model.unsearchedCount == 1 ? "family" : "families")")
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-                .lineLimit(1)
             Button("Save as Smart Folder") {
                 guard let found else { return }
                 let smartSet = SmartSet(name: model.searchSmartSetName, matchAll: found.matchAll, rules: found.rules)
@@ -374,7 +410,7 @@ private struct RulesPanel: View {
                 model.ask { $0.editingSmartSet = smartSet }
             }
             .disabled(found == nil)
-            .help(found == nil ? "Smart Folders have no rule for some of these filters" : "Keep these rules as a Smart Folder")
+            .help(found == nil ? (model.searchRules.isEmpty ? "Add a rule first" : "Smart Folders have no rule for some of these filters") : "Keep these rules as a Smart Folder")
             Button("Clear") {
                 // Before the rules go, or AppKit hands the cursor from a focused rule's field to the toolbar's search field.
                 TextEditingKeys.mainWindow?.makeFirstResponder(nil)
@@ -387,55 +423,19 @@ private struct RulesPanel: View {
     }
 }
 
-private struct StarterFilters: View {
-    @Environment(AppModel.self) private var model
-    var focusedFilter: FocusState<String?>.Binding
-
-    private static let starters: [(title: String, rule: SmartRule)] = [
-        ("Italic", SearchToken.italic.rule), ("Bold", SearchToken.weight(700).rule), ("Condensed", SearchToken.condensed.rule),
-        ("Variable", SearchToken.variable.rule), ("Tabular Figures", SearchToken.tabularFigures.rule),
-        ("Inactive", SmartRule(field: .status, comparison: .is, value: "hasInactive")),
-    ]
-
-    var body: some View {
-        ForEach(Self.starters.filter { starter in
-            !model.searchRules.contains { $0.field == starter.rule.field && $0.value == starter.rule.value }
-                && !(starter.rule.value == "hasInactive" && model.selectedItems.contains(.inactive))
-        },
-                id: \.title) { starter in
-            Button(starter.title) {
-                let isNot = NSEvent.modifierFlags.contains(.option)
-                model.addSearchRule(SmartRule(field: starter.rule.field, comparison: isNot ? .isNot : .is, value: starter.rule.value))
-            }
-            .buttonBorderShape(.capsule)
-            .help("Option-click for Not \(starter.title)")
-            .focused(focusedFilter, equals: starter.title)
-        }
-        PlaceMenu()
-            .focused(focusedFilter, equals: "places")
-        Button("Add Rule", systemImage: "plus") { model.searchRules.append(SmartRule()) }
-            .buttonStyle(.borderless)
-            .focused(focusedFilter, equals: "rule")
+private struct RulesPanelViewReader: NSViewRepresentable {
+    func makeNSView(context: Context) -> PassThroughView {
+        let view = PassThroughView()
+        TextEditingKeys.rulesPanelView = view
+        return view
     }
-}
 
-private struct PlaceMenu: View {
-    @Environment(AppModel.self) private var model
+    func updateNSView(_ view: PassThroughView, context: Context) {
+        TextEditingKeys.rulesPanelView = view
+    }
 
-    var body: some View {
-        Menu("Tag, Folder, Foundry") {
-            ForEach(model.placeMenuSections, id: \.section) { section in
-                Menu(section.section) {
-                    ForEach(section.rows, id: \.key) { row in
-                        Button(String(repeating: "    ", count: row.depth) + row.title) {
-                            model.addSearchPlace(row.item, isExcluded: NSEvent.modifierFlags.contains(.option))
-                        }
-                    }
-                }
-            }
-        }
-        .fixedSize()
-        .help("Option-choose for Not")
+    final class PassThroughView: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }
 

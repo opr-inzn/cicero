@@ -236,7 +236,7 @@ struct FindArguments: ParsableArguments {
     var sort: FindOptions.Sort?
 
     @Option(name: .customLong("filter"), help: ArgumentHelp(
-        "Families with a style that is this: italic, bold or another weight (thin … black, or 100 … 900), condensed, extended, variable, tnum, onum. Give it more than once for more.",
+        "Families with a style that is this: italic, bold or another weight (hairline … extrablack, or 50 … 950), condensed, extended or another width, variable, opsz, color, tnum, pnum, lnum, onum. Give it more than once for more.",
         valueName: "word"), completion: .styleWords)
     var filters: [String] = []
 

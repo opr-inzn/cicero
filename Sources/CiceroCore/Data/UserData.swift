@@ -8,10 +8,13 @@ public struct UserData: Codable, Equatable, Sendable {
 
     public var version = currentVersion
     public var isFromNewerVersion: Bool { version > Self.currentVersion }
-    // Only a Smart Folder group or a Weight, Width or Figures rule needs 5: a version 4 build would drop it when it saves, and reads and saves everything else.
+    // Only a Smart Folder group, Weight, Width, Figures or newer Kind value needs 5: a version 4 build would drop or misread it when it saves.
     public var savedVersion: Int {
-        let newer: Set<SmartRule.Field> = [.group, .weight, .width, .figures]
-        return smartSets.contains { $0.rules.contains { newer.contains($0.field) } } ? 5 : 4
+        let newerFields: Set<SmartRule.Field> = [.group, .weight, .width, .figures]
+        let newerKinds: Set<String> = ["color", "opticalSize"]
+        return smartSets.contains {
+            $0.rules.contains { newerFields.contains($0.field) || ($0.field == .kind && newerKinds.contains($0.value)) }
+        } ? 5 : 4
     }
 
     public static func isFromNewerVersion(_ file: Data) -> Bool {
@@ -582,6 +585,7 @@ public struct SmartRule: Codable, Hashable, Identifiable, Sendable {
             case .designer: [.contains, .doesNotContain, .is]
             case .note: [.contains, .doesNotContain]
             case .rating: [.is, .isNot, .greaterThan, .lessThan]
+            case .weight, .width: [.is, .isNot, .lessThan, .notLessThan, .greaterThan, .notGreaterThan]
             case .styles, .timesActivated: [.is, .greaterThan, .lessThan]
             case .added, .lastActivated: [.inLast, .notInLast]
             default: [.is, .isNot]
@@ -590,16 +594,30 @@ public struct SmartRule: Codable, Hashable, Identifiable, Sendable {
     }
 
     public enum Comparison: String, Codable, Sendable {
-        case contains, doesNotContain, beginsWith, `is`, isNot, greaterThan, lessThan, inLast, notInLast
+        case contains, doesNotContain, beginsWith, `is`, isNot, greaterThan, notGreaterThan, lessThan, notLessThan, inLast, notInLast
+
+        public var opposite: Comparison? {
+            switch self {
+            case .is: .isNot
+            case .isNot: .is
+            case .contains: .doesNotContain
+            case .doesNotContain: .contains
+            case .inLast: .notInLast
+            case .notInLast: .inLast
+            case .lessThan: .notLessThan
+            case .notLessThan: .lessThan
+            case .greaterThan: .notGreaterThan
+            case .notGreaterThan: .greaterThan
+            case .beginsWith: nil
+            }
+        }
     }
 }
 
 public enum SmartRuleValue {
     public static let statuses = ["active", "hasActive", "partial", "inactive", "hasInactive", "appOnly", "system"]
-    public static let kinds = ["italics", "monospaced", "variable"]
-    public static let weights = ["100", "200", "300", "400", "500", "600", "700", "800", "900"]
-    public static let widths = ["condensed", "extended"]
-    public static let figures = ["tabular", "oldStyle"]
+    public static let kinds = ["color", "italics", "monospaced", "opticalSize", "variable"]
+    public static let figures = ["tabular", "proportional", "lining", "oldStyle"]
 }
 
 public struct CustomCharacterSet: Codable, Hashable, Identifiable, Sendable {

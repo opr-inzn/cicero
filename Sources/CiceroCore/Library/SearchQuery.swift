@@ -162,7 +162,7 @@ public struct SearchQuery: Sendable {
 
     // MARK: Words for kinds of family
 
-    static let narrow = ["condensed", "compressed", "narrow"]
+    static let narrow = ["condensed", "compressed", "narrow", "compact", "slim"]
     static let wide = ["extended", "expanded", "wide"]
     static let slab = ["slab serif", "slab"]
     static let opticalSize = ["optical size", "opsz"]
@@ -204,11 +204,7 @@ public struct SearchQuery: Sendable {
     }
 
     static let slopeWords: Set<String> = ["italic", "italics", "oblique"]
-    static let widthWords: Set<String> = [
-        "ultracondensed", "ultracompressed", "extracondensed", "extracompressed", "compressed", "condensed", "narrow",
-        "semicondensed", "semicompressed", "semiextended", "semiexpanded", "semiwide", "extended", "expanded", "wide",
-        "extraextended", "extraexpanded", "extrawide", "ultraextended", "ultraexpanded", "ultrawide",
-    ]
+    static let widthWords = StyleName.familyWidthWords
     // Not "roman", "super" or "ultra", more often in a name than for a weight.
     static let weightWords: Set<String> = [
         "hairline", "thin", "extrathin", "ultrathin", "extralight", "ultralight", "light", "semilight", "book", "regular",
@@ -242,11 +238,7 @@ extension Family {
         let size = SimilarFonts.OpticalSize(name: id)
         if hasOpticalSize || size == .text { terms.append("text") }
         if hasOpticalSize || size == .display { terms.append("display") }
-        // Against the regular's place on the width axis, as not every font's is in percent (Skia's goes from 0.62 to 1.3).
-        let normal = regular.face.axes.first { $0.tag == "wdth" }?.value ?? 100
-        let widths = faces.map { face in
-            face.axes.first { $0.tag == "wdth" }.map { $0.value < normal ? -1 : $0.value > normal ? 1 : 0 } ?? (face.width - 5).signum()
-        }
+        let widths = faces.map { (widthClass(of: $0) - 5).signum() }
         if widths.contains(-1) { terms += SearchQuery.narrow }
         if widths.contains(1) { terms += SearchQuery.wide }
         let upright = Classification.judged(self.faces)[0]
@@ -264,14 +256,21 @@ extension Family {
     public func previewStyle(for query: SearchQuery, tokens: [SearchToken] = [], weight: Double = 400) -> (face: LibraryFace, weight: Double) {
         let typed = query.isEmpty ? nil : query.style(forFamilyNamed: [id.lowercased(), name.lowercased()])
         let variable = tokens.contains(.variable)
+        let opticalSize = tokens.contains(.opticalSize)
+        let color = tokens.contains(.color)
         guard let style = SearchToken.style(of: tokens, over: typed) else {
             let nearest = face(nearestWeight: weight)
-            return (variable && nearest.face.axes.isEmpty ? face(for: SearchQuery.Style(), weight: weight, variable: true) : nearest, weight)
+            let mismatch = (variable && nearest.face.axes.isEmpty)
+                || (opticalSize && !nearest.face.hasOpticalSize)
+                || (color && !nearest.face.isColor)
+            return (mismatch ? face(for: SearchQuery.Style(), weight: weight, variable: variable, opticalSize: opticalSize, color: color) : nearest, weight)
         }
-        guard let named = style.weight else { return (face(for: style, weight: weight, variable: variable), weight) }
-        let face = face(for: style, weight: Double(named), variable: variable)
+        guard let named = style.weight else {
+            return (face(for: style, weight: weight, variable: variable, opticalSize: opticalSize, color: color), weight)
+        }
+        let face = face(for: style, weight: Double(named), variable: variable, opticalSize: opticalSize, color: color)
         // Where a variable style of the named weight sits on its axis, as not every font's weight axis is on the OS/2 scale (one has its Light at 450).
-        let isNamed = face.face.weightAxis != nil && FontFace.hundreds(face.face.namedWeight) == FontFace.hundreds(Double(named))
+        let isNamed = face.face.weightAxis != nil && FontFace.weightBucket(face.face.namedWeight) == FontFace.weightBucket(Double(named))
         return (face, isNamed ? face.face.styleWeight : Double(named))
     }
 
@@ -304,7 +303,7 @@ extension Family {
         return found.isItalic == kind.isItalic && found.side == kind.side ? face : nil
     }
 
-    public func face(for style: SearchQuery.Style, weight: Double, variable: Bool = false) -> LibraryFace {
+    public func face(for style: SearchQuery.Style, weight: Double, variable: Bool = false, opticalSize: Bool = false, color: Bool = false) -> LibraryFace {
         let letters = faces.filter { !$0.face.isOrnaments }
         var candidates = letters.isEmpty ? faces : letters
         func keep(_ test: (LibraryFace) -> Bool) {
@@ -312,6 +311,8 @@ extension Family {
             if !kept.isEmpty { candidates = kept }
         }
         if variable { keep { !$0.face.axes.isEmpty } }
+        if opticalSize { keep { $0.face.hasOpticalSize } }
+        if color { keep { $0.face.isColor } }
         keep { $0.face.isItalic == style.isItalic }
         if let wanted = style.width {
             keep { (widthClass(of: $0.face) - 5).signum() == (wanted - 5).signum() }
@@ -319,7 +320,7 @@ extension Family {
             keep { abs(widthClass(of: $0.face) - wanted) == nearest }
         }
         keep { $0.face.weightAxis != nil }
-        let named = ["wght"] + (style.isItalic ? ["ital", "slnt"] : []) + (style.width == nil ? [] : ["wdth"])
+        let named = ["wght"] + (style.isItalic ? ["ital", "slnt"] : []) + (style.width == nil ? [] : ["wdth"]) + (opticalSize ? ["opsz"] : [])
         let origin = Dictionary(regular.face.axes.map { ($0.tag, $0.value) }) { first, _ in first }
         func moved(_ face: FontFace) -> Int {
             face.axes.count { axis in !named.contains(axis.tag) && origin[axis.tag].map { abs($0 - axis.value) > 0.01 } == true }
@@ -337,7 +338,12 @@ extension Family {
         if let value = face.axes.first(where: { $0.tag == "wdth" })?.value {
             // Against the regular's place on the axis, as not every font's width axis is in percent.
             let normal = regular.face.axes.first { $0.tag == "wdth" }?.value ?? 100
-            return value < normal ? 3 : value > normal ? 7 : 5
+            if abs(value - normal) <= 0.01 || normal <= 0 { return 5 }
+            let percent = (value / normal) * 100
+            let classes: [(Int, Double)] = value < normal
+                ? [(1, 50), (2, 62.5), (3, 75), (4, 87.5)]
+                : [(6, 112.5), (7, 125), (8, 150), (9, 200)]
+            return classes.min { abs($0.1 - percent) < abs($1.1 - percent) }!.0
         }
         return face.width
     }
@@ -350,7 +356,9 @@ extension FontFace {
         return name.weight.map(Double.init) ?? (name.isRegular ? 400 : styleWeight)
     }
 
-    static func hundreds(_ weight: Double) -> Int {
-        min(max(Int((weight / 100).rounded()) * 100, 100), 900)
+    static func weightBucket(_ weight: Double) -> Int {
+        if weight < 90 { return 50 }
+        if weight >= 950 { return 950 }
+        return min(max(Int((weight / 100).rounded()) * 100, 100), 900)
     }
 }

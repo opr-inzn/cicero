@@ -184,6 +184,8 @@ public struct Figures: OptionSet, Hashable, Codable, Sendable {
 
     public static let tabular = Figures(rawValue: 1)
     public static let oldStyle = Figures(rawValue: 2)
+    public static let proportional = Figures(rawValue: 4)
+    public static let lining = Figures(rawValue: 8)
 }
 
 public struct FontFace: Hashable, Codable, Sendable, Identifiable {
@@ -195,6 +197,7 @@ public struct FontFace: Hashable, Codable, Sendable, Identifiable {
     public var weight: Int
     public var isItalic: Bool
     public var isMonospaced: Bool
+    public var isColor: Bool
     public var familyClass: Int
     public var panose: Classification?
     public var letterShape: Classification?
@@ -214,7 +217,7 @@ public struct FontFace: Hashable, Codable, Sendable, Identifiable {
 
     public init(
         id: FaceID, postScriptName: String, familyName: String, styleName: String, fullName: String,
-        weight: Int, isItalic: Bool, isMonospaced: Bool, familyClass: Int, panose: Classification? = nil, letterShape: Classification? = nil,
+        weight: Int, isItalic: Bool, isMonospaced: Bool, isColor: Bool = false, familyClass: Int, panose: Classification? = nil, letterShape: Classification? = nil,
         manufacturer: String?, version: String?, designer: String? = nil, vendorID: String? = nil,
         weightAxis: WeightAxis?, width: Int = 5, axes: [VariationAxis] = [], isAtOrigin: Bool = false, year: Int? = nil,
         embedding: Embedding? = nil, features: OpenTypeFeatures = [], figures: Figures = [], localizedFamilyNames: [String: String] = [:]
@@ -227,6 +230,7 @@ public struct FontFace: Hashable, Codable, Sendable, Identifiable {
         self.weight = weight
         self.isItalic = isItalic
         self.isMonospaced = isMonospaced
+        self.isColor = isColor
         self.familyClass = familyClass
         self.panose = panose
         self.letterShape = letterShape
@@ -248,6 +252,10 @@ public struct FontFace: Hashable, Codable, Sendable, Identifiable {
     public var isOrnaments: Bool {
         let name = styleName.lowercased()
         return familyClass == 12 || name.contains("ornament") || name.contains("dingbat")
+    }
+
+    public var hasOpticalSize: Bool {
+        axes.contains { $0.tag == "opsz" }
     }
 
     public var displayFamilyName: String {
@@ -490,6 +498,8 @@ public struct Family: Identifiable, Hashable, Sendable {
         let isVariable: Bool
         let isMonospaced: Bool
         let hasItalics: Bool
+        let hasOpticalSize: Bool
+        let isColor: Bool
         let rangeLabel: String
         let app: String?
         let isAdobeFonts: Bool
@@ -525,6 +535,8 @@ public struct Family: Identifiable, Hashable, Sendable {
             var variable = false
             var mono = false
             var italic = false
+            var opticalSize = false
+            var color = false
             var allAdobe = true
             var firstApp: String?
             var singleApp = true
@@ -541,6 +553,8 @@ public struct Family: Identifiable, Hashable, Sendable {
                 if !face.face.axes.isEmpty { variable = true }
                 if face.face.isMonospaced { mono = true }
                 if face.face.isItalic { italic = true }
+                if face.face.hasOpticalSize { opticalSize = true }
+                if face.face.isColor { color = true }
                 if !face.isAdobeFonts { allAdobe = false }
                 if index == 0 {
                     firstApp = face.app
@@ -566,6 +580,8 @@ public struct Family: Identifiable, Hashable, Sendable {
             isVariable = variable
             isMonospaced = mono
             hasItalics = italic
+            hasOpticalSize = opticalSize
+            isColor = color
             app = singleApp ? firstApp : nil
             isAdobeFonts = allAdobe
             position = app == nil ? (active > 0 ? .on : hasAppPosition ? .app : .off) : SwitchPosition(faces.map(\.position))
@@ -590,6 +606,8 @@ public struct Family: Identifiable, Hashable, Sendable {
     public var isVariable: Bool { storage.fields.isVariable }
     public var isMonospaced: Bool { storage.fields.isMonospaced }
     public var hasItalics: Bool { storage.fields.hasItalics }
+    public var hasOpticalSize: Bool { storage.fields.hasOpticalSize }
+    public var isColor: Bool { storage.fields.isColor }
     public var rangeLabel: String { storage.fields.rangeLabel }
     public var app: String? { storage.fields.app }
     public var isAdobeFonts: Bool { storage.fields.isAdobeFonts }
@@ -804,7 +822,9 @@ struct StylePick: Hashable, Sendable {
 // Many files give every style the same classes, Bold and Light at 400 or Extended at normal width, so the name tells styles apart more reliably.
 struct StyleName {
     var weight: Int?
+    var weightWord: String?
     var width: Int?
+    var widthWord: String?
     var widthWords: [String] = []
     private(set) var hasSlope = false
     private(set) var hasOther = false
@@ -820,10 +840,15 @@ struct StyleName {
             }
             let written = run + word
             run = ""
-            if let value = Self.weights[written] ?? Self.weights[word] {
-                if weight == nil { weight = value }
-            } else if let value = Self.widths[written] ?? Self.widths[word] {
-                if width == nil { width = value }
+            if let value = Self.weights[written] {
+                if weight == nil { weight = value; weightWord = written }
+            } else if let value = Self.weights[word] {
+                if weight == nil { weight = value; weightWord = word }
+            } else if let value = Self.widths[written] {
+                if width == nil { width = value; widthWord = written }
+                widthWords.append(written)
+            } else if let value = Self.widths[word] {
+                if width == nil { width = value; widthWord = word }
                 widthWords.append(written)
             } else if Self.slopes.contains(word) {
                 hasSlope = true
@@ -858,7 +883,7 @@ struct StyleName {
         return joined
     }
 
-    private static let prefixes: Set<String> = ["extra", "ultra", "semi", "demi", "x", "xx", "u"]
+    private static let prefixes: Set<String> = ["extra", "ultra", "semi", "demi", "super", "x", "xx", "u"]
 
     // Old-style figures' OsF stays one word: "RegularSCOsF" is Regular SC Osf.
     static func spaced(_ name: String) -> String {
@@ -876,26 +901,50 @@ struct StyleName {
 
     static let weights: [String: Int] = [
         "hairline": 50, "extrathin": 70, "xthin": 70, "ultrathin": 80, "lazer": 85, "lz": 85, "thin": 100, "th": 100,
-        "ultralight": 190, "ult": 190, "extralight": 200, "xlight": 200, "xlt": 200,
+        "ultralight": 190, "ultralt": 190, "ult": 190, "extralight": 200, "extralt": 200, "xlight": 200, "xlt": 200,
         "light": 300, "lt": 300, "semilight": 340, "book": 350, "bk": 350,
         "regular": 400, "rg": 400, "reg": 400, "roman": 400, "normal": 400, "plain": 400,
         "medium": 500, "md": 500, "med": 500,
-        "semibold": 600, "sbd": 600, "demibold": 610, "demi": 610,
+        "semibold": 600, "semibd": 600, "sbd": 600, "demibold": 610, "demi": 610,
         "bold": 700, "bd": 700,
-        "extrabold": 800, "xbold": 800, "xbd": 800, "ultrabold": 810, "ubd": 810, "heavy": 850, "hv": 850,
-        "black": 900, "bl": 900, "blk": 900, "extrablack": 950, "xblack": 950, "ultrablack": 960, "ultra": 960, "super": 1000,
+        "extrabold": 800, "extrabd": 800, "xbold": 800, "xbd": 800, "ultrabold": 810, "ultrabd": 810, "ubd": 810, "heavy": 850, "hv": 850,
+        "black": 900, "bl": 900, "blk": 900, "extrablack": 950, "extrablk": 950, "xblack": 950, "ultrablack": 960, "ultrablk": 960,
+        "ultra": 960, "super": 1000, "nord": 950, "fat": 950,
     ]
 
     static let widths: [String: Int] = [
-        "ultracondensed": 1, "ultracompressed": 1, "xxcondensed": 1, "xxcompressed": 1, "xcm": 1,
-        "extracondensed": 2, "extracompressed": 2, "xcondensed": 2, "xcompressed": 2, "compressed": 2, "comp": 2, "cm": 2,
-        "condensed": 3, "cond": 3, "cn": 3, "narrow": 3,
-        "semicondensed": 4, "semicompressed": 4, "semicond": 4,
-        "semiextended": 6, "semiexpanded": 6, "semiwide": 6,
+        "ultracondensed": 1, "ultracompressed": 1, "ultranarrow": 1, "supercondensed": 1, "supercompressed": 1,
+        "xxcondensed": 1, "xxcompressed": 1, "xxnarrow": 1, "xcm": 1,
+        "extracondensed": 2, "extracompressed": 2, "extranarrow": 2, "xcondensed": 2, "xcompressed": 2, "xnarrow": 2,
+        "compressed": 2, "comp": 2, "cm": 2,
+        "condensed": 3, "cond": 3, "cn": 3, "narrow": 3, "nar": 3, "slim": 3,
+        "semicondensed": 4, "semicompressed": 4, "seminarrow": 4, "semicond": 4, "compact": 4,
+        "semiextended": 6, "semiexpanded": 6, "semiwide": 6, "semiext": 6, "semiexp": 6,
         "extended": 7, "ext": 7, "expanded": 7, "exp": 7, "wide": 7,
         "extraextended": 8, "extraexpanded": 8, "extrawide": 8, "xextended": 8, "xexpanded": 8, "xwide": 8, "xext": 8,
-        "ultraextended": 9, "ultraexpanded": 9, "ultrawide": 9, "xxextended": 9, "xxexpanded": 9, "xxwide": 9, "xexp": 9,
+        "ultraextended": 9, "ultraexpanded": 9, "ultrawide": 9, "superextended": 9, "superexpanded": 9, "superwide": 9,
+        "xxextended": 9, "xxexpanded": 9, "xxwide": 9, "xexp": 9,
     ]
+
+    static let familyWidthWords: Set<String> = [
+        "ultracondensed", "ultracompressed", "ultranarrow", "supercondensed", "supercompressed",
+        "extracondensed", "extracompressed", "extranarrow", "compressed", "condensed", "narrow", "slim",
+        "semicondensed", "semicompressed", "seminarrow", "compact",
+        "semiextended", "semiexpanded", "semiwide", "extended", "expanded", "wide",
+        "extraextended", "extraexpanded", "extrawide", "ultraextended", "ultraexpanded", "ultrawide",
+        "superextended", "superexpanded", "superwide",
+    ]
+
+    static func familyWidthWord(of name: String) -> String? {
+        for word in words(name) where familyWidthWords.contains(word) {
+            if widths[word] != nil { return word }
+        }
+        return nil
+    }
+
+    static func familyWidth(of name: String) -> Int? {
+        familyWidthWord(of: name).flatMap { widths[$0] }
+    }
 }
 
 extension Classification {

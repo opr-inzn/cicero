@@ -236,10 +236,10 @@ To change it later, right-click it and choose **Edit Smart Folder**. To remove i
 | Folder | is in, isn’t in | One of your folders |
 | Location | is in, isn’t in | One of your locations or a folder inside one, Proofing, Adobe Fonts, or Added Fonts |
 | Status | is, is not | Active, Has Active Styles, Partly Active, Inactive, Has Inactive Styles, Active in Adobe Apps Only or Installed with macOS. **Has Active Styles** and **Has Inactive Styles** find the families **Active** and **Inactive** in the sidebar show: those with at least one style that is on, or off, partly active ones too. **Active in Adobe Apps Only** is for the fonts only Adobe apps load: those in [Adobe apps’ folders](activating.md#fonts-in-adobe-apps-folders) and [Adobe Fonts](activating.md#adobe-fonts) that Adobe apps turned on by themselves |
-| Kind | is, is not | Italic, for a family with italic styles, Monospaced or Variable |
-| Weight | is, is not | Thin to Black, for a family with a style of that weight |
-| Width | is, is not | Condensed or Extended, for a family with a style narrower or wider than normal |
-| Figures | is, is not | Tabular or Old-Style, for a family with a style that has them or can turn them on |
+| Kind | is, is not | Color, Italic (including oblique and slanted styles), Monospaced, Optical Size (an optical size axis) or Variable |
+| Weight | is, is not, is lighter than, isn’t lighter than, is heavier than, isn’t heavier than | The weights present in your library, ordered from lightest to heaviest |
+| Width | is, is not, is narrower than, isn’t narrower than, is wider than, isn’t wider than | The widths present in your library, ordered from narrowest to widest, matched from style names, variable width axes, font metadata and family names |
+| Figures | are, aren’t | Tabular, Proportional, Lining or Oldstyle, for a family with a style that has them or can turn them on |
 | Format | is, is not | OpenType PostScript, OpenType TrueType, Font Collection, Datafork TrueType and others |
 | Number of Styles | is, is more than, is less than | A number |
 | OpenType Feature | is supported, isn’t supported | Small Capitals, Old-Style Figures, Tabular Figures, Fractions, Stylistic Sets, Swashes and others, in any of the family’s styles |

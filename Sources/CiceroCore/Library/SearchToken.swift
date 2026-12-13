@@ -4,62 +4,239 @@ import Foundation
 public enum SearchToken: Hashable, Identifiable, Sendable {
     case italic
     case weight(Int)
-    case condensed
-    case extended
+    case weightNamed(String, Int)
+    case weightLighterThan(Int, String?)
+    case weightHeavierThan(Int, String?)
+    case width(Int)
+    case widthNamed(String, Int)
+    case widthNarrowerThan(Int, String?)
+    case widthWiderThan(Int, String?)
     case tabularFigures
+    case proportionalFigures
+    case liningFigures
     case oldStyleFigures
     case variable
+    case opticalSize
+    case color
 
     public var id: Self { self }
 
-    public static let all: [SearchToken] = [.italic] + weights.map { .weight($0.weight) } + [.condensed, .extended, .tabularFigures, .oldStyleFigures, .variable]
+    public static let condensed = SearchToken.widthNarrowerThan(5, nil)
+    public static let extended = SearchToken.widthWiderThan(5, nil)
 
-    private static let weights: [(weight: Int, name: String, others: [String])] = [
-        (100, "Thin", ["hairline"]), (200, "Extra Light", ["extralight", "ultra light", "ultralight"]), (300, "Light", []),
-        (400, "Regular", []), (500, "Medium", []), (600, "Semibold", ["semi bold", "demibold", "demi bold"]), (700, "Bold", []),
-        (800, "Extra Bold", ["extrabold", "ultra bold", "ultrabold"]), (900, "Black", ["heavy"]),
+    public struct StyleOption: Hashable, Sendable {
+        public let value: String
+        public let rank: Int
+        public let title: String
+        public let isClass: Bool
+        let styleWords: [String]
+        let searchWords: [String]
+    }
+
+    public static let allWeights: [StyleOption] = [
+        StyleOption(value: "50", rank: 50, title: "Hairline", isClass: true, styleWords: ["hairline"], searchWords: []),
+        StyleOption(value: "extrathin", rank: 70, title: "Extra Thin", isClass: false, styleWords: ["extrathin", "xthin"], searchWords: ["extra thin", "extrathin"]),
+        StyleOption(value: "ultrathin", rank: 80, title: "Ultra Thin", isClass: false, styleWords: ["ultrathin", "lazer", "lz"], searchWords: ["ultra thin", "ultrathin"]),
+        StyleOption(value: "100", rank: 100, title: "Thin", isClass: true, styleWords: ["thin", "th"], searchWords: []),
+        StyleOption(value: "ultralight", rank: 190, title: "Ultra Light", isClass: false, styleWords: ["ultralight", "ultralt", "ult"], searchWords: ["ultra light", "ultralight"]),
+        StyleOption(value: "200", rank: 200, title: "Extra Light", isClass: true, styleWords: ["extralight", "extralt", "xlight", "xlt"], searchWords: ["extralight"]),
+        StyleOption(value: "300", rank: 300, title: "Light", isClass: true, styleWords: ["light", "lt"], searchWords: []),
+        StyleOption(value: "semilight", rank: 340, title: "Semi Light", isClass: false, styleWords: ["semilight"], searchWords: ["semi light", "semilight"]),
+        StyleOption(value: "book", rank: 350, title: "Book", isClass: false, styleWords: ["book", "bk"], searchWords: ["book"]),
+        StyleOption(value: "400", rank: 400, title: "Regular", isClass: true, styleWords: ["regular", "rg", "reg", "normal", "plain"], searchWords: ["normal"]),
+        StyleOption(value: "roman", rank: 400, title: "Roman", isClass: false, styleWords: ["roman"], searchWords: ["roman"]),
+        StyleOption(value: "500", rank: 500, title: "Medium", isClass: true, styleWords: ["medium", "md", "med"], searchWords: []),
+        StyleOption(value: "600", rank: 600, title: "Semibold", isClass: true, styleWords: ["semibold", "semibd", "sbd"], searchWords: ["semi bold"]),
+        StyleOption(value: "demibold", rank: 610, title: "Demi Bold", isClass: false, styleWords: ["demibold", "demi"], searchWords: ["demibold", "demi bold", "demi"]),
+        StyleOption(value: "700", rank: 700, title: "Bold", isClass: true, styleWords: ["bold", "bd"], searchWords: []),
+        StyleOption(value: "800", rank: 800, title: "Extra Bold", isClass: true, styleWords: ["extrabold", "extrabd", "xbold", "xbd"], searchWords: ["extrabold"]),
+        StyleOption(value: "ultrabold", rank: 810, title: "Ultra Bold", isClass: false, styleWords: ["ultrabold", "ultrabd", "ubd"], searchWords: ["ultra bold", "ultrabold"]),
+        StyleOption(value: "heavy", rank: 850, title: "Heavy", isClass: false, styleWords: ["heavy", "hv"], searchWords: ["heavy"]),
+        StyleOption(value: "900", rank: 900, title: "Black", isClass: true, styleWords: ["black", "bl", "blk"], searchWords: []),
+        StyleOption(value: "950", rank: 950, title: "Extra Black", isClass: true, styleWords: ["extrablack", "extrablk", "xblack"], searchWords: ["extrablack"]),
+        StyleOption(value: "nord", rank: 950, title: "Nord", isClass: false, styleWords: ["nord"], searchWords: ["nord"]),
+        StyleOption(value: "fat", rank: 950, title: "Fat", isClass: false, styleWords: ["fat"], searchWords: ["fat"]),
+        StyleOption(value: "ultrablack", rank: 960, title: "Ultra Black", isClass: false, styleWords: ["ultrablack", "ultrablk"], searchWords: ["ultra black", "ultrablack"]),
+        StyleOption(value: "ultra", rank: 960, title: "Ultra", isClass: false, styleWords: ["ultra"], searchWords: ["ultra"]),
+        StyleOption(value: "super", rank: 1000, title: "Super", isClass: false, styleWords: ["super"], searchWords: ["super"]),
     ]
+
+    public static let allWidths: [StyleOption] = [
+        StyleOption(value: "1", rank: 1, title: "Ultra Condensed", isClass: true, styleWords: ["ultracondensed", "xxcondensed", "supercondensed"], searchWords: ["ultracondensed"]),
+        StyleOption(value: "ultracompressed", rank: 1, title: "Ultra Compressed", isClass: false, styleWords: ["ultracompressed", "xxcompressed", "supercompressed", "xcm"], searchWords: ["ultra compressed", "ultracompressed"]),
+        StyleOption(value: "ultranarrow", rank: 1, title: "Ultra Narrow", isClass: false, styleWords: ["ultranarrow", "xxnarrow"], searchWords: ["ultra narrow", "ultranarrow"]),
+        StyleOption(value: "2", rank: 2, title: "Extra Condensed", isClass: true, styleWords: ["extracondensed", "xcondensed"], searchWords: ["extracondensed"]),
+        StyleOption(value: "compressed", rank: 2, title: "Compressed", isClass: false, styleWords: ["compressed", "comp", "cm", "extracompressed", "xcompressed"], searchWords: ["compressed", "extra compressed", "extracompressed"]),
+        StyleOption(value: "extranarrow", rank: 2, title: "Extra Narrow", isClass: false, styleWords: ["extranarrow", "xnarrow"], searchWords: ["extra narrow", "extranarrow"]),
+        StyleOption(value: "3", rank: 3, title: "Condensed", isClass: true, styleWords: ["condensed", "cond", "cn"], searchWords: []),
+        StyleOption(value: "narrow", rank: 3, title: "Narrow", isClass: false, styleWords: ["narrow", "nar"], searchWords: ["narrow"]),
+        StyleOption(value: "slim", rank: 3, title: "Slim", isClass: false, styleWords: ["slim"], searchWords: ["slim"]),
+        StyleOption(value: "4", rank: 4, title: "Semi Condensed", isClass: true, styleWords: ["semicondensed", "semicond", "semicompressed", "seminarrow"], searchWords: ["semicondensed"]),
+        StyleOption(value: "compact", rank: 4, title: "Compact", isClass: false, styleWords: ["compact"], searchWords: ["compact"]),
+        StyleOption(value: "5", rank: 5, title: "Normal", isClass: true, styleWords: [], searchWords: ["normal width", "normalwidth"]),
+        StyleOption(value: "6", rank: 6, title: "Semi Expanded", isClass: true, styleWords: ["semiexpanded", "semiexp"], searchWords: ["semiexpanded"]),
+        StyleOption(value: "semiextended", rank: 6, title: "Semi Extended", isClass: false, styleWords: ["semiextended", "semiext"], searchWords: ["semi extended", "semiextended"]),
+        StyleOption(value: "semiwide", rank: 6, title: "Semi Wide", isClass: false, styleWords: ["semiwide"], searchWords: ["semi wide", "semiwide"]),
+        StyleOption(value: "7", rank: 7, title: "Expanded", isClass: true, styleWords: ["expanded", "exp"], searchWords: ["expanded"]),
+        StyleOption(value: "extendedWidth", rank: 7, title: "Extended", isClass: false, styleWords: ["extended", "ext"], searchWords: ["extended"]),
+        StyleOption(value: "wide", rank: 7, title: "Wide", isClass: false, styleWords: ["wide"], searchWords: ["wide"]),
+        StyleOption(value: "8", rank: 8, title: "Extra Expanded", isClass: true, styleWords: ["extraexpanded", "xexpanded"], searchWords: ["extraexpanded"]),
+        StyleOption(value: "extraextended", rank: 8, title: "Extra Extended", isClass: false, styleWords: ["extraextended", "xextended", "xext"], searchWords: ["extra extended", "extraextended"]),
+        StyleOption(value: "extrawide", rank: 8, title: "Extra Wide", isClass: false, styleWords: ["extrawide", "xwide"], searchWords: ["extra wide", "extrawide"]),
+        StyleOption(value: "9", rank: 9, title: "Ultra Expanded", isClass: true, styleWords: ["ultraexpanded", "xxexpanded", "superexpanded", "xexp"], searchWords: ["ultraexpanded"]),
+        StyleOption(value: "ultraextended", rank: 9, title: "Ultra Extended", isClass: false, styleWords: ["ultraextended", "xxextended", "superextended"], searchWords: ["ultra extended", "ultraextended"]),
+        StyleOption(value: "ultrawide", rank: 9, title: "Ultra Wide", isClass: false, styleWords: ["ultrawide", "xxwide", "superwide"], searchWords: ["ultra wide", "ultrawide"]),
+    ]
+
+    public static let canonicalWeights = allWeights.filter(\.isClass)
+    public static let canonicalWidths = allWidths.filter(\.isClass)
+
+    private static let weightByValue = Dictionary(uniqueKeysWithValues: allWeights.map { ($0.value, $0) })
+    private static let widthByValue = Dictionary(uniqueKeysWithValues: allWidths.map { ($0.value, $0) })
+    private static let weightValueByStyleWord: [String: String] = {
+        var map: [String: String] = [:]
+        for option in allWeights {
+            for word in option.styleWords { map[word] = option.value }
+        }
+        return map
+    }()
+    private static let widthValueByStyleWord: [String: String] = {
+        var map: [String: String] = [:]
+        for option in allWidths {
+            for word in option.styleWords { map[word] = option.value }
+        }
+        return map
+    }()
+
+    public static let figureOptions: [(value: String, title: String, menuTitle: String)] = [
+        ("tabular", "Tabular Figures", "Tabular"),
+        ("proportional", "Proportional Figures", "Proportional"),
+        ("lining", "Lining Figures", "Lining"),
+        ("oldStyle", "Oldstyle Figures", "Oldstyle"),
+    ]
+
+    public static let all: [SearchToken] = [.italic]
+        + canonicalWeights.map { .weight($0.rank) }
+        + canonicalWidths.map { .width($0.rank) }
+        + [.tabularFigures, .proportionalFigures, .liningFigures, .oldStyleFigures, .variable, .opticalSize, .color]
+
+    public static func weightOption(for value: String) -> StyleOption? { weightByValue[value] }
+    public static func widthOption(for value: String) -> StyleOption? { widthByValue[value] }
+
+    public static func weightTitle(_ weight: Int, value: String? = nil) -> String {
+        if let value, let option = weightByValue[value] { return option.title }
+        return canonicalWeights.first { $0.rank == weight }?.title ?? String(weight)
+    }
+
+    public static func widthTitle(_ width: Int, value: String? = nil) -> String {
+        if let value, let option = widthByValue[value] { return option.title }
+        return canonicalWidths.first { $0.rank == width }?.title ?? String(width)
+    }
+
+    static func ruleWeight(of face: FontFace) -> Double {
+        let name = StyleName(face.styleName)
+        if let weight = name.weight {
+            if face.weightAxis == nil && weight == 400 && face.weight != 400 { return Double(face.weight) }
+            return Double(weight)
+        }
+        return name.isRegular ? 400 : face.styleWeight
+    }
+
+    static func weightOptionValue(of face: FontFace) -> String {
+        let name = StyleName(face.styleName)
+        if let word = name.weightWord, let value = weightValueByStyleWord[word] {
+            if face.weightAxis == nil && value == "400" && face.weight != 400 {
+                return String(FontFace.weightBucket(Double(face.weight)))
+            }
+            return value
+        }
+        return String(FontFace.weightBucket(ruleWeight(of: face)))
+    }
+
+    static func ruleWidthClass(of face: FontFace, in family: Family) -> Int {
+        let width = family.widthClass(of: face)
+        if width != 5 { return width }
+        return StyleName.familyWidth(of: face.familyName) ?? 5
+    }
+
+    static func widthOptionValue(of face: FontFace, in family: Family) -> String {
+        if let word = StyleName(face.styleName).widthWord, let value = widthValueByStyleWord[word] { return value }
+        if face.axes.contains(where: { $0.tag == "wdth" }) { return String(family.widthClass(of: face)) }
+        if face.width != 5 { return String(face.width) }
+        if let word = StyleName.familyWidthWord(of: face.familyName), let value = widthValueByStyleWord[word] { return value }
+        return "5"
+    }
 
     public var title: String {
         switch self {
         case .italic: "Italic"
-        case .weight(let weight): Self.weights.first { $0.weight == weight }?.name ?? String(weight)
-        case .condensed: "Condensed"
-        case .extended: "Extended"
+        case .weight(let weight): Self.weightTitle(weight)
+        case .weightNamed(let key, let weight): Self.weightTitle(weight, value: key)
+        case .weightLighterThan(let weight, let key): "Lighter than \(Self.weightTitle(weight, value: key))"
+        case .weightHeavierThan(let weight, let key): "Heavier than \(Self.weightTitle(weight, value: key))"
+        case .width(let width): Self.widthTitle(width)
+        case .widthNamed(let key, let width): Self.widthTitle(width, value: key)
+        case .widthNarrowerThan(5, nil), .widthNarrowerThan(5, "5"): "Condensed"
+        case .widthNarrowerThan(let width, let key): "Narrower than \(Self.widthTitle(width, value: key))"
+        case .widthWiderThan(5, nil), .widthWiderThan(5, "5"): "Extended"
+        case .widthWiderThan(let width, let key): "Wider than \(Self.widthTitle(width, value: key))"
         case .tabularFigures: "Tabular Figures"
-        case .oldStyleFigures: "Old-Style Figures"
+        case .proportionalFigures: "Proportional Figures"
+        case .liningFigures: "Lining Figures"
+        case .oldStyleFigures: "Oldstyle Figures"
         case .variable: "Variable"
+        case .opticalSize: "Optical Size"
+        case .color: "Color"
         }
     }
 
     var words: [String] {
         switch self {
-        case .italic: ["italic", "italics", "oblique"]
-        case .weight(let weight): [title.lowercased(), "weight"] + (Self.weights.first { $0.weight == weight }?.others ?? [])
-        case .condensed: ["condensed", "compressed", "narrow", "width"]
-        case .extended: ["extended", "expanded", "wide", "width"]
-        case .tabularFigures: ["tabular figures", "tnum", "numbers", "numerals"]
-        case .oldStyleFigures: ["old-style figures", "oldstyle figures", "old style figures", "onum", "numbers", "numerals"]
+        case .italic: ["italic", "italics", "oblique", "slanted", "slant"]
+        case .weight(let weight): [title.lowercased(), "weight"] + (Self.canonicalWeights.first { $0.rank == weight }?.searchWords ?? [])
+        case .width(let width): [title.lowercased(), "width"] + (Self.canonicalWidths.first { $0.rank == width }?.searchWords ?? [])
+        case .widthNarrowerThan(5, _): ["condensed", "narrow", "compressed", "width"]
+        case .widthWiderThan(5, _): ["extended", "expanded", "wide", "width"]
+        case .weightNamed, .weightLighterThan, .weightHeavierThan, .widthNamed, .widthNarrowerThan, .widthWiderThan: []
+        case .tabularFigures: ["tabular figures", "tabular", "tnum", "numbers", "numerals"]
+        case .proportionalFigures: ["proportional figures", "proportional", "pnum", "numbers", "numerals"]
+        case .liningFigures: ["lining figures", "lining", "lnum", "numbers", "numerals"]
+        case .oldStyleFigures: ["oldstyle figures", "old-style figures", "old style figures", "oldstyle", "old-style", "onum", "numbers", "numerals"]
         case .variable: ["variable"]
+        case .opticalSize: ["optical size", "opticalsize", "opsz"]
+        case .color: ["color", "colour", "emoji"]
         }
     }
 
     public static func named(_ word: String) -> SearchToken? {
         let word = word.trimmingCharacters(in: .whitespaces).lowercased()
-        if let weight = Int(word), weights.contains(where: { $0.weight == weight }) { return .weight(weight) }
+        if let weight = Int(word), canonicalWeights.contains(where: { $0.rank == weight }) { return .weight(weight) }
+        if word == "condensed" { return .condensed }
+        if word == "extended" { return .extended }
         let kinds: Set<String> = ["weight", "width", "numbers", "numerals"]
         guard !kinds.contains(word) else { return nil }
-        return all.first { $0.words.contains(word) }
+        if let found = all.first(where: { $0.words.contains(word) }) { return found }
+        if let option = allWeights.first(where: { $0.title.lowercased() == word || $0.searchWords.contains(word) }) {
+            return option.isClass ? .weight(option.rank) : .weightNamed(option.value, option.rank)
+        }
+        if let option = allWidths.first(where: { $0.title.lowercased() == word || $0.searchWords.contains(word) }) {
+            return option.isClass ? .width(option.rank) : .widthNamed(option.value, option.rank)
+        }
+        return nil
     }
 
     private var kind: Int {
         switch self {
         case .italic: 0
-        case .weight: 1
-        case .condensed, .extended: 2
+        case .weight, .weightNamed, .weightLighterThan, .weightHeavierThan: 1
+        case .width, .widthNamed, .widthNarrowerThan, .widthWiderThan: 2
         case .tabularFigures: 3
         case .oldStyleFigures: 4
         case .variable: 5
+        case .proportionalFigures: 6
+        case .liningFigures: 7
+        case .opticalSize: 8
+        case .color: 9
         }
     }
 
@@ -68,28 +245,93 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
     }
 
     public init?(rule: SmartRule) {
-        guard rule.comparison == .is else { return nil }
-        switch (rule.field, rule.value) {
-        case (.kind, "italics"): self = .italic
-        case (.kind, "variable"): self = .variable
-        case (.weight, let value): guard let weight = Int(value) else { return nil }
-            self = .weight(weight)
-        case (.width, "condensed"): self = .condensed
-        case (.width, "extended"): self = .extended
-        case (.figures, "tabular"): self = .tabularFigures
-        case (.figures, "oldStyle"): self = .oldStyleFigures
+        switch (rule.field, rule.comparison, rule.value) {
+        case (.kind, .is, "italics"): self = .italic
+        case (.kind, .is, "variable"): self = .variable
+        case (.kind, .is, "opticalSize"): self = .opticalSize
+        case (.kind, .is, "color"): self = .color
+        case (.weight, .is, let value):
+            if let option = Self.weightByValue[value] {
+                self = option.isClass ? .weight(option.rank) : .weightNamed(option.value, option.rank)
+            } else if let weight = Int(value) {
+                self = .weight(weight)
+            } else { return nil }
+        case (.weight, .lessThan, let value):
+            if let option = Self.weightByValue[value] {
+                self = .weightLighterThan(option.rank, option.value)
+            } else if let weight = Int(value) {
+                self = .weightLighterThan(weight, nil)
+            } else { return nil }
+        case (.weight, .greaterThan, let value):
+            if let option = Self.weightByValue[value] {
+                self = .weightHeavierThan(option.rank, option.value)
+            } else if let weight = Int(value) {
+                self = .weightHeavierThan(weight, nil)
+            } else { return nil }
+        case (.width, .is, "condensed"): self = .widthNarrowerThan(5, nil)
+        case (.width, .lessThan, "condensed"): self = .widthNarrowerThan(3, nil)
+        case (.width, .greaterThan, "condensed"): self = .widthWiderThan(3, nil)
+        case (.width, .is, "extended"): self = .widthWiderThan(5, nil)
+        case (.width, .lessThan, "extended"): self = .widthNarrowerThan(7, nil)
+        case (.width, .greaterThan, "extended"): self = .widthWiderThan(7, nil)
+        case (.width, .is, let value):
+            if let option = Self.widthByValue[value] {
+                self = option.isClass ? .width(option.rank) : .widthNamed(option.value, option.rank)
+            } else if let width = Int(value), (1...9).contains(width) {
+                self = .width(width)
+            } else { return nil }
+        case (.width, .lessThan, let value):
+            if let option = Self.widthByValue[value] {
+                self = .widthNarrowerThan(option.rank, option.value)
+            } else if let width = Int(value), (1...9).contains(width) {
+                self = .widthNarrowerThan(width, nil)
+            } else { return nil }
+        case (.width, .greaterThan, let value):
+            if let option = Self.widthByValue[value] {
+                self = .widthWiderThan(option.rank, option.value)
+            } else if let width = Int(value), (1...9).contains(width) {
+                self = .widthWiderThan(width, nil)
+            } else { return nil }
+        case (.figures, .is, "tabular"): self = .tabularFigures
+        case (.figures, .is, "proportional"): self = .proportionalFigures
+        case (.figures, .is, "lining"): self = .liningFigures
+        case (.figures, .is, "oldStyle"): self = .oldStyleFigures
         default: return nil
         }
+    }
+
+    public static func ruleName(for rule: SmartRule) -> String? {
+        let negated = rule.comparison == .isNot || rule.comparison == .notLessThan || rule.comparison == .notGreaterThan
+        let positiveComparison = negated ? (rule.comparison.opposite ?? .is) : rule.comparison
+        let positive = SmartRule(field: rule.field, comparison: positiveComparison, value: rule.value)
+        let title: String?
+        if let token = SearchToken(rule: positive) {
+            title = token.title
+        } else if rule.field == .kind, rule.value == "monospaced" {
+            title = "Monospaced"
+        } else {
+            title = nil
+        }
+        return title.map { negated ? "Not \($0)" : $0 }
     }
 
     public var rule: SmartRule {
         switch self {
         case .italic: SmartRule(field: .kind, comparison: .is, value: "italics")
         case .variable: SmartRule(field: .kind, comparison: .is, value: "variable")
+        case .opticalSize: SmartRule(field: .kind, comparison: .is, value: "opticalSize")
+        case .color: SmartRule(field: .kind, comparison: .is, value: "color")
         case .weight(let weight): SmartRule(field: .weight, comparison: .is, value: String(weight))
-        case .condensed: SmartRule(field: .width, comparison: .is, value: "condensed")
-        case .extended: SmartRule(field: .width, comparison: .is, value: "extended")
+        case .weightNamed(let key, _): SmartRule(field: .weight, comparison: .is, value: key)
+        case .weightLighterThan(let weight, let key): SmartRule(field: .weight, comparison: .lessThan, value: key ?? String(weight))
+        case .weightHeavierThan(let weight, let key): SmartRule(field: .weight, comparison: .greaterThan, value: key ?? String(weight))
+        case .width(let width): SmartRule(field: .width, comparison: .is, value: String(width))
+        case .widthNamed(let key, _): SmartRule(field: .width, comparison: .is, value: key)
+        case .widthNarrowerThan(let width, let key): SmartRule(field: .width, comparison: .lessThan, value: key ?? String(width))
+        case .widthWiderThan(let width, let key): SmartRule(field: .width, comparison: .greaterThan, value: key ?? String(width))
         case .tabularFigures: SmartRule(field: .figures, comparison: .is, value: "tabular")
+        case .proportionalFigures: SmartRule(field: .figures, comparison: .is, value: "proportional")
+        case .liningFigures: SmartRule(field: .figures, comparison: .is, value: "lining")
         case .oldStyleFigures: SmartRule(field: .figures, comparison: .is, value: "oldStyle")
         }
     }
@@ -106,44 +348,138 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
 
     static func style(of tokens: [SearchToken], over typed: SearchQuery.Style? = nil) -> SearchQuery.Style? {
         var style = typed ?? SearchQuery.Style()
+        let orderedWeights = canonicalWeights.map(\.rank)
         for token in tokens {
             switch token {
             case .italic: style.isItalic = true
-            case .weight(let weight): style.weight = weight
-            case .condensed: style.width = 3
-            case .extended: style.width = 7
-            case .tabularFigures, .oldStyleFigures, .variable: break
+            case .weight(let weight), .weightNamed(_, let weight): style.weight = weight
+            case .weightLighterThan(let weight, _):
+                if weight <= 400, let lighter = orderedWeights.last(where: { $0 < weight }) { style.weight = lighter }
+            case .weightHeavierThan(let weight, _):
+                if weight >= 400, let heavier = orderedWeights.first(where: { $0 > weight }) { style.weight = heavier }
+            case .width(let width), .widthNamed(_, let width): style.width = width
+            case .widthNarrowerThan(let width, _):
+                if width <= 5 { style.width = min(3, max(1, width - 1)) }
+            case .widthWiderThan(let width, _):
+                if width >= 5 { style.width = max(7, min(9, width + 1)) }
+            case .tabularFigures, .proportionalFigures, .liningFigures, .oldStyleFigures, .variable, .opticalSize, .color: break
             }
         }
         return style == SearchQuery.Style() ? nil : style
     }
 
     public static func features(of tokens: [SearchToken]) -> [FeatureSetting] {
-        tokens.compactMap { token in
-            switch token {
-            case .tabularFigures: FeatureSetting(type: kNumberSpacingType, selector: kMonospacedNumbersSelector)
-            case .oldStyleFigures: FeatureSetting(type: kNumberCaseType, selector: kLowerCaseNumbersSelector)
-            default: nil
+        var settings: [FeatureSetting] = []
+        let tabular = tokens.contains(.tabularFigures), proportional = tokens.contains(.proportionalFigures)
+        if tabular != proportional {
+            settings.append(FeatureSetting(type: kNumberSpacingType, selector: tabular ? kMonospacedNumbersSelector : kProportionalNumbersSelector))
+        }
+        let lining = tokens.contains(.liningFigures), oldStyle = tokens.contains(.oldStyleFigures)
+        if lining != oldStyle {
+            settings.append(FeatureSetting(type: kNumberCaseType, selector: oldStyle ? kLowerCaseNumbersSelector : kUpperCaseNumbersSelector))
+        }
+        return settings
+    }
+
+    public static func libraryWeights(in families: [Family]) -> [StyleOption] {
+        var seen: Set<String> = []
+        for family in families {
+            for libraryFace in family.faces {
+                let face = libraryFace.face
+                seen.insert(weightOptionValue(of: face))
+                if let axis = face.weightAxis {
+                    for option in canonicalWeights where axis.minimum <= Double(option.rank) && Double(option.rank) <= axis.maximum {
+                        seen.insert(option.value)
+                    }
+                }
             }
         }
+        let found = allWeights.filter { seen.contains($0.value) }
+        return found.isEmpty ? canonicalWeights : found
+    }
+
+    public static func libraryWidths(in families: [Family]) -> [StyleOption] {
+        var seen: Set<String> = []
+        for family in families {
+            for libraryFace in family.faces {
+                seen.insert(widthOptionValue(of: libraryFace.face, in: family))
+            }
+        }
+        let found = allWidths.filter { seen.contains($0.value) }
+        return found.isEmpty ? canonicalWidths : found
     }
 }
 
 extension Family {
     public func matches(_ tokens: [SearchToken]) -> Bool {
         if tokens.contains(.tabularFigures), !faces.contains(where: { $0.face.figures.contains(.tabular) }) { return false }
+        if tokens.contains(.proportionalFigures), !faces.contains(where: { $0.face.figures.contains(.proportional) }) { return false }
+        if tokens.contains(.liningFigures), !faces.contains(where: { $0.face.figures.contains(.lining) }) { return false }
         if tokens.contains(.oldStyleFigures), !faces.contains(where: { $0.face.figures.contains(.oldStyle) }) { return false }
         let variable = tokens.contains(.variable)
+        let opticalSize = tokens.contains(.opticalSize)
+        let color = tokens.contains(.color)
+        let italic = tokens.contains(.italic)
         if variable, !isVariable { return false }
-        guard let style = SearchToken.style(of: tokens) else { return true }
+        if opticalSize, !hasOpticalSize { return false }
+        if color, !isColor { return false }
+        let widthTokens = tokens.filter {
+            switch $0 {
+            case .width, .widthNamed, .widthNarrowerThan, .widthWiderThan: true
+            default: false
+            }
+        }
+        let weightTokens = tokens.filter {
+            switch $0 {
+            case .weight, .weightNamed, .weightLighterThan, .weightHeavierThan: true
+            default: false
+            }
+        }
+        guard italic || !widthTokens.isEmpty || !weightTokens.isEmpty || [variable, opticalSize, color].count(where: { $0 }) > 1 else { return true }
         return faces.contains { library in
             let face = library.face
             if variable && face.axes.isEmpty { return false }
-            if style.isItalic && !face.isItalic { return false }
-            if let width = style.width, (widthClass(of: face) - 5).signum() != (width - 5).signum() { return false }
-            guard let weight = style.weight else { return true }
-            if let axis = face.weightAxis, axis.minimum <= Double(weight), Double(weight) <= axis.maximum { return true }
-            return FontFace.hundreds(face.namedWeight) == weight
+            if opticalSize && !face.hasOpticalSize { return false }
+            if color && !face.isColor { return false }
+            if italic && !face.isItalic { return false }
+            if !widthTokens.isEmpty {
+                let width = SearchToken.ruleWidthClass(of: face, in: self)
+                for token in widthTokens {
+                    switch token {
+                    case .width(let target): if width != target { return false }
+                    case .widthNamed(let key, _): if SearchToken.widthOptionValue(of: face, in: self) != key { return false }
+                    case .widthNarrowerThan(let target, _): if width >= target { return false }
+                    case .widthWiderThan(let target, _): if width <= target { return false }
+                    default: break
+                    }
+                }
+            }
+            for token in weightTokens {
+                switch token {
+                case .weight(let target):
+                    if let axis = face.weightAxis {
+                        if Double(target) < axis.minimum || Double(target) > axis.maximum { return false }
+                    } else if FontFace.weightBucket(SearchToken.ruleWeight(of: face)) != target {
+                        return false
+                    }
+                case .weightNamed(let key, _):
+                    if SearchToken.weightOptionValue(of: face) != key { return false }
+                case .weightLighterThan(let target, _):
+                    if let axis = face.weightAxis {
+                        if Int(axis.minimum.rounded()) >= target { return false }
+                    } else if Int(SearchToken.ruleWeight(of: face).rounded()) >= target {
+                        return false
+                    }
+                case .weightHeavierThan(let target, _):
+                    if let axis = face.weightAxis {
+                        if Int(axis.maximum.rounded()) <= target { return false }
+                    } else if Int(SearchToken.ruleWeight(of: face).rounded()) <= target {
+                        return false
+                    }
+                default: break
+                }
+            }
+            return true
         }
     }
 }

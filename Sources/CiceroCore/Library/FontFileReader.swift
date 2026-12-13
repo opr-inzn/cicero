@@ -73,8 +73,10 @@ enum FontFileReader {
         let face = FontFace(
             id: id, postScriptName: postScriptName, familyName: familyName, styleName: styleName, fullName: fullName,
             weight: weightClass(of: font, os2: os2),
-            isItalic: symbolic.contains(.italicTrait) || lowercasedStyle.contains("italic") || lowercasedStyle.contains("oblique"),
+            isItalic: symbolic.contains(.italicTrait) || lowercasedStyle.contains("italic") || lowercasedStyle.contains("oblique")
+                || StyleName(styleName).hasSlope || axes.contains { $0.tag == "slnt" && abs($0.value) > 0.01 },
             isMonospaced: isMonospaced,
+            isColor: isColor(of: font, symbolic: symbolic),
             familyClass: familyClass,
             panose: panose(os2),
             letterShape: familyClass == 0 && !isMonospaced ? LetterShapes.classification(of: font) : nil,
@@ -103,28 +105,52 @@ enum FontFileReader {
         var advances = [CGSize](repeating: .zero, count: glyphs.count)
         CTFontGetAdvancesForGlyphs(font, .horizontal, glyphs, &advances, glyphs.count)
         let width = advances[0].width
-        if features.contains(.tabularFigures) || width > 0 && advances.allSatisfy({ abs($0.width - width) < width * 0.01 }) {
+        let defaultTabular = width > 0 && advances.allSatisfy { abs($0.width - width) < width * 0.01 }
+        if features.contains(.tabularFigures) || defaultTabular {
             figures.insert(.tabular)
+        }
+        if features.contains(.proportionalFigures) || (width > 0 && !defaultTabular) {
+            figures.insert(.proportional)
         }
         var boxes = [CGRect](repeating: .zero, count: glyphs.count)
         CTFontGetBoundingRectsForGlyphs(font, .horizontal, glyphs, &boxes, glyphs.count)
         let tall = max(boxes[6].maxY, boxes[8].maxY)
         let small = [0, 1, 2].map { boxes[$0].maxY }.max() ?? 0
         let descending = [3, 4, 5, 7, 9].count { boxes[$0].minY < -0.08 * tall }
-        if features.contains(.oldStyleFigures) || tall > 0 && small < 0.8 * tall && descending >= 3 {
+        let defaultOldStyle = tall > 0 && small < 0.8 * tall && descending >= 3
+        if features.contains(.oldStyleFigures) || defaultOldStyle {
             figures.insert(.oldStyle)
+        }
+        if features.contains(.liningFigures) || (tall > 0 && !defaultOldStyle) {
+            figures.insert(.lining)
         }
         guard CTFontCopyTable(font, CTFontTableTag(morxTag), []) != nil else { return figures }
         for type in CTFontCopyFeatures(font) as? [[String: Any]] ?? [] {
             let selectors = (type[kCTFontFeatureTypeSelectorsKey as String] as? [[String: Any]] ?? [])
                 .compactMap { $0[kCTFontFeatureSelectorIdentifierKey as String] as? Int }
             switch type[kCTFontFeatureTypeIdentifierKey as String] as? Int {
-            case kNumberSpacingType where selectors.contains(kMonospacedNumbersSelector): figures.insert(.tabular)
-            case kNumberCaseType where selectors.contains(kLowerCaseNumbersSelector): figures.insert(.oldStyle)
+            case kNumberSpacingType:
+                if selectors.contains(kMonospacedNumbersSelector) { figures.insert(.tabular) }
+                if selectors.contains(kProportionalNumbersSelector) { figures.insert(.proportional) }
+            case kNumberCaseType:
+                if selectors.contains(kLowerCaseNumbersSelector) { figures.insert(.oldStyle) }
+                if selectors.contains(kUpperCaseNumbersSelector) { figures.insert(.lining) }
             default: break
             }
         }
         return figures
+    }
+
+    private static let colorTables: Set<CTFontTableTag> = [0x434F_4C52, 0x5356_4720, 0x7362_6978, 0x4342_4454]
+
+    private static func isColor(of font: CTFont, symbolic: CTFontSymbolicTraits) -> Bool {
+        if symbolic.contains(.traitColorGlyphs) { return true }
+        guard let tables = CTFontCopyAvailableTables(font, []) else { return false }
+        for index in 0..<CFArrayGetCount(tables) {
+            let tag = CTFontTableTag(UInt(bitPattern: CFArrayGetValueAtIndex(tables, index)))
+            if colorTables.contains(tag) { return true }
+        }
+        return false
     }
 
     private static let morxTag: UInt32 = 0x6D6F_7278

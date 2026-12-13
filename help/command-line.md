@@ -118,7 +118,7 @@ Add any of these to `cicero find`, with or without words:
 | `--missing 3` | with `--text` or `--set`: that may lack up to 3 characters |
 | `--tag Licensed`, `--folder "Client A"`, `--location Archive` | with the tag, in the folder, in the location (its name or its path) |
 | `--active`, `--inactive` | with a style on, with a style off |
-| `--filter bold` | with a bold style. Also `italic`, `condensed`, `extended`, `variable`, a weight (`thin` … `black`, or `100` … `900`), `tnum` and `onum`. Give it more than once for more |
+| `--filter bold` | with a bold style. Also `italic`, `condensed`, `extended` or another width, `variable`, `opsz`, `color`, a weight (`hairline` … `extrablack`, or `50` … `950`), `tnum`, `pnum`, `lnum` and `onum`. Give it more than once for more |
 | `--sort name`, `--sort added`, `--sort released` | from A to Z, or the latest first |
 | `--limit 20`, `--offset 20` | 20 at a time (50 at first; `--limit 0` for all), from the 21st |
 

@@ -325,7 +325,7 @@ final class AppModel {
     @ObservationIgnored var visibleCache: (key: VisibleKey, families: [Family], ids: Set<String>)?
     @ObservationIgnored var locationOnlyCache: (fingerprint: Int, dataRevision: Int, places: Set<SidebarItem>, families: [String: Family])?
     @ObservationIgnored var visibleCountsCache: (key: VisibleKey, active: Int, appOnly: [String])?
-    @ObservationIgnored var unsearchedCountCache: (key: VisibleKey, count: Int)?
+    @ObservationIgnored var styleOptionsCache: (fingerprint: Int, dataRevision: Int, weights: [SearchToken.StyleOption], widths: [SearchToken.StyleOption])?
     @ObservationIgnored var fontRowsCache: (key: FontRowsKey, rows: [FontRow], families: [Family])?
     @ObservationIgnored let characterSetLookup = CharacterSetLookup()
     @ObservationIgnored var customSetsCache: (sets: [CustomCharacterSet], definitions: [CharacterSetDefinition])?
@@ -997,13 +997,6 @@ final class AppModel {
         DispatchQueue.main.async { self.isAddingSearchToken = false }
         lastTyped = remaining
         Task { @MainActor in self.searchText = remaining }
-    }
-
-    func addSearchRule(_ rule: SmartRule) {
-        let same = { (other: SmartRule) in other.field == rule.field && other.value == rule.value }
-        guard !searchRules.contains(where: { same($0) && $0.comparison == rule.comparison }) else { return }
-        searchRules.removeAll(where: same)
-        searchRules.append(rule)
     }
 
     func removeSearchPlaces(where remove: (SidebarItem) -> Bool) {

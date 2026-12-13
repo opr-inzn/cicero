@@ -147,7 +147,7 @@ public struct FamilyFilters {
 
     private func check(for rule: SmartRule) -> (Family) -> Bool {
         let value = rule.value
-        let negate = rule.comparison == .isNot
+        let negate = rule.comparison == .isNot || rule.comparison == .notLessThan || rule.comparison == .notGreaterThan
         func compare(_ test: @escaping (Family) -> Bool) -> (Family) -> Bool {
             negate ? { !test($0) } : test
         }
@@ -217,11 +217,14 @@ public struct FamilyFilters {
                 case "variable": family.isVariable
                 case "monospaced": family.isMonospaced
                 case "italics": family.hasItalics
+                case "opticalSize": family.hasOpticalSize
+                case "color": family.isColor
                 default: false
                 }
             }
         case .weight, .width, .figures:
-            guard let token = SearchToken(rule: SmartRule(field: rule.field, comparison: .is, value: value)) else { return { _ in negate } }
+            let positive = negate ? (rule.comparison.opposite ?? .is) : rule.comparison
+            guard let token = SearchToken(rule: SmartRule(field: rule.field, comparison: positive, value: value)) else { return { _ in negate } }
             return compare { $0.matches([token]) }
         case .format:
             return compare { $0.faces.contains { FontFormat.of(path: $0.face.path).rawValue == value } }
