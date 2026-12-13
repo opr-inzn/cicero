@@ -779,6 +779,11 @@ extension AppModel {
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
     }
 
+    func reveal(paths: [String]) {
+        guard !paths.isEmpty else { return }
+        NSWorkspace.shared.activateFileViewerSelecting(paths.map { URL(fileURLWithPath: $0) })
+    }
+
     // MARK: Info panel
 
     func toggleInfo() {

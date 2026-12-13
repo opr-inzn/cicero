@@ -116,11 +116,13 @@ final class FontDragSource: NSObject, NSDraggingSource {
 }
 
 extension View {
-    func styleDrag(_ face: LibraryFace, of family: Family, @ViewBuilder preview: @escaping () -> some View) -> some View {
+    func styleDrag(of family: Family, _ faces: @escaping () -> [LibraryFace], @ViewBuilder preview: @escaping (LibraryFace) -> some View) -> some View {
         simultaneousGesture(DragGesture(minimumDistance: 3, coordinateSpace: .global).onChanged { value in
-            let entry = FontDragSource.Entry(drag: FontDrag(family: family.id, style: face.face.postScriptName),
-                                             paths: { FontDragSource.paths(of: family) { $0.id == face.id } }, preview: { AnyView(preview()) })
-            FontDragSource.shared.begin([entry], from: value.startLocation)
+            let entries = faces().map { face in
+                FontDragSource.Entry(drag: FontDrag(family: family.id, style: face.face.postScriptName),
+                                     paths: { FontDragSource.paths(of: family) { $0.id == face.id } }, preview: { AnyView(preview(face)) })
+            }
+            FontDragSource.shared.begin(entries, from: value.startLocation)
         })
     }
 

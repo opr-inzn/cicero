@@ -18,6 +18,7 @@ struct FontPage: View {
     @State private var glyphQuery = ""
     @State private var openCell = OpenCell()
     @State private var glyphSelection = GlyphSelection()
+    @State private var styleSelection = StyleSelection()
 
     var body: some View {
         if let family = model.family(familyID) {
@@ -40,7 +41,7 @@ struct FontPage: View {
                     Header(family: family)
                     Divider()
                     TypeTester(family: family)
-                    StyleRows(family: family)
+                    StyleRows(family: family, selection: styleSelection)
                     if let shown {
                         if let glyphs = glyphsSection(family, shown) {
                             glyphs
@@ -92,14 +93,17 @@ struct FontPage: View {
                 guard !items.isEmpty else { return }
                 openCell.cell = nil
             }
+            .onChange(of: familyID) { styleSelection.clear() }
+            .onChange(of: family.faces.map(\.id)) { _, ids in styleSelection.keep(ids) }
+            .onChange(of: styleSelection.clicks) {
+                glyphSelection.clear()
+                openCell.cell = nil
+                CellPopover.shared.close(animated: false)
+                focusPage()
+            }
             .onChange(of: glyphSelection.clicks) {
-                if let window = TextEditingKeys.mainWindow, window.firstResponder is NSTextView {
-                    window.makeFirstResponder(nil)
-                    focused = false
-                    DispatchQueue.main.async { focused = true }
-                } else {
-                    focused = true
-                }
+                styleSelection.clear()
+                focusPage()
             }
             // A focusable view behind the page, not the page itself, which hands the focus on to its first text field when the focus is set while it has it.
             .background {
@@ -114,8 +118,13 @@ struct FontPage: View {
                 // SwiftUI hands keys to this page before the sample text's NSTextView, which is inside it, so typing there would jump too.
                 guard !(NSApp.keyWindow?.firstResponder is NSTextView) else { return .ignored }
                 // Here, as the onExitCommand below never gets the Esc on this page.
-                if press.key == .escape, !glyphSelection.isEmpty {
+                if press.key == .escape, !glyphSelection.isEmpty || !styleSelection.isEmpty {
                     glyphSelection.clear()
+                    styleSelection.clear()
+                    return .handled
+                }
+                if press.modifiers.subtracting(.capsLock) == .command, press.characters.lowercased() == "a", !styleSelection.isEmpty {
+                    styleSelection.selectAll(family.faces.map(\.id))
                     return .handled
                 }
                 if press.modifiers.subtracting(.capsLock) == .command, press.characters.lowercased() == "a" {
@@ -132,13 +141,26 @@ struct FontPage: View {
                 proxy.scrollTo(row, anchor: .center)
                 return .handled
             }
-            .onExitCommand { glyphSelection.clear() }
+            .onExitCommand {
+                glyphSelection.clear()
+                styleSelection.clear()
+            }
             .onChange(of: focused) { _, isFocused in if !isFocused { takeFocusBack() } }
             .onChange(of: isSearchFocused) { _, isFocused in
                 guard !isFocused else { return }
                 // Leaving the search field leaves the focus with the window, where the page never sees a key.
                 DispatchQueue.main.async { if model.openFamilyID == familyID { takeFocusBack() } }
             }
+        }
+    }
+
+    private func focusPage() {
+        if let window = TextEditingKeys.mainWindow, window.firstResponder is NSTextView {
+            window.makeFirstResponder(nil)
+            focused = false
+            DispatchQueue.main.async { focused = true }
+        } else {
+            focused = true
         }
     }
 
@@ -1048,9 +1070,63 @@ private struct GlyphColumnsReader: ViewModifier {
     }
 }
 
+@Observable
+private final class StyleSelection {
+    private(set) var ids: Set<FaceID> = []
+    private(set) var clicks = 0
+    @ObservationIgnored private var anchor: FaceID?
+    @ObservationIgnored private var base: Set<FaceID> = []
+
+    var isEmpty: Bool { ids.isEmpty }
+
+    func clear() {
+        if !ids.isEmpty { ids = [] }
+        anchor = nil
+        base = []
+    }
+
+    func keep(_ shown: [FaceID]) {
+        let kept = ids.intersection(shown)
+        if kept != ids { ids = kept }
+        base.formIntersection(shown)
+        if let anchor, !shown.contains(anchor) { self.anchor = nil }
+    }
+
+    func click(_ id: FaceID, in order: [FaceID]) {
+        clicks += 1
+        let modifiers = NSEvent.modifierFlags
+        if modifiers.contains(.shift), !ids.isEmpty, let anchor, let start = order.firstIndex(of: anchor), let end = order.firstIndex(of: id) {
+            if !base.isSubset(of: ids) { base = [] }
+            ids = base.union(order[min(start, end)...max(start, end)])
+        } else if modifiers.contains(.command) || modifiers.contains(.shift) {
+            var next = ids
+            if next.remove(id) == nil { next.insert(id) }
+            ids = next
+            anchor = next.isEmpty ? nil : id
+            base = next
+        } else {
+            ids = [id]
+            anchor = id
+            base = []
+        }
+    }
+
+    func selectAll(_ order: [FaceID]) {
+        clicks += 1
+        ids = Set(order)
+        anchor = nil
+        base = ids
+    }
+
+    func faces(for face: LibraryFace, of family: Family) -> [LibraryFace] {
+        ids.contains(face.id) ? family.faces.filter { ids.contains($0.id) } : [face]
+    }
+}
+
 private struct StyleRows: View {
     @Environment(AppModel.self) private var model
     let family: Family
+    let selection: StyleSelection
     @State private var tableWidth: CGFloat?
     @State private var metricsCache = MetricsCache()
     private static let gap: CGFloat = 24
@@ -1150,9 +1226,15 @@ private struct StyleRows: View {
                     }
                 }
                 .padding(.vertical, 8)
+                .background {
+                    if selection.ids.contains(style.id) {
+                        RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.15)).padding(.horizontal, -8)
+                    }
+                }
                 .contentShape(.rect)
-                .contextMenu { StyleMenu(family: family, face: style, model: model) }
-                .styleDrag(style, of: family) {
+                .onTapGesture { selection.click(style.id, in: family.faces.map(\.id)) }
+                .contextMenu { StyleMenu(family: family, faces: selection.faces(for: style, of: family), model: model) }
+                .styleDrag(of: family, { selection.faces(for: style, of: family) }) { style in
                     FontText(text: "\(family.name) \(style.face.styleName)", face: style.face, size: 20, weight: style.face.styleWeight)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)

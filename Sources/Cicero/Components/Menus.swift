@@ -158,59 +158,75 @@ private struct FolderMembershipMenuItems: View {
 
 struct StyleMenu: View {
     let family: Family
-    let face: LibraryFace
+    let faces: [LibraryFace]
     let model: AppModel
 
+    init(family: Family, face: LibraryFace, model: AppModel) {
+        self.init(family: family, faces: [face], model: model)
+    }
+
+    init(family: Family, faces: [LibraryFace], model: AppModel) {
+        self.family = family
+        self.faces = faces
+        self.model = model
+    }
+
     var body: some View {
-        Text(face.state.label)
-        if face.canActivate {
-            Button("Activate Style", systemImage: "checkmark.seal") {
-                model.activate([face], title: "\(family.name) \(face.face.styleName)", inShownLocation: !model.shownPlaces.isEmpty)
+        let one = faces.count == 1 ? faces[0] : nil
+        let names = faces.map(\.face.postScriptName)
+        let present = faces.filter { !$0.isMissingFile }
+        if let one { Text(one.state.label) } else { Text("\(faces.count.plain) Styles") }
+        if faces.contains(where: \.canActivate) {
+            Button(one == nil ? "Activate Styles" : "Activate Style", systemImage: "checkmark.seal") {
+                model.activate(faces, title: one.map { "\(family.name) \($0.face.styleName)" } ?? family.name, inShownLocation: !model.shownPlaces.isEmpty)
             }
         }
-        if face.canActivateTemporarily {
+        if faces.contains(where: \.canActivateTemporarily) {
             Button("Activate Temporarily", systemImage: "clock") {
-                model.activateTemporarily([face], inShownLocation: !model.shownPlaces.isEmpty)
+                model.activateTemporarily(faces.filter(\.canActivateTemporarily), inShownLocation: !model.shownPlaces.isEmpty)
             }
         }
-        if face.canDeactivate {
-            Button("Deactivate Style", systemImage: "xmark.seal") {
-                model.deactivate([face], inShownLocation: !model.shownPlaces.isEmpty)
+        if faces.contains(where: \.canDeactivate) {
+            Button(one == nil ? "Deactivate Styles" : "Deactivate Style", systemImage: "xmark.seal") {
+                model.deactivate(faces.filter(\.canDeactivate), inShownLocation: !model.shownPlaces.isEmpty)
             }
         }
-        CopySourcesMenu(styles: [face], model: model)
+        CopySourcesMenu(styles: faces, model: model)
         Divider()
-        Button("Show Similar Fonts", systemImage: "sparkle.magnifyingglass") { model.showSimilar(to: family, style: face) }
-            .disabled(!model.canShowSimilar(family, style: face))
-        Button("Reveal in Finder", systemImage: "finder") { model.reveal(path: face.face.path) }
-            .disabled(face.isMissingFile)
-        Button("Copy PostScript Name", systemImage: "doc.on.clipboard") {
+        if let one {
+            Button("Show Similar Fonts", systemImage: "sparkle.magnifyingglass") { model.showSimilar(to: family, style: one) }
+                .disabled(!model.canShowSimilar(family, style: one))
+        }
+        Button("Reveal in Finder", systemImage: "finder") { model.reveal(paths: present.map(\.face.path)) }
+            .disabled(present.isEmpty)
+        Button(one == nil ? "Copy PostScript Names" : "Copy PostScript Name", systemImage: "doc.on.clipboard") {
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(face.face.postScriptName, forType: .string)
+            NSPasteboard.general.setString(names.joined(separator: "\n"), forType: .string)
         }
         Menu {
             FolderMembershipMenuItems(parentID: nil, model: model) { setID in
                 Binding(
-                    get: { model.isMember(face, of: family, in: setID) },
-                    set: { model.setMembership($0, for: face, of: family, in: setID) }
+                    get: { faces.allSatisfy { model.isMember($0, of: family, in: setID) } },
+                    set: { member in faces.forEach { model.setMembership(member, for: $0, of: family, in: setID) } }
                 )
             }
             if !model.data.sets.isEmpty { Divider() }
-            Button("New Folder with Style", systemImage: "plus") {
-                model.prompt("New Folder", confirm: "Create") { model.addSet(named: $0, styles: [family.id: [face.face.postScriptName]]) }
+            Button(one == nil ? "New Folder with Styles" : "New Folder with Style", systemImage: "plus") {
+                model.prompt("New Folder", confirm: "Create") { model.addSet(named: $0, styles: [family.id: names]) }
             }
         } label: {
-            Label("Add Style to Folder", systemImage: SidebarSection.sets.icon)
+            Label(one == nil ? "Add Styles to Folder" : "Add Style to Folder", systemImage: SidebarSection.sets.icon)
         }
         Divider()
         Section(family.name) {
             OrganizingMenus(families: [family], model: model)
         }
         Divider()
-        Button("Move Style to Trash", systemImage: "trash") {
-            model.requestTrash([face], removing: family.faces.count == 1 ? [family.id] : [], title: "“\(family.name) \(face.face.styleName)”")
+        Button(one == nil ? "Move Styles to Trash" : "Move Style to Trash", systemImage: "trash") {
+            model.requestTrash(present, removing: present.count == family.faces.count ? [family.id] : [],
+                               title: present.count == 1 ? "“\(family.name) \(present[0].face.styleName)”" : "\(present.count.plain) Styles of “\(family.name)”")
         }
-        .disabled(face.isMissingFile)
+        .disabled(present.isEmpty)
     }
 }
 
