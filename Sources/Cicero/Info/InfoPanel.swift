@@ -190,6 +190,7 @@ struct KeepsTopOnResize: ViewModifier {
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.top } action: { old, new in
                 topInset = new
                 if !SearchState(model).isActive { tracker.unfilteredTopInset = new }
+                if let offset = held?.offset, abs(new - offset.topInset) < 0.5 { applyHeld() }
                 // The scroll view keeps its offset as the rules panel grows, which leaves the first row under the panel.
                 if SearchState(model).isActive, held == nil, let y = scroll.y, y + min(old, new) < 1 { toTop() }
             }
