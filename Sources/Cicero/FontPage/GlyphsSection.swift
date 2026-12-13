@@ -109,7 +109,7 @@ struct GlyphsSection: View {
     }
 
     static let tileKey = "glyphs.tileSize"
-    static let tileSizes: [Double] = [36, 44, 52, 64, 80, 100, 128]
+    static let tileSizes: [Double] = [36, 44, 52, 64, 80]
 
     static func tile(_ saved: Double) -> Double {
         saved.isFinite ? min(max(saved, tileSizes[0]), tileSizes[tileSizes.count - 1]) : Double(cell)
