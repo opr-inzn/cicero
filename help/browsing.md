@@ -186,21 +186,21 @@ Many fonts have optional features, like small caps, old-style figures or stylist
 
 1. Open the family’s font page.
 2. Click **Features** in the bar above the text. For a font without features, it’s dimmed.
-3. Turn features on or off with their checkboxes, or choose one with the buttons or in a menu, like **Tabular** for **Width**.
+3. Turn features on or off with their checkboxes, or choose one in a menu.
 
 To close the features, click **Features** again, press Esc or click somewhere else.
 
 The features are in groups, in this order:
 
 - **Stylistic Sets**, with the names the font gives them.
-- **Figures:** **Style** (lining or old-style), **Width** (tabular or proportional), **Position** (superiors, inferiors, ordinals, numerators and denominators), **Fractions** and **Slashed Zero**.
+- **Figures:** **Lining** or **Oldstyle**, **Tabular** or **Proportional**, **Position** (superiors, inferiors, ordinals, numerators and denominators), **Fractions** and **Slashed Zero**.
 - **Case:** small caps and case-sensitive forms.
 - **Ligatures:** **Standard**, **Discretionary** and more.
 - **Alternates:** **Contextual**, **Stylistic**, **Swash** and more.
 - **Character Variants**, with the names the font gives them.
 - **Other:** the rest. Click it to open it.
 
-Most features show their OpenType tag, like `liga`. In a menu, each option shows its tag; hold the pointer over a button, like **Tabular**, to see its tag. A menu’s first option, like **Normal**, is the font’s own setting; with buttons like **Tabular** and **Proportional**, it’s neither one chosen, so click the chosen one again to go back to it. **Reset All**, next to the name of the first group, turns every feature back to the font’s default. Kerning has no switch: fonts are made to be kerned.
+Most features show their OpenType tag, like `liga`. In a menu, each option shows its tag. A menu’s first option, like **Normal**, is the font’s own setting. Figures’ **Tabular** and **Proportional**, and **Lining** and **Oldstyle**, are pairs: turning one on turns the other off, and with both off the font uses its own setting. **Reset All**, next to the name of the first group, turns every feature back to the font’s default. Kerning has no switch: fonts are made to be kerned.
 
 The features you choose change the text on that family’s font page, until Cicero quits; everywhere else, like the list, grid and specimens and the page’s list of styles, its styles show as they are. Every alternate a feature offers is under **Glyphs** too, whether the feature is on or not: after the character it’s for, with a dot in your accent color, or in a group of its own, like **Small Caps**. They don’t change the font file.
 

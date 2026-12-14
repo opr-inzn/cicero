@@ -70,8 +70,17 @@ private struct FeatureList: View {
     }
 
     private func controls(_ group: FontFeatureGroup, _ choices: FeatureChoices) -> some View {
-        let pickers = group.controls.filter { !$0.isSwitch }
+        let paired = group.controls.filter(isPaired)
+        let pickers = group.controls.filter { !$0.isSwitch && !isPaired($0) }
         return VStack(alignment: .leading, spacing: 6) {
+            ForEach(paired) { control in
+                ForEach(control.choices.dropFirst()) { choice in
+                    Toggle(isOn: Binding { choices.chosen(control) == choice.id } set: { choices.choose($0 ? choice : control.choices[0], in: control) }) {
+                        label(choice.name, tag: choice.tag)
+                    }
+                    .toggleStyle(.checkbox)
+                }
+            }
             if !pickers.isEmpty {
                 Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
                     ForEach(pickers) { control in
@@ -116,29 +125,25 @@ private struct FeatureList: View {
         .toggleStyle(.checkbox)
     }
 
-    private static let segmented: Set<String> = ["\(kNumberSpacingType)", "\(kNumberCaseType)"]
+    private static let pairedIDs: Set<String> = ["\(kNumberSpacingType)", "\(kNumberCaseType)"]
 
-    @ViewBuilder private func picker(_ control: FontFeatureGroup.Control, _ choices: FeatureChoices) -> some View {
-        if Self.segmented.contains(control.id), control.choices.count == 3, control.choices[0].setting == nil {
-            let options = Array(control.choices.dropFirst())
-            ChoiceSegments(labels: options.map(\.name), tooltips: options.map { $0.tag ?? "" },
-                           selected: options.firstIndex { $0.id == choices.chosen(control) }) { index in
-                choices.choose(index.map { options[$0] } ?? control.choices[0], in: control)
-            }
-        } else {
-            Menu {
-                Picker(control.name, selection: Binding { choices.chosen(control) } set: { choices.choose(id: $0, in: control) }) {
-                    ForEach(control.choices) { choice in
-                        Text(choice.tag.map { "\(choice.name)  \($0)" } ?? choice.name).tag(choice.id)
-                    }
+    private func isPaired(_ control: FontFeatureGroup.Control) -> Bool {
+        Self.pairedIDs.contains(control.id) && control.choices.count == 3 && control.choices[0].setting == nil
+    }
+
+    private func picker(_ control: FontFeatureGroup.Control, _ choices: FeatureChoices) -> some View {
+        Menu {
+            Picker(control.name, selection: Binding { choices.chosen(control) } set: { choices.choose(id: $0, in: control) }) {
+                ForEach(control.choices) { choice in
+                    Text(choice.tag.map { "\(choice.name)  \($0)" } ?? choice.name).tag(choice.id)
                 }
-                .pickerStyle(.inline)
-                .labelsHidden()
-            } label: {
-                Text(control.chosen(in: choices.settings).name)
             }
-            .fixedSize()
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            Text(control.chosen(in: choices.settings).name)
         }
+        .fixedSize()
     }
 
     private func label(_ name: String, tag: String?) -> some View {
@@ -147,52 +152,6 @@ private struct FeatureList: View {
             if let tag { Text(tag).foregroundStyle(.secondary) }
         }
     }
-}
-
-private struct ChoiceSegments: NSViewRepresentable {
-    let labels: [String]
-    let tooltips: [String]
-    let selected: Int?
-    let choose: (Int?) -> Void
-
-    final class Target: NSObject {
-        var selected: Int?
-        var choose: (Int?) -> Void = { _ in }
-
-        @objc func clicked(_ sender: NSSegmentedControl) {
-            let index = sender.selectedSegment
-            guard index >= 0 else { return }
-            selected = index == selected ? nil : index
-            sender.selectedSegment = selected ?? -1
-            choose(selected)
-        }
-    }
-
-    func makeNSView(context: Context) -> NSSegmentedControl {
-        NSSegmentedControl(labels: labels, trackingMode: .selectOne, target: context.coordinator, action: #selector(Target.clicked(_:)))
-    }
-
-    func updateNSView(_ control: NSSegmentedControl, context: Context) {
-        if control.segmentCount != labels.count { control.segmentCount = labels.count }
-        var changed = false
-        for (index, label) in labels.enumerated() where control.label(forSegment: index) != label {
-            control.setLabel(label, forSegment: index)
-            changed = true
-        }
-        for (index, tooltip) in tooltips.enumerated() {
-            control.setToolTip(tooltip.isEmpty ? nil : tooltip, forSegment: index)
-        }
-        if changed { control.invalidateIntrinsicContentSize() }
-        control.selectedSegment = selected ?? -1
-        context.coordinator.selected = selected
-        context.coordinator.choose = choose
-    }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSegmentedControl, context: Context) -> CGSize? {
-        nsView.intrinsicContentSize
-    }
-
-    func makeCoordinator() -> Target { Target() }
 }
 
 // MARK: - Panel
@@ -215,6 +174,7 @@ struct FeaturesButton: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .buttonStyle(StillPushButtonStyle())
         .background(PanelAnchor(panel: panel))
         .disabled(groups.isEmpty)
         .help(groups.isEmpty && groupsID != nil ? "This style has no OpenType features" : "Show the font’s OpenType features")
@@ -224,7 +184,7 @@ struct FeaturesButton: View {
     }
 
     private var content: AnyView {
-        AnyView(FeatureList(family: family, groups: groups, maxHeight: 420)
+        AnyView(FeatureList(family: family, groups: groups, maxHeight: 460)
             .frame(width: 300)
             .environment(model))
     }
