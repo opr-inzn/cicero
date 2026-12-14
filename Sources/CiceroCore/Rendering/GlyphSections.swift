@@ -770,7 +770,15 @@ public struct GlyphSection: Identifiable, Sendable {
         case .featureSet:
             var runs: [[GlyphCell]] = [[]]
             var enclosure: String?
+            var combined: [[String]: [GlyphCell]] = [:]
+            var combinations: [[String]] = []
             for cell in withAlternates(scalars) + left.map(GlyphCell.feature) {
+                let others = Self.combined(with: cell).map(\.tag)
+                if !others.isEmpty {
+                    if combined[others] == nil { combinations.append(others) }
+                    combined[others, default: []].append(cell)
+                    continue
+                }
                 let character = switch cell {
                 case .character(let value): value
                 case .feature(let glyph): glyph.character
@@ -783,7 +791,8 @@ public struct GlyphSection: Identifiable, Sendable {
                 }
                 runs[runs.count - 1].append(cell)
             }
-            return runs
+            let ordered = combinations.enumerated().sorted { ($0.element.count, $0.offset) < ($1.element.count, $1.offset) }.map(\.element)
+            return runs.filter { !$0.isEmpty } + ordered.map { combined[$0]! }
         case .superscripts, .subscripts, .numerators, .denominators:
             let cells = withAlternates(scalars)
             return [cells, left.map(GlyphCell.feature)].filter { !$0.isEmpty }
@@ -858,11 +867,30 @@ public struct GlyphSection: Identifiable, Sendable {
 
     public func labeledRuns(alternates: (UInt32) -> [FeatureAlternate]) -> [(label: String?, cells: [GlyphCell])] {
         let runs = runs(alternates: alternates)
+        if case .featureSet = group {
+            return runs.map { run in
+                let others = run.first.map(Self.combined(with:)) ?? []
+                return (others.isEmpty ? nil : "With " + others.map(\.name).listed(), run)
+            }
+        }
         guard group.isLocalizedForms else { return runs.map { (nil, $0) } }
         return runs.map { run in
             guard case .feature(let glyph) = run.first else { return (nil, run) }
             return (glyph.featureName, run)
         }
+    }
+
+    private static let formTags: Set<String> = ["init", "medi", "fina", "isol"]
+
+    static func combined(with cell: GlyphCell) -> [(tag: String, name: String)] {
+        let others: [(tag: String, name: String)] = switch cell {
+        case .character: []
+        case .feature(let glyph): zip(glyph.alongWith, glyph.alongWithNames).map { ($0, $1) }
+        case .alternate(let alternate): zip(alternate.alongWith, alternate.alongWithNames).map { ($0, $1) }
+        }
+        return others.enumerated().sorted { a, b in
+            (formTags.contains(a.element.tag) ? 0 : 1, a.offset) < (formTags.contains(b.element.tag) ? 0 : 1, b.offset)
+        }.map(\.element)
     }
 
     static func isModifier(_ value: UInt32) -> Bool { GlyphGroup.isModifierLetter(name(of: value) ?? "") }
