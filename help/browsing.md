@@ -193,7 +193,7 @@ To close the features, click **Features** again, press Esc or click somewhere el
 The features are in groups, in this order:
 
 - **Stylistic Sets**, with the names the font gives them.
-- **Figures:** **Lining** or **Oldstyle**, **Tabular** or **Proportional**, **Position** (superiors, inferiors, ordinals, numerators and denominators), **Fractions** and **Slashed Zero**.
+- **Figures:** **Lining** or **Oldstyle**, **Tabular** or **Proportional**, **Position** (superiors, inferiors, ordinals, numerators and denominators), **Fractions** and **Slashed Zero**. When a font offers several positions or kinds of fractions, they’re buttons at the top of the group, each showing what it does, like x² for superiors or ½ for diagonal fractions; the first, the font’s own setting, is chosen at the start. Hold the pointer over a button to see its name.
 - **Case:** small caps and case-sensitive forms.
 - **Ligatures:** **Standard**, **Discretionary**, **Required** and more.
 - **Alternates:** **Contextual**, **Stylistic**, **Swash** and more, like **Cursive Connections** in Arabic fonts.
@@ -204,7 +204,7 @@ The features are in groups, in this order:
 
 Cicero sets text horizontally only, so features for vertical text aren’t listed.
 
-Most features show their OpenType tag, like `liga`. In a menu, each option shows its tag. A menu’s first option, like **Normal**, is the font’s own setting. Figures’ **Tabular** and **Proportional**, and **Lining** and **Oldstyle**, are pairs: turning one on turns the other off, and with both off the font uses its own setting. **Reset All**, next to the name of the first group, turns every feature back to the font’s default. Kerning has no switch: fonts are made to be kerned.
+Most features show their OpenType tag, like `liga`. In a menu, each option shows its tag. A menu’s first option, like **Default**, is the font’s own setting. Figures’ **Tabular** and **Proportional**, and **Lining** and **Oldstyle**, are pairs: turning one on turns the other off, and with both off the font uses its own setting. **Reset All**, next to the name of the first group, turns every feature back to the font’s default. Kerning has no switch: fonts are made to be kerned.
 
 The features you choose change the text on that family’s font page, until Cicero quits; everywhere else, like the list, grid and specimens and the page’s list of styles, its styles show as they are. Every alternate a feature offers is under **Glyphs** too, whether the feature is on or not: after the character it’s for, with a dot in your accent color, or in a group of its own, like **Small Caps**. They don’t change the font file.
 
@@ -216,7 +216,7 @@ A variable font is drawn from its design axes, like **Weight**, **Width**, **Opt
 2. Click **Axes** at the top of the panel.
 3. Drag a slider, or type a value next to it.
 
-Each axis shows its name and its four-letter tag, like `wdth`, in the order the font gives them. **Reset All** puts them all back. **Optical Size** stays at the font’s own, like every other axis, rather than following the size of the text, until you move it. Axes the font asks apps not to show, like Roboto Flex’s parametric ones, are listed last, under **Hidden Axes**: click it to show or hide them. Cicero remembers whether they’re shown.
+Each axis shows its name and its four-letter tag, like `wdth`, in the order the font gives them. **Reset All** puts them all back. **Optical Size** stays at the font’s own, like every other axis, rather than following the size of the text, until you move it. The axes are in two groups: **Standard Axes**, and **Parametric Axes** for the ones the font asks apps not to show, like Roboto Flex’s parametric ones or SF Pro’s Width.
 
 Like features, the axes apply to that family wherever Cicero previews it, in the list, grid, specimens, Quick Look and its font page, text and glyphs alike, until Cicero quits. Choosing a style on the font page puts them back.
 

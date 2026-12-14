@@ -69,7 +69,11 @@ private struct FeatureList: View {
     private func controls(_ group: FontFeatureGroup, _ choices: FeatureChoices) -> some View {
         let paired = group.controls.filter(isPaired)
         let pickers = group.controls.filter { !$0.isSwitch && !isPaired($0) }
+        let isFigures = group.kind == .figures
         return VStack(alignment: .leading, spacing: 6) {
+            if isFigures {
+                ForEach(pickers) { segments($0, choices) }
+            }
             ForEach(paired) { control in
                 ForEach(control.choices.dropFirst()) { choice in
                     Toggle(isOn: Binding { choices.chosen(control) == choice.id } set: { choices.choose($0 ? choice : control.choices[0], in: control) }) {
@@ -78,7 +82,7 @@ private struct FeatureList: View {
                     .toggleStyle(.checkbox)
                 }
             }
-            if !pickers.isEmpty {
+            if !pickers.isEmpty, !isFigures {
                 Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
                     ForEach(pickers) { control in
                         GridRow {
@@ -124,11 +128,106 @@ private struct FeatureList: View {
         .fixedSize()
     }
 
+    private func segments(_ control: FontFeatureGroup.Control, _ choices: FeatureChoices) -> some View {
+        ViewThatFits(in: .horizontal) {
+            FigureSegments(choices: control.choices, selected: control.choices.firstIndex { $0.id == choices.chosen(control) } ?? 0) { index in
+                choices.choose(control.choices[index], in: control)
+            }
+            picker(control, choices)
+        }
+    }
+
     private func label(_ name: String, tag: String?) -> some View {
         HStack(spacing: 6) {
             Text(name).lineLimit(1)
             if let tag, tag != name { Text(tag).foregroundStyle(.secondary) }
         }
+    }
+}
+
+private struct FigureSegments: NSViewRepresentable {
+    let choices: [FontFeatureGroup.Choice]
+    let selected: Int
+    let choose: (Int) -> Void
+
+    final class Target: NSObject {
+        var choose: (Int) -> Void = { _ in }
+        var choices: [FontFeatureGroup.Choice] = []
+
+        @objc func clicked(_ sender: NSSegmentedControl) {
+            if sender.selectedSegment >= 0 { choose(sender.selectedSegment) }
+        }
+    }
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        NSSegmentedControl(labels: [], trackingMode: .selectOne, target: context.coordinator, action: #selector(Target.clicked(_:)))
+    }
+
+    func updateNSView(_ control: NSSegmentedControl, context: Context) {
+        if context.coordinator.choices != choices {
+            context.coordinator.choices = choices
+            control.segmentCount = choices.count
+            for (index, choice) in choices.enumerated() {
+                if let image = Self.image(for: choice) {
+                    control.setImage(image, forSegment: index)
+                    control.setLabel("", forSegment: index)
+                } else {
+                    control.setImage(nil, forSegment: index)
+                    control.setLabel(Self.sample(for: choice), forSegment: index)
+                }
+                control.setToolTip(choice.tag.map { "\(choice.name)  \($0)" } ?? choice.name, forSegment: index)
+            }
+            control.invalidateIntrinsicContentSize()
+        }
+        control.selectedSegment = selected
+        context.coordinator.choose = choose
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSegmentedControl, context: Context) -> CGSize? {
+        nsView.intrinsicContentSize
+    }
+
+    func makeCoordinator() -> Target { Target() }
+
+    private static func sample(for choice: FontFeatureGroup.Choice) -> String {
+        if choice.setting == nil { return choice.name == "Normal" ? "1" : choice.name }
+        let name = choice.name.lowercased()
+        switch choice.tag {
+        case "sups": return "x²"
+        case "subs": return "x₂"
+        case "sinf": return "H₂O"
+        case "ordn": return "1ˢᵗ"
+        case "numr": return "¹⁄"
+        case "dnom": return "⁄₂"
+        case "frac": return "½"
+        default:
+            if name.contains("scientific") { return "H₂O" }
+            if name.contains("super") { return "x²" }
+            if name.contains("sub") || name.contains("inferior") { return "x₂" }
+            if name.contains("ordinal") { return "1ˢᵗ" }
+            if name.contains("numerator") { return "¹⁄" }
+            if name.contains("denominator") { return "⁄₂" }
+            if name.contains("diagonal") { return "½" }
+            return choice.name
+        }
+    }
+
+    private static func image(for choice: FontFeatureGroup.Choice) -> NSImage? {
+        let name = choice.name.lowercased()
+        guard choice.setting != nil, choice.tag == "afrc" || name.contains("stacked") || name.contains("vertical") else { return nil }
+        let font = NSFont.systemFont(ofSize: 8.5, weight: .medium)
+        let image = NSImage(size: NSSize(width: 10, height: 18), flipped: true) { rect in
+            let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black]
+            for (text, y) in [("1", 0.0), ("2", 9.5)] {
+                let size = (text as NSString).size(withAttributes: attributes)
+                (text as NSString).draw(at: NSPoint(x: (rect.width - size.width) / 2, y: y), withAttributes: attributes)
+            }
+            NSColor.black.setFill()
+            NSRect(x: 1.5, y: 9, width: rect.width - 3, height: 1).fill()
+            return true
+        }
+        image.isTemplate = true
+        return image
     }
 }
 

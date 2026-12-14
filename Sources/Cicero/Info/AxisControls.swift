@@ -4,7 +4,6 @@ import SwiftUI
 struct AxisControls: View {
     @Environment(AppModel.self) private var model
     @Environment(PreviewSettings.self) private var preview
-    @AppStorage("axes.showsHidden") private var showsHidden = false
     let family: Family
 
     var body: some View {
@@ -31,32 +30,14 @@ struct AxisControls: View {
                 Section {
                     ForEach(shown) { row($0, axes: axes, style: style, weight: weight, drawn: drawn) }
                 } header: {
-                    HStack {
-                        Text("Axes")
-                        Spacer()
-                        resetAllButton(disabled: moved.isEmpty)
-                    }
+                    header("Standard Axes", resets: true, moved: moved)
                 }
             }
             if !hidden.isEmpty {
-                let isOpen = showsHidden || shown.isEmpty
                 Section {
-                    if isOpen {
-                        ForEach(hidden) { row($0, axes: axes, style: style, weight: weight, drawn: drawn) }
-                    }
+                    ForEach(hidden) { row($0, axes: axes, style: style, weight: weight, drawn: drawn) }
                 } header: {
-                    HStack {
-                        hiddenHeader(count: hidden.count, moved: hidden.count { moved[$0.tag] != nil }, isOpen: isOpen)
-                            .disabled(shown.isEmpty)
-                        if shown.isEmpty {
-                            resetAllButton(disabled: moved.isEmpty)
-                        }
-                    }
-                } footer: {
-                    if isOpen {
-                        Text("These axes are marked hidden by the font, but they still affect its glyphs.")
-                            .foregroundStyle(.secondary)
-                    }
+                    header("Parametric Axes", resets: shown.isEmpty, moved: moved)
                 }
             }
         }
@@ -64,30 +45,21 @@ struct AxisControls: View {
         .scrollContentBackground(.hidden)
     }
 
+    private func header(_ title: String, resets: Bool, moved: [String: Double]) -> some View {
+        HStack {
+            Text(title)
+            if resets {
+                Spacer()
+                resetAllButton(disabled: moved.isEmpty)
+            }
+        }
+    }
+
     private func resetAllButton(disabled: Bool) -> some View {
         Button("Reset All") { model.familyAxes[family.id] = nil }
             .buttonStyle(.borderless)
             .disabled(disabled)
             .help("Reset all axes to the style’s default values")
-    }
-
-    private func hiddenHeader(count: Int, moved: Int, isOpen: Bool) -> some View {
-        Button {
-            showsHidden.toggle()
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .rotationEffect(.degrees(isOpen ? 90 : 0))
-                Text("Hidden Axes")
-                Text(moved > 0 ? "\(count.plain) · \(moved.plain) adjusted" : count.plain).foregroundStyle(.secondary)
-                Spacer()
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .help(isOpen ? "Collapse hidden axes" : "Show hidden axes")
     }
 
     private func row(_ axis: AxisRange, axes: [AxisRange], style: LibraryFace, weight: Double, drawn: [String: Double]) -> some View {
