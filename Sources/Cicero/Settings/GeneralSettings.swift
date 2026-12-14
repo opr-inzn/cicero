@@ -107,7 +107,7 @@ struct GeneralSettings: View {
                 Toggle("Show system fonts", isOn: $model.data.showSystemFonts)
                 Toggle(isOn: $model.data.showCreativeCloudFonts) {
                     Text("Show fonts from Creative Cloud")
-                    Text("Creative Cloud activates and deactivates Adobe Fonts. Cicero lists them but can’t manage them.")
+                    Text("Creative Cloud activates and deactivates Adobe Fonts. Cicero can’t manage them.")
                 }
                 Toggle(isOn: $model.data.showAdobeAppFolders) {
                     Text("Show fonts installed for proofing in Adobe apps")
