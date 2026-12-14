@@ -48,7 +48,6 @@ private struct FeatureList: View {
         let choices = FeatureChoices(model: model, family: family)
         let found = FeatureSampleStore.shared.samples(for: face, shown: sampled)
         let samples = found.pairs
-        let columns = found.columns
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(groups) { group in
@@ -64,7 +63,7 @@ private struct FeatureList: View {
                                     .help("Turn every feature back to the font’s default")
                             }
                         }
-                        controls(group, choices, samples, columns)
+                        controls(group, choices, samples)
                     }
                 }
             }
@@ -84,14 +83,14 @@ private struct FeatureList: View {
         }
     }
 
-    private func controls(_ group: FontFeatureGroup, _ choices: FeatureChoices, _ samples: [String: SamplePair.Images],
-                          _ columns: SamplePair.Columns?) -> some View {
+    private func controls(_ group: FontFeatureGroup, _ choices: FeatureChoices, _ samples: [String: SamplePair.Images]) -> some View {
         let paired = group.controls.filter(isPaired)
         let pickers = group.controls.filter { !$0.isSwitch && !isPaired($0) }
         let isFigures = group.kind == .figures
         let shown = paired.flatMap { control in control.choices.dropFirst().map { FeatureSamples.key(control, $0) } }
             + group.controls.filter(\.isSwitch).map { FeatureSamples.key($0, $0.choices[1]) }
-        let column = shown.contains { samples[$0] != nil } ? columns : nil
+        let columns = SamplePair.columns(for: shown.compactMap { samples[$0] })
+        let column = isFigures ? columns?.afterOnly : columns
         return VStack(alignment: .leading, spacing: 6) {
             if isFigures {
                 ForEach(pickers) { segments($0, choices) }
@@ -177,7 +176,14 @@ struct SamplePair: View {
     struct Columns {
         let before: CGFloat
         let after: CGFloat
-        var width: CGFloat { before + after + SamplePair.arrow + 2 * SamplePair.gap }
+        var showsBefore = true
+        var width: CGFloat { showsBefore ? before + after + SamplePair.arrow + 2 * SamplePair.gap : after }
+
+        var afterOnly: Columns {
+            var columns = self
+            columns.showsBefore = false
+            return columns
+        }
     }
 
     struct Images: @unchecked Sendable {
@@ -187,7 +193,6 @@ struct SamplePair: View {
 
     struct Found: @unchecked Sendable {
         var pairs: [String: Images] = [:]
-        var columns: Columns?
     }
 
     let images: Images
@@ -201,20 +206,24 @@ struct SamplePair: View {
 
     var body: some View {
         HStack(spacing: Self.gap) {
-            Image(nsImage: images.before).frame(width: columns.before)
-            Image(systemName: "arrow.right")
-                .font(.system(size: 8, weight: .semibold))
-                .foregroundStyle(.tertiary)
-                .frame(width: Self.arrow)
+            if columns.showsBefore {
+                Image(nsImage: images.before).frame(width: columns.before)
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: Self.arrow)
+            }
             Image(nsImage: images.after).frame(width: columns.after)
         }
     }
 
     nonisolated static func found(_ samples: [String: FeatureSample], face: FontFace) -> Found {
-        let pairs = samples.compactMapValues { images(for: $0, face: face) }
-        guard !pairs.isEmpty else { return Found() }
-        let columns = Columns(before: pairs.values.map(\.before.size.width).max() ?? 0, after: pairs.values.map(\.after.size.width).max() ?? 0)
-        return Found(pairs: pairs, columns: columns)
+        Found(pairs: samples.compactMapValues { images(for: $0, face: face) })
+    }
+
+    static func columns(for pairs: [Images]) -> Columns? {
+        guard !pairs.isEmpty else { return nil }
+        return Columns(before: pairs.map(\.before.size.width).max() ?? 0, after: pairs.map(\.after.size.width).max() ?? 0)
     }
 
     private nonisolated static func images(for sample: FeatureSample, face: FontFace) -> Images? {

@@ -34,66 +34,123 @@ public enum FeatureSamples {
             fonts[features] = font
             return font
         }
-        var drawings: [String: Drawing?] = [:]
+        var plain: [String: Drawing?] = [:]
+        var featured: [String: Drawing?] = [:]
+        var budget = shapingBudget
         func drawing(_ text: String, _ features: [FeatureSetting]) -> Drawing? {
-            let key = "\(text) \(features.map(\.key))"
-            if let drawn = drawings[key] { return drawn }
-            let drawn = font(features).flatMap { Self.drawing(text, in: $0) }
-            drawings[key] = drawn
+            let key = features.isEmpty ? text : "\(text) \(features.map(\.key))"
+            if let drawn = features.isEmpty ? plain[key] : featured[key] { return drawn }
+            guard budget > 0 else { return nil }
+            budget -= 1
+            let drawn = font(features).flatMap { Self.drawing(text, in: $0, named: name) }
+            if features.isEmpty { plain[key] = drawn } else { featured[key] = drawn }
             return drawn
         }
+        var others: [String]?
         var samples: [String: FeatureSample] = [:]
         for (control, choice) in shown.map({ ($0.control, $0.choice) }) {
             guard !Task.isCancelled else { return nil }
+            featured.removeAll(keepingCapacity: true)
             let on = control.choosing(choice, in: [])
             let offs = ([control.choices[0]] + control.choices.dropFirst().filter { $0.id != choice.id }).map { control.choosing($0, in: []) }
-            let texts = candidates(named: control.isSwitch ? control.name : choice.name, tag: choice.tag)
+            let first = preferred(for: choice)
+            let texts = candidates(named: control.isSwitch ? control.name : choice.name).filter { !first.contains($0) }
             guard font(on) != nil else { return nil }
-            search: for off in offs where off != on {
-                for text in texts {
-                    guard let before = drawing(text, off), let after = drawing(text, on), before != after else { continue }
-                    samples[key(control, choice)] = FeatureSample(text: text, off: off, on: on)
-                    break search
+            func search(_ texts: [String], spacing: Bool) -> FeatureSample? {
+                for off in offs where off != on {
+                    for (index, text) in texts.enumerated() {
+                        if index % 64 == 0, Task.isCancelled || budget <= 0 { return nil }
+                        guard let before = drawing(text, off), let after = drawing(text, on),
+                              spacing ? before != after : before.shape != after.shape else { continue }
+                        return FeatureSample(text: text, off: off, on: on)
+                    }
                 }
+                return nil
             }
+            if let sample = search(first, spacing: true) ?? search(texts, spacing: false) ?? search(texts, spacing: true) {
+                samples[key(control, choice)] = sample
+                continue
+            }
+            if let tag = choice.tag, pairsOnly.contains(tag) { continue }
+            if others == nil { others = characters(of: base, besides: Set(ordered + sequences)) }
+            samples[key(control, choice)] = search(others ?? [], spacing: false) ?? search(others ?? [], spacing: true)
         }
+        guard !Task.isCancelled else { return nil }
         return FontLoader.shared.generation(of: face.path) == generation ? samples : nil
     }
 
     private static let ordered = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:;!?¡¿'\"()[]{}-/@&%#*".map(String.init)
     private static let sequences = ["fi", "fl", "ff", "ffi", "ffl", "ft", "fj", "st", "ct", "Th", "1/2", "1st", "2nd", "1o", "1a", "No", "(H)", "H-H"]
-    private static let preferred = ["frac": ["1/2"], "afrc": ["1/2"]]
+    private static let preferredByTag = ["frac": ["1/2"], "afrc": ["1/2"], "tnum": ["123"], "pnum": ["123"]]
+    private static let preferredByType = [Int(kFractionsType): ["1/2"], Int(kNumberSpacingType): ["123"]]
     private static let numbering: Set<String> = ["set", "variant", "variants", "alternate", "alternates", "style", "form", "forms"]
 
-    static func candidates(named name: String, tag: String?) -> [String] {
+    static func preferred(for choice: FontFeatureGroup.Choice) -> [String] {
+        if let tag = choice.tag, let texts = preferredByTag[tag] { return texts }
+        if case .type(let type)? = choice.setting?.feature, let texts = preferredByType[type] { return texts }
+        return []
+    }
+
+    static func candidates(named name: String) -> [String] {
         let words = name.split(separator: " ").map(String.init)
         let named = zip([""] + words, words).compactMap { before, word in
             word.count == 1 && !(word.allSatisfy(\.isNumber) && numbering.contains(before.lowercased())) ? word : nil
         }
         var seen = Set<String>()
-        return ((tag.flatMap { preferred[$0] } ?? []) + named + ordered + sequences).filter { seen.insert($0).inserted }
+        return (named + ordered + sequences).filter { seen.insert($0).inserted }
+    }
+
+    private static let otherLimit = 4000
+    private static let shapingBudget = 30000
+    private static let pairsOnly: Set<String> = ["liga", "clig", "dlig", "hlig", "rlig", "calt", "curs", "kern", "rand"]
+    private static let skipped: Set<Unicode.GeneralCategory> = [.control, .format, .privateUse, .unassigned, .surrogate, .nonspacingMark,
+                                                                .spacingMark, .enclosingMark, .spaceSeparator, .lineSeparator,
+                                                                .paragraphSeparator]
+
+    private static func characters(of font: CTFont, besides listed: Set<String>) -> [String] {
+        let set = CTFontCopyCharacterSet(font) as CharacterSet
+        var found: [String] = []
+        for plane in 0...16 where set.hasMember(inPlane: UInt8(plane)) {
+            guard !Task.isCancelled else { return found }
+            for value in UInt32(plane) << 16..<(UInt32(plane) + 1) << 16 {
+                guard let scalar = Unicode.Scalar(value), set.contains(scalar), !skipped.contains(scalar.properties.generalCategory),
+                      !scalar.properties.isWhitespace, !scalar.properties.isDefaultIgnorableCodePoint,
+                      !scalar.properties.isEmojiPresentation else { continue }
+                let text = String(Character(scalar))
+                if !listed.contains(text) { found.append(text) }
+                if found.count >= otherLimit { return found }
+            }
+        }
+        return found
     }
 
     private struct Drawing: Equatable {
         var glyphs: [CGGlyph] = []
+        var places: [Int] = []
         var heights: [Int] = []
+
+        var shape: [[Int]] { [glyphs.map(Int.init), heights] }
     }
 
-    private static func drawing(_ text: String, in font: CTFont) -> Drawing? {
+    private static func drawing(_ text: String, in font: CTFont, named name: String) -> Drawing? {
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [kCTFontAttributeName as NSAttributedString.Key: font]) as CFAttributedString)
-        let name = CTFontCopyPostScriptName(font) as String
         var drawing = Drawing()
+        var xs: [CGFloat] = []
         for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
             let attributes = CTRunGetAttributes(run) as NSDictionary
-            guard let used = attributes[kCTFontAttributeName] as! CTFont?, CTFontCopyPostScriptName(used) as String == name else { return nil }
+            guard let used = attributes[kCTFontAttributeName] as! CTFont?, CFEqual(used, font) || CTFontCopyPostScriptName(used) as String == name
+            else { return nil }
             let count = CTRunGetGlyphCount(run)
             var glyphs = [CGGlyph](repeating: 0, count: count), positions = [CGPoint](repeating: .zero, count: count)
             CTRunGetGlyphs(run, CFRange(location: 0, length: count), &glyphs)
             CTRunGetPositions(run, CFRange(location: 0, length: count), &positions)
             guard !glyphs.contains(0) else { return nil }
             drawing.glyphs += glyphs
+            xs += positions.map(\.x)
             drawing.heights += positions.map { Int(($0.y * 10).rounded()) }
         }
+        let origin = xs.first ?? 0
+        drawing.places = xs.map { Int((($0 - origin) * 10).rounded()) }
         return drawing.glyphs.isEmpty ? nil : drawing
     }
 }
