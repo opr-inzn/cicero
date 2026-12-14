@@ -727,8 +727,9 @@ private struct TypeTester: View {
         IconSegments(options: SampleAlignment.allCases.map { ($0.icon, $0) }, selection: $alignment)
             .help("Align left, center or right")
         CaseButtons { caseChange = .next($0, after: caseChange) }
-        let cached = model.pageFeatures.features(of: face)
-        FeaturesButton(family: family, groups: cached ?? featureGroups?.value ?? [], groupsID: cached != nil ? AnyHashable(FileFace(face)) : featureGroups?.id)
+        let key = FileFace(face)
+        let groups = model.pageFeatures.features(of: face) ?? (featureGroups?.id == AnyHashable(key) ? featureGroups?.value : nil)
+        FeaturesButton(family: family, groups: groups ?? [], groupsID: groups == nil ? nil : AnyHashable(key))
         if !face.axes.isEmpty {
             AxesButton(family: family)
         }

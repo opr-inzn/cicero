@@ -280,15 +280,18 @@ struct FeaturesButton: View {
         }
         .buttonStyle(StillPushButtonStyle())
         .background(PanelAnchor(panel: panel))
-        .disabled(groups.isEmpty)
+        .disabled(groups.isEmpty && groupsID != nil)
         .help(groups.isEmpty && groupsID != nil ? "This style has no OpenType features" : "Show the font’s OpenType features")
-        .onChange(of: groupsID) { if groups.isEmpty { panel.close() } else { panel.update(content) } }
+        .onChange(of: groupsID) { if groups.isEmpty && groupsID != nil { panel.close() } else { panel.update(content) } }
         .onChange(of: family.id) { panel.close() }
         .onDisappear { panel.close() }
     }
 
     private var content: AnyView {
-        AnyView(FeatureList(family: family, groups: groups, maxHeight: 460)
+        if groupsID == nil {
+            return AnyView(ProgressView("Loading features…").frame(width: 300, height: 80))
+        }
+        return AnyView(FeatureList(family: family, groups: groups, maxHeight: 460)
             .frame(width: 300)
             .environment(model))
     }
