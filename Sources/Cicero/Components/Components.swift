@@ -470,6 +470,7 @@ struct ValueField: View {
     var unit = ""
     var alignment = HorizontalAlignment.trailing
     var scope: AnyHashable? = nil
+    var isEditing: Binding<Bool>? = nil
     @State private var text = ""
     @State private var edited = false
     @State private var owner: (binding: Binding<Double>, range: ClosedRange<Double>, step: Double)?
@@ -477,7 +478,7 @@ struct ValueField: View {
     @State private var outsideClicks = FieldOutsideClicks()
 
     init(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, step: Double = 1, unit: String = "",
-         alignment: HorizontalAlignment = .trailing, scope: AnyHashable? = nil) {
+         alignment: HorizontalAlignment = .trailing, scope: AnyHashable? = nil, isEditing: Binding<Bool>? = nil) {
         self.title = title
         _value = value
         self.range = range
@@ -485,6 +486,7 @@ struct ValueField: View {
         self.unit = unit
         self.alignment = alignment
         self.scope = scope
+        self.isEditing = isEditing
         // The number from the start, not once it appears: a field measured before it's on screen, as `TesterControls` does, would measure as wide as its title, which it shows while empty.
         _text = State(initialValue: Self.formatted(value.wrappedValue, step: step))
     }
@@ -521,7 +523,11 @@ struct ValueField: View {
             edited = false
             text = formatted(new)
         }
+        .onChange(of: isEditing?.wrappedValue ?? false) { _, new in
+            if new, !isFocused { isFocused = true }
+        }
         .onChange(of: isFocused) {
+            if isEditing?.wrappedValue != $1 { isEditing?.wrappedValue = $1 }
             if $1 {
                 owner = ($value, range, step)
                 outsideClicks.watch()

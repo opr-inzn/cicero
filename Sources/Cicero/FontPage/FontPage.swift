@@ -704,38 +704,31 @@ private struct TypeTester: View {
         }
     }
 
-    @ViewBuilder
     private var sliders: some View {
-        slider("Size", symbol: "textformat", $size, range: 12...240, unit: " pt")
-            .help("Font size in points")
-        slider("Tracking", symbol: "arrow.left.and.right.text.vertical", $tracking, range: -10...40, unit: "%")
-            .help("Extra space between letters, as a percentage of the em, added to the font’s kerning")
-        slider("Leading", symbol: "arrow.up.and.down.text.horizontal",
-               Binding { preview.lineSpacing } set: { preview.lineSpacing = $0 }, range: PreviewSettings.lineSpacings, step: 5, unit: "%")
-            .help("Line spacing, as a percentage of the font size")
-    }
-
-    private func slider(_ title: String, symbol: String, _ value: Binding<Double>, range: ClosedRange<Double>, step: Double = 1,
-                        unit: String) -> some View {
-        Group {
-            Image(systemName: symbol)
-                .help(title)
-                .foregroundStyle(.secondary)
-                .fixedSize()
-                .layoutValue(key: TesterControls.RoleKey.self, value: .label)
-            ValueSlider(value: value, range: range, step: step)
-                .frame(minWidth: 80, idealWidth: 80, maxWidth: .infinity)
-                .layoutValue(key: TesterControls.RoleKey.self, value: .slider)
-            ValueField(title, value: value, range: range, step: step, unit: unit, alignment: .leading)
-                .layoutValue(key: TesterControls.RoleKey.self, value: .value)
+        HStack(spacing: 0) {
+            ScrubCell(title: "Size", value: $size, range: 12...240, unit: " pt")
+                .help("Font size in points. Drag left or right to change it, or click to type")
+            ScrubDivider()
+            ScrubCell(title: "Tracking", value: $tracking, range: -10...40, unit: "%")
+                .help("Extra space between letters, as a percentage of the em, added to the font’s kerning. Drag left or right to change it, or click to type")
+            ScrubDivider()
+            ScrubCell(title: "Leading", value: Binding { preview.lineSpacing } set: { preview.lineSpacing = $0 },
+                      range: PreviewSettings.lineSpacings, step: 5, unit: "%")
+                .help("Line spacing, as a percentage of the font size. Drag left or right to change it, or click to type")
         }
+        .frame(height: 28)
+        .background(.fill.secondary, in: .rect(cornerRadius: 7))
+        .clipShape(.rect(cornerRadius: 7))
+        .layoutValue(key: TesterControls.RoleKey.self, value: .metrics)
     }
 
     @ViewBuilder
     private func buttons(face: FontFace) -> some View {
         IconSegments(options: SampleAlignment.allCases.map { ($0.icon, $0) }, selection: $alignment)
             .help("Align left, center or right")
+            .frame(height: 28)
         CaseButtons { caseChange = .next($0, after: caseChange) }
+            .frame(height: 28)
         let key = FileFace(face)
         let groups = model.pageFeatures.features(of: face) ?? (featureGroups?.id == AnyHashable(key) ? featureGroups?.value : nil)
         FeaturesButton(family: family, groups: groups ?? [], groupsID: groups == nil ? nil : AnyHashable(key))
@@ -801,9 +794,123 @@ private struct AxesButton: View {
     }
 }
 
+private struct ScrubCell: View {
+    let title: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    var step: Double = 1
+    let unit: String
+    @State private var isEditing = false
+    @State private var isOver = false
+    @State private var start: Double?
+    @State private var moved = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    private static let fullRangeDrag: Double = 240
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.callout)
+                .foregroundStyle(isOver || start != nil ? .primary : .secondary)
+                .lineLimit(1)
+                .layoutPriority(-1)
+            Spacer(minLength: 0)
+            ValueField(title, value: $value, range: range, step: step, unit: unit, isEditing: $isEditing)
+                .fontWeight(.medium)
+                .fixedSize()
+        }
+        .padding(.horizontal, 10)
+        .frame(minWidth: 70, maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            gauge.padding(.horizontal, 8).padding(.bottom, 2)
+        }
+        .background {
+            if isEditing {
+                Rectangle().fill(.background).overlay(Rectangle().strokeBorder(.tint, lineWidth: 1.5))
+            } else if isOver || start != nil {
+                Rectangle().fill(.tint.opacity(0.08))
+            }
+        }
+        .overlay {
+            if !isEditing {
+                Color.clear
+                    .contentShape(.rect)
+                    .onContinuousHover { phase in
+                        if case .active = phase {
+                            isOver = true
+                            NSCursor.columnResize.set()
+                        } else {
+                            isOver = false
+                            if start == nil { NSCursor.arrow.set() }
+                        }
+                    }
+                    .gesture(drag)
+            }
+        }
+    }
+
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .onChanged { drag in
+                let from = start ?? value
+                if start == nil { start = from }
+                guard moved || abs(drag.translation.width) >= 2 else { return }
+                moved = true
+                NSCursor.columnResize.set()
+                let span = range.upperBound - range.lowerBound
+                set(from + Double(drag.translation.width) * span / Self.fullRangeDrag)
+            }
+            .onEnded { _ in
+                let clicked = !moved
+                start = nil
+                moved = false
+                if clicked {
+                    NSCursor.arrow.set()
+                    isEditing = true
+                } else if !isOver {
+                    NSCursor.arrow.set()
+                }
+            }
+    }
+
+    private func set(_ new: Double) {
+        let clamped = min(max((new / step).rounded() * step, range.lowerBound), range.upperBound)
+        if abs(clamped - value) > step / 1000 { value = clamped }
+    }
+
+    private var gauge: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            let span = range.upperBound - range.lowerBound
+            let x = { (number: Double) in CGFloat((min(max(number, range.lowerBound), range.upperBound) - range.lowerBound) / span) * width }
+            let origin = range.contains(0) ? 0 : range.lowerBound
+            let from = min(x(origin), x(value)), to = max(x(origin), x(value))
+            ZStack(alignment: .leading) {
+                Capsule().fill(.quaternary).frame(height: 2)
+                Capsule().fill(isEnabled ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    .frame(width: to - from, height: 2)
+                    .offset(x: from)
+                if origin != range.lowerBound {
+                    Capsule().fill(.secondary).frame(width: 2, height: 4).offset(x: x(origin) - 1)
+                }
+            }
+            .frame(maxHeight: .infinity)
+        }
+        .frame(height: 4)
+        .allowsHitTesting(false)
+    }
+}
+
+private struct ScrubDivider: View {
+    var body: some View {
+        Rectangle().fill(.separator).frame(width: 1).padding(.vertical, 6)
+    }
+}
+
 private struct TesterControls: Layout {
     enum Role {
-        case menu, label, slider, value, button
+        case menu, metrics, button
     }
 
     struct RoleKey: LayoutValueKey {
@@ -815,6 +922,14 @@ private struct TesterControls: Layout {
         var sizes: [CGSize]
     }
 
+    private enum Arrangement {
+        case oneRow, menuAndButtonsOnTop, stacked
+    }
+
+    static let groupGap: CGFloat = 16
+    static let buttonGap: CGFloat = 8
+    static let rowGap: CGFloat = 10
+
     func makeCache(subviews: Subviews) -> Cache {
         Cache(roles: subviews.map { $0[RoleKey.self] }, sizes: subviews.map { $0.sizeThatFits(.unspecified) })
     }
@@ -825,95 +940,109 @@ private struct TesterControls: Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
         let proposed = proposal.width.flatMap { $0.isFinite ? $0 : nil }
-        guard !fitsOneRow(width: proposed, cache) else {
-            let row = Array(cache.roles.indices)
-            return CGSize(width: proposed ?? width(of: row, cache), height: height(of: row, cache))
-        }
-        let (top, bottom) = twoRows(cache)
-        return CGSize(width: proposed ?? max(width(of: top, cache), width(of: bottom, cache)),
-                      height: height(of: top, cache) + 10 + height(of: bottom, cache))
+        let rows = rows(width: proposed, subviews, cache)
+        let widest = rows.map { $0.reduce(0) { $0 + $1.gapBefore + $1.width } }.max() ?? 0
+        let height = rows.map { row in row.map(\.height).max() ?? 0 }.reduce(0, +) + Self.rowGap * CGFloat(max(rows.count - 1, 0))
+        return CGSize(width: proposed ?? widest, height: height)
     }
-
-    static let longestSlider: CGFloat = 180
-    static let shortestSliderInOneRow: CGFloat = 140
-    static let groupGap: CGFloat = 16
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
-        guard !fitsOneRow(width: bounds.width, cache) else {
-            place(Array(cache.roles.indices), in: bounds, subviews, cache, grouped: true)
-            return
-        }
-        let (top, bottom) = twoRows(cache)
-        let topHeight = height(of: top, cache)
-        let buttons = top.filter { cache.roles[$0] == .button }
-        var x = bounds.minX
-        for index in top {
-            if index == buttons.first { x = max(x, bounds.maxX - width(of: buttons, cache)) }
-            subviews[index].place(at: CGPoint(x: x, y: bounds.minY + topHeight / 2), anchor: .leading,
-                                  proposal: ProposedViewSize(cache.sizes[index]))
-            x += cache.sizes[index].width + 16
-        }
-        let rest = CGRect(x: bounds.minX, y: bounds.minY + topHeight + 10, width: bounds.width, height: height(of: bottom, cache))
-        place(bottom, in: rest, subviews, cache)
-    }
-
-    private func place(_ row: [Int], in bounds: CGRect, _ subviews: Subviews, _ cache: Cache, grouped: Bool = false) {
-        let sliders = row.filter { cache.roles[$0] == .slider }
-        let room = max(0, bounds.width - width(of: row, cache))
-        var extra = room / CGFloat(max(1, sliders.count))
-        var before: CGFloat = 0, after: CGFloat = 0
-        let group = row.filter { [.label, .slider, .value].contains(cache.roles[$0]) }
-        if grouped, let first = group.first, let last = group.last, let slider = sliders.first {
-            extra = min(extra, max(0, Self.longestSlider - cache.sizes[slider].width))
-            let left = room - extra * CGFloat(sliders.count)
-            switch (first != row.first, last != row.last) {
-            case (true, true): (before, after) = (min(left / 2, Self.groupGap), min(left / 2, Self.groupGap))
-            case (false, true): after = min(left, Self.groupGap)
-            case (true, false): before = min(left, Self.groupGap)
-            case (false, false): break
+        let arrangement = arrangement(width: bounds.width, cache)
+        var y = bounds.minY
+        for row in rows(width: bounds.width, subviews, cache) {
+            let height = row.map(\.height).max() ?? 0
+            let used = row.reduce(0) { $0 + $1.width + $1.gapBefore }
+            var x = bounds.minX
+            let spread = arrangement == .oneRow ? max(0, bounds.width - used) : 0
+            let groups = Set(row.map { cache.roles[$0.index] == .button ? Role.button : cache.roles[$0.index] }).count
+            for item in row {
+                x += item.gapBefore
+                let role = cache.roles[item.index]
+                if arrangement == .oneRow, groups > 1, item.startsGroup, item.gapBefore > 0 {
+                    x += spread / CGFloat(groups - 1)
+                } else if arrangement == .menuAndButtonsOnTop, role == .button, item.startsGroup, item.gapBefore > 0 {
+                    x = bounds.maxX - row.filter { cache.roles[$0.index] == .button }.reduce(0) { $0 + $1.width + $1.gapBefore } + item.gapBefore
+                }
+                subviews[item.index].place(at: CGPoint(x: x, y: y + height / 2), anchor: .leading,
+                                           proposal: ProposedViewSize(width: item.width, height: item.height))
+                x += item.width
             }
-            extra += (left - before - after) / CGFloat(sliders.count)
-        }
-        let afterGroup = group.last.flatMap { last in row.drop { $0 != last }.dropFirst().first }
-        var x = bounds.minX
-        for index in row {
-            let size = cache.sizes[index]
-            if let previous = row.last(where: { $0 < index }) { x += gap(between: previous, and: index, cache) }
-            if index == group.first { x += before }
-            if index == afterGroup { x += after }
-            let width = cache.roles[index] == .slider ? size.width + extra : size.width
-            subviews[index].place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading,
-                                  proposal: ProposedViewSize(width: width, height: size.height))
-            x += width
+            y += height + Self.rowGap
         }
     }
 
-    private func fitsOneRow(width: CGFloat?, _ cache: Cache) -> Bool {
-        guard let width else { return true }
-        let sliders = cache.roles.indices.filter { cache.roles[$0] == .slider }
-        let missing = sliders.map { max(0, Self.shortestSliderInOneRow - cache.sizes[$0].width) }.reduce(0, +)
-        return self.width(of: Array(cache.roles.indices), cache) + missing <= width
+    private struct Item {
+        let index: Int
+        let width: CGFloat
+        let height: CGFloat
+        var gapBefore: CGFloat = 0
+        var startsGroup = false
     }
 
-    private func twoRows(_ cache: Cache) -> (top: [Int], bottom: [Int]) {
-        let top = cache.roles.indices.filter { cache.roles[$0] == .menu || cache.roles[$0] == .button }
-        return (top, cache.roles.indices.filter { [.label, .slider, .value].contains(cache.roles[$0]) })
+    private func arrangement(width: CGFloat?, _ cache: Cache) -> Arrangement {
+        guard let width else { return .oneRow }
+        let menu = indices(.menu, cache), metrics = indices(.metrics, cache), buttons = indices(.button, cache)
+        let groups = [menu, metrics, buttons].filter { !$0.isEmpty }
+        let all = groups.map { groupWidth($0, cache) }.reduce(0, +) + Self.groupGap * CGFloat(max(groups.count - 1, 0))
+        if all <= width { return .oneRow }
+        let top = [menu, buttons].filter { !$0.isEmpty }
+        if top.map({ groupWidth($0, cache) }).reduce(0, +) + Self.groupGap * CGFloat(max(top.count - 1, 0)) <= width { return .menuAndButtonsOnTop }
+        return .stacked
     }
 
-    private func gap(between previous: Int, and index: Int, _ cache: Cache) -> CGFloat {
-        let inGroup = { [.label, .slider, .value].contains(cache.roles[$0]) }
-        if inGroup(previous) != inGroup(index) { return 32 }
-        return cache.roles[index] == .slider || cache.roles[index] == .value ? 8 : 16
-    }
-
-    private func width(of row: [Int], _ cache: Cache) -> CGFloat {
-        zip(row, row.dropFirst()).reduce(row.map { cache.sizes[$0].width }.reduce(0, +)) { width, pair in
-            width + gap(between: pair.0, and: pair.1, cache)
+    private func rows(width: CGFloat?, _ subviews: Subviews, _ cache: Cache) -> [[Item]] {
+        let menu = indices(.menu, cache), metrics = indices(.metrics, cache), buttons = indices(.button, cache)
+        let item = { (index: Int) -> Item in
+            guard cache.roles[index] == .metrics, let width, cache.sizes[index].width > width else {
+                return Item(index: index, width: cache.sizes[index].width, height: cache.sizes[index].height)
+            }
+            let size = subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil))
+            return Item(index: index, width: min(size.width, width), height: size.height)
+        }
+        let group = { (indices: [Int], gapBefore: CGFloat) -> [Item] in
+            indices.enumerated().map { position, index in
+                var next = item(index)
+                next.gapBefore = position == 0 ? gapBefore : Self.buttonGap
+                next.startsGroup = position == 0
+                return next
+            }
+        }
+        switch arrangement(width: width, cache) {
+        case .oneRow:
+            var row: [Item] = []
+            for indices in [menu, metrics, buttons] where !indices.isEmpty {
+                row += group(indices, row.isEmpty ? 0 : Self.groupGap)
+            }
+            return [row]
+        case .menuAndButtonsOnTop:
+            let top = group(menu, 0) + group(buttons, menu.isEmpty ? 0 : Self.groupGap)
+            return [top, group(metrics, 0)].filter { !$0.isEmpty }
+        case .stacked:
+            var rows = [group(menu, 0), group(metrics, 0)].filter { !$0.isEmpty }
+            var line: [Item] = []
+            var used: CGFloat = 0
+            for index in buttons {
+                var next = item(index)
+                if !line.isEmpty, let width, used + Self.buttonGap + next.width > width {
+                    rows.append(line)
+                    line = []
+                    used = 0
+                }
+                next.gapBefore = line.isEmpty ? 0 : Self.buttonGap
+                used += next.gapBefore + next.width
+                line.append(next)
+            }
+            if !line.isEmpty { rows.append(line) }
+            return rows
         }
     }
 
-    private func height(of row: [Int], _ cache: Cache) -> CGFloat {
-        row.map { cache.sizes[$0].height }.max() ?? 0
+    private func indices(_ role: Role, _ cache: Cache) -> [Int] {
+        cache.roles.indices.filter { cache.roles[$0] == role }
+    }
+
+    private func groupWidth(_ indices: [Int], _ cache: Cache) -> CGFloat {
+        indices.map { cache.sizes[$0].width }.reduce(0, +) + Self.buttonGap * CGFloat(max(indices.count - 1, 0))
     }
 }
 
