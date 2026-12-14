@@ -769,17 +769,25 @@ private struct AxesButton: View {
         .background(PanelAnchor(panel: panel))
         .help("Show the style’s variable axes")
         .onChange(of: family.id) { panel.close() }
+        .onChange(of: model.previewStyle(of: family).0.id) { panel.update(content) }
         .onDisappear { panel.close() }
     }
 
     private var content: AnyView {
         AnyView(ScrollView { AxisControls(family: family).background(OverlayScrollers()) }
             .scrollIndicatorsFlash(onAppear: false)
-            .frame(width: 300)
+            .frame(width: width)
             .frame(maxHeight: 460)
             .fixedSize(horizontal: false, vertical: true)
             .environment(model)
             .environment(preview))
+    }
+
+    private var width: CGFloat {
+        let face = model.previewStyle(of: family).0.face
+        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        let widest = FontLoader.shared.axes(of: face).map { ("\($0.name)  \($0.tag)" as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        return min(max(300, (widest + 92).rounded(.up)), 560)
     }
 }
 

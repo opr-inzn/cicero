@@ -23,24 +23,17 @@ struct AxisControls: View {
         let hidden = axes.filter(\.isHidden)
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
+                Text("Axes").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
                 resetAllButton(disabled: moved.isEmpty)
             }
-            if !shown.isEmpty {
-                list(shown) { row($0, axes: axes, style: style, weight: weight, drawn: drawn) }
-            }
-            if !shown.isEmpty, !hidden.isEmpty {
-                Divider().padding(.vertical, 4)
-            }
-            if !hidden.isEmpty {
-                list(hidden) { row($0, axes: axes, style: style, weight: weight, drawn: drawn) }
-            }
+            list(shown + hidden) { row($0, axes: axes, style: style, weight: weight, drawn: drawn) }
         }
         .padding(12)
     }
 
     private func list(_ axes: [AxisRange], row: @escaping (AxisRange) -> some View) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 28, alignment: .leading)], alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
             ForEach(axes) { row($0) }
         }
     }

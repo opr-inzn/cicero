@@ -323,9 +323,9 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
         if isShown { close() } else { show(content) }
     }
 
-    func update(_ content: AnyView) {
+    func update(_ content: @autoclosure () -> AnyView) {
         guard isShown else { return }
-        host?.rootView = content
+        host?.rootView = content()
     }
 
     private func show(_ content: AnyView) {
@@ -388,7 +388,13 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
                 if !own, event.window === self.anchor?.window, event.scrollingDeltaX != 0 || event.scrollingDeltaY != 0 { self.close() }
                 return event
             default:
-                if own { return event }
+                if own {
+                    if let window = event.window, let editor = window.firstResponder as? NSTextView, let field = editor.delegate as? NSView,
+                       !field.bounds.contains(field.convert(event.locationInWindow, from: nil)) {
+                        window.makeFirstResponder(nil)
+                    }
+                    return event
+                }
                 if event.type == .leftMouseDown, !event.modifierFlags.contains(.control), let anchor = self.anchor, event.window === anchor.window,
                    anchor.bounds.contains(anchor.convert(event.locationInWindow, from: nil)) { return event }
                 self.close()
