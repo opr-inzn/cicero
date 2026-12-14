@@ -136,7 +136,8 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
     static func ruleWeight(of face: FontFace) -> Double {
         let name = StyleName(face.styleName)
         if let weight = name.weight {
-            if face.weightAxis == nil && weight == 400 && face.weight != 400 { return Double(face.weight) }
+            let isRegularClass = name.weightWord.flatMap { weightValueByStyleWord[$0] } == "400"
+            if face.weightAxis == nil && isRegularClass && face.weight != 400 { return Double(face.weight) }
             return Double(weight)
         }
         return name.isRegular ? 400 : face.styleWeight
