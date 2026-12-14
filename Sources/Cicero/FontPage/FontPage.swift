@@ -653,7 +653,13 @@ private struct TypeTester: View {
                 .labelsHidden()
             } label: {
                 HStack(spacing: 8) {
-                    Text(styleTitle(selection.wrappedValue)).lineLimit(1).truncationMode(.middle).frame(maxWidth: 220, alignment: .leading)
+                    ZStack(alignment: .leading) {
+                        Text(longestStyleTitle).hidden()
+                        Text(styleTitle(selection.wrappedValue))
+                    }
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: 220, alignment: .leading)
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -666,6 +672,19 @@ private struct TypeTester: View {
             .help("Choose which style to preview (defaults to Regular, or a style matched by your search)")
             .layoutValue(key: TesterControls.RoleKey.self, value: .menu)
         }
+    }
+
+    private static var longestStyleCache: [String: (titles: [String], title: String)] = [:]
+
+    private var longestStyleTitle: String {
+        var titles = family.faces.map(\.face.styleName)
+        if family.faces.contains(where: { !$0.face.axes.isEmpty }) { titles.append("Custom") }
+        if let cached = Self.longestStyleCache[family.id], cached.titles == titles { return cached.title }
+        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        let title = titles.max { ($0 as NSString).size(withAttributes: [.font: font]).width < ($1 as NSString).size(withAttributes: [.font: font]).width } ?? ""
+        if Self.longestStyleCache.count >= 64 { Self.longestStyleCache.removeAll(keepingCapacity: true) }
+        Self.longestStyleCache[family.id] = (titles, title)
+        return title
     }
 
     private func styleTitle(_ choice: StyleChoice) -> String {
@@ -754,7 +773,7 @@ private struct AxesButton: View {
     }
 
     private var content: AnyView {
-        AnyView(ScrollView { AxisControls(family: family) }
+        AnyView(ScrollView { AxisControls(family: family).background(OverlayScrollers()) }
             .scrollIndicatorsFlash(onAppear: false)
             .frame(width: 300)
             .frame(maxHeight: 460)
@@ -1209,12 +1228,16 @@ private struct StyleRows: View {
             return cached
         }
         let headerFont = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .semibold)
-        let axes = family.styleAxes.map { (tag: $0.tag, name: $0.name, width: Self.width(fitting: [$0.name], in: headerFont)) }
+        var axes = family.styleAxes.map { (tag: $0.tag, name: $0.name, width: Self.width(fitting: [$0.name], in: headerFont)) }
         let statuses = family.faces.flatMap { style in
             [style.state.label, "Active", "Inactive"] + (style.app.map { [FaceState.appOnly($0).label] } ?? [])
         }
         let statusWidth = 26 + 8 + Self.width(fitting: statuses, in: .preferredFont(forTextStyle: .body))
-        let showsWeight = family.stylesDifferInWeight
+        var showsWeight = family.stylesDifferInWeight
+        if axes.count + (showsWeight ? 1 : 0) < 2 {
+            axes = []
+            showsWeight = false
+        }
         let showsFormat = Set(family.faces.map { ($0.face.path as NSString).pathExtension.lowercased() }).count > 1
         let others = [statusWidth, showsWeight ? 56 : 0, showsFormat ? 56 : 0].reduce(0, +) + axes.map(\.width).reduce(0, +)
         let gaps = CGFloat(2 + (showsWeight ? 1 : 0) + (showsFormat ? 1 : 0) + axes.count) * Self.gap

@@ -21,9 +21,12 @@ struct AxisControls: View {
         let drawn = FontLoader.variation(of: FontLoader.shared.font(style.face, size: preview.size, weight: weight, variations: moved))
         let shown = axes.filter { !$0.isHidden }
         let hidden = axes.filter(\.isHidden)
-        return VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 12) {
             if !shown.isEmpty {
                 section("Standard Axes", shown, resets: true, moved: moved) { row($0, axes: axes, style: style, weight: weight, drawn: drawn) }
+            }
+            if !shown.isEmpty, !hidden.isEmpty {
+                Divider()
             }
             if !hidden.isEmpty {
                 section("Parametric Axes", hidden, resets: shown.isEmpty, moved: moved) { row($0, axes: axes, style: style, weight: weight, drawn: drawn) }
@@ -42,7 +45,7 @@ struct AxisControls: View {
                     resetAllButton(disabled: moved.isEmpty)
                 }
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 28, alignment: .leading)], alignment: .leading, spacing: 12) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 28, alignment: .leading)], alignment: .leading, spacing: 8) {
                 ForEach(axes) { row($0) }
             }
         }
@@ -66,7 +69,7 @@ struct AxisControls: View {
         } set: {
             set(axis.tag, to: $0, axes: axes, on: style, weight: weight)
         }
-        return VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 Text(axis.name).lineLimit(1)
                 Text(axis.tag).foregroundStyle(.secondary)

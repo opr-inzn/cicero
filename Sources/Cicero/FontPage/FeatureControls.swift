@@ -61,6 +61,7 @@ private struct FeatureList: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background(OverlayScrollers())
         }
         .scrollIndicatorsFlash(onAppear: false)
         .frame(maxHeight: maxHeight)
@@ -233,6 +234,31 @@ private struct FigureSegments: NSViewRepresentable {
 }
 
 // MARK: - Panel
+
+struct OverlayScrollers: NSViewRepresentable {
+    final class Marker: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToSuperview() {
+            super.viewDidMoveToSuperview()
+            useOverlay()
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            useOverlay()
+        }
+
+        private func useOverlay() {
+            guard let scrollView = enclosingScrollView, scrollView.scrollerStyle != .overlay else { return }
+            scrollView.scrollerStyle = .overlay
+        }
+    }
+
+    func makeNSView(context: Context) -> Marker { Marker() }
+
+    func updateNSView(_ view: Marker, context: Context) {}
+}
 
 struct FeaturesButton: View {
     @Environment(AppModel.self) private var model

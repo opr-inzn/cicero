@@ -630,7 +630,7 @@ public struct Family: Identifiable, Hashable, Sendable {
 
     public var stylesLabel: String { faces.count == 1 ? "1 Style" : "\(faces.count) Styles" }
     public var styleAxes: [(tag: String, name: String)] {
-        var names = ["wdth": "Width"]
+        var names = ["wdth": "Width", "slnt": "Slant", "ital": "Italic"]
         var tags: [String] = []
         for axis in faces.lazy.flatMap(\.face.axes) where !tags.contains(axis.tag) {
             tags.append(axis.tag)
@@ -638,8 +638,8 @@ public struct Family: Identifiable, Hashable, Sendable {
         }
         let designers = tags.filter { $0.first?.isUppercase == true }
         let registered = tags.filter { $0.first?.isUppercase != true && !["wght", "wdth", "ital", "slnt"].contains($0) }
-        return (designers + ["wdth"] + registered)
-            .filter { tag in Set(faces.map { $0.face.styleValue(on: tag) }).count > 1 }
+        return (designers + ["wdth", "slnt", "ital"] + registered)
+            .filter { tag in Set(faces.compactMap { $0.face.styleValue(on: tag) }).count > 1 }
             .map { (tag: $0, name: names[$0] ?? $0) }
     }
     public var stylesDifferInWeight: Bool { Set(faces.map { Int($0.face.styleWeight.rounded()) }).count > 1 }
