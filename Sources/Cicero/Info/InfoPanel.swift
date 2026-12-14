@@ -112,7 +112,6 @@ struct KeepsTopOnResize: ViewModifier {
     @State private var topID: String?
     @State private var isAtTop = true
     @State private var width: CGFloat = 0
-    @State private var topInset: CGFloat = 0
     @State private var held: Held?
     @State private var settling: Task<Void, Never>?
     @State private var hasAppeared = false
@@ -123,7 +122,11 @@ struct KeepsTopOnResize: ViewModifier {
     private struct SavedOffset {
         var y: CGFloat
         var width: CGFloat
-        var topInset: CGFloat
+    }
+
+    private struct InsetPlace: Equatable {
+        var y: CGFloat
+        var top: CGFloat
     }
 
     private struct Held {
@@ -150,7 +153,6 @@ struct KeepsTopOnResize: ViewModifier {
         var id: String?
         var y: CGFloat?
         var width: CGFloat
-        var topInset: CGFloat
         var sort: FontListColumn?
         var ascending: Bool
         var similar: String?
@@ -164,36 +166,37 @@ struct KeepsTopOnResize: ViewModifier {
         content
             .environment(\.scrollViewRef, scroll)
             .onChange(of: order, initial: true) { _, new in
-                if tracksUnfiltered { tracker.unfilteredOrder = new }
+                if !SearchState(model).isActive { tracker.unfilteredOrder = new }
             }
             // Needs .scrollTargetLayout() on the content, and macOS 26 can report visible IDs out of layout order.
             .onScrollTargetVisibilityChange(idType: String.self) { ids in
                 tracker.visibleIDs = Set(ids)
                 if let first = tracker.first(among: ids, in: order) {
                     topID = first
-                    if tracksUnfiltered { tracker.unfilteredTopID = first }
+                    if !SearchState(model).isActive { tracker.unfilteredTopID = first }
                 }
             }
             .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < 1 } action: { _, new in
                 isAtTop = new
-                if tracksUnfiltered { tracker.unfilteredIsAtTop = new }
+                if !SearchState(model).isActive { tracker.unfilteredIsAtTop = new }
             }
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, _ in
-                if tracksUnfiltered { tracker.unfilteredY = scroll.y }
+                if !SearchState(model).isActive { tracker.unfilteredY = scroll.y }
             }
             // Reported before the visible families update, so `topID` is still the one from before.
             .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.width - $0.contentInsets.leading - $0.contentInsets.trailing } action: { old, new in
                 width = new
-                if tracksUnfiltered { tracker.unfilteredWidth = new }
+                if !SearchState(model).isActive { tracker.unfilteredWidth = new }
                 guard old > 0, new > 0, abs(new - old) >= 0.5 else { return }
                 keep()
             }
-            .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.top } action: { old, new in
-                topInset = new
-                if tracksUnfiltered { tracker.unfilteredTopInset = new }
-                if let offset = held?.offset, abs(new - offset.topInset) < 0.5 { applyHeld() }
+            .onScrollGeometryChange(for: InsetPlace.self) { InsetPlace(y: $0.contentOffset.y, top: $0.contentInsets.top) } action: { old, new in
+                guard abs(new.top - old.top) >= 0.5 else { return }
+                // The scroll view moves the rows up by the height of a bar that closes above them, such as the rules panel.
+                if new.top < old.top, old.y + old.top >= 1, abs(new.y - old.y) >= 1 { scroll.scrollTo(y: old.y) }
+                if held?.offset != nil { applyHeld() }
                 // The scroll view keeps its offset as the rules panel grows, which leaves the first row under the panel.
-                if SearchState(model).isActive || isRulesPanelOpen || new < old, held == nil, let y = scroll.y, y + min(old, new) < 1 { toTop() }
+                if SearchState(model).isActive || isRulesPanelOpen, held == nil, let y = scroll.y, y + min(old.top, new.top) < 1 { toTop() }
             }
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { old, new in
                 guard held != nil, abs(new - old) >= 0.5 else { return }
@@ -201,13 +204,6 @@ struct KeepsTopOnResize: ViewModifier {
             }
             .onScrollPhaseChange { _, phase in
                 if phase == .interacting || phase == .decelerating { clearHeld() }
-                if phase == .interacting, isRulesPanelOpen, !tracker.scrolledUnderRules, !SearchState(model).isActive {
-                    tracker.scrolledUnderRules = true
-                    syncUnfiltered()
-                }
-            }
-            .onChange(of: isRulesPanelOpen) { _, open in
-                if !open { tracker.scrolledUnderRules = false }
             }
             .onChange(of: model.selectedItems) {
                 beforeSearch = nil
@@ -217,7 +213,6 @@ struct KeepsTopOnResize: ViewModifier {
                 tracker.unfilteredY = nil
                 tracker.unfilteredIsAtTop = true
                 tracker.unfilteredWidth = width
-                tracker.unfilteredTopInset = topInset
                 DispatchQueue.main.async { syncUnfiltered() }
             }
             .onChange(of: model.selectedIDs) { clearHeld() }
@@ -246,7 +241,7 @@ struct KeepsTopOnResize: ViewModifier {
                     let prefix = index.flatMap { i in base.map { Self.prefixFingerprint(before: i, in: $0.families, sort: model.shownSort) } }
                     beforeSearch = SearchSnapshot(
                         items: model.selectedItems, id: id, y: tracker.unfilteredIsAtTop ? nil : tracker.unfilteredY,
-                        width: tracker.unfilteredWidth, topInset: tracker.unfilteredTopInset,
+                        width: tracker.unfilteredWidth,
                         sort: model.shownSort, ascending: model.sortsAscending, similar: model.similarFamilyID,
                         preview: PreviewSnapshot(preview), count: base?.families.count, index: index, prefix: prefix
                     )
@@ -265,7 +260,7 @@ struct KeepsTopOnResize: ViewModifier {
                                 let index = tracker.position(of: id, in: order),
                                 before.index == index,
                                 before.prefix == Self.prefixFingerprint(before: index, in: order.families, sort: model.shownSort) {
-                                SavedOffset(y: y, width: before.width, topInset: before.topInset)
+                                SavedOffset(y: y, width: before.width)
                             } else {
                                 nil
                             }
@@ -312,9 +307,7 @@ struct KeepsTopOnResize: ViewModifier {
             clearHeld()
             return
         }
-        if let offset = current.offset,
-           abs(width - offset.width) < 0.5,
-           abs(topInset - offset.topInset) < 0.5 {
+        if let offset = current.offset, abs(width - offset.width) < 0.5 {
             current.usedOffset = true
             scroll.scrollTo(y: offset.y)
             current.appliedY = scroll.y
@@ -327,18 +320,13 @@ struct KeepsTopOnResize: ViewModifier {
         }
     }
 
-    private var tracksUnfiltered: Bool {
-        !SearchState(model).isActive && (!isRulesPanelOpen || tracker.scrolledUnderRules)
-    }
-
     private func syncUnfiltered() {
-        guard tracksUnfiltered else { return }
+        guard !SearchState(model).isActive else { return }
         tracker.unfilteredOrder = order
         tracker.unfilteredTopID = topID.flatMap { tracker.position(of: $0, in: order) != nil ? $0 : nil }
         tracker.unfilteredIsAtTop = scroll.isAtTop ?? isAtTop
         tracker.unfilteredY = scroll.y
         tracker.unfilteredWidth = width
-        tracker.unfilteredTopInset = topInset
     }
 
     private func toTop() {
@@ -409,8 +397,6 @@ private final class ScrollOrderTracker {
     var unfilteredY: CGFloat?
     var unfilteredIsAtTop = true
     var unfilteredWidth: CGFloat = 0
-    var unfilteredTopInset: CGFloat = 0
-    var scrolledUnderRules = false
 
     func position(of id: String, in order: FamilyOrder) -> Int? {
         map(for: order)[id]
