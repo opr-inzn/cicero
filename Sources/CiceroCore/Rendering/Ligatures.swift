@@ -746,6 +746,10 @@ public struct FeatureGlyph: Hashable, Sendable {
                 if case .featureSet = group {
                     if kind == .uppercaseAccents { kind = .uppercase } else if kind == .lowercaseAccents { kind = .lowercase }
                 }
+                if kind == .circledFigures {
+                    let value = Unicode.Scalar(character)?.properties.numericValue ?? 0
+                    return (kind, UInt32(GlyphGroup.enclosureRank(of: character)), UInt32(max(0, value)), 0, 0, character)
+                }
                 return (kind, order.0, order.1, order.2, order.3, order.4)
             }
             var places: [UInt32: Place] = [:]

@@ -296,6 +296,10 @@ public enum GlyphGroup: Hashable, Comparable, Sendable {
         return name.split(separator: " ").filter { !Self.numberWords.contains(String($0)) }.joined(separator: " ")
     }
 
+    static func enclosureRank(of value: UInt32) -> Int {
+        enclosureKinds.firstIndex(of: enclosureKind(of: value)) ?? enclosureKinds.count
+    }
+
     // DINGBAT too: Unicode keeps ❶ to ❿ among the dingbats and ⓫ to ⓴ elsewhere, but they're one set.
     private static let numberWords: Set<String> = [
         "DINGBAT", "DIGIT", "NUMBER", "ZERO", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN",
@@ -758,6 +762,23 @@ public struct GlyphSection: Identifiable, Sendable {
             let kinds = Dictionary(grouping: scalars, by: GlyphGroup.enclosureKind(of:)).sorted { rank($0.key) < rank($1.key) }
             let runs = kinds.map { withAlternates($0.value.sorted { (value($0), $0) < (value($1), $1) }) }
             return runs + (left.isEmpty ? [] : [left.map(GlyphCell.feature)])
+        case .featureSet:
+            var runs: [[GlyphCell]] = [[]]
+            var enclosure: String?
+            for cell in withAlternates(scalars) + left.map(GlyphCell.feature) {
+                let character = switch cell {
+                case .character(let value): value
+                case .feature(let glyph): glyph.character
+                case .alternate(let alternate): alternate.character
+                }
+                if GlyphGroup.of(character) == .circledFigures {
+                    let kind = GlyphGroup.enclosureKind(of: character)
+                    if let enclosure, enclosure != kind { runs.append([]) }
+                    enclosure = kind
+                }
+                runs[runs.count - 1].append(cell)
+            }
+            return runs
         case .superscripts, .subscripts, .numerators, .denominators:
             let cells = withAlternates(scalars)
             return [cells, left.map(GlyphCell.feature)].filter { !$0.isEmpty }
