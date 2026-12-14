@@ -162,8 +162,8 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
 
     static func widthOptionValue(of face: FontFace, in family: Family) -> String {
         if let word = StyleName(face.styleName).widthWord, let value = widthValueByStyleWord[word] { return value }
-        if face.axes.contains(where: { $0.tag == "wdth" }) { return String(family.widthClass(of: face)) }
-        if face.width != 5 { return String(face.width) }
+        let width = face.axes.contains(where: { $0.tag == "wdth" }) ? family.widthClass(of: face) : face.width
+        if width != 5 { return String(width) }
         if let word = StyleName.familyWidthWord(of: face.familyName), let value = widthValueByStyleWord[word] { return value }
         return "5"
     }
