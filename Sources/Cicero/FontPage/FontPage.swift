@@ -50,6 +50,14 @@ struct FontPage: View {
                         ProgressView().frame(maxWidth: .infinity).padding(.vertical, 56)
                     }
                 }
+                .background {
+                    Color.clear
+                        .contentShape(.rect)
+                        .onTapGesture {
+                            glyphSelection.clear()
+                            styleSelection.clear()
+                        }
+                }
                 .modifier(GlyphColumnsReader(columns: $glyphColumns, tile: GlyphsSection.tile(tileSize)) { [keeper] in
                     keeper.resizing { cell in
                         if let row = glyphsSection(family, shown)?.row(ofCell: cell) { proxy.scrollTo(row, anchor: .top) }
@@ -1191,6 +1199,8 @@ private final class StyleSelection {
             ids = next
             anchor = next.isEmpty ? nil : id
             base = next
+        } else if ids == [id] {
+            clear()
         } else {
             ids = [id]
             anchor = id
