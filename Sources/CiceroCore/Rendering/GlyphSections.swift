@@ -870,7 +870,7 @@ public struct GlyphSection: Identifiable, Sendable {
         if case .featureSet = group {
             return runs.map { run in
                 let others = run.first.map(Self.combined(with:)) ?? []
-                return (others.isEmpty ? nil : "With " + others.map(\.name).listed(), run)
+                return (others.isEmpty ? nil : others.map { "\($0.name) (\($0.tag))" }.listed(), run)
             }
         }
         guard group.isLocalizedForms else { return runs.map { (nil, $0) } }
