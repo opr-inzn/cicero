@@ -212,6 +212,7 @@ public struct FamilyFilters {
                 }
             }
         case .kind:
+            guard !value.isEmpty else { return { _ in true } }
             return compare { family in
                 switch value {
                 case "variable": family.isVariable

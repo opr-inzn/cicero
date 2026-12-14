@@ -330,6 +330,7 @@ private struct SimilarBar: View {
 
 private struct RulesPanel: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.startFocus) private var startFocus
     var focusedRule: FocusState<RuleFocus?>.Binding
     @State private var draftID = UUID()
 
@@ -386,14 +387,21 @@ private struct RulesPanel: View {
         }
     }
 
+    private var selectionTitle: Text {
+        let titles = model.selectedItems.count > 1 ? model.orderedSelectionRows.map(\.title) : [model.selectionTitle]
+        let names = titles.map { Text($0).fontWeight(.semibold) }
+        guard let last = names.last, names.count > 1 else { return names.first ?? Text("") }
+        let first = names.dropLast().dropFirst().reduce(names[0]) { Text("\($0), \($1)") }
+        return Text("\(first) or \(last)")
+    }
+
     private var header: some View {
         @Bindable var model = model
         let found = model.rulesToSave
         return HStack(spacing: 8) {
             if model.similarFamilyID == nil, model.externalSimilar == nil, model.documentList == nil {
                 Text("In:").foregroundStyle(.secondary)
-                Text(model.selectionTitle(joinedBy: "or"))
-                    .fontWeight(.semibold)
+                selectionTitle
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
@@ -420,6 +428,7 @@ private struct RulesPanel: View {
                 // Before the rules go, or AppKit hands the cursor from a focused rule's field to the toolbar's search field.
                 TextEditingKeys.mainWindow?.makeFirstResponder(nil)
                 model.clearSearch()
+                startFocus?.isPending = true
             }
             .buttonStyle(.plain)
             .foregroundStyle(.tint)

@@ -38,7 +38,7 @@ struct SmartSetEditor: View {
                 } footer: {
                     HStack {
                         Spacer()
-                        Button("Add Rule", systemImage: "plus") { draft.rules.append(SmartRule()) }
+                        Button("Add Rule", systemImage: "plus") { draft.rules.append(model.newRule(besides: draft.rules)) }
                         Button("Add Group", systemImage: "plus.rectangle.on.rectangle") {
                             draft.rules.append(.group(matchAll: false, rules: [SmartRule(), SmartRule()]))
                         }
@@ -84,12 +84,21 @@ struct SmartSetEditor: View {
     }
 }
 
+private extension AppModel {
+    func newRule(besides rules: [SmartRule]) -> SmartRule {
+        let used = Set(rules.flatMap { $0.field == .group ? $0.rules.map(\.field) : [$0.field] })
+        let field = SmartRule.Field.offered.first { !used.contains($0) } ?? .name
+        return SmartRule(field: field, value: defaultRuleValue(for: field))
+    }
+}
+
 struct RuleFocus: Hashable {
     var ruleID: UUID
     var control: Int
 }
 
 struct RuleList: View {
+    @Environment(AppModel.self) private var model
     @Binding var rules: [SmartRule]
     var minimum = 1
     var focusedRule: FocusState<RuleFocus?>.Binding?
@@ -113,7 +122,7 @@ struct RuleList: View {
                     rules.removeAll { $0.id == rule.id }
                 } add: {
                     let position = rules.firstIndex { $0.id == rule.id } ?? rules.count - 1
-                    rules.insert(SmartRule(), at: position + 1)
+                    rules.insert(model.newRule(besides: rules), at: position + 1)
                 }
             }
         }
@@ -147,7 +156,7 @@ struct RuleList: View {
     private func add(after rule: SmartRule, in group: SmartRule) {
         guard let index = rules.firstIndex(where: { $0.id == group.id }) else { return }
         let position = rules[index].rules.firstIndex { $0.id == rule.id } ?? rules[index].rules.count - 1
-        rules[index].rules.insert(SmartRule(), at: position + 1)
+        rules[index].rules.insert(model.newRule(besides: rules), at: position + 1)
     }
 
     // By id, not index: a number field commits its edit after a click on another row's − has removed its own row.
@@ -531,6 +540,8 @@ private struct RulePopUp<Value: Hashable>: View {
             }
         }
         .menuStyle(.button)
+        // Here, not left to the default: a grouped Form draws a menu as text with a round chevron, unlike the search row's bordered button.
+        .buttonStyle(.bordered)
         .fixedSize()
         .accessibilityLabel(Text(label))
         .accessibilityValue(Text(selected?.title ?? ""))
