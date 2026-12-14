@@ -48,7 +48,7 @@ A font manager for macOS. Browse every font on your Mac and in your font folders
 
 ## Help wanted: fonts beyond Latin
 
-Cicero has mostly been tried with Latin fonts, and a lot of it still assumes them. Family names in your Mac’s language, the Cyrillic and Greek coverage sets and the 780 languages of the Character Toolbox reach further. But the samples the previews start with are Latin, the glyph map puts the letters of every other script into one group, and the classifications Cicero reads from the shapes of letters only measure Latin ones.
+Cicero has mostly been tried with Latin fonts, and a lot of it still assumes them. Family names in your Mac’s language, the Cyrillic and Greek coverage sets and the 780 languages of the Character Toolbox reach further. But the samples the previews start with are Latin, the glyph map puts the letters of every other script into one group, and the classifications Cicero reads from the shapes of letters only measure Latin ones. Cicero doesn’t support vertical writing yet: text is always set horizontally, so the Features panel leaves out vertical features, like the vertical forms of Japanese and Chinese fonts.
 
 If you work with Arabic, Hebrew, Devanagari, Thai, Chinese, Japanese, Korean or any other script, your help would be very welcome. Try Cicero with your fonts and [open an issue](https://github.com/opr-inzn/cicero/issues/new) for anything that looks wrong or is missing: a preview that shows the wrong script, text that runs the wrong way, glyphs grouped in a way that makes no sense for your script, or a coverage set you’d need. Sample fonts, sample texts and pull requests are welcome too: see [Contributing](CONTRIBUTING.md).
 

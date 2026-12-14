@@ -195,10 +195,14 @@ The features are in groups, in this order:
 - **Stylistic Sets**, with the names the font gives them.
 - **Figures:** **Lining** or **Oldstyle**, **Tabular** or **Proportional**, **Position** (superiors, inferiors, ordinals, numerators and denominators), **Fractions** and **Slashed Zero**.
 - **Case:** small caps and case-sensitive forms.
-- **Ligatures:** **Standard**, **Discretionary** and more.
-- **Alternates:** **Contextual**, **Stylistic**, **Swash** and more.
+- **Ligatures:** **Standard**, **Discretionary**, **Required** and more.
+- **Alternates:** **Contextual**, **Stylistic**, **Swash** and more, like **Cursive Connections** in Arabic fonts.
+- **Spacing:** the widths of Japanese, Chinese and Korean fonts, like **Half Width**.
+- **East Asian Forms:** **Character Shape** (like JIS 1978 forms), ruby and kana alternates.
 - **Character Variants**, with the names the font gives them.
-- **Other:** the rest. Click it to open it.
+- **Font-Specific:** features Cicero has no group for, like **Tuck in Tails** in Geeza Pro, or **THEX** in SF Pro, which its maker added under a tag of its own.
+
+Cicero sets text horizontally only, so features for vertical text aren’t listed.
 
 Most features show their OpenType tag, like `liga`. In a menu, each option shows its tag. A menu’s first option, like **Normal**, is the font’s own setting. Figures’ **Tabular** and **Proportional**, and **Lining** and **Oldstyle**, are pairs: turning one on turns the other off, and with both off the font uses its own setting. **Reset All**, next to the name of the first group, turns every feature back to the font’s default. Kerning has no switch: fonts are made to be kerned.
 

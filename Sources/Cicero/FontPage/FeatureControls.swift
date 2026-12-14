@@ -34,7 +34,6 @@ private struct FeatureChoices {
 
 private struct FeatureList: View {
     @Environment(AppModel.self) private var model
-    @AppStorage("features.showsOther") private var showsOther = false
     let family: Family
     let groups: [FontFeatureGroup]
     let maxHeight: CGFloat
@@ -56,9 +55,7 @@ private struct FeatureList: View {
                                     .help("Turn every feature back to the font’s default")
                             }
                         }
-                        if group.kind != .other || showsOther || groups.count == 1 {
-                            controls(group, choices)
-                        }
+                        controls(group, choices)
                     }
                 }
             }
@@ -95,27 +92,8 @@ private struct FeatureList: View {
         }
     }
 
-    @ViewBuilder private func header(_ group: FontFeatureGroup) -> some View {
-        let title = Text(group.name).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-        if group.kind == .other && groups.count > 1 {
-            Button {
-                showsOther.toggle()
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(showsOther ? 90 : 0))
-                    title
-                    Text(group.controls.count.plain).font(.subheadline).foregroundStyle(.tertiary)
-                }
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .help(showsOther ? "Collapse other features" : "Show other features")
-        } else {
-            title
-        }
+    private func header(_ group: FontFeatureGroup) -> some View {
+        Text(group.name).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
     }
 
     private func row(_ control: FontFeatureGroup.Control, _ choices: FeatureChoices) -> some View {
@@ -149,7 +127,7 @@ private struct FeatureList: View {
     private func label(_ name: String, tag: String?) -> some View {
         HStack(spacing: 6) {
             Text(name).lineLimit(1)
-            if let tag { Text(tag).foregroundStyle(.secondary) }
+            if let tag, tag != name { Text(tag).foregroundStyle(.secondary) }
         }
     }
 }
@@ -237,7 +215,7 @@ private final class FeaturePanel: NSObject, NSPopoverDelegate, ObservableObject 
         popover.contentViewController = host
         popover.delegate = self
         self.popover = popover
-        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
+        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: anchor.isFlipped ? .maxY : .minY)
         guard isShown else { return }
         watch(window)
     }

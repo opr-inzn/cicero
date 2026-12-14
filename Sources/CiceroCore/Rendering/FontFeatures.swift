@@ -3,7 +3,7 @@ import Foundation
 
 public struct FontFeatureGroup: Identifiable, Sendable {
     public enum Kind: Int, Sendable, Comparable {
-        case stylisticSets, figures, letterCase, ligatures, alternates, characterVariants, other
+        case stylisticSets, figures, letterCase, ligatures, alternates, spacing, eastAsian, characterVariants, fontSpecific
 
         public static func < (a: Kind, b: Kind) -> Bool { a.rawValue < b.rawValue }
 
@@ -14,8 +14,10 @@ public struct FontFeatureGroup: Identifiable, Sendable {
             case .letterCase: "Case"
             case .ligatures: "Ligatures"
             case .alternates: "Alternates"
+            case .spacing: "Spacing"
+            case .eastAsian: "East Asian Forms"
             case .characterVariants: "Character Variants"
-            case .other: "Other"
+            case .fontSpecific: "Font-Specific"
             }
         }
     }
@@ -68,20 +70,25 @@ public struct FontFeatureGroup: Identifiable, Sendable {
             let selectors = feature[kCTFontFeatureTypeSelectorsKey as String] as? [[String: Any]] ?? []
             let typeName = (feature[kCTFontFeatureTypeNameKey as String] as? String)?.trimmingCharacters(in: CharacterSet(charactersIn: "'")) ?? ""
             if let type = feature[kCTFontFeatureTypeIdentifierKey as String] as? Int {
-                guard type != Int(kAllTypographicFeaturesType),
+                guard type != Int(kAllTypographicFeaturesType), !verticalTypes.contains(type),
                       !(hidesCharacterAlternatives && type == Int(kCharacterAlternativesType)) else { continue }
-                let options = selectors.compactMap(AATOption.init).filter { $0.tag != "kern" }
+                let isShown = { (option: AATOption) in
+                    option.tag != "kern" && option.tag.map(verticalTags.contains) != true
+                        && !(type == Int(kAlternateKanaType) && option.selector / 2 == Int(kAlternateVertKanaOnSelector) / 2)
+                }
+                let options = selectors.compactMap(AATOption.init)
                 if feature[kCTFontFeatureTypeExclusiveKey as String] as? Bool ?? false {
-                    let menu = Menu(type: type, typeName: typeName, options: options)
+                    let menu = Menu(type: type, typeName: typeName, options: options.filter(isShown))
                     if type == Int(kVerticalPositionType), !menu.choices.isEmpty {
                         positions = menu.choices + positions.filter { $0.setting != nil }
                     } else if let control = menu.control {
                         placed.append((menu.kind, menu.rank ?? 100 + order, control))
                     }
                 } else {
-                    for option in switches(options) {
+                    for option in switches(options).filter(isShown) {
                         let kind = option.tag.map(kind(ofTag:)) ?? kind(ofType: type)
-                        let control = switchControl(id: "\(type):\(option.selector)", name: option.name, tag: option.tag,
+                        let name = type == Int(kLigaturesType) ? ligatureName(option.name) : option.name == "On" ? typeName : option.name
+                        let control = switchControl(id: "\(type):\(option.selector)", name: name, tag: option.tag,
                                                     on: FeatureSetting(type: type, selector: option.selector),
                                                     off: FeatureSetting(type: type, selector: option.selector + 1), isOnByDefault: option.isDefault)
                         placed.append((kind, rank(ofTag: option.tag) ?? 100 + order, control))
@@ -93,7 +100,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                           let name = selector[kCTFontFeatureSelectorNameKey as String] as? String else { return nil }
                     return (value, name, selector[kCTFontFeatureSelectorDefaultKey as String] as? Bool ?? false)
                 }
-                guard values.count > 1, tag != "kern" else { continue }
+                guard values.count > 1, tag != "kern", !verticalTags.contains(tag) else { continue }
                 if tag == "numr" || tag == "dnom" {
                     if positions.isEmpty { positions = [Choice(name: "Normal", tag: nil, setting: nil)] }
                     positions.append(Choice(name: tag == "numr" ? "Numerator" : "Denominator", tag: tag, setting: FeatureSetting(tag: tag, value: 1)))
@@ -164,10 +171,14 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         let kind: Kind
         let rank: Int?
         let name: String
+        let typeName: String
+        let defaultOption: AATOption?
         let choices: [Choice]
 
         init(type: Int, typeName: String, options: [AATOption]) {
             self.type = type
+            self.typeName = typeName
+            defaultOption = options.first(where: \.isDefault)
             kind = FontFeatureGroup.kind(ofType: type)
             let named: (String, Int?) = switch type {
             case Int(kNumberCaseType): ("Style", 0)
@@ -185,7 +196,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
             let listed = options.map { option in
                 option.selector == fallback
                     ? Choice(name: defaultName, tag: nil, setting: nil)
-                    : Choice(name: option.tag.flatMap { choiceNames[$0] } ?? option.name, tag: option.tag,
+                    : Choice(name: option.tag.flatMap { choiceNames[$0] } ?? (option.name == "No Change" ? "Off" : option.name), tag: option.tag,
                              setting: FeatureSetting(type: type, selector: option.selector))
             }
             choices = [Choice(name: defaultName, tag: nil, setting: nil)] + listed.filter { $0.setting != nil }
@@ -196,8 +207,17 @@ public struct FontFeatureGroup: Identifiable, Sendable {
             guard choices.count == 2, let on = choices.last, let setting = on.setting else {
                 return Control(id: "\(type)", name: name, choices: choices, isSwitch: false).owning([.type(type)])
             }
+            // The one choice besides the default undoes the feature, like Geeza Pro's Cursive Connections, whose letters join unless "No Change" is chosen.
+            if isUndoing(on.name), let defaultOption, !isUndoing(defaultOption.name) {
+                return switchControl(id: "\(type)", name: name == typeName ? typeName : defaultOption.name, tag: defaultOption.tag,
+                                     on: setting, off: setting, isOnByDefault: true).owning([.type(type)])
+            }
             return switchControl(id: "\(type)", name: on.tag.flatMap { switchNames[$0] } ?? on.name, tag: on.tag,
                                  on: setting, off: nil, isOnByDefault: false).owning([.type(type)])
+        }
+
+        private func isUndoing(_ name: String) -> Bool {
+            ["Off", "None", "Normal", "Default"].contains(name) || name.hasPrefix("No ")
         }
     }
 
@@ -226,11 +246,25 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         switch type {
         case Int(kLigaturesType): .ligatures
         case Int(kNumberSpacingType), Int(kNumberCaseType), Int(kVerticalPositionType), Int(kFractionsType): .figures
-        case Int(kLowerCaseType), Int(kUpperCaseType), Int(kCaseSensitiveLayoutType): .letterCase
-        case Int(kContextualAlternatesType), Int(kSmartSwashType), Int(kCharacterAlternativesType), Int(kOrnamentSetsType): .alternates
+        case Int(kLetterCaseType), Int(kLowerCaseType), Int(kUpperCaseType), Int(kCaseSensitiveLayoutType): .letterCase
+        case Int(kContextualAlternatesType), Int(kSmartSwashType), Int(kCharacterAlternativesType), Int(kOrnamentSetsType),
+             Int(kTypographicExtrasType), Int(kCursiveConnectionType), Int(kItalicCJKRomanType), Int(kDesignComplexityType),
+             Int(kStyleOptionsType), Int(kDiacriticsType): .alternates
         case Int(kStylisticAlternativesType): .stylisticSets
-        default: .other
+        case Int(kTextSpacingType), Int(kKanaSpacingType), Int(kIdeographicSpacingType), Int(kCJKRomanSpacingType),
+             Int(kOverlappingCharactersType): .spacing
+        case Int(kCharacterShapeType), Int(kTransliterationType), Int(kAnnotationType), Int(kRubyKanaType),
+             Int(kCJKSymbolAlternativesType), Int(kIdeographicAlternativesType), Int(kAlternateKanaType): .eastAsian
+        default: .fontSpecific
         }
+    }
+
+    private static let verticalTypes: Set<Int> = [Int(kVerticalSubstitutionType), Int(kCJKVerticalRomanPlacementType)]
+    private static let verticalTags: Set<String> = ["vert", "vrt2", "vkna", "vhal", "vpal", "valt", "vkrn", "vrtr", "vchw"]
+
+    private static func ligatureName(_ name: String) -> String {
+        let short = name.hasSuffix(" Ligatures") ? String(name.dropLast(" Ligatures".count)) : name
+        return ["Common": "Standard", "Default": "Standard", "Rare": "Discretionary"][short] ?? short
     }
 
     private static func kind(ofTag tag: String) -> Kind {
@@ -240,8 +274,10 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         case "liga", "clig", "dlig", "hlig", "rlig": return .ligatures
         case "onum", "lnum", "tnum", "pnum", "zero", "frac", "afrc", "sups", "subs", "sinf", "ordn", "numr", "dnom": return .figures
         case "case", "cpsp", "smcp", "c2sc", "pcap", "c2pc", "unic", "titl": return .letterCase
-        case "calt", "salt", "swsh", "cswh", "hist", "ornm": return .alternates
-        default: return .other
+        case "calt", "salt", "swsh", "cswh", "hist", "ornm", "ital": return .alternates
+        case "pwid", "fwid", "hwid", "twid", "qwid", "palt", "halt", "pkna", "chws", "opbd", "lfbd", "rtbd": return .spacing
+        case "trad", "smpl", "jp78", "jp83", "jp90", "jp04", "expt", "nlck", "hojo", "tnam", "ruby", "hkna", "nalt", "ljmo", "vjmo", "tjmo": return .eastAsian
+        default: return .fontSpecific
         }
     }
 
@@ -251,7 +287,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         let orders = [
             ["onum", "lnum", "tnum", "pnum", "sups", "frac", "zero"],
             ["smcp", "c2sc", "case", "cpsp", "unic", "titl"],
-            ["liga", "clig", "dlig", "hlig"],
+            ["liga", "clig", "dlig", "hlig", "rlig"],
             ["calt", "salt", "swsh", "cswh", "hist", "ornm"],
         ]
         for order in orders {
@@ -272,7 +308,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         "numr": "Numerators", "dnom": "Denominators", "frac": "Fractions", "afrc": "Stacked Fractions",
         "smcp": "Small Caps", "pcap": "Petite Caps", "c2sc": "Caps to Small Caps", "c2pc": "Caps to Petite Caps",
         "case": "Case-Sensitive Forms", "cpsp": "Capital Spacing", "unic": "Unicase", "titl": "Titling",
-        "liga": "Standard", "clig": "Contextual", "dlig": "Discretionary", "hlig": "Historical",
-        "calt": "Contextual", "salt": "Stylistic", "swsh": "Swash", "cswh": "Contextual Swash", "hist": "Historical Forms", "ornm": "Ornaments",
+        "liga": "Standard", "clig": "Contextual", "dlig": "Discretionary", "hlig": "Historical", "rlig": "Required",
+        "hkna": "Horizontal Kana Alternates", "calt": "Contextual", "salt": "Stylistic", "swsh": "Swash", "cswh": "Contextual Swash", "hist": "Historical Forms", "ornm": "Ornaments",
     ]
 }
