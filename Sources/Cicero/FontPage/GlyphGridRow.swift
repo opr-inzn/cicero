@@ -551,8 +551,7 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
             return .minY
         }
         let room = screen.maxY - window.convertToScreen(convert(rect, to: nil)).maxY - 16
-        let all = (0..<count).compactMap(heights).map { $0 + height - own }
-        return all.filter { $0 <= room }.count * 2 >= all.count ? .minY : .maxY
+        return (0..<count).compactMap(heights).allSatisfy { $0 + height - own <= room } ? .minY : .maxY
     }
 
     @discardableResult
