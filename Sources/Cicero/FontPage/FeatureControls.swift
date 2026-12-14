@@ -62,6 +62,7 @@ private struct FeatureList: View {
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollIndicatorsFlash(onAppear: false)
         .frame(maxHeight: maxHeight)
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -238,7 +239,7 @@ struct FeaturesButton: View {
     let family: Family
     let groups: [FontFeatureGroup]
     let groupsID: AnyHashable?
-    @StateObject private var panel = FeaturePanel()
+    @StateObject private var panel = PopoverPanel()
 
     var body: some View {
         Button {
@@ -267,8 +268,8 @@ struct FeaturesButton: View {
     }
 }
 
-private struct PanelAnchor: NSViewRepresentable {
-    let panel: FeaturePanel
+struct PanelAnchor: NSViewRepresentable {
+    let panel: PopoverPanel
 
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
@@ -282,7 +283,7 @@ private struct PanelAnchor: NSViewRepresentable {
 }
 
 @MainActor
-private final class FeaturePanel: NSObject, NSPopoverDelegate, ObservableObject {
+final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
     weak var anchor: NSView?
     private var popover: NSPopover?
     private var host: NSHostingController<AnyView>?
@@ -316,6 +317,8 @@ private final class FeaturePanel: NSObject, NSPopoverDelegate, ObservableObject 
         self.popover = popover
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: anchor.isFlipped ? .maxY : .minY)
         guard isShown else { return }
+        host.view.window?.makeFirstResponder(nil)
+        DispatchQueue.main.async { [weak host] in host?.view.window?.makeFirstResponder(nil) }
         watch(window)
     }
 
@@ -330,7 +333,8 @@ private final class FeaturePanel: NSObject, NSPopoverDelegate, ObservableObject 
         observers.append(center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] note in
             let key = note.object as? NSWindow
             MainActor.assumeIsolated {
-                guard let self, let key, key !== self.anchor?.window, key !== self.host?.view.window else { return }
+                // Not for an untitled panel that can't be a main window, like the AutoFill window macOS shows beside a text field in the popover.
+                guard let self, let key, key.canBecomeMain || key.styleMask.contains(.titled), key !== self.anchor?.window, key !== self.host?.view.window else { return }
                 self.close()
             }
         })
@@ -349,8 +353,9 @@ private final class FeaturePanel: NSObject, NSPopoverDelegate, ObservableObject 
             let own = event.window != nil && event.window === self.host?.view.window
             switch event.type {
             case .keyDown:
-                guard event.keyCode == 53, let window = event.window ?? NSApp.keyWindow,
-                      own || window === self.anchor?.window else { return event }
+                guard event.keyCode == 53, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty,
+                      let window = event.window ?? NSApp.keyWindow, own || window === self.anchor?.window,
+                      !(window.firstResponder is NSText) else { return event }
                 self.close()
                 return nil
             case .scrollWheel:

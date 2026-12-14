@@ -537,11 +537,11 @@ struct ValueField: View {
         let field = TextField(title, text: Binding(get: { text }, set: {
             if $0 != text { edited = true }
             text = $0
-        }))
+        }), prompt: Text(formatted(range.contains(0) ? 0 : range.lowerBound)))
             .labelsHidden()
             .textFieldStyle(.plain)
             .focused($isFocused)
-            .onSubmit(commit)
+            .onSubmit { commit(emptyToMinimum: true) }
             .onKeyPress(keys: [.upArrow, .downArrow]) { press in
                 let steps = press.modifiers.contains(.shift) ? 10.0 : 1
                 set((typed ?? value) + (press.key == .upArrow ? step : -step) * steps)
@@ -560,11 +560,17 @@ struct ValueField: View {
         return Double(text.replacing(",", with: ".")) ?? (try? Double(text, format: .number.grouping(.never)))
     }
 
-    private func commit() {
+    private func commit(emptyToMinimum: Bool = false) {
         let target = owner ?? ($value, range, step)
         edited = false
         guard text != Self.formatted(target.binding.wrappedValue, step: target.step) else { return }
-        if let typed { set(typed, on: target) } else { text = formatted(value) }
+        if emptyToMinimum, text.trimmingCharacters(in: .whitespaces).isEmpty {
+            set(target.range.lowerBound, on: target)
+        } else if let typed {
+            set(typed, on: target)
+        } else {
+            text = formatted(value)
+        }
     }
 
     private func set(_ new: Double, on target: (binding: Binding<Double>, range: ClosedRange<Double>, step: Double)? = nil) {

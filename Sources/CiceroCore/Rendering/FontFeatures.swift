@@ -128,6 +128,16 @@ public struct FontFeatureGroup: Identifiable, Sendable {
             let rank = { (choice: Choice, offset: Int) in choice.setting == nil ? -1 : choice.tag.flatMap(positionOrder.firstIndex) ?? positionOrder.count + offset }
             return rank(a.element, a.offset) < rank(b.element, b.offset)
         }.map(\.element)
+        let isInferior = { (choice: Choice) in
+            choice.tag == "subs" || choice.setting == FeatureSetting(type: Int(kVerticalPositionType), selector: Int(kInferiorsSelector))
+        }
+        let isScientific = { (choice: Choice) in
+            choice.tag == "sinf" || choice.setting == FeatureSetting(type: Int(kVerticalPositionType), selector: Int(kScientificInferiorsSelector))
+        }
+        if let inferior = positions.first(where: isInferior)?.setting, let scientific = positions.first(where: isScientific)?.setting,
+           draws(face, with: inferior, sameAs: scientific) {
+            positions.removeAll(where: isScientific)
+        }
         let positionsOn = positions.filter { $0.setting != nil }
         if let first = positionsOn.first, let setting = first.setting {
             let control = positionsOn.count == 1
@@ -261,6 +271,38 @@ public struct FontFeatureGroup: Identifiable, Sendable {
 
     private static let verticalTypes: Set<Int> = [Int(kVerticalSubstitutionType), Int(kCJKVerticalRomanPlacementType)]
     private static let verticalTags: Set<String> = ["vert", "vrt2", "vkna", "vhal", "vpal", "valt", "vkrn", "vrtr", "vchw"]
+
+    private struct Laid: Equatable {
+        let glyph: CGGlyph
+        let position: CGPoint
+        let advance: CGSize
+    }
+
+    private static func draws(_ face: FontFace, with setting: FeatureSetting, sameAs other: FeatureSetting) -> Bool {
+        let plain = FontLoader.shared.font(face, size: 12, cached: false)
+        let sample = String("0123456789+-−=().,abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".filter { character in
+            var units = Array(String(character).utf16)
+            var glyphs = [CGGlyph](repeating: 0, count: units.count)
+            return CTFontGetGlyphsForCharacters(plain, &units, &glyphs, units.count)
+        })
+        guard !sample.isEmpty else { return false }
+        func layout(_ features: [FeatureSetting]) -> [Laid] {
+            let font = FontLoader.shared.font(face, size: 12, features: features, cached: false)
+            let text = NSAttributedString(string: sample, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])
+            return (CTLineGetGlyphRuns(CTLineCreateWithAttributedString(text)) as? [CTRun] ?? []).flatMap { run in
+                let count = CTRunGetGlyphCount(run)
+                var glyphs = [CGGlyph](repeating: 0, count: count)
+                var positions = [CGPoint](repeating: .zero, count: count)
+                var advances = [CGSize](repeating: .zero, count: count)
+                CTRunGetGlyphs(run, CFRange(), &glyphs)
+                CTRunGetPositions(run, CFRange(), &positions)
+                CTRunGetAdvances(run, CFRange(), &advances)
+                return (0..<count).map { Laid(glyph: glyphs[$0], position: positions[$0], advance: advances[$0]) }
+            }
+        }
+        let laid = layout([setting])
+        return laid != layout([]) && laid == layout([other])
+    }
 
     private static func ligatureName(_ name: String) -> String {
         let short = name.hasSuffix(" Ligatures") ? String(name.dropLast(" Ligatures".count)) : name

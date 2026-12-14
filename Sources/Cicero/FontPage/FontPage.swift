@@ -41,7 +41,6 @@ struct FontPage: View {
                     Header(family: family)
                     Divider()
                     TypeTester(family: family)
-                        .zIndex(1)
                     StyleRows(family: family, selection: styleSelection)
                     if let shown {
                         if let glyphs = glyphsSection(family, shown) {
@@ -385,8 +384,6 @@ private struct TypeTester: View {
     @State private var caseChange: CaseChange?
     @State private var pin: FaceID?
     @State private var featureGroups: Loaded<[FontFeatureGroup]>?
-    @State private var showsAxes = false
-    @StateObject private var axesCloser = OutsideClicks()
     @Bindable private var textStore = TesterTextStore.shared
     private var testerStore: StyleTesterStore { .shared }
 
@@ -412,20 +409,7 @@ private struct TypeTester: View {
                 sliders
                 buttons(face: face.face)
             }
-            .overlay(alignment: .bottom) {
-                if showsAxes, !face.face.axes.isEmpty {
-                    AxesCard(family: family, closer: axesCloser)
-                        .alignmentGuide(.bottom) { $0[.top] - 8 }
-                }
-            }
             .padding(.top, 12)
-            .zIndex(1)
-            .onChange(of: family.id) { showsAxes = false }
-            .onChange(of: face.face.axes.isEmpty) { _, isEmpty in if isEmpty { showsAxes = false } }
-            .onChange(of: showsAxes) { _, open in
-                if open { axesCloser.watch { [showsAxes = $showsAxes] in showsAxes.wrappedValue = false } } else { axesCloser.stop() }
-            }
-            .onDisappear { axesCloser.stop() }
             if testers.isEmpty {
                 ReadingFonts(paths: [face.face.path]) {
                     TesterText(family: family, face: face.face, font: font(face, weight: weight, variations: variations),
@@ -650,10 +634,7 @@ private struct TypeTester: View {
     private func stylePicker(isAdjusted: Bool, canAdd: Bool, taken: Set<FaceID>,
                              selection: Binding<StyleChoice>) -> some View {
         if family.faces.count > 1 {
-            ZStack {
-                Picker("Style", selection: .constant(0)) { Text(longestStyleTitle).tag(0) }
-                    .labelsHidden()
-                    .hidden()
+            Menu {
                 Picker("Style", selection: selection) {
                     ForEach(family.faces) {
                         Text($0.face.styleName).tag(StyleChoice.style($0.id))
@@ -668,26 +649,31 @@ private struct TypeTester: View {
                         Label("Add Sample", systemImage: "plus").tag(StyleChoice.addAnother)
                     }
                 }
+                .pickerStyle(.inline)
                 .labelsHidden()
+            } label: {
+                HStack(spacing: 8) {
+                    Text(styleTitle(selection.wrappedValue)).lineLimit(1).truncationMode(.middle).frame(maxWidth: 220, alignment: .leading)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
             }
-            .frame(maxWidth: 220, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(StillPushButtonStyle())
+            .fixedSize()
             .help("Choose which style to preview (defaults to Regular, or a style matched by your search)")
             .layoutValue(key: TesterControls.RoleKey.self, value: .menu)
         }
     }
 
-    private static var longestStyleCache: [String: (count: Int, title: String)] = [:]
-
-    private var longestStyleTitle: String {
-        if let cached = Self.longestStyleCache[family.id], cached.count == family.faces.count { return cached.title }
-        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
-        var titles = family.faces.map(\.face.styleName)
-        if family.faces.contains(where: { !$0.face.axes.isEmpty }) { titles.append("Custom") }
-        let title = titles.max { ($0 as NSString).size(withAttributes: [.font: font]).width < ($1 as NSString).size(withAttributes: [.font: font]).width } ?? ""
-        if Self.longestStyleCache.count >= 64 { Self.longestStyleCache.removeAll(keepingCapacity: true) }
-        Self.longestStyleCache[family.id] = (family.faces.count, title)
-        return title
+    private func styleTitle(_ choice: StyleChoice) -> String {
+        switch choice {
+        case .style(let id): family.face(matching: id)?.face.styleName ?? family.regular.face.styleName
+        case .custom: "Custom"
+        case .addAnother: ""
+        }
     }
 
     @ViewBuilder
@@ -725,7 +711,7 @@ private struct TypeTester: View {
         let cached = model.pageFeatures.features(of: face)
         FeaturesButton(family: family, groups: cached ?? featureGroups?.value ?? [], groupsID: cached != nil ? AnyHashable(FileFace(face)) : featureGroups?.id)
         if !face.axes.isEmpty {
-            AxesButton(isOpen: $showsAxes, closer: axesCloser)
+            AxesButton(family: family)
         }
     }
 
@@ -749,89 +735,32 @@ private enum StyleChoice: Hashable {
 }
 
 private struct AxesButton: View {
-    @Binding var isOpen: Bool
-    let closer: OutsideClicks
+    @Environment(AppModel.self) private var model
+    @Environment(PreviewSettings.self) private var preview
+    let family: Family
+    @StateObject private var panel = PopoverPanel()
 
     var body: some View {
         Button {
-            isOpen.toggle()
+            panel.toggle(content)
         } label: {
             Label("Axes", systemImage: "slider.horizontal.3")
         }
         .buttonStyle(StillPushButtonStyle())
-        .background(ViewAnchor { closer.button = $0 })
-        .help(isOpen ? "Hide the style’s variable axes" : "Show the style’s variable axes")
+        .background(PanelAnchor(panel: panel))
+        .help("Show the style’s variable axes")
+        .onChange(of: family.id) { panel.close() }
+        .onDisappear { panel.close() }
     }
-}
 
-private struct AxesCard: View {
-    let family: Family
-    let closer: OutsideClicks
-
-    var body: some View {
-        AxisControls(family: family)
-            .frame(maxWidth: .infinity, alignment: .leading)
+    private var content: AnyView {
+        AnyView(ScrollView { AxisControls(family: family) }
+            .scrollIndicatorsFlash(onAppear: false)
+            .frame(width: 300)
+            .frame(maxHeight: 460)
             .fixedSize(horizontal: false, vertical: true)
-            .background(Color(nsColor: .windowBackgroundColor), in: .rect(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator, lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.15), radius: 14, y: 6)
-            .background(ViewAnchor { closer.area = $0 })
-    }
-}
-
-@MainActor
-private final class OutsideClicks: ObservableObject {
-    weak var area: NSView?
-    weak var button: NSView?
-    nonisolated(unsafe) private var monitor: Any?
-    private var observer: NSObjectProtocol?
-
-    deinit {
-        if let monitor { NSEvent.removeMonitor(monitor) }
-    }
-
-    func watch(_ close: @escaping () -> Void) {
-        guard monitor == nil else { return }
-        if let window = area?.window ?? button?.window {
-            observer = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.stop() }
-            }
-        }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown]) { [weak self] event in
-            guard let self, let window = self.area?.window ?? self.button?.window else { return event }
-            if event.type == .keyDown {
-                guard event.keyCode == 53, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty,
-                      (event.window ?? NSApp.keyWindow) === window, !(window.firstResponder is NSText) else { return event }
-                close()
-                return nil
-            }
-            let isInside = event.window === window && [self.area, self.button].contains { view in
-                view.map { $0.bounds.contains($0.convert(event.locationInWindow, from: nil)) } ?? false
-            }
-            if !isInside { close() }
-            return event
-        }
-    }
-
-    func stop() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
-        if let observer { NotificationCenter.default.removeObserver(observer) }
-        observer = nil
-    }
-}
-
-private struct ViewAnchor: NSViewRepresentable {
-    let found: (NSView) -> Void
-
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        found(view)
-        return view
-    }
-
-    func updateNSView(_ view: NSView, context: Context) {
-        found(view)
+            .environment(model)
+            .environment(preview))
     }
 }
 
