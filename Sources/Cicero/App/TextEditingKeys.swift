@@ -19,8 +19,8 @@ enum TextEditingKeys {
     }
 
     private static func unfocusFieldIfClickedOutside(_ event: NSEvent) {
-        if let window = event.window, window === mainWindow, let sample = window.firstResponder as? SampleTextView {
-            leaveSample(sample, ifClickedOutside: event, in: window)
+        if let window = event.window, window === mainWindow, window.firstResponder is SampleTextView {
+            leaveSample(ifClickedOutside: event, in: window)
             return
         }
         guard let window = event.window, window === mainWindow,
@@ -36,13 +36,11 @@ enum TextEditingKeys {
         _ = unfocusRuleField?()
     }
 
-    private static func leaveSample(_ sample: SampleTextView, ifClickedOutside event: NSEvent, in window: NSWindow) {
-        guard let frame = window.contentView?.superview, let hit = frame.hitTest(event.locationInWindow),
-              !hit.isDescendant(of: sample)
-        else { return }
+    private static func leaveSample(ifClickedOutside event: NSEvent, in window: NSWindow) {
+        guard let frame = window.contentView?.superview, let hit = frame.hitTest(event.locationInWindow) else { return }
         var view: NSView? = hit
         while let current = view {
-            if current is NSControl { return }
+            if current is NSControl || current is SampleTextView { return }
             view = current.superview
         }
         NotificationCenter.default.post(name: .leaveSampleText, object: window)
