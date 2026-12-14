@@ -138,7 +138,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
             let control = positionsOn.count == 1
                 ? switchControl(id: "position", name: switchNames[first.tag ?? ""] ?? first.name, tag: first.tag,
                                 on: setting, off: nil, isOnByDefault: false)
-                : Control(id: "position", name: "Position", choices: [Choice(name: "Normal", tag: nil, setting: nil)] + positionsOn, isSwitch: false)
+                : Control(id: "position", name: "Position", choices: [Choice(name: "Default", tag: nil, setting: nil)] + positionsOn, isSwitch: false)
             placed.append((.figures, 2, control.owning([.type(Int(kVerticalPositionType))])))
         }
         let grouped = Dictionary(grouping: placed, by: \.kind)
@@ -197,7 +197,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
             name = named.0
             rank = named.1
             let fallback = options.first(where: \.isDefault)?.selector
-            let defaultName = type == Int(kVerticalPositionType) ? "Normal" : type == Int(kFractionsType) ? "Off" : "Default"
+            let defaultName = type == Int(kFractionsType) ? "Off" : "Default"
             let listed = options.map { option in
                 option.selector == fallback
                     ? Choice(name: defaultName, tag: nil, setting: nil)

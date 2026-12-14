@@ -46,7 +46,7 @@ private struct FeatureList: View {
 
     var body: some View {
         let choices = FeatureChoices(model: model, family: family)
-        let found = FeatureSampleStore.shared.samples(for: face, shown: sampled)
+        let found = FeatureSampleStore.shared.samples(for: face, shown: Self.sampled(groups))
         let samples = found.pairs
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -71,12 +71,12 @@ private struct FeatureList: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(OverlayScrollers())
         }
-        .scrollIndicatorsFlash(onAppear: false)
+        .modifier(QuietScrollIndicators())
         .frame(maxHeight: maxHeight)
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var sampled: [FeatureSamples.Shown] {
+    static func sampled(_ groups: [FontFeatureGroup]) -> [FeatureSamples.Shown] {
         groups.flatMap { group in
             group.controls.filter(isPaired).flatMap { control in control.choices.dropFirst().map { FeatureSamples.Shown(control: control, choice: $0) } }
                 + group.controls.filter(\.isSwitch).map { FeatureSamples.Shown(control: $0, choice: $0.choices[1]) }
@@ -84,8 +84,8 @@ private struct FeatureList: View {
     }
 
     private func controls(_ group: FontFeatureGroup, _ choices: FeatureChoices, _ samples: [String: SamplePair.Images]) -> some View {
-        let paired = group.controls.filter(isPaired)
-        let pickers = group.controls.filter { !$0.isSwitch && !isPaired($0) }
+        let paired = group.controls.filter(Self.isPaired)
+        let pickers = group.controls.filter { !$0.isSwitch && !Self.isPaired($0) }
         let isFigures = group.kind == .figures
         let shown = paired.flatMap { control in control.choices.dropFirst().map { FeatureSamples.key(control, $0) } }
             + group.controls.filter(\.isSwitch).map { FeatureSamples.key($0, $0.choices[1]) }
@@ -130,8 +130,8 @@ private struct FeatureList: View {
 
     private static let pairedIDs: Set<String> = ["\(kNumberSpacingType)", "\(kNumberCaseType)"]
 
-    private func isPaired(_ control: FontFeatureGroup.Control) -> Bool {
-        Self.pairedIDs.contains(control.id) && control.choices.count == 3 && control.choices[0].setting == nil
+    private static func isPaired(_ control: FontFeatureGroup.Control) -> Bool {
+        pairedIDs.contains(control.id) && control.choices.count == 3 && control.choices[0].setting == nil
     }
 
     private func picker(_ control: FontFeatureGroup.Control, _ choices: FeatureChoices) -> some View {
@@ -266,11 +266,38 @@ final class FeatureSampleStore {
     @ObservationIgnored private var loading: [FileFace: Task<Void, Never>] = [:]
     private static let kept = 16
 
+    func isReady(for face: FontFace) -> Bool {
+        ready[FileFace(face)] != nil
+    }
+
+    func prepare(for face: FontFace, shown: [FeatureSamples.Shown]) {
+        _ = start(for: face, shown: shown)
+    }
+
+    func wait(for face: FontFace, shown: [FeatureSamples.Shown], timeout: Duration) async {
+        let key = FileFace(face)
+        if ready[key] != nil { return }
+        guard let task = start(for: face, shown: shown) else { return }
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await task.value }
+            group.addTask { try? await Task.sleep(for: timeout) }
+            await group.next()
+            group.cancelAll()
+        }
+    }
+
     func samples(for face: FontFace, shown: [FeatureSamples.Shown]) -> SamplePair.Found {
         let key = FileFace(face)
         if let found = ready[key] { return found }
-        guard loading[key] == nil else { return SamplePair.Found() }
-        loading[key] = Task {
+        _ = start(for: face, shown: shown)
+        return SamplePair.Found()
+    }
+
+    private func start(for face: FontFace, shown: [FeatureSamples.Shown]) -> Task<Void, Never>? {
+        let key = FileFace(face)
+        if ready[key] != nil { return nil }
+        if let task = loading[key] { return task }
+        let task = Task {
             let work = Task.detached(priority: .userInitiated) { () -> SamplePair.Found? in
                 guard let samples = FeatureSamples.find(shown, face: face), !Task.isCancelled else { return nil }
                 return SamplePair.found(samples, face: face)
@@ -283,7 +310,8 @@ final class FeatureSampleStore {
             recent.append(key)
             if recent.count > Self.kept { ready[recent.removeFirst()] = nil }
         }
-        return SamplePair.Found()
+        loading[key] = task
+        return task
     }
 
     func forget(paths: Set<String>) {
@@ -312,10 +340,16 @@ private struct FigureSegments: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> NSSegmentedControl {
-        NSSegmentedControl(labels: [], trackingMode: .selectOne, target: context.coordinator, action: #selector(Target.clicked(_:)))
+        let control = NSSegmentedControl(labels: [], trackingMode: .selectOne, target: context.coordinator, action: #selector(Target.clicked(_:)))
+        configure(control, context: context)
+        return control
     }
 
     func updateNSView(_ control: NSSegmentedControl, context: Context) {
+        configure(control, context: context)
+    }
+
+    private func configure(_ control: NSSegmentedControl, context: Context) {
         if context.coordinator.choices != choices {
             context.coordinator.choices = choices
             control.segmentCount = choices.count
@@ -342,7 +376,7 @@ private struct FigureSegments: NSViewRepresentable {
     func makeCoordinator() -> Target { Target() }
 
     private static func sample(for choice: FontFeatureGroup.Choice) -> String {
-        if choice.setting == nil { return choice.name == "Normal" ? "1" : choice.name }
+        if choice.setting == nil { return choice.name == "Default" ? "1" : choice.name }
         let name = choice.name.lowercased()
         switch choice.tag {
         case "sups": return "x²"
@@ -381,6 +415,20 @@ private struct FigureSegments: NSViewRepresentable {
 
 // MARK: - Panel
 
+struct QuietScrollIndicators: ViewModifier {
+    @State private var scrolled = false
+
+    func body(content: Content) -> some View {
+        content
+            .scrollIndicators(scrolled ? .automatic : .hidden)
+            .scrollIndicatorsFlash(onAppear: false)
+            .onScrollPhaseChange { _, phase in
+                if phase != .idle { scrolled = true }
+            }
+            .onDisappear { scrolled = false }
+    }
+}
+
 struct OverlayScrollers: NSViewRepresentable {
     final class Marker: NSView {
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -413,10 +461,11 @@ struct FeaturesButton: View {
     let groups: [FontFeatureGroup]
     let groupsID: AnyHashable
     @StateObject private var panel = PopoverPanel()
+    @State private var opening: Task<Void, Never>?
 
     var body: some View {
         Button {
-            panel.toggle(content)
+            toggle()
         } label: {
             HStack(spacing: 6) {
                 Text("Features")
@@ -428,9 +477,44 @@ struct FeaturesButton: View {
         .buttonStyle(StillPushButtonStyle())
         .background(PanelAnchor(panel: panel))
         .help("Show the font’s OpenType features")
-        .onChange(of: groupsID) { panel.update(content) }
-        .onChange(of: family.id) { panel.close() }
-        .onDisappear { panel.close() }
+        .onAppear { FeatureSampleStore.shared.prepare(for: face, shown: FeatureList.sampled(groups)) }
+        .onChange(of: groupsID) {
+            cancelOpening()
+            FeatureSampleStore.shared.prepare(for: face, shown: FeatureList.sampled(groups))
+            panel.update(content)
+        }
+        .onChange(of: family.id) {
+            cancelOpening()
+            panel.close()
+        }
+        .onDisappear {
+            cancelOpening()
+            panel.close()
+        }
+    }
+
+    private func toggle() {
+        if opening != nil {
+            cancelOpening()
+            return
+        }
+        if panel.isShown || FeatureSampleStore.shared.isReady(for: face) {
+            panel.toggle(content)
+            return
+        }
+        let face = face
+        let shown = FeatureList.sampled(groups)
+        opening = Task {
+            await FeatureSampleStore.shared.wait(for: face, shown: shown, timeout: .milliseconds(120))
+            guard !Task.isCancelled else { return }
+            opening = nil
+            panel.toggle(content)
+        }
+    }
+
+    private func cancelOpening() {
+        opening?.cancel()
+        opening = nil
     }
 
     private var content: AnyView {
@@ -463,7 +547,7 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
     private var observers: [NSObjectProtocol] = []
     private var isInMenu = false
 
-    private var isShown: Bool { popover?.isShown == true }
+    var isShown: Bool { popover?.isShown == true }
 
     func toggle(_ content: AnyView) {
         if isShown { close() } else { show(content) }
@@ -487,6 +571,12 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
         popover.contentViewController = host
         popover.delegate = self
         self.popover = popover
+        host.view.layoutSubtreeIfNeeded()
+        let size = host.view.fittingSize
+        if size.width > 0, size.height > 0 {
+            host.preferredContentSize = size
+            popover.contentSize = size
+        }
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: anchor.isFlipped ? .maxY : .minY)
         guard isShown else { return }
         host.view.window?.makeFirstResponder(nil)
@@ -564,5 +654,9 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
         isInMenu = false
+        if !isShown {
+            popover?.contentViewController = nil
+            host = nil
+        }
     }
 }

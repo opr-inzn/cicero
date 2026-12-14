@@ -790,7 +790,7 @@ private struct AxesButton: View {
 
     private var content: AnyView {
         AnyView(ScrollView { AxisControls(family: family).background(OverlayScrollers()) }
-            .scrollIndicatorsFlash(onAppear: false)
+            .modifier(QuietScrollIndicators())
             .frame(width: width)
             .frame(maxHeight: 460)
             .fixedSize(horizontal: false, vertical: true)
