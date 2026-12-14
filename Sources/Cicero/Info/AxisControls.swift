@@ -21,33 +21,27 @@ struct AxisControls: View {
         let drawn = FontLoader.variation(of: FontLoader.shared.font(style.face, size: preview.size, weight: weight, variations: moved))
         let shown = axes.filter { !$0.isHidden }
         let hidden = axes.filter(\.isHidden)
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Spacer()
+                resetAllButton(disabled: moved.isEmpty)
+            }
             if !shown.isEmpty {
-                section("Standard Axes", shown, resets: true, moved: moved) { row($0, axes: axes, style: style, weight: weight, drawn: drawn) }
+                list(shown) { row($0, axes: axes, style: style, weight: weight, drawn: drawn) }
             }
             if !shown.isEmpty, !hidden.isEmpty {
-                Divider()
+                Divider().padding(.vertical, 4)
             }
             if !hidden.isEmpty {
-                section("Parametric Axes", hidden, resets: shown.isEmpty, moved: moved) { row($0, axes: axes, style: style, weight: weight, drawn: drawn) }
+                list(hidden) { row($0, axes: axes, style: style, weight: weight, drawn: drawn) }
             }
         }
         .padding(12)
     }
 
-    private func section(_ title: String, _ axes: [AxisRange], resets: Bool, moved: [String: Double],
-                         row: @escaping (AxisRange) -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                if resets {
-                    Spacer()
-                    resetAllButton(disabled: moved.isEmpty)
-                }
-            }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 28, alignment: .leading)], alignment: .leading, spacing: 8) {
-                ForEach(axes) { row($0) }
-            }
+    private func list(_ axes: [AxisRange], row: @escaping (AxisRange) -> some View) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 28, alignment: .leading)], alignment: .leading, spacing: 8) {
+            ForEach(axes) { row($0) }
         }
     }
 

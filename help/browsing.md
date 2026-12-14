@@ -218,7 +218,7 @@ A variable font is drawn from its design axes, like **Weight**, **Width**, **Opt
 
 To close the axes, click **Axes** again, press Esc or click somewhere else.
 
-Each axis shows its name and its four-letter tag, like `wdth`, in the order the font gives them. **Reset All** puts them all back. **Optical Size** stays at the font’s own, like every other axis, rather than following the size of the text, until you move it. The axes are in two groups: **Standard Axes**, and **Parametric Axes** for the ones the font asks apps not to show, like Roboto Flex’s parametric ones or SF Pro’s Width.
+Each axis shows its name and its four-letter tag, like `wdth`, in the order the font gives them. **Reset All** puts them all back. **Optical Size** stays at the font’s own, like every other axis, rather than following the size of the text, until you move it. The axes the font asks apps not to show, like Roboto Flex’s parametric ones or SF Pro’s Width, come last, after a line.
 
 Like features, the axes apply to that family wherever Cicero previews it, in the list, grid, specimens, Quick Look and its font page, text and glyphs alike, until Cicero quits. Choosing a style on the font page puts them back.
 
