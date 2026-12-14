@@ -827,6 +827,7 @@ private struct TesterControls: Layout {
     }
 
     static let longestSlider: CGFloat = 180
+    static let shortestSliderInOneRow: CGFloat = 140
     static let groupGap: CGFloat = 16
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
@@ -881,7 +882,9 @@ private struct TesterControls: Layout {
 
     private func fitsOneRow(width: CGFloat?, _ cache: Cache) -> Bool {
         guard let width else { return true }
-        return self.width(of: Array(cache.roles.indices), cache) <= width
+        let sliders = cache.roles.indices.filter { cache.roles[$0] == .slider }
+        let missing = sliders.map { max(0, Self.shortestSliderInOneRow - cache.sizes[$0].width) }.reduce(0, +)
+        return self.width(of: Array(cache.roles.indices), cache) + missing <= width
     }
 
     private func twoRows(_ cache: Cache) -> (top: [Int], bottom: [Int]) {
