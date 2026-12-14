@@ -16,7 +16,6 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
     let roomAbove: CGFloat
     let roomBelow: CGFloat
     var caseChange: CaseChange?
-    var isOnlySample = true
     let place: SampleSources.Place
     let showMessage: (String) -> Void
     @ViewBuilder let menu: () -> MenuContent
@@ -60,6 +59,7 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
             coordinator.isSettingText = false
             coordinator.markedGlyphs = nil
             coordinator.undoManager.removeAllActions()
+            coordinator.stopForwardingUndo()
         }
         update(view, context: context)
         if caseChange != coordinator.caseChange {
@@ -69,15 +69,19 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
                 let conversion = caseChange.conversion
                 let font = font
                 let isTyping = focused === view
-                let takesFocus = isTyping || isOnlySample
-                DispatchQueue.main.async { [weak view] in
-                    (view as? SampleTextView)?.convert(conversion, in: font, inSelection: isTyping, takesFocus: takesFocus)
+                DispatchQueue.main.async { [weak view, weak coordinator] in
+                    guard let view = view as? SampleTextView, let coordinator else { return }
+                    coordinator.isChangingCase = true
+                    let changed = view.convert(conversion, in: font, inSelection: isTyping)
+                    coordinator.isChangingCase = false
+                    if changed, !isTyping, let windowUndo = view.window?.undoManager { coordinator.forwardUndo(to: windowUndo) }
                 }
             }
         }
     }
 
     static func dismantleNSView(_ view: NSTextView, coordinator: Coordinator) {
+        coordinator.stopForwardingUndo()
         (view as? SampleTextView)?.tearDown()
     }
 
@@ -187,7 +191,9 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         var markedGlyphs: [SampleGlyphRun]?
         var isSettingText = false
         var caseChange: CaseChange?
+        var isChangingCase = false
         let undoManager = UndoManager()
+        private weak var forwardedUndo: UndoManager?
 
         init(text: Binding<String>, glyphs: Binding<[SampleGlyphRun]>, defaultText: String) {
             self.text = text
@@ -196,6 +202,24 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         }
 
         func undoManager(for view: NSTextView) -> UndoManager? { undoManager }
+
+        func forwardUndo(to windowUndo: UndoManager) {
+            forwardedUndo = windowUndo
+            windowUndo.registerUndo(withTarget: self) { $0.forward(undoing: true) }
+        }
+
+        private func forward(undoing: Bool) {
+            guard let windowUndo = forwardedUndo else { return }
+            isChangingCase = true
+            if undoing { undoManager.undo() } else { undoManager.redo() }
+            isChangingCase = false
+            windowUndo.registerUndo(withTarget: self) { $0.forward(undoing: !undoing) }
+        }
+
+        func stopForwardingUndo() {
+            forwardedUndo?.removeAllActions(withTarget: self)
+            forwardedUndo = nil
+        }
 
         func textDidChange(_ notification: Notification) {
             guard let view = notification.object as? NSTextView else { return }
@@ -206,6 +230,8 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         func textStorage(_ storage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions, range: NSRange,
                          changeInLength: Int) {
             guard editedMask.contains(.editedCharacters), !isSettingText else { return }
+            // Any other change to the text must end the forwarding, or the window's Undo would undo that change instead of the case change.
+            if !isChangingCase { stopForwardingUndo() }
             styledLength = storage.length
             if storage.string != text.wrappedValue { text.wrappedValue = storage.string }
             let pasted = storage.sampleGlyphs()
@@ -332,8 +358,9 @@ final class SampleTextView: NSTextView {
         setSelectedRange(NSRange(location: storage.length, length: 0))
     }
 
-    func convert(_ conversion: CaseConversion, in font: CTFont, inSelection: Bool, takesFocus: Bool) {
-        guard let storage = textStorage else { return }
+    @discardableResult
+    func convert(_ conversion: CaseConversion, in font: CTFont, inSelection: Bool) -> Bool {
+        guard let storage = textStorage else { return false }
         if hasMarkedText() {
             inputContext?.discardMarkedText()
             unmarkText()
@@ -343,7 +370,7 @@ final class SampleTextView: NSTextView {
         let old = storage.attributedSubstring(from: range)
         var capitalSharpS: UniChar = 0x1E9E, glyph: CGGlyph = 0
         let converted = conversion.apply(to: old.string, capitalSharpS: CTFontGetGlyphsForCharacters(font, &capitalSharpS, &glyph, 1))
-        guard converted != old.string else { return }
+        guard converted != old.string else { return false }
         let new = NSMutableAttributedString(string: converted, attributes: typingAttributes.filter { $0.key != .sampleGlyph && $0.key != .glyphInfo })
         // Letter for letter, unless one became two, like ß as SS.
         if (converted as NSString).length == old.length {
@@ -353,15 +380,14 @@ final class SampleTextView: NSTextView {
                 new.setAttributes(same ? attributes : attributes.filter { $0.key != .sampleGlyph && $0.key != .glyphInfo }, range: run)
             }
         }
-        // In the text, so that Undo, which goes to it, takes the change back, and typing carries on there.
-        if takesFocus { window?.makeFirstResponder(self) }
         breakUndoCoalescing()
-        guard shouldChangeText(in: range, replacementString: converted) else { return }
+        guard shouldChangeText(in: range, replacementString: converted) else { return false }
         storage.replaceCharacters(in: range, with: new)
         didChangeText()
         breakUndoCoalescing()
         setSelectedRange(selected.length > 0 ? NSRange(location: range.location, length: new.length)
                                               : NSRange(location: min(selected.location, storage.length), length: 0))
+        return true
     }
 
     override func readSelection(from pasteboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
