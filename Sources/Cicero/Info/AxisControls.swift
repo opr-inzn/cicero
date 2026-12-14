@@ -10,47 +10,40 @@ struct AxisControls: View {
         let (style, weight) = model.previewStyle(of: family)
         ReadingFonts(paths: [style.face.path]) {
             let axes = FontLoader.shared.axes(of: style.face)
-            if axes.isEmpty {
-                EmptyState("No Axes", systemImage: "slider.horizontal.3",
-                           description: Text("\(style.face.styleName) isn’t a variable style."))
-            } else {
-                form(axes, style: style, weight: weight)
+            if !axes.isEmpty {
+                columns(axes, style: style, weight: weight)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func form(_ axes: [AxisRange], style: LibraryFace, weight: Double) -> some View {
+    private func columns(_ axes: [AxisRange], style: LibraryFace, weight: Double) -> some View {
         let moved = model.variations(for: family, face: style.id)
         let drawn = FontLoader.variation(of: FontLoader.shared.font(style.face, size: preview.size, weight: weight, variations: moved))
         let shown = axes.filter { !$0.isHidden }
         let hidden = axes.filter(\.isHidden)
-        return Form {
+        return VStack(alignment: .leading, spacing: 14) {
             if !shown.isEmpty {
-                Section {
-                    ForEach(shown) { row($0, axes: axes, style: style, weight: weight, drawn: drawn) }
-                } header: {
-                    header("Standard Axes", resets: true, moved: moved)
-                }
+                section("Standard Axes", shown, resets: true, moved: moved) { row($0, axes: axes, style: style, weight: weight, drawn: drawn) }
             }
             if !hidden.isEmpty {
-                Section {
-                    ForEach(hidden) { row($0, axes: axes, style: style, weight: weight, drawn: drawn) }
-                } header: {
-                    header("Parametric Axes", resets: shown.isEmpty, moved: moved)
-                }
+                section("Parametric Axes", hidden, resets: shown.isEmpty, moved: moved) { row($0, axes: axes, style: style, weight: weight, drawn: drawn) }
             }
         }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
+        .padding(12)
     }
 
-    private func header(_ title: String, resets: Bool, moved: [String: Double]) -> some View {
-        HStack {
-            Text(title)
-            if resets {
-                Spacer()
-                resetAllButton(disabled: moved.isEmpty)
+    private func section(_ title: String, _ axes: [AxisRange], resets: Bool, moved: [String: Double],
+                         row: @escaping (AxisRange) -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                if resets {
+                    Spacer()
+                    resetAllButton(disabled: moved.isEmpty)
+                }
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 28, alignment: .leading)], alignment: .leading, spacing: 12) {
+                ForEach(axes) { row($0) }
             }
         }
     }
@@ -58,6 +51,7 @@ struct AxisControls: View {
     private func resetAllButton(disabled: Bool) -> some View {
         Button("Reset All") { model.familyAxes[family.id] = nil }
             .buttonStyle(.borderless)
+            .controlSize(.small)
             .disabled(disabled)
             .help("Reset all axes to the style’s default values")
     }

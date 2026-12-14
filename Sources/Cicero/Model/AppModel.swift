@@ -235,8 +235,6 @@ final class AppModel {
         get { infoPanel == .forced || infoPanel == .shown && infoFits }
         set { infoPanel = newValue ? (infoFits ? .shown : .forced) : .hidden }
     }
-    var infoTab: InfoTab = .info
-    var shownInfoTab: InfoTab { infoTab == .axes && inspectedFamily?.isVariable != true ? .info : infoTab }
     var familyFeatures: [String: [FeatureSetting]] = [:]
     var familyAxes: [String: AdjustedAxes] = [:]
 
@@ -1459,11 +1457,6 @@ enum DownloadReason {
         case .useWithApps: "Download"
         }
     }
-}
-
-enum InfoTab: String, CaseIterable {
-    case info = "Info"
-    case axes = "Axes"
 }
 
 struct AdjustedAxes: Equatable {

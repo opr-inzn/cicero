@@ -789,12 +789,7 @@ extension AppModel {
     // MARK: Info panel
 
     func toggleInfo() {
-        if isInfoShown && shownInfoTab == .info {
-            isInfoShown = false
-        } else {
-            infoTab = .info
-            isInfoShown = true
-        }
+        isInfoShown.toggle()
     }
 
     // MARK: Folders

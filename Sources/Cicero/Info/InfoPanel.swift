@@ -451,7 +451,6 @@ private struct InfoPanel: View {
 }
 
 private struct FamilyInfo: View {
-    @Environment(AppModel.self) private var model
     let family: Family
     let face: LibraryFace
 
@@ -462,26 +461,10 @@ private struct FamilyInfo: View {
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding([.horizontal, .top], 16)
-            if family.isVariable {
-                Picker("Info Section", selection: tab) {
-                    ForEach(InfoTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .tabsPickerStyle()
-                .labelsHidden()
-                .padding(12)
-            } else {
-                Spacer().frame(height: 12)
-            }
+            Spacer().frame(height: 12)
             Divider()
-            switch tab.wrappedValue {
-            case .info: ScrollView { InfoRows(family: family, face: face) }
-            case .axes: AxisControls(family: family)
-            }
+            ScrollView { InfoRows(family: family, face: face) }
         }
-    }
-
-    private var tab: Binding<InfoTab> {
-        Binding { model.shownInfoTab } set: { model.infoTab = $0 }
     }
 }
 
@@ -717,11 +700,5 @@ extension View {
                 try? await Task.sleep(for: .milliseconds(250))
                 if !Task.isCancelled, state.wrappedValue?.id != AnyHashable(id) { state.wrappedValue = nil }
             }
-    }
-}
-
-private extension View {
-    @ViewBuilder func tabsPickerStyle() -> some View {
-        if #available(macOS 27, *) { pickerStyle(.tabs) } else { pickerStyle(.segmented) }
     }
 }
