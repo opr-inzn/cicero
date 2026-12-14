@@ -373,10 +373,10 @@ private struct RulesPanel: View {
 
     private var displayedRules: Binding<[SmartRule]> {
         Binding {
-            model.searchRules.isEmpty ? [SmartRule(id: draftID)] : model.searchRules
+            model.searchRules.isEmpty ? [SmartRule(id: draftID, field: .kind)] : model.searchRules
         } set: { new in
             if model.searchRules.isEmpty {
-                if new.count > 1 || (new.count == 1 && (new[0].field != .name || new[0].comparison != .contains || !new[0].value.isEmpty)) {
+                if new.count > 1 || (new.count == 1 && (new[0].field != .kind || new[0].comparison != .is || !new[0].value.isEmpty)) {
                     model.searchRules = new
                 }
             } else {
