@@ -159,11 +159,14 @@ private struct FeatureList: View {
     }
 
     private func label(_ name: String, tag: String?, sample: SamplePair.Images? = nil, column: SamplePair.Columns? = nil) -> some View {
-        HStack(spacing: 6) {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
             if let column {
                 ZStack {
                     Color.clear.frame(width: column.width, height: 1)
                     if let sample { SamplePair(images: sample, columns: column) }
+                }
+                .alignmentGuide(.firstTextBaseline) { dimensions in
+                    sample?.baseline ?? dimensions[.bottom]
                 }
             }
             Text(name).lineLimit(1)
@@ -189,6 +192,7 @@ struct SamplePair: View {
     struct Images: @unchecked Sendable {
         let before: NSImage
         let after: NSImage
+        let baseline: CGFloat
     }
 
     struct Found: @unchecked Sendable {
@@ -234,12 +238,13 @@ struct SamplePair: View {
                 .font: font as NSFont, NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
             ]) as CFAttributedString)
         }
-        let plain = FontLoader.shared.font(face, size: size)
         let inks = lines.map { CTLineGetBoundsWithOptions($0, .useGlyphPathBounds) }.map { $0.isNull ? .zero : $0 }
-        let top = max(CTFontGetAscent(plain), inks.map(\.maxY).max() ?? 0) + 1
-        let bottom = min(-CTFontGetDescent(plain), inks.map(\.minY).min() ?? 0) - 1
+        let inkTop = inks.map(\.maxY).max() ?? 0
+        let inkBottom = inks.map(\.minY).min() ?? 0
+        guard inkTop > inkBottom else { return nil }
+        let top = max(0, inkTop) + 1
+        let bottom = min(0, inkBottom) - 1
         let wide = (inks.map(\.width).max() ?? 0) + 2
-        guard top > bottom else { return nil }
         let scale = min(1, tallest / (top - bottom), widest / max(1, wide))
         let height = min(tallest, max(1, ((top - bottom) * scale).rounded(.up)))
         let drawn = zip(lines, inks).map { line, ink in
@@ -254,7 +259,7 @@ struct SamplePair: View {
             image.isTemplate = true
             return image
         }
-        return Images(before: drawn[0], after: drawn[1])
+        return Images(before: drawn[0], after: drawn[1], baseline: height + bottom * scale)
     }
 }
 

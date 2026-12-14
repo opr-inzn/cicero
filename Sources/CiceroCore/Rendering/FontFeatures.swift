@@ -3,7 +3,7 @@ import Foundation
 
 public struct FontFeatureGroup: Identifiable, Sendable {
     public enum Kind: Int, Sendable, Comparable {
-        case stylisticSets, figures, letterCase, ligatures, alternates, spacing, eastAsian, characterVariants, fontSpecific
+        case stylisticSets, figures, letterCase, ligatures, alternates, spacing, eastAsian, localized, characterVariants
 
         public static func < (a: Kind, b: Kind) -> Bool { a.rawValue < b.rawValue }
 
@@ -16,8 +16,8 @@ public struct FontFeatureGroup: Identifiable, Sendable {
             case .alternates: "Alternates"
             case .spacing: "Spacing"
             case .eastAsian: "East Asian Forms"
+            case .localized: "Localized Forms"
             case .characterVariants: "Character Variants"
-            case .fontSpecific: "Font-Specific"
             }
         }
     }
@@ -81,12 +81,12 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                     let menu = Menu(type: type, typeName: typeName, options: options.filter(isShown))
                     if type == Int(kVerticalPositionType), !menu.choices.isEmpty {
                         positions = menu.choices + positions.filter { $0.setting != nil }
-                    } else if let control = menu.control {
-                        placed.append((menu.kind, menu.rank ?? 100 + order, control))
+                    } else if let kind = menu.kind, let control = menu.control {
+                        placed.append((kind, menu.rank ?? 100 + order, control))
                     }
                 } else {
                     for option in switches(options).filter(isShown) {
-                        let kind = option.tag.map(kind(ofTag:)) ?? kind(ofType: type)
+                        guard let kind = option.tag.flatMap(kind(ofTag:)) ?? kind(ofType: type) else { continue }
                         let name = type == Int(kLigaturesType) ? ligatureName(option.name) : option.name == "On" ? typeName : option.name
                         let control = switchControl(id: "\(type):\(option.selector)", name: name, tag: option.tag,
                                                     on: FeatureSetting(type: type, selector: option.selector),
@@ -100,7 +100,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                           let name = selector[kCTFontFeatureSelectorNameKey as String] as? String else { return nil }
                     return (value, name, selector[kCTFontFeatureSelectorDefaultKey as String] as? Bool ?? false)
                 }
-                guard values.count > 1, !hiddenTags.contains(tag), !verticalTags.contains(tag) else { continue }
+                guard values.count > 1, !hiddenTags.contains(tag), !verticalTags.contains(tag), let kind = kind(ofTag: tag) else { continue }
                 let name = typeName.isEmpty ? tag : typeName
                 let shown = switchNames[tag] ?? name
                 let control: Control
@@ -115,7 +115,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                     }
                     control = Control(id: tag, name: shown, choices: [Choice(name: "Default", tag: nil, setting: nil)] + listed, isSwitch: false)
                 }
-                placed.append((kind(ofTag: tag), rank(ofTag: tag) ?? 100 + order, control.owning([.tag(tag)])))
+                placed.append((kind, rank(ofTag: tag) ?? 100 + order, control.owning([.tag(tag)])))
             }
         }
         let positionOrder = ["sups", "subs", "sinf", "ordn"]
@@ -173,7 +173,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
 
     private struct Menu {
         let type: Int
-        let kind: Kind
+        let kind: Kind?
         let rank: Int?
         let name: String
         let typeName: String
@@ -247,7 +247,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         }
     }
 
-    private static func kind(ofType type: Int) -> Kind {
+    private static func kind(ofType type: Int) -> Kind? {
         switch type {
         case Int(kLigaturesType): .ligatures
         case Int(kNumberSpacingType), Int(kNumberCaseType), Int(kVerticalPositionType), Int(kFractionsType): .figures
@@ -260,7 +260,8 @@ public struct FontFeatureGroup: Identifiable, Sendable {
              Int(kOverlappingCharactersType): .spacing
         case Int(kCharacterShapeType), Int(kTransliterationType), Int(kAnnotationType), Int(kRubyKanaType),
              Int(kCJKSymbolAlternativesType), Int(kIdeographicAlternativesType), Int(kAlternateKanaType): .eastAsian
-        default: .fontSpecific
+        case Int(kLanguageTagType): .localized
+        default: nil
         }
     }
 
@@ -305,7 +306,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         return ["Common": "Standard", "Default": "Standard", "Rare": "Discretionary"][short] ?? short
     }
 
-    private static func kind(ofTag tag: String) -> Kind {
+    private static func kind(ofTag tag: String) -> Kind? {
         if tag.hasPrefix("ss"), Int(tag.dropFirst(2)) != nil { return .stylisticSets }
         if tag.hasPrefix("cv"), Int(tag.dropFirst(2)) != nil { return .characterVariants }
         switch tag {
@@ -315,7 +316,8 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         case "calt", "salt", "swsh", "cswh", "hist", "ornm", "ital": return .alternates
         case "pwid", "fwid", "hwid", "twid", "qwid", "palt", "halt", "pkna", "chws", "opbd", "lfbd", "rtbd": return .spacing
         case "trad", "smpl", "jp78", "jp83", "jp90", "jp04", "expt", "nlck", "hojo", "tnam", "ruby", "hkna", "nalt", "ljmo", "vjmo", "tjmo": return .eastAsian
-        default: return .fontSpecific
+        case "locl": return .localized
+        default: return nil
         }
     }
 

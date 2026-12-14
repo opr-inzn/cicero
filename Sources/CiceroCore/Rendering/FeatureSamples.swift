@@ -26,6 +26,57 @@ public enum FeatureSamples {
         let generation = FontLoader.shared.generation(of: face.path)
         guard let base = FontLoader.shared.ownFont(face, size: 12) else { return nil }
         let name = CTFontCopyPostScriptName(base) as String
+        let notdef = CTFontCreatePathForGlyph(base, 0, nil)
+        let cgFont = CTFontCopyGraphicsFont(base, nil)
+        var missingCache: [CGGlyph: Bool] = [0: true]
+        func isMissing(_ glyph: CGGlyph) -> Bool {
+            if let cached = missingCache[glyph] { return cached }
+            let missing: Bool
+            if let glyphName = cgFont.name(for: glyph) as String?, missingNames.contains(glyphName) {
+                missing = true
+            } else if let notdef, let path = CTFontCreatePathForGlyph(base, glyph, nil), path == notdef {
+                missing = true
+            } else {
+                missing = false
+            }
+            missingCache[glyph] = missing
+            return missing
+        }
+        var gsubEntries: [String: [GSUBSubstitutions.Entry]]?
+        var gsubCharacters: [CGGlyph: UInt32]?
+        func gsubCandidates(for tag: String) -> [String] {
+            if gsubEntries == nil {
+                let tags = Set(shown.compactMap(\.choice.tag))
+                if !tags.isEmpty, let table = CTFontCopyTable(base, CTFontTableTag(kCTFontTableGSUB), []) as Data? {
+                    let found = GSUBSubstitutions.read(table, features: tags)
+                    gsubEntries = found
+                    var needed = Set<CGGlyph>()
+                    for entries in found.values {
+                        for entry in entries { needed.formUnion(entry.components) }
+                    }
+                    gsubCharacters = needed.isEmpty ? [:] : LigatureGroup.characterGlyphs(of: base, needed: needed)
+                } else {
+                    gsubEntries = [:]
+                    gsubCharacters = [:]
+                }
+            }
+            guard let entries = gsubEntries?[tag], let characters = gsubCharacters else { return [] }
+            var seen = Set<String>()
+            var result: [String] = []
+            for entry in entries where !entry.components.isEmpty {
+                var text = ""
+                var ok = true
+                for component in entry.components {
+                    guard let raw = characters[component], let scalar = Unicode.Scalar(raw), isUsable(scalar) else {
+                        ok = false
+                        break
+                    }
+                    text.unicodeScalars.append(scalar)
+                }
+                if ok, seen.insert(text).inserted { result.append(text) }
+            }
+            return result
+        }
         var fonts: [[FeatureSetting]: CTFont?] = [[]: base]
         func font(_ features: [FeatureSetting]) -> CTFont? {
             if let font = fonts[features] { return font }
@@ -61,7 +112,8 @@ public enum FeatureSamples {
                     for (index, text) in texts.enumerated() {
                         if index % 64 == 0, Task.isCancelled || budget <= 0 { return nil }
                         guard let before = drawing(text, off), let after = drawing(text, on),
-                              spacing ? before != after : before.shape != after.shape else { continue }
+                              spacing ? before != after : before.shape != after.shape,
+                              !after.glyphs.contains(where: isMissing) else { continue }
                         return FeatureSample(text: text, off: off, on: on)
                     }
                 }
@@ -71,7 +123,14 @@ public enum FeatureSamples {
                 samples[key(control, choice)] = sample
                 continue
             }
-            if let tag = choice.tag, pairsOnly.contains(tag) { continue }
+            if let tag = choice.tag {
+                let fromGSUB = gsubCandidates(for: tag)
+                if let sample = search(fromGSUB, spacing: false) ?? search(fromGSUB, spacing: true) {
+                    samples[key(control, choice)] = sample
+                    continue
+                }
+                if pairsOnly.contains(tag) { continue }
+            }
             if others == nil { others = characters(of: base, besides: Set(ordered + sequences)) }
             samples[key(control, choice)] = search(others ?? [], spacing: false) ?? search(others ?? [], spacing: true)
         }
@@ -80,7 +139,7 @@ public enum FeatureSamples {
     }
 
     private static let ordered = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:;!?¡¿'\"()[]{}-/@&%#*".map(String.init)
-    private static let sequences = ["fi", "fl", "ff", "ffi", "ffl", "ft", "fj", "st", "ct", "Th", "1/2", "1st", "2nd", "1o", "1a", "No", "(H)", "H-H"]
+    private static let sequences = ["fi", "fl", "ff", "ffi", "ffl", "ft", "fj", "st", "ct", "sp", "ck", "ch", "tz", "tt", "ti", "fb", "fh", "fk", "Th", "Qu", "ae", "oe", "->", "<-", "1/2", "1st", "2nd", "1o", "1a", "No", "(H)", "H-H"]
     private static let preferredByTag = ["frac": ["1/2"], "afrc": ["1/2"], "tnum": ["123"], "pnum": ["123"], "onum": ["123"], "lnum": ["123"]]
     private static let preferredByType = [Int(kFractionsType): ["1/2"], Int(kNumberSpacingType): ["123"], Int(kNumberCaseType): ["123"]]
     private static let numbering: Set<String> = ["set", "variant", "variants", "alternate", "alternates", "style", "form", "forms"]
@@ -102,10 +161,18 @@ public enum FeatureSamples {
 
     private static let otherLimit = 4000
     private static let shapingBudget = 30000
+    private static let missingNames: Set<String> = [".notdef", "notdef", "uniFFFD"]
     private static let pairsOnly: Set<String> = ["liga", "clig", "dlig", "hlig", "rlig", "calt", "curs", "kern", "rand"]
     private static let skipped: Set<Unicode.GeneralCategory> = [.control, .format, .privateUse, .unassigned, .surrogate, .nonspacingMark,
                                                                 .spacingMark, .enclosingMark, .spaceSeparator, .lineSeparator,
                                                                 .paragraphSeparator]
+
+    private static func isUsable(_ scalar: Unicode.Scalar) -> Bool {
+        !skipped.contains(scalar.properties.generalCategory)
+            && !scalar.properties.isWhitespace
+            && !scalar.properties.isDefaultIgnorableCodePoint
+            && !scalar.properties.isEmojiPresentation
+    }
 
     private static func characters(of font: CTFont, besides listed: Set<String>) -> [String] {
         let set = CTFontCopyCharacterSet(font) as CharacterSet
@@ -113,9 +180,7 @@ public enum FeatureSamples {
         for plane in 0...16 where set.hasMember(inPlane: UInt8(plane)) {
             guard !Task.isCancelled else { return found }
             for value in UInt32(plane) << 16..<(UInt32(plane) + 1) << 16 {
-                guard let scalar = Unicode.Scalar(value), set.contains(scalar), !skipped.contains(scalar.properties.generalCategory),
-                      !scalar.properties.isWhitespace, !scalar.properties.isDefaultIgnorableCodePoint,
-                      !scalar.properties.isEmojiPresentation else { continue }
+                guard let scalar = Unicode.Scalar(value), set.contains(scalar), isUsable(scalar) else { continue }
                 let text = String(Character(scalar))
                 if !listed.contains(text) { found.append(text) }
                 if found.count >= otherLimit { return found }
