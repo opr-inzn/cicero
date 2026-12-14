@@ -23,6 +23,7 @@ struct NewTagSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("New Tag").font(.title2.bold())
             TextField("Name", text: $name, prompt: Text(color?.title ?? "Name"))
+                .noAutoFill()
             HStack(spacing: 6) {
                 swatch(nil)
                 ForEach(TagColor.allCases, id: \.self) { swatch($0) }

@@ -323,6 +323,7 @@ private struct RuleRow: View {
 
     private var text: some View {
         TextField("", text: $rule.value)
+            .noAutoFill()
             .accessibilityLabel("Text")
             .textFieldStyle(.roundedBorder)
             .frame(minWidth: 140, maxWidth: 260)
@@ -357,6 +358,7 @@ private struct RuleRow: View {
         )
         return HStack(spacing: 6) {
             TextField("", value: number, format: .number.grouping(.never))
+                .noAutoFill()
                 .accessibilityLabel("Number")
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 80)

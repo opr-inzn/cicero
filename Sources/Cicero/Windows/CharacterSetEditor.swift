@@ -24,6 +24,7 @@ struct CharacterSetEditor: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(isNew ? "New Coverage Set" : "Edit Coverage Set").font(.title2.bold())
             TextField("Name", text: $draft.name, prompt: Text("Name"))
+                .noAutoFill()
             VStack(alignment: .leading, spacing: 6) {
                 Text("Characters").font(.headline)
                 TextEditor(text: $draft.characters)

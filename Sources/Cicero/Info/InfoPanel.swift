@@ -627,6 +627,7 @@ private struct NoteRow: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Note").font(.caption).foregroundStyle(.secondary)
             TextField("Note", text: $text, prompt: Text("Add a note"), axis: .vertical)
+                .noAutoFill()
                 .textFieldStyle(.plain)
                 .font(.callout)
                 .lineLimit(1...12)

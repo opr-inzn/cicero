@@ -104,6 +104,7 @@ struct MainWindow: View {
             presenting: model.textPrompt
         ) { prompt in
             TextField("Name", text: $promptText)
+                .noAutoFill()
             Button(prompt.confirmTitle) { prompt.action(promptText) }
                 .disabled(prompt.requiresText && promptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Cancel", role: .cancel) {}

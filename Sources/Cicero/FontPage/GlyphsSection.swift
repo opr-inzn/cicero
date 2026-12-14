@@ -135,6 +135,7 @@ struct GlyphsSection: View {
                 .foregroundStyle(.secondary)
             Spacer()
             TextField("Filter", text: $query, prompt: Text("Character, name or U+ code"))
+                .noAutoFill()
                 .textFieldStyle(.roundedBorder)
                 .frame(maxWidth: 280)
         }
