@@ -37,6 +37,7 @@ struct BrowserView: View {
             }
             .allowsHitTesting(!isEmpty)
             .environment(\.ignoresStartFocus, isEmpty)
+            .environment(\.isRulesPanelOpen, shouldShowRules || isRulesOpen)
             .zIndex(isEmpty ? 0 : 1)
             if isEmpty || emptyFocused {
                 // Focusable on the canvas instead of EmptyBrowser so switching empty-state branches never tears down the focused view and hands the cursor to search.
@@ -128,6 +129,10 @@ struct BrowserView: View {
         return parts.joined(separator: " · ")
     }
 
+}
+
+extension EnvironmentValues {
+    @Entry var isRulesPanelOpen = false
 }
 
 private struct PagePreloader: View {
