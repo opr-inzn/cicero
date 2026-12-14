@@ -49,7 +49,7 @@ struct SmartSetEditor: View {
             .formStyle(.grouped)
             Divider()
             HStack {
-                Text(matchSummary).foregroundStyle(.secondary).monospacedDigit()
+                Text(matchSummary).foregroundStyle(.secondary)
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                 Button(isNew ? "Create" : "Save") {

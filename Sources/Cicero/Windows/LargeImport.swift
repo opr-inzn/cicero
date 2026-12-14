@@ -39,7 +39,6 @@ struct FontLibraryOffer: View {
                         Text(Self.about(CopyTimeEstimate.onFastMac(count, intoFontsFolder: false)))
                     }
                 }
-                .monospacedDigit()
                 Text("macOS gets slower with each font in your Fonts folder. With Cicero’s Library, fonts you install later go there too, "
                     + "and Microsoft Office can’t use them.")
                     .foregroundStyle(.secondary)
@@ -129,7 +128,6 @@ struct ImportProgress: View {
         .progressViewStyle(.linear)
         .font(.callout)
         .foregroundStyle(.secondary)
-        .monospacedDigit()
         .frame(maxWidth: stacked ? 260 : 400, alignment: .leading)
     }
 }

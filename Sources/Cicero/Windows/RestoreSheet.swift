@@ -51,7 +51,6 @@ struct RestoreSheet: View {
                 .progressViewStyle(.linear)
                 .font(.callout)
                 .foregroundStyle(.secondary)
-                .monospacedDigit()
             }
             HStack {
                 Spacer()

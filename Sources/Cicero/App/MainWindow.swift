@@ -689,7 +689,6 @@ private struct DownloadBar: View {
                     Image(systemName: "icloud.and.arrow.down")
                         .foregroundStyle(.secondary)
                     Text(total == 1 ? "Downloading 1 file…" : "Downloading \(done.plain) of \(total.plain) files…")
-                        .monospacedDigit()
                     Spacer()
                     Group {
                         if totalBytes > 0 {

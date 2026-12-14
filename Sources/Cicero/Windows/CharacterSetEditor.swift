@@ -41,7 +41,6 @@ struct CharacterSetEditor: View {
                     Text(scalars.count == 1 ? "1 character" : "\(scalars.count.plain) characters")
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                        .monospacedDigit()
                 }
                 ScrollView {
                     Text(Self.preview(scalars))

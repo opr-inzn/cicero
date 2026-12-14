@@ -114,7 +114,7 @@ private struct TextTab: View {
             Toggle("Active only", isOn: $activatedOnly)
                 .fixedSize()
             Spacer(minLength: 0)
-            Text(summary).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+            Text(summary).foregroundStyle(.secondary).lineLimit(1)
         }
         .padding([.horizontal, .top], 12)
         .padding(.bottom, 6)
