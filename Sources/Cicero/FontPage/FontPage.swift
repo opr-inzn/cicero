@@ -408,7 +408,7 @@ private struct TypeTester: View {
         let testers = shownTesters()
         let shown = [face.id] + testers.dropFirst().compactMap { shownID(of: $0.style) }
         let canAdd = canAdd(besides: shown)
-        let outside = Set(family.faces.filter { wholeID(of: $0.id) == nil }.map(\.id))
+        let outside: Set<FaceID> = testers.isEmpty ? [] : Set(family.faces.filter { wholeID(of: $0.id) == nil }.map(\.id))
         VStack(alignment: .leading, spacing: 0) {
             TesterControls {
                 stylePicker(isAdjusted: !variations.isEmpty, canAdd: canAdd,
