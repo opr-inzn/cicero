@@ -44,6 +44,11 @@ public enum GlyphGroup: Hashable, Comparable, Sendable {
 
     public var isScript: Bool { scriptName != nil }
 
+    public var isStylisticSet: Bool {
+        guard case .featureSet(let tag, _) = self else { return false }
+        return FeatureAlternates.setRank(of: tag) == 0
+    }
+
     public var isLocalizedForms: Bool {
         switch self {
         case .localizedForms, .scriptPart(_, .localizedForms): true

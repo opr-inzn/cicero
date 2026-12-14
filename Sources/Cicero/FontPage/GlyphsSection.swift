@@ -286,7 +286,7 @@ struct GlyphsSection: View {
             ForEach(rows.indices, id: \.self) { row in
                 let above = row == 0 ? 0 : Self.runGap
                 GlyphRow(open: open, selection: selection, cells: rows[row].cells) { selected, marked in
-                    glyphRow(rows[row].cells, style: style, selected: selected, marked: marked)
+                    glyphRow(rows[row].cells, style: style, selected: selected, marked: marked, dots: !section.group.isStylisticSet)
                 }
                 .padding(.top, rows[row].label == nil ? 0 : above + Self.labelLine + Self.labelGap)
                 .overlay(alignment: .topLeading) {
@@ -316,7 +316,7 @@ struct GlyphsSection: View {
         return parts.joined(separator: " · ")
     }
 
-    private func glyphRow(_ cells: [Cell], style: Style, selected: Int?, marked: Set<Int>) -> GlyphGridRow {
+    private func glyphRow(_ cells: [Cell], style: Style, selected: Int?, marked: Set<Int>, dots: Bool) -> GlyphGridRow {
         let font = FontLoader.shared.font(style.face, size: Self.glyphSize, weight: style.weight, variations: style.variations)
         let open = open
         let actions = GridRowActions(open: { open.cell = cells[$0] },
@@ -331,7 +331,7 @@ struct GlyphsSection: View {
                                              GlyphMetrics.height(face: style.face, glyph: $0, weight: style.weight, variations: style.variations)
                                          }
                                      })
-        return GlyphGridRow(cells: cells.map { gridCell($0, in: font) }, columns: columns, face: style.face, generation: generation,
+        return GlyphGridRow(cells: cells.map { gridCell($0, in: font, dot: dots) }, columns: columns, face: style.face, generation: generation,
                             weight: style.weight, variations: style.variations, selected: selected, marked: marked, actions: actions)
     }
 
@@ -593,7 +593,7 @@ struct GlyphsSection: View {
         }
     }
 
-    private func gridCell(_ cell: Cell, in font: CTFont) -> GridCell {
+    private func gridCell(_ cell: Cell, in font: CTFont, dot: Bool) -> GridCell {
         let id = Self.cellID(cell)
         switch cell {
         case .character(let scalar):
@@ -602,9 +602,9 @@ struct GlyphsSection: View {
             }
             return GridCell(content: .text(Self.text(scalar)), id: id)
         case .feature(let glyph):
-            return GridCell(content: .glyph(glyph.glyph), isAlternate: cell.isAlternate, id: id)
+            return GridCell(content: .glyph(glyph.glyph), isAlternate: dot && cell.isAlternate, id: id)
         case .alternate(let alternate):
-            return GridCell(content: .glyph(alternate.glyph), isAlternate: cell.isAlternate, id: id)
+            return GridCell(content: .glyph(alternate.glyph), isAlternate: dot && cell.isAlternate, id: id)
         }
     }
 
