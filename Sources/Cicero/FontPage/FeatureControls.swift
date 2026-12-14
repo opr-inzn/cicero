@@ -223,7 +223,8 @@ struct SamplePair: View {
 
     static func columns(for pairs: [Images]) -> Columns? {
         guard !pairs.isEmpty else { return nil }
-        return Columns(before: pairs.map(\.before.size.width).max() ?? 0, after: pairs.map(\.after.size.width).max() ?? 0)
+        let side = pairs.flatMap { [$0.before.size.width, $0.after.size.width] }.max() ?? 0
+        return Columns(before: side, after: side)
     }
 
     private nonisolated static func images(for sample: FeatureSample, face: FontFace) -> Images? {
