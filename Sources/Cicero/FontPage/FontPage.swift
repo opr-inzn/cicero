@@ -392,6 +392,7 @@ private struct TypeTester: View {
     @State private var caseChange: CaseChange?
     @State private var pin: FaceID?
     @State private var featureGroups: Loaded<[FontFeatureGroup]>?
+    @State private var dockHeight: CGFloat = 38
     @Bindable private var textStore = TesterTextStore.shared
     private var testerStore: StyleTesterStore { .shared }
 
@@ -410,15 +411,6 @@ private struct TypeTester: View {
         let canAdd = canAdd(besides: shown)
         let outside: Set<FaceID> = testers.isEmpty ? [] : Set(family.faces.filter { wholeID(of: $0.id) == nil }.map(\.id))
         VStack(alignment: .leading, spacing: 0) {
-            TesterControls {
-                stylePicker(isAdjusted: !variations.isEmpty, canAdd: canAdd,
-                            taken: testers.isEmpty ? [] : Set(shown.dropFirst()).union(outside),
-                            selection: choice(face: face, isAdjusted: !variations.isEmpty))
-                sliders
-                buttons(face: face.face)
-            }
-            .padding(.top, 12)
-            .onAppear { if tracking != tracking.rounded() { tracking = tracking.rounded() } }
             if testers.isEmpty {
                 ReadingFonts(paths: [face.face.path]) {
                     TesterText(family: family, face: face.face, font: font(face, weight: weight, variations: variations),
@@ -459,6 +451,34 @@ private struct TypeTester: View {
                 }
             }
         }
+        .padding(.top, 12)
+        .padding(.bottom, dockHeight + 28)
+        .overlay(alignment: .bottom) {
+            DockLayout {
+                stylePicker(isAdjusted: !variations.isEmpty, canAdd: canAdd,
+                            taken: testers.isEmpty ? [] : Set(shown.dropFirst()).union(outside),
+                            selection: choice(face: face, isAdjusted: !variations.isEmpty), inDock: true)
+                if family.faces.count > 1 { DockDivider() }
+                sizeControl
+                ScrubValue(title: "Tracking", symbol: "arrow.left.and.right.text.vertical", value: $tracking, range: -10...40, unit: "%")
+                    .help("Extra space between letters, as a percentage of the em, added to the font’s kerning. Drag left or right, or click to type.")
+                ScrubValue(title: "Leading", symbol: "arrow.up.and.down.text.horizontal",
+                           value: Binding { preview.lineSpacing } set: { preview.lineSpacing = $0 },
+                           range: PreviewSettings.lineSpacings, step: 5, unit: "%")
+                    .help("Line spacing, as a percentage of the font size. Drag left or right, or click to type.")
+                DockDivider()
+                IconSegments(options: SampleAlignment.allCases.map { ($0.icon, $0) }, selection: $alignment)
+                    .help("Align left, center or right")
+                CaseButtons { caseChange = .next($0, after: caseChange) }
+                DockDivider()
+                featureButtons(face: face.face)
+            }
+            .padding(6)
+            .glass(in: .rect(cornerRadius: 19, style: .continuous))
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dockHeight = $0 }
+            .padding(.bottom, 14)
+        }
+        .onAppear { if tracking != tracking.rounded() { tracking = tracking.rounded() } }
         .padding(.horizontal, 24)
         .loading($featureGroups, for: FileFace(face.face), cached: { [model] in model.pageFeatures.features(of: face.face) }) { [model] in
             await model.pageFeatures.features(loading: face.face)
@@ -641,9 +661,9 @@ private struct TypeTester: View {
 
     @ViewBuilder
     private func stylePicker(isAdjusted: Bool, canAdd: Bool, taken: Set<FaceID>,
-                             selection: Binding<StyleChoice>) -> some View {
+                             selection: Binding<StyleChoice>, inDock: Bool = false) -> some View {
         if family.faces.count > 1 {
-            Menu {
+            let menu = Menu {
                 Picker("Style", selection: selection) {
                     ForEach(family.faces) {
                         Text($0.face.styleName).tag(StyleChoice.style($0.id))
@@ -676,10 +696,15 @@ private struct TypeTester: View {
             }
             .menuStyle(.button)
             .menuIndicator(.hidden)
-            .buttonStyle(StillPushButtonStyle())
+            Group {
+                if inDock {
+                    menu.buttonStyle(DockButtonStyle())
+                } else {
+                    menu.buttonStyle(StillPushButtonStyle())
+                }
+            }
             .fixedSize()
             .help("Choose which style to preview (defaults to Regular, or a style matched by your search)")
-            .layoutValue(key: TesterControls.RoleKey.self, value: .menu)
         }
     }
 
@@ -704,38 +729,22 @@ private struct TypeTester: View {
         }
     }
 
-    @ViewBuilder
-    private var sliders: some View {
-        slider("Size", symbol: "textformat", $size, range: 12...240, unit: " pt")
-            .help("Font size in points")
-        slider("Tracking", symbol: "arrow.left.and.right.text.vertical", $tracking, range: -10...40, unit: "%")
-            .help("Extra space between letters, as a percentage of the em, added to the font’s kerning")
-        slider("Leading", symbol: "arrow.up.and.down.text.horizontal",
-               Binding { preview.lineSpacing } set: { preview.lineSpacing = $0 }, range: PreviewSettings.lineSpacings, step: 5, unit: "%")
-            .help("Line spacing, as a percentage of the font size")
-    }
-
-    private func slider(_ title: String, symbol: String, _ value: Binding<Double>, range: ClosedRange<Double>, step: Double = 1,
-                        unit: String) -> some View {
-        Group {
-            Image(systemName: symbol)
-                .help(title)
+    private var sizeControl: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "textformat.size")
                 .foregroundStyle(.secondary)
-                .fixedSize()
-                .layoutValue(key: TesterControls.RoleKey.self, value: .label)
-            ValueSlider(value: value, range: range, step: step)
-                .frame(minWidth: 80, idealWidth: 80, maxWidth: .infinity)
-                .layoutValue(key: TesterControls.RoleKey.self, value: .slider)
-            ValueField(title, value: value, range: range, step: step, unit: unit, alignment: .leading)
-                .layoutValue(key: TesterControls.RoleKey.self, value: .value)
+            ValueSlider(value: $size, range: 12...240)
+                .frame(minWidth: 70, idealWidth: 150, maxWidth: 150)
+            ValueField("Size", value: $size, range: 12...240, unit: " pt", alignment: .leading)
         }
+        .padding(.leading, 8)
+        .padding(.trailing, 4)
+        .help("Font size in points")
+        .layoutValue(key: DockLayout.FlexibleKey.self, value: true)
     }
 
     @ViewBuilder
-    private func buttons(face: FontFace) -> some View {
-        IconSegments(options: SampleAlignment.allCases.map { ($0.icon, $0) }, selection: $alignment)
-            .help("Align left, center or right")
-        CaseButtons { caseChange = .next($0, after: caseChange) }
+    private func featureButtons(face: FontFace) -> some View {
         let key = FileFace(face)
         let groups = model.pageFeatures.features(of: face) ?? (featureGroups?.id == AnyHashable(key) ? featureGroups?.value : nil)
         FeaturesButton(family: family, groups: groups ?? [], groupsID: groups == nil ? nil : AnyHashable(key))
@@ -775,7 +784,7 @@ private struct AxesButton: View {
         } label: {
             Label("Axes", systemImage: "slider.horizontal.3")
         }
-        .buttonStyle(StillPushButtonStyle())
+        .buttonStyle(DockButtonStyle())
         .background(PanelAnchor(panel: panel))
         .help("Show the style’s variable axes")
         .onChange(of: family.id) { panel.close() }
@@ -801,22 +810,120 @@ private struct AxesButton: View {
     }
 }
 
-private struct TesterControls: Layout {
-    enum Role {
-        case menu, label, slider, value, button
+private struct DockDivider: View {
+    var body: some View {
+        Rectangle()
+            .fill(.separator)
+            .frame(width: 1)
+            .padding(.horizontal, 3)
+            .layoutValue(key: DockLayout.DividerKey.self, value: true)
+    }
+}
+
+struct DockButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        DockButton(label: configuration.label, isPressed: configuration.isPressed)
     }
 
-    struct RoleKey: LayoutValueKey {
-        static let defaultValue = Role.button
+    private struct DockButton: View {
+        let label: Configuration.Label
+        let isPressed: Bool
+        @Environment(\.isEnabled) private var isEnabled
+        @State private var isHovered = false
+
+        var body: some View {
+            label
+                .foregroundStyle(isEnabled ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+                .padding(.horizontal, 10)
+                .frame(minHeight: 26)
+                .background(isPressed ? AnyShapeStyle(.fill.secondary) : isHovered && isEnabled ? AnyShapeStyle(.fill.tertiary) : AnyShapeStyle(.clear),
+                            in: .capsule)
+                .contentShape(.capsule)
+                .onHover { isHovered = $0 }
+        }
+    }
+}
+
+private struct ScrubValue: View {
+    let title: String
+    let symbol: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    var step: Double = 1
+    let unit: String
+    @State private var isEditing = false
+    @State private var start: Double?
+    @State private var isHovered = false
+
+    private let pointsPerStep: CGFloat = 3
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol)
+                .foregroundStyle(.secondary)
+            if isEditing {
+                ValueField(title, value: $value, range: range, step: step, unit: unit, alignment: .leading, editing: $isEditing)
+            } else {
+                ZStack(alignment: .leading) {
+                    Text(text(range.lowerBound)).hidden()
+                    Text(text(range.upperBound)).hidden()
+                    Text(text(value))
+                }
+                .monospacedDigit()
+            }
+        }
+        .padding(.horizontal, 9)
+        .frame(minHeight: 26)
+        .background(isEditing || !(isHovered || start != nil) ? AnyShapeStyle(.clear) : AnyShapeStyle(.fill.tertiary), in: .capsule)
+        .contentShape(.capsule)
+        .onHover { isHovered = $0 }
+        .pointerStyle(isEditing ? nil : .columnResize)
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { drag in
+                let from = start ?? value
+                if start == nil { start = from }
+                let steps = (drag.translation.width / pointsPerStep).rounded()
+                let new = min(max(((from + steps * step) / step).rounded() * step, range.lowerBound), range.upperBound)
+                if abs(new - value) > step / 1000 { value = new }
+            }
+            .onEnded { drag in
+                start = nil
+                if abs(drag.translation.width) < 2, abs(drag.translation.height) < 2 { isEditing = true }
+            },
+            including: isEditing ? .subviews : .all)
+    }
+
+    private func text(_ number: Double) -> String {
+        number.formatted(.number.grouping(.never).precision(.fractionLength(0...1))) + unit
+    }
+}
+
+private struct DockLayout: Layout {
+    struct DividerKey: LayoutValueKey {
+        static let defaultValue = false
+    }
+
+    struct FlexibleKey: LayoutValueKey {
+        static let defaultValue = false
     }
 
     struct Cache {
-        var roles: [Role]
         var sizes: [CGSize]
+        var least: [CGFloat]
+        var dividers: [Bool]
     }
 
+    private let spacing: CGFloat = 4
+    private let lineSpacing: CGFloat = 6
+    private let dividerHeight: CGFloat = 18
+
     func makeCache(subviews: Subviews) -> Cache {
-        Cache(roles: subviews.map { $0[RoleKey.self] }, sizes: subviews.map { $0.sizeThatFits(.unspecified) })
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let least = subviews.indices.map { index in
+            subviews[index][FlexibleKey.self] ? min(sizes[index].width, subviews[index].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width)
+                                              : sizes[index].width
+        }
+        return Cache(sizes: sizes, least: least, dividers: subviews.map { $0[DividerKey.self] })
     }
 
     func updateCache(_ cache: inout Cache, subviews: Subviews) {
@@ -824,96 +931,99 @@ private struct TesterControls: Layout {
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
-        let proposed = proposal.width.flatMap { $0.isFinite ? $0 : nil }
-        guard !fitsOneRow(width: proposed, cache) else {
-            let row = Array(cache.roles.indices)
-            return CGSize(width: proposed ?? width(of: row, cache), height: height(of: row, cache))
-        }
-        let (top, bottom) = twoRows(cache)
-        return CGSize(width: proposed ?? max(width(of: top, cache), width(of: bottom, cache)),
-                      height: height(of: top, cache) + 10 + height(of: bottom, cache))
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil }
+        let lines = lines(width: width, cache)
+        guard !lines.isEmpty else { return .zero }
+        let widest = lines.map { shownWidth(of: $0, in: width, cache) }.max() ?? 0
+        let height = lines.map { height(of: $0, cache) }.reduce(0, +) + lineSpacing * CGFloat(lines.count - 1)
+        return CGSize(width: widest, height: height)
     }
-
-    static let longestSlider: CGFloat = 180
-    static let shortestSliderInOneRow: CGFloat = 140
-    static let groupGap: CGFloat = 16
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
-        guard !fitsOneRow(width: bounds.width, cache) else {
-            place(Array(cache.roles.indices), in: bounds, subviews, cache, grouped: true)
-            return
-        }
-        let (top, bottom) = twoRows(cache)
-        let topHeight = height(of: top, cache)
-        let buttons = top.filter { cache.roles[$0] == .button }
-        var x = bounds.minX
-        for index in top {
-            if index == buttons.first { x = max(x, bounds.maxX - width(of: buttons, cache)) }
-            subviews[index].place(at: CGPoint(x: x, y: bounds.minY + topHeight / 2), anchor: .leading,
-                                  proposal: ProposedViewSize(cache.sizes[index]))
-            x += cache.sizes[index].width + 16
-        }
-        let rest = CGRect(x: bounds.minX, y: bounds.minY + topHeight + 10, width: bounds.width, height: height(of: bottom, cache))
-        place(bottom, in: rest, subviews, cache)
-    }
-
-    private func place(_ row: [Int], in bounds: CGRect, _ subviews: Subviews, _ cache: Cache, grouped: Bool = false) {
-        let sliders = row.filter { cache.roles[$0] == .slider }
-        let room = max(0, bounds.width - width(of: row, cache))
-        var extra = room / CGFloat(max(1, sliders.count))
-        var before: CGFloat = 0, after: CGFloat = 0
-        let group = row.filter { [.label, .slider, .value].contains(cache.roles[$0]) }
-        if grouped, let first = group.first, let last = group.last, let slider = sliders.first {
-            extra = min(extra, max(0, Self.longestSlider - cache.sizes[slider].width))
-            let left = room - extra * CGFloat(sliders.count)
-            switch (first != row.first, last != row.last) {
-            case (true, true): (before, after) = (min(left / 2, Self.groupGap), min(left / 2, Self.groupGap))
-            case (false, true): after = min(left, Self.groupGap)
-            case (true, false): before = min(left, Self.groupGap)
-            case (false, false): break
+        let lines = lines(width: bounds.width, cache)
+        var placed = Set<Int>()
+        var y = bounds.minY
+        for line in lines {
+            let lineHeight = height(of: line, cache)
+            let lineWidth = shownWidth(of: line, in: bounds.width, cache)
+            let overflow = max(0, idealWidth(of: line, cache) - lineWidth)
+            let shrinkable = line.map { cache.sizes[$0].width - cache.least[$0] }.reduce(0, +)
+            var x = bounds.minX + max(0, (bounds.width - lineWidth) / 2)
+            for (position, index) in line.enumerated() {
+                if position > 0 { x += spacing }
+                let room = cache.sizes[index].width - cache.least[index]
+                let width = cache.sizes[index].width - (shrinkable > 0 ? overflow * room / shrinkable : 0)
+                let height = cache.dividers[index] ? dividerHeight : cache.sizes[index].height
+                subviews[index].place(at: CGPoint(x: x, y: y + lineHeight / 2), anchor: .leading,
+                                      proposal: ProposedViewSize(width: width, height: height))
+                placed.insert(index)
+                x += width
             }
-            extra += (left - before - after) / CGFloat(sliders.count)
+            y += lineHeight + lineSpacing
         }
-        let afterGroup = group.last.flatMap { last in row.drop { $0 != last }.dropFirst().first }
-        var x = bounds.minX
-        for index in row {
-            let size = cache.sizes[index]
-            if let previous = row.last(where: { $0 < index }) { x += gap(between: previous, and: index, cache) }
-            if index == group.first { x += before }
-            if index == afterGroup { x += after }
-            let width = cache.roles[index] == .slider ? size.width + extra : size.width
-            subviews[index].place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading,
-                                  proposal: ProposedViewSize(width: width, height: size.height))
-            x += width
+        for index in subviews.indices where !placed.contains(index) {
+            subviews[index].place(at: CGPoint(x: bounds.minX, y: bounds.minY), proposal: ProposedViewSize(width: 0, height: 0))
         }
     }
 
-    private func fitsOneRow(width: CGFloat?, _ cache: Cache) -> Bool {
-        guard let width else { return true }
-        let sliders = cache.roles.indices.filter { cache.roles[$0] == .slider }
-        let missing = sliders.map { max(0, Self.shortestSliderInOneRow - cache.sizes[$0].width) }.reduce(0, +)
-        return self.width(of: Array(cache.roles.indices), cache) + missing <= width
-    }
-
-    private func twoRows(_ cache: Cache) -> (top: [Int], bottom: [Int]) {
-        let top = cache.roles.indices.filter { cache.roles[$0] == .menu || cache.roles[$0] == .button }
-        return (top, cache.roles.indices.filter { [.label, .slider, .value].contains(cache.roles[$0]) })
-    }
-
-    private func gap(between previous: Int, and index: Int, _ cache: Cache) -> CGFloat {
-        let inGroup = { [.label, .slider, .value].contains(cache.roles[$0]) }
-        if inGroup(previous) != inGroup(index) { return 32 }
-        return cache.roles[index] == .slider || cache.roles[index] == .value ? 8 : 16
-    }
-
-    private func width(of row: [Int], _ cache: Cache) -> CGFloat {
-        zip(row, row.dropFirst()).reduce(row.map { cache.sizes[$0].width }.reduce(0, +)) { width, pair in
-            width + gap(between: pair.0, and: pair.1, cache)
+    private func lines(width: CGFloat?, _ cache: Cache) -> [[Int]] {
+        var groups: [[Int]] = [[]]
+        var dividerBefore: [Int?] = [nil]
+        for index in cache.sizes.indices {
+            if cache.dividers[index] {
+                groups.append([])
+                dividerBefore.append(index)
+            } else {
+                groups[groups.count - 1].append(index)
+            }
         }
+        func fits(_ line: [Int]) -> Bool {
+            guard let width else { return true }
+            return leastWidth(of: line, cache) <= width
+        }
+        var lines: [[Int]] = []
+        var current: [Int] = []
+        for (number, group) in groups.enumerated() where !group.isEmpty {
+            let joined = current.isEmpty ? group : current + (dividerBefore[number].map { [$0] } ?? []) + group
+            if fits(joined) {
+                current = joined
+                continue
+            }
+            if !current.isEmpty { lines.append(current) }
+            current = []
+            if fits(group) {
+                current = group
+                continue
+            }
+            for index in group {
+                if current.isEmpty || fits(current + [index]) {
+                    current.append(index)
+                } else {
+                    lines.append(current)
+                    current = [index]
+                }
+            }
+        }
+        if !current.isEmpty { lines.append(current) }
+        return lines
     }
 
-    private func height(of row: [Int], _ cache: Cache) -> CGFloat {
-        row.map { cache.sizes[$0].height }.max() ?? 0
+    private func idealWidth(of line: [Int], _ cache: Cache) -> CGFloat {
+        line.map { cache.sizes[$0].width }.reduce(0, +) + spacing * CGFloat(max(0, line.count - 1))
+    }
+
+    private func leastWidth(of line: [Int], _ cache: Cache) -> CGFloat {
+        line.map { cache.least[$0] }.reduce(0, +) + spacing * CGFloat(max(0, line.count - 1))
+    }
+
+    private func shownWidth(of line: [Int], in width: CGFloat?, _ cache: Cache) -> CGFloat {
+        let ideal = idealWidth(of: line, cache)
+        guard let width else { return ideal }
+        return min(ideal, max(width, leastWidth(of: line, cache)))
+    }
+
+    private func height(of line: [Int], _ cache: Cache) -> CGFloat {
+        line.filter { !cache.dividers[$0] }.map { cache.sizes[$0].height }.max() ?? 0
     }
 }
 

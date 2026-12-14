@@ -470,6 +470,7 @@ struct ValueField: View {
     var unit = ""
     var alignment = HorizontalAlignment.trailing
     var scope: AnyHashable? = nil
+    var editing: Binding<Bool>? = nil
     @State private var text = ""
     @State private var edited = false
     @State private var owner: (binding: Binding<Double>, range: ClosedRange<Double>, step: Double)?
@@ -477,7 +478,7 @@ struct ValueField: View {
     @State private var outsideClicks = FieldOutsideClicks()
 
     init(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, step: Double = 1, unit: String = "",
-         alignment: HorizontalAlignment = .trailing, scope: AnyHashable? = nil) {
+         alignment: HorizontalAlignment = .trailing, scope: AnyHashable? = nil, editing: Binding<Bool>? = nil) {
         self.title = title
         _value = value
         self.range = range
@@ -485,7 +486,8 @@ struct ValueField: View {
         self.unit = unit
         self.alignment = alignment
         self.scope = scope
-        // The number from the start, not once it appears: a field measured before it's on screen, as `TesterControls` does, would measure as wide as its title, which it shows while empty.
+        self.editing = editing
+        // The number from the start, not once it appears: a field measured before it's on screen, as `DockLayout` does, would measure as wide as its title, which it shows while empty.
         _text = State(initialValue: Self.formatted(value.wrappedValue, step: step))
     }
 
@@ -510,6 +512,8 @@ struct ValueField: View {
         .onAppear {
             edited = false
             text = formatted(value)
+            // A turn later: the field isn't in the window yet when it first appears.
+            if editing?.wrappedValue == true { DispatchQueue.main.async { isFocused = true } }
         }
         .onChange(of: scope) { _, _ in
             if edited { commit() }
@@ -531,6 +535,7 @@ struct ValueField: View {
                 owner = nil
                 edited = false
                 text = formatted(value)
+                editing?.wrappedValue = false
             }
         }
     }

@@ -278,7 +278,7 @@ struct FeaturesButton: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .buttonStyle(StillPushButtonStyle())
+        .buttonStyle(DockButtonStyle())
         .background(PanelAnchor(panel: panel))
         .disabled(groups.isEmpty && groupsID != nil)
         .help(groups.isEmpty && groupsID != nil ? "This style has no OpenType features" : "Show the font’s OpenType features")
