@@ -142,7 +142,9 @@ private struct PagePreloader: View {
         Color.clear
             .onChange(of: model.selectedIDs, initial: true) {
                 guard model.selectedIDs.count == 1, let id = model.selectedIDs.first, let family = model.family(id) else { return }
-                model.pageContents.prepare(model.previewStyle(of: family).face.face)
+                let face = model.previewStyle(of: family).face.face
+                model.pageContents.prepare(face)
+                model.pageFeatures.prepare(face)
             }
     }
 }

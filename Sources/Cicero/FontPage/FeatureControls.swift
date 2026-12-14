@@ -264,7 +264,7 @@ struct FeaturesButton: View {
     @Environment(AppModel.self) private var model
     let family: Family
     let groups: [FontFeatureGroup]
-    let groupsID: AnyHashable?
+    let groupsID: AnyHashable
     @StateObject private var panel = PopoverPanel()
 
     var body: some View {
@@ -287,10 +287,7 @@ struct FeaturesButton: View {
     }
 
     private var content: AnyView {
-        if groupsID == nil {
-            return AnyView(ProgressView("Loading features…").frame(width: 300, height: 80))
-        }
-        return AnyView(FeatureList(family: family, groups: groups, maxHeight: 460)
+        AnyView(FeatureList(family: family, groups: groups, maxHeight: 460)
             .frame(width: 300)
             .environment(model))
     }

@@ -391,7 +391,6 @@ private struct TypeTester: View {
     @State private var ownScripts: [UUID: OwnScriptText] = [:]
     @State private var caseChange: CaseChange?
     @State private var pin: FaceID?
-    @State private var featureGroups: Loaded<[FontFeatureGroup]>?
     @Bindable private var textStore = TesterTextStore.shared
     private var testerStore: StyleTesterStore { .shared }
 
@@ -460,9 +459,6 @@ private struct TypeTester: View {
             }
         }
         .padding(.horizontal, 24)
-        .loading($featureGroups, for: FileFace(face.face), cached: { [model] in model.pageFeatures.features(of: face.face) }) { [model] in
-            await model.pageFeatures.features(loading: face.face)
-        }
         .onChange(of: Shown(family: family.id, pinned: model.pageStyleID, faces: family.faces.map(\.id), whole: whole.faces.map(\.id)),
                   initial: true) { old, new in
             guard model.openFamilyID == family.id else { return }
@@ -736,10 +732,9 @@ private struct TypeTester: View {
         IconSegments(options: SampleAlignment.allCases.map { ($0.icon, $0) }, selection: $alignment)
             .help("Align left, center or right")
         CaseButtons { caseChange = .next($0, after: caseChange) }
-        let key = FileFace(face)
-        let groups = model.pageFeatures.features(of: face) ?? (featureGroups?.id == AnyHashable(key) ? featureGroups?.value : nil)
-        if groups?.isEmpty != true {
-            FeaturesButton(family: family, groups: groups ?? [], groupsID: groups == nil ? nil : AnyHashable(key))
+        let groups = model.pageFeatures.features(ensuring: face)
+        if !groups.isEmpty {
+            FeaturesButton(family: family, groups: groups, groupsID: AnyHashable(FileFace(face)))
         }
         if !face.axes.isEmpty {
             AxesButton(family: family)

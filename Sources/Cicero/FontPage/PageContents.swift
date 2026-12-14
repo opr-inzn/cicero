@@ -154,19 +154,29 @@ final class PageContents {
 
 final class PageFeatures {
     private var ready: [FileFace: [FontFeatureGroup]] = [:]
+    private var recent: [FileFace] = []
     private var loading: [FileFace: Task<[FontFeatureGroup], Never>] = [:]
+    private static let kept = 64
 
     func features(of face: FontFace) -> [FontFeatureGroup]? {
         ready[FileFace(face)]
     }
 
-    func prepare(_ face: FontFace) {
-        if features(of: face) == nil { _ = task(for: face) }
+    func features(ensuring face: FontFace) -> [FontFeatureGroup] {
+        let key = FileFace(face)
+        if let groups = ready[key] {
+            if recent.last != key { keep(groups, for: key) }
+            return groups
+        }
+        loading[key]?.cancel()
+        loading[key] = nil
+        let groups = FontFeatureGroup.load(for: face)
+        keep(groups, for: key)
+        return groups
     }
 
-    func features(loading face: FontFace) async -> [FontFeatureGroup] {
-        if let features = features(of: face) { return features }
-        return await task(for: face).value
+    func prepare(_ face: FontFace) {
+        if features(of: face) == nil { _ = task(for: face) }
     }
 
     private func task(for face: FontFace) -> Task<[FontFeatureGroup], Never> {
@@ -176,7 +186,7 @@ final class PageFeatures {
             let features = await Task.detached(priority: .userInitiated) { FontFeatureGroup.load(for: face) }.value
             if !Task.isCancelled, loading[key] != nil {
                 loading[key] = nil
-                ready[key] = features
+                keep(features, for: key)
             }
             return features
         }
@@ -184,9 +194,20 @@ final class PageFeatures {
         return task
     }
 
-    func forget() {
-        for task in loading.values { task.cancel() }
-        ready = [:]
-        loading = [:]
+    func forget(paths: Set<String>) {
+        guard !paths.isEmpty else { return }
+        for (key, task) in loading where paths.contains(key.id.path) {
+            task.cancel()
+            loading[key] = nil
+        }
+        for key in recent where paths.contains(key.id.path) { ready[key] = nil }
+        recent.removeAll { paths.contains($0.id.path) }
+    }
+
+    private func keep(_ groups: [FontFeatureGroup], for key: FileFace) {
+        ready[key] = groups
+        recent.removeAll { $0 == key }
+        recent.append(key)
+        if recent.count > Self.kept { ready[recent.removeFirst()] = nil }
     }
 }
