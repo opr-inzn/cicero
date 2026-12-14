@@ -235,7 +235,7 @@ final class AppModel {
         set { infoPanel = newValue ? (infoFits ? .shown : .forced) : .hidden }
     }
     var familyFeatures: [String: [FeatureSetting]] = [:]
-    var featurePreview: FeaturePreview?
+    var featureFlash: FeatureFlash?
     var familyAxes: [String: AdjustedAxes] = [:]
 
     // MARK: Prompts
@@ -779,6 +779,7 @@ final class AppModel {
         FontLoader.shared.invalidate(paths: new.changedPaths)
         pageContents.forget(paths: new.changedPaths)
         pageFeatures.forget(paths: new.changedPaths)
+        FeatureSampleStore.shared.forget(paths: new.changedPaths)
         scanner.tookChanges(new.changedPaths)
         FontLoader.shared.prefetch(visibleFamilies.prefix(Self.readAheadFirst).map(\.regular.face))
         if first || rebuilding || !new.changedPaths.isEmpty || previousFaces != new.families.map(\.regular.face.id) {
@@ -1460,11 +1461,10 @@ enum DownloadReason {
     }
 }
 
-struct FeaturePreview: Equatable {
+struct FeatureFlash: Equatable {
     let family: String
-    let control: String
-    let settings: [FeatureSetting]
-    let compared: [FeatureSetting]
+    let former: [FeatureSetting]
+    let id = UUID()
 }
 
 struct AdjustedAxes: Equatable {

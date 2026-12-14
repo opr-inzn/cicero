@@ -23,30 +23,15 @@ private struct FeatureChoices {
     }
 
     func choose(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) {
-        let list = control.choosing(choice, in: settings)
+        change(to: control.choosing(choice, in: settings))
+    }
+
+    func reset() { change(to: []) }
+
+    private func change(to list: [FeatureSetting]) {
+        let former = settings
         model.familyFeatures[family.id] = list.isEmpty ? nil : list
-        endPreview()
-    }
-
-    func reset() {
-        model.familyFeatures[family.id] = nil
-        endPreview()
-    }
-
-    func preview(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control, id: String, hovering: Bool) {
-        if hovering {
-            let isChosen = control.chosen(in: settings).id == choice.id
-            let shown = isChosen ? settings : control.choosing(choice, in: settings)
-            let compared = isChosen ? control.choosing(control.choices[0], in: settings) : settings
-            let preview = FeaturePreview(family: family.id, control: id, settings: shown, compared: compared)
-            if model.featurePreview != preview { model.featurePreview = preview }
-        } else if let shown = model.featurePreview, shown.family == family.id, shown.control == id {
-            model.featurePreview = nil
-        }
-    }
-
-    func endPreview() {
-        if model.featurePreview != nil { model.featurePreview = nil }
+        if list != former { model.flashFeatures(of: family.id, from: former) }
     }
 }
 
@@ -55,11 +40,15 @@ private struct FeatureChoices {
 private struct FeatureList: View {
     @Environment(AppModel.self) private var model
     let family: Family
+    let face: FontFace
     let groups: [FontFeatureGroup]
     let maxHeight: CGFloat
 
     var body: some View {
         let choices = FeatureChoices(model: model, family: family)
+        let found = FeatureSampleStore.shared.samples(for: face, shown: sampled)
+        let samples = found.pairs
+        let columns = found.columns
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(groups) { group in
@@ -75,7 +64,7 @@ private struct FeatureList: View {
                                     .help("Turn every feature back to the font’s default")
                             }
                         }
-                        controls(group, choices)
+                        controls(group, choices, samples, columns)
                     }
                 }
             }
@@ -86,13 +75,23 @@ private struct FeatureList: View {
         .scrollIndicatorsFlash(onAppear: false)
         .frame(maxHeight: maxHeight)
         .fixedSize(horizontal: false, vertical: true)
-        .onDisappear { FeatureChoices(model: model, family: family).endPreview() }
     }
 
-    private func controls(_ group: FontFeatureGroup, _ choices: FeatureChoices) -> some View {
+    private var sampled: [FeatureSamples.Shown] {
+        groups.flatMap { group in
+            group.controls.filter(isPaired).flatMap { control in control.choices.dropFirst().map { FeatureSamples.Shown(control: control, choice: $0) } }
+                + group.controls.filter(\.isSwitch).map { FeatureSamples.Shown(control: $0, choice: $0.choices[1]) }
+        }
+    }
+
+    private func controls(_ group: FontFeatureGroup, _ choices: FeatureChoices, _ samples: [String: SamplePair.Images],
+                          _ columns: SamplePair.Columns?) -> some View {
         let paired = group.controls.filter(isPaired)
         let pickers = group.controls.filter { !$0.isSwitch && !isPaired($0) }
         let isFigures = group.kind == .figures
+        let shown = paired.flatMap { control in control.choices.dropFirst().map { FeatureSamples.key(control, $0) } }
+            + group.controls.filter(\.isSwitch).map { FeatureSamples.key($0, $0.choices[1]) }
+        let column = shown.contains { samples[$0] != nil } ? columns : nil
         return VStack(alignment: .leading, spacing: 6) {
             if isFigures {
                 ForEach(pickers) { segments($0, choices) }
@@ -100,10 +99,9 @@ private struct FeatureList: View {
             ForEach(paired) { control in
                 ForEach(control.choices.dropFirst()) { choice in
                     Toggle(isOn: Binding { choices.chosen(control) == choice.id } set: { choices.choose($0 ? choice : control.choices[0], in: control) }) {
-                        label(choice.name, tag: choice.tag)
+                        label(choice.name, tag: choice.tag, sample: samples[FeatureSamples.key(control, choice)], column: column)
                     }
                     .toggleStyle(.checkbox)
-                    .previewing(choice, in: control, id: "\(control.id) \(choice.id)", choices)
                 }
             }
             if !pickers.isEmpty, !isFigures {
@@ -116,7 +114,7 @@ private struct FeatureList: View {
                     }
                 }
             }
-            ForEach(group.controls.filter(\.isSwitch)) { row($0, choices) }
+            ForEach(group.controls.filter(\.isSwitch)) { row($0, choices, samples[FeatureSamples.key($0, $0.choices[1])], column: column) }
         }
     }
 
@@ -124,12 +122,11 @@ private struct FeatureList: View {
         Text(group.name).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
     }
 
-    private func row(_ control: FontFeatureGroup.Control, _ choices: FeatureChoices) -> some View {
+    private func row(_ control: FontFeatureGroup.Control, _ choices: FeatureChoices, _ sample: SamplePair.Images?, column: SamplePair.Columns?) -> some View {
         Toggle(isOn: Binding { choices.isOn(control) } set: { choices.set(control, on: $0) }) {
-            label(control.name, tag: control.choices[1].tag ?? control.choices[0].tag)
+            label(control.name, tag: control.choices[1].tag ?? control.choices[0].tag, sample: sample, column: column)
         }
         .toggleStyle(.checkbox)
-        .previewing(control.choices[1], in: control, id: control.id, choices)
     }
 
     private static let pairedIDs: Set<String> = ["\(kNumberSpacingType)", "\(kNumberCaseType)"]
@@ -162,19 +159,131 @@ private struct FeatureList: View {
         }
     }
 
-    private func label(_ name: String, tag: String?) -> some View {
+    private func label(_ name: String, tag: String?, sample: SamplePair.Images? = nil, column: SamplePair.Columns? = nil) -> some View {
         HStack(spacing: 6) {
+            if let column {
+                ZStack {
+                    Color.clear.frame(width: column.width, height: 1)
+                    if let sample { SamplePair(images: sample, columns: column) }
+                }
+            }
             Text(name).lineLimit(1)
-            if let tag, tag != name { Text(tag).foregroundStyle(.secondary) }
+            if let tag, tag != name { Text(tag).lineLimit(1).fixedSize().foregroundStyle(.secondary) }
         }
     }
 }
 
-private extension View {
-    func previewing(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control, id: String, _ choices: FeatureChoices) -> some View {
-        frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(.rect)
-            .onHover { choices.preview(choice, in: control, id: id, hovering: $0) }
+struct SamplePair: View {
+    struct Columns {
+        let before: CGFloat
+        let after: CGFloat
+        var width: CGFloat { before + after + SamplePair.arrow + 2 * SamplePair.gap }
+    }
+
+    struct Images: @unchecked Sendable {
+        let before: NSImage
+        let after: NSImage
+    }
+
+    struct Found: @unchecked Sendable {
+        var pairs: [String: Images] = [:]
+        var columns: Columns?
+    }
+
+    let images: Images
+    let columns: Columns
+
+    static let arrow: CGFloat = 9
+    static let gap: CGFloat = 3
+    private static let size: CGFloat = 15
+    private static let tallest: CGFloat = 20
+    private static let widest: CGFloat = 40
+
+    var body: some View {
+        HStack(spacing: Self.gap) {
+            Image(nsImage: images.before).frame(width: columns.before)
+            Image(systemName: "arrow.right")
+                .font(.system(size: 8, weight: .semibold))
+                .foregroundStyle(.tertiary)
+                .frame(width: Self.arrow)
+            Image(nsImage: images.after).frame(width: columns.after)
+        }
+    }
+
+    nonisolated static func found(_ samples: [String: FeatureSample], face: FontFace) -> Found {
+        let pairs = samples.compactMapValues { images(for: $0, face: face) }
+        guard !pairs.isEmpty else { return Found() }
+        let columns = Columns(before: pairs.values.map(\.before.size.width).max() ?? 0, after: pairs.values.map(\.after.size.width).max() ?? 0)
+        return Found(pairs: pairs, columns: columns)
+    }
+
+    private nonisolated static func images(for sample: FeatureSample, face: FontFace) -> Images? {
+        let lines = [sample.off, sample.on].map { features in
+            let font = FontLoader.shared.font(face, size: size, features: features, cached: features.isEmpty)
+            return CTLineCreateWithAttributedString(NSAttributedString(string: sample.text, attributes: [
+                .font: font as NSFont, NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
+            ]) as CFAttributedString)
+        }
+        let plain = FontLoader.shared.font(face, size: size)
+        let inks = lines.map { CTLineGetBoundsWithOptions($0, .useGlyphPathBounds) }.map { $0.isNull ? .zero : $0 }
+        let top = max(CTFontGetAscent(plain), inks.map(\.maxY).max() ?? 0) + 1
+        let bottom = min(-CTFontGetDescent(plain), inks.map(\.minY).min() ?? 0) - 1
+        let wide = (inks.map(\.width).max() ?? 0) + 2
+        guard top > bottom else { return nil }
+        let scale = min(1, tallest / (top - bottom), widest / max(1, wide))
+        let height = min(tallest, max(1, ((top - bottom) * scale).rounded(.up)))
+        let drawn = zip(lines, inks).map { line, ink in
+            let image = NSImage(size: NSSize(width: max(1, ((ink.width + 2) * scale).rounded(.up)), height: height), flipped: false) { _ in
+                guard let context = NSGraphicsContext.current?.cgContext else { return false }
+                context.scaleBy(x: scale, y: scale)
+                context.setFillColor(NSColor.black.cgColor)
+                context.textPosition = CGPoint(x: 1 - ink.minX, y: -bottom)
+                CTLineDraw(line, context)
+                return true
+            }
+            image.isTemplate = true
+            return image
+        }
+        return Images(before: drawn[0], after: drawn[1])
+    }
+}
+
+@Observable
+final class FeatureSampleStore {
+    static let shared = FeatureSampleStore()
+    private var ready: [FileFace: SamplePair.Found] = [:]
+    @ObservationIgnored private var recent: [FileFace] = []
+    @ObservationIgnored private var loading: [FileFace: Task<Void, Never>] = [:]
+    private static let kept = 16
+
+    func samples(for face: FontFace, shown: [FeatureSamples.Shown]) -> SamplePair.Found {
+        let key = FileFace(face)
+        if let found = ready[key] { return found }
+        guard loading[key] == nil else { return SamplePair.Found() }
+        loading[key] = Task {
+            let work = Task.detached(priority: .userInitiated) { () -> SamplePair.Found? in
+                guard let samples = FeatureSamples.find(shown, face: face), !Task.isCancelled else { return nil }
+                return SamplePair.found(samples, face: face)
+            }
+            let found = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            guard loading[key] != nil else { return }
+            loading[key] = nil
+            guard let found, key == FileFace(face) else { return }
+            ready[key] = found
+            recent.append(key)
+            if recent.count > Self.kept { ready[recent.removeFirst()] = nil }
+        }
+        return SamplePair.Found()
+    }
+
+    func forget(paths: Set<String>) {
+        guard !paths.isEmpty else { return }
+        for (key, task) in loading where paths.contains(key.id.path) {
+            task.cancel()
+            loading[key] = nil
+        }
+        for key in ready.keys where paths.contains(key.id.path) { ready[key] = nil }
+        recent.removeAll { paths.contains($0.id.path) }
     }
 }
 
@@ -294,6 +403,7 @@ struct OverlayScrollers: NSViewRepresentable {
 struct FeaturesButton: View {
     @Environment(AppModel.self) private var model
     let family: Family
+    let face: FontFace
     let groups: [FontFeatureGroup]
     let groupsID: AnyHashable
     @StateObject private var panel = PopoverPanel()
@@ -312,18 +422,14 @@ struct FeaturesButton: View {
         .buttonStyle(StillPushButtonStyle())
         .background(PanelAnchor(panel: panel))
         .help("Show the font’s OpenType features")
-        .onAppear { panel.onClose = { [model] in if model.featurePreview != nil { model.featurePreview = nil } } }
+        .onChange(of: groupsID) { panel.update(content) }
         .onChange(of: family.id) { panel.close() }
-        .onChange(of: groupsID) {
-            if model.featurePreview != nil { model.featurePreview = nil }
-            panel.update(content)
-        }
         .onDisappear { panel.close() }
     }
 
     private var content: AnyView {
-        AnyView(FeatureList(family: family, groups: groups, maxHeight: 460)
-            .frame(width: 300)
+        AnyView(FeatureList(family: family, face: face, groups: groups, maxHeight: 460)
+            .frame(width: 340)
             .environment(model))
     }
 }
@@ -350,7 +456,6 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
     private var monitor: Any?
     private var observers: [NSObjectProtocol] = []
     private var isInMenu = false
-    var onClose: (() -> Void)?
 
     private var isShown: Bool { popover?.isShown == true }
 
@@ -448,7 +553,6 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
     }
 
     private func stopWatching() {
-        onClose?()
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         observers.forEach(NotificationCenter.default.removeObserver)

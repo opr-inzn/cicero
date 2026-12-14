@@ -16,7 +16,7 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
     let roomAbove: CGFloat
     let roomBelow: CGFloat
     var caseChange: CaseChange?
-    var unpreviewed: CTFont?
+    var former: CTFont?
     let place: SampleSources.Place
     let showMessage: (String) -> Void
     @ViewBuilder let menu: () -> MenuContent
@@ -148,19 +148,19 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         let coordinator = context.coordinator
         guard let manager = view.textLayoutManager, let content = (view as? SampleTextView)?.content, let storage = view.textStorage
         else { return }
-        guard let unpreviewed, !CFEqual(unpreviewed, font) else {
+        guard let former, !CFEqual(former, font) else {
             coordinator.marks = nil
             if coordinator.hasMarks { coordinator.clearMarks(in: manager, view: view) }
             return
         }
         guard !view.hasMarkedText() else { return }
-        let marks = Marks(font: font, unpreviewed: unpreviewed, text: storage.string)
+        let marks = Marks(font: font, former: former, text: storage.string)
         guard marks != coordinator.marks else { return }
         coordinator.marks = marks
         let hadMarks = coordinator.hasMarks
         if hadMarks { coordinator.clearMarks(in: manager, view: view, redrawing: false) }
         let start = content.documentRange.location
-        for range in coordinator.ranges(changedFrom: unpreviewed, to: font, in: storage) {
+        for range in coordinator.ranges(changedFrom: former, to: font, in: storage) {
             guard let from = content.location(start, offsetBy: range.location), let to = content.location(from, offsetBy: range.length),
                   let textRange = NSTextRange(location: from, end: to) else { continue }
             manager.addRenderingAttribute(.foregroundColor, value: NSColor.controlAccentColor, for: textRange)
@@ -171,11 +171,11 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
 
     struct Marks: Equatable {
         let font: CTFont
-        let unpreviewed: CTFont
+        let former: CTFont
         let text: String
 
         static func == (a: Marks, b: Marks) -> Bool {
-            CFEqual(a.font, b.font) && CFEqual(a.unpreviewed, b.unpreviewed) && a.text == b.text
+            CFEqual(a.font, b.font) && CFEqual(a.former, b.former) && a.text == b.text
         }
     }
 
@@ -308,13 +308,13 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
             return paragraph
         }
 
-        func ranges(changedFrom unpreviewed: CTFont, to font: CTFont, in storage: NSTextStorage) -> [NSRange] {
+        func ranges(changedFrom former: CTFont, to font: CTFont, in storage: NSTextStorage) -> [NSRange] {
             let text = storage.string as NSString
             var ranges: [NSRange] = []
             text.enumerateSubstrings(in: NSRange(location: 0, length: text.length), options: [.byParagraphs, .substringNotRequired]) { _, range, _, _ in
                 guard range.length > 0 else { return }
                 let now = Self.clusters(of: self.paragraph(range, in: storage, font: font))
-                let then = Self.clusters(of: self.paragraph(range, in: storage, font: unpreviewed))
+                let then = Self.clusters(of: self.paragraph(range, in: storage, font: former))
                 let bounds = Set(now.map(\.index)).intersection(then.map(\.index)).union([0, range.length]).sorted()
                 var inNow = 0, inThen = 0
                 for (from, to) in zip(bounds, bounds.dropFirst()) {
@@ -353,7 +353,13 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         func clearMarks(in manager: NSTextLayoutManager, view: NSTextView, redrawing: Bool = true) {
             manager.removeRenderingAttribute(.foregroundColor, for: manager.documentRange)
             hasMarks = false
-            if redrawing { Self.redraw(manager, view: view) }
+            guard redrawing else { return }
+            if let storage = view.textStorage, storage.length > 0 {
+                storage.beginEditing()
+                storage.edited(.editedAttributes, range: NSRange(location: 0, length: storage.length), changeInLength: 0)
+                storage.endEditing()
+            }
+            Self.redraw(manager, view: view)
         }
 
         static func redraw(_ manager: NSTextLayoutManager, view: NSTextView) {

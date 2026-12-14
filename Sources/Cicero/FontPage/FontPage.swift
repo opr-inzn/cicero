@@ -421,7 +421,7 @@ private struct TypeTester: View {
             if testers.isEmpty {
                 ReadingFonts(paths: [face.face.path]) {
                     TesterText(family: family, face: face.face, font: font(face, weight: weight, variations: variations),
-                               unpreviewed: unpreviewedFont(face, weight: weight, variations: variations), size: size, tracking: tracking, alignment: alignment, caseChange: caseChange, tester: nil,
+                               former: formerFont(face, weight: weight, variations: variations), size: size, tracking: tracking, alignment: alignment, caseChange: caseChange, tester: nil,
                                savedText: $textStore.text, savedGlyphs: $textStore.glyphs, ownScript: $ownScript)
                 }
                 .frame(minHeight: 320)
@@ -450,7 +450,7 @@ private struct TypeTester: View {
                             TesterText(family: family, face: style.face,
                                        font: font(style, weight: index == 0 ? weight : style.face.styleWeight,
                                                   variations: index == 0 ? variations : [:]),
-                                       unpreviewed: unpreviewedFont(style, weight: index == 0 ? weight : style.face.styleWeight,
+                                       former: formerFont(style, weight: index == 0 ? weight : style.face.styleWeight,
                                                                     variations: index == 0 ? variations : [:]),
                                        size: size, tracking: tracking, alignment: alignment, caseChange: caseChange, tester: tester.id,
                                        savedText: testerText(tester.id), savedGlyphs: testerGlyphs(tester.id),
@@ -477,10 +477,10 @@ private struct TypeTester: View {
         FontLoader.shared.font(style.face, size: size, weight: weight, variations: variations, features: model.features(for: family))
     }
 
-    private func unpreviewedFont(_ style: LibraryFace, weight: Double, variations: [String: Double]) -> CTFont? {
-        guard model.featurePreview?.family == family.id else { return nil }
+    private func formerFont(_ style: LibraryFace, weight: Double, variations: [String: Double]) -> CTFont? {
+        guard model.featureFlash?.family == family.id else { return nil }
         return FontLoader.shared.font(style.face, size: size, weight: weight, variations: variations,
-                                      features: model.features(for: family, previewing: false))
+                                      features: model.features(for: family, former: true))
     }
 
     private func testerText(_ id: UUID) -> Binding<String> {
@@ -742,7 +742,7 @@ private struct TypeTester: View {
         CaseButtons { caseChange = .next($0, after: caseChange) }
         let groups = model.pageFeatures.features(ensuring: face)
         if !groups.isEmpty {
-            FeaturesButton(family: family, groups: groups, groupsID: AnyHashable(FileFace(face)))
+            FeaturesButton(family: family, face: face, groups: groups, groupsID: AnyHashable(FileFace(face)))
         }
         if !face.axes.isEmpty {
             AxesButton(family: family)
@@ -928,7 +928,7 @@ private struct TesterText: View {
     let family: Family
     let face: FontFace
     let font: CTFont
-    let unpreviewed: CTFont?
+    let former: CTFont?
     let size: Double
     let tracking: Double
     let alignment: SampleAlignment
@@ -952,7 +952,7 @@ private struct TesterText: View {
         VStack(alignment: .leading, spacing: 0) {
             SampleEditor(text: text, glyphs: glyphs, defaultText: defaultText, family: family.id, face: face, font: font,
                          kerning: kerning, lineHeight: lineHeightPoints, alignment: alignment.paragraph, margin: 24,
-                         roomAbove: room.above, roomBelow: room.below, caseChange: caseChange, unpreviewed: unpreviewed,
+                         roomAbove: room.above, roomBelow: room.below, caseChange: caseChange, former: former,
                          place: .tester(tester), showMessage: { model.showToast($0) }) {
                 FamilyMenu(families: [family], model: model)
             }

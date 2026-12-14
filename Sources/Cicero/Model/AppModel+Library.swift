@@ -231,10 +231,19 @@ extension AppModel {
 
     func foundryNamer() -> (Family) -> String? { data.foundryNamer() }
 
-    func features(for family: Family, previewing: Bool = true) -> [FeatureSetting] {
-        let preview = featurePreview.flatMap { $0.family == family.id ? $0 : nil }
-        let chosen = preview.map { previewing ? $0.settings : $0.compared } ?? familyFeatures[family.id] ?? []
+    func features(for family: Family, former: Bool = false) -> [FeatureSetting] {
+        let flashed = former ? featureFlash.flatMap { $0.family == family.id ? $0.former : nil } : nil
+        let chosen = flashed ?? familyFeatures[family.id] ?? []
         return chosen + searchFeatures.filter { feature in !chosen.contains { $0.feature == feature.feature } }
+    }
+
+    func flashFeatures(of family: String, from former: [FeatureSetting]) {
+        let flash = FeatureFlash(family: family, former: former)
+        featureFlash = flash
+        Task {
+            try? await Task.sleep(for: .seconds(1.2))
+            if featureFlash?.id == flash.id { featureFlash = nil }
+        }
     }
 
     var searchFeatures: [FeatureSetting] { SearchToken.features(of: searchTokens) }
