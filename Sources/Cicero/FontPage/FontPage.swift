@@ -1228,6 +1228,7 @@ private struct StyleRows: View {
     @State private var metricsCache = MetricsCache()
     private static let gap: CGFloat = 24
     private static let narrowestPreview: CGFloat = 200
+    private static let inset = ListRowBackground.contentInset
 
     private struct Metrics {
         let axes: [(tag: String, name: String, width: CGFloat)]
@@ -1251,12 +1252,12 @@ private struct StyleRows: View {
             return cached
         }
         let headerFont = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .semibold)
-        var axes = family.styleAxes.map { (tag: $0.tag, name: $0.name, width: Self.width(fitting: [$0.name], in: headerFont)) }
+        var axes = !family.isVariable ? [] : family.styleAxes.map { (tag: $0.tag, name: $0.name, width: Self.width(fitting: [$0.name], in: headerFont)) }
         let statuses = family.faces.flatMap { style in
             [style.state.label, "Active", "Inactive"] + (style.app.map { [FaceState.appOnly($0).label] } ?? [])
         }
         let statusWidth = 26 + 8 + Self.width(fitting: statuses, in: .preferredFont(forTextStyle: .body))
-        var showsWeight = family.stylesDifferInWeight
+        var showsWeight = family.isVariable && family.stylesDifferInWeight
         if axes.count + (showsWeight ? 1 : 0) < 2 {
             axes = []
             showsWeight = false
@@ -1279,9 +1280,11 @@ private struct StyleRows: View {
         let statusWidth = m.statusWidth
         let showsWeight = m.showsWeight
         let showsFormat = m.showsFormat
-        let styleRoom = tableWidth.map { $0 - Self.narrowestPreview - m.others - m.gaps } ?? 240
+        let styleRoom = tableWidth.map { $0 - 2 * Self.inset - Self.narrowestPreview - m.others - m.gaps } ?? 240
+        let ids = family.faces.map(\.id)
+        let isSelected = { (index: Int) in ids.indices.contains(index) && selection.ids.contains(ids[index]) }
         let styleWidth = min(m.styleIdealWidth, max(140, styleRoom))
-        // Not lazy: in a lazy stack, rows each as high as their own font's line moved the page below, and with it the glyph row `TopRowKeeper` keeps at the top.
+        let rowHeight: CGFloat = 40
         VStack(spacing: 0) {
             row(styleWidth: styleWidth, statusWidth: statusWidth, showsWeight: showsWeight, showsFormat: showsFormat) {
                 Text("Preview")
@@ -1299,53 +1302,57 @@ private struct StyleRows: View {
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(.secondary)
             .padding(.vertical, 6)
-            ForEach(family.faces) { style in
-                Divider()
-                row(styleWidth: styleWidth, statusWidth: statusWidth, showsWeight: showsWeight, showsFormat: showsFormat) {
-                    FontText(text: model.scriptSamples.text(family.name, for: style.face), face: style.face, size: 20,
-                             weight: style.face.styleWeight, showsPlaceholder: true)
-                        .foregroundStyle(Color.ink)
-                } style: {
-                    Text(style.face.styleName)
-                } weight: {
-                    Text(Int(style.face.styleWeight.rounded()).formatted(.number.grouping(.never))).monospacedDigit().foregroundStyle(.secondary)
-                } format: {
-                    Text((style.face.path as NSString).pathExtension.uppercased()).foregroundStyle(.secondary)
-                } axes: {
-                    ForEach(axes, id: \.tag) { axis in
-                        Text(style.face.styleValue(on: axis.tag)?.formatted(.number.grouping(.never).precision(.fractionLength(0...1))) ?? "")
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                            .frame(width: axis.width, alignment: .leading)
-                    }
-                } status: {
-                    HStack(spacing: 8) {
-                        MiniSwitch(position: model.position(of: style, anyCopy: model.shownPlaces.isEmpty), isEnabled: style.canActivate || style.canDeactivate) {
-                            model.toggle(style, in: family)
+            .padding(.horizontal, Self.inset)
+            Divider().padding(.horizontal, ListRowBackground.inset)
+            LazyVStack(spacing: 0) {
+                ForEach(Array(family.faces.enumerated()), id: \.element.id) { index, style in
+                    let selected = isSelected(index)
+                    row(styleWidth: styleWidth, statusWidth: statusWidth, showsWeight: showsWeight, showsFormat: showsFormat) {
+                        FontLine(text: model.scriptSamples.text(family.name, for: style.face), face: style.face, size: 20,
+                                 weight: style.face.styleWeight, height: rowHeight - 16, showsPlaceholder: true)
+                    } style: {
+                        Text(style.face.styleName)
+                    } weight: {
+                        Text(Int(style.face.styleWeight.rounded()).formatted(.number.grouping(.never))).monospacedDigit().foregroundStyle(.secondary)
+                    } format: {
+                        Text((style.face.path as NSString).pathExtension.uppercased()).foregroundStyle(.secondary)
+                    } axes: {
+                        ForEach(axes, id: \.tag) { axis in
+                            Text(style.face.styleValue(on: axis.tag)?.formatted(.number.grouping(.never).precision(.fractionLength(0...1))) ?? "")
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .frame(width: axis.width, alignment: .leading)
                         }
-                        Text(style.state.label).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    } status: {
+                        HStack(spacing: 8) {
+                            MiniSwitch(position: model.position(of: style, anyCopy: model.shownPlaces.isEmpty), isEnabled: style.canActivate || style.canDeactivate) {
+                                model.toggle(style, in: family)
+                            }
+                            Text(style.state.label).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        }
                     }
-                }
-                .padding(.vertical, 8)
-                .background {
-                    if selection.ids.contains(style.id) {
-                        RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.15)).padding(.horizontal, -8)
+                    .frame(height: rowHeight)
+                    .padding(.horizontal, Self.inset)
+                    .background {
+                        ListRowBackground(isSelected: selected, isStriped: !index.isMultiple(of: 2),
+                                          joinsAbove: selected && isSelected(index - 1), joinsBelow: selected && isSelected(index + 1))
                     }
-                }
-                .contentShape(.rect)
-                .onTapGesture { selection.click(style.id, in: family.faces.map(\.id)) }
-                .contextMenu { StyleMenu(family: family, faces: selection.faces(for: style, of: family), model: model) }
-                .styleDrag(of: family, { selection.faces(for: style, of: family) }) { style in
-                    FontText(text: "\(family.name) \(style.face.styleName)", face: style.face, size: 20, weight: style.face.styleWeight)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(.background, in: .rect(cornerRadius: 8))
+                    .contentShape(.rect)
+                    .onTapGesture { selection.click(style.id, in: ids) }
+                    .contextMenu { StyleMenu(family: family, faces: selection.faces(for: style, of: family), model: model) }
+                    .styleDrag(of: family, { selection.faces(for: style, of: family) }) { style in
+                        FontText(text: "\(family.name) \(style.face.styleName)", face: style.face, size: 20, weight: style.face.styleWeight)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(.background, in: .rect(cornerRadius: 8))
+                    }
                 }
             }
-            Divider()
+            // SwiftUI’s height estimates can move the glyphs below the table as new rows appear.
+            .frame(height: CGFloat(ids.count) * rowHeight, alignment: .top)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableWidth = $0 }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 24 - Self.inset)
         .padding(.top, 20)
     }
 
