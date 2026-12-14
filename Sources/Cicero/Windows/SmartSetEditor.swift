@@ -312,19 +312,13 @@ private struct RuleRow: View {
         }
     }
 
-    private func unfocus() {
-        focusedRule?.wrappedValue = nil
-        NSApp.keyWindow?.makeFirstResponder(nil)
-    }
-
     private var text: some View {
         TextField("", text: $rule.value)
             .accessibilityLabel("Text")
             .textFieldStyle(.roundedBorder)
             .frame(minWidth: 140, maxWidth: 260)
             .focusedRule(focusedRule, id: rule.id, control: 2)
-            .onSubmit { unfocus() }
-            .onExitCommand { unfocus() }
+            .unfocusOnReturnAndEsc(focusedRule)
     }
 
     private static func formatTitle(_ format: FontFormat) -> String {
@@ -358,8 +352,7 @@ private struct RuleRow: View {
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 80)
                 .focusedRule(focusedRule, id: rule.id, control: 2)
-                .onSubmit { unfocus() }
-                .onExitCommand { unfocus() }
+                .unfocusOnReturnAndEsc(focusedRule)
             if let unit {
                 Text(unit)
             }
@@ -556,6 +549,20 @@ private extension View {
     func focusedRule(_ binding: FocusState<RuleFocus?>.Binding?, id: UUID, control: Int) -> some View {
         if let binding {
             focused(binding, equals: RuleFocus(ruleID: id, control: control))
+        } else {
+            self
+        }
+    }
+
+    // Only with a binding: onSubmit and onExitCommand take Return and Esc from the Smart Folder sheet’s Create or Save and Cancel buttons.
+    @ViewBuilder
+    func unfocusOnReturnAndEsc(_ binding: FocusState<RuleFocus?>.Binding?) -> some View {
+        if let binding {
+            let unfocus = {
+                binding.wrappedValue = nil
+                NSApp.keyWindow?.makeFirstResponder(nil)
+            }
+            onSubmit(unfocus).onExitCommand(perform: unfocus)
         } else {
             self
         }
