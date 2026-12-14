@@ -410,6 +410,7 @@ private struct TypeTester: View {
                 buttons(face: face.face)
             }
             .padding(.top, 12)
+            .onAppear { if tracking != tracking.rounded() { tracking = tracking.rounded() } }
             if testers.isEmpty {
                 ReadingFonts(paths: [face.face.path]) {
                     TesterText(family: family, face: face.face, font: font(face, weight: weight, variations: variations),
@@ -699,7 +700,7 @@ private struct TypeTester: View {
     private var sliders: some View {
         slider("Size", symbol: "textformat", $size, range: 12...240, unit: " pt")
             .help("Font size in points")
-        slider("Tracking", symbol: "arrow.left.and.right.text.vertical", $tracking, range: -10...40, step: 0.5, unit: "%")
+        slider("Tracking", symbol: "arrow.left.and.right.text.vertical", $tracking, range: -10...40, unit: "%")
             .help("Extra space between letters, as a percentage of the em, added to the font’s kerning")
         slider("Leading", symbol: "arrow.up.and.down.text.horizontal",
                Binding { preview.lineSpacing } set: { preview.lineSpacing = $0 }, range: PreviewSettings.lineSpacings, step: 5, unit: "%")
