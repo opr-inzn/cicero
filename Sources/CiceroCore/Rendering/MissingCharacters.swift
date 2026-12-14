@@ -4,6 +4,16 @@ import Foundation
 public extension CTFont {
     func missingCharacters(in text: String) -> [NSRange] {
         var missing: [NSRange] = []
+        if !text.isEmpty, text.utf8.allSatisfy({ $0 < 128 }) {
+            let units = Array(text.utf16)
+            var glyphs = [CGGlyph](repeating: 0, count: units.count)
+            _ = CTFontGetGlyphsForCharacters(self, units, &glyphs, units.count)
+            for index in glyphs.indices where glyphs[index] == 0 && (33...126).contains(units[index]) {
+                missing.append(NSRange(location: index, length: 1))
+            }
+            return missing
+        }
+
         var offset = 0
         for cluster in text {
             let composed = Array(String(cluster).precomposedStringWithCanonicalMapping.unicodeScalars)
