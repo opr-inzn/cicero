@@ -1309,7 +1309,7 @@ private struct StyleRows: View {
             } format: {
                 Text("Format")
             } axes: {
-                ForEach(axes, id: \.tag) { Text($0.name).frame(width: $0.width, alignment: .leading) }
+                ForEach(axes, id: \.tag) { Text($0.name).frame(width: $0.width, alignment: .trailing) }
             } status: {
                 Text("Status")
             }
@@ -1335,7 +1335,7 @@ private struct StyleRows: View {
                             Text(style.face.styleValue(on: axis.tag)?.formatted(.number.grouping(.never).precision(.fractionLength(0...1))) ?? "")
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
-                                .frame(width: axis.width, alignment: .leading)
+                                .frame(width: axis.width, alignment: .trailing)
                         }
                     } status: {
                         HStack(spacing: 8) {
@@ -1382,7 +1382,7 @@ private struct StyleRows: View {
         HStack(spacing: Self.gap) {
             preview().frame(maxWidth: .infinity, alignment: .leading)
             style().lineLimit(1).truncationMode(.middle).frame(width: styleWidth, alignment: .leading)
-            if showsWeight { weight().frame(width: 56, alignment: .leading) }
+            if showsWeight { weight().frame(width: 56, alignment: .trailing) }
             if showsFormat { format().lineLimit(1).frame(width: 56, alignment: .leading) }
             axes().lineLimit(1)
             status().frame(width: statusWidth, alignment: .leading)

@@ -585,7 +585,7 @@ struct FontList: View {
             default: return nil
             }
         case .added:
-            return row.added != .distantPast ? (row.added.formatted(.dateTime.day().month(.abbreviated).year()), "") : nil
+            return row.added != .distantPast ? (row.added.formatted(.dateTime.day(.twoDigits).month(.abbreviated).year()), "") : nil
         case .format:
             return (row.format, "")
         }
@@ -780,7 +780,7 @@ private struct FontListRow: View {
             }
         case .added:
             if row.added != .distantPast {
-                Text(row.added, format: .dateTime.day().month(.abbreviated).year()).foregroundStyle(.secondary).lineLimit(1)
+                Text(row.added, format: .dateTime.day(.twoDigits).month(.abbreviated).year()).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
             }
         case .format:
             Text(row.format).foregroundStyle(.secondary).lineLimit(1)
