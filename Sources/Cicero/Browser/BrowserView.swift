@@ -406,13 +406,8 @@ private struct RulesPanel: View {
                     .truncationMode(.middle)
             }
             if model.searchRules.count > 1 {
-                Picker("Match", selection: $model.searchMatchAll) {
-                    Text("All").tag(true)
-                    Text("Any").tag(false)
-                }
-                .labelsHidden()
-                .fixedSize()
-                .padding(.leading, 8)
+                RulePopUp(label: "Match", selection: $model.searchMatchAll, items: [.option(true, title: "All"), .option(false, title: "Any")])
+                    .padding(.leading, 8)
                 Text("of these rules").foregroundStyle(.secondary)
             }
             Spacer()

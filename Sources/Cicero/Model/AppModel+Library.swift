@@ -375,7 +375,7 @@ extension AppModel {
         case .set: data.sets.first?.id.uuidString ?? ""
         case .folder: folderRuleOptions().first?.id ?? ""
         case .status: SmartRuleValue.statuses[0]
-        case .kind: "italics"
+        case .kind: ""
         case .weight:
             libraryWeightOptions.first { $0.value == "700" }?.value ?? libraryWeightOptions.first?.value ?? "700"
         case .width:

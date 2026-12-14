@@ -9,6 +9,7 @@ struct SmartSetEditor: View {
     @State private var draft: SmartSet
     @State private var openedAsNew: Bool?
     @State private var summaryCache = MatchSummaryCache()
+    @FocusState private var isNameFocused: Bool
 
     private final class MatchSummaryCache {
         var key: (matchAll: Bool, rules: [SmartRule], fingerprint: Int, revision: Int, coverageRevision: Int, guessRevision: Int)?
@@ -17,7 +18,9 @@ struct SmartSetEditor: View {
 
     init(original: SmartSet) {
         self.original = original
-        _draft = State(initialValue: original)
+        var draft = original
+        if draft.name.isEmpty { draft.name = "Smart Folder" }
+        _draft = State(initialValue: draft)
     }
 
     private var isNew: Bool { openedAsNew ?? !model.data.smartSets.contains { $0.id == original.id } }
@@ -27,9 +30,11 @@ struct SmartSetEditor: View {
         VStack(spacing: 0) {
             Form {
                 TextField("Name", text: $draft.name, prompt: Text("Smart Folder"))
-                Picker("Match", selection: $draft.matchAll) {
-                    Text("All of the rules").tag(true)
-                    Text("Any of the rules").tag(false)
+                    .noAutoFill()
+                    .focused($isNameFocused)
+                LabeledContent("Match") {
+                    RulePopUp(label: "Match", selection: $draft.matchAll,
+                              items: [.option(true, title: "All of the rules"), .option(false, title: "Any of the rules")])
                 }
                 Section {
                     RuleList(rules: $draft.rules)
@@ -40,7 +45,8 @@ struct SmartSetEditor: View {
                         Spacer()
                         Button("Add Rule", systemImage: "plus") { draft.rules.append(model.newRule(besides: draft.rules)) }
                         Button("Add Group", systemImage: "plus.rectangle.on.rectangle") {
-                            draft.rules.append(.group(matchAll: false, rules: [SmartRule(), SmartRule()]))
+                            let first = model.newRule(besides: draft.rules)
+                            draft.rules.append(.group(matchAll: false, rules: [first, model.newRule(besides: draft.rules + [first])]))
                         }
                         .help("Add rules of which all or any must match, like Tag is A or Tag is B")
                     }
@@ -64,7 +70,10 @@ struct SmartSetEditor: View {
             .padding()
         }
         .frame(width: 700, height: 480)
-        .onAppear { openedAsNew = isNew }
+        .onAppear {
+            openedAsNew = isNew
+            if isNew { DispatchQueue.main.async { isNameFocused = true } }
+        }
     }
 
     private var matchSummary: String {
@@ -177,12 +186,7 @@ private struct GroupRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Picker("Match", selection: $matchAll) {
-                Text("Any").tag(false)
-                Text("All").tag(true)
-            }
-            .labelsHidden()
-            .fixedSize()
+            RulePopUp(label: "Match", selection: $matchAll, items: [.option(false, title: "Any"), .option(true, title: "All")])
             Text("of these rules")
             Spacer(minLength: 0)
             Button("Remove Group", systemImage: "minus.circle", action: remove)
@@ -296,7 +300,7 @@ private struct RuleRow: View {
         case .status:
             options(SmartRuleValue.statuses.map { ($0, Self.statusTitle($0)) })
         case .kind:
-            options(SmartRuleValue.kinds.map { ($0, Self.kindTitle($0)) })
+            options([("", "Any")] + SmartRuleValue.kinds.map { ($0, Self.kindTitle($0)) })
         case .weight, .width, .figures:
             options(styleOptions(for: rule.field, including: rule.value))
         case .format:
@@ -501,7 +505,7 @@ private struct LanguagePicker: View {
     }
 }
 
-private struct RulePopUpItem<Value: Hashable> {
+struct RulePopUpItem<Value: Hashable> {
     var value: Value?
     var title: String
     var image: NSImage?
@@ -515,7 +519,8 @@ private struct RulePopUpItem<Value: Hashable> {
     }
 }
 
-private struct RulePopUp<Value: Hashable>: View {
+struct RulePopUp<Value: Hashable>: View {
+    @Environment(\.controlSize) private var controlSize
     let label: String
     @Binding var selection: Value
     let items: [RulePopUpItem<Value>]
@@ -535,15 +540,28 @@ private struct RulePopUp<Value: Hashable>: View {
                 }
             }
         } label: {
-            if let selected {
-                title(selected)
-            } else {
-                Text(" ")
+            let small = controlSize == .small || controlSize == .mini
+            HStack(spacing: small ? 14 : 16) {
+                Group {
+                    if let selected {
+                        title(selected)
+                    } else {
+                        Text(" ")
+                    }
+                }
+                .font(.system(size: NSFont.systemFontSize(for: small ? .small : .regular)))
+                Image(systemName: "chevron.down").font(.system(size: small ? 7 : 9, weight: .bold))
             }
+            .padding(.leading, small ? 10 : 12)
+            .padding(.trailing, small ? 8 : 9)
+            .frame(height: small ? 19 : 24)
+            .background(Color.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: small ? 5 : 6))
+            .contentShape(Rectangle())
         }
+        // A button drawn here, not a bordered one: a grouped Form draws any menu button as text with a round chevron, whatever its button style.
         .menuStyle(.button)
-        // Here, not left to the default: a grouped Form draws a menu as text with a round chevron, unlike the search row's bordered button.
-        .buttonStyle(.bordered)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel(Text(label))
         .accessibilityValue(Text(selected?.title ?? ""))
