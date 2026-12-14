@@ -70,8 +70,19 @@ private struct FeatureList: View {
     }
 
     private func controls(_ group: FontFeatureGroup, _ choices: FeatureChoices) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(group.controls) { row($0, choices) }
+        let pickers = group.controls.filter { !$0.isSwitch }
+        return VStack(alignment: .leading, spacing: 6) {
+            if !pickers.isEmpty {
+                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
+                    ForEach(pickers) { control in
+                        GridRow {
+                            Text(control.name).lineLimit(1).gridColumnAlignment(.trailing)
+                            picker(control, choices)
+                        }
+                    }
+                }
+            }
+            ForEach(group.controls.filter(\.isSwitch)) { row($0, choices) }
         }
     }
 
@@ -98,28 +109,35 @@ private struct FeatureList: View {
         }
     }
 
-    @ViewBuilder private func row(_ control: FontFeatureGroup.Control, _ choices: FeatureChoices) -> some View {
-        if control.isSwitch {
-            Toggle(isOn: Binding { choices.isOn(control) } set: { choices.set(control, on: $0) }) {
-                label(control.name, tag: control.choices[1].tag ?? control.choices[0].tag)
+    private func row(_ control: FontFeatureGroup.Control, _ choices: FeatureChoices) -> some View {
+        Toggle(isOn: Binding { choices.isOn(control) } set: { choices.set(control, on: $0) }) {
+            label(control.name, tag: control.choices[1].tag ?? control.choices[0].tag)
+        }
+        .toggleStyle(.checkbox)
+    }
+
+    private static let segmented: Set<String> = ["\(kNumberSpacingType)", "\(kNumberCaseType)"]
+
+    @ViewBuilder private func picker(_ control: FontFeatureGroup.Control, _ choices: FeatureChoices) -> some View {
+        if Self.segmented.contains(control.id), control.choices.count == 3, control.choices[0].setting == nil {
+            let options = Array(control.choices.dropFirst())
+            ChoiceSegments(labels: options.map(\.name), tooltips: options.map { $0.tag ?? "" },
+                           selected: options.firstIndex { $0.id == choices.chosen(control) }) { index in
+                choices.choose(index.map { options[$0] } ?? control.choices[0], in: control)
             }
-            .toggleStyle(.checkbox)
         } else {
-            HStack(spacing: 6) {
-                label(control.name, tag: nil)
-                Menu {
-                    Picker(control.name, selection: Binding { choices.chosen(control) } set: { choices.choose(id: $0, in: control) }) {
-                        ForEach(control.choices) { choice in
-                            Text(choice.tag.map { "\(choice.name)  \($0)" } ?? choice.name).tag(choice.id)
-                        }
+            Menu {
+                Picker(control.name, selection: Binding { choices.chosen(control) } set: { choices.choose(id: $0, in: control) }) {
+                    ForEach(control.choices) { choice in
+                        Text(choice.tag.map { "\(choice.name)  \($0)" } ?? choice.name).tag(choice.id)
                     }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                } label: {
-                    Text(control.chosen(in: choices.settings).name)
                 }
-                .fixedSize()
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } label: {
+                Text(control.chosen(in: choices.settings).name)
             }
+            .fixedSize()
         }
     }
 
@@ -131,13 +149,59 @@ private struct FeatureList: View {
     }
 }
 
+private struct ChoiceSegments: NSViewRepresentable {
+    let labels: [String]
+    let tooltips: [String]
+    let selected: Int?
+    let choose: (Int?) -> Void
+
+    final class Target: NSObject {
+        var selected: Int?
+        var choose: (Int?) -> Void = { _ in }
+
+        @objc func clicked(_ sender: NSSegmentedControl) {
+            let index = sender.selectedSegment
+            guard index >= 0 else { return }
+            selected = index == selected ? nil : index
+            sender.selectedSegment = selected ?? -1
+            choose(selected)
+        }
+    }
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        NSSegmentedControl(labels: labels, trackingMode: .selectOne, target: context.coordinator, action: #selector(Target.clicked(_:)))
+    }
+
+    func updateNSView(_ control: NSSegmentedControl, context: Context) {
+        if control.segmentCount != labels.count { control.segmentCount = labels.count }
+        var changed = false
+        for (index, label) in labels.enumerated() where control.label(forSegment: index) != label {
+            control.setLabel(label, forSegment: index)
+            changed = true
+        }
+        for (index, tooltip) in tooltips.enumerated() {
+            control.setToolTip(tooltip.isEmpty ? nil : tooltip, forSegment: index)
+        }
+        if changed { control.invalidateIntrinsicContentSize() }
+        control.selectedSegment = selected ?? -1
+        context.coordinator.selected = selected
+        context.coordinator.choose = choose
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSegmentedControl, context: Context) -> CGSize? {
+        nsView.intrinsicContentSize
+    }
+
+    func makeCoordinator() -> Target { Target() }
+}
+
 // MARK: - Panel
 
 struct FeaturesButton: View {
     @Environment(AppModel.self) private var model
     let family: Family
     let groups: [FontFeatureGroup]
-    let groupsID: AnyHashable
+    let groupsID: AnyHashable?
     @StateObject private var panel = FeaturePanel()
 
     var body: some View {
@@ -145,15 +209,16 @@ struct FeaturesButton: View {
             panel.toggle(content)
         } label: {
             HStack(spacing: 6) {
-                Text("OT Features")
+                Text("Features")
                 Image(systemName: "chevron.down")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
         }
         .background(PanelAnchor(panel: panel))
-        .help("Show the font’s OpenType features")
-        .onChange(of: groupsID) { panel.update(content) }
+        .disabled(groups.isEmpty)
+        .help(groups.isEmpty && groupsID != nil ? "This style has no OpenType features" : "Show the font’s OpenType features")
+        .onChange(of: groupsID) { if groups.isEmpty { panel.close() } else { panel.update(content) } }
         .onChange(of: family.id) { panel.close() }
         .onDisappear { panel.close() }
     }
