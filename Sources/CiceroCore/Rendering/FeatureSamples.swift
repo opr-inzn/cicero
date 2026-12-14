@@ -54,6 +54,7 @@ public enum FeatureSamples {
             let on = control.choosing(choice, in: [])
             let offs = ([control.choices[0]] + control.choices.dropFirst().filter { $0.id != choice.id }).map { control.choosing($0, in: []) }
             let first = preferred(for: choice)
+            let capital = isCaseSensitive(choice, in: control) && drawing("H", []) != nil ? "H" : ""
             let texts = candidates(named: control.isSwitch ? control.name : choice.name).filter { !first.contains($0) }
             guard font(on) != nil else { return nil }
             func search(_ texts: [String], spacing: Bool) -> FeatureSample? {
@@ -62,7 +63,7 @@ public enum FeatureSamples {
                         if index % 64 == 0, Task.isCancelled || budget <= 0 { return nil }
                         guard let before = drawing(text, off), let after = drawing(text, on),
                               spacing ? before != after : before.shape != after.shape else { continue }
-                        return FeatureSample(text: text, off: off, on: on)
+                        return FeatureSample(text: text.count == 1 && text != capital ? text + capital : text, off: off, on: on)
                     }
                 }
                 return nil
@@ -84,6 +85,14 @@ public enum FeatureSamples {
     private static let preferredByTag = ["frac": ["1/2"], "afrc": ["1/2"], "tnum": ["123"], "pnum": ["123"]]
     private static let preferredByType = [Int(kFractionsType): ["1/2"], Int(kNumberSpacingType): ["123"]]
     private static let numbering: Set<String> = ["set", "variant", "variants", "alternate", "alternates", "style", "form", "forms"]
+
+    static func isCaseSensitive(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) -> Bool {
+        if let tag = choice.tag { return tag == "case" }
+        guard let setting = choice.setting ?? (control.isSwitch ? control.choices[0].setting : nil),
+              case .type(let type) = setting.feature else { return false }
+        return type == Int(kCaseSensitiveLayoutType)
+            && [Int(kCaseSensitiveLayoutOnSelector), Int(kCaseSensitiveLayoutOffSelector)].contains(setting.selector)
+    }
 
     static func preferred(for choice: FontFeatureGroup.Choice) -> [String] {
         if let tag = choice.tag, let texts = preferredByTag[tag] { return texts }

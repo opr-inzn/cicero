@@ -73,7 +73,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                 guard type != Int(kAllTypographicFeaturesType), !verticalTypes.contains(type),
                       !(hidesCharacterAlternatives && type == Int(kCharacterAlternativesType)) else { continue }
                 let isShown = { (option: AATOption) in
-                    option.tag != "kern" && option.tag.map(verticalTags.contains) != true
+                    option.tag.map { hiddenTags.contains($0) || verticalTags.contains($0) } != true
                         && !(type == Int(kAlternateKanaType) && option.selector / 2 == Int(kAlternateVertKanaOnSelector) / 2)
                 }
                 let options = selectors.compactMap(AATOption.init)
@@ -100,12 +100,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                           let name = selector[kCTFontFeatureSelectorNameKey as String] as? String else { return nil }
                     return (value, name, selector[kCTFontFeatureSelectorDefaultKey as String] as? Bool ?? false)
                 }
-                guard values.count > 1, tag != "kern", !verticalTags.contains(tag) else { continue }
-                if tag == "numr" || tag == "dnom" {
-                    if positions.isEmpty { positions = [Choice(name: "Normal", tag: nil, setting: nil)] }
-                    positions.append(Choice(name: tag == "numr" ? "Numerator" : "Denominator", tag: tag, setting: FeatureSetting(tag: tag, value: 1)))
-                    continue
-                }
+                guard values.count > 1, !hiddenTags.contains(tag), !verticalTags.contains(tag) else { continue }
                 let name = typeName.isEmpty ? tag : typeName
                 let shown = switchNames[tag] ?? name
                 let control: Control
@@ -123,7 +118,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                 placed.append((kind(ofTag: tag), rank(ofTag: tag) ?? 100 + order, control.owning([.tag(tag)])))
             }
         }
-        let positionOrder = ["sups", "subs", "sinf", "ordn", "numr", "dnom"]
+        let positionOrder = ["sups", "subs", "sinf", "ordn"]
         positions = positions.enumerated().sorted { a, b in
             let rank = { (choice: Choice, offset: Int) in choice.setting == nil ? -1 : choice.tag.flatMap(positionOrder.firstIndex) ?? positionOrder.count + offset }
             return rank(a.element, a.offset) < rank(b.element, b.offset)
@@ -144,7 +139,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                 ? switchControl(id: "position", name: switchNames[first.tag ?? ""] ?? first.name, tag: first.tag,
                                 on: setting, off: nil, isOnByDefault: false)
                 : Control(id: "position", name: "Position", choices: [Choice(name: "Normal", tag: nil, setting: nil)] + positionsOn, isSwitch: false)
-            placed.append((.figures, 2, control.owning([.type(Int(kVerticalPositionType)), .tag("numr"), .tag("dnom")])))
+            placed.append((.figures, 2, control.owning([.type(Int(kVerticalPositionType))])))
         }
         let grouped = Dictionary(grouping: placed, by: \.kind)
         return grouped.keys.sorted().map { kind in
@@ -271,6 +266,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
 
     private static let verticalTypes: Set<Int> = [Int(kVerticalSubstitutionType), Int(kCJKVerticalRomanPlacementType)]
     private static let verticalTags: Set<String> = ["vert", "vrt2", "vkna", "vhal", "vpal", "valt", "vkrn", "vrtr", "vchw"]
+    private static let hiddenTags: Set<String> = ["kern", "numr", "dnom"]
 
     private struct Laid: Equatable {
         let glyph: CGGlyph
@@ -314,7 +310,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         if tag.hasPrefix("cv"), Int(tag.dropFirst(2)) != nil { return .characterVariants }
         switch tag {
         case "liga", "clig", "dlig", "hlig", "rlig": return .ligatures
-        case "onum", "lnum", "tnum", "pnum", "zero", "frac", "afrc", "sups", "subs", "sinf", "ordn", "numr", "dnom": return .figures
+        case "onum", "lnum", "tnum", "pnum", "zero", "frac", "afrc", "sups", "subs", "sinf", "ordn": return .figures
         case "case", "cpsp", "smcp", "c2sc", "pcap", "c2pc", "unic", "titl": return .letterCase
         case "calt", "salt", "swsh", "cswh", "hist", "ornm", "ital": return .alternates
         case "pwid", "fwid", "hwid", "twid", "qwid", "palt", "halt", "pkna", "chws", "opbd", "lfbd", "rtbd": return .spacing
@@ -347,7 +343,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
     private static let switchNames = [
         "onum": "Oldstyle", "lnum": "Lining", "tnum": "Tabular", "pnum": "Proportional", "zero": "Slashed Zero",
         "sups": "Superiors", "subs": "Inferiors", "sinf": "Scientific Inferiors", "ordn": "Ordinals",
-        "numr": "Numerators", "dnom": "Denominators", "frac": "Fractions", "afrc": "Stacked Fractions",
+        "frac": "Fractions", "afrc": "Stacked Fractions",
         "smcp": "Small Caps", "pcap": "Petite Caps", "c2sc": "Caps to Small Caps", "c2pc": "Caps to Petite Caps",
         "case": "Case-Sensitive Forms", "cpsp": "Capital Spacing", "unic": "Unicase", "titl": "Titling",
         "liga": "Standard", "clig": "Contextual", "dlig": "Discretionary", "hlig": "Historical", "rlig": "Required",

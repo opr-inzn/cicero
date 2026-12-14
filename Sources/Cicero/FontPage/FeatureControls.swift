@@ -348,16 +348,12 @@ private struct FigureSegments: NSViewRepresentable {
         case "subs": return "x₂"
         case "sinf": return "H₂O"
         case "ordn": return "1ˢᵗ"
-        case "numr": return "¹⁄"
-        case "dnom": return "⁄₂"
         case "frac": return "½"
         default:
             if name.contains("scientific") { return "H₂O" }
             if name.contains("super") { return "x²" }
             if name.contains("sub") || name.contains("inferior") { return "x₂" }
             if name.contains("ordinal") { return "1ˢᵗ" }
-            if name.contains("numerator") { return "¹⁄" }
-            if name.contains("denominator") { return "⁄₂" }
             if name.contains("diagonal") { return "½" }
             return choice.name
         }
