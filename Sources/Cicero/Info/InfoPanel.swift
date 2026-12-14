@@ -462,22 +462,23 @@ private struct FamilyInfo: View {
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding([.horizontal, .top], 16)
-            Picker("Info Section", selection: tab) {
-                ForEach(tabs, id: \.self) { Text($0.rawValue).tag($0) }
+            if family.isVariable {
+                Picker("Info Section", selection: tab) {
+                    ForEach(InfoTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .tabsPickerStyle()
+                .labelsHidden()
+                .padding(12)
+            } else {
+                Spacer().frame(height: 12)
             }
-            .tabsPickerStyle()
-            .labelsHidden()
-            .padding(12)
             Divider()
             switch tab.wrappedValue {
             case .info: ScrollView { InfoRows(family: family, face: face) }
-            case .features: FeatureControls(family: family, face: face.face)
             case .axes: AxisControls(family: family)
             }
         }
     }
-
-    private var tabs: [InfoTab] { family.isVariable ? InfoTab.allCases : InfoTab.allCases.filter { $0 != .axes } }
 
     private var tab: Binding<InfoTab> {
         Binding { model.shownInfoTab } set: { model.infoTab = $0 }
@@ -680,130 +681,6 @@ private struct NoteRow: View {
         guard text != loaded, let editing, let family = model.family(editing) else { return }
         model.setNote(text, for: family)
         loaded = model.note(of: family) ?? ""
-    }
-}
-
-// MARK: - Features
-
-private struct FeatureControls: View {
-    @Environment(AppModel.self) private var model
-    @AppStorage("features.showsOther") private var showsOther = false
-    let family: Family
-    let face: FontFace
-    @State private var loaded: Loaded<[FontFeatureGroup]>?
-
-    var body: some View {
-        let groups = loaded?.value
-        Group {
-            if let groups, groups.isEmpty {
-                EmptyState("No Features", systemImage: "textformat.abc",
-                           description: Text("This font has no optional OpenType features."))
-            } else if let groups {
-                form(groups)
-            } else {
-                ProgressView().controlSize(.small)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .loading($loaded, for: FileFace(face), cached: { [model, face] in model.pageFeatures.features(of: face) }) { [model, face] in
-            if model.openFamilyID == family.id { return await model.pageFeatures.features(loading: face) }
-            return await Task.detached(priority: .userInitiated) { FontFeatureGroup.load(for: face) }.value
-        }
-    }
-
-    private func form(_ groups: [FontFeatureGroup]) -> some View {
-        Form {
-            ForEach(groups) { group in
-                let isFirst = group.id == groups.first?.id
-                if group.kind == .other {
-                    let isOpen = showsOther || groups.count == 1
-                    Section {
-                        if isOpen { ForEach(group.controls) { row($0) } }
-                    } header: {
-                        HStack {
-                            otherHeader(group, isOpen: isOpen).disabled(groups.count == 1)
-                            if isFirst { resetAllButton }
-                        }
-                    }
-                } else {
-                    Section {
-                        ForEach(group.controls) { row($0) }
-                    } header: {
-                        HStack {
-                            Text(group.name)
-                            if isFirst {
-                                Spacer()
-                                resetAllButton
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
-    }
-
-    @ViewBuilder private func row(_ control: FontFeatureGroup.Control) -> some View {
-        let chosen = control.chosen(in: settings)
-        if control.isSwitch {
-            Toggle(isOn: Binding { chosen.id == control.choices[1].id } set: { choose(control.choices[$0 ? 1 : 0], in: control) }) {
-                label(control.name, tag: control.choices[1].tag ?? control.choices[0].tag)
-            }
-            .toggleStyle(.switch)
-        } else {
-            Picker(selection: Binding { chosen.id } set: { id in
-                if let choice = control.choices.first(where: { $0.id == id }) { choose(choice, in: control) }
-            }) {
-                ForEach(control.choices) { choice in
-                    (choice.tag.map { Text("\(choice.name)  ") + Text($0).foregroundStyle(.secondary) } ?? Text(choice.name))
-                        .tag(choice.id)
-                }
-            } label: {
-                label(control.name, tag: nil)
-            }
-            .pickerStyle(.menu)
-        }
-    }
-
-    private func label(_ name: String, tag: String?) -> some View {
-        HStack(spacing: 6) {
-            Text(name).lineLimit(1)
-            if let tag { Text(tag).foregroundStyle(.secondary) }
-        }
-    }
-
-    private func otherHeader(_ group: FontFeatureGroup, isOpen: Bool) -> some View {
-        Button {
-            showsOther.toggle()
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .rotationEffect(.degrees(isOpen ? 90 : 0))
-                Text(group.name)
-                Text(group.controls.count.plain).foregroundStyle(.secondary)
-                Spacer()
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .help(isOpen ? "Collapse other features" : "Show other features")
-    }
-
-    private var resetAllButton: some View {
-        Button("Reset All") { model.familyFeatures[family.id] = nil }
-            .buttonStyle(.borderless)
-            .disabled(settings.isEmpty)
-            .help("Turn every feature back to the font’s default")
-    }
-
-    private var settings: [FeatureSetting] { model.familyFeatures[family.id] ?? [] }
-
-    private func choose(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) {
-        let list = control.choosing(choice, in: settings)
-        model.familyFeatures[family.id] = list.isEmpty ? nil : list
     }
 }
 

@@ -383,6 +383,7 @@ private struct TypeTester: View {
     @State private var ownScripts: [UUID: OwnScriptText] = [:]
     @State private var caseChange: CaseChange?
     @State private var pin: FaceID?
+    @State private var featureGroups: Loaded<[FontFeatureGroup]>?
     @Bindable private var textStore = TesterTextStore.shared
     private var testerStore: StyleTesterStore { .shared }
 
@@ -406,7 +407,7 @@ private struct TypeTester: View {
                             taken: testers.isEmpty ? [] : Set(shown.dropFirst()).union(outside),
                             selection: choice(face: face, isAdjusted: !variations.isEmpty))
                 sliders
-                buttons(hasAxes: !face.face.axes.isEmpty)
+                buttons(face: face.face)
             }
             .padding(.top, 12)
             if testers.isEmpty {
@@ -450,6 +451,9 @@ private struct TypeTester: View {
             }
         }
         .padding(.horizontal, 24)
+        .loading($featureGroups, for: FileFace(face.face), cached: { [model] in model.pageFeatures.features(of: face.face) }) { [model] in
+            await model.pageFeatures.features(loading: face.face)
+        }
         .onChange(of: Shown(family: family.id, pinned: model.pageStyleID, faces: family.faces.map(\.id), whole: whole.faces.map(\.id)),
                   initial: true) { old, new in
             guard model.openFamilyID == family.id else { return }
@@ -698,11 +702,14 @@ private struct TypeTester: View {
     }
 
     @ViewBuilder
-    private func buttons(hasAxes: Bool) -> some View {
+    private func buttons(face: FontFace) -> some View {
         IconSegments(options: SampleAlignment.allCases.map { ($0.icon, $0) }, selection: $alignment)
             .help("Align left, center or right")
         CaseButtons { caseChange = .next($0, after: caseChange) }
-        if hasAxes {
+        if let loaded = featureGroups, !loaded.value.isEmpty {
+            FeaturesButton(family: family, groups: loaded.value, groupsID: loaded.id)
+        }
+        if !face.axes.isEmpty {
             AxesButton()
         }
     }

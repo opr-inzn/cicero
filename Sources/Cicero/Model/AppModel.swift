@@ -1463,7 +1463,6 @@ enum DownloadReason {
 
 enum InfoTab: String, CaseIterable {
     case info = "Info"
-    case features = "Features"
     case axes = "Axes"
 }
 
