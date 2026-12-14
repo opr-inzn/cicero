@@ -474,6 +474,7 @@ struct ValueField: View {
     @State private var edited = false
     @State private var owner: (binding: Binding<Double>, range: ClosedRange<Double>, step: Double)?
     @FocusState private var isFocused: Bool
+    @State private var outsideClicks = FieldOutsideClicks()
 
     init(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, step: Double = 1, unit: String = "",
          alignment: HorizontalAlignment = .trailing, scope: AnyHashable? = nil) {
@@ -523,7 +524,9 @@ struct ValueField: View {
         .onChange(of: isFocused) {
             if $1 {
                 owner = ($value, range, step)
+                outsideClicks.watch()
             } else {
+                outsideClicks.stop()
                 if edited { commit() }
                 owner = nil
                 edited = false
@@ -541,7 +544,16 @@ struct ValueField: View {
             .labelsHidden()
             .textFieldStyle(.plain)
             .focused($isFocused)
-            .onSubmit { commit(emptyToPrompt: true) }
+            .onSubmit {
+                commit(emptyToPrompt: true)
+                leave()
+            }
+            .onKeyPress(.escape) {
+                edited = false
+                text = formatted(value)
+                leave()
+                return .handled
+            }
             .onKeyPress(keys: [.upArrow, .downArrow]) { press in
                 let steps = press.modifiers.contains(.shift) ? 10.0 : 1
                 set((typed ?? value) + (press.key == .upArrow ? step : -step) * steps)
@@ -552,6 +564,10 @@ struct ValueField: View {
         } else {
             field.multilineTextAlignment(.trailing)
         }
+    }
+
+    private func leave() {
+        if let window = NSApp.keyWindow, window.firstResponder is NSTextView { window.makeFirstResponder(nil) }
     }
 
     private var typed: Double? {
@@ -591,6 +607,31 @@ struct ValueField: View {
     private static func formatted(_ value: Double, step: Double) -> String {
         let decimals = step < 0.1 ? 2 : step < 1 ? 1 : 0
         return value.formatted(.number.grouping(.never).precision(.fractionLength(0...max(decimals, 1))))
+    }
+}
+
+@MainActor
+private final class FieldOutsideClicks {
+    nonisolated(unsafe) private var monitor: Any?
+
+    deinit {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+    }
+
+    func watch() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { event in
+            guard let window = NSApp.keyWindow, event.window === window,
+                  let field = (window.firstResponder as? NSTextView)?.delegate as? NSTextField,
+                  !field.bounds.contains(field.convert(event.locationInWindow, from: nil)) else { return event }
+            window.makeFirstResponder(nil)
+            return event
+        }
+    }
+
+    func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
     }
 }
 
