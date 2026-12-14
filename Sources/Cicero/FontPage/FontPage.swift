@@ -68,6 +68,14 @@ struct FontPage: View {
                 .environment(\.glyphsTitle, title)
                 .coordinateSpace(.named(TopRowKeeper.space))
             }
+            .background {
+                Color.clear
+                    .contentShape(.rect)
+                    .onTapGesture {
+                        glyphSelection.clear()
+                        styleSelection.clear()
+                    }
+            }
             .onScrollGeometryChange(for: Bool.self) { [titleY = title.y] geometry in titleY.map { geometry.contentOffset.y >= $0 - GlyphsSection.titleGap + 2 } ?? false } action: { solidTop = $1 }
             .hardTopScrollEdge(solidTop)
             .overlay(alignment: .top) {

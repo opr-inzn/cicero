@@ -588,6 +588,10 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
         convert(event.locationInWindow, from: nil)
     }
 
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        index(at: convert(point, from: superview)) != nil ? self : nil
+    }
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         event.map { index(at: point(of: $0)) != nil } ?? false
     }
