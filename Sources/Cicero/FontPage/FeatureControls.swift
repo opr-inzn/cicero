@@ -280,9 +280,8 @@ struct FeaturesButton: View {
         }
         .buttonStyle(StillPushButtonStyle())
         .background(PanelAnchor(panel: panel))
-        .disabled(groups.isEmpty && groupsID != nil)
-        .help(groups.isEmpty && groupsID != nil ? "This style has no OpenType features" : "Show the font’s OpenType features")
-        .onChange(of: groupsID) { if groups.isEmpty && groupsID != nil { panel.close() } else { panel.update(content) } }
+        .help("Show the font’s OpenType features")
+        .onChange(of: groupsID) { panel.update(content) }
         .onChange(of: family.id) { panel.close() }
         .onDisappear { panel.close() }
     }

@@ -738,7 +738,9 @@ private struct TypeTester: View {
         CaseButtons { caseChange = .next($0, after: caseChange) }
         let key = FileFace(face)
         let groups = model.pageFeatures.features(of: face) ?? (featureGroups?.id == AnyHashable(key) ? featureGroups?.value : nil)
-        FeaturesButton(family: family, groups: groups ?? [], groupsID: groups == nil ? nil : AnyHashable(key))
+        if groups?.isEmpty != true {
+            FeaturesButton(family: family, groups: groups ?? [], groupsID: groups == nil ? nil : AnyHashable(key))
+        }
         if !face.axes.isEmpty {
             AxesButton(family: family)
         }
