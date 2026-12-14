@@ -231,8 +231,9 @@ extension AppModel {
 
     func foundryNamer() -> (Family) -> String? { data.foundryNamer() }
 
-    func features(for family: Family) -> [FeatureSetting] {
-        let chosen = familyFeatures[family.id] ?? []
+    func features(for family: Family, previewing: Bool = true) -> [FeatureSetting] {
+        let preview = featurePreview.flatMap { $0.family == family.id ? $0 : nil }
+        let chosen = preview.map { previewing ? $0.settings : $0.compared } ?? familyFeatures[family.id] ?? []
         return chosen + searchFeatures.filter { feature in !chosen.contains { $0.feature == feature.feature } }
     }
 

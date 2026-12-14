@@ -235,6 +235,7 @@ final class AppModel {
         set { infoPanel = newValue ? (infoFits ? .shown : .forced) : .hidden }
     }
     var familyFeatures: [String: [FeatureSetting]] = [:]
+    var featurePreview: FeaturePreview?
     var familyAxes: [String: AdjustedAxes] = [:]
 
     // MARK: Prompts
@@ -1457,6 +1458,13 @@ enum DownloadReason {
         case .useWithApps: "Download"
         }
     }
+}
+
+struct FeaturePreview: Equatable {
+    let family: String
+    let control: String
+    let settings: [FeatureSetting]
+    let compared: [FeatureSetting]
 }
 
 struct AdjustedAxes: Equatable {

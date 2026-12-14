@@ -421,7 +421,7 @@ private struct TypeTester: View {
             if testers.isEmpty {
                 ReadingFonts(paths: [face.face.path]) {
                     TesterText(family: family, face: face.face, font: font(face, weight: weight, variations: variations),
-                               size: size, tracking: tracking, alignment: alignment, caseChange: caseChange, tester: nil,
+                               unpreviewed: unpreviewedFont(face, weight: weight, variations: variations), size: size, tracking: tracking, alignment: alignment, caseChange: caseChange, tester: nil,
                                savedText: $textStore.text, savedGlyphs: $textStore.glyphs, ownScript: $ownScript)
                 }
                 .frame(minHeight: 320)
@@ -450,6 +450,8 @@ private struct TypeTester: View {
                             TesterText(family: family, face: style.face,
                                        font: font(style, weight: index == 0 ? weight : style.face.styleWeight,
                                                   variations: index == 0 ? variations : [:]),
+                                       unpreviewed: unpreviewedFont(style, weight: index == 0 ? weight : style.face.styleWeight,
+                                                                    variations: index == 0 ? variations : [:]),
                                        size: size, tracking: tracking, alignment: alignment, caseChange: caseChange, tester: tester.id,
                                        savedText: testerText(tester.id), savedGlyphs: testerGlyphs(tester.id),
                                        ownScript: Binding { ownScripts[tester.id] } set: { ownScripts[tester.id] = $0 })
@@ -473,6 +475,12 @@ private struct TypeTester: View {
 
     private func font(_ style: LibraryFace, weight: Double, variations: [String: Double]) -> CTFont {
         FontLoader.shared.font(style.face, size: size, weight: weight, variations: variations, features: model.features(for: family))
+    }
+
+    private func unpreviewedFont(_ style: LibraryFace, weight: Double, variations: [String: Double]) -> CTFont? {
+        guard model.featurePreview?.family == family.id else { return nil }
+        return FontLoader.shared.font(style.face, size: size, weight: weight, variations: variations,
+                                      features: model.features(for: family, previewing: false))
     }
 
     private func testerText(_ id: UUID) -> Binding<String> {
@@ -920,6 +928,7 @@ private struct TesterText: View {
     let family: Family
     let face: FontFace
     let font: CTFont
+    let unpreviewed: CTFont?
     let size: Double
     let tracking: Double
     let alignment: SampleAlignment
@@ -943,7 +952,7 @@ private struct TesterText: View {
         VStack(alignment: .leading, spacing: 0) {
             SampleEditor(text: text, glyphs: glyphs, defaultText: defaultText, family: family.id, face: face, font: font,
                          kerning: kerning, lineHeight: lineHeightPoints, alignment: alignment.paragraph, margin: 24,
-                         roomAbove: room.above, roomBelow: room.below, caseChange: caseChange,
+                         roomAbove: room.above, roomBelow: room.below, caseChange: caseChange, unpreviewed: unpreviewed,
                          place: .tester(tester), showMessage: { model.showToast($0) }) {
                 FamilyMenu(families: [family], model: model)
             }

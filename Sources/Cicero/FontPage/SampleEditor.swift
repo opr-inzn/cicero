@@ -16,6 +16,7 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
     let roomAbove: CGFloat
     let roomBelow: CGFloat
     var caseChange: CaseChange?
+    var unpreviewed: CTFont?
     let place: SampleSources.Place
     let showMessage: (String) -> Void
     @ViewBuilder let menu: () -> MenuContent
@@ -119,7 +120,7 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         guard let storage = view.textStorage else { return }
         let restyles = style != coordinator.style || storage.length != coordinator.styledLength
         // Only on a change, not on every keystroke, which would upset typing with an input method.
-        guard restyles || glyphStyle != coordinator.glyphStyle || glyphs != coordinator.markedGlyphs else { return }
+        guard restyles || glyphStyle != coordinator.glyphStyle || glyphs != coordinator.markedGlyphs else { return mark(view, context: context) }
         guard !view.hasMarkedText() else { return }
         coordinator.style = style
         coordinator.glyphStyle = glyphStyle
@@ -139,6 +140,43 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         storage.endEditing()
         coordinator.isSettingText = false
         coordinator.styledLength = storage.length
+        coordinator.marks = nil
+        mark(view, context: context)
+    }
+
+    private func mark(_ view: NSTextView, context: Context) {
+        let coordinator = context.coordinator
+        guard let manager = view.textLayoutManager, let content = (view as? SampleTextView)?.content, let storage = view.textStorage
+        else { return }
+        guard let unpreviewed, !CFEqual(unpreviewed, font) else {
+            coordinator.marks = nil
+            if coordinator.hasMarks { coordinator.clearMarks(in: manager, view: view) }
+            return
+        }
+        guard !view.hasMarkedText() else { return }
+        let marks = Marks(font: font, unpreviewed: unpreviewed, text: storage.string)
+        guard marks != coordinator.marks else { return }
+        coordinator.marks = marks
+        let hadMarks = coordinator.hasMarks
+        if hadMarks { coordinator.clearMarks(in: manager, view: view, redrawing: false) }
+        let start = content.documentRange.location
+        for range in coordinator.ranges(changedFrom: unpreviewed, to: font, in: storage) {
+            guard let from = content.location(start, offsetBy: range.location), let to = content.location(from, offsetBy: range.length),
+                  let textRange = NSTextRange(location: from, end: to) else { continue }
+            manager.addRenderingAttribute(.foregroundColor, value: NSColor.controlAccentColor, for: textRange)
+            coordinator.hasMarks = true
+        }
+        if hadMarks || coordinator.hasMarks { Coordinator.redraw(manager, view: view) }
+    }
+
+    struct Marks: Equatable {
+        let font: CTFont
+        let unpreviewed: CTFont
+        let text: String
+
+        static func == (a: Marks, b: Marks) -> Bool {
+            CFEqual(a.font, b.font) && CFEqual(a.unpreviewed, b.unpreviewed) && a.text == b.text
+        }
     }
 
     struct GlyphStyle: Equatable {
@@ -189,6 +227,8 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         }
         private var shownGlyphs: [SampleGlyph: CGGlyph?] = [:]
         var markedGlyphs: [SampleGlyphRun]?
+        var marks: Marks?
+        var hasMarks = false
         var isSettingText = false
         var caseChange: CaseChange?
         var isChangingCase = false
@@ -233,6 +273,7 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
             // Any other change to the text must end the forwarding, or the window's Undo would undo that change instead of the case change.
             if !isChangingCase { stopForwardingUndo() }
             styledLength = storage.length
+            marks = nil
             if storage.string != text.wrappedValue { text.wrappedValue = storage.string }
             let pasted = storage.sampleGlyphs()
             markedGlyphs = pasted
@@ -246,15 +287,79 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
 
         func textContentStorage(_ content: NSTextContentStorage, textParagraphWith range: NSRange) -> NSTextParagraph? {
             guard let storage = content.textStorage, let glyphStyle else { return nil }
+            return NSTextParagraph(attributedString: paragraph(range, in: storage, font: glyphStyle.font))
+        }
+
+        private func paragraph(_ range: NSRange, in storage: NSTextStorage, font: CTFont) -> NSAttributedString {
             let paragraph = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: range))
+            guard let glyphStyle else { return paragraph }
+            if !CFEqual(font, glyphStyle.font) {
+                paragraph.enumerateAttribute(.font, in: NSRange(location: 0, length: paragraph.length)) { value, run, _ in
+                    if let shown = value as? NSFont, CFEqual(shown as CTFont, glyphStyle.font) { paragraph.addAttribute(.font, value: font as NSFont, range: run) }
+                }
+            }
             for run in storage.sampleGlyphs(in: range) where run.glyph.family == glyphStyle.family {
                 guard let glyph = shownGlyph(run.glyph, in: glyphStyle),
-                      let info = NSGlyphInfo(cgGlyph: glyph, for: glyphStyle.font as NSFont, baseString: run.glyph.characters)
+                      let info = NSGlyphInfo(cgGlyph: glyph, for: font as NSFont, baseString: run.glyph.characters)
                 else { continue }
                 paragraph.addAttribute(.glyphInfo, value: info, range: run.range)
             }
-            paragraph.showMissingAsNotdef(in: glyphStyle.font)
-            return NSTextParagraph(attributedString: paragraph)
+            paragraph.showMissingAsNotdef(in: font)
+            return paragraph
+        }
+
+        func ranges(changedFrom unpreviewed: CTFont, to font: CTFont, in storage: NSTextStorage) -> [NSRange] {
+            let text = storage.string as NSString
+            var ranges: [NSRange] = []
+            text.enumerateSubstrings(in: NSRange(location: 0, length: text.length), options: [.byParagraphs, .substringNotRequired]) { _, range, _, _ in
+                guard range.length > 0 else { return }
+                let now = Self.clusters(of: self.paragraph(range, in: storage, font: font))
+                let then = Self.clusters(of: self.paragraph(range, in: storage, font: unpreviewed))
+                let bounds = Set(now.map(\.index)).intersection(then.map(\.index)).union([0, range.length]).sorted()
+                var inNow = 0, inThen = 0
+                for (from, to) in zip(bounds, bounds.dropFirst()) {
+                    func glyphs(_ clusters: [(index: Int, glyphs: [CGGlyph])], from start: inout Int) -> [CGGlyph] {
+                        var glyphs: [CGGlyph] = []
+                        while start < clusters.count, clusters[start].index < to {
+                            glyphs += clusters[start].glyphs
+                            start += 1
+                        }
+                        return glyphs
+                    }
+                    guard glyphs(now, from: &inNow) != glyphs(then, from: &inThen) else { continue }
+                    let changed = text.rangeOfComposedCharacterSequences(for: NSRange(location: range.location + from, length: to - from))
+                    if let last = ranges.last, NSMaxRange(last) >= changed.location {
+                        ranges[ranges.count - 1] = NSUnionRange(last, changed)
+                    } else {
+                        ranges.append(changed)
+                    }
+                }
+            }
+            return ranges
+        }
+
+        private static func clusters(of string: NSAttributedString) -> [(index: Int, glyphs: [CGGlyph])] {
+            var clusters: [Int: [CGGlyph]] = [:]
+            for run in CTLineGetGlyphRuns(CTLineCreateWithAttributedString(string as CFAttributedString)) as? [CTRun] ?? [] {
+                let count = CTRunGetGlyphCount(run)
+                var glyphs = [CGGlyph](repeating: 0, count: count), indices = [CFIndex](repeating: 0, count: count)
+                CTRunGetGlyphs(run, CFRange(location: 0, length: count), &glyphs)
+                CTRunGetStringIndices(run, CFRange(location: 0, length: count), &indices)
+                for (glyph, index) in zip(glyphs, indices) { clusters[index, default: []].append(glyph) }
+            }
+            return clusters.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
+        }
+
+        func clearMarks(in manager: NSTextLayoutManager, view: NSTextView, redrawing: Bool = true) {
+            manager.removeRenderingAttribute(.foregroundColor, for: manager.documentRange)
+            hasMarks = false
+            if redrawing { Self.redraw(manager, view: view) }
+        }
+
+        static func redraw(_ manager: NSTextLayoutManager, view: NSTextView) {
+            manager.invalidateLayout(for: manager.documentRange)
+            manager.textViewportLayoutController.layoutViewport()
+            view.needsDisplay = true
         }
 
         private func shownGlyph(_ glyph: SampleGlyph, in style: GlyphStyle) -> CGGlyph? {

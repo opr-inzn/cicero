@@ -25,9 +25,29 @@ private struct FeatureChoices {
     func choose(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) {
         let list = control.choosing(choice, in: settings)
         model.familyFeatures[family.id] = list.isEmpty ? nil : list
+        endPreview()
     }
 
-    func reset() { model.familyFeatures[family.id] = nil }
+    func reset() {
+        model.familyFeatures[family.id] = nil
+        endPreview()
+    }
+
+    func preview(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control, id: String, hovering: Bool) {
+        if hovering {
+            let isChosen = control.chosen(in: settings).id == choice.id
+            let shown = isChosen ? settings : control.choosing(choice, in: settings)
+            let compared = isChosen ? control.choosing(control.choices[0], in: settings) : settings
+            let preview = FeaturePreview(family: family.id, control: id, settings: shown, compared: compared)
+            if model.featurePreview != preview { model.featurePreview = preview }
+        } else if let shown = model.featurePreview, shown.family == family.id, shown.control == id {
+            model.featurePreview = nil
+        }
+    }
+
+    func endPreview() {
+        if model.featurePreview != nil { model.featurePreview = nil }
+    }
 }
 
 // MARK: - List
@@ -66,6 +86,7 @@ private struct FeatureList: View {
         .scrollIndicatorsFlash(onAppear: false)
         .frame(maxHeight: maxHeight)
         .fixedSize(horizontal: false, vertical: true)
+        .onDisappear { FeatureChoices(model: model, family: family).endPreview() }
     }
 
     private func controls(_ group: FontFeatureGroup, _ choices: FeatureChoices) -> some View {
@@ -82,6 +103,7 @@ private struct FeatureList: View {
                         label(choice.name, tag: choice.tag)
                     }
                     .toggleStyle(.checkbox)
+                    .previewing(choice, in: control, id: "\(control.id) \(choice.id)", choices)
                 }
             }
             if !pickers.isEmpty, !isFigures {
@@ -107,6 +129,7 @@ private struct FeatureList: View {
             label(control.name, tag: control.choices[1].tag ?? control.choices[0].tag)
         }
         .toggleStyle(.checkbox)
+        .previewing(control.choices[1], in: control, id: control.id, choices)
     }
 
     private static let pairedIDs: Set<String> = ["\(kNumberSpacingType)", "\(kNumberCaseType)"]
@@ -144,6 +167,14 @@ private struct FeatureList: View {
             Text(name).lineLimit(1)
             if let tag, tag != name { Text(tag).foregroundStyle(.secondary) }
         }
+    }
+}
+
+private extension View {
+    func previewing(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control, id: String, _ choices: FeatureChoices) -> some View {
+        frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+            .onHover { choices.preview(choice, in: control, id: id, hovering: $0) }
     }
 }
 
@@ -281,8 +312,12 @@ struct FeaturesButton: View {
         .buttonStyle(StillPushButtonStyle())
         .background(PanelAnchor(panel: panel))
         .help("Show the font’s OpenType features")
-        .onChange(of: groupsID) { panel.update(content) }
+        .onAppear { panel.onClose = { [model] in if model.featurePreview != nil { model.featurePreview = nil } } }
         .onChange(of: family.id) { panel.close() }
+        .onChange(of: groupsID) {
+            if model.featurePreview != nil { model.featurePreview = nil }
+            panel.update(content)
+        }
         .onDisappear { panel.close() }
     }
 
@@ -315,6 +350,7 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
     private var monitor: Any?
     private var observers: [NSObjectProtocol] = []
     private var isInMenu = false
+    var onClose: (() -> Void)?
 
     private var isShown: Bool { popover?.isShown == true }
 
@@ -412,6 +448,7 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
     }
 
     private func stopWatching() {
+        onClose?()
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         observers.forEach(NotificationCenter.default.removeObserver)
