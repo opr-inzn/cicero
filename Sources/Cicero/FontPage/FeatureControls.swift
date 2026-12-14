@@ -205,7 +205,7 @@ struct SamplePair: View {
     static let arrow: CGFloat = 9
     static let gap: CGFloat = 3
     private static let size: CGFloat = 15
-    private static let tallest: CGFloat = 20
+    private static let tallest: CGFloat = 22
     private static let widest: CGFloat = 40
 
     var body: some View {
@@ -242,17 +242,17 @@ struct SamplePair: View {
         let inkTop = inks.map(\.maxY).max() ?? 0
         let inkBottom = inks.map(\.minY).min() ?? 0
         guard inkTop > inkBottom else { return nil }
-        let top = max(0, inkTop) + 1
-        let bottom = min(0, inkBottom) - 1
-        let wide = (inks.map(\.width).max() ?? 0) + 2
+        let top = max(0, inkTop) + 2
+        let bottom = min(0, inkBottom) - 2
+        let wide = (inks.map(\.width).max() ?? 0) + 4
         let scale = min(1, tallest / (top - bottom), widest / max(1, wide))
         let height = min(tallest, max(1, ((top - bottom) * scale).rounded(.up)))
         let drawn = zip(lines, inks).map { line, ink in
-            let image = NSImage(size: NSSize(width: max(1, ((ink.width + 2) * scale).rounded(.up)), height: height), flipped: false) { _ in
+            let image = NSImage(size: NSSize(width: max(1, ((ink.width + 4) * scale).rounded(.up)), height: height), flipped: false) { _ in
                 guard let context = NSGraphicsContext.current?.cgContext else { return false }
                 context.scaleBy(x: scale, y: scale)
                 context.setFillColor(NSColor.black.cgColor)
-                context.textPosition = CGPoint(x: 1 - ink.minX, y: -bottom)
+                context.textPosition = CGPoint(x: 2 - ink.minX, y: -bottom)
                 CTLineDraw(line, context)
                 return true
             }

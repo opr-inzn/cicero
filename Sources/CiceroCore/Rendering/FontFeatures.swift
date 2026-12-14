@@ -303,7 +303,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
 
     private static func ligatureName(_ name: String) -> String {
         let short = name.hasSuffix(" Ligatures") ? String(name.dropLast(" Ligatures".count)) : name
-        return ["Common": "Standard", "Default": "Standard", "Rare": "Discretionary"][short] ?? short
+        return ["Common": "Standard", "Default": "Standard", "Rare": "Discretionary", "Additional": "Discretionary"][short] ?? short
     }
 
     private static func kind(ofTag tag: String) -> Kind? {
