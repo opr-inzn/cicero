@@ -58,6 +58,7 @@ final class Updates {
         didSet {
             guard track != oldValue else { return }
             UserDefaults.standard.set(track == .nightly, forKey: Channels.key)
+            UserDefaults.standard.set(version, forKey: Channels.trackChosenKey)
             trackChanged()
         }
     }
@@ -97,8 +98,14 @@ final class Updates {
         self.controller = controller
         checksAutomatically = controller.updater.automaticallyChecksForUpdates
         installsAutomatically = controller.updater.automaticallyDownloadsUpdates
-        if UserDefaults.standard.object(forKey: Channels.key) == nil {
-            UserDefaults.standard.set(Channels.getsNightlies, forKey: Channels.key)
+        #if CICERO_DEV
+        let followsVersion = UserDefaults.standard.object(forKey: Channels.key) == nil
+        #else
+        let followsVersion = UserDefaults.standard.string(forKey: Channels.trackChosenKey) != Channels.version
+        #endif
+        if followsVersion {
+            UserDefaults.standard.set(Channels.isNightly(Channels.version), forKey: Channels.key)
+            UserDefaults.standard.removeObject(forKey: Channels.trackChosenKey)
         }
         track = Channels.getsNightlies ? .nightly : .stable
         channels.owner = self
@@ -506,6 +513,7 @@ final class Updates {
 
 private final class Channels: NSObject, SPUUpdaterDelegate {
     static let key = "getsNightlyUpdates"
+    static let trackChosenKey = "updateTrackChosenOnVersion"
     static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     static let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
 
