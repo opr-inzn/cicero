@@ -292,11 +292,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationWillFinishLaunching(_ notification: Notification) {
         // Before SwiftUI opens any window, so macOS 26 builds glass and window chrome in the saved appearance.
         Appearance.applySaved()
+        PlainTyping.install()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if model == nil { model = Self.launchModel }
-        PlainTyping.install()
         UsageStatistics.sendLaunch()
         PreferencesItem.keepNamed()
         WindowList.start()

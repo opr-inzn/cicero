@@ -2,13 +2,17 @@ import AppKit
 
 enum PlainTyping {
     private typealias Become = @convention(c) (NSResponder, Selector) -> Bool
+    private typealias ContentType = @convention(c) (NSObject, Selector) -> NSString?
     private static var isInstalled = false
     private static let none = NSTextContentType(rawValue: "none")
 
     static func install() {
         guard !isInstalled else { return }
         isInstalled = true
-        // Before AppKit's own becomeFirstResponder, which is where AutoFill and the field editor's setup look at these.
+        // In the getter, not set once on focus: AutoFill reads the type at other times too, and SwiftUI can put nil back on an update, which brings its suggestions window back.
+        noneByDefault(NSTextField.self)
+        noneByDefault(NSTextView.self)
+        // Before AppKit's own becomeFirstResponder, which is where the field editor's setup looks at these.
         hook(NSTextView.self) { view in
             guard let textView = view as? NSTextView, textView.isEditable else { return }
             turnOff(in: textView)
@@ -16,7 +20,6 @@ enum PlainTyping {
         hook(NSTextField.self) { view in
             guard let field = view as? NSTextField, field.isEditable else { return }
             field.isAutomaticTextCompletionEnabled = false
-            if field.contentType == nil { field.contentType = none }
         }
     }
 
@@ -30,6 +33,19 @@ enum PlainTyping {
         }
         let imp = imp_implementationWithBlock(become)
         // Added on the class itself, so the hook on NSTextView doesn't also run for NSResponder's other subclasses.
+        if !class_addMethod(type, selector, imp, method_getTypeEncoding(method)) {
+            method_setImplementation(method, imp)
+        }
+    }
+
+    private static func noneByDefault(_ type: AnyClass) {
+        let selector = NSSelectorFromString("contentType")
+        guard let method = class_getInstanceMethod(type, selector) else { return }
+        let appKit = unsafeBitCast(method_getImplementation(method), to: ContentType.self)
+        let contentType: @convention(block) (NSObject) -> NSString? = { object in
+            appKit(object, selector) ?? none.rawValue as NSString
+        }
+        let imp = imp_implementationWithBlock(contentType)
         if !class_addMethod(type, selector, imp, method_getTypeEncoding(method)) {
             method_setImplementation(method, imp)
         }
@@ -49,6 +65,5 @@ enum PlainTyping {
         textView.smartInsertDeleteEnabled = false
         textView.inlinePredictionType = .no
         textView.writingToolsBehavior = .none
-        if textView.contentType == nil { textView.contentType = none }
     }
 }

@@ -541,6 +541,7 @@ struct ValueField: View {
             if $0 != text { edited = true }
             text = $0
         }), prompt: Text(formatted(range.contains(0) ? 0 : range.lowerBound)))
+            .noAutoFill()
             .labelsHidden()
             .textFieldStyle(.plain)
             .focused($isFocused)
