@@ -30,9 +30,11 @@ enum UsageStatistics {
         let isTestMode = isTestBuild
         var languages: [String] = []
         for language in Locale.preferredLanguages {
-            if let code = Locale.Language(identifier: language).languageCode?.identifier, !languages.contains(code) {
-                languages.append(code)
-            }
+            let parsed = Locale.Language.Components(identifier: language)
+            guard let code = parsed.languageCode?.identifier else { continue }
+            let name = parsed.script.map { "\(code)-\($0.identifier)" } ?? code
+            if !languages.contains(name) { languages.append(name) }
+            if languages.count == 2 { break }
         }
         var payload = [
             "TelemetryDeck.AppInfo.version": version,
@@ -42,7 +44,7 @@ enum UsageStatistics {
             "TelemetryDeck.Device.systemMajorVersion": "macOS \(system.majorVersion)",
             "TelemetryDeck.UserPreference.language": languages.first ?? "zz",
         ]
-        if languages.count > 1 { payload["secondLanguage"] = languages[1] }
+        if languages.count > 1 { payload["Cicero.secondLanguage"] = languages[1] }
         func signal(_ type: String, adding parameters: [String: String] = [:]) -> [String: Any] {
             ["appID": appID, "clientUser": clientUser, "sessionID": sessionID, "type": type, "isTestMode": isTestMode,
              "payload": payload.merging(parameters) { $1 }]

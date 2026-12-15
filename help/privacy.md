@@ -24,7 +24,7 @@ Each time Cicero opens, it sends [TelemetryDeck](https://telemetrydeck.com), a G
 
 - Cicero’s version and build number
 - the version of macOS
-- the first two languages in your Mac’s list of preferred languages, like German and English, so we know which languages to translate Cicero into next
+- the first two different languages in your Mac’s list of preferred languages, without the country, like German and English, so we know which languages to translate Cicero into next
 - a random number Cicero made on your Mac, hashed, so each Mac counts once however often it opens Cicero
 
 The first time, it also sends a second note saying your Mac is new, with that day’s date, to count how many people start using Cicero.
