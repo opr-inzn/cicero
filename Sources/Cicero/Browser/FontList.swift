@@ -320,7 +320,7 @@ struct FontList: View {
     private var allColumns: [FontListColumn] {
         let series = model.characterSetCatalog.series.map { FontListColumn.series($0.id) }
         let sets = singleSetGroups.flatMap(\.sets).map(\.id) + model.data.customCharacterSets.map(\.setID)
-        return [.status, .name, .preview, .styles, .classification, .foundry, .version, .designer, .year, .rating] + series + sets.map(FontListColumn.characterSet) + [.added, .format]
+        return [.status, .name, .preview, .styles, .classification, .foundry, .designer, .version, .year, .rating] + series + sets.map(FontListColumn.characterSet) + [.added, .format]
     }
 
     private var singleSetGroups: [(name: String, sets: [CharacterSetDefinition])] {
