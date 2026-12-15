@@ -340,9 +340,16 @@ nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
         }
     }
 
+    static let statusWidth: CGFloat = {
+        let title = (String(localized: "Status") as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .semibold)]).width
+        let chevron = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: NSFont.preferredFont(forTextStyle: .caption2).pointSize, weight: .semibold))?.size.width ?? 10
+        return max(52, (title + 8 + chevron + 2).rounded(.up))
+    }()
+
     var defaultWidth: CGFloat? {
         switch self {
-        case .status: 52
+        case .status: Self.statusWidth
         case .name: 220
         case .preview: nil
         case .styles: 54
@@ -361,7 +368,7 @@ nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
 
     var minimumWidth: CGFloat {
         switch self {
-        case .status: 52
+        case .status: Self.statusWidth
         case .name: 140
         case .preview: 160
         case .styles, .year: 44
@@ -729,8 +736,9 @@ struct FontList: View {
         let room = visible - 2 * FontListRow.inset - FontListRow.spacing * CGFloat(columns.count - 1)
         let minimums = columns.reduce(0) { $0 + $1.minimumWidth }
         if room <= minimums {
-            let scale = max(0, room) / minimums
-            return Dictionary(uniqueKeysWithValues: columns.map { ($0, ($0.minimumWidth * scale).rounded(.down)) })
+            let fixed = columns.contains(.status) ? FontListColumn.statusWidth : 0
+            let scale = max(0, room - fixed) / (minimums - fixed)
+            return Dictionary(uniqueKeysWithValues: columns.map { ($0, $0 == .status ? fixed : ($0.minimumWidth * scale).rounded(.down)) })
         }
         let stretch = stretchColumn(in: columns)
         let fixed = columns.filter { $0 != stretch }
