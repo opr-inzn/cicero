@@ -531,7 +531,7 @@ public struct Family: Identifiable, Hashable, Sendable {
             self.mixesSerifAndSans = mixesSerifAndSans
             self.rangeLabel = rangeLabel
             self.fileKinds = fileKinds
-            var minDate: Date?
+            var maxDate: Date?
             var variable = false
             var mono = false
             var italic = false
@@ -549,7 +549,7 @@ public struct Family: Identifiable, Hashable, Sendable {
             var hasActiveScope = false
             var singleScope = true
             for (index, face) in faces.enumerated() {
-                if let date = face.dateAdded, minDate == nil || date < minDate! { minDate = date }
+                if let date = face.dateAdded, maxDate == nil || date > maxDate! { maxDate = date }
                 if !face.face.axes.isEmpty { variable = true }
                 if face.face.isMonospaced { mono = true }
                 if face.face.isItalic { italic = true }
@@ -576,7 +576,7 @@ public struct Family: Identifiable, Hashable, Sendable {
                 if face.canActivateTemporarily { tempActivatable = true }
                 if face.canDeactivate { deactivatable = true }
             }
-            dateAdded = minDate
+            dateAdded = maxDate
             isVariable = variable
             isMonospaced = mono
             hasItalics = italic
