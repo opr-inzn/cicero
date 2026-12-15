@@ -94,7 +94,7 @@ nonisolated enum PreviewVariable: String, CaseIterable {
 enum SavedSoon {
     // Only in memory until saved: read a value from where it's kept (`PreviewSettings`, `SavedSoon.Value`), never from the defaults.
     private static var pending: [String: Any?] = [:]
-    private static var save: Task<Void, Never>?
+    private static var save: Timer?
     private static var observesQuit = false
 
     static func set(_ value: Any?, forKey key: String) {
@@ -105,17 +105,17 @@ enum SavedSoon {
                 MainActor.assumeIsolated { flush() }
             }
         }
-        save?.cancel()
-        // SwiftUI draws every view with an `@AppStorage` again whenever anything is saved to the defaults, whatever the key.
-        save = Task {
-            try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled else { return }
-            flush()
+        save?.invalidate()
+        // SwiftUI draws every view with an `@AppStorage` again whenever anything is saved to the defaults, whatever the key, and `.default` mode keeps that out of open menus, where rebuilding commands flashes and enables every Edit item.
+        let timer = Timer(timeInterval: 1, repeats: false) { _ in
+            MainActor.assumeIsolated { flush() }
         }
+        RunLoop.main.add(timer, forMode: .default)
+        save = timer
     }
 
     static func flush() {
-        save?.cancel()
+        save?.invalidate()
         save = nil
         let values = pending
         pending = [:]
