@@ -764,7 +764,7 @@ private struct FontListRow: View {
         case .preview:
             let (style, weight) = model.previewStyle(of: family)
             FontLine(
-                text: model.scriptSamples.text(preview.text(for: family), for: style.face), face: style.face,
+                text: model.scriptSamples.text(preview.text(for: family, face: style.face), for: style.face), face: style.face,
                 size: 17, weight: weight, variations: model.variations(for: family, face: style.id), features: model.searchFeatures,
                 height: 22, showsPlaceholder: true
             )

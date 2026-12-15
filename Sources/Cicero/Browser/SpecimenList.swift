@@ -83,7 +83,7 @@ private struct Specimen: View {
             }
             let (style, weight) = model.previewStyle(of: family)
             FontText(
-                text: model.scriptSamples.text(preview.text(for: family), for: style.face, long: true), face: style.face,
+                text: model.scriptSamples.text(preview.text(for: family, face: style.face), for: style.face, long: true), face: style.face,
                 size: preview.size, weight: weight, variations: model.variations(for: family, face: style.id), features: model.searchFeatures,
                 onCaps: true, showsPlaceholder: true
             )

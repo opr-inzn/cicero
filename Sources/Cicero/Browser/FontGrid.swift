@@ -77,7 +77,7 @@ struct FontGrid: View {
     var body: some View {
         let known = shown ?? SampleWidths.shared.ratio(forText: sampleText).map { Shown(text: sampleText, ratio: $0) }
         let shown = known ?? Shown(text: sampleText, ratio: SampleWidths.shared.listRatio)
-        let measure = Measure.of(shown.text, size: preview.size)
+        let measure = Measure.of(PreviewVariable.filled(shown.text, family: "Family", name: "Family Name"), size: preview.size)
         let ratio = shown.ratio
         let (count, tile, restingTile) = layout(minimum: measure.minimumWidth(size: preview.size, ratio: ratio))
         let wraps = count == 1
@@ -165,7 +165,7 @@ struct FontGrid: View {
             SampleWidths.measured(of: families.filter(data.lists)).map { family in
                 let (style, weight) = family.previewStyle(for: SearchQuery(""))
                 let variations = axes[family.id].flatMap { style.hasID($0.face) ? $0.values : nil } ?? [:]
-                return SampleWidths.Sample(face: style.face, text: text, weight: weight, variations: variations, features: [])
+                return SampleWidths.Sample(face: style.face, family: family.name, text: text, weight: weight, variations: variations, features: [])
             }
         }.value
     }
@@ -366,9 +366,9 @@ private struct Tile: View {
                 ActivationSwitch(family: family, model: model)
             }
             let (style, weight) = model.previewStyle(of: family)
-            let sample = SampleWidths.Sample(face: style.face, text: sampleText, weight: weight,
+            let sample = SampleWidths.Sample(face: style.face, family: family.name, text: sampleText, weight: weight,
                                              variations: model.variations(for: family, face: style.id), features: model.searchFeatures)
-            let text = model.scriptSamples.text(sample.text, for: style.face)
+            let text = model.scriptSamples.text(sample.filledText, for: style.face)
             if wraps {
                 FontText(
                     text: text, face: style.face,

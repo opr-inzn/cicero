@@ -10,6 +10,7 @@ Each version’s notes here become its release notes on the [releases page](http
 - **More glyph groups:** on a font page, Character Variants, Stylistic Alternates and Swashes each have their own group. Stylistic sets now show their tabular and case-sensitive glyphs, and Ligatures also lists contextual and local ligatures.
 - **Zoom glyphs:** press ⌘+ and ⌘− on a font page to make glyph tiles bigger or smaller.
 - **Update track from your download:** a version you download yourself now sets the update track, Nightly for a nightly and Stable for a stable version.
+- **Font names in the preview text:** in **Preview Options**, click **Insert** to put **Family Name** or **Font Name** into your text, like “Räg” – {name}. Each font shows its own name there. Save the text as a preset to use it again.
 - Performance improvements and bug fixes.
 
 ## 0.14.0

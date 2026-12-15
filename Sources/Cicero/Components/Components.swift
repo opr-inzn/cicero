@@ -1044,6 +1044,15 @@ private struct PreviewOptions: View {
                     .menuStyle(.button)
                     .buttonStyle(.borderless)
                     .fixedSize()
+                    Menu("Insert\u{200A}") {
+                        ForEach(PreviewVariable.allCases, id: \.self) { variable in
+                            Button(variable.title) { insert(variable, in: text) }
+                        }
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.borderless)
+                    .fixedSize()
+                    .help("Put the name of each font into the preview text")
                     Spacer()
                     if preview.isSavedPreset(text.wrappedValue) {
                         Button("Remove Preset") { preview.savedPresets.removeAll { $0 == text.wrappedValue } }
@@ -1088,6 +1097,11 @@ private struct PreviewOptions: View {
     private func choose(_ sample: String, in text: Binding<String>) {
         if own == nil { sources.stop(at: .presets) }
         text.wrappedValue = sample
+    }
+
+    private func insert(_ variable: PreviewVariable, in text: Binding<String>) {
+        let current = text.wrappedValue
+        choose(current.isEmpty || current.last?.isWhitespace == true ? current + variable.token : current + " " + variable.token, in: text)
     }
 
     private static func title(of preset: String) -> String {

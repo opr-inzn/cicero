@@ -42,8 +42,45 @@ final class PreviewSettings {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !Self.presets.contains(text) && !isSavedPreset(text)
     }
 
-    func text(for family: Family) -> String {
-        sampleText.isEmpty ? family.name : sampleText
+    func text(for family: Family, face: FontFace) -> String {
+        sampleText.isEmpty ? family.name : PreviewVariable.filled(sampleText, family: family.name, face: face)
+    }
+}
+
+nonisolated enum PreviewVariable: String, CaseIterable {
+    case family
+    case name
+
+    var token: String { "{\(rawValue)}" }
+
+    var title: String {
+        switch self {
+        case .family: "Family Name"
+        case .name: "Font Name"
+        }
+    }
+
+    static func filled(_ text: String, family: String, face: FontFace) -> String {
+        filled(text, family: family, name: face.fullName)
+    }
+
+    static func filled(_ text: String, family: String, name: String) -> String {
+        guard text.contains("{") else { return text }
+        var filled = "", rest = Substring(text)
+        while let open = rest.firstIndex(of: "{") {
+            filled += rest[..<open]
+            rest = rest[open...]
+            guard let variable = allCases.first(where: { rest.prefix($0.token.count).lowercased() == $0.token }) else {
+                filled += "{"
+                rest = rest.dropFirst()
+                continue
+            }
+            let typed = rest.prefix(variable.token.count)
+            let value = variable == .family ? family : name
+            filled += typed == variable.token.uppercased() ? value.uppercased() : value
+            rest = rest.dropFirst(typed.count)
+        }
+        return filled + rest
     }
 }
 

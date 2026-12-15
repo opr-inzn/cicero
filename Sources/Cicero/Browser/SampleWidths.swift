@@ -54,10 +54,13 @@ final class SampleWidths {
 
     nonisolated struct Sample: Sendable {
         var face: FontFace
+        var family: String
         var text: String
         var weight: Double
         var variations: [String: Double]
         var features: [FeatureSetting]
+
+        var filledText: String { PreviewVariable.filled(text, family: family, face: face) }
 
         func key(text: String) -> String {
             var key = "\(face.id)|\(FontLoader.shared.generation(of: face.path))|"
@@ -72,7 +75,7 @@ final class SampleWidths {
             if face.weightAxis != nil { key += "w\(weight)" }
             for (tag, value) in variations.sorted(by: { $0.key < $1.key }) { key += "|\(tag)=\(value)" }
             for feature in features.sorted(by: { $0.key < $1.key }) { key += "|\(feature.key)" }
-            return key + "|" + text
+            return key + "|" + filledText
         }
     }
 
@@ -257,7 +260,7 @@ final class SampleWidths {
             if local, Reachability.isOnlineOnly(path), !FontLoader.shared.hasDescriptors(for: path) { continue }
             let font = FontLoader.shared.font(sample.face, size: 100, weight: sample.weight, variations: sample.variations,
                                               features: sample.features, cached: false)
-            let text = scriptSamples.text(sample.text, for: sample.face, cached: false, font: font)
+            let text = scriptSamples.text(sample.filledText, for: sample.face, cached: false, font: font)
             let key = sample.key(text: text)
             let ratio: CGFloat
             if let known = measured[sample.text]?[key] ?? ratios.withLock({ $0.value(key, text: sample.text) }) {

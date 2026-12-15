@@ -415,7 +415,7 @@ private struct FamilyQuickLook: View {
                                   weight: face.styleWeight, variations: variations, lineLimit: nil, lineHeight: 24 * scale * 1.2)
                 }
             } else {
-                QuickLookText(text: model.scriptSamples.text(preview.sampleText, for: face, long: true), face: face, size: 56 * scale,
+                QuickLookText(text: model.scriptSamples.text(PreviewVariable.filled(preview.sampleText, family: family.name, face: face), for: face, long: true), face: face, size: 56 * scale,
                               weight: face.styleWeight, variations: variations, lineLimit: nil)
             }
         }

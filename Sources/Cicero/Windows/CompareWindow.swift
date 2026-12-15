@@ -256,7 +256,7 @@ private struct CompareSample: Identifiable {
         face = Self.face(for: entry, in: family)
         let weight = chosen?.face.styleWeight ?? face.face.styleWeight
         let font = FontLoader.shared.font(face.face, size: size, weight: weight, variations: model.variations(for: family, face: face.id))
-        line = TextLine(text, font: font, kerning: 0)
+        line = TextLine(PreviewVariable.filled(text, family: family.name, face: face.face), font: font, kerning: 0)
         letterAscent = max(line.inkAscent, (GlyphMetrics.ascenderHeight(of: font) ?? 0).rounded(.up))
         tintIndex = entry.tint % Self.tints.count
     }
