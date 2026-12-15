@@ -751,7 +751,6 @@ private struct TypeTester: View {
         let key = FileFace(face)
         CaseButtons { caseChange = .next($0, after: caseChange) }
             .task(id: key) {
-                guard model.pageFeatures.features(of: face) == nil else { return }
                 let groups = await model.pageFeatures.features(loading: face)
                 guard !Task.isCancelled else { return }
                 loadedFeatures = (key, groups)
