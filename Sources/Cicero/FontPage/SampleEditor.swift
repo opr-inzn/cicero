@@ -75,7 +75,7 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
                     coordinator.isChangingCase = true
                     let changed = view.convert(conversion, in: font, inSelection: isTyping)
                     coordinator.isChangingCase = false
-                    if changed, !isTyping, let windowUndo = view.window?.undoManager { coordinator.forwardUndo(to: windowUndo) }
+                    if changed, let windowUndo = view.window?.undoManager { coordinator.forwardUndo(to: windowUndo) }
                 }
             }
         }
