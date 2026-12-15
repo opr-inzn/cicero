@@ -972,7 +972,9 @@ private struct TesterText: View {
                          kerning: kerning, lineHeight: lineHeightPoints, alignment: alignment.paragraph, margin: 24,
                          roomAbove: room.above, roomBelow: room.below, caseChange: caseChange, former: former,
                          place: .tester(tester), showMessage: { model.showToast($0) }) {
-                FamilyMenu(families: [family], model: model)
+                Section(family.name) {
+                    FamilyMenu(families: [family], model: model)
+                }
             }
                 .frame(minHeight: tester == nil ? 280 : nil)
                 .padding(.top, Self.padding + lowered)

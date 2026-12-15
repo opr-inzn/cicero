@@ -705,7 +705,7 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
             // The item holds on to its represented object, but not to its target.
             menuItem.target = action
             menuItem.representedObject = action
-            menuItem.image = NSImage(systemSymbolName: "doc.on.clipboard", accessibilityDescription: nil)
+            menuItem.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil)
             menuItem.isEnabled = item.isEnabled
             menu.addItem(menuItem)
         }

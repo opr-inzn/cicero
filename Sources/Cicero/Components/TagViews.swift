@@ -141,9 +141,10 @@ struct TagMenuItems: View {
                 }
             }
         }
+        if !model.data.orderedTags.isEmpty { Divider() }
+        Button("New Tag", systemImage: "plus") { model.newTag(for: families) }
         Divider()
         Button("Remove All", systemImage: "tag.slash") { model.removeTags(from: families) }
             .disabled(families.allSatisfy { model.data.tags(of: $0.id).isEmpty })
-        Button("New Tag", systemImage: "plus") { model.newTag(for: families) }
     }
 }

@@ -7,11 +7,11 @@ struct ActivationTitles {
     let activate: String
     let deactivate: String
 
-    init(_ families: [Family]) {
+    init(_ families: [Family], canActivateMore: Bool = true) {
         let apps = Set(families.compactMap(\.app))
         app = families.allSatisfy { $0.app != nil } && apps.count == 1 ? apps.first.map { $0 == "Adobe" ? "Adobe Apps" : $0 } : nil
         let temporary = families.allSatisfy { $0.temporaryScope != nil }
-        let partial = families.contains { $0.hasActive && $0.temporaryScope == nil }
+        let partial = canActivateMore && families.contains { $0.hasActive && $0.temporaryScope == nil }
         activate = temporary ? "Activate Permanently" : app != nil ? "Activate in All Apps" : partial ? "Activate Remaining Styles" : "Activate"
         deactivate = app.map { families.contains(where: \.hasActive) ? "Deactivate in All Apps" : "Deactivate in \($0)" } ?? "Deactivate"
     }
@@ -21,6 +21,7 @@ struct FamilyMenu: View {
     let families: [Family]
     let model: AppModel
     var inShownLocation: Bool? = nil
+    var article: WikipediaArticle? = nil
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -30,23 +31,23 @@ struct FamilyMenu: View {
             Text(note)
         }
 
-        let titles = ActivationTitles(families)
-        let app = titles.app
         let places: Set<SidebarItem>? = inShownLocation == false ? [] : nil
         let online = model.hasOnlineOnlyStyles(families, in: places)
-        if online || families.contains(where: \.hasActivatable) {
+        let titles = ActivationTitles(families, canActivateMore: online || families.contains(where: \.hasActivatable))
+        let app = titles.app
+        if online || !families.allSatisfy({ $0.faces.allSatisfy { $0.state.source == .macOS || $0.isAdobeFonts } }) {
             Button(titles.activate, systemImage: "checkmark.seal") { model.activate(families, inShownLocation: inShownLocation) }
-        }
-        if let app, online || families.contains(where: { $0.position != .app }) {
-            Button("Activate in \(app) Only", systemImage: "circle.lefthalf.filled") { model.useInAppOnly(families, in: places) }
-        }
-        if online || families.contains(where: \.hasTemporarilyActivatable) {
+                .disabled(!online && !families.contains(where: \.hasActivatable))
+            if let app {
+                Button("Activate in \(app) Only", systemImage: "circle.lefthalf.filled") { model.useInAppOnly(families, in: places) }
+                    .disabled(!online && !families.contains(where: { $0.position != .app }))
+            }
             Button(app != nil ? "Activate Temporarily in All Apps" : "Activate Temporarily", systemImage: "clock") {
                 model.activateTemporarily(families, inShownLocation: inShownLocation)
             }
-        }
-        if families.contains(where: \.hasDeactivatable) {
+            .disabled(!online && !families.contains(where: \.hasTemporarilyActivatable))
             Button(titles.deactivate, systemImage: "xmark.seal") { model.deactivate(families, inShownLocation: inShownLocation) }
+                .disabled(!families.contains(where: \.hasDeactivatable))
         }
         if families.contains(where: { $0.faces.contains(where: \.isAdobeFonts) }) {
             if families.count == 1, let page = CreativeCloud.page(for: families[0]) {
@@ -87,8 +88,15 @@ struct FamilyMenu: View {
         let hasFile = online || families.contains { $0.faces.contains { !$0.isMissingFile } }
         Button("Reveal in Finder", systemImage: "finder") { model.reveal(families, in: places) }
             .disabled(!hasFile)
-        Button("Export", systemImage: "square.and.arrow.up") { model.afterDownloadingOnlineStyles(of: families, in: places, to: .export) { model.exportFonts($0, named: nil) } }
+        Button("Export Fonts", systemImage: "square.and.arrow.up") { model.afterDownloadingOnlineStyles(of: families, in: places, to: .export) { model.exportFonts($0, named: nil) } }
             .disabled(!hasFile)
+
+        if let article {
+            Divider()
+            Section("Preview Text") {
+                Button("Open “\(article.title)” on Wikipedia", systemImage: "safari") { NSWorkspace.shared.open(article.url) }
+            }
+        }
 
         Divider()
 
@@ -122,7 +130,7 @@ struct OrganizingMenus: View {
                 )
             }
             if !model.data.sets.isEmpty { Divider() }
-            Button("New Folder from Selection", systemImage: "plus") {
+            Button("New Folder from Selection", systemImage: "folder.badge.plus") {
                 model.prompt("New Folder", confirm: "Create") { model.addSet(named: $0, with: families) }
             }
         } label: {
@@ -176,33 +184,22 @@ struct StyleMenu: View {
         let names = faces.map(\.face.postScriptName)
         let present = faces.filter { !$0.isMissingFile }
         if let one { Text(one.state.label) } else { Text("\(faces.count.plain) Styles") }
-        if faces.contains(where: \.canActivate) {
+        if !faces.allSatisfy({ $0.state.source == .macOS || $0.isAdobeFonts }) {
             Button(one == nil ? "Activate Styles" : "Activate Style", systemImage: "checkmark.seal") {
                 model.activate(faces, title: one.map { "\(family.name) \($0.face.styleName)" } ?? family.name, inShownLocation: !model.shownPlaces.isEmpty)
             }
-        }
-        if faces.contains(where: \.canActivateTemporarily) {
-            Button("Activate Temporarily", systemImage: "clock") {
+            .disabled(!faces.contains(where: \.canActivate))
+            Button(one == nil ? "Activate Styles Temporarily" : "Activate Style Temporarily", systemImage: "clock") {
                 model.activateTemporarily(faces.filter(\.canActivateTemporarily), inShownLocation: !model.shownPlaces.isEmpty)
             }
-        }
-        if faces.contains(where: \.canDeactivate) {
+            .disabled(!faces.contains(where: \.canActivateTemporarily))
             Button(one == nil ? "Deactivate Styles" : "Deactivate Style", systemImage: "xmark.seal") {
                 model.deactivate(faces.filter(\.canDeactivate), inShownLocation: !model.shownPlaces.isEmpty)
             }
+            .disabled(!faces.contains(where: \.canDeactivate))
         }
         CopySourcesMenu(styles: faces, model: model)
         Divider()
-        if let one {
-            Button("Show Similar Fonts", systemImage: "sparkle.magnifyingglass") { model.showSimilar(to: family, style: one) }
-                .disabled(!model.canShowSimilar(family, style: one))
-        }
-        Button("Reveal in Finder", systemImage: "finder") { model.reveal(paths: present.map(\.face.path)) }
-            .disabled(present.isEmpty)
-        Button(one == nil ? "Copy PostScript Names" : "Copy PostScript Name", systemImage: "doc.on.clipboard") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(names.joined(separator: "\n"), forType: .string)
-        }
         Menu {
             FolderMembershipMenuItems(parentID: nil, model: model) { setID in
                 Binding(
@@ -211,11 +208,28 @@ struct StyleMenu: View {
                 )
             }
             if !model.data.sets.isEmpty { Divider() }
-            Button(one == nil ? "New Folder with Styles" : "New Folder with Style", systemImage: "plus") {
+            Button("New Folder from Selection", systemImage: "folder.badge.plus") {
                 model.prompt("New Folder", confirm: "Create") { model.addSet(named: $0, styles: [family.id: names]) }
             }
         } label: {
             Label(one == nil ? "Add Styles to Folder" : "Add Style to Folder", systemImage: SidebarSection.sets.icon)
+        }
+        Divider()
+        if let one {
+            Button("Show Similar Fonts", systemImage: "sparkle.magnifyingglass") { model.showSimilar(to: family, style: one) }
+                .disabled(!model.canShowSimilar(family, style: one))
+            Divider()
+        }
+        Button("Reveal in Finder", systemImage: "finder") { model.reveal(paths: present.map(\.face.path)) }
+            .disabled(present.isEmpty)
+        Button(one == nil ? "Export Styles" : "Export Style", systemImage: "square.and.arrow.up") {
+            let ids = Set(faces.map(\.id))
+            model.exportFonts([family], named: one.map { "\(family.name) \($0.face.styleName)" } ?? family.name, including: { ids.contains($1.id) })
+        }
+        .disabled(present.isEmpty)
+        Button(one == nil ? "Copy PostScript Names" : "Copy PostScript Name", systemImage: "doc.on.doc") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(names.joined(separator: "\n"), forType: .string)
         }
         Divider()
         Section(family.name) {
@@ -245,7 +259,7 @@ struct CopySourcesMenu: View {
                     ))
                 }
             } label: {
-                Label("Use Copy from", systemImage: "doc.on.doc")
+                Label("Use Copy from", systemImage: "square.stack.3d.up")
             }
         }
     }
@@ -269,6 +283,7 @@ struct RatingMenuItems: View {
             get: { families.allSatisfy { model.rating(of: $0) == nil } },
             set: { if $0 { model.setRating(nil, for: families) } }
         ))
+        Divider()
         ForEach([5, 4, 3, 2, 1], id: \.self) { stars in
             Toggle(Rating.stars(stars), isOn: Binding(
                 get: { families.allSatisfy { model.rating(of: $0) == stars } },

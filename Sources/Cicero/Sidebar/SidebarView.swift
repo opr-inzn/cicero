@@ -577,77 +577,303 @@ private struct SidebarRowMenu: View {
     let model: AppModel
     let highlight: SidebarHighlight
 
+    private enum Group: CaseIterable {
+        case search, activation, edit, files, hide, destructive
+    }
+
     var body: some View {
         let rows = model.menuTargets(of: row, selected: highlight.selected)
         if rows.count > 1 {
             Text("\(rows.count.plain) \(noun)")
         }
-        if rows.count == 1, !model.selectedItems.contains(row.item), model.data.smartRule(for: row.item, isExcluded: false) != nil {
-            Button("Add “\(row.title)” to Search", systemImage: "line.3.horizontal.decrease") { model.addSearchPlace(row.item, isExcluded: false) }
-            Button("Add “Not \(row.title)” to Search", systemImage: "minus.circle") { model.addSearchPlace(row.item, isExcluded: true) }
-            Divider()
+        let shown = Set(Group.allCases.filter { has($0, rows) })
+        if shown.contains(.search) {
+            items(.search, rows)
         }
+        if shown.contains(.activation) {
+            if Self.follows(.activation, shown) { Divider() }
+            items(.activation, rows)
+        }
+        if shown.contains(.edit) {
+            if Self.follows(.edit, shown) { Divider() }
+            items(.edit, rows)
+        }
+        if shown.contains(.files) {
+            if Self.follows(.files, shown) { Divider() }
+            items(.files, rows)
+        }
+        if shown.contains(.hide) {
+            if Self.follows(.hide, shown) { Divider() }
+            items(.hide, rows)
+        }
+        if shown.contains(.destructive) {
+            if Self.follows(.destructive, shown) { Divider() }
+            items(.destructive, rows)
+        }
+    }
+
+    private static func follows(_ group: Group, _ shown: Set<Group>) -> Bool {
+        Group.allCases.prefix { $0 != group }.contains(where: shown.contains)
+    }
+
+    private func has(_ group: Group, _ rows: [SidebarRow]) -> Bool {
+        switch group {
+        case .search:
+            return rows.count == 1 && !model.selectedItems.contains(row.item) && model.data.smartRule(for: row.item, isExcluded: false) != nil
+        case .activation:
+            switch row.item {
+            case .temporary: return rows.count == 1
+            case .folder, .subfolder: return !ownLocations(rows).isEmpty || isAdobeFontsLocation(rows)
+            case .set, .smartSet: return true
+            default: return false
+            }
+        case .edit:
+            switch row.item {
+            case .folder, .subfolder: return rows.count == 1 && !locationIDs(rows).isEmpty
+            case .set, .smartSet: return rows.count == 1 || canMoveFolders(rows)
+            case .tag: return true
+            case .foundry, .classification: return rows.count == 1
+            case .characterSet: return rows.count == 1 && !customSets(rows).isEmpty
+            default: return false
+            }
+        case .files:
+            return !rows.filter { model.canExport($0.item) }.isEmpty || !revealed(rows).isEmpty
+        case .hide:
+            return rows.contains { $0.canHide && model.isVisible($0.key) }
+        case .destructive:
+            switch row.item {
+            case .folder, .subfolder: return !removableLocations(rows).isEmpty
+            case .set, .smartSet, .tag: return true
+            case .classification: return !ownClassifications(rows).isEmpty
+            case .characterSet: return !customSets(rows).isEmpty
+            default: return false
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func items(_ group: Group, _ rows: [SidebarRow]) -> some View {
+        switch group {
+        case .search:
+            Button("Add “\(row.title)” to Search", systemImage: "line.3.horizontal.decrease") { model.addSearchPlace(row.item, isExcluded: false) }
+            Button("Remove “\(row.title)” from Search", systemImage: "minus.circle") { model.addSearchPlace(row.item, isExcluded: true) }
+        case .activation:
+            activationItems(rows)
+        case .edit:
+            editItems(rows)
+        case .files:
+            let shown = revealed(rows)
+            if !shown.isEmpty {
+                Button("Reveal in Finder", systemImage: "finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting(shown.flatMap(model.finderURLs(of:)))
+                }
+            }
+            let exported = rows.filter { model.canExport($0.item) }
+            if !exported.isEmpty {
+                Button("Export Fonts", systemImage: "square.and.arrow.up") { model.exportFonts(in: exported) }
+            }
+        case .hide:
+            Button("Hide from Sidebar", systemImage: "eye.slash") { model.hide(rows.filter { $0.canHide && model.isVisible($0.key) }.map(\.key)) }
+        case .destructive:
+            destructiveItems(rows)
+        }
+    }
+
+    @ViewBuilder
+    private func activationItems(_ rows: [SidebarRow]) -> some View {
         switch row.item {
         case .temporary:
-            if rows.count == 1 {
-                Button("Activate Permanently", systemImage: "checkmark.seal") { model.activateFonts(in: rows) }
-                Button("Deactivate", systemImage: "xmark.seal") { model.deactivateFonts(in: [row.item]) }
-            }
+            Button("Activate Permanently", systemImage: "checkmark.seal") { model.activateFonts(in: rows) }
+            Button("Deactivate", systemImage: "xmark.seal") { model.deactivateFonts(in: [row.item]) }
         case .folder, .subfolder:
-            locationItems(rows)
-        case .set, .smartSet:
-            folderItems(rows)
-        case .tag:
-            tagItems(rows.compactMap { if case .tag(let name) = $0.item { name } else { nil } })
-        case .foundry(let name):
-            if rows.count == 1 {
-                Button("Rename", systemImage: "pencil") {
-                    model.prompt("Rename Foundry", text: name, confirm: "Rename") { model.renameFoundry(name, to: $0) }
-                }
-            }
-        case .classification(let name):
-            if rows.count == 1 {
-                Button("Rename", systemImage: "pencil") {
-                    model.prompt("Rename Classification", text: name, confirm: "Rename") { model.renameClassification(name, to: $0) }
-                }
-            }
-            let own = rows.compactMap { if case .classification(let name) = $0.item { name } else { nil } }.filter(model.isUserClassification)
+            let own = ownLocations(rows)
             if !own.isEmpty {
-                Button(own.count == 1 ? "Delete Classification" : "Delete Classifications", systemImage: "trash") {
-                    model.deleteClassifications(Set(own))
+                Button("Activate", systemImage: "checkmark.seal") { model.activateFonts(in: own) }
+                Button("Activate Temporarily", systemImage: "clock") { model.activateFontsTemporarily(in: own.map(\.item)) }
+                Button("Deactivate", systemImage: "xmark.seal") { model.deactivateFonts(in: own.map(\.item)) }
+                if rows.count == 1, case .folder(let id) = own[0].item {
+                    Button(model.linkedApps(of: id).isEmpty ? "Activate with Apps" : "Edit Linked Apps", systemImage: "app.badge.checkmark") { model.ask { $0.editingApps = id } }
                 }
             }
-        case .characterSet:
-            let ids = Set(rows.compactMap { if case .characterSet(let id) = $0.item { id } else { nil } })
-            let custom = model.data.customCharacterSets.filter { ids.contains($0.setID) }
-            if rows.count == 1, let set = custom.first {
-                Button("Edit Coverage Set", systemImage: "pencil") { model.ask { $0.editingCharacterSet = set } }
+            if isAdobeFontsLocation(rows) {
+                Button("Manage in Creative Cloud", systemImage: "arrow.up.forward.app") { CreativeCloud.open() }
             }
-            if !custom.isEmpty {
-                Button(custom.count == 1 ? "Delete Coverage Set" : "Delete Coverage Sets", systemImage: "trash") {
-                    model.ask { $0.deletingCharacterSets = custom }
-                }
+        case .set, .smartSet:
+            let single = singleFolder(rows)
+            Button("Activate", systemImage: "checkmark.seal") { model.activateFonts(in: rows) }
+            Button("Activate Temporarily", systemImage: "clock") { model.activateFontsTemporarily(in: rows.map(\.item)) }
+            Button("Deactivate", systemImage: "xmark.seal") { model.deactivateFonts(in: rows.map(\.item)) }
+            if let single, !single.apps.isEmpty || model.data.canLinkApps(toSet: single.id) {
+                Button(single.apps.isEmpty ? "Activate with Apps" : "Edit Linked Apps", systemImage: "app.badge.checkmark") { model.ask { $0.editingApps = single.id } }
             }
         default:
             EmptyView()
         }
-        let exported = hasOwnExport ? [] : rows.filter { model.canExport($0.item) }
-        if !exported.isEmpty {
-            Divider()
-            Button("Export Fonts", systemImage: "square.and.arrow.up") { model.exportFonts(in: exported) }
-        }
-        let shown = rows.filter { $0.canHide && model.isVisible($0.key) }
-        if !shown.isEmpty {
-            Divider()
-            Button("Hide from Sidebar", systemImage: "eye.slash") { model.hide(shown.map(\.key)) }
+    }
+
+    @ViewBuilder
+    private func editItems(_ rows: [SidebarRow]) -> some View {
+        switch row.item {
+        case .folder, .subfolder:
+            if let id = locationIDs(rows).first {
+                Button("Rename", systemImage: "pencil") { highlight.renaming = .folder(id) }
+            }
+        case .set, .smartSet:
+            if rows.count == 1 {
+                if let single = singleFolder(rows) {
+                    Button("Rename", systemImage: "pencil") { highlight.renaming = .set(single.id) }
+                    if model.data.canHoldFolders(single.id) {
+                        Button("New Subfolder", systemImage: "folder.badge.plus") {
+                            model.prompt("New Folder", confirm: "Create") { model.addSet(named: $0, parentID: single.id) }
+                        }
+                    }
+                } else if case .smartSet(let id) = row.item, let smartSet = model.data.smartSets.first(where: { $0.id == id }) {
+                    Button("Edit Smart Folder", systemImage: "slider.horizontal.3") { model.ask { $0.editingSmartSet = smartSet } }
+                }
+            }
+            moveToMenu(rows)
+        case .tag:
+            let names = tagNames(rows)
+            if names.count == 1, let name = names.first {
+                Button("Rename", systemImage: "pencil") { highlight.renaming = .tag(name) }
+            }
+            colorMenu(names)
+        case .foundry(let name):
+            Button("Rename", systemImage: "pencil") {
+                model.prompt("Rename Foundry", text: name, confirm: "Rename") { model.renameFoundry(name, to: $0) }
+            }
+        case .classification(let name):
+            Button("Rename", systemImage: "pencil") {
+                model.prompt("Rename Classification", text: name, confirm: "Rename") { model.renameClassification(name, to: $0) }
+            }
+        case .characterSet:
+            if let set = customSets(rows).first {
+                Button("Edit Coverage Set", systemImage: "pencil") { model.ask { $0.editingCharacterSet = set } }
+            }
+        default:
+            EmptyView()
         }
     }
 
-    private var hasOwnExport: Bool {
+    @ViewBuilder
+    private func destructiveItems(_ rows: [SidebarRow]) -> some View {
         switch row.item {
-        case .folder, .subfolder, .set, .smartSet: true
-        default: false
+        case .folder, .subfolder:
+            let removable = removableLocations(rows)
+            Button(Self.title("Remove", "Location", "Locations", count: removable.count, of: rows.count), systemImage: "folder.badge.minus") {
+                model.removeFolders(Set(removable))
+            }
+        case .set, .smartSet:
+            let sets = Set(rows.compactMap { if case .set(let id) = $0.item { id } else { nil } })
+            let smartSets = Set(rows.compactMap { if case .smartSet(let id) = $0.item { id } else { nil } })
+            let kind = sets.isEmpty ? "Smart Folder" : "Folder"
+            Button("Delete \(rows.count == 1 ? kind : kind + "s")", systemImage: "trash") {
+                if !sets.isEmpty { model.deleteSets(sets) }
+                if !smartSets.isEmpty { model.deleteSmartSets(smartSets) }
+            }
+        case .tag:
+            let names = tagNames(rows)
+            Button(names.count == 1 ? "Delete Tag" : "Delete Tags", systemImage: "trash") { model.deleteTags(Set(names)) }
+        case .classification:
+            let own = ownClassifications(rows)
+            Button(Self.title("Delete", "Classification", "Classifications", count: own.count, of: rows.count), systemImage: "trash") {
+                model.deleteClassifications(Set(own))
+            }
+        case .characterSet:
+            let custom = customSets(rows)
+            Button(Self.title("Delete", "Coverage Set", "Coverage Sets", count: custom.count, of: rows.count), systemImage: "trash") {
+                model.ask { $0.deletingCharacterSets = custom }
+            }
+        default:
+            EmptyView()
         }
+    }
+
+    private static func title(_ verb: String, _ one: String, _ many: String, count: Int, of total: Int) -> String {
+        count < total ? "\(verb) \(count.plain) \(count == 1 ? one : many)" : "\(verb) \(count == 1 ? one : many)"
+    }
+
+    private func locationIDs(_ rows: [SidebarRow]) -> [UUID] {
+        rows.compactMap { if case .folder(let id) = $0.item { id } else { nil } }
+    }
+
+    private func ownLocations(_ rows: [SidebarRow]) -> [SidebarRow] {
+        rows.filter { if case .folder(let id) = $0.item { model.data.folders.contains { $0.id == id } } else { false } }
+    }
+
+    private func isAdobeFontsLocation(_ rows: [SidebarRow]) -> Bool {
+        rows.count == 1 && locationIDs(rows).first == WatchedFolder.adobeFontsID
+    }
+
+    private func removableLocations(_ rows: [SidebarRow]) -> [UUID] {
+        locationIDs(rows).filter(model.isRemovableFolder)
+    }
+
+    private func revealed(_ rows: [SidebarRow]) -> [SidebarItem] {
+        switch row.item {
+        case .folder, .subfolder:
+            if rows.count == 1, let id = locationIDs(rows).first {
+                switch id {
+                case WatchedFolder.adobeFontsID: return []
+                case WatchedFolder.adobeAppsID, WatchedFolder.addedFilesID: return [.folder(id)]
+                default: return model.folder(id) != nil ? [.folder(id)] : []
+                }
+            }
+            return rows.map(\.item).filter { $0 != .folder(WatchedFolder.adobeFontsID) }
+        default:
+            return []
+        }
+    }
+
+    private func singleFolder(_ rows: [SidebarRow]) -> FontSet? {
+        guard rows.count == 1, case .set(let id) = row.item else { return nil }
+        return model.data.sets.first { $0.id == id }
+    }
+
+    private func folderDestinations(_ rows: [SidebarRow]) -> [FontSet] {
+        let items = rows.map(\.item)
+        return model.allRows(for: .sets).compactMap { candidate -> FontSet? in
+            guard case .set(let id) = candidate.item,
+                  let set = model.data.sets.first(where: { $0.id == id }),
+                  model.canDropFolderItems(items, onto: .set(id))
+            else { return nil }
+            return set
+        }
+    }
+
+    private func canMoveFolders(_ rows: [SidebarRow]) -> Bool {
+        rows.contains { $0.depth > 0 } || !folderDestinations(rows).isEmpty
+    }
+
+    @ViewBuilder
+    private func moveToMenu(_ rows: [SidebarRow]) -> some View {
+        let items = rows.map(\.item)
+        let destinations = folderDestinations(rows)
+        let hasNested = rows.contains { $0.depth > 0 }
+        if hasNested || !destinations.isEmpty {
+            Menu("Move To", systemImage: "folder") {
+                if hasNested {
+                    Button("Top Level") { model.moveFolderItems(items, to: nil) }
+                    if !destinations.isEmpty { Divider() }
+                }
+                ForEach(destinations) { dest in
+                    Button(model.data.path(ofSet: dest.id)) { model.moveFolderItems(items, to: dest.id) }
+                }
+            }
+        }
+    }
+
+    private func tagNames(_ rows: [SidebarRow]) -> [String] {
+        rows.compactMap { if case .tag(let name) = $0.item { name } else { nil } }
+    }
+
+    private func ownClassifications(_ rows: [SidebarRow]) -> [String] {
+        rows.compactMap { if case .classification(let name) = $0.item { name } else { nil } }.filter(model.isUserClassification)
+    }
+
+    private func customSets(_ rows: [SidebarRow]) -> [CustomCharacterSet] {
+        let ids = Set(rows.compactMap { if case .characterSet(let id) = $0.item { id } else { nil } })
+        return model.data.customCharacterSets.filter { ids.contains($0.setID) }
     }
 
     private var noun: String {
@@ -662,118 +888,7 @@ private struct SidebarRowMenu: View {
         }
     }
 
-    @ViewBuilder
-    private func locationItems(_ rows: [SidebarRow]) -> some View {
-        let ids = rows.compactMap { if case .folder(let id) = $0.item { id } else { nil } }
-        let own = rows.filter { if case .folder(let id) = $0.item { model.data.folders.contains { $0.id == id } } else { false } }
-        let exported = rows.filter { model.canExport($0.item) }
-        if !own.isEmpty {
-            Button("Activate", systemImage: "checkmark.seal") { model.activateFonts(in: own) }
-            Button("Activate Temporarily", systemImage: "clock") { model.activateFontsTemporarily(in: own.map(\.item)) }
-            if rows.count == 1, case .folder(let id) = own[0].item {
-                Button(model.linkedApps(of: id).isEmpty ? "Activate with Apps" : "Edit Apps", systemImage: "app.badge.checkmark") { model.ask { $0.editingApps = id } }
-            }
-            Button("Deactivate", systemImage: "xmark.seal") { model.deactivateFonts(in: own.map(\.item)) }
-            Divider()
-        }
-        if rows.count == 1, let id = ids.first {
-            Button("Rename", systemImage: "pencil") { highlight.renaming = .folder(id) }
-        }
-        if !exported.isEmpty {
-            Button("Export Fonts", systemImage: "square.and.arrow.up") { model.exportFonts(in: exported) }
-        }
-        if rows.count == 1, let id = ids.first {
-            switch id {
-            case WatchedFolder.adobeFontsID:
-                Button("Manage in Creative Cloud", systemImage: "arrow.up.forward.app") { CreativeCloud.open() }
-            case WatchedFolder.adobeAppsID, WatchedFolder.addedFilesID:
-                revealButton([.folder(id)])
-            default:
-                if model.folder(id) != nil { revealButton([.folder(id)]) }
-            }
-        } else {
-            revealButton(rows.map(\.item).filter { $0 != .folder(WatchedFolder.adobeFontsID) })
-        }
-        let removable = rows.compactMap { if case .folder(let id) = $0.item, model.isRemovableFolder(id) { id } else { nil } }
-        if !removable.isEmpty {
-            Divider()
-            Button(removable.count == 1 ? "Remove Location" : "Remove Locations", systemImage: "folder.badge.minus") {
-                model.removeFolders(Set(removable))
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func revealButton(_ items: [SidebarItem]) -> some View {
-        if !items.isEmpty {
-            Button("Reveal in Finder", systemImage: "finder") {
-                NSWorkspace.shared.activateFileViewerSelecting(items.flatMap(model.finderURLs(of:)))
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func folderItems(_ rows: [SidebarRow]) -> some View {
-        let sets = Set(rows.compactMap { if case .set(let id) = $0.item { id } else { nil } })
-        let smartSets = Set(rows.compactMap { if case .smartSet(let id) = $0.item { id } else { nil } })
-        let kind = sets.isEmpty ? "Smart Folder" : "Folder"
-        let kinds = rows.count == 1 ? kind : kind + "s"
-        let single = rows.count == 1 ? sets.first.flatMap { id in model.data.sets.first { $0.id == id } } : nil
-        Button("Activate", systemImage: "checkmark.seal") { model.activateFonts(in: rows) }
-        Button("Activate Temporarily", systemImage: "clock") { model.activateFontsTemporarily(in: rows.map(\.item)) }
-        if let single, !single.apps.isEmpty || model.data.canLinkApps(toSet: single.id) {
-            Button(single.apps.isEmpty ? "Activate with Apps" : "Edit Apps", systemImage: "app.badge.checkmark") { model.ask { $0.editingApps = single.id } }
-        }
-        Button("Deactivate", systemImage: "xmark.seal") { model.deactivateFonts(in: rows.map(\.item)) }
-        Divider()
-        if rows.count == 1 {
-            if let single {
-                Button("Rename", systemImage: "pencil") { highlight.renaming = .set(single.id) }
-                if model.data.canHoldFolders(single.id) {
-                    Button("New Folder", systemImage: "folder.badge.plus") {
-                        model.prompt("New Folder", confirm: "Create") { model.addSet(named: $0, parentID: single.id) }
-                    }
-                }
-            } else if let id = smartSets.first, let smartSet = model.data.smartSets.first(where: { $0.id == id }) {
-                Button("Edit Smart Folder", systemImage: "slider.horizontal.3") { model.ask { $0.editingSmartSet = smartSet } }
-            }
-        }
-        let items = rows.map(\.item)
-        let destinations = model.allRows(for: .sets).compactMap { candidate -> FontSet? in
-            guard case .set(let id) = candidate.item,
-                  let set = model.data.sets.first(where: { $0.id == id }),
-                  model.canDropFolderItems(items, onto: .set(id))
-            else { return nil }
-            return set
-        }
-        let hasNested = rows.contains { $0.depth > 0 }
-        if hasNested || !destinations.isEmpty {
-            Menu("Move To", systemImage: "folder") {
-                if hasNested {
-                    Button("Top Level") { model.moveFolderItems(items, to: nil) }
-                    if !destinations.isEmpty { Divider() }
-                }
-                ForEach(destinations) { dest in
-                    Button(model.data.path(ofSet: dest.id)) { model.moveFolderItems(items, to: dest.id) }
-                }
-            }
-        }
-        let exported = rows.filter { model.canExport($0.item) }
-        if !exported.isEmpty {
-            Button("Export Fonts", systemImage: "square.and.arrow.up") { model.exportFonts(in: exported) }
-        }
-        Divider()
-        Button("Delete \(kinds)", systemImage: "trash") {
-            if !sets.isEmpty { model.deleteSets(sets) }
-            if !smartSets.isEmpty { model.deleteSmartSets(smartSets) }
-        }
-    }
-
-    @ViewBuilder
-    private func tagItems(_ names: [String]) -> some View {
-        if names.count == 1, let name = names.first {
-            Button("Rename", systemImage: "pencil") { highlight.renaming = .tag(name) }
-        }
+    private func colorMenu(_ names: [String]) -> some View {
         Menu {
             Toggle("None", isOn: Binding(
                 get: { names.allSatisfy { model.data.tagColors[$0] == nil } },
@@ -792,7 +907,6 @@ private struct SidebarRowMenu: View {
         } label: {
             Label("Color", systemImage: "paintpalette")
         }
-        Button(names.count == 1 ? "Delete Tag" : "Delete Tags", systemImage: "trash") { model.deleteTags(Set(names)) }
     }
 }
 

@@ -454,6 +454,9 @@ struct FontList: View {
             ForEach(allColumns.filter { $0.canHide && ![.added, .format].contains($0) && !$0.isSeries && !$0.isSingleSet }) { column in
                 toggle(column)
             }
+            toggle(.added)
+            toggle(.format)
+            Divider()
             Menu("Coverage") {
                 ForEach(allColumns.filter(\.isSeries)) { column in
                     toggle(column)
@@ -474,8 +477,6 @@ struct FontList: View {
                     toggle(.characterSet(set.setID))
                 }
             }
-            toggle(.added)
-            toggle(.format)
         }
         // As wide as the bar, whatever the columns add up to: while a font page covers the list, its width isn't measured again, and columns wider than the bar would widen the whole stack, page included.
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)

@@ -576,7 +576,7 @@ private struct ConflictRowView: View {
         .help(blocker ?? "")
         .contextMenu {
             if row.canReveal, let path = row.path {
-                Button("Show in Finder") { model.apply(.reveal([path]), family: row.problem.family) }
+                Button("Reveal in Finder", systemImage: "finder") { model.apply(.reveal([path]), family: row.problem.family) }
             }
         }
     }
