@@ -28,6 +28,7 @@ final class QuickLook {
 
     var families: [Family] {
         guard let model else { return [] }
+        if let selected = model.selectedStyle, let family = model.family(selected.familyID) { return [family] }
         let selected = model.shownSelection
         if selected.count == 1, let id = selected.first { return model.family(id).map { [$0] } ?? [] }
         var ids = order.filter(selected.contains)
@@ -64,7 +65,15 @@ final class QuickLook {
         } else if let id = currentID, !new.contains(id) {
             currentID = nil
         }
-        if new.isEmpty { close() }
+        if new.isEmpty, model?.selectedStyle == nil { close() }
+    }
+
+    func styleSelectionChanged(to style: SelectedStyle?) {
+        if let style {
+            currentID = style.familyID
+        } else if model?.selectedIDs.isEmpty ?? true {
+            close()
+        }
     }
 
     // MARK: Opening and closing
@@ -74,7 +83,8 @@ final class QuickLook {
     }
 
     func open(order: [String]? = nil) {
-        guard !isOpen, let model, let preview, model.openFamilyID == nil, !model.shownSelection.isEmpty else { return }
+        guard !isOpen, let model, let preview, model.openFamilyID == nil,
+              !model.shownSelection.isEmpty || model.selectedStyle != nil else { return }
         if let order { updateOrder(order) }
         let panel = panel ?? makePanel(model: model, preview: preview)
         isOpen = true
@@ -307,6 +317,7 @@ struct QuickLookHost: View {
     var body: some View {
         WindowReader { window in model.quickLook.attach(to: window, model: model, preview: preview) }
             .onChange(of: model.selectedIDs) { old, new in model.quickLook.selectionChanged(from: old, to: new) }
+            .onChange(of: model.selectedStyle) { _, new in model.quickLook.styleSelectionChanged(to: new) }
             .onChange(of: model.openFamilyID) { _, id in if id != nil { model.quickLook.close() } }
     }
 }

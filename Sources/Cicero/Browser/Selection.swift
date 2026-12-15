@@ -196,6 +196,7 @@ struct FamilyKeys: ViewModifier {
     var layout = FamilyLayout.list
     var pinned: String?
     var onHorizontalArrow: ((Bool) -> Bool)? = nil
+    var onVerticalArrow: ((Int, Bool) -> Bool)? = nil
     @State private var typed = ""
     @State private var lastTyped = Date.distantPast
     @State private var pendingQuickLook: Task<Void, Never>?
@@ -359,7 +360,11 @@ struct FamilyKeys: ViewModifier {
                 target = { FamilySelection.gridTarget(from: $0, forward: forward, columns: columns, groups: groups, count: count) }
             }
         case .list, .specimens:
-            guard vertical else {
+            if vertical {
+                if onVerticalArrow?(forward ? 1 : -1, press.modifiers.contains(.shift)) == true {
+                    return .handled
+                }
+            } else {
                 if !model.quickLook.isOpen, !press.modifiers.contains(.shift), onHorizontalArrow?(forward) == true {
                     return .handled
                 }

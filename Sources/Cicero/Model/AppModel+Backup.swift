@@ -11,6 +11,11 @@ extension AppModel {
     // MARK: Export
 
     func exportSelectionOrList() {
+        if let style = selectedStyleTarget {
+            guard !style.face.isMissingFile else { return }
+            exportFonts([style.family], named: "\(style.family.name) \(style.face.face.styleName)", including: { _, face in face.id == style.face.id })
+            return
+        }
         let selected = selectedFamilies
         if !selected.isEmpty {
             afterDownloadingOnlineStyles(of: selected, to: .export) { [self] in exportFonts($0, named: nil) }

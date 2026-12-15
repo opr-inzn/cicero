@@ -2377,6 +2377,15 @@ extension AppModel {
         return !added.isEmpty
     }
 
+    func addStyleToCompare(_ family: Family, style: FaceID) {
+        guard !compareEntries.contains(where: { $0.familyID == family.id && $0.style == style }) else { return }
+        guard !isCompareFull else {
+            showToast("Compare holds up to \(Self.compareLimit) styles")
+            return
+        }
+        compareEntries.append(CompareEntry(familyID: family.id, style: style, tint: nextCompareTint))
+    }
+
     func compareAnotherStyle(of id: UUID, besides shown: Set<FaceID>) {
         guard !isCompareFull, let index = compareEntries.firstIndex(where: { $0.id == id }),
               let family = family(compareEntries[index].familyID) else { return }

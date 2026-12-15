@@ -185,6 +185,12 @@ final class AppModel {
     var selectedStyle: SelectedStyle? {
         didSet { if selectedStyle != nil, !selectedIDs.isEmpty { selectedIDs = [] } }
     }
+    var selectedStyleTarget: (family: Family, face: LibraryFace)? {
+        guard let selected = selectedStyle,
+              let family = family(selected.familyID),
+              let face = family.faces.first(where: { $0.id == selected.faceID }) else { return nil }
+        return (family, face)
+    }
     var openFamilyID: String? {
         didSet {
             if openFamilyID != oldValue {

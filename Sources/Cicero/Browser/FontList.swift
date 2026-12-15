@@ -453,6 +453,7 @@ struct FontList: View {
                                 FontStyleRow(family: row.family, style: style, columns: columns, widths: widths,
                                              model: model, moving: moved,
                                              isSelected: model.selectedStyle == SelectedStyle(familyID: row.id, faceID: style.id))
+                                    .id(StyleRowID(familyID: row.id, faceID: style.id))
                                     .contentShape(.rect)
                                     .onAppear {
                                         if columns.contains(where: { $0.isSeries || $0.isSingleSet }) {
@@ -502,7 +503,8 @@ struct FontList: View {
             .focusEffectDisabled()
             .modifier(TakesStartFocus(focused: $focused))
             .modifier(FamilyKeys(order: FamilyOrder(families), anchor: $anchor, proxy: proxy,
-                                 onHorizontalArrow: { handleHorizontalArrow($0, in: families) }))
+                                 onHorizontalArrow: { handleHorizontalArrow($0, in: families) },
+                                 onVerticalArrow: { handleVerticalArrow($0, extending: $1, in: families, proxy: proxy) }))
         }
         .onDisappear { model.selectedStyle = nil }
         .onChange(of: FamilyOrder(families)) {
@@ -585,6 +587,61 @@ struct FontList: View {
         guard shown.count == 1, let id = shown.first, expandedIDs.contains(id) else { return false }
         expandedIDs.remove(id)
         return true
+    }
+
+    private func handleVerticalArrow(_ step: Int, extending: Bool, in families: [Family], proxy: ScrollViewProxy) -> Bool {
+        guard !families.isEmpty, model.selectedStyle != nil || !expandedIDs.isEmpty else { return false }
+        if extending { return model.selectedStyle != nil }
+        if let selected = model.selectedStyle,
+           let familyIndex = families.firstIndex(where: { $0.id == selected.familyID }) {
+            let family = families[familyIndex]
+            if let faceIndex = family.faces.firstIndex(where: { $0.id == selected.faceID }) {
+                if step > 0 {
+                    if faceIndex + 1 < family.faces.count {
+                        let next = family.faces[faceIndex + 1]
+                        model.selectedStyle = SelectedStyle(familyID: family.id, faceID: next.id)
+                        proxy.scrollTo(StyleRowID(familyID: family.id, faceID: next.id))
+                    } else if familyIndex + 1 < families.count {
+                        let next = families[familyIndex + 1]
+                        model.selectedIDs = [next.id]
+                        anchor = SelectionAnchor(id: next.id)
+                        proxy.scrollTo(next.id)
+                    }
+                    return true
+                }
+                if faceIndex > 0 {
+                    let previous = family.faces[faceIndex - 1]
+                    model.selectedStyle = SelectedStyle(familyID: family.id, faceID: previous.id)
+                    proxy.scrollTo(StyleRowID(familyID: family.id, faceID: previous.id))
+                } else {
+                    model.selectedIDs = [family.id]
+                    anchor = SelectionAnchor(id: family.id)
+                    proxy.scrollTo(family.id)
+                }
+                return true
+            }
+        }
+        let ids = families.map(\.id)
+        let first = ids.firstIndex { model.selectedIDs.contains($0) }
+        guard let current = ids.lastIndex(where: { model.selectedIDs.contains($0) && $0 != anchor.id }) ?? first else { return false }
+        if step > 0 {
+            let family = families[current]
+            if family.faces.count > 1, expandedIDs.contains(family.id), let firstStyle = family.faces.first {
+                model.selectedStyle = SelectedStyle(familyID: family.id, faceID: firstStyle.id)
+                proxy.scrollTo(StyleRowID(familyID: family.id, faceID: firstStyle.id))
+                return true
+            }
+            return false
+        }
+        if current > 0 {
+            let previous = families[current - 1]
+            if previous.faces.count > 1, expandedIDs.contains(previous.id), let lastStyle = previous.faces.last {
+                model.selectedStyle = SelectedStyle(familyID: previous.id, faceID: lastStyle.id)
+                proxy.scrollTo(StyleRowID(familyID: previous.id, faceID: lastStyle.id))
+                return true
+            }
+        }
+        return false
     }
 
     private var allColumns: [FontListColumn] {
@@ -979,6 +1036,11 @@ struct ColumnDivider: View {
                 if isOver || isResizing { NSCursor.arrow.set() }
             }
     }
+}
+
+private struct StyleRowID: Hashable {
+    let familyID: String
+    let faceID: FaceID
 }
 
 private struct MovingColumn {

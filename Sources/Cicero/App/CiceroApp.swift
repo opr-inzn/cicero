@@ -108,7 +108,7 @@ struct CiceroCommands: Commands {
     @FocusedBinding(\.glyphTileSize) private var glyphTileSize
     @FocusedValue(\.focusSearch) private var focusSearch
 
-    private var opensSelection: Bool { LibraryFocus.shared.isKey && model.openFamilyID == nil && !model.shownSelection.isEmpty }
+    private var opensSelection: Bool { LibraryFocus.shared.isKey && model.openFamilyID == nil && (!model.shownSelection.isEmpty || model.selectedStyle != nil) }
 
     var body: some Commands {
         // The menu bar's commands are made at launch and have these even while no window is open.
@@ -138,8 +138,15 @@ struct CiceroCommands: Commands {
             Button("Add Location", systemImage: "folder.badge.plus") { model.presentAddFolderPanel() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
             Button("Find Fonts in Document", systemImage: "doc.text.magnifyingglass") { model.presentFindFontsPanel() }
-            Button(model.selectedFamilies.isEmpty ? "New Folder" : "New Folder from Selection", systemImage: "folder") {
-                model.prompt("New Folder", confirm: "Create") { model.addSet(named: $0, with: model.selectedFamilies) }
+            let hasSelection = !model.selectedFamilies.isEmpty || model.selectedStyleTarget != nil
+            Button(hasSelection ? "New Folder from Selection" : "New Folder", systemImage: "folder") {
+                model.prompt("New Folder", confirm: "Create") { name in
+                    if let style = model.selectedStyleTarget {
+                        model.addSet(named: name, styles: [style.family.id: [style.face.face.postScriptName]])
+                    } else {
+                        model.addSet(named: name, with: model.selectedFamilies)
+                    }
+                }
             }
             .keyboardShortcut("n", modifiers: [.command, .shift])
             Button("New Smart Folder", systemImage: "gearshape") { model.ask { $0.editingSmartSet = SmartSet(name: "") } }
@@ -207,44 +214,92 @@ struct CiceroCommands: Commands {
         }
         CommandMenu("Fonts") {
             let selection = LibraryFocus.shared.isKey ? model.selectedFamilies : []
+            let style = LibraryFocus.shared.isKey ? model.selectedStyleTarget : nil
             let online = model.hasOnlineOnlyStyles(selection)
-            Button("Activate", systemImage: "checkmark.seal") { model.activate(selection) }
-                .keyboardShortcut(.return, modifiers: .command)
-                .disabled(!selection.contains(where: \.hasActivatable) && !online)
-            Button("Activate Temporarily", systemImage: "clock") { model.activateTemporarily(selection) }
-                .keyboardShortcut(.return, modifiers: [.command, .option])
-                .disabled(!selection.contains(where: \.hasTemporarilyActivatable) && !online)
-            Button("Deactivate", systemImage: "xmark.seal") { model.deactivate(selection) }
-                .keyboardShortcut(DevBuild.deleteKeyShortcut(modifiers: []))
-                .disabled(!selection.contains(where: \.hasDeactivatable))
+            Button("Activate", systemImage: "checkmark.seal") {
+                if let style {
+                    model.activate([style.face], title: "\(style.family.name) \(style.face.face.styleName)", inShownLocation: !model.shownPlaces.isEmpty)
+                } else {
+                    model.activate(selection)
+                }
+            }
+            .keyboardShortcut(.return, modifiers: .command)
+            .disabled(style.map { !$0.face.canActivate } ?? (!selection.contains(where: \.hasActivatable) && !online))
+            Button("Activate Temporarily", systemImage: "clock") {
+                if let style {
+                    model.activateTemporarily([style.face], inShownLocation: !model.shownPlaces.isEmpty)
+                } else {
+                    model.activateTemporarily(selection)
+                }
+            }
+            .keyboardShortcut(.return, modifiers: [.command, .option])
+            .disabled(style.map { !$0.face.canActivateTemporarily } ?? (!selection.contains(where: \.hasTemporarilyActivatable) && !online))
+            Button("Deactivate", systemImage: "xmark.seal") {
+                if let style {
+                    model.deactivate([style.face], inShownLocation: !model.shownPlaces.isEmpty)
+                } else {
+                    model.deactivate(selection)
+                }
+            }
+            .keyboardShortcut(DevBuild.deleteKeyShortcut(modifiers: []))
+            .disabled(style.map { !$0.face.canDeactivate } ?? !selection.contains(where: \.hasDeactivatable))
             Divider()
-            Button("Open", systemImage: "macwindow") { model.openFamilyID = selection.first?.id }
-                .keyboardShortcut(opensSelection ? KeyboardShortcut("o") : KeyboardShortcut(.downArrow))
-                .disabled(selection.count != 1 || model.openFamilyID != nil)
+            Button("Open", systemImage: "macwindow") {
+                if let style {
+                    model.openFamilyID = style.family.id
+                    model.pageStyleID = style.face.id
+                } else {
+                    model.openFamilyID = selection.first?.id
+                }
+            }
+            .keyboardShortcut(opensSelection ? KeyboardShortcut("o") : KeyboardShortcut(.downArrow))
+            .disabled((style == nil && selection.count != 1) || model.openFamilyID != nil)
             Button(model.isInfoShown ? "Hide Info" : "Show Info", systemImage: "info.circle") { model.toggleInfo() }
                 .keyboardShortcut("i", modifiers: .command)
                 .disabled(!LibraryFocus.shared.isKey)
             Button(model.quickLook.isOpen ? "Close Quick Look" : "Quick Look", systemImage: "eye") { model.quickLook.toggle() }
                 .keyboardShortcut("y", modifiers: .command)
-                .disabled(!LibraryFocus.shared.isKey || !model.quickLook.isOpen && (selection.isEmpty || model.openFamilyID != nil))
-            let hasFile = online || selection.contains { $0.faces.contains { !$0.isMissingFile } }
-            Button("Reveal in Finder", systemImage: "finder") { model.reveal(selection) }
-                .keyboardShortcut("r", modifiers: [.command, .shift])
-                .disabled(!hasFile)
-            Button("Move to Trash", systemImage: "trash") { model.requestTrash(selection) }
-                .keyboardShortcut(DevBuild.deleteKeyShortcut(modifiers: .command))
-                .disabled(!hasFile)
+                .disabled(!LibraryFocus.shared.isKey || !model.quickLook.isOpen && (selection.isEmpty && style == nil || model.openFamilyID != nil))
+            let hasFile = style.map { !$0.face.isMissingFile } ?? (online || selection.contains { $0.faces.contains { !$0.isMissingFile } })
+            Button("Reveal in Finder", systemImage: "finder") {
+                if let style {
+                    model.reveal(paths: [style.face.face.path])
+                } else {
+                    model.reveal(selection)
+                }
+            }
+            .keyboardShortcut("r", modifiers: [.command, .shift])
+            .disabled(!hasFile)
+            Button("Move to Trash", systemImage: "trash") {
+                if let style {
+                    model.requestTrash([style.face], removing: [], title: "“\(style.family.name) \(style.face.face.styleName)”")
+                } else {
+                    model.requestTrash(selection)
+                }
+            }
+            .keyboardShortcut(DevBuild.deleteKeyShortcut(modifiers: .command))
+            .disabled(!hasFile)
             Divider()
             Button("Compare", systemImage: "rectangle.split.1x2") {
-                if selection.count > 1 { model.compare(selection) } else { _ = model.addToCompare(selection.map(\.id)) }
+                if let style {
+                    model.addStyleToCompare(style.family, style: style.face.id)
+                } else if selection.count > 1 {
+                    model.compare(selection)
+                } else {
+                    _ = model.addToCompare(selection.map(\.id))
+                }
                 openWindow(id: WindowID.compare)
             }
             .keyboardShortcut("c", modifiers: [.command, .option])
             .disabled(!LibraryFocus.shared.isKey)
             Button("Show Similar Fonts", systemImage: "sparkle.magnifyingglass") {
-                model.showSimilar(to: selection[0], style: model.shownStyle(of: selection[0]))
+                if let style {
+                    model.showSimilar(to: style.family, style: style.face)
+                } else {
+                    model.showSimilar(to: selection[0], style: model.shownStyle(of: selection[0]))
+                }
             }
-            .disabled(selection.count != 1 || !model.canShowSimilar(selection[0], style: model.shownStyle(of: selection[0])))
+            .disabled(style.map { !model.canShowSimilar($0.family, style: $0.face) } ?? (selection.count != 1 || !model.canShowSimilar(selection[0], style: model.shownStyle(of: selection[0]))))
             Button("Character Toolbox", systemImage: "character.textbox") { openWindow(id: WindowID.toolbox) }
                 .keyboardShortcut("t", modifiers: [.command, .option])
             Divider()
