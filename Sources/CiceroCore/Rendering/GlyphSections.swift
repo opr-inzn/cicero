@@ -301,8 +301,8 @@ public enum GlyphGroup: Hashable, Comparable, Sendable {
         return name.split(separator: " ").filter { !Self.numberWords.contains(String($0)) }.joined(separator: " ")
     }
 
-    static func enclosureRank(of value: UInt32) -> Int {
-        enclosureKinds.firstIndex(of: enclosureKind(of: value)) ?? enclosureKinds.count
+    static func enclosureRank(of kind: String) -> (Int, String) {
+        (enclosureKinds.firstIndex(of: kind) ?? enclosureKinds.count, kind)
     }
 
     // DINGBAT too: Unicode keeps ❶ to ❿ among the dingbats and ⓫ to ⓴ elsewhere, but they're one set.
@@ -762,13 +762,12 @@ public struct GlyphSection: Identifiable, Sendable {
         }
         switch group {
         case .circledFigures:
-            func rank(_ kind: String) -> (Int, String) { (GlyphGroup.enclosureKinds.firstIndex(of: kind) ?? .max, kind) }
             func value(_ scalar: UInt32) -> Double { Unicode.Scalar(scalar)?.properties.numericValue ?? 0 }
-            let kinds = Dictionary(grouping: scalars, by: GlyphGroup.enclosureKind(of:)).sorted { rank($0.key) < rank($1.key) }
+            let kinds = Dictionary(grouping: scalars, by: GlyphGroup.enclosureKind(of:)).sorted { GlyphGroup.enclosureRank(of: $0.key) < GlyphGroup.enclosureRank(of: $1.key) }
             let runs = kinds.map { withAlternates($0.value.sorted { (value($0), $0) < (value($1), $1) }) }
             return runs + (left.isEmpty ? [] : [left.map(GlyphCell.feature)])
         case .featureSet:
-            var runs: [[GlyphCell]] = [[]]
+            var runs: [[GlyphCell]] = []
             var enclosure: String?
             for cell in withAlternates(scalars) + left.map(GlyphCell.feature) {
                 let character = switch cell {
@@ -776,11 +775,9 @@ public struct GlyphSection: Identifiable, Sendable {
                 case .feature(let glyph): glyph.character
                 case .alternate(let alternate): alternate.character
                 }
-                if GlyphGroup.of(character) == .circledFigures {
-                    let kind = GlyphGroup.enclosureKind(of: character)
-                    if let enclosure, enclosure != kind { runs.append([]) }
-                    enclosure = kind
-                }
+                let kind = GlyphGroup.of(character) == .circledFigures ? GlyphGroup.enclosureKind(of: character) : nil
+                if runs.isEmpty || kind != enclosure { runs.append([]) }
+                enclosure = kind
                 runs[runs.count - 1].append(cell)
             }
             return runs

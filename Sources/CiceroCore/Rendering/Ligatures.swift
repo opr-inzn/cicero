@@ -738,6 +738,8 @@ public struct FeatureGlyph: Hashable, Sendable {
             for (alternate, of) in alternates(of: group) {
                 if let of { after[of, default: []].append(alternate) } else { blocks.append([alternate]) }
             }
+            let enclosures = Set(blocks.lazy.map { $0[0].character }.filter { GlyphGroup.of($0) == .circledFigures }.map(GlyphGroup.enclosureKind(of:)))
+                .sorted { GlyphGroup.enclosureRank(of: $0) < GlyphGroup.enclosureRank(of: $1) }
             typealias Place = (GlyphGroup, UInt32, UInt32, UInt32, Int, UInt32)
             func place(of character: UInt32) -> Place {
                 if group == .smallCaps { return letterOrder(of: character) }
@@ -748,7 +750,7 @@ public struct FeatureGlyph: Hashable, Sendable {
                 }
                 if kind == .circledFigures {
                     let value = Unicode.Scalar(character)?.properties.numericValue ?? 0
-                    return (kind, UInt32(GlyphGroup.enclosureRank(of: character)), UInt32(max(0, value)), 0, 0, character)
+                    return (kind, UInt32(enclosures.firstIndex(of: GlyphGroup.enclosureKind(of: character)) ?? 0), UInt32(max(0, value)), 0, 0, character)
                 }
                 return (kind, order.0, order.1, order.2, order.3, order.4)
             }
