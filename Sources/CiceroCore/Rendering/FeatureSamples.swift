@@ -5,6 +5,8 @@ public struct FeatureSample: Hashable, Sendable {
     public let text: String
     public let off: [FeatureSetting]
     public let on: [FeatureSetting]
+    public var focus: Range<Int>? = nil
+    public var lead: String? = nil
 }
 
 public enum FeatureSamples {
@@ -44,6 +46,7 @@ public enum FeatureSamples {
         }
         var gsubEntries: [String: [GSUBSubstitutions.Entry]]?
         var gsubCharacters: [CGGlyph: [UInt32]]?
+        var focuses: [String: Range<Int>] = [:]
         func gsubCandidates(for tag: String) -> [String] {
             if gsubEntries == nil {
                 let tags = Set(shown.compactMap(\.choice.tag))
@@ -67,13 +70,19 @@ public enum FeatureSamples {
             var seen = Set<String>()
             var result: [String] = []
             for entry in entries where !entry.components.isEmpty {
+                let before = entry.before.map { scalar(for: $0, characters, allowsSpace: true) }
                 let own = entry.components.map { scalar(for: [$0], characters, allowsSpace: false) }
-                let scalars = entry.before.map { scalar(for: $0, characters, allowsSpace: true) } + own
-                    + entry.after.map { scalar(for: $0, characters, allowsSpace: true) }
-                guard !scalars.contains(nil) else { continue }
+                let after = entry.after.map { scalar(for: $0, characters, allowsSpace: true) }
+                guard !(before + own + after).contains(nil) else { continue }
                 var text = ""
-                text.unicodeScalars.append(contentsOf: scalars.compactMap { $0 })
-                if seen.insert(text).inserted { result.append(text) }
+                text.unicodeScalars.append(contentsOf: before.compactMap { $0 })
+                let start = text.utf16.count
+                text.unicodeScalars.append(contentsOf: own.compactMap { $0 })
+                let end = text.utf16.count
+                text.unicodeScalars.append(contentsOf: after.compactMap { $0 })
+                guard seen.insert(text).inserted else { continue }
+                result.append(text)
+                if !before.isEmpty || !after.isEmpty { focuses[text] = start..<end }
             }
             return result
         }
@@ -115,7 +124,7 @@ public enum FeatureSamples {
                         guard let before = drawing(text, off), let after = drawing(text, on),
                               spacing ? before != after : before.shape != after.shape,
                               !after.glyphs.contains(where: isMissing) else { continue }
-                        return FeatureSample(text: text, off: off, on: on)
+                        return FeatureSample(text: text, off: off, on: on, focus: focuses[text])
                     }
                 }
                 return nil
@@ -136,6 +145,10 @@ public enum FeatureSamples {
             samples[key(control, choice)] = search(others ?? [], spacing: false) ?? search(others ?? [], spacing: true)
         }
         guard !Task.isCancelled else { return nil }
+        var units = Array("x".utf16), glyphs = [CGGlyph](repeating: 0, count: units.count)
+        if CTFontGetGlyphsForCharacters(base, &units, &glyphs, units.count) {
+            for item in shown where isRaisedOrLowered(item.choice) { samples[key(item.control, item.choice)]?.lead = "x" }
+        }
         return FontLoader.shared.generation(of: face.path) == generation ? samples : nil
     }
 
@@ -144,6 +157,12 @@ public enum FeatureSamples {
     private static let preferredByTag = ["frac": ["1/2"], "afrc": ["1/2"], "tnum": ["123"], "pnum": ["123"], "onum": ["123"], "lnum": ["123"]]
     private static let preferredByType = [Int(kFractionsType): ["1/2"], Int(kNumberSpacingType): ["123"], Int(kNumberCaseType): ["123"]]
     private static let numbering: Set<String> = ["set", "variant", "variants", "alternate", "alternates", "style", "form", "forms"]
+
+    private static func isRaisedOrLowered(_ choice: FontFeatureGroup.Choice) -> Bool {
+        if let tag = choice.tag { return ["sups", "subs", "sinf"].contains(tag) }
+        guard let setting = choice.setting, setting.feature == .type(Int(kVerticalPositionType)) else { return false }
+        return [Int(kSuperiorsSelector), Int(kInferiorsSelector), Int(kScientificInferiorsSelector)].contains(setting.selector)
+    }
 
     private static func isSkipped(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) -> Bool {
         if choice.tag == "calt" { return true }

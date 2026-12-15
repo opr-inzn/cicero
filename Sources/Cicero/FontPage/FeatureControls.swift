@@ -261,13 +261,21 @@ struct SamplePair: View {
     }
 
     private nonisolated static func images(for sample: FeatureSample, face: FontFace) -> Images? {
+        let lead = sample.lead ?? ""
         let lines = [sample.off, sample.on].map { features in
-            let font = FontLoader.shared.font(face, size: size, features: features, cached: features.isEmpty)
-            return CTLineCreateWithAttributedString(NSAttributedString(string: sample.text, attributes: [
-                .font: font as NSFont, NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
-            ]) as CFAttributedString)
+            let text = NSMutableAttributedString()
+            for (part, features) in [(lead, []), (sample.text, features)] where !part.isEmpty {
+                let font = FontLoader.shared.font(face, size: size, features: features, cached: features.isEmpty)
+                text.append(NSAttributedString(string: part, attributes: [
+                    .font: font as NSFont, NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
+                ]))
+            }
+            return CTLineCreateWithAttributedString(text as CFAttributedString)
         }
-        let inks = lines.map { CTLineGetBoundsWithOptions($0, .useGlyphPathBounds) }.map { $0.isNull ? .zero : $0 }
+        let shift = lead.utf16.count
+        let pieces = lines.map { line in sample.focus.map { glyphs(of: line, in: $0.lowerBound + shift..<$0.upperBound + shift) } }
+        let inks = zip(lines, pieces).map { line, pieces in pieces.map(ink) ?? CTLineGetBoundsWithOptions(line, .useGlyphPathBounds) }
+            .map { $0.isNull ? .zero : $0 }
         let inkTop = inks.map(\.maxY).max() ?? 0
         let inkBottom = inks.map(\.minY).min() ?? 0
         guard inkTop > inkBottom else { return nil }
@@ -276,19 +284,51 @@ struct SamplePair: View {
         let wide = (inks.map(\.width).max() ?? 0) + 4
         let scale = min(1, tallest / (top - bottom), widest / max(1, wide))
         let height = min(tallest, max(1, ((top - bottom) * scale).rounded(.up)))
-        let drawn = zip(lines, inks).map { line, ink in
+        let drawn = zip(zip(lines, pieces), inks).map { drawing, ink in
+            let (line, pieces) = drawing
             let image = NSImage(size: NSSize(width: max(1, ((ink.width + 4) * scale).rounded(.up)), height: height), flipped: false) { _ in
                 guard let context = NSGraphicsContext.current?.cgContext else { return false }
                 context.scaleBy(x: scale, y: scale)
                 context.setFillColor(NSColor.black.cgColor)
-                context.textPosition = CGPoint(x: 2 - ink.minX, y: -bottom)
-                CTLineDraw(line, context)
+                guard let pieces else {
+                    context.textPosition = CGPoint(x: 2 - ink.minX, y: -bottom)
+                    CTLineDraw(line, context)
+                    return true
+                }
+                for piece in pieces {
+                    let positions = piece.positions.map { CGPoint(x: $0.x + 2 - ink.minX, y: $0.y - bottom) }
+                    CTFontDrawGlyphs(piece.font, piece.glyphs, positions, piece.glyphs.count, context)
+                }
                 return true
             }
             image.isTemplate = true
             return image
         }
         return Images(before: drawn[0], after: drawn[1], baseline: height + bottom * scale, isBeforePlain: sample.off.isEmpty)
+    }
+
+    private nonisolated static func glyphs(of line: CTLine, in focus: Range<Int>) -> [(font: CTFont, glyphs: [CGGlyph], positions: [CGPoint])] {
+        (CTLineGetGlyphRuns(line) as? [CTRun] ?? []).compactMap { run in
+            let count = CTRunGetGlyphCount(run)
+            var glyphs = [CGGlyph](repeating: 0, count: count), positions = [CGPoint](repeating: .zero, count: count)
+            var indices = [CFIndex](repeating: 0, count: count)
+            CTRunGetGlyphs(run, CFRange(), &glyphs)
+            CTRunGetPositions(run, CFRange(), &positions)
+            CTRunGetStringIndices(run, CFRange(), &indices)
+            let kept = (0..<count).filter { focus.contains(indices[$0]) }
+            guard !kept.isEmpty, let font = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName] else { return nil }
+            return (font as! CTFont, kept.map { glyphs[$0] }, kept.map { positions[$0] })
+        }
+    }
+
+    private nonisolated static func ink(of pieces: [(font: CTFont, glyphs: [CGGlyph], positions: [CGPoint])]) -> CGRect {
+        pieces.reduce(CGRect.null) { ink, piece in
+            var rects = [CGRect](repeating: .zero, count: piece.glyphs.count)
+            CTFontGetBoundingRectsForGlyphs(piece.font, .default, piece.glyphs, &rects, piece.glyphs.count)
+            return zip(rects, piece.positions).reduce(ink) { ink, placed in
+                placed.0.isEmpty ? ink : ink.union(placed.0.offsetBy(dx: placed.1.x, dy: placed.1.y))
+            }
+        }
     }
 }
 
