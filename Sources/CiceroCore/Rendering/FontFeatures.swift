@@ -27,6 +27,10 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         public let tag: String?
         public let setting: FeatureSetting?
         public var id: String { setting?.key ?? "" }
+        public var checkboxName: String {
+            if case .tag? = setting?.feature { return name }
+            return tag.flatMap { FontFeatureGroup.switchNames[$0] } ?? name
+        }
     }
 
     public struct Control: Identifiable, Sendable {
@@ -34,6 +38,9 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         public let name: String
         public let choices: [Choice]
         public let isSwitch: Bool
+        public internal(set) var defaultChoice: String?
+        public internal(set) var isFigurePair = false
+        public internal(set) var resting: FeatureSetting?
         var owns: [FeatureSetting.Feature] = []
 
         public var settings: [FeatureSetting] { choices.compactMap(\.setting) }
@@ -44,7 +51,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
 
         public func choosing(_ choice: Choice, in settings: [FeatureSetting]) -> [FeatureSetting] {
             let mine = self.settings
-            return settings.filter { !mine.contains($0) && !owns.contains($0.feature) } + (choice.setting.map { [$0] } ?? [])
+            return settings.filter { !mine.contains($0) && $0 != resting && !owns.contains($0.feature) } + (choice.setting.map { [$0] } ?? [])
         }
 
         func owning(_ features: [FeatureSetting.Feature]) -> Control {
@@ -88,9 +95,10 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                     for option in switches(options).filter(isShown) {
                         guard let kind = option.tag.flatMap(kind(ofTag:)) ?? kind(ofType: type) else { continue }
                         let name = type == Int(kLigaturesType) ? ligatureName(option.name) : option.name == "On" ? typeName : option.name
-                        let control = switchControl(id: "\(type):\(option.selector)", name: name, tag: option.tag,
+                        var control = switchControl(id: "\(type):\(option.selector)", name: name, tag: option.tag,
                                                     on: FeatureSetting(type: type, selector: option.selector),
                                                     off: FeatureSetting(type: type, selector: option.selector + 1), isOnByDefault: option.isDefault)
+                        control.resting = FeatureSetting(type: type, selector: option.selector + (option.isDefault ? 0 : 1))
                         placed.append((kind, rank(ofTag: option.tag) ?? 100 + order, control))
                     }
                 }
@@ -141,6 +149,21 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                 : Control(id: "position", name: "Position", choices: [Choice(name: "Default", tag: nil, setting: nil)] + positionsOn, isSwitch: false)
             placed.append((.figures, 2, control.owning([.type(Int(kVerticalPositionType))])))
         }
+        let figureTypes: [FeatureSetting.Feature] = [.type(Int(kNumberSpacingType)), .type(Int(kNumberCaseType))]
+        let figures = placed.indices.filter { placed[$0].control.settings.contains { figureTypes.contains($0.feature) } }
+        let digits = Digits(face)
+        var unused = Set<Int>()
+        for index in figures where isPair(placed[index].control) {
+            let others = figures.filter { $0 != index }.flatMap { placed[$0].control.settings }
+            let contexts = [[]] + others.map { [$0] }
+            guard digits.change(placed[index].control, besides: contexts) else {
+                unused.insert(index)
+                continue
+            }
+            placed[index].control.isFigurePair = true
+            placed[index].control.defaultChoice = digits.sameAsDefault(placed[index].control, besides: contexts)
+        }
+        placed = placed.enumerated().filter { !unused.contains($0.offset) }.map(\.element)
         let grouped = Dictionary(grouping: placed, by: \.kind)
         return grouped.keys.sorted().map { kind in
             let controls = grouped[kind]!.enumerated().sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }.map(\.element.control)
@@ -196,32 +219,40 @@ public struct FontFeatureGroup: Identifiable, Sendable {
             }
             name = named.0
             rank = named.1
-            let fallback = options.first(where: \.isDefault)?.selector
+            let isFigures = type == Int(kNumberCaseType) || type == Int(kNumberSpacingType)
+            let fallback = options.first(where: \.isDefault).flatMap { isFigures && options.count == 2 && !options.contains { Menu.isUndoing($0.name) } ? nil : $0.selector }
             let defaultName = type == Int(kFractionsType) ? "Off" : "Default"
             let listed = options.map { option in
                 option.selector == fallback
                     ? Choice(name: defaultName, tag: nil, setting: nil)
-                    : Choice(name: option.tag.flatMap { choiceNames[$0] } ?? (option.name == "No Change" ? "Off" : option.name), tag: option.tag,
+                    : Choice(name: option.tag.flatMap { choiceNames[$0] } ?? (isFigures ? figureName(option.name) : nil) ?? (option.name == "No Change" ? "Off" : option.name), tag: option.tag,
                              setting: FeatureSetting(type: type, selector: option.selector))
             }
             choices = [Choice(name: defaultName, tag: nil, setting: nil)] + listed.filter { $0.setting != nil }
         }
 
         var control: Control? {
+            var control = plainControl
+            control?.resting = defaultOption.map { FeatureSetting(type: type, selector: $0.selector) }
+            return control
+        }
+
+        private var plainControl: Control? {
             guard choices.count > 1 else { return nil }
             guard choices.count == 2, let on = choices.last, let setting = on.setting else {
                 return Control(id: "\(type)", name: name, choices: choices, isSwitch: false).owning([.type(type)])
             }
             // The one choice besides the default undoes the feature, like Geeza Pro's Cursive Connections, whose letters join unless "No Change" is chosen.
-            if isUndoing(on.name), let defaultOption, !isUndoing(defaultOption.name) {
-                return switchControl(id: "\(type)", name: name == typeName ? typeName : defaultOption.name, tag: defaultOption.tag,
+            if Menu.isUndoing(on.name), let defaultOption, !Menu.isUndoing(defaultOption.name) {
+                let shown = [Int(kNumberCaseType), Int(kNumberSpacingType)].contains(type) ? figureName(defaultOption.name) : nil
+                return switchControl(id: "\(type)", name: shown ?? (name == typeName ? typeName : defaultOption.name), tag: defaultOption.tag,
                                      on: setting, off: setting, isOnByDefault: true).owning([.type(type)])
             }
             return switchControl(id: "\(type)", name: on.tag.flatMap { switchNames[$0] } ?? on.name, tag: on.tag,
                                  on: setting, off: nil, isOnByDefault: false).owning([.type(type)])
         }
 
-        private func isUndoing(_ name: String) -> Bool {
+        static func isUndoing(_ name: String) -> Bool {
             ["Off", "None", "Normal", "Default"].contains(name) || name.hasPrefix("No ")
         }
     }
@@ -273,32 +304,85 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         let glyph: CGGlyph
         let position: CGPoint
         let advance: CGSize
+
+        // A variable font's instance lays out the same glyphs a hair apart with a feature on, in the last digits of a Double.
+        static func == (a: Laid, b: Laid) -> Bool {
+            a.glyph == b.glyph && abs(a.position.x - b.position.x) < 0.01 && abs(a.position.y - b.position.y) < 0.01
+                && abs(a.advance.width - b.advance.width) < 0.01 && abs(a.advance.height - b.advance.height) < 0.01
+        }
     }
 
     private static func draws(_ face: FontFace, with setting: FeatureSetting, sameAs other: FeatureSetting) -> Bool {
+        let sample = drawable("0123456789+-−=().,abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", in: face)
+        guard !sample.isEmpty else { return false }
+        let laid = layout(sample, in: face, with: [setting])
+        return laid != layout(sample, in: face, with: []) && laid == layout(sample, in: face, with: [other])
+    }
+
+    private static func isPair(_ control: Control) -> Bool {
+        control.choices.count == 3 && control.choices[0].setting == nil
+            && Set(control.choices.dropFirst().compactMap(\.setting?.selector)) == [0, 1]
+    }
+
+    private final class Digits {
+        let face: FontFace
+        lazy var text = FontFeatureGroup.drawable("0123456789", in: face)
+        private var laid: [[FeatureSetting]: [Laid]] = [:]
+
+        init(_ face: FontFace) { self.face = face }
+
+        func layout(_ features: [FeatureSetting]) -> [Laid] {
+            if let found = laid[features] { return found }
+            let made = FontFeatureGroup.layout(text, in: face, with: features)
+            laid[features] = made
+            return made
+        }
+
+        func change(_ control: Control, besides contexts: [[FeatureSetting]]) -> Bool {
+            guard !text.isEmpty else { return true }
+            return contexts.contains { context in control.settings.contains { layout(context + [$0]) != layout(context) } }
+        }
+
+        func sameAsDefault(_ control: Control, besides contexts: [[FeatureSetting]]) -> String? {
+            guard !text.isEmpty else { return nil }
+            let same = control.choices.dropFirst().filter { choice in
+                choice.setting.map { setting in contexts.allSatisfy { layout($0 + [setting]) == layout($0) } } == true
+            }
+            return same.count == 1 ? same[0].id : nil
+        }
+    }
+
+    private static func figureName(_ name: String) -> String? {
+        let name = name.lowercased()
+        if name.contains("old") || name.contains("lower") { return "Oldstyle" }
+        if name.contains("lining") || name.contains("upper") { return "Lining" }
+        if name.contains("monospaced") || name.contains("tabular") { return "Tabular" }
+        if name.contains("proportional") { return "Proportional" }
+        return nil
+    }
+
+    private static func drawable(_ characters: String, in face: FontFace) -> String {
         let plain = FontLoader.shared.font(face, size: 12, cached: false)
-        let sample = String("0123456789+-−=().,abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".filter { character in
+        return String(characters.filter { character in
             var units = Array(String(character).utf16)
             var glyphs = [CGGlyph](repeating: 0, count: units.count)
             return CTFontGetGlyphsForCharacters(plain, &units, &glyphs, units.count)
         })
-        guard !sample.isEmpty else { return false }
-        func layout(_ features: [FeatureSetting]) -> [Laid] {
-            let font = FontLoader.shared.font(face, size: 12, features: features, cached: false)
-            let text = NSAttributedString(string: sample, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])
-            return (CTLineGetGlyphRuns(CTLineCreateWithAttributedString(text)) as? [CTRun] ?? []).flatMap { run in
-                let count = CTRunGetGlyphCount(run)
-                var glyphs = [CGGlyph](repeating: 0, count: count)
-                var positions = [CGPoint](repeating: .zero, count: count)
-                var advances = [CGSize](repeating: .zero, count: count)
-                CTRunGetGlyphs(run, CFRange(), &glyphs)
-                CTRunGetPositions(run, CFRange(), &positions)
-                CTRunGetAdvances(run, CFRange(), &advances)
-                return (0..<count).map { Laid(glyph: glyphs[$0], position: positions[$0], advance: advances[$0]) }
-            }
+    }
+
+    private static func layout(_ sample: String, in face: FontFace, with features: [FeatureSetting]) -> [Laid] {
+        let font = FontLoader.shared.font(face, size: 12, features: features, cached: false)
+        let text = NSAttributedString(string: sample, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])
+        return (CTLineGetGlyphRuns(CTLineCreateWithAttributedString(text)) as? [CTRun] ?? []).flatMap { run in
+            let count = CTRunGetGlyphCount(run)
+            var glyphs = [CGGlyph](repeating: 0, count: count)
+            var positions = [CGPoint](repeating: .zero, count: count)
+            var advances = [CGSize](repeating: .zero, count: count)
+            CTRunGetGlyphs(run, CFRange(), &glyphs)
+            CTRunGetPositions(run, CFRange(), &positions)
+            CTRunGetAdvances(run, CFRange(), &advances)
+            return (0..<count).map { Laid(glyph: glyphs[$0], position: positions[$0], advance: advances[$0]) }
         }
-        let laid = layout([setting])
-        return laid != layout([]) && laid == layout([other])
     }
 
     private static func ligatureName(_ name: String) -> String {
@@ -342,7 +426,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         "frac": "Diagonal", "afrc": "Stacked", "smcp": "Small Caps", "pcap": "Petite Caps", "c2sc": "Small Caps", "c2pc": "Petite Caps",
     ]
 
-    private static let switchNames = [
+    static let switchNames = [
         "onum": "Oldstyle", "lnum": "Lining", "tnum": "Tabular", "pnum": "Proportional", "zero": "Slashed Zero",
         "sups": "Superiors", "subs": "Inferiors", "sinf": "Scientific Inferiors", "ordn": "Ordinals",
         "frac": "Fractions", "afrc": "Stacked Fractions",

@@ -8,12 +8,36 @@ private struct FeatureChoices {
 
     var settings: [FeatureSetting] { model.familyFeatures[family.id] ?? [] }
 
+    func shown(_ control: FontFeatureGroup.Control) -> String { control.chosen(in: model.features(for: family)).id }
+
+    func toDefault(_ control: FontFeatureGroup.Control) {
+        if isSearched(control), let choice = control.choices.first(where: { $0.id == control.defaultChoice }) { return choose(choice, in: control) }
+        chooseOverSearch(control.choices[0], in: control)
+    }
+
+    private func isSearched(_ control: FontFeatureGroup.Control) -> Bool {
+        model.searchFeatures.contains { control.settings.contains($0) && $0.key != control.defaultChoice }
+    }
+
+    private func chooseOverSearch(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) {
+        let list = control.choosing(choice, in: settings)
+        guard choice.setting == nil, isSearched(control), let resting = control.resting else { return change(to: list) }
+        change(to: list + [resting])
+    }
+
+    func hasEffect(in groups: [FontFeatureGroup]) -> Bool {
+        let controls = groups.flatMap(\.controls)
+        let neutral = Set(controls.compactMap(\.resting) + controls.compactMap { control in control.choices.first { $0.id == control.defaultChoice }?.setting })
+        let searched = Set(model.searchFeatures.map(\.feature))
+        return settings.contains { !neutral.contains($0) || searched.contains($0.feature) }
+    }
+
     func isOn(_ control: FontFeatureGroup.Control) -> Bool {
-        control.chosen(in: settings).id == control.choices[1].id
+        shown(control) == control.choices[1].id
     }
 
     func set(_ control: FontFeatureGroup.Control, on: Bool) {
-        choose(control.choices[on ? 1 : 0], in: control)
+        if on { chooseOverSearch(control.choices[1], in: control) } else { toDefault(control) }
     }
 
     func chosen(_ control: FontFeatureGroup.Control) -> String { control.chosen(in: settings).id }
@@ -59,7 +83,7 @@ private struct FeatureList: View {
                                 Button("Reset All") { choices.reset() }
                                     .buttonStyle(.borderless)
                                     .controlSize(.small)
-                                    .disabled(choices.settings.isEmpty)
+                                    .disabled(!choices.hasEffect(in: groups))
                                     .help("Turn every feature back to the font’s default")
                             }
                         }
@@ -78,32 +102,41 @@ private struct FeatureList: View {
 
     static func sampled(_ groups: [FontFeatureGroup]) -> [FeatureSamples.Shown] {
         groups.flatMap { group in
-            group.controls.filter(isPaired).flatMap { control in control.choices.dropFirst().map { FeatureSamples.Shown(control: control, choice: $0) } }
+            checkboxed(group).flatMap { control in control.choices.dropFirst().map { FeatureSamples.Shown(control: control, choice: $0) } }
                 + group.controls.filter(\.isSwitch).map { FeatureSamples.Shown(control: $0, choice: $0.choices[1]) }
         }
     }
 
     private func controls(_ group: FontFeatureGroup, _ choices: FeatureChoices, _ samples: [String: SamplePair.Images]) -> some View {
-        let paired = group.controls.filter(Self.isPaired)
-        let pickers = group.controls.filter { !$0.isSwitch && !Self.isPaired($0) }
+        let blocks = Self.checkboxed(group)
+        let pickers = group.controls.filter { !$0.isSwitch && !blocks.map(\.id).contains($0.id) }
         let isFigures = group.kind == .figures
-        let shown = paired.flatMap { control in control.choices.dropFirst().map { FeatureSamples.key(control, $0) } }
+        let shown = blocks.flatMap { control in control.choices.dropFirst().map { FeatureSamples.key(control, $0) } }
             + group.controls.filter(\.isSwitch).map { FeatureSamples.key($0, $0.choices[1]) }
         let columns = SamplePair.columns(for: shown.compactMap { samples[$0] })
         let column = isFigures ? columns?.afterOnly : columns
         return VStack(alignment: .leading, spacing: 6) {
-            if isFigures {
-                ForEach(pickers) { segments($0, choices) }
-            }
-            ForEach(paired) { control in
-                ForEach(control.choices.dropFirst()) { choice in
-                    Toggle(isOn: Binding { choices.chosen(control) == choice.id } set: { choices.choose($0 ? choice : control.choices[0], in: control) }) {
-                        label(choice.name, tag: choice.tag, sample: samples[FeatureSamples.key(control, choice)], column: column)
+            ForEach(blocks) { control in
+                if control.id != blocks.first?.id { Divider() }
+                if control.isFigurePair, control.defaultChoice == nil {
+                    Toggle(isOn: Binding { choices.shown(control) == control.choices[0].id } set: { if $0 { choices.toDefault(control) } }) {
+                        label("Default", tag: nil, sample: Self.plain(control.choices.dropFirst().compactMap { samples[FeatureSamples.key(control, $0)] }), column: column)
+                    }
+                    .toggleStyle(.checkbox)
+                }
+                ForEach(control.choices.dropFirst().sorted { $0.id == control.defaultChoice && $1.id != control.defaultChoice }) { choice in
+                    let isDefault = choice.id == control.defaultChoice
+                    Toggle(isOn: Binding {
+                        choices.shown(control) == choice.id || isDefault && choices.shown(control) == control.choices[0].id
+                    } set: {
+                        if $0 && !isDefault { choices.choose(choice, in: control) } else { choices.toDefault(control) }
+                    }) {
+                        label(choice.checkboxName, tag: choice.tag, sample: samples[FeatureSamples.key(control, choice)], column: column, isDefault: isDefault)
                     }
                     .toggleStyle(.checkbox)
                 }
             }
-            if !pickers.isEmpty, !isFigures {
+            if !pickers.isEmpty {
                 Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
                     ForEach(pickers) { control in
                         GridRow {
@@ -113,8 +146,13 @@ private struct FeatureList: View {
                     }
                 }
             }
+            if !blocks.isEmpty, group.controls.contains(where: \.isSwitch) { Divider() }
             ForEach(group.controls.filter(\.isSwitch)) { row($0, choices, samples[FeatureSamples.key($0, $0.choices[1])], column: column) }
         }
+    }
+
+    private static func plain(_ pairs: [SamplePair.Images]) -> SamplePair.Images? {
+        pairs.first(where: \.isBeforePlain).map { SamplePair.Images(before: $0.before, after: $0.before, baseline: $0.baseline, isBeforePlain: true) }
     }
 
     private func header(_ group: FontFeatureGroup) -> some View {
@@ -128,10 +166,8 @@ private struct FeatureList: View {
         .toggleStyle(.checkbox)
     }
 
-    private static let pairedIDs: Set<String> = ["\(kNumberSpacingType)", "\(kNumberCaseType)"]
-
-    private static func isPaired(_ control: FontFeatureGroup.Control) -> Bool {
-        pairedIDs.contains(control.id) && control.choices.count == 3 && control.choices[0].setting == nil
+    private static func checkboxed(_ group: FontFeatureGroup) -> [FontFeatureGroup.Control] {
+        group.kind == .figures ? group.controls.filter { !$0.isSwitch && $0.choices.first?.setting == nil } : []
     }
 
     private func picker(_ control: FontFeatureGroup.Control, _ choices: FeatureChoices) -> some View {
@@ -149,16 +185,7 @@ private struct FeatureList: View {
         .fixedSize()
     }
 
-    private func segments(_ control: FontFeatureGroup.Control, _ choices: FeatureChoices) -> some View {
-        ViewThatFits(in: .horizontal) {
-            FigureSegments(choices: control.choices, selected: control.choices.firstIndex { $0.id == choices.chosen(control) } ?? 0) { index in
-                choices.choose(control.choices[index], in: control)
-            }
-            picker(control, choices)
-        }
-    }
-
-    private func label(_ name: String, tag: String?, sample: SamplePair.Images? = nil, column: SamplePair.Columns? = nil) -> some View {
+    private func label(_ name: String, tag: String?, sample: SamplePair.Images? = nil, column: SamplePair.Columns? = nil, isDefault: Bool = false) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             if let column {
                 ZStack {
@@ -171,6 +198,7 @@ private struct FeatureList: View {
             }
             Text(name).lineLimit(1)
             if let tag, tag != name { Text(tag).lineLimit(1).fixedSize().foregroundStyle(.secondary) }
+            if isDefault { Text("default").lineLimit(1).fixedSize().foregroundStyle(.tertiary) }
         }
     }
 }
@@ -193,6 +221,7 @@ struct SamplePair: View {
         let before: NSImage
         let after: NSImage
         let baseline: CGFloat
+        let isBeforePlain: Bool
     }
 
     struct Found: @unchecked Sendable {
@@ -259,7 +288,7 @@ struct SamplePair: View {
             image.isTemplate = true
             return image
         }
-        return Images(before: drawn[0], after: drawn[1], baseline: height + bottom * scale)
+        return Images(before: drawn[0], after: drawn[1], baseline: height + bottom * scale, isBeforePlain: sample.off.isEmpty)
     }
 }
 
@@ -337,94 +366,6 @@ final class FeatureSampleStore {
         }
         for key in ready.keys where paths.contains(key.id.path) { ready[key] = nil }
         recent.removeAll { paths.contains($0.id.path) }
-    }
-}
-
-private struct FigureSegments: NSViewRepresentable {
-    let choices: [FontFeatureGroup.Choice]
-    let selected: Int
-    let choose: (Int) -> Void
-
-    final class Target: NSObject {
-        var choose: (Int) -> Void = { _ in }
-        var choices: [FontFeatureGroup.Choice] = []
-
-        @objc func clicked(_ sender: NSSegmentedControl) {
-            if sender.selectedSegment >= 0 { choose(sender.selectedSegment) }
-        }
-    }
-
-    func makeNSView(context: Context) -> NSSegmentedControl {
-        let control = NSSegmentedControl(labels: [], trackingMode: .selectOne, target: context.coordinator, action: #selector(Target.clicked(_:)))
-        configure(control, context: context)
-        return control
-    }
-
-    func updateNSView(_ control: NSSegmentedControl, context: Context) {
-        configure(control, context: context)
-    }
-
-    private func configure(_ control: NSSegmentedControl, context: Context) {
-        if context.coordinator.choices != choices {
-            context.coordinator.choices = choices
-            control.segmentCount = choices.count
-            for (index, choice) in choices.enumerated() {
-                if let image = Self.image(for: choice) {
-                    control.setImage(image, forSegment: index)
-                    control.setLabel("", forSegment: index)
-                } else {
-                    control.setImage(nil, forSegment: index)
-                    control.setLabel(Self.sample(for: choice), forSegment: index)
-                }
-                control.setToolTip(choice.tag.map { "\(choice.name)  \($0)" } ?? choice.name, forSegment: index)
-            }
-            control.invalidateIntrinsicContentSize()
-        }
-        control.selectedSegment = selected
-        context.coordinator.choose = choose
-    }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSegmentedControl, context: Context) -> CGSize? {
-        nsView.intrinsicContentSize
-    }
-
-    func makeCoordinator() -> Target { Target() }
-
-    private static func sample(for choice: FontFeatureGroup.Choice) -> String {
-        if choice.setting == nil { return choice.name == "Default" ? "1" : choice.name }
-        let name = choice.name.lowercased()
-        switch choice.tag {
-        case "sups": return "x²"
-        case "subs": return "x₂"
-        case "sinf": return "H₂O"
-        case "ordn": return "1ˢᵗ"
-        case "frac": return "½"
-        default:
-            if name.contains("scientific") { return "H₂O" }
-            if name.contains("super") { return "x²" }
-            if name.contains("sub") || name.contains("inferior") { return "x₂" }
-            if name.contains("ordinal") { return "1ˢᵗ" }
-            if name.contains("diagonal") { return "½" }
-            return choice.name
-        }
-    }
-
-    private static func image(for choice: FontFeatureGroup.Choice) -> NSImage? {
-        let name = choice.name.lowercased()
-        guard choice.setting != nil, choice.tag == "afrc" || name.contains("stacked") || name.contains("vertical") else { return nil }
-        let font = NSFont.systemFont(ofSize: 8.5, weight: .medium)
-        let image = NSImage(size: NSSize(width: 10, height: 18), flipped: true) { rect in
-            let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black]
-            for (text, y) in [("1", 0.0), ("2", 9.5)] {
-                let size = (text as NSString).size(withAttributes: attributes)
-                (text as NSString).draw(at: NSPoint(x: (rect.width - size.width) / 2, y: y), withAttributes: attributes)
-            }
-            NSColor.black.setFill()
-            NSRect(x: 1.5, y: 9, width: rect.width - 3, height: 1).fill()
-            return true
-        }
-        image.isTemplate = true
-        return image
     }
 }
 
