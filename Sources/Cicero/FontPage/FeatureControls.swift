@@ -283,12 +283,22 @@ final class FeatureSampleStore {
         let key = FileFace(face)
         if ready[key] != nil { return }
         guard let task = start(for: face, shown: shown) else { return }
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await task.value }
-            group.addTask { try? await Task.sleep(for: timeout) }
-            await group.next()
-            group.cancelAll()
+        let (ended, end) = AsyncStream.makeStream(of: Void.self)
+        let done = Task {
+            await task.value
+            end.finish()
         }
+        let timer = Task {
+            try? await Task.sleep(for: timeout)
+            end.finish()
+        }
+        await withTaskCancellationHandler {
+            for await _ in ended {}
+        } onCancel: {
+            end.finish()
+        }
+        done.cancel()
+        timer.cancel()
     }
 
     func samples(for face: FontFace, shown: [FeatureSamples.Shown]) -> SamplePair.Found {
