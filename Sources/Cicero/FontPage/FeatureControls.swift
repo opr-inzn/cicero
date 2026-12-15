@@ -475,7 +475,7 @@ struct FeaturesButton: View {
     let face: FontFace
     let groups: [FontFeatureGroup]
     let groupsID: AnyHashable
-    @StateObject private var panel = PopoverPanel()
+    @ObservedObject var panel: PopoverPanel
     @State private var opening: Task<Void, Never>?
 
     var body: some View {
@@ -490,40 +490,44 @@ struct FeaturesButton: View {
             }
         }
         .buttonStyle(StillPushButtonStyle())
-        .background(PanelAnchor(panel: panel))
+        .background(PanelAnchor(panel: panel, id: Self.panelID))
         .help("Show the font’s OpenType features")
         .onAppear { FeatureSampleStore.shared.prepare(for: face, shown: FeatureList.sampled(groups)) }
         .onChange(of: groupsID) {
             cancelOpening()
             FeatureSampleStore.shared.prepare(for: face, shown: FeatureList.sampled(groups))
-            panel.update(content)
+            panel.update(Self.panelID, content)
         }
         .onChange(of: family.id) {
             cancelOpening()
-            panel.close()
+            panel.close(Self.panelID)
         }
         .onDisappear {
             cancelOpening()
-            panel.close()
+            panel.close(Self.panelID)
         }
     }
+
+    private static let panelID = "features"
 
     private func toggle() {
         if opening != nil {
             cancelOpening()
             return
         }
-        if panel.isShown || FeatureSampleStore.shared.isReady(for: face) {
-            panel.toggle(content)
+        if panel.isShown(Self.panelID) || FeatureSampleStore.shared.isReady(for: face) {
+            panel.toggle(Self.panelID, content)
             return
         }
         let face = face
         let shown = FeatureList.sampled(groups)
+        let changes = panel.changes
         opening = Task {
             await FeatureSampleStore.shared.wait(for: face, shown: shown, timeout: .milliseconds(120))
             guard !Task.isCancelled else { return }
             opening = nil
-            panel.toggle(content)
+            guard panel.changes == changes else { return }
+            panel.toggle(Self.panelID, content)
         }
     }
 
@@ -541,40 +545,58 @@ struct FeaturesButton: View {
 
 struct PanelAnchor: NSViewRepresentable {
     let panel: PopoverPanel
+    let id: String
 
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
-        panel.anchor = view
+        panel.setAnchor(view, for: id)
         return view
     }
 
     func updateNSView(_ view: NSView, context: Context) {
-        panel.anchor = view
+        panel.setAnchor(view, for: id)
     }
 }
 
 @MainActor
 final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
-    weak var anchor: NSView?
+    private let anchors = NSMapTable<NSString, NSView>.strongToWeakObjects()
+    private var shownID: String?
     private var popover: NSPopover?
     private var host: NSHostingController<AnyView>?
     private var monitor: Any?
     private var observers: [NSObjectProtocol] = []
     private var isInMenu = false
+    private(set) var changes = 0
 
-    var isShown: Bool { popover?.isShown == true }
+    private var isShown: Bool { popover?.isShown == true }
 
-    func toggle(_ content: AnyView) {
-        if isShown { close() } else { show(content) }
+    private var anchor: NSView? { shownID.flatMap { anchors.object(forKey: $0 as NSString) } }
+
+    func setAnchor(_ view: NSView, for id: String) {
+        anchors.setObject(view, forKey: id as NSString)
     }
 
-    func update(_ content: @autoclosure () -> AnyView) {
-        guard isShown else { return }
+    func isShown(_ id: String) -> Bool { isShown && shownID == id }
+
+    func toggle(_ id: String, _ content: AnyView) {
+        if isShown(id) { close() } else { show(id, content) }
+    }
+
+    func update(_ id: String, _ content: @autoclosure () -> AnyView) {
+        guard isShown(id) else { return }
         host?.rootView = content()
     }
 
-    private func show(_ content: AnyView) {
-        guard let anchor, let window = anchor.window else { return }
+    func close(_ id: String) {
+        if shownID == id { close() }
+    }
+
+    private func show(_ id: String, _ content: AnyView) {
+        guard let anchor = anchors.object(forKey: id as NSString), let window = anchor.window else { return }
+        changes += 1
+        if isShown { host?.view.window?.makeFirstResponder(nil) }
+        shownID = id
         let host = host ?? NSHostingController(rootView: content)
         host.rootView = content
         host.sizingOptions = .preferredContentSize
@@ -596,7 +618,14 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
         guard isShown else { return }
         host.view.window?.makeFirstResponder(nil)
         DispatchQueue.main.async { [weak host] in host?.view.window?.makeFirstResponder(nil) }
-        watch(window)
+        if monitor == nil { watch(window) }
+    }
+
+    private func isOnAnchor(_ event: NSEvent) -> Bool {
+        anchors.objectEnumerator()?.contains { item in
+            guard let view = item as? NSView, let window = view.window, event.window === window else { return false }
+            return view.bounds.contains(view.convert(event.locationInWindow, from: nil))
+        } ?? false
     }
 
     private func watch(_ window: NSWindow) {
@@ -646,8 +675,7 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
                     }
                     return event
                 }
-                if event.type == .leftMouseDown, !event.modifierFlags.contains(.control), let anchor = self.anchor, event.window === anchor.window,
-                   anchor.bounds.contains(anchor.convert(event.locationInWindow, from: nil)) { return event }
+                if event.type == .leftMouseDown, !event.modifierFlags.contains(.control), self.isOnAnchor(event) { return event }
                 self.close()
                 return event
             }
@@ -664,6 +692,7 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
     }
 
     private func stopWatching() {
+        changes += 1
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         observers.forEach(NotificationCenter.default.removeObserver)
@@ -672,6 +701,7 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
         if !isShown {
             popover?.contentViewController = nil
             host = nil
+            shownID = nil
         }
     }
 }

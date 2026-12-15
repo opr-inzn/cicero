@@ -400,6 +400,7 @@ private struct TypeTester: View {
     @State private var caseChange: CaseChange?
     @State private var loadedFeatures: (key: FileFace, groups: [FontFeatureGroup])?
     @State private var pin: FaceID?
+    @StateObject private var panel = PopoverPanel()
     @Bindable private var textStore = TesterTextStore.shared
     private var testerStore: StyleTesterStore { .shared }
 
@@ -757,10 +758,10 @@ private struct TypeTester: View {
             }
         let groups = model.pageFeatures.features(ensuring: face) ?? (loadedFeatures?.key == key ? loadedFeatures?.groups : nil) ?? []
         if !groups.isEmpty {
-            FeaturesButton(family: family, face: face, groups: groups, groupsID: AnyHashable(FileFace(face)))
+            FeaturesButton(family: family, face: face, groups: groups, groupsID: AnyHashable(FileFace(face)), panel: panel)
         }
         if !face.axes.isEmpty {
-            AxesButton(family: family)
+            AxesButton(family: family, panel: panel)
         }
     }
 
@@ -787,21 +788,23 @@ private struct AxesButton: View {
     @Environment(AppModel.self) private var model
     @Environment(PreviewSettings.self) private var preview
     let family: Family
-    @StateObject private var panel = PopoverPanel()
+    @ObservedObject var panel: PopoverPanel
 
     var body: some View {
         Button {
-            panel.toggle(content)
+            panel.toggle(Self.panelID, content)
         } label: {
             Label("Axes", systemImage: "slider.horizontal.3")
         }
         .buttonStyle(StillPushButtonStyle())
-        .background(PanelAnchor(panel: panel))
+        .background(PanelAnchor(panel: panel, id: Self.panelID))
         .help("Show the style’s variable axes")
-        .onChange(of: family.id) { panel.close() }
-        .onChange(of: model.previewStyle(of: family).0.id) { panel.update(content) }
-        .onDisappear { panel.close() }
+        .onChange(of: family.id) { panel.close(Self.panelID) }
+        .onChange(of: model.previewStyle(of: family).0.id) { panel.update(Self.panelID, content) }
+        .onDisappear { panel.close(Self.panelID) }
     }
+
+    private static let panelID = "axes"
 
     private var content: AnyView {
         AnyView(ScrollView { AxisControls(family: family).background(OverlayScrollers()) }
