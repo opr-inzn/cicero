@@ -46,8 +46,7 @@ public enum FeatureSamples {
         }
         var gsubEntries: [String: [GSUBSubstitutions.Entry]]?
         var gsubCharacters: [CGGlyph: [UInt32]]?
-        var focuses: [String: Range<Int>] = [:]
-        func gsubCandidates(for tag: String) -> [String] {
+        func gsubCandidates(for tag: String) -> [Candidate] {
             if gsubEntries == nil {
                 let tags = Set(shown.compactMap(\.choice.tag))
                 if !tags.isEmpty, let table = CTFontCopyTable(base, CTFontTableTag(kCTFontTableGSUB), []) as Data? {
@@ -67,8 +66,8 @@ public enum FeatureSamples {
                 }
             }
             guard let entries = gsubEntries?[tag], let characters = gsubCharacters else { return [] }
-            var seen = Set<String>()
-            var result: [String] = []
+            var seen = Set<Candidate>()
+            var result: [Candidate] = []
             for entry in entries where !entry.components.isEmpty {
                 let before = entry.before.map { scalar(for: $0, characters, allowsSpace: true) }
                 let own = entry.components.map { scalar(for: [$0], characters, allowsSpace: false) }
@@ -80,9 +79,8 @@ public enum FeatureSamples {
                 text.unicodeScalars.append(contentsOf: own.compactMap { $0 })
                 let end = text.utf16.count
                 text.unicodeScalars.append(contentsOf: after.compactMap { $0 })
-                guard seen.insert(text).inserted else { continue }
-                result.append(text)
-                if !before.isEmpty || !after.isEmpty { focuses[text] = start..<end }
+                let candidate = Candidate(text: text, focus: before.isEmpty && after.isEmpty ? nil : start..<end)
+                if seen.insert(candidate).inserted { result.append(candidate) }
             }
             return result
         }
@@ -118,13 +116,21 @@ public enum FeatureSamples {
             let texts = candidates(named: control.isSwitch ? control.name : choice.name).filter { !first.contains($0) }
             guard font(on) != nil else { return nil }
             func search(_ texts: [String], spacing: Bool) -> FeatureSample? {
+                search(texts.map { Candidate(text: $0, focus: nil) }, spacing: spacing)
+            }
+            func search(_ candidates: [Candidate], spacing: Bool) -> FeatureSample? {
                 for off in offs where off != on {
-                    for (index, text) in texts.enumerated() {
+                    for (index, candidate) in candidates.enumerated() {
                         if index % 64 == 0, Task.isCancelled || budget <= 0 { return nil }
-                        guard let before = drawing(text, off), let after = drawing(text, on),
-                              spacing ? before != after : before.shape != after.shape,
+                        guard let before = drawing(candidate.text, off), let after = drawing(candidate.text, on),
                               !after.glyphs.contains(where: isMissing) else { continue }
-                        return FeatureSample(text: text, off: off, on: on, focus: focuses[text])
+                        if let focus = candidate.focus {
+                            let was = before.part(in: focus), now = after.part(in: focus)
+                            guard !was.isEmpty, !now.isEmpty, was != now else { continue }
+                        } else if spacing ? before == after : before.shape == after.shape {
+                            continue
+                        }
+                        return FeatureSample(text: candidate.text, off: off, on: on, focus: candidate.focus)
                     }
                 }
                 return nil
@@ -221,12 +227,22 @@ public enum FeatureSamples {
         return found
     }
 
+    private struct Candidate: Hashable {
+        let text: String
+        let focus: Range<Int>?
+    }
+
     private struct Drawing: Equatable {
         var glyphs: [CGGlyph] = []
         var places: [Int] = []
         var heights: [Int] = []
+        var indices: [Int] = []
 
         var shape: [[Int]] { [glyphs.map(Int.init), heights] }
+
+        func part(in focus: Range<Int>) -> [[Int]] {
+            glyphs.indices.filter { focus.contains(indices[$0]) }.map { [Int(glyphs[$0]), heights[$0]] }
+        }
     }
 
     private static func drawing(_ text: String, in font: CTFont, named name: String) -> Drawing? {
@@ -242,6 +258,9 @@ public enum FeatureSamples {
             CTRunGetGlyphs(run, CFRange(location: 0, length: count), &glyphs)
             CTRunGetPositions(run, CFRange(location: 0, length: count), &positions)
             guard !glyphs.contains(0) else { return nil }
+            var indices = [CFIndex](repeating: 0, count: count)
+            CTRunGetStringIndices(run, CFRange(location: 0, length: count), &indices)
+            drawing.indices += indices
             drawing.glyphs += glyphs
             xs += positions.map(\.x)
             drawing.heights += positions.map { Int(($0.y * 10).rounded()) }
