@@ -325,12 +325,14 @@ enum GSUBSubstitutions {
         static let stepBudget = 2_000_000
         static let contextLength = 3
         static let contextChoices = 64
+        static let cacheBudget = 20_000
 
         let reader: Reader
         let list: Int
         let keepsContext: Bool
         private var entriesLeft = Lookups.entryBudget
         private var stepsLeft = Lookups.stepBudget
+        private var cacheLeft = Lookups.cacheBudget
 
         init(reader: Reader, list: Int, keepsContext: Bool = false) {
             self.reader = reader
@@ -346,18 +348,19 @@ enum GSUBSubstitutions {
         }
 
         func ligatures(in index: Int, visited: inout Visited, depth: Int = 0) -> [Entry] {
-            if keepsContext, let cached = visited.found[index] {
-                guard step() else { return [] }
+            guard step(), depth < 64, index < reader.u16(list) ?? 0, let offset = reader.u16(list + 2 + index * 2) else { return [] }
+            let lookup = list + offset
+            if keepsContext, depth > 0, let cached = visited.found[lookup] {
                 let kept = Array(cached.prefix(max(0, entriesLeft)))
                 entriesLeft -= cached.count
                 return kept
             }
-            guard step(), depth < 64, index < reader.u16(list) ?? 0, let offset = reader.u16(list + 2 + index * 2),
-                  visited.lookups.insert(list + offset).inserted
-            else { return [] }
-            guard keepsContext else { return entries(in: list + offset, visited: &visited, depth: depth) }
-            let found = entries(in: list + offset, visited: &visited, depth: depth)
-            visited.found[index] = found
+            guard visited.lookups.insert(lookup).inserted else { return [] }
+            let found = entries(in: lookup, visited: &visited, depth: depth)
+            if keepsContext, depth > 0, !isSpent, found.count <= cacheLeft {
+                cacheLeft -= found.count
+                visited.found[lookup] = found
+            }
             return found
         }
 
@@ -387,7 +390,12 @@ enum GSUBSubstitutions {
                 for rule in applied(in: start, chained: type == 6) {
                     guard !isSpent else { break }
                     let found = ligatures(in: rule.lookup, visited: &visited, depth: depth + 1)
-                    nested += keepsContext ? found.map(rule.around) : found
+                    guard keepsContext, !rule.input.isEmpty else {
+                        nested += found
+                        continue
+                    }
+                    nested += found.prefix(max(0, stepsLeft)).map(rule.around)
+                    stepsLeft -= found.count
                 }
                 return nested
             case 7:
@@ -499,7 +507,7 @@ enum GSUBSubstitutions {
                 indices.map { index in
                     guard step(), let offset = reader.u16(at + index * 2) else { return [] }
                     let glyphs = reader.coverage(start + offset)
-                    stepsLeft -= glyphs.count
+                    stepsLeft -= glyphs.count + (reader.u16(start + offset + 2) ?? 0)
                     return Array(glyphs.prefix(Self.contextChoices))
                 }
             }
