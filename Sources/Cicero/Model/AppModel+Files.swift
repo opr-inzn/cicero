@@ -33,33 +33,33 @@ extension AppModel {
     }
 
     private func addPanelText(for target: SidebarItem?) -> (prompt: String, message: String) {
-        let installs = installsAddedFiles ? "Install" : "Add"
+        let installs = installsAddedFiles ? String(localized: "Install") : String(localized: "Add")
         let byMethod = switch data.installMethod {
-        case .copy: "They’re copied into \(installPlace) and activated. Originals stay where they are."
-        case .move: "They’re moved into \(installPlace) and activated."
-        case .inPlace: "They’re listed in your library where they are, without being activated."
-        case .ask: "Cicero asks whether to copy them into \(installPlace), move them there or leave them where they are."
+        case .copy: String(localized: "They’re copied into \(installPlace) and activated. Originals stay where they are.")
+        case .move: String(localized: "They’re moved into \(installPlace) and activated.")
+        case .inPlace: String(localized: "They’re listed in your library where they are, without being activated.")
+        case .ask: String(localized: "Cicero asks whether to copy them into \(installPlace), move them there or leave them where they are.")
         }
         switch target {
         case .set(let id):
             guard let name = data.sets.first(where: { $0.id == id })?.name else { break }
-            return (installs, "Choose font files to add to “\(name)”. \(byMethod)")
+            return (installs, String(localized: "Choose font files to add to “\(name)”. \(byMethod)"))
         case .tag(let name):
-            return (installs, "Choose font files to add to “\(name)”. \(byMethod)")
+            return (installs, String(localized: "Choose font files to add to “\(name)”. \(byMethod)"))
         case .folder(WatchedFolder.addedFilesID):
-            return ("Add", "Choose font files. They’re listed under \(folderName(WatchedFolder.addedFilesID)), where they are, without being activated.")
+            return (String(localized: "Add"), String(localized: "Choose font files. They’re listed under \(folderName(WatchedFolder.addedFilesID)), where they are, without being activated."))
         default:
             guard let target, let location = dropLocation(for: target) else { break }
             let effect = InstallSheet.effect(of: location, one: false)
             let message = switch data.installMethod {
-            case .copy: "Choose font files. Cicero copies them into “\(location.name)”\(effect). Originals stay where they are."
-            case .move: "Choose font files. Cicero moves them into “\(location.name)”\(effect). The folders they were in stay."
-            case .inPlace: "Choose font files. \(byMethod)"
-            case .ask: "Choose font files. Cicero asks whether to copy them into “\(location.name)”, move them there or leave them where they are."
+            case .copy: String(localized: "Choose font files. Cicero copies them into “\(location.name)”\(effect). Originals stay where they are.")
+            case .move: String(localized: "Choose font files. Cicero moves them into “\(location.name)”\(effect). The folders they were in stay.")
+            case .inPlace: String(localized: "Choose font files. \(byMethod)")
+            case .ask: String(localized: "Choose font files. Cicero asks whether to copy them into “\(location.name)”, move them there or leave them where they are.")
             }
-            return ("Add", message)
+            return (String(localized: "Add"), message)
         }
-        return (installs, "Choose font files. \(byMethod)")
+        return (installs, String(localized: "Choose font files. \(byMethod)"))
     }
 
     func open(_ urls: [URL], into target: SidebarItem? = nil) {

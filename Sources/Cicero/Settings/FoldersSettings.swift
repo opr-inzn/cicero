@@ -62,7 +62,7 @@ private struct FolderRow: View {
             Image(systemName: model.availability(ofFolder: folder.id) != nil ? "questionmark.folder" : folder.apps.isEmpty ? "folder" : "app.badge.checkmark")
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 2) {
-                Text(model.data.named(folder).displayName)
+                Text(model.data.named(folder).localizedDisplayName)
                 Text((folder.path as NSString).abbreviatingWithTildeInPath)
                     .font(.caption)
                     .foregroundStyle(.secondary)

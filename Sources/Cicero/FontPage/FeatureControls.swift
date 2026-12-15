@@ -391,7 +391,7 @@ private struct FigureSegments: NSViewRepresentable {
     func makeCoordinator() -> Target { Target() }
 
     private static func sample(for choice: FontFeatureGroup.Choice) -> String {
-        if choice.setting == nil { return choice.name == "Default" ? "1" : choice.name }
+        if choice.setting == nil { return choice.name == String(localized: "Default") ? "1" : choice.name }
         let name = choice.name.lowercased()
         switch choice.tag {
         case "sups": return "x²"

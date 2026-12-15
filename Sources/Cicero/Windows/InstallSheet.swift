@@ -51,20 +51,24 @@ struct InstallSheet: View {
     }
 
     private var question: String {
-        let files = prompt.files.count == 1 ? "this font file" : "these font files"
-        guard let location = prompt.location else { return "How should Cicero install \(files)?" }
-        return "How should Cicero add \(files) to “\(location.name)”?"
+        let one = prompt.files.count == 1
+        guard let location = prompt.location else {
+            return one ? String(localized: "How should Cicero install this font file?") : String(localized: "How should Cicero install these font files?")
+        }
+        return one ? String(localized: "How should Cicero add this font file to “\(location.name)”?") : String(localized: "How should Cicero add these font files to “\(location.name)”?")
     }
 
     static func effect(of location: DropLocation, one: Bool) -> String {
-        let it = one ? "it" : "them"
-        if location.isActive { return " and activates \(it)" }
-        guard let app = location.app else { return " without activating \(it)" }
-        return app == "Adobe" ? ", where Adobe apps use \(it)" : ", where \(app) uses \(it)"
+        if location.isActive { return one ? String(localized: " and activates it") : String(localized: " and activates them") }
+        guard let app = location.app else { return one ? String(localized: " without activating it") : String(localized: " without activating them") }
+        if app == "Adobe" {
+            return one ? String(localized: ", where Adobe apps use it") : String(localized: ", where Adobe apps use them")
+        }
+        return one ? String(localized: ", where \(app) uses it") : String(localized: ", where \(app) uses them")
     }
 
     private var title: String {
-        prompt.files.count == 1 ? "Add “\(URL(fileURLWithPath: prompt.files[0]).lastPathComponent)”" : "Add \(prompt.files.count.plain) Font Files"
+        prompt.files.count == 1 ? String(localized: "Add “\(URL(fileURLWithPath: prompt.files[0]).lastPathComponent)”") : String(localized: "Add \(prompt.files.count.plain) Font Files")
     }
 
     private func option(_ title: String, icon: String, detail: String, action: @escaping () -> Void) -> some View {

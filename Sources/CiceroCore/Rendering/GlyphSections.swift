@@ -20,22 +20,22 @@ public enum GlyphGroup: Hashable, Comparable, Sendable {
 
         var title: String {
             switch self {
-            case .uppercase: "Uppercase"
-            case .lowercase: "Lowercase"
-            case .uppercaseAccents: "Uppercase Accents"
-            case .lowercaseAccents: "Lowercase Accents"
-            case .smallCaps: "Small Caps"
-            case .letters: "Letters"
-            case .presentationForms: "Presentation Forms"
-            case .initialForms: "Initial Forms"
-            case .medialForms: "Medial Forms"
-            case .finalForms: "Final Forms"
-            case .isolatedForms: "Isolated Forms"
-            case .localizedForms: "Localized Forms"
-            case .figures: "Figures"
-            case .signs: "Punctuation and Symbols"
-            case .caseSensitiveForms: "Case-Sensitive Forms"
-            case .marks: "Marks"
+            case .uppercase: String(localized: "Uppercase")
+            case .lowercase: String(localized: "Lowercase")
+            case .uppercaseAccents: String(localized: "Uppercase Accents")
+            case .lowercaseAccents: String(localized: "Lowercase Accents")
+            case .smallCaps: String(localized: "Small Caps")
+            case .letters: String(localized: "Letters")
+            case .presentationForms: String(localized: "Presentation Forms")
+            case .initialForms: String(localized: "Initial Forms")
+            case .medialForms: String(localized: "Medial Forms")
+            case .finalForms: String(localized: "Final Forms")
+            case .isolatedForms: String(localized: "Isolated Forms")
+            case .localizedForms: String(localized: "Localized Forms")
+            case .figures: String(localized: "Figures")
+            case .signs: String(localized: "Punctuation and Symbols")
+            case .caseSensitiveForms: String(localized: "Case-Sensitive Forms")
+            case .marks: String(localized: "Marks")
             }
         }
 
@@ -75,61 +75,61 @@ public enum GlyphGroup: Hashable, Comparable, Sendable {
 
     public var category: String {
         switch self {
-        case .uppercase, .lowercase, .uppercaseAccents, .lowercaseAccents, .smallCaps, .phoneticLetters, .ligatures, .localizedForms: "Latin"
+        case .uppercase, .lowercase, .uppercaseAccents, .lowercaseAccents, .smallCaps, .phoneticLetters, .ligatures, .localizedForms: String(localized: "Latin")
         case .proportionalFigures, .tabularFigures, .fractions, .superscripts, .subscripts, .numerators, .denominators, .ordinals,
-             .circledFigures, .romanNumerals: "Figures"
-        case .punctuationAndSymbols, .currency, .mathematicalOperators, .letterlikeSymbols, .arrows, .caseSensitiveForms: "Symbols"
+             .circledFigures, .romanNumerals: String(localized: "Figures")
+        case .punctuationAndSymbols, .currency, .mathematicalOperators, .letterlikeSymbols, .arrows, .caseSensitiveForms: String(localized: "Symbols")
         case .initialForms, .medialForms, .finalForms, .isolatedForms, .scriptPart(_, .initialForms), .scriptPart(_, .medialForms),
-             .scriptPart(_, .finalForms), .scriptPart(_, .isolatedForms): "Forms"
+             .scriptPart(_, .finalForms), .scriptPart(_, .isolatedForms): String(localized: "Forms")
         case .featureSet(let tag, _):
             switch FeatureAlternates.setRank(of: tag) {
-            case 0: "Stylistic Sets"
-            case 1: "Character Variants"
-            case 2: "Stylistic Alternates"
-            default: "Swashes"
+            case 0: String(localized: "Stylistic Sets")
+            case 1: String(localized: "Character Variants")
+            case 2: String(localized: "Stylistic Alternates")
+            default: String(localized: "Swashes")
             }
         case .script(let name), .scriptPart(let name, _): name
-        case .graphical: "Graphical"
-        case .diacriticalMarks, .combiningMarks: "Marks"
+        case .graphical: String(localized: "Graphical")
+        case .diacriticalMarks, .combiningMarks: String(localized: "Marks")
         }
     }
 
     public var name: String {
         switch self {
-        case .uppercase: "Uppercase"
-        case .lowercase: "Lowercase"
-        case .uppercaseAccents: "Uppercase Accents"
-        case .lowercaseAccents: "Lowercase Accents"
-        case .smallCaps: "Small Caps"
-        case .phoneticLetters: "IPA"
-        case .ligatures: "Ligatures"
-        case .proportionalFigures: "Proportional Figures"
-        case .tabularFigures: "Tabular Figures"
-        case .circledFigures: "Circled Figures"
-        case .romanNumerals: "Roman Numerals"
-        case .punctuationAndSymbols: "Punctuation and Symbols"
-        case .currency: "Currency"
-        case .mathematicalOperators: "Mathematical Operators"
-        case .letterlikeSymbols: "Letterlike Symbols"
-        case .superscripts: "Superscript"
-        case .subscripts: "Subscript"
-        case .fractions: "Fractions"
-        case .numerators: "Numerators"
-        case .denominators: "Denominators"
-        case .ordinals: "Ordinals"
-        case .caseSensitiveForms: "Case-Sensitive Forms"
-        case .arrows: "Arrows"
+        case .uppercase: String(localized: "Uppercase")
+        case .lowercase: String(localized: "Lowercase")
+        case .uppercaseAccents: String(localized: "Uppercase Accents")
+        case .lowercaseAccents: String(localized: "Lowercase Accents")
+        case .smallCaps: String(localized: "Small Caps")
+        case .phoneticLetters: String(localized: "IPA")
+        case .ligatures: String(localized: "Ligatures")
+        case .proportionalFigures: String(localized: "Proportional Figures")
+        case .tabularFigures: String(localized: "Tabular Figures")
+        case .circledFigures: String(localized: "Circled Figures")
+        case .romanNumerals: String(localized: "Roman Numerals")
+        case .punctuationAndSymbols: String(localized: "Punctuation and Symbols")
+        case .currency: String(localized: "Currency")
+        case .mathematicalOperators: String(localized: "Mathematical Operators")
+        case .letterlikeSymbols: String(localized: "Letterlike Symbols")
+        case .superscripts: String(localized: "Superscript")
+        case .subscripts: String(localized: "Subscript")
+        case .fractions: String(localized: "Fractions")
+        case .numerators: String(localized: "Numerators")
+        case .denominators: String(localized: "Denominators")
+        case .ordinals: String(localized: "Ordinals")
+        case .caseSensitiveForms: String(localized: "Case-Sensitive Forms")
+        case .arrows: String(localized: "Arrows")
         case .script(let name): name
         case .scriptPart(_, let part): part.title
         case .featureSet(_, let name): name
-        case .localizedForms: "Localized Forms"
-        case .initialForms: "Initial Forms"
-        case .medialForms: "Medial Forms"
-        case .finalForms: "Final Forms"
-        case .isolatedForms: "Isolated Forms"
-        case .graphical: "Graphical"
-        case .diacriticalMarks: "Diacritical Marks"
-        case .combiningMarks: "Combining Marks"
+        case .localizedForms: String(localized: "Localized Forms")
+        case .initialForms: String(localized: "Initial Forms")
+        case .medialForms: String(localized: "Medial Forms")
+        case .finalForms: String(localized: "Final Forms")
+        case .isolatedForms: String(localized: "Isolated Forms")
+        case .graphical: String(localized: "Graphical")
+        case .diacriticalMarks: String(localized: "Diacritical Marks")
+        case .combiningMarks: String(localized: "Combining Marks")
         }
     }
 

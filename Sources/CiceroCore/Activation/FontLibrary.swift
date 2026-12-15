@@ -96,17 +96,17 @@ extension ActivationEngine {
         // A new move would write over the journal of one not yet put back, and lose the files still to go back.
         if hasLibraryMove, await !finishedEarlierMove(records: records) {
             return ActivationResult(records: records, succeeded: 0, failed: [fontLibrary?.path ?? destination.path],
-                                    message: "Couldn’t move Cicero’s Library to \(place): an earlier move isn’t finished. Check that its disk is connected.")
+                                    message: String(localized: "Couldn’t move Cicero’s Library to \(place): an earlier move isn’t finished. Check that its disk is connected."))
         }
         if let fontLibrary, !Self.diskIsThere(fontLibrary.path) {
             return ActivationResult(records: records, succeeded: 0, failed: [fontLibrary.path],
-                                    message: "Couldn’t move Cicero’s Library: its disk isn’t connected")
+                                    message: String(localized: "Couldn’t move Cicero’s Library: its disk isn’t connected"))
         }
         guard let fontLibrary, fm.fileExists(atPath: fontLibrary.path) else {
-            return ActivationResult(records: records, succeeded: 0, failed: [], message: "Cicero’s Library moved to \(place)")
+            return ActivationResult(records: records, succeeded: 0, failed: [], message: String(localized: "Cicero’s Library moved to \(place)"))
         }
         let old = fontLibrary.path, new = destination.path
-        let failure = ActivationResult(records: records, succeeded: 0, failed: [old], message: "Couldn’t move Cicero’s Library to \(place)")
+        let failure = ActivationResult(records: records, succeeded: 0, failed: [old], message: String(localized: "Couldn’t move Cicero’s Library to \(place)"))
         let held = locations.inactiveFolders.map(\.path).filter { $0.hasPrefix(old + "/") }
         guard held.allSatisfy({ ($0 as NSString).deletingLastPathComponent == old }) else { return failure }
         func isLibrary(_ path: String) -> Bool { path.hasPrefix(old + "/") && !isInInactiveFolder(path) }
@@ -164,8 +164,10 @@ extension ActivationEngine {
             _ = Self.removeIfEmpty(fontLibrary.deletingLastPathComponent().path)
         }
         let message = failedRegistration.isEmpty
-            ? "Cicero’s Library moved to \(place)"
-            : "Cicero’s Library moved to \(place), but \(failedRegistration.count == 1 ? "1 font" : "\(failedRegistration.count) fonts") couldn’t be reactivated"
+            ? String(localized: "Cicero’s Library moved to \(place)")
+            : (failedRegistration.count == 1
+                ? String(localized: "Cicero’s Library moved to \(place), but 1 font couldn’t be reactivated")
+                : String(localized: "Cicero’s Library moved to \(place), but \(failedRegistration.count) fonts couldn’t be reactivated"))
         return ActivationResult(records: records, succeeded: 1, failed: failedRegistration, message: message)
     }
 

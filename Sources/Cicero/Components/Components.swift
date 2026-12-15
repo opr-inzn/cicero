@@ -274,21 +274,21 @@ struct ActivationSwitch: View {
     }
 
     private var help: String {
-        if family.state == .system { return "Installed with macOS" }
-        if family.isAdobeFonts { return "From Adobe Fonts, managed in Creative Cloud" }
+        if family.state == .system { return String(localized: "Installed with macOS") }
+        if family.isAdobeFonts { return String(localized: "From Adobe Fonts, managed in Creative Cloud") }
         guard let app = family.app.map(FaceState.appDescription) else {
-            if family.hasActive { return "Deactivate" }
+            if family.hasActive { return String(localized: "Deactivate") }
             if let elsewhere = model.activeElsewherePlaces(of: family) {
                 return elsewhere.isLocked
-                    ? "Another copy is already active \(elsewhere.places)."
-                    : "Another copy is already active \(elsewhere.places). Click to switch to this copy."
+                    ? String(localized: "Another copy is already active \(elsewhere.places).")
+                    : String(localized: "Another copy is already active \(elsewhere.places). Click to switch to this copy.")
             }
-            return "Activate"
+            return String(localized: "Activate")
         }
         return switch model.position(of: family, anyCopy: model.shownPlaces.isEmpty) {
-        case .app: "Active in \(app) only. Click to activate in all apps."
-        case .on: "Active in all apps. Click to deactivate everywhere, including \(app)."
-        case .off: "Inactive. Click to activate in \(app) only."
+        case .app: String(localized: "Active in \(app) only. Click to activate in all apps.")
+        case .on: String(localized: "Active in all apps. Click to deactivate everywhere, including \(app).")
+        case .off: String(localized: "Inactive. Click to activate in \(app) only.")
         }
     }
 }
@@ -322,7 +322,7 @@ struct VariableTag: View {
 
     var body: some View {
         if family.isVariable {
-            Tag(text: "Variable", tint: .variable, systemImage: "slider.horizontal.3")
+            Tag(text: String(localized: "Variable"), tint: .variable, systemImage: "slider.horizontal.3")
                 .help(help)
         }
     }
@@ -332,7 +332,7 @@ struct VariableTag: View {
         for face in family.faces {
             for axis in face.face.axes where !axes.contains(where: { $0.name == axis.name }) { axes.append(axis) }
         }
-        return axes.isEmpty ? "Variable" : "Variable: " + axes.map(\.name).joined(separator: ", ")
+        return axes.isEmpty ? String(localized: "Variable") : String(localized: "Variable: \(axes.map(\.name).joined(separator: ", "))")
     }
 }
 
@@ -346,25 +346,25 @@ struct StatusTag: View {
     }
 
     private var content: (String, Color, String?)? {
-        if family.temporaryScope == .whileAppsRun { return ("App Folder", .appSet, "app.badge.checkmark") }
-        if family.temporaryScope != nil { return ("Temporary", .blue, "clock") }
-        if family.isAdobeFonts { return ("Adobe Fonts", .purple, nil) }
+        if family.temporaryScope == .whileAppsRun { return (String(localized: "App Folder"), .appSet, "app.badge.checkmark") }
+        if family.temporaryScope != nil { return (String(localized: "Temporary"), .blue, "clock") }
+        if family.isAdobeFonts { return (String(localized: "Adobe Fonts"), .purple, nil) }
         switch family.state {
-        case .system: return ("System", .secondary, nil)
-        case .partial: return ("Partly Active", .orange, nil)
-        case .appOnly(let app): return (app == "Adobe" ? "Proofing" : app, .red, nil)
+        case .system: return (String(localized: "System"), .secondary, nil)
+        case .partial: return (String(localized: "Partly Active"), .orange, nil)
+        case .appOnly(let app): return (app == "Adobe" ? String(localized: "Proofing") : app, .red, nil)
         case .active, .inactive: return nil
         }
     }
 
     private var help: String {
         switch (family.temporaryScope, family.state) {
-        case (.untilQuit, _): "Active until Cicero quits"
-        case (.whileAppsRun, _): "Active while its apps are open"
-        case (nil, .appOnly) where family.isAdobeFonts: "From Adobe Fonts, managed in Creative Cloud. Active in Adobe apps only."
-        case (nil, _) where family.isAdobeFonts: "From Adobe Fonts, managed in Creative Cloud"
-        case (nil, .appOnly("Adobe")): "Active in Adobe apps only, from a folder they load automatically"
-        case (nil, .appOnly(let app)): "Active in \(app) only, from a folder it loads automatically"
+        case (.untilQuit, _): String(localized: "Active until Cicero quits")
+        case (.whileAppsRun, _): String(localized: "Active while its apps are open")
+        case (nil, .appOnly) where family.isAdobeFonts: String(localized: "From Adobe Fonts, managed in Creative Cloud. Active in Adobe apps only.")
+        case (nil, _) where family.isAdobeFonts: String(localized: "From Adobe Fonts, managed in Creative Cloud")
+        case (nil, .appOnly("Adobe")): String(localized: "Active in Adobe apps only, from a folder they load automatically")
+        case (nil, .appOnly(let app)): String(localized: "Active in \(app) only, from a folder it loads automatically")
         case (nil, _): ""
         }
     }

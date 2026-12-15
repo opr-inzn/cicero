@@ -232,7 +232,7 @@ struct GlyphsSection: View {
 
     private func items(_ shown: [PreparedSection], _ shownLigatures: [LigatureGroup]) -> [Item] {
         let lead = GlyphSection.beforeLigatures(shown.map(\.section), of: sections)
-        let common = lead > 0 ? shown[lead - 1].section.category : "Latin"
+        let common = lead > 0 ? shown[lead - 1].section.category : String(localized: "Latin")
         var items = shown.map(Item.section)
         let others = shownLigatures.filter { $0.script == nil }
         items.insert(contentsOf: others.map { .ligatures($0, category: common) }, at: lead)

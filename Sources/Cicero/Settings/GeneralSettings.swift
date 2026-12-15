@@ -268,12 +268,12 @@ struct GeneralSettings: View {
     }
 
     private var addingExplanation: String {
-        let place = model.data.installsIntoFontLibrary ? "Cicero’s Library" : "your Fonts folder"
+        let place = model.data.installsIntoFontLibrary ? String(localized: "Cicero’s Library") : String(localized: "your Fonts folder")
         return switch model.data.installMethod {
-        case .ask: "Cicero asks whether to copy them into \(place), move them there or leave them where they are. Microsoft Office can’t use fonts left where they are."
-        case .copy: "They’re copied into \(place) and activated. Originals stay where they are."
-        case .move: "They’re moved into \(place) and activated. Fonts in your locations stay where they are."
-        case .inPlace: "They’re listed under Added Fonts where they are, without being activated. Microsoft Office can’t use them."
+        case .ask: String(localized: "Cicero asks whether to copy them into \(place), move them there or leave them where they are. Microsoft Office can’t use fonts left where they are.")
+        case .copy: String(localized: "They’re copied into \(place) and activated. Originals stay where they are.")
+        case .move: String(localized: "They’re moved into \(place) and activated. Fonts in your locations stay where they are.")
+        case .inPlace: String(localized: "They’re listed under Added Fonts where they are, without being activated. Microsoft Office can’t use them.")
         }
     }
 }
@@ -281,10 +281,10 @@ struct GeneralSettings: View {
 private extension DuplicateHandling {
     var title: String {
         switch self {
-        case .ask: "Ask Each Time"
-        case .addCopy: "Add as a Copy"
-        case .skip: "Skip"
-        case .replace: "Replace Existing Copy"
+        case .ask: String(localized: "Ask Each Time")
+        case .addCopy: String(localized: "Add as a Copy")
+        case .skip: String(localized: "Skip")
+        case .replace: String(localized: "Replace Existing Copy")
         }
     }
 }
@@ -292,10 +292,10 @@ private extension DuplicateHandling {
 private extension InstallMethod {
     func title(intoFontLibrary: Bool) -> String {
         switch self {
-        case .ask: "Ask Each Time"
-        case .copy: intoFontLibrary ? "Copy to Cicero’s Library" : "Copy to ~/Library/Fonts"
-        case .move: intoFontLibrary ? "Move to Cicero’s Library" : "Move to ~/Library/Fonts"
-        case .inPlace: "Leave Files in Place"
+        case .ask: String(localized: "Ask Each Time")
+        case .copy: intoFontLibrary ? String(localized: "Copy to Cicero’s Library") : String(localized: "Copy to ~/Library/Fonts")
+        case .move: intoFontLibrary ? String(localized: "Move to Cicero’s Library") : String(localized: "Move to ~/Library/Fonts")
+        case .inPlace: String(localized: "Leave Files in Place")
         }
     }
 }

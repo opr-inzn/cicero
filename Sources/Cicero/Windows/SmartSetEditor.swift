@@ -288,19 +288,19 @@ private struct RuleRow: View {
         case .hasNote:
             EmptyView()
         case .classification:
-            options(model.classificationNames.map { ($0, $0) })
+            options(model.classificationNames.map { ($0, Classification.localizedName($0)) })
         case .tag:
-            options(model.data.orderedTags.map { ($0, $0) }, empty: "No tags yet", colors: model.data.tagColors)
+            options(model.data.orderedTags.map { ($0, $0) }, empty: String(localized: "No tags yet"), colors: model.data.tagColors)
         case .rating:
-            options([("0", "No Rating")] + (1...5).reversed().map { (String($0), Rating.stars($0)) })
+            options([("0", String(localized: "No Rating"))] + (1...5).reversed().map { (String($0), Rating.stars($0)) })
         case .set:
-            options(setOptions, empty: "No folders yet")
+            options(setOptions, empty: String(localized: "No folders yet"))
         case .folder:
-            options(folderOptions, empty: "No locations yet")
+            options(folderOptions, empty: String(localized: "No locations yet"))
         case .status:
             options(SmartRuleValue.statuses.map { ($0, Self.statusTitle($0)) })
         case .kind:
-            options([("", "Any")] + SmartRuleValue.kinds.map { ($0, Self.kindTitle($0)) })
+            options([("", String(localized: "Any"))] + SmartRuleValue.kinds.map { ($0, Self.kindTitle($0)) })
         case .weight, .width, .figures:
             options(styleOptions(for: rule.field, including: rule.value))
         case .format:
@@ -312,7 +312,7 @@ private struct RuleRow: View {
         case .embedding:
             options(Embedding.allCases.map { ($0.rawValue, $0.title) })
         case .added, .lastActivated:
-            number(unit: Int(rule.value) == 1 ? "day" : "days", in: 1...3650)
+            number(unit: Int(rule.value) == 1 ? String(localized: "day") : String(localized: "days"), in: 1...3650)
         case .timesActivated:
             number(in: 0...99_999)
         case .language:
@@ -337,7 +337,7 @@ private struct RuleRow: View {
 
     private static func formatTitle(_ format: FontFormat) -> String {
         let extensions = FontFormat.fileExtensions.filter { FontFormat.of(path: "x.\($0)") == format }.sorted()
-        return "\(format.rawValue) (\(extensions.map { "." + $0 }.joined(separator: ", ")))"
+        return "\(format.title) (\(extensions.map { "." + $0 }.joined(separator: ", ")))"
     }
 
     @ViewBuilder
@@ -382,22 +382,22 @@ private struct RuleRow: View {
         }
         let custom = model.customCharacterSets
         if !custom.isEmpty {
-            items.append(.header("Your Coverage Sets"))
+            items.append(.header(String(localized: "Your Coverage Sets")))
             items += custom.map { .option($0.id, title: $0.name) }
         }
-        return RulePopUp(label: "Coverage Set", selection: $rule.value, items: items, maxWidth: 260)
+        return RulePopUp(label: String(localized: "Coverage Set"), selection: $rule.value, items: items, maxWidth: 260)
             .focusedRule(focusedRule, id: rule.id, control: 2)
     }
 
     private static func statusTitle(_ value: String) -> String {
         switch value {
-        case "active": "Active"
-        case "partial": "Partly Active"
-        case "hasActive": "Has Active Styles"
-        case "inactive": "Inactive"
-        case "hasInactive": "Has Inactive Styles"
-        case "appOnly": "Active in Adobe Apps Only"
-        default: "Installed with macOS"
+        case "active": String(localized: "Active")
+        case "partial": String(localized: "Partly Active")
+        case "hasActive": String(localized: "Has Active Styles")
+        case "inactive": String(localized: "Inactive")
+        case "hasInactive": String(localized: "Has Inactive Styles")
+        case "appOnly": String(localized: "Active in Adobe Apps Only")
+        default: String(localized: "Installed with macOS")
         }
     }
 
@@ -416,10 +416,10 @@ private struct RuleRow: View {
             }
             var result = options.map { (id: $0.value, title: $0.title) }
             if current == "condensed", !result.contains(where: { $0.id == "condensed" }) {
-                result.append(("condensed", "Any Condensed"))
+                result.append(("condensed", String(localized: "Any Condensed")))
             }
             if current == "extended", !result.contains(where: { $0.id == "extended" }) {
-                result.append(("extended", "Any Extended"))
+                result.append(("extended", String(localized: "Any Extended")))
             }
             return result
         default:
@@ -429,11 +429,11 @@ private struct RuleRow: View {
 
     private static func kindTitle(_ value: String) -> String {
         switch value {
-        case "color": "Color"
-        case "variable": "Variable"
-        case "monospaced": "Monospaced"
-        case "opticalSize": "Optical Size"
-        default: "Italic"
+        case "color": String(localized: "Color")
+        case "variable": String(localized: "Variable")
+        case "monospaced": String(localized: "Monospaced")
+        case "opticalSize": String(localized: "Optical Size")
+        default: String(localized: "Italic")
         }
     }
 }
@@ -450,7 +450,7 @@ private struct LanguagePicker: View {
             isPresented.toggle()
         } label: {
             HStack(spacing: 4) {
-                Text(catalog.language(selection)?.name ?? "Choose Language")
+                Text(catalog.language(selection)?.name ?? String(localized: "Choose Language"))
                 Image(systemName: "chevron.up.chevron.down").font(.caption2)
             }
         }
@@ -603,31 +603,31 @@ private extension View {
 private extension SmartRule.Field {
     var title: String {
         switch self {
-        case .name: "Name"
-        case .foundry: "Foundry"
-        case .designer: "Designer"
-        case .classification: "Classification"
-        case .tag: "Tag"
-        case .rating: "Rating"
-        case .note: "Note"
-        case .hasNote: "Has Note"
-        case .set: "Folder"
-        case .folder: "Location"
-        case .status: "Status"
-        case .kind: "Kind"
-        case .weight: "Weight"
-        case .width: "Width"
-        case .figures: "Figures"
-        case .format: "Format"
-        case .styles: "Number of Styles"
-        case .feature: "OpenType Feature"
-        case .embedding: "Embedding"
-        case .language: "Language"
-        case .characterSet: "Coverage"
-        case .added: "Date Added"
-        case .timesActivated: "Times Activated"
-        case .lastActivated: "Last Activated"
-        case .group: "Group"
+        case .name: String(localized: "Name")
+        case .foundry: String(localized: "Foundry")
+        case .designer: String(localized: "Designer")
+        case .classification: String(localized: "Classification")
+        case .tag: String(localized: "Tag")
+        case .rating: String(localized: "Rating")
+        case .note: String(localized: "Note")
+        case .hasNote: String(localized: "Has Note")
+        case .set: String(localized: "Folder")
+        case .folder: String(localized: "Location")
+        case .status: String(localized: "Status")
+        case .kind: String(localized: "Kind")
+        case .weight: String(localized: "Weight")
+        case .width: String(localized: "Width")
+        case .figures: String(localized: "Figures")
+        case .format: String(localized: "Format")
+        case .styles: String(localized: "Number of Styles")
+        case .feature: String(localized: "OpenType Feature")
+        case .embedding: String(localized: "Embedding")
+        case .language: String(localized: "Language")
+        case .characterSet: String(localized: "Coverage")
+        case .added: String(localized: "Date Added")
+        case .timesActivated: String(localized: "Times Activated")
+        case .lastActivated: String(localized: "Last Activated")
+        case .group: String(localized: "Group")
         }
     }
 }
@@ -635,33 +635,33 @@ private extension SmartRule.Field {
 private extension SmartRule.Comparison {
     func title(for field: SmartRule.Field) -> String {
         switch (field, self) {
-        case (.set, .is), (.folder, .is): "is in"
-        case (.set, .isNot), (.folder, .isNot): "isn’t in"
-        case (.language, .is), (.feature, .is), (.characterSet, .is): "includes"
-        case (.language, .isNot), (.feature, .isNot), (.characterSet, .isNot): "doesn’t include"
-        case (.hasNote, .is): "Yes"
-        case (.hasNote, .isNot): "No"
-        case (.figures, .is): "are"
-        case (.figures, .isNot): "aren’t"
-        case (.weight, .lessThan): "is lighter than"
-        case (.weight, .notLessThan): "isn’t lighter than"
-        case (.weight, .greaterThan): "is heavier than"
-        case (.weight, .notGreaterThan): "isn’t heavier than"
-        case (.width, .lessThan): "is narrower than"
-        case (.width, .notLessThan): "isn’t narrower than"
-        case (.width, .greaterThan): "is wider than"
-        case (.width, .notGreaterThan): "isn’t wider than"
-        case (_, .contains): "contains"
-        case (_, .doesNotContain): "doesn’t contain"
-        case (_, .beginsWith): "begins with"
-        case (_, .is): "is"
-        case (_, .isNot): "isn’t"
-        case (_, .greaterThan): "is more than"
-        case (_, .notGreaterThan): "isn’t more than"
-        case (_, .lessThan): "is less than"
-        case (_, .notLessThan): "isn’t less than"
-        case (_, .inLast): "is in the last"
-        case (_, .notInLast): "isn’t in the last"
+        case (.set, .is), (.folder, .is): String(localized: "is in")
+        case (.set, .isNot), (.folder, .isNot): String(localized: "isn’t in")
+        case (.language, .is), (.feature, .is), (.characterSet, .is): String(localized: "includes")
+        case (.language, .isNot), (.feature, .isNot), (.characterSet, .isNot): String(localized: "doesn’t include")
+        case (.hasNote, .is): String(localized: "Yes")
+        case (.hasNote, .isNot): String(localized: "No")
+        case (.figures, .is): String(localized: "are")
+        case (.figures, .isNot): String(localized: "aren’t")
+        case (.weight, .lessThan): String(localized: "is lighter than")
+        case (.weight, .notLessThan): String(localized: "isn’t lighter than")
+        case (.weight, .greaterThan): String(localized: "is heavier than")
+        case (.weight, .notGreaterThan): String(localized: "isn’t heavier than")
+        case (.width, .lessThan): String(localized: "is narrower than")
+        case (.width, .notLessThan): String(localized: "isn’t narrower than")
+        case (.width, .greaterThan): String(localized: "is wider than")
+        case (.width, .notGreaterThan): String(localized: "isn’t wider than")
+        case (_, .contains): String(localized: "contains")
+        case (_, .doesNotContain): String(localized: "doesn’t contain")
+        case (_, .beginsWith): String(localized: "begins with")
+        case (_, .is): String(localized: "is")
+        case (_, .isNot): String(localized: "isn’t")
+        case (_, .greaterThan): String(localized: "is more than")
+        case (_, .notGreaterThan): String(localized: "isn’t more than")
+        case (_, .lessThan): String(localized: "is less than")
+        case (_, .notLessThan): String(localized: "isn’t less than")
+        case (_, .inLast): String(localized: "is in the last")
+        case (_, .notInLast): String(localized: "isn’t in the last")
         }
     }
 }

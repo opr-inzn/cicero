@@ -3,8 +3,8 @@ import Foundation
 public struct UserData: Codable, Equatable, Sendable {
     // Raised with each key an older build would drop when it saves: an older build then leaves the file alone, rather than lose what only newer ones know.
     public static let currentVersion = 5
-    public static let newerVersionMessage = "This library was saved by a newer version of Cicero. Update Cicero to make changes."
-    public static let unreadableMessage = "Cicero can’t read its saved data, so changes won’t be saved. Check the disk, then reopen Cicero."
+    public static var newerVersionMessage: String { String(localized: "This library was saved by a newer version of Cicero. Update Cicero to make changes.") }
+    public static var unreadableMessage: String { String(localized: "Cicero can’t read its saved data, so changes won’t be saved. Check the disk, then reopen Cicero.") }
 
     public var version = currentVersion
     public var isFromNewerVersion: Bool { version > Self.currentVersion }
@@ -317,6 +317,16 @@ public struct WatchedFolder: Codable, Hashable, Identifiable, Sendable {
         let last = url.lastPathComponent
         guard last.caseInsensitiveCompare("Fonts") == .orderedSame else { return last }
         return url.deletingLastPathComponent().lastPathComponent + " Fonts"
+    }
+
+    public var localizedDisplayName: String {
+        if let customName { return customName }
+        if id == Self.inactiveFolderID { return String(localized: "Inactive") }
+        if id == Self.fontLibraryID { return String(localized: "Cicero’s Library") }
+        if id == Self.adobeAppsID { return String(localized: "Proofing") }
+        if id == Self.adobeFontsID { return String(localized: "Adobe Fonts") }
+        if id == Self.addedFilesID { return String(localized: "Added Fonts") }
+        return displayName
     }
 
     private static let adobeFolderSuffix = "/application support/adobe/fonts"

@@ -97,11 +97,15 @@ public struct LibraryBackup: Sendable {
 
         public var message: String {
             switch self {
-            case .notABackup: "This file isn’t a Cicero backup"
-            case .newerFormat: "This backup was made by a newer version of Cicero"
-            case .archive: "Couldn’t read or write the backup"
+            case .notABackup: return String(localized: "This file isn’t a Cicero backup")
+            case .newerFormat: return String(localized: "This backup was made by a newer version of Cicero")
+            case .archive: return String(localized: "Couldn’t read or write the backup")
             case .noSpace(let needed, let disk):
-                "Not enough free space on \(disk.map { "“\($0)”" } ?? "the disk"). At least \(ByteCountFormatter.string(fromByteCount: needed, countStyle: .file)) is required."
+                let size = ByteCountFormatter.string(fromByteCount: needed, countStyle: .file)
+                if let disk {
+                    return String(localized: "Not enough free space on “\(disk)”. At least \(size) is required.")
+                }
+                return String(localized: "Not enough free space on the disk. At least \(size) is required.")
             }
         }
     }

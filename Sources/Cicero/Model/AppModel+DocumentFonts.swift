@@ -29,8 +29,8 @@ extension AppModel {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = DocumentFonts.fileExtensions.sorted().compactMap { UTType(filenameExtension: $0) }
-        panel.prompt = "Find Fonts"
-        panel.message = "Choose a PDF, IDML, InDesign, Illustrator or Photoshop file to see which fonts it uses."
+        panel.prompt = String(localized: "Find Fonts")
+        panel.message = String(localized: "Choose a PDF, IDML, InDesign, Illustrator or Photoshop file to see which fonts it uses.")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         findFonts(in: url)
     }
@@ -47,11 +47,11 @@ extension AppModel {
             }.value
             switch read {
             case .success(let (fonts, _)) where fonts.isEmpty:
-                showToast("“\(url.lastPathComponent)” doesn’t list any fonts")
+                showToast(String(localized: "“\(url.lastPathComponent)” doesn’t list any fonts"))
             case .success(let (fonts, embedded)):
                 ask { $0.documentFonts = DocumentFontsReport(url: url, fonts: fonts, embedded: embedded) }
             case .failure:
-                showToast("Couldn’t read the fonts in “\(url.lastPathComponent)”")
+                showToast(String(localized: "Couldn’t read the fonts in “\(url.lastPathComponent)”"))
             }
         }
     }
@@ -83,7 +83,7 @@ extension AppModel {
                 )
             }.value
             guard let nearest = result, !nearest.isEmpty else {
-                showToast("Couldn’t compare “\(font.displayName)” with your library")
+                showToast(String(localized: "Couldn’t compare “\(font.displayName)” with your library"))
                 return
             }
             if similarFamilyID == nil, documentList == nil, externalSimilar == nil {

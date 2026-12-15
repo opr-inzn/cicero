@@ -34,13 +34,13 @@ enum ApplicationsFolder {
 
     static func offerToMove(forOpenAtLogin: Bool) {
         let alert = NSAlert()
-        alert.messageText = "Move Cicero to the Applications Folder?"
-        alert.informativeText = "App folders, opening at login and updates work only when Cicero is in the Applications folder."
-        alert.addButton(withTitle: "Move to Applications Folder")
-        alert.addButton(withTitle: "Don’t Move")
+        alert.messageText = String(localized: "Move Cicero to the Applications Folder?")
+        alert.informativeText = String(localized: "App folders, opening at login and updates work only when Cicero is in the Applications folder.")
+        alert.addButton(withTitle: String(localized: "Move to Applications Folder"))
+        alert.addButton(withTitle: String(localized: "Don’t Move"))
         if !forOpenAtLogin {
             alert.showsSuppressionButton = true
-            alert.suppressionButton?.title = "Don’t ask again"
+            alert.suppressionButton?.title = String(localized: "Don’t ask again")
         }
         let response = alert.runModal()
         if !forOpenAtLogin, alert.suppressionButton?.state == .on {
@@ -49,7 +49,7 @@ enum ApplicationsFolder {
         guard response == .alertFirstButtonReturn, !isMoving else { return }
         if let message = AppDelegate.launchModel?.quitWaitMessage {
             let wait = NSAlert()
-            wait.messageText = "Couldn’t Move Cicero to the Applications Folder"
+            wait.messageText = String(localized: "Couldn’t Move Cicero to the Applications Folder")
             wait.informativeText = message + "."
             wait.runModal()
             return
@@ -61,7 +61,7 @@ enum ApplicationsFolder {
                 try await move(forOpenAtLogin: forOpenAtLogin)
             } catch {
                 let failure = NSAlert()
-                failure.messageText = "Couldn’t Move Cicero to the Applications Folder"
+                failure.messageText = String(localized: "Couldn’t Move Cicero to the Applications Folder")
                 failure.informativeText = error.localizedDescription
                 failure.runModal()
             }
@@ -94,7 +94,7 @@ enum ApplicationsFolder {
                 try? await Task.sleep(for: .milliseconds(100))
             }
             guard replaced.allSatisfy(\.isTerminated) else {
-                throw MoveError(errorDescription: "Another copy of Cicero is still running in the Applications folder. Quit it and try again.")
+                throw MoveError(errorDescription: String(localized: "Another copy of Cicero is still running in the Applications folder. Quit it and try again."))
             }
         }
         if let message = AppDelegate.launchModel?.quitWaitMessage {
