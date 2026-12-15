@@ -987,7 +987,6 @@ struct FlowLayout: Layout {
 private struct VariablePill: View {
     let variable: PreviewVariable
     let action: () -> Void
-    @State private var isHovered = false
 
     var body: some View {
         Button(action: action) {
@@ -998,13 +997,11 @@ private struct VariablePill: View {
             .font(.system(size: 11))
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
-            .background(Capsule().fill(isHovered ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.quinary)))
+            .background(Capsule().fill(.quinary))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .fixedSize()
-        .onHover { isHovered = $0 }
-        .help("Put each font’s \(variable.title.lowercased()) into the preview text")
     }
 }
 
@@ -1053,7 +1050,7 @@ private struct PreviewOptions: View {
                         .noAutoFill()
                         .focused($editing)
                         .disabled(waiting)
-                    if !waiting {
+                    if !waiting && own == nil {
                         ForEach(PreviewVariable.allCases, id: \.self) { variable in
                             VariablePill(variable: variable) { insert(variable, in: text) }
                         }
