@@ -1251,8 +1251,10 @@ private struct StyleRows: View {
     private static let narrowestPreview: CGFloat = 200
     private static let inset = ListRowBackground.contentInset
 
+    private typealias Axis = (tag: String, name: String, width: CGFloat, numbersWidth: CGFloat?)
+
     private struct Metrics {
-        let axes: [(tag: String, name: String, width: CGFloat)]
+        let axes: [Axis]
         let statusWidth: CGFloat
         let showsWeight: Bool
         let showsFormat: Bool
@@ -1273,7 +1275,12 @@ private struct StyleRows: View {
             return cached
         }
         let headerFont = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .semibold)
-        var axes = !family.isVariable ? [] : family.styleAxes.map { (tag: $0.tag, name: $0.name, width: Self.width(fitting: [$0.name], in: headerFont)) }
+        let numberFont = NSFont.monospacedDigitSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .body).pointSize, weight: .regular)
+        var axes = !family.isVariable ? [] : family.styleAxes.map { axis -> Axis in
+            let values = family.faces.compactMap { $0.face.styleValue(on: axis.tag) }
+            let numbersWidth = values.contains { $0 < 0 } ? Self.width(fitting: values.map(Self.axisValue), in: numberFont, minimum: 0) : nil
+            return (tag: axis.tag, name: axis.name, width: max(Self.width(fitting: [axis.name], in: headerFont), numbersWidth ?? 0), numbersWidth: numbersWidth)
+        }
         let statuses = family.faces.flatMap { style in
             [style.state.label, "Active", "Inactive"] + (style.app.map { [FaceState.appOnly($0).label] } ?? [])
         }
@@ -1316,7 +1323,7 @@ private struct StyleRows: View {
             } format: {
                 Text("Format")
             } axes: {
-                ForEach(axes, id: \.tag) { Text($0.name).frame(width: $0.width, alignment: .trailing) }
+                ForEach(axes, id: \.tag) { Text($0.name).frame(width: $0.width, alignment: .leading) }
             } status: {
                 Text("Status")
             }
@@ -1339,10 +1346,11 @@ private struct StyleRows: View {
                         Text((style.face.path as NSString).pathExtension.uppercased()).foregroundStyle(.secondary)
                     } axes: {
                         ForEach(axes, id: \.tag) { axis in
-                            Text(style.face.styleValue(on: axis.tag)?.formatted(.number.grouping(.never).precision(.fractionLength(0...1))) ?? "")
+                            Text(style.face.styleValue(on: axis.tag).map(Self.axisValue) ?? "")
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
-                                .frame(width: axis.width, alignment: .trailing)
+                                .frame(width: axis.numbersWidth, alignment: .trailing)
+                                .frame(width: axis.width, alignment: .leading)
                         }
                     } status: {
                         HStack(spacing: 8) {
@@ -1377,6 +1385,10 @@ private struct StyleRows: View {
         .padding(.top, 20)
     }
 
+    private static func axisValue(_ value: Double) -> String {
+        value.formatted(.number.grouping(.never).precision(.fractionLength(0...1)))
+    }
+
     private static func width(fitting texts: [String], in font: NSFont, minimum: CGFloat = 56, maximum: CGFloat = .infinity) -> CGFloat {
         let widest = texts.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
         return min(max(minimum, widest.rounded(.up)), maximum)
@@ -1389,7 +1401,7 @@ private struct StyleRows: View {
         HStack(spacing: Self.gap) {
             preview().frame(maxWidth: .infinity, alignment: .leading)
             style().lineLimit(1).truncationMode(.middle).frame(width: styleWidth, alignment: .leading)
-            if showsWeight { weight().frame(width: 56, alignment: .trailing) }
+            if showsWeight { weight().frame(width: 56, alignment: .leading) }
             if showsFormat { format().lineLimit(1).frame(width: 56, alignment: .leading) }
             axes().lineLimit(1)
             status().frame(width: statusWidth, alignment: .leading)
