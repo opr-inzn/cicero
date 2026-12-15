@@ -24,7 +24,7 @@ extension AppModel {
     }
 
     func appsOwnerNoun(_ id: UUID) -> String {
-        data.folders.contains { $0.id == id } ? "location" : "folder"
+        data.folders.contains { $0.id == id } ? String(localized: "location") : String(localized: "folder")
     }
 
     func presentAppPicker(for id: UUID) {
@@ -32,15 +32,17 @@ extension AppModel {
         panel.allowedContentTypes = [.application]
         panel.allowsMultipleSelection = true
         panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
-        panel.prompt = "Add"
-        panel.message = "Choose the apps that need this \(appsOwnerNoun(id))’s fonts."
+        panel.prompt = String(localized: "Add")
+        panel.message = data.folders.contains { $0.id == id }
+            ? String(localized: "Choose the apps that need this location’s fonts.")
+            : String(localized: "Choose the apps that need this folder’s fonts.")
         guard panel.runModal() == .OK else { return }
         addApps(panel.urls, to: id)
     }
 
     func addApps(_ urls: [URL], to id: UUID) {
         if let set = data.sets.first(where: { $0.id == id }), set.apps.isEmpty, !data.canLinkApps(toSet: id) {
-            return showToast("“\(set.name)” is inside a folder or holds folders, so it can’t have apps")
+            return showToast(String(localized: "“\(set.name)” is inside a folder or holds folders, so it can’t have apps"))
         }
         var apps = linkedApps(of: id)
         let before = apps.count

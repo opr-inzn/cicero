@@ -22,7 +22,18 @@ extension TagColor {
             : NSColor(srgbRed: 0.76, green: 0.66, blue: 0.50, alpha: 1)
     })
 
-    var title: String { rawValue.capitalized }
+    var title: String {
+        switch self {
+        case .red: String(localized: "Red")
+        case .orange: String(localized: "Orange")
+        case .yellow: String(localized: "Yellow")
+        case .green: String(localized: "Green")
+        case .blue: String(localized: "Blue")
+        case .purple: String(localized: "Purple")
+        case .gray: String(localized: "Gray")
+        case .sand: String(localized: "Sand")
+        }
+    }
 
     private static let menuImages: [TagColor: NSImage] = Dictionary(uniqueKeysWithValues: allCases.map { ($0, .menuDot(NSColor($0.color))) })
 

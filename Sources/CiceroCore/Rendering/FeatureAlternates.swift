@@ -24,7 +24,7 @@ public struct FeatureAlternate: Hashable, Sendable {
     public var drawnWith: [String] { Array(features.prefix(1)) + alongWith }
     public var allFeatures: [String] { features + alongWith }
     public var allFeatureNames: [String] { featureNames + alongWithNames }
-    public var listedNames: String { alongWith.isEmpty ? featureNames.listed("or") : allFeatureNames.listed() }
+    public var listedNames: String { alongWith.isEmpty ? featureNames.listed(String(localized: "or")) : allFeatureNames.listed() }
     public let isFigureStyle: Bool
 }
 
@@ -162,20 +162,44 @@ public enum FeatureAlternates {
     static func name(of tag: String, in names: [String: String]) -> String {
         if let name = names[tag] { return name }
         if let number = Int(tag.dropFirst(2)) {
-            if tag.hasPrefix("ss") { return "Stylistic Set \(number)" }
-            if tag.hasPrefix("cv") { return "Character Variant \(number)" }
+            if tag.hasPrefix("ss") { return String(localized: "Stylistic Set \(number)") }
+            if tag.hasPrefix("cv") { return String(localized: "Character Variant \(number)") }
         }
         return standardNames[tag] ?? tag
     }
 
-    private static let standardNames = [
-        "salt": "Stylistic Alternates", "swsh": "Swash", "cswh": "Contextual Swash", "smcp": "Small Capitals",
-        "pcap": "Petite Capitals", "unic": "Unicase", "c2sc": "Capitals to Small Capitals", "c2pc": "Capitals to Petite Capitals",
-        "onum": "Old-Style Figures", "lnum": "Lining Figures", "pnum": "Proportional Figures", "zero": "Slashed Zero",
-        "titl": "Titling Alternates", "hist": "Historical Forms", "calt": "Contextual Alternates", "rand": "Randomize",
-        "nalt": "Alternate Annotation Forms", "ornm": "Ornaments", "jalt": "Justification Alternates",
-        "locl": "Localized Forms", "tnum": "Tabular Figures", "init": "Initial Forms", "medi": "Medial Forms",
-        "fina": "Terminal Forms", "isol": "Isolated Forms", "case": "Case-Sensitive Forms", "sups": "Superscript",
-        "subs": "Subscript", "sinf": "Scientific Inferiors", "numr": "Numerators", "dnom": "Denominators", "ordn": "Ordinals",
-    ]
+    private static let standardNames: [String: String] = [
+            "salt": String(localized: "Stylistic Alternates"),
+            "swsh": String(localized: "Swash"),
+            "cswh": String(localized: "Contextual Swash"),
+            "smcp": String(localized: "Small Capitals"),
+            "pcap": String(localized: "Petite Capitals"),
+            "unic": String(localized: "Unicase"),
+            "c2sc": String(localized: "Capitals to Small Capitals"),
+            "c2pc": String(localized: "Capitals to Petite Capitals"),
+            "onum": String(localized: "Old-Style Figures"),
+            "lnum": String(localized: "Lining Figures"),
+            "pnum": String(localized: "Proportional Figures"),
+            "zero": String(localized: "Slashed Zero"),
+            "titl": String(localized: "Titling Alternates"),
+            "hist": String(localized: "Historical Forms"),
+            "calt": String(localized: "Contextual Alternates"),
+            "rand": String(localized: "Randomize"),
+            "nalt": String(localized: "Alternate Annotation Forms"),
+            "ornm": String(localized: "Ornaments"),
+            "jalt": String(localized: "Justification Alternates"),
+            "locl": String(localized: "Localized Forms"),
+            "tnum": String(localized: "Tabular Figures"),
+            "init": String(localized: "Initial Forms"),
+            "medi": String(localized: "Medial Forms"),
+            "fina": String(localized: "Terminal Forms"),
+            "isol": String(localized: "Isolated Forms"),
+            "case": String(localized: "Case-Sensitive Forms"),
+            "sups": String(localized: "Superscript"),
+            "subs": String(localized: "Subscript"),
+            "sinf": String(localized: "Scientific Inferiors"),
+            "numr": String(localized: "Numerators"),
+            "dnom": String(localized: "Denominators"),
+            "ordn": String(localized: "Ordinals"),
+        ]
 }

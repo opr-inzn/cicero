@@ -114,17 +114,17 @@ struct BrowserView: View {
 
     static func subtitle(for model: AppModel) -> String {
         let families = model.visibleFamilies
-        let count = families.count == 1 ? "1 Family" : "\(families.count.plain) Families"
+        let count = families.count == 1 ? String(localized: "1 Family") : String(localized: "\(families.count.plain) Families")
         if let progress = model.coverageProgress, model.listDependsOnCoverage {
-            return "\(count) · checking characters, \(progress.done.plain) of \(progress.total.plain)…"
+            return String(localized: "\(count) · checking characters, \(progress.done.plain) of \(progress.total.plain)…")
         }
         if families.isEmpty { return count }
         let counts = model.visibleCounts
-        var parts = [count, "\(counts.active.plain) active"]
+        var parts = [count, String(localized: "\(counts.active.plain) active")]
         let apps = counts.appOnly
         if !apps.isEmpty {
-            let place = Set(apps).count == 1 ? FaceState.appDescription(apps[0]) : "specific apps only"
-            parts.append("\(apps.count.plain) in \(place)")
+            let place = Set(apps).count == 1 ? FaceState.appDescription(apps[0]) : String(localized: "specific apps only")
+            parts.append(String(localized: "\(apps.count.plain) in \(place)"))
         }
         return parts.joined(separator: " · ")
     }
@@ -290,21 +290,28 @@ private struct OnlineOnlyBanner: View {
 
     private var message: String {
         if paths.count == 1 {
-            let place = switch service {
-            case .iCloudDrive: "in iCloud Drive"
-            case .dropbox: "in Dropbox"
-            case .googleDrive: "in Google Drive"
-            case .other, nil: "in a cloud service"
+            let file = (paths[0] as NSString).lastPathComponent
+            return switch service {
+            case .iCloudDrive: String(localized: "“\(file)” is in iCloud Drive, not on this Mac.")
+            case .dropbox: String(localized: "“\(file)” is in Dropbox, not on this Mac.")
+            case .googleDrive: String(localized: "“\(file)” is in Google Drive, not on this Mac.")
+            case .other, nil: String(localized: "“\(file)” is in a cloud service, not on this Mac.")
             }
-            return "“\((paths[0] as NSString).lastPathComponent)” is \(place), not on this Mac."
         }
-        let source = switch service {
-        case .iCloudDrive: "from iCloud Drive"
-        case .dropbox: "from Dropbox"
-        case .googleDrive: "from Google Drive"
-        case .other, nil: "from the cloud"
+        if let place {
+            return switch service {
+            case .iCloudDrive: String(localized: "\(paths.count.plain) fonts \(place) aren’t downloaded from iCloud Drive yet.")
+            case .dropbox: String(localized: "\(paths.count.plain) fonts \(place) aren’t downloaded from Dropbox yet.")
+            case .googleDrive: String(localized: "\(paths.count.plain) fonts \(place) aren’t downloaded from Google Drive yet.")
+            case .other, nil: String(localized: "\(paths.count.plain) fonts \(place) aren’t downloaded from the cloud yet.")
+            }
         }
-        return "\(paths.count.plain) fonts\(place.map { " " + $0 } ?? "") aren’t downloaded \(source) yet."
+        return switch service {
+        case .iCloudDrive: String(localized: "\(paths.count.plain) fonts aren’t downloaded from iCloud Drive yet.")
+        case .dropbox: String(localized: "\(paths.count.plain) fonts aren’t downloaded from Dropbox yet.")
+        case .googleDrive: String(localized: "\(paths.count.plain) fonts aren’t downloaded from Google Drive yet.")
+        case .other, nil: String(localized: "\(paths.count.plain) fonts aren’t downloaded from the cloud yet.")
+        }
     }
 }
 
@@ -321,12 +328,12 @@ private struct SimilarBar: View {
     private var message: String {
         let name = model.similarName ?? familyID
         if let family = model.family(familyID), model.canShowSimilar(family, style: model.similarStyle) {
-            return "Families most similar to \(name), closest first."
+            return String(localized: "Families most similar to \(name), closest first.")
         }
         if let progress = model.measurementProgress {
-            return "Measuring letters, \(progress.done.plain) of \(progress.total.plain)…"
+            return String(localized: "Measuring letters, \(progress.done.plain) of \(progress.total.plain)…")
         }
-        return "Cicero can’t compare \(name) with other fonts because it doesn’t have the Latin letters Cicero measures."
+        return String(localized: "Cicero can’t compare \(name) with other fonts because it doesn’t have the Latin letters Cicero measures.")
     }
 }
 

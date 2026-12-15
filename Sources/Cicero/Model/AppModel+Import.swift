@@ -49,7 +49,7 @@ extension AppModel {
 
     func chooseImportFile(for source: ImportedLibrary.Source) {
         let panel = NSOpenPanel()
-        panel.prompt = "Import"
+        panel.prompt = String(localized: "Import")
         switch source {
         case .fontExplorer:
             // With FontExplorer X installed, a .fexconfig is a package rather than a file.
@@ -58,20 +58,20 @@ extension AppModel {
             }
             panel.canChooseDirectories = true
             panel.allowsMultipleSelection = false
-            panel.message = "Choose FontExplorer X’s library (FontExplorer X.fexdb), or a backup made with File → Local Backup (.fexconfig or .fexbackup)."
+            panel.message = String(localized: "Choose FontExplorer X’s library (FontExplorer X.fexdb), or a backup made with File → Local Backup (.fexconfig or .fexbackup).")
         case .fontBook:
             panel.allowedContentTypes = [UTType(filenameExtension: FontBookImport.fileExtension)].compactMap { $0 }
             panel.allowsMultipleSelection = true
             panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/FontCollections", isDirectory: true)
-            panel.message = "Choose Font Book collections (.collection files), like those in Library/FontCollections in a home folder."
+            panel.message = String(localized: "Choose Font Book collections (.collection files), like those in Library/FontCollections in a home folder.")
         case .fontBase:
             panel.canChooseFiles = false
             panel.canChooseDirectories = true
             panel.allowsMultipleSelection = false
-            panel.message = "Choose FontBase’s library (the FontBase folder in Library/Application Support)."
+            panel.message = String(localized: "Choose FontBase’s library (the FontBase folder in Library/Application Support).")
         }
         guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
-        let origin = panel.urls.count == 1 ? "“\(panel.urls[0].lastPathComponent)”" : "\(panel.urls.count) collections"
+        let origin = panel.urls.count == 1 ? "“\(panel.urls[0].lastPathComponent)”" : String(localized: "\(panel.urls.count) collections")
         readImport(panel.urls, source: source, origin: origin)
     }
 

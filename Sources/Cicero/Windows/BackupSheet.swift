@@ -72,19 +72,20 @@ struct BackupSheet: View {
     }
 
     private var fontsDetail: String {
-        guard let fonts else { return "Counting…" }
-        if fonts.isEmpty { return "There are no font files in your library." }
+        guard let fonts else { return String(localized: "Counting…") }
+        if fonts.isEmpty { return String(localized: "There are no font files in your library.") }
         let size = fonts.reduce(Int64(0)) { $0 + $1.size }
-        return "\(fonts.count == 1 ? "1 file" : "\(fonts.count.plain) files"), \(size.formatted(.byteCount(style: .file)))"
+        let count = fonts.count == 1 ? String(localized: "1 file") : String(localized: "\(fonts.count.plain) files")
+        return "\(count), \(size.formatted(.byteCount(style: .file)))"
     }
 
     private func backUp() {
         let panel = NSSavePanel()
-        panel.title = "Back Up Library"
+        panel.title = String(localized: "Back Up Library")
         panel.allowedContentTypes = [.ciceroBackup]
         panel.nameFieldStringValue = LibraryBackup.defaultName()
         panel.canCreateDirectories = true
-        panel.prompt = "Back Up"
+        panel.prompt = String(localized: "Back Up")
         guard panel.runModal() == .OK, let destination = panel.url else { return }
         let fonts = fonts ?? []
         let include = includeFonts && !fonts.isEmpty

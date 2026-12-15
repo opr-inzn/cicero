@@ -15,8 +15,8 @@ enum AdministratorTrash {
         let script = moves.map { "/bin/mv -n \(quoted($0.source)) \(quoted($0.destination)) && /usr/sbin/chown -h \(user) \(quoted($0.destination))" }
             .joined(separator: "; ")
         let prompt = moves.count == 1
-            ? "Cicero wants to move “\((moves[0].source as NSString).lastPathComponent)” to the Trash."
-            : "Cicero wants to move \(moves.count) files to the Trash."
+            ? String(localized: "Cicero wants to move “\((moves[0].source as NSString).lastPathComponent)” to the Trash.")
+            : String(localized: "Cicero wants to move \(moves.count) files to the Trash.")
         let source = "do shell script \(literal(script)) with prompt \(literal(prompt)) with administrator privileges"
         _ = await AppleScript.run(source)
         return Set(moves.filter { !ActivationEngine.exists($0.source) && ActivationEngine.exists($0.destination) }.map(\.source))

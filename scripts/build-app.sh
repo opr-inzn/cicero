@@ -63,6 +63,9 @@ if [[ "${MEASURE:-}" != 1 ]]; then
     strip -S -x "$APP/Contents/MacOS/Cicero" "$APP/Contents/Helpers/cicero"
 fi
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+mkdir -p "$APP/Contents/Resources/en.lproj"
+xcrun xcstringstool compile Resources/Localizable.xcstrings --output-directory "$APP/Contents/Resources"
+xcrun xcstringstool compile Resources/InfoPlist.xcstrings --output-directory "$APP/Contents/Resources"
 cp Resources/Languages.json Resources/Languages-LICENSE.txt Resources/Languages-README.txt "$APP/Contents/Resources/"
 cp Resources/CharacterSets.json Resources/CharacterSets-LICENSES.txt "$APP/Contents/Resources/"
 cp CHANGELOG.md "$APP/Contents/Resources/"

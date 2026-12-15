@@ -1,0 +1,50 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSAppleEventsUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero asks InDesign, Illustrator and Photoshop which fonts their open documents use, to activate the ones that are off, asks the app in front which document it has open when you choose Find Fonts in Current Document, and asks macOS to restart your Mac when you choose Restart Now after clearing font caches."
+          }
+        }
+      }
+    },
+    "NSDesktopFolderUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero reads the fonts in your library that are kept here, like ones you added or a folder it watches. Nothing leaves your Mac."
+          }
+        }
+      }
+    },
+    "NSDocumentsFolderUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero reads the fonts in your library that are kept here, like ones you added or a folder it watches. Nothing leaves your Mac."
+          }
+        }
+      }
+    },
+    "NSDownloadsFolderUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero reads the fonts in your library that are kept here, like ones you added or a folder it watches. Nothing leaves your Mac."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

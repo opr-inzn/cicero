@@ -84,7 +84,7 @@ extension AppModel {
 
     func activate(_ faces: [LibraryFace], title: String, confirmed: Bool = false, inShownLocation: Bool = false, source: String? = nil) {
         let targets = faces.filter(\.canActivate)
-        guard !targets.isEmpty else { return showToast("Already active") }
+        guard !targets.isEmpty else { return showToast(String(localized: "Already active")) }
         let source = inShownLocation ? source ?? shownLocationName() : ""
         if !confirmed, let prompt = manyActivationPrompt(for: targets, title: title, temporarily: false) {
             if inShownLocation {
@@ -131,7 +131,7 @@ extension AppModel {
 
     func activateTemporarily(_ faces: [LibraryFace], confirmed: Bool = false, inShownLocation: Bool = false) {
         let targets = faces.filter(\.canActivateTemporarily)
-        guard !targets.isEmpty else { return showToast("Already active") }
+        guard !targets.isEmpty else { return showToast(String(localized: "Already active")) }
         if !confirmed, let prompt = manyActivationPrompt(for: targets, title: "", temporarily: true) {
             if inShownLocation {
                 afterManyConfirmed[prompt.id] = { [weak self] in self?.activateTemporarily(targets, confirmed: true, inShownLocation: true) }
@@ -238,7 +238,7 @@ extension AppModel {
         }
         let targets = expanded.filter(\.canDeactivate)
         guard !targets.isEmpty else {
-            return showToast(expanded.contains { $0.state.isActive } ? "These fonts are managed by macOS or another app" : "Nothing to deactivate")
+            return showToast(expanded.contains { $0.state.isActive } ? String(localized: "These fonts are managed by macOS or another app") : String(localized: "Nothing to deactivate"))
         }
         performDeactivation(targets)
     }
@@ -353,7 +353,7 @@ extension AppModel {
 
     func restore(_ earlier: [LibraryFace]) {
         let found = findAgain(earlier)
-        guard !found.isEmpty else { return showToast("Couldn’t undo: these fonts are no longer in your library") }
+        guard !found.isEmpty else { return showToast(String(localized: "Couldn’t undo: these fonts are no longer in your library")) }
         var off: [LibraryFace] = [], app: [LibraryFace] = [], on: [LibraryFace] = [], untilQuit: [LibraryFace] = []
         var forApps = Set<String>()
         for (old, current) in found {
@@ -445,7 +445,7 @@ extension AppModel {
 
     func useCopies(from source: CopySource) {
         let plan = CopyChooser.plan(source, records: data.records, library: library)
-        guard !plan.isEmpty else { return showToast("Already using the copies from \(source.name)") }
+        guard !plan.isEmpty else { return showToast(String(localized: "Already using the copies from \(source.name)")) }
         let request = CopySwitchRequest(source: source.name, plan: plan)
         if plan.alsoTurnsOff.isEmpty {
             confirmCopySwitch(request)
@@ -595,9 +595,9 @@ extension AppModel {
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
-        panel.prompt = "Choose"
+        panel.prompt = String(localized: "Choose")
         // One line: the panel cuts off a longer message.
-        panel.message = "Choose where Cicero’s Library goes. In a folder with other files, it goes into a new “Cicero Library” folder."
+        panel.message = String(localized: "Choose where Cicero’s Library goes. In a folder with other files, it goes into a new “Cicero Library” folder.")
         panel.directoryURL = data.fontLibrary?.url.deletingLastPathComponent()
         let current = data.fontLibrary?.url, folders = data.scannedFolders(), locations = locations
         let checker = FontLibraryFolderCheck { url in
@@ -637,7 +637,7 @@ extension AppModel {
 
     func requestTrash(_ faces: [LibraryFace], onlineOnly: [String] = [], removing families: [String], title: String) {
         guard let plan = engine.trashPlan(for: faces, onlineOnly: onlineOnly, removing: families, in: library, title: title) else {
-            return showToast("Fonts that come with macOS or an app can’t be moved to the Trash")
+            return showToast(String(localized: "Fonts that come with macOS or an app can’t be moved to the Trash"))
         }
         ask { $0.trashPlan = plan }
     }
@@ -799,10 +799,10 @@ extension AppModel {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true
-        panel.prompt = "Add"
+        panel.prompt = String(localized: "Add")
         panel.message = data.activatesLocationFonts
-            ? "Choose folders that contain fonts. They’re listed in your library and activated."
-            : "Choose folders that contain fonts. They’re listed in your library without being activated."
+            ? String(localized: "Choose folders that contain fonts. They’re listed in your library and activated.")
+            : String(localized: "Choose folders that contain fonts. They’re listed in your library without being activated.")
         guard panel.runModal() == .OK else { return }
         addFolders(panel.urls)
     }
@@ -1227,7 +1227,7 @@ extension AppModel {
     }
 
     func folderName(_ id: UUID) -> String {
-        (folder(id) ?? data.named(WatchedFolder(id: id, path: ""))).displayName
+        (folder(id) ?? data.named(WatchedFolder(id: id, path: ""))).localizedDisplayName
     }
 
     func renameFolder(_ id: UUID, to name: String) {
@@ -1944,14 +1944,14 @@ extension AppModel {
 
     var libraryRows: [SidebarRow] {
         let rows = [
-            SidebarRow(key: "library.all", title: "All Fonts", icon: "books.vertical", item: .all),
-            SidebarRow(key: "library.active", title: "Active", icon: "checkmark.seal", item: .active),
-            SidebarRow(key: "library.inactive", title: "Inactive", icon: "xmark.seal", item: .inactive),
+            SidebarRow(key: "library.all", title: String(localized: "All Fonts"), icon: "books.vertical", item: .all),
+            SidebarRow(key: "library.active", title: String(localized: "Active"), icon: "checkmark.seal", item: .active),
+            SidebarRow(key: "library.inactive", title: String(localized: "Inactive"), icon: "xmark.seal", item: .inactive),
             hasTemporaryFonts || selectedItems.contains(.temporary)
-                ? SidebarRow(key: "library.temporary", title: "Temporary", icon: "clock", item: .temporary) : nil,
-            SidebarRow(key: "library.recent", title: "Recents", icon: "tray.and.arrow.down", item: .recent),
-            data.showSystemFonts ? SidebarRow(key: "library.system", title: "System Fonts", icon: "apple.logo", item: .system) : nil,
-            SidebarRow(key: "library.problems", title: "Conflicts", icon: "exclamationmark.triangle", item: .problems),
+                ? SidebarRow(key: "library.temporary", title: String(localized: "Temporary"), icon: "clock", item: .temporary) : nil,
+            SidebarRow(key: "library.recent", title: String(localized: "Recents"), icon: "tray.and.arrow.down", item: .recent),
+            data.showSystemFonts ? SidebarRow(key: "library.system", title: String(localized: "System Fonts"), icon: "apple.logo", item: .system) : nil,
+            SidebarRow(key: "library.problems", title: String(localized: "Conflicts"), icon: "exclamationmark.triangle", item: .problems),
         ].compactMap { $0 }
         return data.sidebar.ordered(rows, in: "library", key: \.key)
     }
@@ -1991,7 +1991,7 @@ extension AppModel {
                 : library.unavailableFolders[folder.id] != nil ? "questionmark.folder" : folder.apps.isEmpty ? "folder" : "app.badge.checkmark"
             let hasChildren = data.showsSubfolders(for: folder) && library.unavailableFolders[folder.id] == nil && library.hasSubfolders(in: folder)
             return SidebarRow(
-                key: "folder.\(folder.id)", title: data.named(folder).displayName, icon: icon, item: .folder(folder.id),
+                key: "folder.\(folder.id)", title: data.named(folder).localizedDisplayName, icon: icon, item: .folder(folder.id),
                 depth: 0, hasChildren: hasChildren, isExpanded: hasChildren && isLocationExpanded(folder.id), canMove: true
             )
         }
@@ -2114,7 +2114,7 @@ extension AppModel {
             return foundryNames.map { SidebarRow(key: "foundry.\($0)", title: $0, icon: "building.2", item: .foundry($0)) }
         case .classifications:
             return presentClassifications.map {
-                SidebarRow(key: "classification.\($0)", title: $0, icon: classificationIcon($0), item: .classification($0))
+                SidebarRow(key: "classification.\($0)", title: Classification.localizedName($0), icon: classificationIcon($0), item: .classification($0))
             }
         case .characterSets:
             return characterSets.map {
@@ -2123,19 +2123,19 @@ extension AppModel {
         }
     }
 
-    var selectionTitle: String { selectionTitle(joinedBy: "and") }
+    var selectionTitle: String { selectionTitle(joinedBy: String(localized: "and")) }
 
     func selectionTitle(joinedBy conjunction: String) -> String {
-        if let name = similarName { return "Similar to \(name)" }
-        if let list = externalSimilar { return "Similar to \(list.name)" }
-        if let list = documentList { return "Fonts in “\(list.name)”" }
+        if let name = similarName { return String(localized: "Similar to \(name)") }
+        if let list = externalSimilar { return String(localized: "Similar to \(list.name)") }
+        if let list = documentList { return String(localized: "Fonts in “\(list.name)”") }
         let item = selection ?? .all
         if selectedItems.count > 1 {
             return orderedSelectionRows.map(\.title).listed(conjunction)
         }
         if case .subfolder(_, let rel) = item { return (rel as NSString).lastPathComponent }
         let rows = if case .folder = item { topLevelLocationRows } else { rows(inList: sidebarList(of: item)) }
-        return rows.first { $0.item == item }?.title ?? "Fonts"
+        return rows.first { $0.item == item }?.title ?? String(localized: "Fonts")
     }
 
     func isVisible(_ key: String) -> Bool { SidebarRow.alwaysShown.contains(key) || !data.sidebar.hidden.contains(key) }

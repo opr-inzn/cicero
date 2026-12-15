@@ -8,15 +8,15 @@ enum VersionSwitch {
 
         var errorDescription: String? {
             switch self {
-            case .cannotWrite(let folder): "Cicero can’t replace itself in \(folder)."
-            case .download: "The download didn’t finish."
-            case .signature: "The download isn’t signed with Cicero’s key."
-            case .mount: "The download couldn’t be opened."
-            case .noApp: "There’s no Cicero in the download."
-            case .wrongApp: "The download has another version of Cicero than the update feed says."
-            case .codeSignature: "The Cicero in the download isn’t signed by the same developer."
-            case .copy: "Cicero couldn’t be copied next to this one."
-            case .helper: "Cicero couldn’t start the step that replaces it after it quits."
+            case .cannotWrite(let folder): String(localized: "Cicero can’t replace itself in \(folder).")
+            case .download: String(localized: "The download didn’t finish.")
+            case .signature: String(localized: "The download isn’t signed with Cicero’s key.")
+            case .mount: String(localized: "The download couldn’t be opened.")
+            case .noApp: String(localized: "There’s no Cicero in the download.")
+            case .wrongApp: String(localized: "The download has another version of Cicero than the update feed says.")
+            case .codeSignature: String(localized: "The Cicero in the download isn’t signed by the same developer.")
+            case .copy: String(localized: "Cicero couldn’t be copied next to this one.")
+            case .helper: String(localized: "Cicero couldn’t start the step that replaces it after it quits.")
             }
         }
     }

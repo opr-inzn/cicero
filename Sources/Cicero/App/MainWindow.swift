@@ -580,7 +580,7 @@ private struct DetailTitle: ViewModifier {
 
     private var title: String {
         if model.openFamilyID != nil { return model.openFamily?.name ?? "" }
-        if model.selection == .problems { return "Conflicts" }
+        if model.selection == .problems { return String(localized: "Conflicts") }
         return model.selectionTitle
     }
 

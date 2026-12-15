@@ -78,20 +78,20 @@ struct EarlierImportSheet: View {
         let total = prompt.files.count
         let place = model.installPlace
         let files = switch copying {
-        case total: total == 1 ? "Cicero copies its font file into \(place)." : "Cicero copies its \(total.plain) font files into \(place)."
-        case 0: total == 1 ? "Its font file is in \(place) already." : "Its \(total.plain) font files are in \(place) already."
-        case total - 1: "Cicero copies \(copying.plain) of its \(total.plain) font files into \(place). The other one is there already."
-        default: "Cicero copies \(copying.plain) of its \(total.plain) font files into \(place). The others are there already."
+        case total: total == 1 ? String(localized: "Cicero copies its font file into \(place).") : String(localized: "Cicero copies its \(total.plain) font files into \(place).")
+        case 0: total == 1 ? String(localized: "Its font file is in \(place) already.") : String(localized: "Its \(total.plain) font files are in \(place) already.")
+        case total - 1: String(localized: "Cicero copies \(copying.plain) of its \(total.plain) font files into \(place). The other one is there already.")
+        default: String(localized: "Cicero copies \(copying.plain) of its \(total.plain) font files into \(place). The others are there already.")
         }
         let state = switch prompt.onCount {
-        case 0: total == 1 ? " The copy is inactive, as the font is now." : " The copies are inactive, as the fonts are now."
-        case total: total == 1 ? " The font is active now, and its copy will be too." : " The fonts are active now, and their copies will be too."
-        case 1: " The 1 style that’s active now stays active. The others are added as inactive."
-        default: " The \(prompt.onCount.plain) styles that are active now stay active. The others are added as inactive."
+        case 0: total == 1 ? String(localized: "The copy is inactive, as the font is now.") : String(localized: "The copies are inactive, as the fonts are now.")
+        case total: total == 1 ? String(localized: "The font is active now, and its copy will be too.") : String(localized: "The fonts are active now, and their copies will be too.")
+        case 1: String(localized: "The 1 style that’s active now stays active. The others are added as inactive.")
+        default: String(localized: "The \(prompt.onCount.plain) styles that are active now stay active. The others are added as inactive.")
         }
-        let office = model.data.installsIntoFontLibrary ? " Microsoft Office can’t use fonts in Cicero’s Library." : ""
-        return "\(files)\(state)\(office) Your folders, tags, ratings and notes stay as they are. "
-            + "Then the location is removed. FontExplorer X’s own files stay where they are."
+        let office = model.data.installsIntoFontLibrary ? " " + String(localized: "Microsoft Office can’t use fonts in Cicero’s Library.") : ""
+        let tail = String(localized: "Your folders, tags, ratings and notes stay as they are. Then the location is removed. FontExplorer X’s own files stay where they are.")
+        return "\(files) \(state)\(office) \(tail)"
     }
 
     private func start() {

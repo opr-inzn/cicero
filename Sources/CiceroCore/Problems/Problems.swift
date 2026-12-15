@@ -9,29 +9,29 @@ public enum ProblemKind: String, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .installedTwice: "Installed Twice"
-        case .sharedNames: "Shared Style Names"
-        case .missing: "Missing Files"
-        case .unreadable: "Damaged or Unreadable Files"
-        case .external: "Unavailable Fonts"
-        case .duplicates: "Duplicates"
+        case .installedTwice: String(localized: "Installed Twice")
+        case .sharedNames: String(localized: "Shared Style Names")
+        case .missing: String(localized: "Missing Files")
+        case .unreadable: String(localized: "Damaged or Unreadable Files")
+        case .external: String(localized: "Unavailable Fonts")
+        case .duplicates: String(localized: "Duplicates")
         }
     }
 
     public var explanation: String {
         switch self {
         case .installedTwice:
-            "The same font is active from more than one file. macOS uses only one of them, so apps may get an older version. Keep one and remove the other copies. Selected files go to the Trash."
+            String(localized: "The same font is active from more than one file. macOS uses only one of them, so apps may get an older version. Keep one and remove the other copies. Selected files go to the Trash.")
         case .sharedNames:
-            "Some fonts, often variable ones, give styles a short name like “Bold”. When two active fonts share a name, macOS assigns it to only one, so a document may open in the wrong font. Usually you don’t need to do anything. If a document uses the wrong font, deactivate the one you don’t need or get a newer version."
+            String(localized: "Some fonts, often variable ones, give styles a short name like “Bold”. When two active fonts share a name, macOS assigns it to only one, so a document may open in the wrong font. Usually you don’t need to do anything. If a document uses the wrong font, deactivate the one you don’t need or get a newer version.")
         case .missing:
-            "Cicero remembers these files or families, but they can’t be found. They may have been moved or deleted."
+            String(localized: "Cicero remembers these files or families, but they can’t be found. They may have been moved or deleted.")
         case .unreadable:
-            "Cicero couldn’t read these files. They may be damaged or not valid font files. Select any you want to move to the Trash."
+            String(localized: "Cicero couldn’t read these files. They may be damaged or not valid font files. Select any you want to move to the Trash.")
         case .external:
-            "These fonts are installed from their own folder on a disk or location that isn’t available now, so they’re inactive. Connect the disk or make the location available again, or forget them if it’s gone for good."
+            String(localized: "These fonts are installed from their own folder on a disk or location that isn’t available now, so they’re inactive. Connect the disk or make the location available again, or forget them if it’s gone for good.")
         case .duplicates:
-            "The same font appears in more than one file. You can move selected files to the Trash, and Cicero always keeps at least one copy of each font."
+            String(localized: "The same font appears in more than one file. You can move selected files to the Trash, and Cicero always keeps at least one copy of each font.")
         }
     }
 }
@@ -71,12 +71,12 @@ public enum ProblemFix: Hashable, Sendable {
 
     public var title: String {
         switch self {
-        case .reveal: "Reveal"
-        case .deactivate: "Deactivate"
-        case .trash(let paths): paths.count == 1 ? "Move to Trash" : "Move Extra Copies to Trash"
-        case .forgetInPlace, .forgetInstalledCopy: "Forget"
-        case .removeFromSet: "Forget Family"
-        case .removeFromAdobeFonts: "Manage in Adobe Fonts"
+        case .reveal: String(localized: "Reveal")
+        case .deactivate: String(localized: "Deactivate")
+        case .trash(let paths): paths.count == 1 ? String(localized: "Move to Trash") : String(localized: "Move Extra Copies to Trash")
+        case .forgetInPlace, .forgetInstalledCopy: String(localized: "Forget")
+        case .removeFromSet: String(localized: "Forget Family")
+        case .removeFromAdobeFonts: String(localized: "Manage in Adobe Fonts")
         }
     }
 
@@ -200,40 +200,49 @@ public enum ProblemDetector {
         func detail(of path: String) -> String {
             if library.activePaths.contains(path) {
                 switch LibraryScanner.activeSource(of: path, locations: locations, records: data.records) {
-                case .macOS: return "Installed with macOS"
-                case .allUsers: return "Installed for all users"
-                case .app: return "Comes with an app"
-                case .adobeFonts: return "Adobe Fonts"
-                case .fontsFolder: return "Active"
+                case .macOS: return String(localized: "Installed with macOS")
+                case .allUsers: return String(localized: "Installed for all users")
+                case .app: return String(localized: "Comes with an app")
+                case .adobeFonts: return String(localized: "Adobe Fonts")
+                case .fontsFolder: return String(localized: "Active")
                 case .inPlace:
-                    return data.fontLibrary.map { path.hasPrefix($0.path + "/") } == true ? "Active" : "Active from its own folder"
-                case .temporary(.untilQuit): return "Active until Cicero quits"
-                case .temporary(.whileAppsRun): return "Active while its app is open"
-                case .otherApp: return "Activated by another app"
+                    return data.fontLibrary.map { path.hasPrefix($0.path + "/") } == true ? String(localized: "Active") : String(localized: "Active from its own folder")
+                case .temporary(.untilQuit): return String(localized: "Active until Cicero quits")
+                case .temporary(.whileAppsRun): return String(localized: "Active while its app is open")
+                case .otherApp: return String(localized: "Activated by another app")
                 }
             }
-            if ActiveSource.isAdobeFonts(path) { return "Active in Adobe apps" }
-            if let app = folders.first(where: { path.hasPrefix($0.path + "/") })?.appName { return "Active in \(FaceState.appDescription(app))" }
-            return "Inactive"
+            if ActiveSource.isAdobeFonts(path) { return String(localized: "Active in Adobe apps") }
+            if let app = folders.first(where: { path.hasPrefix($0.path + "/") })?.appName { return String(localized: "Active in \(FaceState.appDescription(app))") }
+            return String(localized: "Inactive")
         }
 
         func state(of path: String) -> String {
-            let detail = detail(of: path)
-            switch detail {
-            case "Active", "Active from its own folder":
-                return "Font active from " + ((path as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath
-            case "Inactive": return "Font is inactive"
-            case "Adobe Fonts": return "Font from Adobe Fonts"
-            default: return "Font " + detail.prefix(1).lowercased() + detail.dropFirst()
+            if library.activePaths.contains(path) {
+                switch LibraryScanner.activeSource(of: path, locations: locations, records: data.records) {
+                case .macOS: return String(localized: "Font installed with macOS")
+                case .allUsers: return String(localized: "Font installed for all users")
+                case .app: return String(localized: "Font comes with an app")
+                case .adobeFonts: return String(localized: "Font from Adobe Fonts")
+                case .fontsFolder, .inPlace:
+                    let folder = ((path as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath
+                    return String(localized: "Font active from \(folder)")
+                case .temporary(.untilQuit): return String(localized: "Font active until Cicero quits")
+                case .temporary(.whileAppsRun): return String(localized: "Font active while its app is open")
+                case .otherApp: return String(localized: "Font activated by another app")
+                }
             }
+            if ActiveSource.isAdobeFonts(path) { return String(localized: "Font active in Adobe apps") }
+            if let app = folders.first(where: { path.hasPrefix($0.path + "/") })?.appName { return String(localized: "Font active in \(FaceState.appDescription(app))") }
+            return String(localized: "Font is inactive")
         }
 
         func unreachable(_ path: String) -> String? {
-            if let volume = Reachability.disconnectedVolume(of: path) { return "Disk “\(volume)” isn’t connected" }
+            if let volume = Reachability.disconnectedVolume(of: path) { return String(localized: "Disk “\(volume)” isn’t connected") }
             guard let folder = folders.first(where: { library.unavailableFolders[$0.id] != nil && path.hasPrefix($0.path + "/") }) else { return nil }
             return library.unavailableFolders[folder.id] == .noAccess
-                ? "No access to “\(folder.displayName)”"
-                : "“\(folder.displayName)” can’t be found"
+                ? String(localized: "No access to “\(folder.displayName)”")
+                : String(localized: "“\(folder.displayName)” can’t be found")
         }
 
         func isInWatchedFolder(_ path: String) -> Bool {
@@ -339,7 +348,7 @@ public enum ProblemDetector {
             }
             problems.append(Problem(
                 id: "installedTwice.\(family.id)", kind: .installedTwice, title: family.name, family: family.id,
-                summary: copies.count == 1 ? "Active from \(paths.count) files." : "\(copies.count) styles active from \(paths.count) files.",
+                summary: copies.count == 1 ? String(localized: "Active from \(paths.count) files.") : String(localized: "\(copies.count) styles active from \(paths.count) files."),
                 files: files, fixes: [], fileFixes: fileFixes,
                 copyGroups: copies.map { $0.sorted() }, trashable: Set(trashable + leavesAdobeFonts), newest: context.newest(of: paths),
                 leavesAdobeFonts: Set(leavesAdobeFonts)
@@ -440,15 +449,18 @@ public enum ProblemDetector {
 
             let families = sorted(Array(component))
             var summary = names.count == 1
-                ? "These fonts share the PostScript name “\(names[0])”."
-                : "These fonts share these PostScript names: \(abridged(names).listed())."
+                ? String(localized: "These fonts share the PostScript name “\(names[0])”.")
+                : String(localized: "These fonts share these PostScript names: \(abridged(names).listed()).")
             let winners = problemFiles.filter { !$0.preferredFor.isEmpty }
             if winners.map(\.preferredFor.count).reduce(0, +) == names.count {
-                summary += " macOS assigns \(names.count == 1 ? "it" : "them") to \(winners.map { $0.title! }.listed())."
+                let winnerList = winners.map { $0.title! }.listed()
+                summary += " " + (names.count == 1
+                    ? String(localized: "macOS assigns it to \(winnerList).")
+                    : String(localized: "macOS assigns them to \(winnerList)."))
             }
             return Problem(
                 id: "sharedNames.\(families.joined(separator: "|"))", kind: .sharedNames,
-                title: (families.count > 4 ? Array(families.prefix(3)) + ["\(families.count - 3) more"] : families).listed(),
+                title: (families.count > 4 ? Array(families.prefix(3)) + [String(localized: "\(families.count - 3) more")] : families).listed(),
                 summary: summary, files: problemFiles, fixes: [],
                 fileFixes: Dictionary(uniqueKeysWithValues: problemFiles.map { file in
                     (file.path, [ProblemFix.reveal([file.path])] + (files[file.path]!.id.map { [.deactivate([$0])] } ?? []))
@@ -458,7 +470,7 @@ public enum ProblemDetector {
     }
 
     private static func abridged(_ items: [String]) -> [String] {
-        items.count > 7 ? Array(items.prefix(6)) + ["\(items.count - 6) more"] : items
+        items.count > 7 ? Array(items.prefix(6)) + [String(localized: "\(items.count - 6) more")] : items
     }
 
     private static func sorted(_ names: [String]) -> [String] {
@@ -527,7 +539,7 @@ public enum ProblemDetector {
                 guard !spares.isEmpty || !crossGroup.isEmpty else { continue }
                 styles += 1
                 if crossGroup.isEmpty {
-                    states.insert(context.state(of: allPaths.first { context.detail(of: $0) != "Inactive" } ?? face.face.path))
+                    states.insert(context.state(of: allPaths.first { context.detail(of: $0) != String(localized: "Inactive") } ?? face.face.path))
                 } else {
                     hasCrossPlace = true
                     if allIdentical, !crossGroup.dropFirst().allSatisfy({ context.identical.isIdenticalCopy(crossGroup[0], of: $0) }) {
@@ -578,16 +590,17 @@ public enum ProblemDetector {
                     guard !sameFolderKeep.contains(path),
                           let kept = sameFolderGroups.first(where: { $0.contains(path) })?.first(where: sameFolderKeep.contains)
                     else { continue }
-                    files[index].detail = "Same as " + (kept as NSString).lastPathComponent
+                    files[index].detail = String(localized: "Same as \((kept as NSString).lastPathComponent)")
                 }
             }
             let summary: String
             if hasCrossPlace {
                 summary = allIdentical
-                    ? "Identical copies" + (styles == 1 ? "" : ", \(styles) styles") + "."
-                    : (styles == 1 ? "In \(paths.count) files." : "\(styles) styles in \(paths.count) files.")
+                    ? (styles == 1 ? String(localized: "Identical copies.") : String(localized: "Identical copies, \(styles) styles."))
+                    : (styles == 1 ? String(localized: "In \(paths.count) files.") : String(localized: "\(styles) styles in \(paths.count) files."))
             } else {
-                summary = "Identical copies" + (styles == 1 ? "" : ", \(styles) styles") + (states.count == 1 ? " · " + states.first! : "") + "."
+                let base = styles == 1 ? String(localized: "Identical copies") : String(localized: "Identical copies, \(styles) styles")
+                summary = (states.count == 1 ? "\(base) · \(states.first!)" : base) + "."
             }
             problems.append(Problem(
                 id: "duplicate.\(family.id)", kind: .duplicates, title: family.name, family: family.id,
@@ -630,18 +643,18 @@ public enum ProblemDetector {
         for path in context.data.records.inPlace.sorted() where !fm.fileExists(atPath: path) && context.unreachable(path) == nil {
             problems.append(Problem(
                 id: "missing.inplace.\(path)", kind: .missing, title: (path as NSString).lastPathComponent,
-                summary: "Installed from its own folder, now missing.",
-                files: [ProblemFile(path: path, version: nil, modified: nil, detail: "Installed from its own folder, now missing")],
+                summary: String(localized: "Installed from its own folder, now missing."),
+                files: [ProblemFile(path: path, version: nil, modified: nil, detail: String(localized: "Installed from its own folder, now missing"))],
                 fixes: [.forgetInPlace(path)], fileFixes: [:]
             ))
         }
         for path in context.data.records.installedCopies.keys.sorted() where !fm.fileExists(atPath: path) && context.unreachable(path) == nil {
             let inLibrary = context.data.fontLibrary.map { path.hasPrefix($0.path + "/") } ?? false
-            let place = inLibrary ? "Cicero’s Library" : (context.locations.userFonts.path as NSString).abbreviatingWithTildeInPath
+            let place = inLibrary ? String(localized: "Cicero’s Library") : (context.locations.userFonts.path as NSString).abbreviatingWithTildeInPath
             problems.append(Problem(
                 id: "missing.copy.\(path)", kind: .missing, title: (path as NSString).lastPathComponent,
-                summary: "Copy missing from \(place).",
-                files: [ProblemFile(path: path, version: nil, modified: nil, detail: "Copy missing from \(place)")],
+                summary: String(localized: "Copy missing from \(place)."),
+                files: [ProblemFile(path: path, version: nil, modified: nil, detail: String(localized: "Copy missing from \(place)"))],
                 fixes: [.forgetInstalledCopy(path)], fileFixes: [:]
             ))
         }
@@ -649,7 +662,7 @@ public enum ProblemDetector {
             for family in set.memberFamilies where context.library.family(family) == nil && !context.library.offlineFamilies.contains(family) {
                 problems.append(Problem(
                     id: "missing.set.\(set.id.uuidString).\(family)", kind: .missing, title: family,
-                    summary: "Listed in “\(set.name)”, now missing.",
+                    summary: String(localized: "Listed in “\(set.name)”, now missing."),
                     files: [], fixes: [.removeFromSet(set.id, family: family)], fileFixes: [:]
                 ))
             }
@@ -682,7 +695,7 @@ public enum ProblemDetector {
             return Problem(
                 id: "external.\(path)", kind: .external, title: (path as NSString).lastPathComponent,
                 summary: "\(place).",
-                files: [ProblemFile(path: path, version: nil, modified: nil, detail: "Currently unavailable")],
+                files: [ProblemFile(path: path, version: nil, modified: nil, detail: String(localized: "Currently unavailable"))],
                 fixes: [.forgetInPlace(path)], fileFixes: [:]
             )
         }

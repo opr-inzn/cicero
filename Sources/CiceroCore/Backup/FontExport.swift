@@ -5,8 +5,8 @@ public enum FontExportFormat: String, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .folder: "Folder"
-        case .zip: "ZIP Archive"
+        case .folder: String(localized: "Folder")
+        case .zip: String(localized: "ZIP Archive")
         }
     }
 }
@@ -60,11 +60,12 @@ public struct FontExportPlan: Sendable {
     public var isEmpty: Bool { items.isEmpty }
 
     public var completionMessage: String {
-        var message = "Exported " + (FontNames.describe(families: exportedFamilies) ?? "the fonts")
+        let described = FontNames.describe(families: exportedFamilies)
+        var message = described.map { String(localized: "Exported \($0)") } ?? String(localized: "Exported the fonts")
         if protectedCount > 0 {
             message += protectedCount == 1
-                ? ". Skipped 1 font file that comes with macOS or an app."
-                : ". Skipped \(protectedCount.plain) font files that come with macOS or an app."
+                ? String(localized: ". Skipped 1 font file that comes with macOS or an app.")
+                : String(localized: ". Skipped \(protectedCount.plain) font files that come with macOS or an app.")
         }
         return message
     }

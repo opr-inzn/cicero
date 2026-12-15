@@ -107,29 +107,30 @@ struct DuplicatesSheet: View {
     }
 
     private static func versions(_ versions: [String]) -> String {
-        versions.isEmpty ? "no version" : versions.joined(separator: ", ")
+        versions.isEmpty ? String(localized: "no version") : versions.joined(separator: ", ")
     }
 
     private func place(_ style: LibraryFace) -> String {
         let path = style.face.path
         switch style.state {
-        case .active(.macOS): return "active, with macOS"
-        case .active(.allUsers): return "active for all users"
-        case .active(.app): return "active, with an app"
-        case .active(.adobeFonts): return "active from Adobe Fonts"
-        case .appOnly(let app): return "active in \(FaceState.appDescription(app))"
+        case .active(.macOS): return String(localized: "active, with macOS")
+        case .active(.allUsers): return String(localized: "active for all users")
+        case .active(.app): return String(localized: "active, with an app")
+        case .active(.adobeFonts): return String(localized: "active from Adobe Fonts")
+        case .appOnly(let app): return String(localized: "active in \(FaceState.appDescription(app))")
         default: break
         }
-        return (style.state.isActive ? "active " : "inactive ") + model.placeName(of: path)
+        let place = model.placeName(of: path)
+        return style.state.isActive ? String(localized: "active \(place)") : String(localized: "inactive \(place)")
     }
 }
 
 extension DuplicateChoice {
     var title: String {
         switch self {
-        case .skip: "Skip"
-        case .addCopy: "Add as Copy"
-        case .replace: "Replace Existing"
+        case .skip: String(localized: "Skip")
+        case .addCopy: String(localized: "Add as Copy")
+        case .replace: String(localized: "Replace Existing")
         }
     }
 }
@@ -137,8 +138,8 @@ extension DuplicateChoice {
 private extension ReplaceBlock {
     var explanation: String {
         switch self {
-        case .differentFiles: "Can’t be replaced: your existing files and the added files organize the fonts differently."
-        case .unchangeable: "Can’t be replaced: your existing copy is managed by macOS, another app or Adobe Fonts."
+        case .differentFiles: String(localized: "Can’t be replaced: your existing files and the added files organize the fonts differently.")
+        case .unchangeable: String(localized: "Can’t be replaced: your existing copy is managed by macOS, another app or Adobe Fonts.")
         }
     }
 }
@@ -146,10 +147,10 @@ private extension ReplaceBlock {
 private extension DuplicateVersion {
     var title: String {
         switch self {
-        case .newer: "Newer"
-        case .older: "Older"
-        case .sameVersion: "Same Version"
-        case .sameFile: "Same File"
+        case .newer: String(localized: "Newer")
+        case .older: String(localized: "Older")
+        case .sameVersion: String(localized: "Same Version")
+        case .sameFile: String(localized: "Same File")
         }
     }
 }
