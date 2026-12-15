@@ -398,6 +398,7 @@ private struct TypeTester: View {
     @State private var ownScript: OwnScriptText?
     @State private var ownScripts: [UUID: OwnScriptText] = [:]
     @State private var caseChange: CaseChange?
+    @State private var loadedFeatures: (key: FileFace, groups: [FontFeatureGroup])?
     @State private var pin: FaceID?
     @Bindable private var textStore = TesterTextStore.shared
     private var testerStore: StyleTesterStore { .shared }
@@ -747,8 +748,15 @@ private struct TypeTester: View {
     private func buttons(face: FontFace) -> some View {
         IconSegments(options: SampleAlignment.allCases.map { ($0.icon, $0) }, selection: $alignment)
             .help("Align left, center or right")
+        let key = FileFace(face)
         CaseButtons { caseChange = .next($0, after: caseChange) }
-        let groups = model.pageFeatures.features(ensuring: face)
+            .task(id: key) {
+                guard model.pageFeatures.features(of: face) == nil else { return }
+                let groups = await model.pageFeatures.features(loading: face)
+                guard !Task.isCancelled else { return }
+                loadedFeatures = (key, groups)
+            }
+        let groups = model.pageFeatures.features(ensuring: face) ?? (loadedFeatures?.key == key ? loadedFeatures?.groups : nil) ?? []
         if !groups.isEmpty {
             FeaturesButton(family: family, face: face, groups: groups, groupsID: AnyHashable(FileFace(face)))
         }

@@ -162,12 +162,13 @@ final class PageFeatures {
         ready[FileFace(face)]
     }
 
-    func features(ensuring face: FontFace) -> [FontFeatureGroup] {
+    func features(ensuring face: FontFace) -> [FontFeatureGroup]? {
         let key = FileFace(face)
         if let groups = ready[key] {
             if recent.last != key { keep(groups, for: key) }
             return groups
         }
+        guard !FontLoader.shared.wouldWait(for: face.path) else { return nil }
         loading[key]?.cancel()
         loading[key] = nil
         let groups = FontFeatureGroup.load(for: face)
@@ -177,6 +178,11 @@ final class PageFeatures {
 
     func prepare(_ face: FontFace) {
         if features(of: face) == nil { _ = task(for: face) }
+    }
+
+    func features(loading face: FontFace) async -> [FontFeatureGroup] {
+        if let groups = features(of: face) { return groups }
+        return await task(for: face).value
     }
 
     private func task(for face: FontFace) -> Task<[FontFeatureGroup], Never> {
@@ -205,6 +211,7 @@ final class PageFeatures {
     }
 
     private func keep(_ groups: [FontFeatureGroup], for key: FileFace) {
+        guard !groups.isEmpty || !FontLoader.shared.wouldWait(for: key.id.path) else { return }
         ready[key] = groups
         recent.removeAll { $0 == key }
         recent.append(key)
