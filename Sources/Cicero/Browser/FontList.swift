@@ -829,10 +829,6 @@ struct FontList: View {
                     toggle(.characterSet(set.setID))
                 }
             }
-            Divider()
-            Button("Size All Columns to Fit") { startFitAll(columns) }
-            Button("Reset Column Widths") { columnWidths = "" }
-                .disabled(columnWidths.isEmpty)
         }
         // As wide as the bar, whatever the columns add up to: while a font page covers the list, its width isn't measured again, and columns wider than the bar would widen the whole stack, page included.
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
