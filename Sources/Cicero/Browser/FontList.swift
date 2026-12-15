@@ -768,7 +768,7 @@ private struct FontListRow: View {
             FontLine(
                 text: model.scriptSamples.text(preview.text(for: family, face: style.face), for: style.face), face: style.face,
                 size: 17, weight: weight, variations: model.variations(for: family, face: style.id), features: model.searchFeatures,
-                height: 22, showsPlaceholder: true
+                resolvesFigures: true, height: 22, showsPlaceholder: true
             )
             .frame(height: Self.height)
             .clipped()

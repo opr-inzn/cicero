@@ -231,10 +231,10 @@ extension AppModel {
 
     func foundryNamer() -> (Family) -> String? { data.foundryNamer() }
 
-    func features(for family: Family, former: Bool = false) -> [FeatureSetting] {
+    func features(for family: Family, face: FontFace, former: Bool = false) -> [FeatureSetting] {
         let flashed = former ? featureFlash.flatMap { $0.family == family.id ? $0.former : nil } : nil
         let chosen = flashed ?? familyFeatures[family.id] ?? []
-        return chosen + searchFeatures.filter { feature in !chosen.contains { $0.feature == feature.feature } }
+        return chosen + searchFeatures(for: face).filter { feature in !chosen.contains { $0.feature == feature.feature } }
     }
 
     func flashFeatures(of family: String, from former: [FeatureSetting]) {
@@ -247,6 +247,8 @@ extension AppModel {
     }
 
     var searchFeatures: [FeatureSetting] { SearchToken.features(of: searchTokens) }
+
+    func searchFeatures(for face: FontFace) -> [FeatureSetting] { SearchToken.features(of: searchTokens, for: face) }
 
     func variations(for family: Family, face: FaceID? = nil) -> [String: Double] {
         guard let adjusted = familyAxes[family.id] else { return [:] }

@@ -372,7 +372,7 @@ private struct Tile: View {
             if wraps {
                 FontText(
                     text: text, face: style.face,
-                    size: preview.size, weight: weight, variations: sample.variations, features: sample.features,
+                    size: preview.size, weight: weight, variations: sample.variations, features: sample.features, resolvesFigures: true,
                     lineLimit: nil, lineHeight: preview.size * fit.factor * preview.gridLineSpacing / 100, scale: { _ in fit.factor },
                     showsPlaceholder: true
                 )
@@ -389,7 +389,7 @@ private struct Tile: View {
                     .overlay(alignment: Alignment(horizontal: .center, vertical: .firstTextBaseline)) {
                         FontText(
                             text: text, face: style.face,
-                            size: preview.size, weight: weight, variations: sample.variations, features: sample.features,
+                            size: preview.size, weight: weight, variations: sample.variations, features: sample.features, resolvesFigures: true,
                             scale: { fit.scale(sample, text: text, in: $0) }, showsPlaceholder: true
                         )
                         .foregroundStyle(Color.ink)

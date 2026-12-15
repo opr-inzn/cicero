@@ -5,31 +5,50 @@ import SwiftUI
 private struct FeatureChoices {
     let model: AppModel
     let family: Family
+    let face: FontFace
 
     var settings: [FeatureSetting] { model.familyFeatures[family.id] ?? [] }
 
-    func shown(_ control: FontFeatureGroup.Control) -> String { control.chosen(in: model.features(for: family)).id }
+    func shown(_ control: FontFeatureGroup.Control) -> String? { control.shown(in: model.features(for: family, face: face)) }
+
+    func isDisabled(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) -> Bool {
+        control.isDisabled(choice, in: model.features(for: family, face: face))
+    }
+
+    func toUnset(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) {
+        if let paired = control.choosing(choice, in: settings, over: model.searchFeatures(for: face)) {
+            return change(to: paired)
+        }
+        if isSearched(control), choice.setting != nil { return choose(choice, in: control) }
+        chooseOverSearch(control.choices[0], in: control)
+    }
 
     func toDefault(_ control: FontFeatureGroup.Control) {
-        if isSearched(control), let choice = control.choices.first(where: { $0.id == control.defaultChoice }) { return choose(choice, in: control) }
+        if let paired = control.choosing(control.choices[0], in: settings, over: model.searchFeatures(for: face)) {
+            return change(to: paired)
+        }
         chooseOverSearch(control.choices[0], in: control)
     }
 
     private func isSearched(_ control: FontFeatureGroup.Control) -> Bool {
-        model.searchFeatures.contains { control.settings.contains($0) && $0.key != control.defaultChoice }
+        model.searchFeatures(for: face).contains { control.settings.contains($0) && !control.isAlwaysNeutral($0) }
     }
 
     private func chooseOverSearch(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) {
         let list = control.choosing(choice, in: settings)
-        guard choice.setting == nil, isSearched(control), let resting = control.resting else { return change(to: list) }
+        guard choice.setting == nil, isSearched(control), let resting = control.defaultSetting else { return change(to: list) }
         change(to: list + [resting])
     }
 
     func hasEffect(in groups: [FontFeatureGroup]) -> Bool {
         let controls = groups.flatMap(\.controls)
-        let neutral = Set(controls.compactMap(\.resting) + controls.compactMap { control in control.choices.first { $0.id == control.defaultChoice }?.setting })
-        let searched = Set(model.searchFeatures.map(\.feature))
-        return settings.contains { !neutral.contains($0) || searched.contains($0.feature) }
+        let searched = Set(model.searchFeatures(for: face).map(\.feature))
+        return settings.contains { setting in
+            if let control = controls.first(where: { $0.settings.contains(setting) }) {
+                return !control.isAlwaysNeutral(setting) || isSearched(control)
+            }
+            return !controls.contains { $0.resting == setting } || searched.contains(setting.feature)
+        }
     }
 
     func isOn(_ control: FontFeatureGroup.Control) -> Bool {
@@ -47,7 +66,7 @@ private struct FeatureChoices {
     }
 
     func choose(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) {
-        change(to: control.choosing(choice, in: settings))
+        change(to: control.choosing(choice, in: settings, over: model.searchFeatures(for: face)) ?? control.choosing(choice, in: settings))
     }
 
     func reset() { change(to: []) }
@@ -69,7 +88,7 @@ private struct FeatureList: View {
     let maxHeight: CGFloat
 
     var body: some View {
-        let choices = FeatureChoices(model: model, family: family)
+        let choices = FeatureChoices(model: model, family: family, face: face)
         let found = FeatureSampleStore.shared.samples(for: face, shown: Self.sampled(groups))
         let samples = found.pairs
         ScrollView {
@@ -123,17 +142,30 @@ private struct FeatureList: View {
                         label("Default", tag: nil, sample: Self.plain(control.choices.dropFirst().compactMap { samples[FeatureSamples.key(control, $0)] }), column: column)
                     }
                     .toggleStyle(.checkbox)
+                    .disabled(choices.isDisabled(control.choices[0], in: control))
                 }
                 ForEach(control.choices.dropFirst().sorted { $0.id == control.defaultChoice && $1.id != control.defaultChoice }) { choice in
                     let isDefault = choice.id == control.defaultChoice
+                    let hasOff = control.choices[0].setting != nil
                     Toggle(isOn: Binding {
-                        choices.shown(control) == choice.id || isDefault && choices.shown(control) == control.choices[0].id
+                        choices.shown(control) == choice.id
                     } set: {
-                        if $0 && !isDefault { choices.choose(choice, in: control) } else { choices.toDefault(control) }
+                        if $0 {
+                            if !hasOff && isDefault {
+                                choices.toUnset(choice, in: control)
+                            } else {
+                                choices.choose(choice, in: control)
+                            }
+                        } else if hasOff {
+                            choices.choose(control.choices[0], in: control)
+                        } else {
+                            choices.toDefault(control)
+                        }
                     }) {
                         label(choice.checkboxName, tag: choice.tag, sample: samples[FeatureSamples.key(control, choice)], column: column, isDefault: isDefault)
                     }
                     .toggleStyle(.checkbox)
+                    .disabled(choices.isDisabled(choice, in: control))
                 }
             }
             if !pickers.isEmpty {
@@ -167,7 +199,7 @@ private struct FeatureList: View {
     }
 
     private static func checkboxed(_ group: FontFeatureGroup) -> [FontFeatureGroup.Control] {
-        group.kind == .figures ? group.controls.filter { !$0.isSwitch && $0.choices.first?.setting == nil } : []
+        group.controls.filter { !$0.isSwitch && $0.choices.contains { $0.setting == nil } }
     }
 
     private func picker(_ control: FontFeatureGroup.Control, _ choices: FeatureChoices) -> some View {
@@ -198,7 +230,7 @@ private struct FeatureList: View {
             }
             Text(name).lineLimit(1)
             if let tag, tag != name { Text(tag).lineLimit(1).fixedSize().foregroundStyle(.secondary) }
-            if isDefault { Text("default").lineLimit(1).fixedSize().foregroundStyle(.tertiary) }
+            if isDefault, name != "Default" { Text("default").lineLimit(1).fixedSize().foregroundStyle(.tertiary) }
         }
     }
 }

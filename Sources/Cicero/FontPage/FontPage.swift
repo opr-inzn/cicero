@@ -484,13 +484,13 @@ private struct TypeTester: View {
     }
 
     private func font(_ style: LibraryFace, weight: Double, variations: [String: Double]) -> CTFont {
-        FontLoader.shared.font(style.face, size: size, weight: weight, variations: variations, features: model.features(for: family))
+        FontLoader.shared.font(style.face, size: size, weight: weight, variations: variations, features: model.features(for: family, face: style.face))
     }
 
     private func formerFont(_ style: LibraryFace, weight: Double, variations: [String: Double]) -> CTFont? {
         guard model.featureFlash?.family == family.id else { return nil }
         return FontLoader.shared.font(style.face, size: size, weight: weight, variations: variations,
-                                      features: model.features(for: family, former: true))
+                                      features: model.features(for: family, face: style.face, former: true))
     }
 
     private func testerText(_ id: UUID) -> Binding<String> {

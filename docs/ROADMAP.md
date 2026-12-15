@@ -56,6 +56,23 @@ font now only says Cicero can't use it, and licenses are kept only as tags and n
   From), and exporting one owner's files for a developer or a printer. Installing fonts from the Vault stays out until
   then, since an old version could replace a newer one.
 
+### Feature samples for more texts
+
+**What.** Some checkboxes in the Features panel change the glyphs but show no sample, because the search for a sample
+text tries only single characters and a short list of pairs. Contextual Alternates keep showing no sample.
+
+**How.** Try more texts for each kind of feature:
+- Fractions with the fraction slash: "1⁄2" as well as "1/2" (Songti).
+- Arabic words, since one letter can't show joining or ligatures: "لا", "بب", "الله" (Geeza Pro, Al Nile).
+- Letters with marks: "אָ" for Lucida Grande's Hide Hebrew Diacritics.
+- Conjuncts: "क्त" for Kohinoor Devanagari's stylistic sets.
+- Pairs found in old Apple fonts: "or" for Geneva's r rotunda.
+- Text with a space, for features that change the space: "a a".
+
+**Open.**
+- How many texts the search may try before the panel opens without waiting.
+- Whether a sample may show a whole word when only one glyph in it changes.
+
 ## Not planned
 
 Buying fonts inside Cicero, font subscription and rental services, and team servers with accounts: Cicero has no

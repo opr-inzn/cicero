@@ -382,6 +382,11 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
         return settings
     }
 
+    public static func features(of tokens: [SearchToken], for face: FontFace) -> [FeatureSetting] {
+        let settings = features(of: tokens)
+        return settings.isEmpty ? [] : FontFeatureGroup.resolveFigures(settings, for: face)
+    }
+
     public static func libraryWeights(in families: [Family]) -> [StyleOption] {
         var seen: Set<String> = []
         for family in families {

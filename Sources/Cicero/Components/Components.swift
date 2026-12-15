@@ -31,6 +31,7 @@ struct FontText: View {
     var weight: Double = 400
     var variations: [String: Double] = [:]
     var features: [FeatureSetting] = []
+    var resolvesFigures = false
     var lineLimit: Int? = 1
     var lineHeight: Double?
     var scale: ((CTFont) -> CGFloat)?
@@ -41,6 +42,7 @@ struct FontText: View {
 
     var body: some View {
         if readPath == face.path || !FontLoader.shared.wouldWait(for: face.path) {
+            let features = resolvesFigures ? FontFeatureGroup.resolveFigures(features, for: face) : features
             let atSize = FontLoader.shared.font(face, size: size, weight: weight, variations: variations, features: features, cached: cached)
             let scale = scale?(atSize) ?? 1
             let font = scale == 1 ? atSize : FontLoader.shared.font(face, size: size * scale, weight: weight, variations: variations,
@@ -90,6 +92,7 @@ struct FontLine: View {
     var weight: Double = 400
     var variations: [String: Double] = [:]
     var features: [FeatureSetting] = []
+    var resolvesFigures = false
     let height: CGFloat
     var showsPlaceholder = false
     @State private var readPath: String?
@@ -98,6 +101,7 @@ struct FontLine: View {
 
     var body: some View {
         if readPath == face.path || !FontLoader.shared.wouldWait(for: face.path) {
+            let features = resolvesFigures ? FontFeatureGroup.resolveFigures(features, for: face) : features
             let font = FontLoader.shared.font(face, size: size, weight: weight, variations: variations, features: features)
             let text = text.isEmpty ? " " : text
             let scheme = colorScheme
