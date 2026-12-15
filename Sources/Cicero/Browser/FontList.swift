@@ -726,6 +726,7 @@ private struct FontListRow: View {
     var next: FontRow.ID? = nil
 
     static let spacing: CGFloat = 12
+    static let height: CGFloat = 30
     static let inset = ListRowBackground.contentInset
 
     var body: some View {
@@ -740,7 +741,7 @@ private struct FontListRow: View {
             }
         }
         .padding(.horizontal, Self.inset)
-        .frame(height: 30)
+        .frame(height: Self.height)
         .background {
             ListRowBackground(isSelected: selected, isStriped: isStriped,
                               joinsAbove: selected && (previous.map(model.selectedIDs.contains) ?? false),
@@ -768,6 +769,8 @@ private struct FontListRow: View {
                 size: 17, weight: weight, variations: model.variations(for: family, face: style.id), features: model.searchFeatures,
                 height: 22, showsPlaceholder: true
             )
+            .frame(height: Self.height)
+            .clipped()
         case .styles:
             Text(row.styles.plain).monospacedDigit().foregroundStyle(.secondary)
         case .classification:
