@@ -88,6 +88,7 @@ enum LoginItem {
         } catch {
             model.showToast(enabled ? "Couldn’t add Cicero to Login Items" : "Couldn’t remove Cicero from Login Items")
         }
+        DockIcon.update()
         return status
     }
 }

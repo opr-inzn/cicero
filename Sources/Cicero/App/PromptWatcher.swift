@@ -53,6 +53,7 @@ extension NSApplication {
     }
 
     func bringForward(opening open: () -> Void = {}) {
+        setActivationPolicy(.regular)
         unhide(nil)
         activate()
         open()

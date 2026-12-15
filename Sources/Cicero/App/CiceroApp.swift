@@ -29,6 +29,7 @@ struct CiceroApp: App {
                 model.appSets.start(model)
                 model.openDocumentFonts.start(model)
                 promptWatcher.start()
+                DockIcon.start()
                 // After the lock's message, SwiftUI doesn't open the Library window at launch by itself.
                 if LaunchWait.showedMessage {
                     DispatchQueue.main.async { promptWatcher.openWindow?(id: WindowID.main) }

@@ -7,6 +7,7 @@ struct GeneralSettings: View {
     @Environment(Updates.self) private var updates
     @AppStorage(Appearance.defaultsKey) private var appearance: Appearance = .system
     @AppStorage(UsageStatistics.defaultsKey) private var sharesUsageStatistics = true
+    @AppStorage(DockIcon.showsKey) private var showsDockIcon = true
     @State private var isClearingCaches = false
     @State private var loginItem = LoginItem.status
     @State private var isBackingUp = false
@@ -86,7 +87,7 @@ struct GeneralSettings: View {
             }
             Section("Activation") {
                 Toggle(isOn: Binding(
-                    get: { loginItem == .enabled || loginItem == .requiresApproval },
+                    get: { opensAtLogin },
                     set: { loginItem = LoginItem.set($0, model: model) }
                 )) {
                     Text("Open at login")
@@ -94,6 +95,13 @@ struct GeneralSettings: View {
                         ? "Allow Cicero in System Settings → General → Login Items & Extensions."
                         : "App folders activate fonts only while Cicero is open.")
                 }
+                Toggle(isOn: Binding(get: { showsDockIcon || !opensAtLogin }, set: { showsDockIcon = $0 })) {
+                    Text("Show Cicero in the Dock")
+                    Text(opensAtLogin
+                        ? "When this is off, Cicero is in the Dock only while one of its windows is open. Open Cicero from the Applications folder to see its window."
+                        : "Cicero can leave the Dock only when it opens at login.")
+                }
+                .disabled(!opensAtLogin)
                 Toggle(isOn: $model.data.asksBeforeActivatingMany) {
                     Text("Ask before activating more than \(UserData.manyFamilies.plain) families at once")
                     Text("Apps load every active font as they open, so activating many at once can slow them down.")
@@ -266,6 +274,8 @@ struct GeneralSettings: View {
         case .replace: "Your copy goes to the Trash, and the added file takes its place, under its name and in its folder. If your library has it more than once, or in files that don’t match, Cicero asks first."
         }
     }
+
+    private var opensAtLogin: Bool { loginItem == .enabled || loginItem == .requiresApproval }
 
     private var addingExplanation: String {
         let place = model.data.installsIntoFontLibrary ? "Cicero’s Library" : "your Fonts folder"
