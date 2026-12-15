@@ -76,13 +76,11 @@ struct GeneralSettings: View {
                                 selection: $model.data.installMethod)
                 } label: {
                     Text("When you add font files")
-                    Text(addingExplanation)
                 }
                 LabeledContent {
                     PopUpPicker(options: DuplicateHandling.allCases.map { (title: $0.title, value: $0) }, selection: $model.data.duplicateHandling)
                 } label: {
                     Text("When an added font is already in your library")
-                    Text(duplicateExplanation)
                 }
             }
             Section("Activation") {
@@ -108,7 +106,7 @@ struct GeneralSettings: View {
                 }
                 Toggle(isOn: $model.data.activatesDocumentFonts) {
                     Text("Auto-activate fonts in Adobe apps")
-                    Text("Activates fonts for InDesign, Illustrator and Photoshop, though Adobe’s Missing Fonts dialog may still appear.")
+                    Text("Activates fonts for InDesign, Illustrator and Photoshop. The missing fonts dialog may still appear.")
                 }
             }
             Section("Library") {
@@ -161,8 +159,9 @@ struct GeneralSettings: View {
                     }
                 } label: {
                     Text("Version \(updates.version) (\(updates.build))")
-                    Text(updateStatus)
+                    if let updateStatus { Text(updateStatus) }
                 }
+                .formRowCentered(updateStatus == nil)
                 LabeledContent {
                     PopUpPicker(options: Updates.Track.allCases.map { (title: $0.title, value: $0) }, selection: $updates.track)
                         .disabled(updates.locksTrack)
@@ -174,7 +173,10 @@ struct GeneralSettings: View {
                 Toggle("Check for updates automatically", isOn: $updates.checksAutomatically)
                 Toggle("Install updates automatically", isOn: $updates.installsAutomatically)
                     .disabled(!updates.checksAutomatically)
-                Toggle("Share usage statistics", isOn: $sharesUsageStatistics)
+                Toggle(isOn: $sharesUsageStatistics) {
+                    Text("Share usage statistics")
+                    Text("[Privacy Policy](https://cicero.maximilianinzinger.com/privacy)")
+                }
             }
         }
         .formStyle(.grouped)
@@ -214,12 +216,12 @@ struct GeneralSettings: View {
         }
     }
 
-    private var updateStatus: String {
+    private var updateStatus: String? {
         if let switching = updates.switching { return switching.full }
         if let newer = updates.newer { return "Cicero \(newer.version) is available." }
         if let version = updates.readyVersion { return "Cicero \(version) is ready to install." }
         switch updates.status {
-        case .idle: return updates.isNightly ? "Nightly version." : "Stable version."
+        case .idle: return nil
         case .checking: return "Checking for updates"
         case .available(let version): return "Cicero \(version) is available."
         case .failed(let message): return "Couldn’t check for updates: \(message)"
@@ -257,35 +259,16 @@ struct GeneralSettings: View {
     }
 
     private var guessingExplanation: String {
-        let what = "If a font doesn’t state its classification, Cicero recognizes it from its letter shapes and, with Apple Intelligence, from its name. Everything stays on this Mac."
+        let what = "If a font doesn’t state its classification, Cicero tries to recognize it from its letter shapes and, with Apple Intelligence, from its name. Everything stays on this Mac."
         return switch ClassificationGuesser.availability {
         case .available: what
         case .notEnabled: what + " Turn on Apple Intelligence in System Settings to use names too."
         case .notReady: what + " Apple Intelligence is getting ready."
-        case .unavailable: "If a font doesn’t state its classification, Cicero recognizes it from its letter shapes. Everything stays on this Mac."
-        }
-    }
-
-    private var duplicateExplanation: String {
-        switch model.data.duplicateHandling {
-        case .ask: "Cicero shows each family you already have, and which version is newer, so you can skip the added file, add it as a copy or replace your copy with it."
-        case .addCopy: "Both stay in your library, and your copy stays in use."
-        case .skip: "The added file is left out, and your copy stays in use."
-        case .replace: "Your copy goes to the Trash, and the added file takes its place, under its name and in its folder. If your library has it more than once, or in files that don’t match, Cicero asks first."
+        case .unavailable: "If a font doesn’t state its classification, Cicero tries to recognize it from its letter shapes. Everything stays on this Mac."
         }
     }
 
     private var opensAtLogin: Bool { loginItem == .enabled || loginItem == .requiresApproval }
-
-    private var addingExplanation: String {
-        let place = model.data.installsIntoFontLibrary ? "Cicero’s Library" : "your Fonts folder"
-        return switch model.data.installMethod {
-        case .ask: "Cicero asks whether to copy them into \(place), move them there or leave them where they are. Microsoft Office can’t use fonts left where they are."
-        case .copy: "They’re copied into \(place) and activated. Originals stay where they are."
-        case .move: "They’re moved into \(place) and activated. Fonts in your locations stay where they are."
-        case .inPlace: "They’re listed under Added Fonts where they are, without being activated. Microsoft Office can’t use them."
-        }
-    }
 }
 
 private extension DuplicateHandling {
