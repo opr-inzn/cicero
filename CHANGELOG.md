@@ -11,6 +11,7 @@ Each version’s notes here become its release notes on the [releases page](http
 - **Zoom glyphs:** press ⌘+ and ⌘− on a font page to make glyph tiles bigger or smaller.
 - **Update track from your download:** a version you download yourself now sets the update track, Nightly for a nightly and Stable for a stable version.
 - **Font names in the preview text:** in **Preview Options**, click **Insert** to put **Family Name** or **Font Name** into your text, like “Räg” – {name}. Each font shows its own name there. Save the text as a preset to use it again.
+- **Usage statistics with your language:** if you share usage statistics, Cicero now also sends the first two languages set on your Mac, to help choose the languages to translate Cicero into. [Privacy](help/privacy.md#usage-statistics) has the details.
 - Performance improvements and bug fixes.
 
 ## 0.14.0

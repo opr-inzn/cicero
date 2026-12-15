@@ -28,13 +28,21 @@ enum UsageStatistics {
         let clientUser = SHA256.hash(data: Data(id.utf8)).map { String(format: "%02x", $0) }.joined()
         let sessionID = UUID().uuidString
         let isTestMode = isTestBuild
-        let payload = [
+        var languages: [String] = []
+        for language in Locale.preferredLanguages {
+            if let code = Locale.Language(identifier: language).languageCode?.identifier, !languages.contains(code) {
+                languages.append(code)
+            }
+        }
+        var payload = [
             "TelemetryDeck.AppInfo.version": version,
             "TelemetryDeck.AppInfo.buildNumber": build,
             "TelemetryDeck.Device.platform": "macOS",
             "TelemetryDeck.Device.systemVersion": "macOS \(system.majorVersion).\(system.minorVersion).\(system.patchVersion)",
             "TelemetryDeck.Device.systemMajorVersion": "macOS \(system.majorVersion)",
+            "TelemetryDeck.UserPreference.language": languages.first ?? "zz",
         ]
+        if languages.count > 1 { payload["secondLanguage"] = languages[1] }
         func signal(_ type: String, adding parameters: [String: String] = [:]) -> [String: Any] {
             ["appID": appID, "clientUser": clientUser, "sessionID": sessionID, "type": type, "isTestMode": isTestMode,
              "payload": payload.merging(parameters) { $1 }]
