@@ -317,14 +317,18 @@ private struct Header: View {
     private var summary: String {
         var parts: [String] = []
         if let foundry = model.foundryName(of: family) { parts.append(foundry) }
-        if family.isVariable { parts.append("Variable") }
+        if family.isVariable { parts.append(String(localized: "Variable")) }
         parts.append("\(family.stylesLabel) · \(activation)")
         return parts.joined(separator: " · ")
     }
 
     private var activation: String {
         let partly = family.faces.count { if case .appOnly = $0.state { true } else { false } }
-        let counts = [(family.activeCount, "active"), (partly, "partly active"), (family.faces.count - family.activeCount - partly, "inactive")]
+        let counts = [
+            (family.activeCount, String(localized: "active")),
+            (partly, String(localized: "partly active")),
+            (family.faces.count - family.activeCount - partly, String(localized: "inactive")),
+        ]
         return counts.filter { $0.0 > 0 }.map { "\($0.0.plain) \($0.1)" }.joined(separator: " · ")
     }
 
@@ -332,10 +336,10 @@ private struct Header: View {
 
     private var lockedReason: String {
         switch family.faces.first?.state.source {
-        case .macOS: "Installed with macOS, so it can’t be deactivated"
-        case .allUsers: "Installed for all users; only an administrator can deactivate or remove it"
-        case .app: "Installed and managed by another app"
-        default: "Managed outside Cicero"
+        case .macOS: String(localized: "Installed with macOS, so it can’t be deactivated")
+        case .allUsers: String(localized: "Installed for all users; only an administrator can deactivate or remove it")
+        case .app: String(localized: "Installed and managed by another app")
+        default: String(localized: "Managed outside Cicero")
         }
     }
 }

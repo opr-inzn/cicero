@@ -43,10 +43,14 @@ public struct LigatureGroup: Identifiable, Sendable {
     }
 
     public static let features: [(tag: String, name: String)] = [
-        ("liga", "Standard Ligatures"), ("dlig", "Discretionary Ligatures"), ("hlig", "Historical Ligatures"),
-        ("clig", "Contextual Ligatures"), ("rlig", "Required Ligatures"),
-        ("calt", "Contextual Alternates"), ("locl", "Localized Forms"),
-    ]
+            ("liga", String(localized: "Standard Ligatures")),
+            ("dlig", String(localized: "Discretionary Ligatures")),
+            ("hlig", String(localized: "Historical Ligatures")),
+            ("clig", String(localized: "Contextual Ligatures")),
+            ("rlig", String(localized: "Required Ligatures")),
+            ("calt", String(localized: "Contextual Alternates")),
+            ("locl", String(localized: "Localized Forms")),
+        ]
 
     public var name: String { Self.features.first { $0.tag == tag }?.name ?? tag }
 
@@ -619,14 +623,22 @@ public struct FeatureGlyph: Hashable, Sendable {
     }
 
     public static let features: [(tag: String, name: String, group: GlyphGroup)] = [
-        ("smcp", "Small Capitals", .smallCaps), ("c2sc", "Capitals to Small Capitals", .smallCaps),
-        ("tnum", "Tabular Figures", .tabularFigures),
-        ("sups", "Superscript", .superscripts), ("subs", "Subscript", .subscripts), ("sinf", "Scientific Inferiors", .subscripts),
-        ("numr", "Numerators", .numerators), ("dnom", "Denominators", .denominators), ("ordn", "Ordinals", .ordinals),
-        ("case", "Case-Sensitive Forms", .caseSensitiveForms), ("locl", "Localized Forms", .localizedForms),
-        ("init", "Initial Forms", .initialForms), ("medi", "Medial Forms", .medialForms), ("fina", "Final Forms", .finalForms),
-        ("isol", "Isolated Forms", .isolatedForms),
-    ]
+            ("smcp", String(localized: "Small Capitals"), .smallCaps),
+            ("c2sc", String(localized: "Capitals to Small Capitals"), .smallCaps),
+            ("tnum", String(localized: "Tabular Figures"), .tabularFigures),
+            ("sups", String(localized: "Superscript"), .superscripts),
+            ("subs", String(localized: "Subscript"), .subscripts),
+            ("sinf", String(localized: "Scientific Inferiors"), .subscripts),
+            ("numr", String(localized: "Numerators"), .numerators),
+            ("dnom", String(localized: "Denominators"), .denominators),
+            ("ordn", String(localized: "Ordinals"), .ordinals),
+            ("case", String(localized: "Case-Sensitive Forms"), .caseSensitiveForms),
+            ("locl", String(localized: "Localized Forms"), .localizedForms),
+            ("init", String(localized: "Initial Forms"), .initialForms),
+            ("medi", String(localized: "Medial Forms"), .medialForms),
+            ("fina", String(localized: "Final Forms"), .finalForms),
+            ("isol", String(localized: "Isolated Forms"), .isolatedForms),
+        ]
 
     static let letterGroups: [GlyphGroup] = [.smallCaps, .initialForms, .medialForms, .finalForms, .isolatedForms]
 

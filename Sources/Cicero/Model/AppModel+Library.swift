@@ -10,12 +10,12 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         // `folders` and `sets` are keys in the user's sidebar data (`SidebarPreferences.order`), so the cases can't follow the titles.
-        case .folders: "Locations"
-        case .sets: "Folders"
-        case .tags: "Tags"
-        case .foundries: "Foundries"
-        case .classifications: "Classifications"
-        case .characterSets: "Coverage"
+        case .folders: String(localized: "Locations")
+        case .sets: String(localized: "Folders")
+        case .tags: String(localized: "Tags")
+        case .foundries: String(localized: "Foundries")
+        case .classifications: String(localized: "Classifications")
+        case .characterSets: String(localized: "Coverage")
         }
     }
 
@@ -304,7 +304,7 @@ extension AppModel {
                 count += 1
                 if count == Self.placeSuggestionLimit { break }
             }
-            if !matches.isEmpty { sections.append((SidebarSection(rawValue: list)?.title ?? "Library", matches)) }
+            if !matches.isEmpty { sections.append((SidebarSection(rawValue: list)?.title ?? String(localized: "Library"), matches)) }
             if count == Self.placeSuggestionLimit { break }
         }
         return sections
@@ -340,7 +340,7 @@ extension AppModel {
             + (current == WatchedFolder.fontLibraryID.uuidString ? [WatchedFolder.fontLibraryID] : [])
         var result: [(id: String, title: String)] = []
         for folder in data.namedFolders {
-            result.append((folder.id.uuidString, folder.displayName))
+            result.append((folder.id.uuidString, folder.localizedDisplayName))
             if data.showsSubfolders(for: folder), let tree = library.folderTree(for: folder.id) {
                 func appendNodes(_ paths: [String], depth: Int) {
                     for rel in paths {

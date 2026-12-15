@@ -39,8 +39,8 @@ struct FamilyGroup: Identifiable {
         switch sort {
         case .added: return grouped(families, by: dateTitle())
         case .year: return grouped(families) { family in
-            guard let year = family.year else { return "Unknown Year" }
-            return year >= 2010 ? String(year) : "\(year / 10 * 10)s"
+            guard let year = family.year else { return String(localized: "Unknown Year") }
+            return year >= 2010 ? String(year) : String(localized: "\(year / 10 * 10)s")
         }
         default: return [FamilyGroup(title: nil, families: families)]
         }
@@ -63,10 +63,10 @@ struct FamilyGroup: Identifiable {
         let currentYear = calendar.component(.year, from: now)
         let locale = Locale.current.identifier
         return { family in
-            guard let date = family.dateAdded else { return "Unknown Date" }
-            if date >= today { return "Today" }
-            if date >= yesterday { return "Yesterday" }
-            if date >= week { return "Previous 7 Days" }
+            guard let date = family.dateAdded else { return String(localized: "Unknown Date") }
+            if date >= today { return String(localized: "Today") }
+            if date >= yesterday { return String(localized: "Yesterday") }
+            if date >= week { return String(localized: "Previous 7 Days") }
             let components = calendar.dateComponents([.year, .month], from: date)
             let year = components.year ?? 0, month = components.month ?? 0
             let key = MonthKey(year: year, month: month, currentYear: currentYear, locale: locale)

@@ -58,14 +58,14 @@ struct AxisControls: View {
         }
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
-                Text(axis.name).lineLimit(1)
+                Text(axis.localizedName).lineLimit(1)
                 Text(axis.tag).foregroundStyle(.secondary)
                 Spacer(minLength: 4)
-                ValueField(axis.name, value: value, range: range, step: axis.step, scope: family.id)
+                ValueField(axis.localizedName, value: value, range: range, step: axis.step, scope: family.id)
             }
             ValueSlider(value: value, range: range, step: axis.step)
         }
-        .help("\(axis.name) (\(axis.tag)), from \(Self.number(low)) to \(Self.number(high)), \(Self.number(axis.defaultValue)) by default")
+        .help("\(axis.localizedName) (\(axis.tag)), from \(Self.number(low)) to \(Self.number(high)), \(Self.number(axis.defaultValue)) by default")
     }
 
     private static func number(_ value: Double) -> String {

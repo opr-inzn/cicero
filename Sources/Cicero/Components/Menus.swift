@@ -108,10 +108,10 @@ struct FamilyMenu: View {
     }
 
     private var note: String? {
-        if families.first?.isAdobeFonts == true, families.first?.state == .active { return "From Adobe Fonts" }
+        if families.first?.isAdobeFonts == true, families.first?.state == .active { return String(localized: "From Adobe Fonts") }
         return switch families.first?.state {
-        case .appOnly(let app): "Available in \(FaceState.appDescription(app)) only"
-        case .system: "Installed with macOS"
+        case .appOnly(let app): String(localized: "Available in \(FaceState.appDescription(app)) only")
+        case .system: String(localized: "Installed with macOS")
         default: nil
         }
     }

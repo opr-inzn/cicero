@@ -10,15 +10,15 @@ public struct FontFeatureGroup: Identifiable, Sendable {
 
         public var name: String {
             switch self {
-            case .stylisticSets: "Stylistic Sets"
-            case .figures: "Figures"
-            case .letterCase: "Case"
-            case .ligatures: "Ligatures"
-            case .alternates: "Alternates"
-            case .spacing: "Spacing"
-            case .eastAsian: "East Asian Forms"
-            case .localized: "Localized Forms"
-            case .characterVariants: "Character Variants"
+            case .stylisticSets: String(localized: "Stylistic Sets")
+            case .figures: String(localized: "Figures")
+            case .letterCase: String(localized: "Case")
+            case .ligatures: String(localized: "Ligatures")
+            case .alternates: String(localized: "Alternates")
+            case .spacing: String(localized: "Spacing")
+            case .eastAsian: String(localized: "East Asian Forms")
+            case .localized: String(localized: "Localized Forms")
+            case .characterVariants: String(localized: "Character Variants")
             }
         }
     }
@@ -351,7 +351,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                     let listed = values.filter { $0.value != fallback }.map { value in
                         Choice(name: openTypeChoiceName(base: base, value: value.name), tag: tag, setting: FeatureSetting(tag: tag, value: value.value))
                     }
-                    control = Control(id: tag, name: shown, choices: [Choice(name: "Default", tag: nil, setting: nil)] + listed, isSwitch: false)
+                    control = Control(id: tag, name: shown, choices: [Choice(name: String(localized: "Default"), tag: nil, setting: nil)] + listed, isSwitch: false)
                 }
                 placed.append((kind, rank(ofTag: tag) ?? 100 + order, control.owning([.tag(tag)])))
             }
@@ -378,8 +378,8 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                 control = switchControl(id: "position", name: first.checkboxName, tag: first.tag,
                                         on: setting, off: positionOff, isOnByDefault: positionDefault != nil && positionOff != nil)
             } else {
-                let offChoice = Choice(name: "Default", tag: nil, setting: positionDefault != nil ? positionOff : nil)
-                control = Control(id: "position", name: "Position", choices: [offChoice] + positions, isSwitch: false)
+                let offChoice = Choice(name: String(localized: "Default"), tag: nil, setting: positionDefault != nil ? positionOff : nil)
+                control = Control(id: "position", name: String(localized: "Position"), choices: [offChoice] + positions, isSwitch: false)
                 control.defaultChoice = positionDefault
             }
             control.resting = positionResting
@@ -562,23 +562,23 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                 (typeName, nil)
             } else {
                 switch type {
-                case Int(kNumberCaseType): ("Style", 0)
-                case Int(kNumberSpacingType): ("Width", 1)
-                case Int(kVerticalPositionType): ("Position", 2)
-                case Int(kFractionsType): ("Fractions", 3)
-                case Int(kLowerCaseType): ("Lowercase", 0)
-                case Int(kUpperCaseType): ("Capitals", 1)
+                case Int(kNumberCaseType): (String(localized: "Style"), 0)
+                case Int(kNumberSpacingType): (String(localized: "Width"), 1)
+                case Int(kVerticalPositionType): (String(localized: "Position"), 2)
+                case Int(kFractionsType): (String(localized: "Fractions"), 3)
+                case Int(kLowerCaseType): (String(localized: "Lowercase"), 0)
+                case Int(kUpperCaseType): (String(localized: "Capitals"), 1)
                 default: (typeName, nil)
                 }
             }
             name = named.0
             rank = named.1
             let fallback = defaultOption?.selector
-            let defaultName = kindOverride == nil && type == Int(kFractionsType) ? "Off" : "Default"
+            let defaultName = kindOverride == nil && type == Int(kFractionsType) ? String(localized: "Off") : String(localized: "Default")
             let listed = options.map { option in
                 option.selector == fallback
                     ? Choice(name: defaultName, tag: nil, setting: nil)
-                    : Choice(name: kindOverride == nil ? (option.tag.flatMap { choiceNames[$0] } ?? (option.name == "No Change" ? "Off" : option.name)) : (option.name == "No Change" ? "Off" : option.name), tag: option.tag,
+                    : Choice(name: kindOverride == nil ? (option.tag.flatMap { choiceNames[$0] } ?? (option.name == "No Change" ? String(localized: "Off") : option.name)) : (option.name == "No Change" ? String(localized: "Off") : option.name), tag: option.tag,
                              setting: FeatureSetting(type: type, selector: option.selector))
             }
             choices = [Choice(name: defaultName, tag: nil, setting: nil)] + listed.filter { $0.setting != nil }
@@ -605,7 +605,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         }
 
         static func isUndoing(_ name: String) -> Bool {
-            ["Off", "None", "Normal", "Default"].contains(name) || name.hasPrefix("No ")
+            ["Off", "None", "Normal", "Default", String(localized: "Off"), String(localized: "Default")].contains(name) || name.hasPrefix("No ")
         }
     }
 
@@ -613,8 +613,8 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                                       isOnByDefault: Bool) -> Control {
         let shown = tag.flatMap { switchNames[$0] } ?? name
         let choices = [
-            Choice(name: "Off", tag: nil, setting: isOnByDefault ? off : nil),
-            Choice(name: "On", tag: tag, setting: isOnByDefault ? nil : on),
+            Choice(name: String(localized: "Off"), tag: nil, setting: isOnByDefault ? off : nil),
+            Choice(name: String(localized: "On"), tag: tag, setting: isOnByDefault ? nil : on),
         ]
         return Control(id: id, name: shown, choices: choices, isSwitch: true)
     }
@@ -1289,7 +1289,12 @@ public struct FontFeatureGroup: Identifiable, Sendable {
 
     private static func ligatureName(_ name: String) -> String {
         let short = name.hasSuffix(" Ligatures") ? String(name.dropLast(" Ligatures".count)) : name
-        return ["Common": "Standard", "Default": "Standard", "Rare": "Discretionary", "Additional": "Discretionary"][short] ?? short
+        return [
+            "Common": String(localized: "Standard"),
+            "Default": String(localized: "Standard"),
+            "Rare": String(localized: "Discretionary"),
+            "Additional": String(localized: "Discretionary"),
+        ][short] ?? short
     }
 
     private static func kind(ofTag tag: String) -> Kind? {
@@ -1322,19 +1327,54 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         return nil
     }
 
-    private static let choiceNames = [
-        "onum": "Oldstyle", "lnum": "Lining", "tnum": "Tabular", "pnum": "Proportional",
-        "sups": "Superior", "subs": "Inferior", "sinf": "Scientific Inferior", "ordn": "Ordinals",
-        "frac": "Diagonal", "afrc": "Stacked", "smcp": "Small Caps", "pcap": "Petite Caps", "c2sc": "Small Caps", "c2pc": "Petite Caps",
-    ]
+    private static let choiceNames: [String: String] = [
+            "onum": String(localized: "Oldstyle"),
+            "lnum": String(localized: "Lining"),
+            "tnum": String(localized: "Tabular"),
+            "pnum": String(localized: "Proportional"),
+            "sups": String(localized: "Superior"),
+            "subs": String(localized: "Inferior"),
+            "sinf": String(localized: "Scientific Inferior"),
+            "ordn": String(localized: "Ordinals"),
+            "frac": String(localized: "Diagonal"),
+            "afrc": String(localized: "Stacked"),
+            "smcp": String(localized: "Small Caps"),
+            "pcap": String(localized: "Petite Caps"),
+            "c2sc": String(localized: "Small Caps"),
+            "c2pc": String(localized: "Petite Caps"),
+        ]
 
-    static let switchNames = [
-        "onum": "Oldstyle", "lnum": "Lining", "tnum": "Tabular", "pnum": "Proportional", "zero": "Slashed Zero",
-        "sups": "Superiors", "subs": "Inferiors", "sinf": "Scientific Inferiors", "ordn": "Ordinals",
-        "frac": "Fractions", "afrc": "Stacked Fractions",
-        "smcp": "Small Caps", "pcap": "Petite Caps", "c2sc": "Caps to Small Caps", "c2pc": "Caps to Petite Caps",
-        "case": "Case-Sensitive Forms", "cpsp": "Capital Spacing", "unic": "Unicase", "titl": "Titling",
-        "liga": "Standard", "clig": "Contextual", "dlig": "Discretionary", "hlig": "Historical", "rlig": "Required",
-        "hkna": "Horizontal Kana Alternates", "calt": "Contextual", "salt": "Stylistic", "swsh": "Swash", "cswh": "Contextual Swash", "hist": "Historical Forms", "ornm": "Ornaments",
+    static let switchNames: [String: String] = [
+        "onum": String(localized: "Oldstyle"),
+        "lnum": String(localized: "Lining"),
+        "tnum": String(localized: "Tabular"),
+        "pnum": String(localized: "Proportional"),
+        "zero": String(localized: "Slashed Zero"),
+        "sups": String(localized: "Superiors"),
+        "subs": String(localized: "Inferiors"),
+        "sinf": String(localized: "Scientific Inferiors"),
+        "ordn": String(localized: "Ordinals"),
+        "frac": String(localized: "Fractions"),
+        "afrc": String(localized: "Stacked Fractions"),
+        "smcp": String(localized: "Small Caps"),
+        "pcap": String(localized: "Petite Caps"),
+        "c2sc": String(localized: "Caps to Small Caps"),
+        "c2pc": String(localized: "Caps to Petite Caps"),
+        "case": String(localized: "Case-Sensitive Forms"),
+        "cpsp": String(localized: "Capital Spacing"),
+        "unic": String(localized: "Unicase"),
+        "titl": String(localized: "Titling"),
+        "liga": String(localized: "Standard"),
+        "clig": String(localized: "Contextual"),
+        "dlig": String(localized: "Discretionary"),
+        "hlig": String(localized: "Historical"),
+        "rlig": String(localized: "Required"),
+        "hkna": String(localized: "Horizontal Kana Alternates"),
+        "calt": String(localized: "Contextual"),
+        "salt": String(localized: "Stylistic"),
+        "swsh": String(localized: "Swash"),
+        "cswh": String(localized: "Contextual Swash"),
+        "hist": String(localized: "Historical Forms"),
+        "ornm": String(localized: "Ornaments"),
     ]
 }

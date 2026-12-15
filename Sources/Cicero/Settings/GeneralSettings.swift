@@ -274,10 +274,10 @@ struct GeneralSettings: View {
 private extension DuplicateHandling {
     var title: String {
         switch self {
-        case .ask: "Ask Each Time"
-        case .addCopy: "Add as a Copy"
-        case .skip: "Skip"
-        case .replace: "Replace Existing Copy"
+        case .ask: String(localized: "Ask Each Time")
+        case .addCopy: String(localized: "Add as a Copy")
+        case .skip: String(localized: "Skip")
+        case .replace: String(localized: "Replace Existing Copy")
         }
     }
 }
@@ -285,10 +285,10 @@ private extension DuplicateHandling {
 private extension InstallMethod {
     func title(intoFontLibrary: Bool) -> String {
         switch self {
-        case .ask: "Ask Each Time"
-        case .copy: intoFontLibrary ? "Copy to Cicero’s Library" : "Copy to ~/Library/Fonts"
-        case .move: intoFontLibrary ? "Move to Cicero’s Library" : "Move to ~/Library/Fonts"
-        case .inPlace: "Leave Files in Place"
+        case .ask: String(localized: "Ask Each Time")
+        case .copy: intoFontLibrary ? String(localized: "Copy to Cicero’s Library") : String(localized: "Copy to ~/Library/Fonts")
+        case .move: intoFontLibrary ? String(localized: "Move to Cicero’s Library") : String(localized: "Move to ~/Library/Fonts")
+        case .inPlace: String(localized: "Leave Files in Place")
         }
     }
 }

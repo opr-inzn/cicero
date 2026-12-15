@@ -52,7 +52,7 @@ enum SearchItem: Hashable, Identifiable {
 
     var title: String {
         switch self {
-        case .place(_, let isExcluded, let title): isExcluded ? "Not \(title)" : title
+        case .place(_, let isExcluded, let title): isExcluded ? String(localized: "Not \(title)") : title
         case .family(_, let name): name
         }
     }
