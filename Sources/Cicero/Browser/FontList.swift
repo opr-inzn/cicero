@@ -323,18 +323,18 @@ nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
 
     @MainActor func title(_ model: AppModel) -> String {
         switch self {
-        case .status: "Status"
-        case .name: "Name"
-        case .preview: "Preview"
-        case .styles: "Styles"
-        case .classification: "Classification"
-        case .foundry: "Foundry"
-        case .designer: "Designer"
-        case .version: "Version"
-        case .year: "Year"
-        case .rating: "Rating"
-        case .added: "Date Added"
-        case .format: "Format"
+        case .status: String(localized: "Status")
+        case .name: String(localized: "Name")
+        case .preview: String(localized: "Preview")
+        case .styles: String(localized: "Styles")
+        case .classification: String(localized: "Classification")
+        case .foundry: String(localized: "Foundry")
+        case .designer: String(localized: "Designer")
+        case .version: String(localized: "Version")
+        case .year: String(localized: "Year")
+        case .rating: String(localized: "Rating")
+        case .added: String(localized: "Date Added")
+        case .format: String(localized: "Format")
         case .series(let id): model.characterSetSeries(id)?.name ?? ""
         case .characterSet(let id): model.characterSetName(id) ?? ""
         }
@@ -863,7 +863,9 @@ struct FontList: View {
         } else if resizeEdge(left, in: columns) == .trailing {
             ColumnDivider(resize: { resize(left, by: $0, widths: widths) }, endResize: endResize) { fitting = left }
         } else {
-            Color.clear.frame(width: FontListRow.spacing)
+            Rectangle().fill(.separator).frame(width: 1, height: 16)
+                .frame(width: FontListRow.spacing)
+                .frame(maxHeight: .infinity)
         }
     }
 

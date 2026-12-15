@@ -389,7 +389,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let menu = NSMenu()
-        let addFonts = NSMenuItem(title: "Add Fonts", action: #selector(addFonts), keyEquivalent: "")
+        let addFonts = NSMenuItem(title: String(localized: "Add Fonts"), action: #selector(addFonts), keyEquivalent: "")
         addFonts.target = self
         menu.addItem(addFonts)
         return menu

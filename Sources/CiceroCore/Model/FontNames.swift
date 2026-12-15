@@ -28,8 +28,8 @@ public enum FontNames {
         case 1: return names[0]
         case 2:
             let sorted = names.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-            return "\(sorted[0]) and \(sorted[1])"
-        default: return "\(names.count.plain) families"
+            return String(localized: "\(sorted[0]) and \(sorted[1])")
+        default: return String(localized: "\(names.count.plain) families")
         }
     }
 
@@ -47,10 +47,11 @@ public enum FontNames {
 }
 
 extension Sequence where Element == String {
-    public func listed(_ conjunction: String = "and") -> String {
+    public func listed(_ conjunction: String? = nil) -> String {
         // Not ListFormatter: it follows the Mac's language, not the app's.
         let items = Array(self)
         guard let last = items.last, items.count > 1 else { return items.first ?? "" }
-        return items.dropLast().joined(separator: ", ") + " \(conjunction) " + last
+        let joiner = conjunction ?? String(localized: "and")
+        return items.dropLast().joined(separator: ", ") + " \(joiner) " + last
     }
 }

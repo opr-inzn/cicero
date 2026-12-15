@@ -8,7 +8,7 @@ final class Updates {
     enum Track: String, CaseIterable, Identifiable {
         case stable, nightly
         var id: Self { self }
-        var title: String { self == .stable ? "Stable" : "Nightly" }
+        var title: String { self == .stable ? String(localized: "Stable") : String(localized: "Nightly") }
     }
 
     enum Status: Equatable {

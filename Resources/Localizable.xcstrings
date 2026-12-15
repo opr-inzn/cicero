@@ -1,0 +1,336 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%@ old files are in the Trash and %@ are in Cicero’s Inactive folder": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ old files are in the Bin and %@ are in Cicero’s Inactive folder"
+          }
+        }
+      }
+    },
+    "Align left, center or right": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Align left, centre or right"
+          }
+        }
+      }
+    },
+    "Can’t be replaced: your existing files and the added files organize the fonts differently.": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t be replaced: your existing files and the added files organise the fonts differently."
+          }
+        }
+      }
+    },
+    "Cicero couldn’t read these files. They may be damaged or not valid font files. Select any you want to move to the Trash.": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero couldn’t read these files. They may be damaged or not valid font files. Select any you want to move to the Bin."
+          }
+        }
+      }
+    },
+    "Cicero wants to move %lld files to the Trash.": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero wants to move %lld files to the Bin."
+          }
+        }
+      }
+    },
+    "Cicero wants to move “%@” to the Trash.": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero wants to move “%@” to the Bin."
+          }
+        }
+      }
+    },
+    "Color": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Colour"
+          }
+        }
+      }
+    },
+    "Couldn’t move %lld files to the Trash": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t move %lld files to the Bin"
+          }
+        }
+      }
+    },
+    "Couldn’t move %lld of %lld files to the Trash": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t move %lld of %lld files to the Bin"
+          }
+        }
+      }
+    },
+    "Couldn’t move the file to the Trash": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t move the file to the Bin"
+          }
+        }
+      }
+    },
+    "Fonts that come with macOS or an app can’t be moved to the Trash": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fonts that come with macOS or an app can’t be moved to the Bin"
+          }
+        }
+      }
+    },
+    "Gray": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grey"
+          }
+        }
+      }
+    },
+    "Localized Forms": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Localised Forms"
+          }
+        }
+      }
+    },
+    "Move %@ Files to Trash": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move %@ Files to Bin"
+          }
+        }
+      }
+    },
+    "Move %@ to the Trash?": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move %@ to the Bin?"
+          }
+        }
+      }
+    },
+    "Move 1 File to Trash": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move 1 File to Bin"
+          }
+        }
+      }
+    },
+    "Move Extra Copies to Trash": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Extra Copies to Bin"
+          }
+        }
+      }
+    },
+    "Move Style to Trash": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Style to Bin"
+          }
+        }
+      }
+    },
+    "Move Styles to Trash": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Styles to Bin"
+          }
+        }
+      }
+    },
+    "Move to Trash": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to Bin"
+          }
+        }
+      }
+    },
+    "Moved %lld files to the Trash": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved %lld files to the Bin"
+          }
+        }
+      }
+    },
+    "Moved to the Trash": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved to the Bin"
+          }
+        }
+      }
+    },
+    "Open the article. Wikipedia’s texts are under the CC BY-SA 4.0 license.": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the article. Wikipedia’s texts are under the CC BY-SA 4.0 licence."
+          }
+        }
+      }
+    },
+    "Randomize": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Randomise"
+          }
+        }
+      }
+    },
+    "Recognized from its name by Apple Intelligence": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognised from its name by Apple Intelligence"
+          }
+        }
+      }
+    },
+    "Recognized from the shapes of its letters": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognised from the shapes of its letters"
+          }
+        }
+      }
+    },
+    "Restore canceled": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore cancelled"
+          }
+        }
+      }
+    },
+    "Select extra copies to move to the Trash, keeping at least one copy of each font.": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select extra copies to move to the Bin, keeping at least one copy of each font."
+          }
+        }
+      }
+    },
+    "The old file is in the Trash": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The old file is in the Bin"
+          }
+        }
+      }
+    },
+    "The old files are in the Trash": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The old files are in the Bin"
+          }
+        }
+      }
+    },
+    "The same font appears in more than one file. You can move selected files to the Trash, and Cicero always keeps at least one copy of each font.": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The same font appears in more than one file. You can move selected files to the Bin, and Cicero always keeps at least one copy of each font."
+          }
+        }
+      }
+    },
+    "The same font is active from more than one file. macOS uses only one of them, so apps may get an older version. Keep one and remove the other copies. Selected files go to the Trash.": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The same font is active from more than one file. macOS uses only one of them, so apps may get an older version. Keep one and remove the other copies. Selected files go to the Bin."
+          }
+        }
+      }
+    },
+    "macOS and some apps cache font lists that can become stale after fonts change. Clearing them forces the lists to rebuild. You may need to restart your Mac afterward.": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS and some apps cache font lists that can become stale after fonts change. Clearing them forces the lists to rebuild. You may need to restart your Mac afterwards."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

@@ -89,14 +89,14 @@ extension AppModel {
         guard !plan.isEmpty else {
             let missing = families.filter { family in family.faces.contains { $0.isMissingFile && including(family, $0) } }
             let message = switch (missing.isEmpty, plan.protectedCount > 0) {
-            case (true, true): "Fonts that come with macOS or an app can’t be exported"
-            case (false, false): missing.count == 1 ? "“\(missing[0].name)” has no file in this location" : "These fonts have no file in this location"
-            case (false, true): "These fonts have no file in this location or come with macOS or an app"
-            case (true, false): "No fonts to export"
+            case (true, true): String(localized: "Fonts that come with macOS or an app can’t be exported")
+            case (false, false): missing.count == 1 ? String(localized: "“\(missing[0].name)” has no file in this location") : String(localized: "These fonts have no file in this location")
+            case (false, true): String(localized: "These fonts have no file in this location or come with macOS or an app")
+            case (true, false): String(localized: "No fonts to export")
             }
             return showToast(message)
         }
-        let defaultName = name ?? (families.count == 1 ? families[0].name : "\(families.count) Families")
+        let defaultName = name ?? (families.count == 1 ? families[0].name : String(localized: "\(families.count) Families"))
         guard let choice = ExportPanel.run(name: defaultName) else { return }
         // Replace in the save panel must never trash the fonts themselves, or a folder holding them.
         let kept = FontExporter.keptPaths(in: library, data: data, locations: locations)
@@ -109,7 +109,7 @@ extension AppModel {
             } catch let refusal as KeptItemError {
                 showToast(refusal.message)
             } catch {
-                showToast("Couldn’t export the fonts")
+                showToast(String(localized: "Couldn’t export the fonts"))
             }
         }
     }
@@ -158,15 +158,15 @@ extension AppModel {
         panel.allowedContentTypes = [.ciceroBackup] + [UTType(filenameExtension: LibraryBackup.fileExtension)].compactMap { $0 }
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        panel.prompt = "Choose"
-        panel.message = "Choose a Cicero backup to restore."
-        guard panel.runModal() == .OK, let url = panel.url, await downloadFirst([url.path], files: "Backup", to: .restore) else { return nil }
+        panel.prompt = String(localized: "Choose")
+        panel.message = String(localized: "Choose a Cicero backup to restore.")
+        guard panel.runModal() == .OK, let url = panel.url, await downloadFirst([url.path], files: String(localized: "Backup"), to: .restore) else { return nil }
         do {
             return try await LibraryBackup.open(url)
         } catch let failure as LibraryBackup.Failure {
             showToast(failure.message)
         } catch {
-            showToast("Couldn’t read the backup")
+            showToast(String(localized: "Couldn’t read the backup"))
         }
         return nil
     }
@@ -185,7 +185,7 @@ extension AppModel {
         if let fontResult, fontResult.cancelled {
             if let fallbackFolder { addFallbackFolder(fallbackFolder) }
             rescanQuietly()
-            return showToast("Restore canceled")
+            return showToast(String(localized: "Restore canceled"))
         }
 
         var restored = backup.userData(from: contents, fontLibrary: fontLibrary)
@@ -291,11 +291,11 @@ extension AppModel {
 private enum ExportPanel {
     static func run(name: String) -> (url: URL, format: FontExportFormat)? {
         let panel = NSSavePanel()
-        panel.title = "Export Fonts"
+        panel.title = String(localized: "Export Fonts")
         panel.directoryURL = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
         panel.canCreateDirectories = true
-        panel.prompt = "Export"
-        panel.nameFieldLabel = "Export As:"
+        panel.prompt = String(localized: "Export")
+        panel.nameFieldLabel = String(localized: "Export As:")
         panel.nameFieldStringValue = name
         let choice = ExportChoice()
         let picker = NSHostingView(rootView: FormatPicker(choice: choice) { [weak panel] in

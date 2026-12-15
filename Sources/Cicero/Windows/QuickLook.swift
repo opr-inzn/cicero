@@ -490,7 +490,7 @@ private struct FamilyQuickLook: View {
             return parts.joined(separator: " · ")
         }
         if let foundry = model.foundryName(of: family) { parts.append(foundry) }
-        if family.isVariable { parts.append("Variable") }
+        if family.isVariable { parts.append(String(localized: "Variable")) }
         parts.append(family.stylesLabel)
         parts.append(status)
         return parts.joined(separator: " · ")
@@ -499,7 +499,7 @@ private struct FamilyQuickLook: View {
     private var status: String {
         let labels = Set(family.faces.map(\.state.label))
         if labels.count == 1, let label = labels.first { return label }
-        return family.activeCount == family.faces.count ? "Active" : "\(family.activeCount.plain) of \(family.faces.count.plain) active"
+        return family.activeCount == family.faces.count ? String(localized: "Active") : String(localized: "\(family.activeCount.plain) of \(family.faces.count.plain) active")
     }
 }
 

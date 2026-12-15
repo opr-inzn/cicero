@@ -62,6 +62,18 @@ public struct AxisRange: Hashable, Sendable, Identifiable {
 
     public var id: String { tag }
 
+    public var localizedName: String {
+        switch tag {
+        case "wght": String(localized: "Weight")
+        case "wdth": String(localized: "Width")
+        case "opsz": String(localized: "Optical Size")
+        case "ital": String(localized: "Italic")
+        case "slnt": String(localized: "Slant")
+        case "GRAD": String(localized: "Grade")
+        default: name
+        }
+    }
+
     public init(tag: String, name: String, minimum: Double, maximum: Double, defaultValue: Double, isHidden: Bool = false) {
         self.tag = tag
         self.name = name
@@ -80,10 +92,10 @@ public enum Embedding: String, CaseIterable, Codable, Sendable {
 
     public var title: String {
         switch self {
-        case .installable: "Installable"
-        case .editable: "Editable"
-        case .previewAndPrint: "Preview & Print"
-        case .restricted: "Restricted"
+        case .installable: String(localized: "Installable")
+        case .editable: String(localized: "Editable")
+        case .previewAndPrint: String(localized: "Preview & Print")
+        case .restricted: String(localized: "Restricted")
         }
     }
 
@@ -112,29 +124,29 @@ public enum OpenTypeFeature: String, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .smallCaps: "Small Capitals"
-        case .capitalsToSmallCaps: "Capitals to Small Capitals"
-        case .petiteCaps: "Petite Capitals"
-        case .oldStyleFigures: "Old-Style Figures"
-        case .liningFigures: "Lining Figures"
-        case .tabularFigures: "Tabular Figures"
-        case .proportionalFigures: "Proportional Figures"
-        case .fractions: "Fractions"
-        case .superscript: "Superscript"
-        case .subscript: "Subscript"
-        case .ordinals: "Ordinals"
-        case .slashedZero: "Slashed Zero"
-        case .caseSensitiveForms: "Case-Sensitive Forms"
-        case .standardLigatures: "Standard Ligatures"
-        case .discretionaryLigatures: "Discretionary Ligatures"
-        case .contextualAlternates: "Contextual Alternates"
-        case .stylisticAlternates: "Stylistic Alternates"
-        case .stylisticSets: "Stylistic Sets"
-        case .characterVariants: "Character Variants"
-        case .swashes: "Swashes"
-        case .titling: "Titling Alternates"
-        case .historicalForms: "Historical Forms"
-        case .localizedForms: "Localized Forms"
+        case .smallCaps: String(localized: "Small Capitals")
+        case .capitalsToSmallCaps: String(localized: "Capitals to Small Capitals")
+        case .petiteCaps: String(localized: "Petite Capitals")
+        case .oldStyleFigures: String(localized: "Old-Style Figures")
+        case .liningFigures: String(localized: "Lining Figures")
+        case .tabularFigures: String(localized: "Tabular Figures")
+        case .proportionalFigures: String(localized: "Proportional Figures")
+        case .fractions: String(localized: "Fractions")
+        case .superscript: String(localized: "Superscript")
+        case .subscript: String(localized: "Subscript")
+        case .ordinals: String(localized: "Ordinals")
+        case .slashedZero: String(localized: "Slashed Zero")
+        case .caseSensitiveForms: String(localized: "Case-Sensitive Forms")
+        case .standardLigatures: String(localized: "Standard Ligatures")
+        case .discretionaryLigatures: String(localized: "Discretionary Ligatures")
+        case .contextualAlternates: String(localized: "Contextual Alternates")
+        case .stylisticAlternates: String(localized: "Stylistic Alternates")
+        case .stylisticSets: String(localized: "Stylistic Sets")
+        case .characterVariants: String(localized: "Character Variants")
+        case .swashes: String(localized: "Swashes")
+        case .titling: String(localized: "Titling Alternates")
+        case .historicalForms: String(localized: "Historical Forms")
+        case .localizedForms: String(localized: "Localized Forms")
         }
     }
 
@@ -347,20 +359,20 @@ public enum FaceState: Hashable, Sendable {
     }
 
     public static func appDescription(_ app: String) -> String {
-        app == "Adobe" ? "Adobe apps" : app
+        app == "Adobe" ? String(localized: "Adobe apps") : app
     }
 
     public var label: String {
         switch self {
-        case .active(.macOS): "Installed with macOS"
-        case .active(.allUsers): "Installed for all users"
-        case .active(.app): "Comes with an app"
-        case .active(.adobeFonts): "Adobe Fonts"
-        case .active(.temporary(.untilQuit)): "Active until Cicero quits"
-        case .active(.temporary(.whileAppsRun)): "Active while its app is open"
-        case .active: "Active"
-        case .inactive: "Inactive"
-        case .appOnly(let app): "Active in \(FaceState.appDescription(app))"
+        case .active(.macOS): String(localized: "Installed with macOS")
+        case .active(.allUsers): String(localized: "Installed for all users")
+        case .active(.app): String(localized: "Comes with an app")
+        case .active(.adobeFonts): String(localized: "Adobe Fonts")
+        case .active(.temporary(.untilQuit)): String(localized: "Active until Cicero quits")
+        case .active(.temporary(.whileAppsRun)): String(localized: "Active while its app is open")
+        case .active: String(localized: "Active")
+        case .inactive: String(localized: "Inactive")
+        case .appOnly(let app): String(localized: "Active in \(FaceState.appDescription(app))")
         }
     }
 }
@@ -429,6 +441,22 @@ public enum Classification: String, CaseIterable, Codable, Sendable {
     case ornamental = "Ornamental"
     case symbol = "Symbol"
     case unclassified = "Unclassified"
+
+    public var title: String {
+        switch self {
+        case .serif: String(localized: "Serif")
+        case .sansSerif: String(localized: "Sans Serif")
+        case .monospaced: String(localized: "Monospaced")
+        case .script: String(localized: "Script")
+        case .ornamental: String(localized: "Ornamental")
+        case .symbol: String(localized: "Symbol")
+        case .unclassified: String(localized: "Unclassified")
+        }
+    }
+
+    public static func localizedName(_ name: String) -> String {
+        Classification(rawValue: name)?.title ?? name
+    }
 }
 
 public enum FontFormat: String, CaseIterable, Codable, Sendable {
@@ -436,6 +464,15 @@ public enum FontFormat: String, CaseIterable, Codable, Sendable {
     case openTypeTrueType = "OpenType TrueType"
     case collection = "Font Collection"
     case other = "Other"
+
+    public var title: String {
+        switch self {
+        case .openTypePostScript: String(localized: "OpenType PostScript")
+        case .openTypeTrueType: String(localized: "OpenType TrueType")
+        case .collection: String(localized: "Font Collection")
+        case .other: String(localized: "Other")
+        }
+    }
 
     public static let fileExtensions: Set<String> = ["otf", "ttf", "ttc", "otc"]
 
@@ -628,7 +665,7 @@ public struct Family: Identifiable, Hashable, Sendable {
 
     public func hash(into hasher: inout Hasher) { hasher.combine(storage.fields) }
 
-    public var stylesLabel: String { faces.count == 1 ? "1 Style" : "\(faces.count) Styles" }
+    public var stylesLabel: String { faces.count == 1 ? String(localized: "1 Style") : String(localized: "\(faces.count) Styles") }
     public var styleAxes: [(tag: String, name: String)] {
         var names = ["wdth": "Width", "slnt": "Slant", "ital": "Italic"]
         var tags: [String] = []

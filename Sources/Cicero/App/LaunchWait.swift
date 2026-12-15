@@ -28,7 +28,7 @@ enum LaunchWait {
         showedMessage = true
         let app = NSApplication.shared
         let alert = NSAlert()
-        alert.addButton(withTitle: "Quit")
+        alert.addButton(withTitle: String(localized: "Quit"))
         let outcome = Outcome()
         let show: @MainActor @Sendable (AppLock.Holder) -> Void = { other in
             guard other != outcome.shown else { return }
@@ -62,11 +62,11 @@ enum LaunchWait {
     private static func message(_ holder: AppLock.Holder) -> (String, String) {
         switch holder {
         case .command:
-            ("Waiting for the Cicero CLI", "The Cicero CLI is making a change. Cicero will open as soon as it’s done.")
+            (String(localized: "Waiting for the Cicero CLI"), String(localized: "The Cicero CLI is making a change. Cicero will open as soon as it’s done."))
         case .app(let name):
-            ("Another Copy of Cicero Is Open", "“\(name)” uses the same fonts and data. Quit it to open this copy of Cicero.")
+            (String(localized: "Another Copy of Cicero Is Open"), String(localized: "“\(name)” uses the same fonts and data. Quit it to open this copy of Cicero."))
         case .unknown:
-            ("Waiting for Cicero’s Data", "Another copy of Cicero or the Cicero CLI is using the same fonts and data. Cicero will open as soon as it’s done.")
+            (String(localized: "Waiting for Cicero’s Data"), String(localized: "Another copy of Cicero or the Cicero CLI is using the same fonts and data. Cicero will open as soon as it’s done."))
         }
     }
 }

@@ -9,43 +9,83 @@ private struct FeatureChoices {
 
     var settings: [FeatureSetting] { model.familyFeatures[family.id] ?? [] }
 
+    private var search: [FeatureSetting] { model.searchFeatures(for: face) }
+
     func shown(_ control: FontFeatureGroup.Control) -> String? { control.shown(in: model.features(for: family, face: face)) }
+
+    func figureFeatures(for choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control, other: FontFeatureGroup.Control) -> [FeatureSetting] {
+        let search = self.search
+        let current = effective(with: settings, over: search)
+        let features = control.shown(in: current) == choice.id || control.isDisabled(choice, in: current)
+            ? current
+            : effective(with: selecting(choice, in: control, over: search), over: search)
+        return [control.chosen(in: features).setting, other.chosen(in: features).setting]
+            .compactMap { $0 }
+            .sorted { $0.key < $1.key }
+    }
 
     func isDisabled(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) -> Bool {
         control.isDisabled(choice, in: model.features(for: family, face: face))
     }
 
-    func toUnset(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) {
-        if let paired = control.choosing(choice, in: settings, over: model.searchFeatures(for: face)) {
-            return change(to: paired)
-        }
-        if isSearched(control), choice.setting != nil { return choose(choice, in: control) }
-        chooseOverSearch(control.choices[0], in: control)
+    func select(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) {
+        change(to: selecting(choice, in: control, over: search))
     }
 
     func toDefault(_ control: FontFeatureGroup.Control) {
-        if let paired = control.choosing(control.choices[0], in: settings, over: model.searchFeatures(for: face)) {
-            return change(to: paired)
-        }
-        chooseOverSearch(control.choices[0], in: control)
+        change(to: defaulting(control, over: search))
     }
 
-    private func isSearched(_ control: FontFeatureGroup.Control) -> Bool {
-        model.searchFeatures(for: face).contains { control.settings.contains($0) && !control.isAlwaysNeutral($0) }
+    private func selecting(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control, over search: [FeatureSetting]) -> [FeatureSetting] {
+        if control.defaultChoice == nil, choice.id == control.choices[0].id {
+            return defaulting(control, over: search)
+        }
+        if control.choices[0].setting == nil, choice.id == control.defaultChoice {
+            return unsetting(choice, in: control, over: search)
+        }
+        return choosing(choice, in: control, over: search)
+    }
+
+    private func unsetting(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control, over search: [FeatureSetting]) -> [FeatureSetting] {
+        if let paired = control.choosing(choice, in: settings, over: search) { return paired }
+        if isSearched(control, in: search), choice.setting != nil { return choosing(choice, in: control, over: search) }
+        return choosingOverSearch(control.choices[0], in: control, over: search)
+    }
+
+    private func defaulting(_ control: FontFeatureGroup.Control, over search: [FeatureSetting]) -> [FeatureSetting] {
+        if let paired = control.choosing(control.choices[0], in: settings, over: search) { return paired }
+        return choosingOverSearch(control.choices[0], in: control, over: search)
+    }
+
+    private func isSearched(_ control: FontFeatureGroup.Control, in search: [FeatureSetting]) -> Bool {
+        search.contains { control.settings.contains($0) && !control.isAlwaysNeutral($0) }
+    }
+
+    private func choosingOverSearch(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control, over search: [FeatureSetting]) -> [FeatureSetting] {
+        let list = control.choosing(choice, in: settings)
+        guard choice.setting == nil, isSearched(control, in: search), let resting = control.defaultSetting else { return list }
+        return list + [resting]
+    }
+
+    private func choosing(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control, over search: [FeatureSetting]) -> [FeatureSetting] {
+        control.choosing(choice, in: settings, over: search) ?? control.choosing(choice, in: settings)
+    }
+
+    private func effective(with saved: [FeatureSetting], over search: [FeatureSetting]) -> [FeatureSetting] {
+        saved + search.filter { feature in !saved.contains { $0.feature == feature.feature } }
     }
 
     private func chooseOverSearch(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) {
-        let list = control.choosing(choice, in: settings)
-        guard choice.setting == nil, isSearched(control), let resting = control.defaultSetting else { return change(to: list) }
-        change(to: list + [resting])
+        change(to: choosingOverSearch(choice, in: control, over: search))
     }
 
     func hasEffect(in groups: [FontFeatureGroup]) -> Bool {
         let controls = groups.flatMap(\.controls)
-        let searched = Set(model.searchFeatures(for: face).map(\.feature))
+        let search = self.search
+        let searched = Set(search.map(\.feature))
         return settings.contains { setting in
             if let control = controls.first(where: { $0.settings.contains(setting) }) {
-                return !control.isAlwaysNeutral(setting) || isSearched(control)
+                return !control.isAlwaysNeutral(setting) || isSearched(control, in: search)
             }
             return !controls.contains { $0.resting == setting } || searched.contains(setting.feature)
         }
@@ -66,7 +106,7 @@ private struct FeatureChoices {
     }
 
     func choose(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) {
-        change(to: control.choosing(choice, in: settings, over: model.searchFeatures(for: face)) ?? control.choosing(choice, in: settings))
+        change(to: choosing(choice, in: control, over: search))
     }
 
     func reset() { change(to: []) }
@@ -90,7 +130,6 @@ private struct FeatureList: View {
     var body: some View {
         let choices = FeatureChoices(model: model, family: family, face: face)
         let found = FeatureSampleStore.shared.samples(for: face, shown: Self.sampled(groups))
-        let samples = found.pairs
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(groups) { group in
@@ -106,7 +145,7 @@ private struct FeatureList: View {
                                     .help("Turn every feature back to the font’s default")
                             }
                         }
-                        controls(group, choices, samples)
+                        controls(group, choices, found)
                     }
                 }
             }
@@ -126,20 +165,28 @@ private struct FeatureList: View {
         }
     }
 
-    private func controls(_ group: FontFeatureGroup, _ choices: FeatureChoices, _ samples: [String: SamplePair.Images]) -> some View {
+    private func controls(_ group: FontFeatureGroup, _ choices: FeatureChoices, _ found: SamplePair.Found) -> some View {
+        let samples = found.pairs
         let blocks = Self.checkboxed(group)
         let pickers = group.controls.filter { !$0.isSwitch && !blocks.map(\.id).contains($0.id) }
         let isFigures = group.kind == .figures
+        let figurePairs = isFigures ? blocks.filter(\.isFigurePair) : []
         let shown = blocks.flatMap { control in control.choices.dropFirst().map { FeatureSamples.key(control, $0) } }
             + group.controls.filter(\.isSwitch).map { FeatureSamples.key($0, $0.choices[1]) }
-        let columns = SamplePair.columns(for: shown.compactMap { samples[$0] })
+        let extra = isFigures ? Array(found.figures.values) : []
+        let columns = SamplePair.columns(for: shown.compactMap { samples[$0] } + extra)
         let column = isFigures ? columns?.afterOnly : columns
         return VStack(alignment: .leading, spacing: 6) {
             ForEach(blocks) { control in
+                let otherFigure = figurePairs.count == 2 && control.isFigurePair
+                    ? figurePairs.first { $0.id != control.id }
+                    : nil
                 if control.id != blocks.first?.id { Divider() }
                 if control.isFigurePair, control.defaultChoice == nil {
-                    Toggle(isOn: Binding { choices.shown(control) == control.choices[0].id } set: { if $0 { choices.toDefault(control) } }) {
-                        label("Default", tag: nil, sample: Self.plain(control.choices.dropFirst().compactMap { samples[FeatureSamples.key(control, $0)] }), column: column)
+                    let defaultSample = otherFigure.flatMap { figureSample(for: control.choices[0], in: control, other: $0, choices: choices, found: found) }
+                        ?? Self.plain(control.choices.dropFirst().compactMap { samples[FeatureSamples.key(control, $0)] })
+                    Toggle(isOn: Binding { choices.shown(control) == control.choices[0].id } set: { if $0 { choices.select(control.choices[0], in: control) } }) {
+                        label("Default", tag: nil, sample: defaultSample, column: column)
                     }
                     .toggleStyle(.checkbox)
                     .disabled(choices.isDisabled(control.choices[0], in: control))
@@ -147,22 +194,20 @@ private struct FeatureList: View {
                 ForEach(control.choices.dropFirst().sorted { $0.id == control.defaultChoice && $1.id != control.defaultChoice }) { choice in
                     let isDefault = choice.id == control.defaultChoice
                     let hasOff = control.choices[0].setting != nil
+                    let sample = otherFigure.flatMap { figureSample(for: choice, in: control, other: $0, choices: choices, found: found) }
+                        ?? samples[FeatureSamples.key(control, choice)]
                     Toggle(isOn: Binding {
                         choices.shown(control) == choice.id
                     } set: {
                         if $0 {
-                            if !hasOff && isDefault {
-                                choices.toUnset(choice, in: control)
-                            } else {
-                                choices.choose(choice, in: control)
-                            }
+                            choices.select(choice, in: control)
                         } else if hasOff {
                             choices.choose(control.choices[0], in: control)
                         } else {
                             choices.toDefault(control)
                         }
                     }) {
-                        label(choice.checkboxName, tag: choice.tag, sample: samples[FeatureSamples.key(control, choice)], column: column, isDefault: isDefault)
+                        label(choice.checkboxName, tag: choice.tag, sample: sample, column: column, isDefault: isDefault)
                     }
                     .toggleStyle(.checkbox)
                     .disabled(choices.isDisabled(choice, in: control))
@@ -181,6 +226,22 @@ private struct FeatureList: View {
             if !blocks.isEmpty, group.controls.contains(where: \.isSwitch) { Divider() }
             ForEach(group.controls.filter(\.isSwitch)) { row($0, choices, samples[FeatureSamples.key($0, $0.choices[1])], column: column) }
         }
+    }
+
+    private func figureSample(
+        for choice: FontFeatureGroup.Choice,
+        in control: FontFeatureGroup.Control,
+        other: FontFeatureGroup.Control,
+        choices: FeatureChoices,
+        found: SamplePair.Found
+    ) -> SamplePair.Images? {
+        let template = found.figureSamples[FeatureSamples.key(control, choice)]
+            ?? control.choices.dropFirst().compactMap { found.figureSamples[FeatureSamples.key(control, $0)] }.first
+            ?? other.choices.dropFirst().compactMap { found.figureSamples[FeatureSamples.key(other, $0)] }.first
+        guard let template else { return nil }
+        let features = choices.figureFeatures(for: choice, in: control, other: other)
+        let key = SamplePair.FigureKey(text: template.text, focus: template.focus, lead: template.lead, features: features)
+        return found.figures[key]
     }
 
     private static func plain(_ pairs: [SamplePair.Images]) -> SamplePair.Images? {
@@ -220,23 +281,26 @@ private struct FeatureList: View {
     private func label(_ name: String, tag: String?, sample: SamplePair.Images? = nil, column: SamplePair.Columns? = nil, isDefault: Bool = false) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             if let column {
-                ZStack {
-                    Color.clear.frame(width: column.width, height: 1)
-                    if let sample { SamplePair(images: sample, columns: column) }
-                }
-                .alignmentGuide(.firstTextBaseline) { dimensions in
-                    sample?.baseline ?? dimensions[.bottom]
-                }
+                Color.clear
+                    .frame(width: column.width, height: SamplePair.rowHeight)
+                    .overlay(alignment: .top) {
+                        if let sample {
+                            SamplePair(images: sample, columns: column)
+                                .offset(y: SamplePair.rowBaseline - sample.baseline)
+                        }
+                    }
+                    .alignmentGuide(.firstTextBaseline) { _ in SamplePair.rowBaseline }
             }
             Text(name).lineLimit(1)
             if let tag, tag != name { Text(tag).lineLimit(1).fixedSize().foregroundStyle(.secondary) }
             if isDefault, name != "Default" { Text("default").lineLimit(1).fixedSize().foregroundStyle(.tertiary) }
         }
+        .frame(height: SamplePair.rowHeight)
     }
 }
 
-struct SamplePair: View {
-    struct Columns {
+struct SamplePair: View, Equatable {
+    struct Columns: Equatable {
         let before: CGFloat
         let after: CGFloat
         var showsBefore = true
@@ -249,15 +313,28 @@ struct SamplePair: View {
         }
     }
 
-    struct Images: @unchecked Sendable {
+    nonisolated struct Images: Equatable, @unchecked Sendable {
         let before: NSImage
         let after: NSImage
         let baseline: CGFloat
         let isBeforePlain: Bool
+
+        static func == (a: Images, b: Images) -> Bool {
+            a.before === b.before && a.after === b.after && a.baseline == b.baseline && a.isBeforePlain == b.isBeforePlain
+        }
     }
 
-    struct Found: @unchecked Sendable {
+    nonisolated struct FigureKey: Hashable, Sendable {
+        let text: String
+        let focus: Range<Int>?
+        let lead: String?
+        let features: [FeatureSetting]
+    }
+
+    nonisolated struct Found: @unchecked Sendable {
         var pairs: [String: Images] = [:]
+        var figureSamples: [String: FeatureSample] = [:]
+        var figures: [FigureKey: Images] = [:]
     }
 
     let images: Images
@@ -265,9 +342,12 @@ struct SamplePair: View {
 
     static let arrow: CGFloat = 9
     static let gap: CGFloat = 3
-    private static let size: CGFloat = 15
-    private static let tallest: CGFloat = 22
-    private static let widest: CGFloat = 40
+    nonisolated static let rowHeight: CGFloat = 18
+    nonisolated static let rowBaseline: CGFloat = 13.5
+    nonisolated static let height: CGFloat = 22
+    nonisolated static let baseline: CGFloat = 16
+    nonisolated private static let size: CGFloat = 15
+    nonisolated private static let widest: CGFloat = 40
 
     var body: some View {
         HStack(spacing: Self.gap) {
@@ -282,64 +362,92 @@ struct SamplePair: View {
         }
     }
 
-    nonisolated static func found(_ samples: [String: FeatureSample], face: FontFace) -> Found {
-        Found(pairs: samples.compactMapValues { images(for: $0, face: face) })
+    nonisolated static func found(_ samples: [String: FeatureSample], shown: [FeatureSamples.Shown], face: FontFace) -> Found {
+        let pairs = samples.compactMapValues { images(for: $0, face: face) }
+        var figureControls: [FontFeatureGroup.Control] = []
+        var seenControls = Set<String>()
+        for item in shown where item.control.isFigurePair {
+            if seenControls.insert(item.control.id).inserted { figureControls.append(item.control) }
+        }
+        guard figureControls.count == 2 else { return Found(pairs: pairs) }
+        var figureSamples: [String: FeatureSample] = [:]
+        var templates: [FigureKey] = []
+        var seenTemplates = Set<FigureKey>()
+        for control in figureControls {
+            for choice in control.choices.dropFirst() {
+                let key = FeatureSamples.key(control, choice)
+                guard let sample = samples[key] else { continue }
+                figureSamples[key] = sample
+                let template = FigureKey(text: sample.text, focus: sample.focus, lead: sample.lead, features: [])
+                if seenTemplates.insert(template).inserted { templates.append(template) }
+            }
+        }
+        var figures: [FigureKey: Images] = [:]
+        let firstSettings: [FeatureSetting?] = [nil] + figureControls[0].settings
+        let secondSettings: [FeatureSetting?] = [nil] + figureControls[1].settings
+        for template in templates {
+            for first in firstSettings {
+                for second in secondSettings {
+                    let features = [first, second].compactMap { $0 }.sorted { $0.key < $1.key }
+                    let key = FigureKey(text: template.text, focus: template.focus, lead: template.lead, features: features)
+                    if figures[key] == nil,
+                       let drawn = image(for: template.text, focus: template.focus, lead: template.lead, face: face, features: features) {
+                        figures[key] = Images(before: drawn, after: drawn, baseline: baseline, isBeforePlain: features.isEmpty)
+                    }
+                }
+            }
+        }
+        return Found(pairs: pairs, figureSamples: figureSamples, figures: figures)
     }
 
     static func columns(for pairs: [Images]) -> Columns? {
         guard !pairs.isEmpty else { return nil }
-        let side = pairs.flatMap { [$0.before.size.width, $0.after.size.width] }.max() ?? 0
-        return Columns(before: side, after: side)
+        let before = pairs.map(\.before.size.width).max() ?? 0
+        let after = pairs.map(\.after.size.width).max() ?? 0
+        return Columns(before: before, after: after)
     }
 
     private nonisolated static func images(for sample: FeatureSample, face: FontFace) -> Images? {
-        let lead = sample.lead.map { line($0, face: face, features: []) }
-        let leadWidth = lead.map { CGFloat(CTLineGetTypographicBounds($0, nil, nil, nil)) } ?? 0
-        let leadInk = lead.map { CTLineGetBoundsWithOptions($0, .useGlyphPathBounds) } ?? .null
-        let lines = [sample.off, sample.on].map { line(sample.text, face: face, features: $0) }
-        let pieces = lines.map { line in sample.focus.map { glyphs(of: line, in: $0) } }
-        let starts = pieces.map { pieces in leadWidth - (pieces?.flatMap { $0.positions.map(\.x) }.min() ?? 0) }
-        let inks = zip(zip(lines, pieces), starts).map { drawing, start in
-            let (line, pieces) = drawing
-            return leadInk.union((pieces.map(ink) ?? CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)).offsetBy(dx: start, dy: 0))
-        }.map { $0.isNull ? .zero : $0 }
-        let inkTop = inks.map(\.maxY).max() ?? 0
-        let inkBottom = inks.map(\.minY).min() ?? 0
-        guard inkTop > inkBottom else { return nil }
-        let top = max(0, inkTop) + 2
-        let bottom = min(0, inkBottom) - 2
-        let wide = (inks.map(\.width).max() ?? 0) + 4
-        let scale = min(1, tallest / (top - bottom), widest / max(1, wide))
-        let height = min(tallest, max(1, ((top - bottom) * scale).rounded(.up)))
-        let drawn = zip(zip(lines, pieces), zip(starts, inks)).map { drawing, placing in
-            let (line, pieces) = drawing
-            let (start, ink) = placing
-            let image = NSImage(size: NSSize(width: max(1, ((ink.width + 4) * scale).rounded(.up)), height: height), flipped: false) { _ in
-                guard let context = NSGraphicsContext.current?.cgContext else { return false }
-                context.scaleBy(x: scale, y: scale)
-                context.setFillColor(NSColor.black.cgColor)
-                let x = 2 - ink.minX
-                if let lead {
-                    context.textPosition = CGPoint(x: x, y: -bottom)
-                    CTLineDraw(lead, context)
-                }
-                guard let pieces else {
-                    context.textPosition = CGPoint(x: x + start, y: -bottom)
-                    CTLineDraw(line, context)
-                    return true
-                }
-                // CTLineDraw leaves the text position at the end of the line, and CTFontDrawGlyphs adds it to every position.
-                context.textPosition = .zero
-                for piece in pieces {
-                    let positions = piece.positions.map { CGPoint(x: $0.x + x + start, y: $0.y - bottom) }
-                    CTFontDrawGlyphs(piece.font, piece.glyphs, positions, piece.glyphs.count, context)
-                }
+        guard let before = image(for: sample.text, focus: sample.focus, lead: sample.lead, face: face, features: sample.off),
+              let after = image(for: sample.text, focus: sample.focus, lead: sample.lead, face: face, features: sample.on) else { return nil }
+        return Images(before: before, after: after, baseline: baseline, isBeforePlain: sample.off.isEmpty)
+    }
+
+    private nonisolated static func image(for text: String, focus: Range<Int>?, lead: String?, face: FontFace, features: [FeatureSetting]) -> NSImage? {
+        let leadLine = lead.map { line($0, face: face, features: []) }
+        let leadWidth = leadLine.map { CGFloat(CTLineGetTypographicBounds($0, nil, nil, nil)) } ?? 0
+        let leadInk = leadLine.map { CTLineGetBoundsWithOptions($0, .useGlyphPathBounds) } ?? .null
+        let mainLine = line(text, face: face, features: features)
+        let pieces = focus.map { glyphs(of: mainLine, in: $0) }
+        let start = leadWidth - (pieces?.flatMap { $0.positions.map(\.x) }.min() ?? 0)
+        let rawInk = leadInk.union((pieces.map(ink) ?? CTLineGetBoundsWithOptions(mainLine, .useGlyphPathBounds)).offsetBy(dx: start, dy: 0))
+        let bounds = rawInk.isNull ? .zero : rawInk
+        guard bounds.maxY > bounds.minY else { return nil }
+        let width = min(widest, max(1, (bounds.width + 4).rounded(.up)))
+        let baselineY = height - baseline
+        let image = NSImage(size: NSSize(width: width, height: height), flipped: false) { _ in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.setFillColor(NSColor.black.cgColor)
+            let x = (width - bounds.width) / 2 - bounds.minX
+            if let leadLine {
+                context.textPosition = CGPoint(x: x, y: baselineY)
+                CTLineDraw(leadLine, context)
+            }
+            guard let pieces else {
+                context.textPosition = CGPoint(x: x + start, y: baselineY)
+                CTLineDraw(mainLine, context)
                 return true
             }
-            image.isTemplate = true
-            return image
+            // CTLineDraw leaves the text position at the end of the line, and CTFontDrawGlyphs adds it to every position.
+            context.textPosition = .zero
+            for piece in pieces {
+                let positions = piece.positions.map { CGPoint(x: $0.x + x + start, y: $0.y + baselineY) }
+                CTFontDrawGlyphs(piece.font, piece.glyphs, positions, piece.glyphs.count, context)
+            }
+            return true
         }
-        return Images(before: drawn[0], after: drawn[1], baseline: height + bottom * scale, isBeforePlain: sample.off.isEmpty)
+        image.isTemplate = true
+        return image
     }
 
     private nonisolated static func line(_ text: String, face: FontFace, features: [FeatureSetting]) -> CTLine {
@@ -426,7 +534,7 @@ final class FeatureSampleStore {
         let task = Task {
             let work = Task.detached(priority: .userInitiated) { () -> SamplePair.Found? in
                 guard let samples = FeatureSamples.find(shown, face: face), !Task.isCancelled else { return nil }
-                return SamplePair.found(samples, face: face)
+                return SamplePair.found(samples, shown: shown, face: face)
             }
             let found = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
             guard loading[key] != nil else { return }

@@ -168,9 +168,9 @@ enum Appearance: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .system: "System"
-        case .light: "Light"
-        case .dark: "Dark"
+        case .system: String(localized: "System")
+        case .light: String(localized: "Light")
+        case .dark: String(localized: "Dark")
         }
     }
 
@@ -193,9 +193,9 @@ enum BrowserMode: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .list: "List"
-        case .grid: "Grid"
-        case .specimens: "Specimens"
+        case .list: String(localized: "List")
+        case .grid: String(localized: "Grid")
+        case .specimens: String(localized: "Specimens")
         }
     }
 

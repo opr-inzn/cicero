@@ -6,8 +6,8 @@ enum CompareLayout: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .stacked: "Stacked"
-        case .overlay: "Overlay"
+        case .stacked: String(localized: "Stacked")
+        case .overlay: String(localized: "Overlay")
         }
     }
 }

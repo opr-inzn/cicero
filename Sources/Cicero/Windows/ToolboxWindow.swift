@@ -6,8 +6,8 @@ enum ToolboxTab: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .text: "Text"
-        case .languages: "Languages"
+        case .text: String(localized: "Text")
+        case .languages: String(localized: "Languages")
         }
     }
 }
@@ -122,9 +122,9 @@ private struct TextTab: View {
 
     private var summary: String {
         guard !query.text.isEmpty else { return "" }
-        let count = matches.count == 1 ? "1 Family" : "\(matches.count.plain) Families"
+        let count = matches.count == 1 ? String(localized: "1 Family") : String(localized: "\(matches.count.plain) Families")
         if let progress = model.coverageProgress {
-            return "\(count) · checking characters, \(progress.done.plain) of \(progress.total.plain)…"
+            return String(localized: "\(count) · checking characters, \(progress.done.plain) of \(progress.total.plain)…")
         }
         return count
     }

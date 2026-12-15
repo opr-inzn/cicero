@@ -119,18 +119,26 @@ extension ActivationEngine {
             message = Self.message("Replaced", "replace", succeeded: 0, failed: failed.count,
                                    undone: FontNames.describe(FontNames.fonts(inFiles: failed)))
         } else {
-            let names = FontNames.describe(FontNames.fonts(inFiles: done.map(new))) ?? (done.count == 1 ? "1 file" : "\(done.count) files")
+            let names = FontNames.describe(FontNames.fonts(inFiles: done.map(new))) ?? (done.count == 1 ? String(localized: "1 file") : String(localized: "\(done.count) files"))
             let trashed = done.count - keptAside
-            message = "Replaced \(names). " + (keptAside == 0 ? (done.count == 1 ? "The old file is in the Trash" : "The old files are in the Trash")
-                : trashed == 0 ? (done.count == 1 ? "The old file is in Cicero’s Inactive folder" : "The old files are in Cicero’s Inactive folder")
-                : "\(trashed.plain) old \(trashed == 1 ? "file is" : "files are") in the Trash and \(keptAside.plain) \(keptAside == 1 ? "is" : "are") in Cicero’s Inactive folder")
+            let whereOld: String
+            if keptAside == 0 {
+                whereOld = done.count == 1 ? String(localized: "The old file is in the Trash") : String(localized: "The old files are in the Trash")
+            } else if trashed == 0 {
+                whereOld = done.count == 1 ? String(localized: "The old file is in Cicero’s Inactive folder") : String(localized: "The old files are in Cicero’s Inactive folder")
+            } else {
+                whereOld = String(localized: "\(trashed.plain) old files are in the Trash and \(keptAside.plain) are in Cicero’s Inactive folder")
+            }
+            message = String(localized: "Replaced \(names). \(whereOld)")
             if !failed.isEmpty {
                 let undone = FontNames.describe(FontNames.fonts(inFiles: failed.filter { fm.fileExists(atPath: $0) }))
-                message += ". Couldn’t replace " + (undone ?? (failed.count == 1 ? "1 file" : "\(failed.count.plain) files"))
+                    ?? (failed.count == 1 ? String(localized: "1 file") : String(localized: "\(failed.count.plain) files"))
+                message += String(localized: ". Couldn’t replace \(undone)")
             }
             if !notReactivated.isEmpty {
                 let stayedOff = FontNames.describe(FontNames.fonts(inFiles: notReactivated))
-                message += ". Couldn’t turn " + (stayedOff ?? (notReactivated.count == 1 ? "1 file" : "\(notReactivated.count.plain) files")) + " back on"
+                    ?? (notReactivated.count == 1 ? String(localized: "1 file") : String(localized: "\(notReactivated.count.plain) files"))
+                message += String(localized: ". Couldn’t turn \(stayedOff) back on")
             }
             message += "."
         }

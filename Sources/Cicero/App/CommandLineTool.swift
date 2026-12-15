@@ -56,7 +56,7 @@ enum CommandLineTool {
 
     static func install(model: AppModel) {
         guard !State.shared.isInstalling else { return }
-        guard let tool, let links else { return model.showToast("This build of Cicero doesn’t include the CLI") }
+        guard let tool, let links else { return model.showToast(String(localized: "This build of Cicero doesn’t include the CLI")) }
         guard ApplicationsFolder.isInApplicationsFolder else {
             return ApplicationsFolder.offerToMove(forOpenAtLogin: false)
         }
@@ -66,10 +66,12 @@ enum CommandLineTool {
         }
         if linked != tool.path, FileManager.default.fileExists(atPath: link.path) || linked != nil {
             let alert = NSAlert()
-            alert.messageText = "Replace the Cicero CLI?"
-            alert.informativeText = "\(link.path) already exists\(linked.map { " (linked to \($0))" } ?? ""). Replace it with this copy of Cicero’s CLI?"
-            alert.addButton(withTitle: "Replace")
-            alert.addButton(withTitle: "Cancel")
+            alert.messageText = String(localized: "Replace the Cicero CLI?")
+            alert.informativeText = linked.map {
+                String(localized: "\(link.path) already exists (linked to \($0)). Replace it with this copy of Cicero’s CLI?")
+            } ?? String(localized: "\(link.path) already exists. Replace it with this copy of Cicero’s CLI?")
+            alert.addButton(withTitle: String(localized: "Replace"))
+            alert.addButton(withTitle: String(localized: "Cancel"))
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
         State.shared.isInstalling = true
@@ -83,8 +85,8 @@ enum CommandLineTool {
             case .failed:
                 let alert = NSAlert()
                 alert.alertStyle = .warning
-                alert.messageText = "Couldn’t Install the Cicero CLI"
-                alert.informativeText = "Cicero couldn’t create links for it in \(prefix.path)."
+                alert.messageText = String(localized: "Couldn’t Install the Cicero CLI")
+                alert.informativeText = String(localized: "Cicero couldn’t create links for it in \(prefix.path).")
                 NSApp.activate()
                 alert.runModal()
             }
@@ -94,22 +96,22 @@ enum CommandLineTool {
     private static func showInstalled() async {
         let tab = await TabCompletion.state()
         let offers = tab.map { !$0.isOn && !TabCompletion.hasLine($0.file) } ?? false
-        let place = tab.map { $0.file.deletingLastPathComponent().path == NSHomeDirectory() ? "the file .zshrc in your home folder" : $0.file.path } ?? ""
+        let place = tab.map { $0.file.deletingLastPathComponent().path == NSHomeDirectory() ? String(localized: "the file .zshrc in your home folder") : $0.file.path } ?? ""
         let alert = NSAlert()
-        alert.messageText = "The Cicero CLI Is Installed"
-        alert.informativeText = "In Terminal, type cicero --help."
+        alert.messageText = String(localized: "The Cicero CLI Is Installed")
+        alert.informativeText = String(localized: "In Terminal, type cicero --help.")
         if offers {
-            alert.informativeText += "\n\nTab completion is off in Terminal. To turn it on, Cicero will add a line to \(place). It will take effect in new Terminal windows."
-            alert.addButton(withTitle: "Turn On Tab Completion")
-            alert.addButton(withTitle: "Not Now")
+            alert.informativeText += "\n\n" + String(localized: "Tab completion is off in Terminal. To turn it on, Cicero will add a line to \(place). It will take effect in new Terminal windows.")
+            alert.addButton(withTitle: String(localized: "Turn On Tab Completion"))
+            alert.addButton(withTitle: String(localized: "Not Now"))
         }
         NSApp.activate()
         guard alert.runModal() == .alertFirstButtonReturn, offers, let file = tab?.file else { return }
         if await TabCompletion.turnOn(file) { return }
         let failed = NSAlert()
         failed.alertStyle = .warning
-        failed.messageText = "Couldn’t Turn On Tab Completion"
-        failed.informativeText = "Add this line to \(place):\n\n\(TabCompletion.line)"
+        failed.messageText = String(localized: "Couldn’t Turn On Tab Completion")
+        failed.informativeText = String(localized: "Add this line to \(place):\n\n\(TabCompletion.line)")
         NSApp.activate()
         failed.runModal()
     }

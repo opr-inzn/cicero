@@ -121,8 +121,8 @@ struct ProblemsView: View {
     static func subtitle(for problems: [Problem]) -> String {
         switch problems.count(where: { !$0.kind.isMinor }) {
         case 0: ""
-        case 1: "1 conflict"
-        case let count: "\(count.plain) conflicts"
+        case 1: String(localized: "1 conflict")
+        case let count: String(localized: "\(count.plain) conflicts")
         }
     }
 
@@ -251,11 +251,11 @@ private enum ConflictColumn: String, Hashable {
 
     var title: String {
         switch self {
-        case .name: "Name"
-        case .folder: "Path"
-        case .version: "Version"
-        case .modified: "Modified"
-        case .details: "Details"
+        case .name: String(localized: "Name")
+        case .folder: String(localized: "Path")
+        case .version: String(localized: "Version")
+        case .modified: String(localized: "Modified")
+        case .details: String(localized: "Details")
         case .actions: ""
         }
     }
@@ -348,8 +348,8 @@ private struct ConflictRow: Identifiable {
             return problem.files.map { file in
                 let fixes = problem.fileFixes[file.path] ?? []
                 var details = file.detail
-                if problem.kind == .sharedNames { details = file.preferredStyles.map { "Preferred for \($0)" } ?? file.note ?? "" }
-                if problem.kind != .sharedNames, !problem.showsFileStates, details == "Active" || details == "Inactive" { details = "" }
+                if problem.kind == .sharedNames { details = file.preferredStyles.map { String(localized: "Preferred for \($0)") } ?? file.note ?? "" }
+                if problem.kind != .sharedNames, !problem.showsFileStates, details == String(localized: "Active") || details == String(localized: "Inactive") { details = "" }
                 return ConflictRow(
                     id: file.path, name: (file.path as NSString).lastPathComponent, path: file.path, folder: folder(of: file.path),
                     version: file.version, modified: file.modified, details: details,
@@ -468,7 +468,7 @@ private struct FamilyHeading: View {
 
     private var heading: String {
         if problem.kind != .sharedNames, problem.summary.hasSuffix(".") { return String(problem.summary.dropLast()) }
-        return problem.files.count == 1 ? "1 file" : "\(problem.files.count.plain) files"
+        return problem.files.count == 1 ? String(localized: "1 file") : String(localized: "\(problem.files.count.plain) files")
     }
 }
 

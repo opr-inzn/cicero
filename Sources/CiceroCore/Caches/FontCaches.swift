@@ -21,9 +21,14 @@ public enum SystemFontCaches {
             _ = try? await Process.run("/usr/bin/killall", ["fontd"])
         case .allUsers:
             // Run in Cicero, not by osascript, so the password dialog names Cicero.
-            let script = "do shell script \"/usr/bin/atsutil databases -remove && (/usr/bin/killall fontd || true)\" with prompt \"Cicero wants to clear the macOS font caches for all users.\" with administrator privileges"
+            let prompt = String(localized: "Cicero wants to clear the macOS font caches for all users.")
+                .replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "\"", with: "\\\"")
+                .replacingOccurrences(of: "\r", with: "\" & return & \"")
+                .replacingOccurrences(of: "\n", with: "\" & linefeed & \"")
+            let script = "do shell script \"/usr/bin/atsutil databases -remove && (/usr/bin/killall fontd || true)\" with prompt \"\(prompt)\" with administrator privileges"
             if let error = await AppleScript.run(script) {
-                throw error.number == -128 ? Failure.cancelled : Failure.failed(error.message.isEmpty ? "Couldn’t prepare the cache-clearing command." : error.message)
+                throw error.number == -128 ? Failure.cancelled : Failure.failed(error.message.isEmpty ? String(localized: "Couldn’t prepare the cache-clearing command.") : error.message)
             }
         }
     }
@@ -37,7 +42,7 @@ public enum AppFontCaches {
 
         public var title: String {
             switch self {
-            case .adobe: "Adobe apps"
+            case .adobe: String(localized: "Adobe apps")
             case .office: "Microsoft Office"
             }
         }

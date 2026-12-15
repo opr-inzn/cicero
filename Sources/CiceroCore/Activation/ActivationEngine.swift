@@ -432,7 +432,7 @@ public struct ActivationEngine: Sendable {
         let message = Self.message(moving ? "Moved" : "Copied", moving ? "move" : "copy", succeeded: copies.count, failed: failed.count,
                                    done: FontNames.describe(FontNames.fonts(inFiles: copies.map(\.destination))),
                                    undone: FontNames.describe(FontNames.fonts(inFiles: failed)))
-        var result = ActivationResult(records: records, succeeded: copies.count, failed: failed, message: message + " into “\(name)”")
+        var result = ActivationResult(records: records, succeeded: copies.count, failed: failed, message: String(localized: "\(message) into “\(name)”"))
         result.placed = Dictionary(copies.map { ($0.source, $0.destination) }, uniquingKeysWith: { first, _ in first })
         return result
     }
@@ -500,9 +500,9 @@ public struct ActivationEngine: Sendable {
         }
         let message: String
         if failed.isEmpty, let name = Self.names(of: versions, in: done) {
-            message = "\(name) activated until Cicero quits"
+            message = String(localized: "\(name) activated until Cicero quits")
         } else if failed.isEmpty {
-            message = succeeded <= 1 ? "Activated until Cicero quits" : "Activated \(succeeded) files until Cicero quits"
+            message = succeeded <= 1 ? String(localized: "Activated until Cicero quits") : String(localized: "Activated \(succeeded) files until Cicero quits")
         } else {
             message = Self.message("Activated", "activate", succeeded: succeeded, failed: failed.count,
                                    undone: Self.names(of: versions, in: Set(failed)))
@@ -523,7 +523,7 @@ public struct ActivationEngine: Sendable {
         var moved: [String: String] = [:]
         let off = await deactivate(switches.flatMap(\.others), records: records, trashingCopies: trashingCopies, moved: &moved)
         let on = await activate(switches.compactMap(\.target), method: method, records: off.records)
-        var result = ActivationResult(records: on.records, succeeded: on.succeeded, failed: off.failed + on.failed, message: "Switched")
+        var result = ActivationResult(records: on.records, succeeded: on.succeeded, failed: off.failed + on.failed, message: String(localized: "Switched"))
         let stuck = Set(on.failed)
         let restoring = switches.filter { $0.target.map { stuck.contains($0.face.path) } ?? false }
             .flatMap(\.others).filter { !off.failed.contains($0.face.path) }
@@ -688,7 +688,7 @@ public struct ActivationEngine: Sendable {
         }
         let done = Set(inFontsFolder + persistent + session + leaving).subtracting(failed).subtracting(kept)
         var message = failed.isEmpty && succeeded == 0 && !locked.isEmpty
-            ? (locked.count == 1 ? "This font is managed by macOS or another app" : "These fonts are managed by macOS or another app")
+            ? (locked.count == 1 ? String(localized: "This font is managed by macOS or another app") : String(localized: "These fonts are managed by macOS or another app"))
             : Self.message("Deactivated", "deactivate", succeeded: succeeded, failed: failed.count + locked.count,
                            done: Self.names(of: faces, in: done), undone: Self.names(of: faces, in: Set(failed + locked)))
         let keptOn = kept.subtracting(failed)
@@ -735,9 +735,9 @@ public struct ActivationEngine: Sendable {
             }
         }
         let succeeded = Set(persistent + session + returning).subtracting(failed).count
-        let app = faces.lazy.compactMap(\.app).first.map(FaceState.appDescription) ?? "the app"
+        let app = faces.lazy.compactMap(\.app).first.map(FaceState.appDescription) ?? String(localized: "the app")
         let message = failed.isEmpty
-            ? "Active in \(app) only"
+            ? String(localized: "Active in \(app) only")
             : Self.message("Updated", "update", succeeded: succeeded, failed: failed.count)
         return ActivationResult(records: records, succeeded: succeeded, failed: failed, message: message)
     }
@@ -779,7 +779,7 @@ public struct ActivationEngine: Sendable {
             .filter { !families.contains($0.id) && $0.faces.contains { set.contains($0.face.path) || $0.otherCopies.contains(where: set.contains) } }
             .map(\.id)
         return TrashPlan(
-            title: allowed.count == 1 ? "“\((allowed[0] as NSString).lastPathComponent)”" : "\(allowed.count) Files",
+            title: allowed.count == 1 ? "“\((allowed[0] as NSString).lastPathComponent)”" : String(localized: "\(allowed.count) Files"),
             paths: allowed, otherFamilies: otherFamilies, protectedCount: paths.count - allowed.count, removedFamilies: [],
             includesCopies: false, spareCopiesOf: library
         )
@@ -792,7 +792,7 @@ public struct ActivationEngine: Sendable {
         if let library = plan.spareCopiesOf {
             var copies = SpareCopies(library, countingAdobeFonts: plan.leavesOnlyAdobeFonts)
             guard copies.areSpare(Set(plan.paths)) else {
-                let message = plan.paths.count == 1 ? "Kept the file: it holds the only copy of a font" : "Kept the files: some hold the only copy of a font"
+                let message = plan.paths.count == 1 ? String(localized: "Kept the file: it holds the only copy of a font") : String(localized: "Kept the files: some hold the only copy of a font")
                 return ActivationResult(records: records, succeeded: 0, failed: plan.paths, message: message)
             }
         }
@@ -841,11 +841,11 @@ public struct ActivationEngine: Sendable {
         }
         let message: String
         if failed.isEmpty {
-            message = succeeded <= 1 ? "Moved to the Trash" : "Moved \(succeeded) files to the Trash"
+            message = succeeded <= 1 ? String(localized: "Moved to the Trash") : String(localized: "Moved \(succeeded) files to the Trash")
         } else if succeeded == 0 {
-            message = failed.count == 1 ? "Couldn’t move the file to the Trash" : "Couldn’t move \(failed.count) files to the Trash"
+            message = failed.count == 1 ? String(localized: "Couldn’t move the file to the Trash") : String(localized: "Couldn’t move \(failed.count) files to the Trash")
         } else {
-            message = "Couldn’t move \(failed.count) of \(succeeded + failed.count) files to the Trash"
+            message = String(localized: "Couldn’t move \(failed.count) of \(succeeded + failed.count) files to the Trash")
         }
         var result = ActivationResult(records: records, succeeded: succeeded, failed: failed, message: message)
         result.trashed = inTrash
@@ -1278,16 +1278,97 @@ public struct ActivationEngine: Sendable {
     }
 
     static func message(_ past: String, _ verb: String, succeeded: Int, failed: Int,
-                                done: @autoclosure () -> String? = nil, undone: @autoclosure () -> String? = nil) -> String {
+                        done: @autoclosure () -> String? = nil, undone: @autoclosure () -> String? = nil) -> String {
+        let total = succeeded + failed
         if failed == 0 {
-            if let done = done() { return "\(done) \(past.lowercased())" }
-            return succeeded <= 1 ? past : "\(past) \(succeeded) files"
+            if let done = done() {
+                return switch verb {
+                case "activate": String(localized: "\(done) activated")
+                case "deactivate": String(localized: "\(done) deactivated")
+                case "install": String(localized: "\(done) installed")
+                case "move": String(localized: "\(done) moved")
+                case "copy": String(localized: "\(done) copied")
+                case "switch": String(localized: "\(done) switched")
+                case "update": String(localized: "\(done) updated")
+                case "replace": String(localized: "\(done) replaced")
+                default: "\(done) \(past.lowercased())"
+                }
+            }
+            if succeeded <= 1 {
+                return switch verb {
+                case "activate": String(localized: "Activated")
+                case "deactivate": String(localized: "Deactivated")
+                case "install": String(localized: "Installed")
+                case "move": String(localized: "Moved")
+                case "copy": String(localized: "Copied")
+                case "switch": String(localized: "Switched")
+                case "update": String(localized: "Updated")
+                case "replace": String(localized: "Replaced")
+                default: past
+                }
+            }
+            return switch verb {
+            case "activate": String(localized: "Activated \(succeeded) files")
+            case "deactivate": String(localized: "Deactivated \(succeeded) files")
+            case "install": String(localized: "Installed \(succeeded) files")
+            case "move": String(localized: "Moved \(succeeded) files")
+            case "copy": String(localized: "Copied \(succeeded) files")
+            case "switch": String(localized: "Switched \(succeeded) files")
+            case "update": String(localized: "Updated \(succeeded) files")
+            case "replace": String(localized: "Replaced \(succeeded) files")
+            default: "\(past) \(succeeded) files"
+            }
         }
         if succeeded == 0 {
-            if let undone = undone() { return "Couldn’t \(verb) \(undone)" }
-            return failed == 1 ? "Couldn’t \(verb) the font" : "Couldn’t \(verb) \(failed) files"
+            if let undone = undone() {
+                return switch verb {
+                case "activate": String(localized: "Couldn’t activate \(undone)")
+                case "deactivate": String(localized: "Couldn’t deactivate \(undone)")
+                case "install": String(localized: "Couldn’t install \(undone)")
+                case "move": String(localized: "Couldn’t move \(undone)")
+                case "copy": String(localized: "Couldn’t copy \(undone)")
+                case "switch": String(localized: "Couldn’t switch \(undone)")
+                case "update": String(localized: "Couldn’t update \(undone)")
+                case "replace": String(localized: "Couldn’t replace \(undone)")
+                default: "Couldn’t \(verb) \(undone)"
+                }
+            }
+            if failed == 1 {
+                return switch verb {
+                case "activate": String(localized: "Couldn’t activate the font")
+                case "deactivate": String(localized: "Couldn’t deactivate the font")
+                case "install": String(localized: "Couldn’t install the font")
+                case "move": String(localized: "Couldn’t move the font")
+                case "copy": String(localized: "Couldn’t copy the font")
+                case "switch": String(localized: "Couldn’t switch the font")
+                case "update": String(localized: "Couldn’t update the font")
+                case "replace": String(localized: "Couldn’t replace the font")
+                default: "Couldn’t \(verb) the font"
+                }
+            }
+            return switch verb {
+            case "activate": String(localized: "Couldn’t activate \(failed) files")
+            case "deactivate": String(localized: "Couldn’t deactivate \(failed) files")
+            case "install": String(localized: "Couldn’t install \(failed) files")
+            case "move": String(localized: "Couldn’t move \(failed) files")
+            case "copy": String(localized: "Couldn’t copy \(failed) files")
+            case "switch": String(localized: "Couldn’t switch \(failed) files")
+            case "update": String(localized: "Couldn’t update \(failed) files")
+            case "replace": String(localized: "Couldn’t replace \(failed) files")
+            default: "Couldn’t \(verb) \(failed) files"
+            }
         }
-        return "Couldn’t \(verb) \(failed) of \(succeeded + failed) files"
+        return switch verb {
+        case "activate": String(localized: "Couldn’t activate \(failed) of \(total) files")
+        case "deactivate": String(localized: "Couldn’t deactivate \(failed) of \(total) files")
+        case "install": String(localized: "Couldn’t install \(failed) of \(total) files")
+        case "move": String(localized: "Couldn’t move \(failed) of \(total) files")
+        case "copy": String(localized: "Couldn’t copy \(failed) of \(total) files")
+        case "switch": String(localized: "Couldn’t switch \(failed) of \(total) files")
+        case "update": String(localized: "Couldn’t update \(failed) of \(total) files")
+        case "replace": String(localized: "Couldn’t replace \(failed) of \(total) files")
+        default: "Couldn’t \(verb) \(failed) of \(total) files"
+        }
     }
 
     private static func keptNote(_ faces: [LibraryFace]) -> String? {
@@ -1295,8 +1376,16 @@ public struct ActivationEngine: Sendable {
         let apps = Set(faces.compactMap(\.app))
         let folders = Set(faces.map { ($0.face.path as NSString).deletingLastPathComponent })
         let app = apps.count == 1 ? apps.first.map(FaceState.appDescription) : nil
-        let folder = folders.count == 1 ? folders.first.map { "“\(($0 as NSString).lastPathComponent)” is shared" } : nil
-        return "Kept \(names) active in \(app ?? "their apps"), because \(folder ?? "their folders are shared")"
+        if folders.count == 1, let folder = folders.first.map({ ($0 as NSString).lastPathComponent }) {
+            if let app {
+                return String(localized: "Kept \(names) active in \(app), because “\(folder)” is shared")
+            }
+            return String(localized: "Kept \(names) active in their apps, because “\(folder)” is shared")
+        }
+        if let app {
+            return String(localized: "Kept \(names) active in \(app), because their folders are shared")
+        }
+        return String(localized: "Kept \(names) active in their apps, because their folders are shared")
     }
 
     private static func names(of faces: [LibraryFace], in paths: Set<String>) -> String? {

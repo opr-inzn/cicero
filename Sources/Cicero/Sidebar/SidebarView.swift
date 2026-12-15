@@ -182,9 +182,14 @@ struct UpdateNotesCard: View {
     private static let maxItems = 6
 
     private var heading: String {
-        let state = downloaded ? "Update \(version) downloaded." : "Update \(version) is available."
-        if busy { return "\(state) Cicero can restart when the current task is done." }
-        return downloaded ? "\(state) Click to restart and install." : "\(state) Click to download it and restart."
+        if busy {
+            return downloaded
+                ? String(localized: "Update \(version) downloaded. Cicero can restart when the current task is done.")
+                : String(localized: "Update \(version) is available. Cicero can restart when the current task is done.")
+        }
+        return downloaded
+            ? String(localized: "Update \(version) downloaded. Click to restart and install.")
+            : String(localized: "Update \(version) is available. Click to download it and restart.")
     }
 
     var body: some View {
