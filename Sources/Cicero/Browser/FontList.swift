@@ -372,7 +372,7 @@ nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
         }
     }
 
-    var canHide: Bool { ![.status, .name, .preview].contains(self) }
+    var canHide: Bool { ![.status, .name].contains(self) }
 
     var isSeries: Bool {
         if case .series = self { true } else { false }
@@ -716,6 +716,10 @@ struct FontList: View {
         moving = (column, start, position - left(column, in: order))
     }
 
+    static func stretchColumn(in columns: [FontListColumn]) -> FontListColumn {
+        columns.contains(.preview) ? .preview : .name
+    }
+
     static func fit(_ columns: [FontListColumn], widths: [FontListColumn: CGFloat], in visible: CGFloat) -> [FontListColumn: CGFloat] {
         let room = visible - 2 * FontListRow.inset - FontListRow.spacing * CGFloat(columns.count - 1)
         let minimums = columns.reduce(0) { $0 + $1.minimumWidth }
@@ -723,17 +727,18 @@ struct FontList: View {
             let scale = max(0, room) / minimums
             return Dictionary(uniqueKeysWithValues: columns.map { ($0, ($0.minimumWidth * scale).rounded(.down)) })
         }
-        let fixed = columns.filter { $0.defaultWidth != nil }
-        let ideal = fixed.reduce(0) { $0 + (widths[$1] ?? 0) }
-        let slack = fixed.reduce(0) { $0 + max(0, (widths[$1] ?? 0) - $1.minimumWidth) }
-        let preview = FontListColumn.preview.minimumWidth
-        let ratio = slack > 0 ? min(1, max(0, ideal + preview - room) / slack) : 0
+        let stretch = stretchColumn(in: columns)
+        let fixed = columns.filter { $0 != stretch }
+        let ideal = fixed.reduce(0) { $0 + (widths[$1] ?? $1.minimumWidth) }
+        let slack = fixed.reduce(0) { $0 + max(0, (widths[$1] ?? $1.minimumWidth) - $1.minimumWidth) }
+        let minStretch = stretch.minimumWidth
+        let ratio = slack > 0 ? min(1, max(0, ideal + minStretch - room) / slack) : 0
         var result: [FontListColumn: CGFloat] = [:]
         for column in fixed {
             let width = widths[column] ?? column.minimumWidth
             result[column] = (width - (width - column.minimumWidth) * ratio).rounded()
         }
-        result[.preview] = max(preview, room - fixed.reduce(0) { $0 + (result[$1] ?? 0) })
+        result[stretch] = max(minStretch, room - fixed.reduce(0) { $0 + (result[$1] ?? 0) })
         return result
     }
 
@@ -850,7 +855,7 @@ struct FontList: View {
     private func divider(between left: FontListColumn, and right: FontListColumn, in columns: [FontListColumn], widths: [FontListColumn: CGFloat]) -> some View {
         let endResize = {
             if let dragWidths {
-                setWidths(dragWidths)
+                setWidths(dragWidths, in: columns)
                 self.dragWidths = nil
             }
             resizing = nil
@@ -859,9 +864,9 @@ struct FontList: View {
             let givers = Array(columns.drop { $0 != right })
             ColumnDivider(resize: { resize(left, by: $0, takingFrom: givers, widths: widths) }, endResize: endResize) { fitting = left }
         } else if resizeEdge(right, in: columns) == .leading {
-            ColumnDivider(resize: { resize(right, by: -$0, widths: widths) }, endResize: endResize) { fitting = right }
+            ColumnDivider(resize: { resize(right, by: -$0, in: columns, widths: widths) }, endResize: endResize) { fitting = right }
         } else if resizeEdge(left, in: columns) == .trailing {
-            ColumnDivider(resize: { resize(left, by: $0, widths: widths) }, endResize: endResize) { fitting = left }
+            ColumnDivider(resize: { resize(left, by: $0, in: columns, widths: widths) }, endResize: endResize) { fitting = left }
         } else {
             Rectangle().fill(.separator).frame(width: 1, height: 16)
                 .frame(width: FontListRow.spacing)
@@ -870,18 +875,20 @@ struct FontList: View {
     }
 
     private func resizeEdge(_ column: FontListColumn, in columns: [FontListColumn]) -> HorizontalEdge? {
-        guard column != .status, column.defaultWidth != nil, let index = columns.firstIndex(of: column),
-              let preview = columns.firstIndex(of: .preview) else { return nil }
-        return index < preview ? .trailing : .leading
+        let stretch = Self.stretchColumn(in: columns)
+        guard column != .status, column != stretch, let index = columns.firstIndex(of: column),
+              let stretchIndex = columns.firstIndex(of: stretch) else { return nil }
+        return index < stretchIndex ? .trailing : .leading
     }
 
-    private func resize(_ column: FontListColumn, by change: CGFloat, widths: [FontListColumn: CGFloat]) {
+    private func resize(_ column: FontListColumn, by change: CGFloat, in columns: [FontListColumn], widths: [FontListColumn: CGFloat]) {
         if resizing?.column != column {
             dragWidths = widths
             resizing = (column, widths)
         }
         guard let start = resizing?.start else { return }
-        let room = max(0, (start[.preview] ?? 0) - FontListColumn.preview.minimumWidth)
+        let stretch = Self.stretchColumn(in: columns)
+        let room = max(0, (start[stretch] ?? 0) - stretch.minimumWidth)
         var next = dragWidths ?? start
         next[column] = max(column.minimumWidth, ((start[column] ?? column.minimumWidth) + min(change, room)).rounded())
         dragWidths = next
@@ -957,15 +964,18 @@ struct FontList: View {
 
     private func fit(_ column: FontListColumn, to width: CGFloat, widths: [FontListColumn: CGFloat]) {
         fitting = nil
-        let room = max(0, (widths[.preview] ?? 0) - FontListColumn.preview.minimumWidth)
+        let columns = shownColumns
+        let stretch = Self.stretchColumn(in: columns)
+        let room = max(0, (widths[stretch] ?? 0) - stretch.minimumWidth)
         var fitted = widths
         fitted[column] = min(width.rounded(.up), (widths[column] ?? column.minimumWidth) + room)
-        setWidths(fitted)
+        setWidths(fitted, in: columns)
     }
 
-    private func setWidths(_ widths: [FontListColumn: CGFloat]) {
+    private func setWidths(_ widths: [FontListColumn: CGFloat], in columns: [FontListColumn]) {
+        let stretch = Self.stretchColumn(in: columns)
         var saved = savedWidths
-        for (column, width) in widths where column.defaultWidth != nil {
+        for (column, width) in widths where column != stretch && column.defaultWidth != nil {
             saved[column] = max(column.minimumWidth, width.rounded())
         }
         let text = saved.compactMap { column, width in
