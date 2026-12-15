@@ -354,10 +354,11 @@ private struct QuickLookView: View {
 
     var body: some View {
         if model.quickLook.isOpen, let shown = model.quickLook.shown {
+            let style = model.selectedStyleTarget.flatMap { $0.family.id == shown.family.id ? $0.face : nil }
             GeometryReader { proxy in
-                FamilyQuickLook(family: shown.family, index: shown.index, count: shown.count, width: proxy.size.width,
+                FamilyQuickLook(family: shown.family, style: style, index: shown.index, count: shown.count, width: proxy.size.width,
                                 titleBar: proxy.safeAreaInsets.top)
-                    .id(shown.family.id)
+                    .id(style.map { "\($0.id)" } ?? shown.family.id)
             }
         }
     }
@@ -368,6 +369,7 @@ private struct FamilyQuickLook: View {
     @Environment(PreviewSettings.self) private var preview
     @Environment(\.colorScheme) private var colorScheme
     let family: Family
+    var style: LibraryFace? = nil
     let index: Int
     let count: Int
     let width: CGFloat
@@ -389,7 +391,7 @@ private struct FamilyQuickLook: View {
                     .padding(.horizontal, Self.inset)
                     .padding(.top, 12 * scale)
                     .padding(.bottom, 24 * scale)
-                if family.faces.count > 1 {
+                if style == nil, family.faces.count > 1 {
                     Divider()
                         .padding(.horizontal, Self.inset)
                         .padding(.bottom, 15 * scale)
@@ -410,12 +412,16 @@ private struct FamilyQuickLook: View {
         .underTitleBar(titleBar, isScrolled: isScrolled)
         .background(Color(nsColor: QuickLookPanel.page))
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
-        .onChange(of: family.name, initial: true) { model.quickLook.setTitle(family.name) }
+        .onChange(of: title, initial: true) { model.quickLook.setTitle(title) }
+    }
+
+    private var title: String {
+        style.map { "\(family.name) \($0.face.styleName)" } ?? family.name
     }
 
     private func sample(scale: Double) -> some View {
-        let face = family.regular.face
-        let variations = model.variations(for: family)
+        let face = (style ?? family.regular).face
+        let variations = style.map { model.variations(for: family, face: $0.id) } ?? model.variations(for: family)
         return Group {
             if preview.sampleText.isEmpty {
                 VStack(alignment: .leading, spacing: 14 * scale) {
@@ -453,7 +459,15 @@ private struct FamilyQuickLook: View {
                 .lineLimit(1)
                 .help(summary)
             Spacer(minLength: 8)
-            ActivationSwitch(family: family, model: model)
+            if let style {
+                MiniSwitch(position: model.position(of: style, anyCopy: model.shownPlaces.isEmpty),
+                           isEnabled: style.canActivate || style.canDeactivate) {
+                    model.toggle(style, in: family)
+                }
+                .help(style.state.label)
+            } else {
+                ActivationSwitch(family: family, model: model)
+            }
         }
         .font(.callout)
         .padding(.horizontal, 14)
@@ -469,6 +483,12 @@ private struct FamilyQuickLook: View {
 
     private var summary: String {
         var parts: [String] = []
+        if let style {
+            if let foundry = model.foundryName(of: style.face, in: family) { parts.append(foundry) }
+            if !style.face.axes.isEmpty { parts.append("Variable") }
+            parts.append(style.state.label)
+            return parts.joined(separator: " · ")
+        }
         if let foundry = model.foundryName(of: family) { parts.append(foundry) }
         if family.isVariable { parts.append("Variable") }
         parts.append(family.stylesLabel)

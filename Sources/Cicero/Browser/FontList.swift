@@ -433,14 +433,28 @@ struct FontList: View {
         let isEmpty = rows.isEmpty && model.hasScanned
         let widths = Self.fit(columns, widths: self.widths, in: visibleWidth)
         let moved = moving.map { MovingColumn(column: $0.column, offset: $0.offset) }
+        let visualStarts: [Int] = {
+            guard !expandedIDs.isEmpty else { return [] }
+            var starts = [Int](repeating: 0, count: rows.count)
+            var current = 0
+            for index in rows.indices {
+                starts[index] = current
+                current += 1
+                if rows[index].family.faces.count > 1, expandedIDs.contains(rows[index].id) {
+                    current += rows[index].family.faces.count
+                }
+            }
+            return starts
+        }()
         ScrollViewReader { proxy in
             ScrollView {
                 // A lazy stack, not a Table: a Table makes every row's cells whenever an accessibility client, like a password manager's autofill, walks the window.
                 LazyVStack(spacing: 0) {
                     ForEach(rows) { row in
+                        let visualRow = visualStarts.isEmpty ? row.position : visualStarts[row.position]
                         let isExpanded = row.family.faces.count > 1 && expandedIDs.contains(row.id)
                         let previousExpanded = row.position > 0 && rows[row.position - 1].family.faces.count > 1 && expandedIDs.contains(rows[row.position - 1].id)
-                        FontListRow(row: row, columns: columns, widths: widths, isStriped: !row.position.isMultiple(of: 2),
+                        FontListRow(row: row, columns: columns, widths: widths, isStriped: !visualRow.isMultiple(of: 2),
                                     model: model, moving: moved,
                                     previous: previousExpanded ? nil : (row.position > 0 ? rows[row.position - 1].id : nil),
                                     next: isExpanded ? nil : (row.position + 1 < rows.count ? rows[row.position + 1].id : nil),
@@ -449,8 +463,9 @@ struct FontList: View {
                             .modifier(FamilyItem(family: row.family, order: FamilyOrder(families), model: model, anchor: $anchor) { focused = true })
                             .onAppear { readAhead.around(row.family, in: families) }
                         if isExpanded {
-                            ForEach(row.family.faces) { style in
+                            ForEach(Array(row.family.faces.enumerated()), id: \.element.id) { styleIndex, style in
                                 FontStyleRow(family: row.family, style: style, columns: columns, widths: widths,
+                                             isStriped: !(visualRow + 1 + styleIndex).isMultiple(of: 2),
                                              model: model, moving: moved,
                                              isSelected: model.selectedStyle == SelectedStyle(familyID: row.id, faceID: style.id))
                                     .id(StyleRowID(familyID: row.id, faceID: style.id))
@@ -1181,6 +1196,7 @@ private struct FontStyleRow: View {
     let style: LibraryFace
     let columns: [FontListColumn]
     let widths: [FontListColumn: CGFloat]
+    let isStriped: Bool
     let model: AppModel
     let moving: MovingColumn?
     let isSelected: Bool
@@ -1198,11 +1214,7 @@ private struct FontStyleRow: View {
         .padding(.horizontal, FontListRow.inset)
         .frame(height: FontListRow.height)
         .background {
-            if isSelected {
-                ListRowBackground(isSelected: true, isStriped: false, joinsAbove: false, joinsBelow: false)
-            } else {
-                Rectangle().fill(.quaternary.opacity(0.2)).padding(.horizontal, ListRowBackground.inset)
-            }
+            ListRowBackground(isSelected: isSelected, isStriped: isStriped, joinsAbove: false, joinsBelow: false)
         }
     }
 
@@ -1216,11 +1228,10 @@ private struct FontStyleRow: View {
             }
             .help(style.state.label)
         case .name:
-            Text(style.face.styleName)
-                .foregroundStyle(.secondary)
+            Text("\(family.name) \(style.face.styleName)")
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .padding(.leading, 20)
+                .padding(.leading, 34)
         case .preview:
             FontLine(
                 text: model.scriptSamples.text(preview.text(for: family, face: style.face), for: style.face), face: style.face,
