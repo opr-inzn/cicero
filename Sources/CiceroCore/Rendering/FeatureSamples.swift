@@ -149,7 +149,7 @@ public enum FeatureSamples {
         if choice.tag == "calt" { return true }
         guard let setting = choice.setting ?? (control.isSwitch ? control.choices[0].setting : nil),
               case .type(let type) = setting.feature else { return false }
-        return type == Int(kContextualAlternatesType)
+        return type == Int(kContextualAlternatesType) && setting.selector / 2 == Int(kContextualAlternatesOnSelector) / 2
     }
 
     static func preferred(for choice: FontFeatureGroup.Choice) -> [String] {
