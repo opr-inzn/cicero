@@ -419,7 +419,8 @@ struct FontList: View {
     @State private var expandedIDs: Set<String> = []
     @State private var resizing: (column: FontListColumn, start: [FontListColumn: CGFloat])?
     @State private var dragWidths: [FontListColumn: CGFloat]?
-    @State private var fitting: FontListColumn?
+    @State private var fitting: [FontListColumn] = []
+    @State private var measuredWidths: [FontListColumn: CGFloat] = [:]
     @State private var moving: (column: FontListColumn, start: CGFloat, offset: CGFloat)?
     @FocusState private var focused: Bool
     @Binding var visibleWidth: CGFloat
@@ -531,20 +532,24 @@ struct FontList: View {
             if let column = model.shownSort, column.canHide, allColumns.contains(column), !shownColumns.contains(column) { setShown(true, column) }
         }
         .background {
-            if let fitting {
-                VStack(alignment: .leading, spacing: 0) {
-                    HeaderCell(column: fitting, title: fitting.title(model), sortColumn: sort, ascending: model.sortsAscending, isMovable: false,
-                               sort: {}, move: { _ in }, endMove: {})
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, FontListRow.inset)
-                    ForEach(widest(fitting, in: rows)) { row in
-                        FontListRow(row: row, columns: [fitting], widths: [:], isStriped: false, isSelected: false, model: model, moving: nil)
+            if !fitting.isEmpty {
+                ZStack {
+                    ForEach(fitting) { column in
+                        VStack(alignment: .leading, spacing: 0) {
+                            HeaderCell(column: column, title: column.title(model), sortColumn: sort, ascending: model.sortsAscending, isMovable: false,
+                                       sort: {}, move: { _ in }, endMove: {})
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, FontListRow.inset)
+                            ForEach(widest(column, in: rows)) { row in
+                                FontListRow(row: row, columns: [column], widths: [:], isStriped: false, isSelected: false, model: model, moving: nil)
+                            }
+                        }
+                        .fixedSize()
+                        .hidden()
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                            recordFit(column, width: width - 2 * FontListRow.inset, in: columns, widths: widths)
+                        }
                     }
-                }
-                .fixedSize()
-                .hidden()
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                    fit(fitting, to: width - 2 * FontListRow.inset, widths: widths)
                 }
             }
         }
@@ -824,6 +829,10 @@ struct FontList: View {
                     toggle(.characterSet(set.setID))
                 }
             }
+            Divider()
+            Button("Size All Columns to Fit") { startFitAll(columns) }
+            Button("Reset Column Widths") { columnWidths = "" }
+                .disabled(columnWidths.isEmpty)
         }
         // As wide as the bar, whatever the columns add up to: while a font page covers the list, its width isn't measured again, and columns wider than the bar would widen the whole stack, page included.
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
@@ -862,11 +871,11 @@ struct FontList: View {
         }
         if resizeEdge(right, in: columns) == .leading, resizeEdge(left, in: columns) == .leading {
             let givers = Array(columns.drop { $0 != right })
-            ColumnDivider(resize: { resize(left, by: $0, takingFrom: givers, widths: widths) }, endResize: endResize) { fitting = left }
+            ColumnDivider(resize: { resize(left, by: $0, takingFrom: givers, widths: widths) }, endResize: endResize) { fitDivider(left, in: columns) }
         } else if resizeEdge(right, in: columns) == .leading {
-            ColumnDivider(resize: { resize(right, by: -$0, in: columns, widths: widths) }, endResize: endResize) { fitting = right }
+            ColumnDivider(resize: { resize(right, by: -$0, in: columns, widths: widths) }, endResize: endResize) { fitDivider(right, in: columns) }
         } else if resizeEdge(left, in: columns) == .trailing {
-            ColumnDivider(resize: { resize(left, by: $0, in: columns, widths: widths) }, endResize: endResize) { fitting = left }
+            ColumnDivider(resize: { resize(left, by: $0, in: columns, widths: widths) }, endResize: endResize) { fitDivider(left, in: columns) }
         } else {
             Rectangle().fill(.separator).frame(width: 1, height: 16)
                 .frame(width: FontListRow.spacing)
@@ -962,13 +971,47 @@ struct FontList: View {
         }
     }
 
-    private func fit(_ column: FontListColumn, to width: CGFloat, widths: [FontListColumn: CGFloat]) {
-        fitting = nil
-        let columns = shownColumns
+    private func fitDivider(_ column: FontListColumn, in columns: [FontListColumn]) {
+        if NSEvent.modifierFlags.contains(.option) {
+            startFitAll(columns)
+        } else {
+            measuredWidths = [:]
+            fitting = [column]
+        }
+    }
+
+    private func startFitAll(_ columns: [FontListColumn]) {
         let stretch = Self.stretchColumn(in: columns)
-        let room = max(0, (widths[stretch] ?? 0) - stretch.minimumWidth)
-        var fitted = widths
-        fitted[column] = min(width.rounded(.up), (widths[column] ?? column.minimumWidth) + room)
+        let targets = columns.filter { $0 != .status && $0 != stretch && $0.defaultWidth != nil }
+        guard !targets.isEmpty else {
+            columnWidths = ""
+            return
+        }
+        measuredWidths = [:]
+        fitting = targets
+    }
+
+    private func recordFit(_ column: FontListColumn, width: CGFloat, in columns: [FontListColumn], widths: [FontListColumn: CGFloat]) {
+        guard fitting.contains(column) else { return }
+        if fitting.count == 1 {
+            fitting = []
+            measuredWidths = [:]
+            let stretch = Self.stretchColumn(in: columns)
+            let room = max(0, (widths[stretch] ?? 0) - stretch.minimumWidth)
+            var fitted = widths
+            fitted[column] = min(width.rounded(.up), (widths[column] ?? column.minimumWidth) + room)
+            setWidths(fitted, in: columns)
+            return
+        }
+        measuredWidths[column] = max(column.minimumWidth, width.rounded(.up))
+        guard fitting.allSatisfy({ measuredWidths[$0] != nil }) else { return }
+        var candidate = self.widths
+        for (col, measured) in measuredWidths {
+            candidate[col] = measured
+        }
+        let fitted = Self.fit(columns, widths: candidate, in: visibleWidth)
+        fitting = []
+        measuredWidths = [:]
         setWidths(fitted, in: columns)
     }
 
