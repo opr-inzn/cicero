@@ -43,7 +43,7 @@ public enum FeatureSamples {
             return missing
         }
         var gsubEntries: [String: [GSUBSubstitutions.Entry]]?
-        var gsubCharacters: [CGGlyph: UInt32]?
+        var gsubCharacters: [CGGlyph: [UInt32]]?
         func gsubCandidates(for tag: String) -> [String] {
             if gsubEntries == nil {
                 let tags = Set(shown.compactMap(\.choice.tag))
@@ -57,7 +57,7 @@ public enum FeatureSamples {
                             for choices in entry.before + entry.after { needed.formUnion(choices) }
                         }
                     }
-                    gsubCharacters = needed.isEmpty ? [:] : LigatureGroup.characterGlyphs(of: base, needed: needed)
+                    gsubCharacters = needed.isEmpty ? [:] : LigatureGroup.allCharacters(of: base, needed: needed)
                 } else {
                     gsubEntries = [:]
                     gsubCharacters = [:]
@@ -67,8 +67,9 @@ public enum FeatureSamples {
             var seen = Set<String>()
             var result: [String] = []
             for entry in entries where !entry.components.isEmpty {
-                let own = entry.components.map { component in characters[component].flatMap(Unicode.Scalar.init).flatMap { isUsable($0) ? $0 : nil } }
-                let scalars = entry.before.map { context($0, characters) } + own + entry.after.map { context($0, characters) }
+                let own = entry.components.map { scalar(for: [$0], characters, allowsSpace: false) }
+                let scalars = entry.before.map { scalar(for: $0, characters, allowsSpace: true) } + own
+                    + entry.after.map { scalar(for: $0, characters, allowsSpace: true) }
                 guard !scalars.contains(nil) else { continue }
                 var text = ""
                 text.unicodeScalars.append(contentsOf: scalars.compactMap { $0 })
@@ -181,8 +182,9 @@ public enum FeatureSamples {
             && !scalar.properties.isEmojiPresentation
     }
 
-    private static func context(_ choices: [CGGlyph], _ characters: [CGGlyph: UInt32]) -> Unicode.Scalar? {
-        choices.lazy.compactMap { characters[$0].flatMap(Unicode.Scalar.init) }.first { isUsable($0) || $0.properties.generalCategory == .spaceSeparator }
+    private static func scalar(for choices: [CGGlyph], _ characters: [CGGlyph: [UInt32]], allowsSpace: Bool) -> Unicode.Scalar? {
+        choices.lazy.flatMap { characters[$0] ?? [] }.compactMap(Unicode.Scalar.init)
+            .first { isUsable($0) || allowsSpace && $0.properties.generalCategory == .spaceSeparator }
     }
 
     private static func characters(of font: CTFont, besides listed: Set<String>) -> [String] {

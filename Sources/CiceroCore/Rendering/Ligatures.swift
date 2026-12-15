@@ -302,6 +302,7 @@ enum GSUBSubstitutions {
         struct Visited {
             var lookups = Set<Int>()
             var subtables = Set<Int>()
+            var found: [Int: [Entry]] = [:]
         }
 
         struct Rule {
@@ -312,6 +313,7 @@ enum GSUBSubstitutions {
             var after: [[CGGlyph]] = []
 
             func around(_ entry: Entry) -> Entry {
+                guard entry.before.isEmpty, entry.after.isEmpty else { return entry }
                 var entry = entry
                 entry.before = Array((before + input.prefix(sequence)).suffix(Lookups.contextLength)) + entry.before
                 entry.after += Array((input.dropFirst(sequence + max(1, entry.components.count)) + after).prefix(Lookups.contextLength))
@@ -344,10 +346,22 @@ enum GSUBSubstitutions {
         }
 
         func ligatures(in index: Int, visited: inout Visited, depth: Int = 0) -> [Entry] {
+            if keepsContext, let cached = visited.found[index] {
+                guard step() else { return [] }
+                let kept = Array(cached.prefix(max(0, entriesLeft)))
+                entriesLeft -= cached.count
+                return kept
+            }
             guard step(), depth < 64, index < reader.u16(list) ?? 0, let offset = reader.u16(list + 2 + index * 2),
                   visited.lookups.insert(list + offset).inserted
             else { return [] }
-            let lookup = list + offset
+            guard keepsContext else { return entries(in: list + offset, visited: &visited, depth: depth) }
+            let found = entries(in: list + offset, visited: &visited, depth: depth)
+            visited.found[index] = found
+            return found
+        }
+
+        private func entries(in lookup: Int, visited: inout Visited, depth: Int) -> [Entry] {
             guard let type = reader.u16(lookup), let count = reader.u16(lookup + 4) else { return [] }
             var entries: [Entry] = []
             for subtable in 0..<count {
@@ -461,41 +475,39 @@ enum GSUBSubstitutions {
             case 3:
                 if chained {
                     guard let backtrack = reader.u16(start + 2) else { return [] }
-                    let backtracks = offsets(start + 4, count: backtrack)
-                    var at = start + 4 + backtrack * 2
-                    guard let input = reader.u16(at) else { return [] }
-                    let inputs = offsets(at + 2, count: input)
-                    at += 2 + input * 2
-                    guard let lookahead = reader.u16(at) else { return [] }
-                    let lookaheads = offsets(at + 2, count: lookahead)
-                    at += 2 + lookahead * 2
+                    let backtracks = start + 4
+                    let inputs = backtracks + backtrack * 2
+                    guard let input = reader.u16(inputs) else { return [] }
+                    let lookaheads = inputs + 2 + input * 2
+                    guard let lookahead = reader.u16(lookaheads) else { return [] }
+                    let at = lookaheads + 2 + lookahead * 2
                     guard let count = reader.u16(at) else { return [] }
-                    return rules(sequenced(at + 2, count: count), in: start, before: backtracks.reversed(), input: inputs, after: lookaheads)
+                    return rules(sequenced(at + 2, count: count), in: start, before: (backtracks, backtrack), input: (inputs + 2, input),
+                                 after: (lookaheads + 2, lookahead))
                 }
                 guard let glyphs = reader.u16(start + 2), let count = reader.u16(start + 4) else { return [] }
-                return rules(sequenced(start + 6 + glyphs * 2, count: count), in: start, before: [], input: offsets(start + 6, count: glyphs), after: [])
+                return rules(sequenced(start + 6 + glyphs * 2, count: count), in: start, before: (0, 0), input: (start + 6, glyphs), after: (0, 0))
             default:
                 return []
             }
         }
 
-        private func rules(_ records: [(sequence: Int, lookup: Int)], in start: Int, before: [Int], input: [Int], after: [Int]) -> [Rule] {
+        private func rules(_ records: [(sequence: Int, lookup: Int)], in start: Int, before: (at: Int, count: Int), input: (at: Int, count: Int),
+                           after: (at: Int, count: Int)) -> [Rule] {
             guard keepsContext, !records.isEmpty else { return records.map { Rule(lookup: $0.lookup) } }
-            func glyphs(_ offsets: [Int]) -> [[CGGlyph]] {
-                offsets.map { offset in
-                    guard !isSpent else { return [] }
+            func glyphs(_ at: Int, _ indices: [Int]) -> [[CGGlyph]] {
+                indices.map { index in
+                    guard step(), let offset = reader.u16(at + index * 2) else { return [] }
                     let glyphs = reader.coverage(start + offset)
                     stepsLeft -= glyphs.count
                     return Array(glyphs.prefix(Self.contextChoices))
                 }
             }
-            let before = glyphs(Array(before.suffix(Self.contextLength))), input = glyphs(input), after = glyphs(Array(after.prefix(Self.contextLength)))
+            let length = Self.contextLength
+            let before = glyphs(before.at, (0..<min(before.count, length)).reversed())
+            let input = glyphs(input.at, Array(0..<min(input.count, 2 * length + 2)))
+            let after = glyphs(after.at, Array(0..<min(after.count, length)))
             return records.map { Rule(lookup: $0.lookup, sequence: $0.sequence, before: before, input: input, after: after) }
-        }
-
-        private func offsets(_ at: Int, count: Int) -> [Int] {
-            guard keepsContext else { return [] }
-            return (0..<count).compactMap { reader.u16(at + $0 * 2) }
         }
 
         private func sequenced(_ at: Int, count: Int) -> [(sequence: Int, lookup: Int)] {
@@ -556,9 +568,10 @@ enum GSUBSubstitutions {
             switch u16(start) {
             case 1:
                 guard let count = u16(start + 2) else { return [] }
-                return (0..<count).compactMap { u16(start + 4 + $0 * 2) }.map(CGGlyph.init)
+                return (0..<min(count, max(0, (bytes.count - start - 4) / 2))).compactMap { u16(start + 4 + $0 * 2) }.map(CGGlyph.init)
             case 2:
-                guard let count = u16(start + 2) else { return [] }
+                guard let declared = u16(start + 2) else { return [] }
+                let count = min(declared, max(0, (bytes.count - start - 4) / 6))
                 var glyphs: [(index: Int, glyph: CGGlyph)] = []
                 for range in 0..<count {
                     let at = start + 4 + range * 6
