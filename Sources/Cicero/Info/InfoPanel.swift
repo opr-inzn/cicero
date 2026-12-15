@@ -440,7 +440,12 @@ private struct InfoPanel: View {
 
     var body: some View {
         // The same view from one family to the next, so what its rows work out stays until the next family's is ready.
-        if let family = model.inspectedFamily {
+        if let open = model.openFamily {
+            FamilyInfo(family: open, face: open.regular)
+        } else if let selected = model.selectedStyle, let family = model.family(selected.familyID),
+                  let face = family.faces.first(where: { $0.id == selected.faceID }) {
+            FamilyInfo(family: family, face: face, showsStyle: true)
+        } else if let family = model.inspectedFamily {
             FamilyInfo(family: family, face: family.regular)
         } else {
             let count = model.shownSelection.count
@@ -453,14 +458,23 @@ private struct InfoPanel: View {
 private struct FamilyInfo: View {
     let family: Family
     let face: LibraryFace
+    var showsStyle = false
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(family.name)
-                .font(.headline)
-                .lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding([.horizontal, .top], 16)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(family.name)
+                    .font(.headline)
+                    .lineLimit(2)
+                if showsStyle {
+                    Text(face.face.styleName)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding([.horizontal, .top], 16)
             Spacer().frame(height: 12)
             Divider()
             ScrollView { InfoRows(family: family, face: face) }

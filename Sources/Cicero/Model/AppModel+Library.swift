@@ -229,6 +229,10 @@ extension AppModel {
         foundryNamer()(family)
     }
 
+    func foundryName(of face: FontFace, in family: Family) -> String? {
+        data.foundryName(of: face, in: family)
+    }
+
     func foundryNamer() -> (Family) -> String? { data.foundryNamer() }
 
     func features(for family: Family, face: FontFace, former: Bool = false) -> [FeatureSetting] {
@@ -633,7 +637,11 @@ extension AppModel {
 
     func missingCount(_ set: CharacterSetDefinition, _ family: Family) -> Int? {
         let face = coverage.coverage(of: family.regular.id) != nil ? family.regular.id : (library.family(family.id)?.regular.id ?? family.regular.id)
-        return characterSetLookup.missingCount(set, face: face, revision: coverageRevision) { [coverage] in
+        return missingCount(set, face: face)
+    }
+
+    func missingCount(_ set: CharacterSetDefinition, face: FaceID) -> Int? {
+        characterSetLookup.missingCount(set, face: face, revision: coverageRevision) { [coverage] in
             coverage.coverage(of: face)?.scalars
         }
     }
@@ -659,9 +667,19 @@ extension AppModel {
         return coverageSource(of: column).flatMap { FontRow.cell($0, for: row.family, model: self) }
     }
 
+    func coverageCell(_ column: FontListColumn, for face: FaceID) -> CoverageCell? {
+        coverageSource(of: column).flatMap { FontRow.cell($0, for: face, model: self) }
+    }
+
     func largestSet(in series: CharacterSetSeries, for family: Family) -> CharacterSetDefinition? {
         characterSetLookup.largest(series, family: family.id, revision: coverageRevision) { set in
             self.missingCount(set, family)
+        }
+    }
+
+    func largestSet(in series: CharacterSetSeries, for face: FaceID) -> CharacterSetDefinition? {
+        characterSetLookup.largest(series, face: face, revision: coverageRevision) { set in
+            self.missingCount(set, face: face)
         }
     }
 }
@@ -678,13 +696,20 @@ final class CharacterSetLookup {
         var family: String
     }
 
+    private struct FaceSeriesKey: Hashable {
+        var series: String
+        var face: FaceID
+    }
+
     private var revision = -1
     private var missing: [Key: Int] = [:]
     private var largest: [SeriesKey: Int] = [:]
+    private var largestFace: [FaceSeriesKey: Int] = [:]
 
     func reset() {
         missing.removeAll()
         largest.removeAll()
+        largestFace.removeAll()
     }
 
     private func sync(_ revision: Int) {
@@ -707,15 +732,25 @@ final class CharacterSetLookup {
         sync(revision)
         let key = SeriesKey(series: series.id, family: family)
         if let level = largest[key] { return level >= 0 ? series.sets[level] : nil }
-        var level = -1
-        for (index, set) in series.sets.enumerated().reversed() {
-            guard let count = missing(set) else { return nil }
-            if count == 0 {
-                level = index
-                break
-            }
-        }
+        guard let level = computeLargest(series, missing: missing) else { return nil }
         largest[key] = level
         return level >= 0 ? series.sets[level] : nil
+    }
+
+    func largest(_ series: CharacterSetSeries, face: FaceID, revision: Int, missing: (CharacterSetDefinition) -> Int?) -> CharacterSetDefinition? {
+        sync(revision)
+        let key = FaceSeriesKey(series: series.id, face: face)
+        if let level = largestFace[key] { return level >= 0 ? series.sets[level] : nil }
+        guard let level = computeLargest(series, missing: missing) else { return nil }
+        largestFace[key] = level
+        return level >= 0 ? series.sets[level] : nil
+    }
+
+    private func computeLargest(_ series: CharacterSetSeries, missing: (CharacterSetDefinition) -> Int?) -> Int? {
+        for (index, set) in series.sets.enumerated().reversed() {
+            guard let count = missing(set) else { return nil }
+            if count == 0 { return index }
+        }
+        return -1
     }
 }

@@ -13,6 +13,19 @@ extension UserData {
         }
     }
 
+    public func foundryName(of face: FontFace, in family: Family) -> String? {
+        if let override = foundryOverrides[family.id] { return override }
+        guard let raw = Foundry.normalized(face.manufacturer) else { return nil }
+        if let familyRaw = family.manufacturer, Self.foundryKey(raw) == Self.foundryKey(familyRaw) {
+            return foundryRenames[familyRaw] ?? familyRaw
+        }
+        return foundryRenames[raw] ?? raw
+    }
+
+    public static func foundryKey(_ name: String) -> String {
+        String(name.lowercased().filter { $0.isLetter || $0.isNumber })
+    }
+
     // MARK: Classifications
 
     public func name(of classification: Classification) -> String {

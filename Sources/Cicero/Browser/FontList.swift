@@ -7,15 +7,22 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
     let id: String
     let name: String
     let foundry: String
+    let hasMultipleFoundries: Bool
     let designer: String
+    let hasMultipleDesigners: Bool
     let version: String
+    let versionSort: String
+    let hasMultipleVersions: Bool
     let styles: Int
     let classification: String
     let format: String
     let activation: Int
     let coverage: [FontListColumn: CoverageCell]
     let added: Date
+    let hasMultipleAddedDates: Bool
     let year: Int
+    let yearText: String
+    let hasMultipleYears: Bool
     let rating: Int
     let tags: [TagDot]
     var position = 0
@@ -33,6 +40,7 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
     struct Inputs {
         let library: Library
         let foundryName: (Family) -> String?
+        let faceFoundryName: (FontFace, Family) -> String?
         let classificationName: (Family) -> String
         let ratings: [String: Int]
         let tagDots: [String: [TagDot]]
@@ -40,6 +48,8 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
         @MainActor init(_ model: AppModel) {
             library = model.library
             foundryName = model.foundryNamer()
+            let data = model.data
+            faceFoundryName = { face, family in data.foundryName(of: face, in: family) }
             classificationName = model.classificationNamer()
             ratings = model.data.familyRatings
             tagDots = model.tagDots
@@ -51,10 +61,96 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
         id = family.id
         name = family.name
         libraryPosition = inputs.library.position(of: family.id) ?? .max
-        foundry = inputs.foundryName(family) ?? ""
-        designer = family.regular.face.designer ?? family.faces.lazy.compactMap(\.face.designer).first ?? ""
-        version = (family.regular.face.version ?? family.faces.lazy.compactMap(\.face.version).first).map(FontFace.displayVersion) ?? ""
-        styles = family.faces.count
+        let faces = family.faces
+        let singleFace = faces.count == 1
+        var foundryValues: [String] = []
+        var foundryKeys: Set<String> = []
+        var designerValues: [String] = []
+        var firstRawDesigner: String?
+        var designersDiffer = false
+        var versionValues: [String] = []
+        var firstRawVersion: String?
+        var versionsDiffer = false
+        var minDate: Date?
+        var maxDate: Date?
+        var minYear: Int?
+        var maxYear: Int?
+        for face in faces {
+            let fontFace = face.face
+            if !singleFace, let name = inputs.faceFoundryName(fontFace, family) {
+                let key = UserData.foundryKey(name)
+                if foundryKeys.insert(key).inserted { foundryValues.append(name) }
+            }
+            if let rawDesigner = fontFace.designer {
+                if firstRawDesigner == nil {
+                    firstRawDesigner = rawDesigner
+                } else if rawDesigner != firstRawDesigner {
+                    designersDiffer = true
+                }
+            }
+            if let rawVersion = fontFace.version {
+                if firstRawVersion == nil {
+                    firstRawVersion = rawVersion
+                } else if rawVersion != firstRawVersion {
+                    versionsDiffer = true
+                }
+            }
+            if let date = face.dateAdded {
+                if minDate == nil || date < minDate! { minDate = date }
+                if maxDate == nil || date > maxDate! { maxDate = date }
+            }
+            if let faceYear = fontFace.year {
+                if minYear == nil || faceYear < minYear! { minYear = faceYear }
+                if maxYear == nil || faceYear > maxYear! { maxYear = faceYear }
+            }
+        }
+        if foundryValues.count > 1 {
+            foundry = foundryValues.joined(separator: ", ")
+            hasMultipleFoundries = true
+        } else {
+            foundry = inputs.foundryName(family) ?? foundryValues.first ?? ""
+            hasMultipleFoundries = false
+        }
+        if designersDiffer {
+            var seenDesigners: Set<String> = []
+            for face in faces {
+                guard let raw = face.face.designer else { continue }
+                for part in raw.split(separator: ",") {
+                    let trimmed = part.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty, seenDesigners.insert(trimmed).inserted { designerValues.append(trimmed) }
+                }
+            }
+            designer = designerValues.joined(separator: ", ")
+            hasMultipleDesigners = designerValues.count > 1
+        } else {
+            designer = firstRawDesigner?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            hasMultipleDesigners = false
+        }
+        if versionsDiffer {
+            var seenVersions: Set<String> = []
+            for face in faces {
+                guard let raw = face.face.version else { continue }
+                let display = FontFace.displayVersion(raw)
+                if !display.isEmpty, seenVersions.insert(display).inserted { versionValues.append(display) }
+            }
+            if versionValues.count > 1 {
+                versionValues.sort { $0.localizedStandardCompare($1) == .orderedAscending }
+                version = "\(versionValues[0])–\(versionValues[versionValues.count - 1])"
+                versionSort = versionValues[versionValues.count - 1]
+                hasMultipleVersions = true
+            } else {
+                let single = versionValues.first ?? ""
+                version = single
+                versionSort = single
+                hasMultipleVersions = false
+            }
+        } else {
+            let single = firstRawVersion.map(FontFace.displayVersion) ?? ""
+            version = single
+            versionSort = single
+            hasMultipleVersions = false
+        }
+        styles = faces.count
         classification = inputs.classificationName(family)
         format = family.fileKinds
         activation = switch family.state {
@@ -68,10 +164,78 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
             coverage[column] = Self.cell(source, for: family, model: model)
         }
         self.coverage = coverage
-        added = family.dateAdded ?? .distantPast
+        added = maxDate ?? family.dateAdded ?? .distantPast
+        hasMultipleAddedDates = if let minDate, let maxDate, minDate != maxDate {
+            !Calendar.current.isDate(minDate, inSameDayAs: maxDate)
+        } else {
+            false
+        }
         year = family.year ?? 0
+        if let minYear, let maxYear {
+            yearText = minYear == maxYear ? String(minYear) : "\(minYear)–\(maxYear)"
+            hasMultipleYears = minYear != maxYear
+        } else {
+            yearText = ""
+            hasMultipleYears = false
+        }
         rating = inputs.ratings[family.id] ?? 0
         tags = inputs.tagDots[family.id] ?? []
+    }
+
+    @MainActor func tooltip(for column: FontListColumn, model: AppModel) -> String? {
+        switch column {
+        case .foundry where hasMultipleFoundries:
+            return Self.groupedTooltip(in: family) { model.foundryName(of: $0.face, in: family) }
+        case .designer where hasMultipleDesigners:
+            return Self.groupedTooltip(in: family) { $0.face.designer }
+        case .version where hasMultipleVersions:
+            return Self.groupedTooltip(in: family, sorted: { $0.localizedStandardCompare($1) == .orderedAscending }) {
+                $0.face.version.map(FontFace.displayVersion)
+            }
+        case .year where hasMultipleYears:
+            return Self.groupedTooltip(in: family, sorted: { (Int($0) ?? 0) < (Int($1) ?? 0) }) {
+                $0.face.year.map(String.init)
+            }
+        case .added where hasMultipleAddedDates:
+            let calendar = Calendar.current
+            var days: [(day: Date, styles: [String])] = []
+            var indices: [Date: Int] = [:]
+            for face in family.faces {
+                guard let date = face.dateAdded else { continue }
+                let day = calendar.startOfDay(for: date)
+                if let index = indices[day] {
+                    days[index].styles.append(face.face.styleName)
+                } else {
+                    indices[day] = days.count
+                    days.append((day, [face.face.styleName]))
+                }
+            }
+            guard days.count > 1 else { return nil }
+            return days.sorted { $0.day < $1.day }.map { entry in
+                let label = entry.day.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year())
+                return "\(label): \(entry.styles.joined(separator: ", "))"
+            }.joined(separator: "\n")
+        default:
+            return nil
+        }
+    }
+
+    private static func groupedTooltip(in family: Family, sorted order: ((String, String) -> Bool)? = nil,
+                                       value: (LibraryFace) -> String?) -> String? {
+        var groups: [(value: String, styles: [String])] = []
+        var indices: [String: Int] = [:]
+        for face in family.faces {
+            guard let raw = value(face)?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { continue }
+            if let index = indices[raw] {
+                groups[index].styles.append(face.face.styleName)
+            } else {
+                indices[raw] = groups.count
+                groups.append((raw, [face.face.styleName]))
+            }
+        }
+        guard groups.count > 1 else { return nil }
+        if let order { groups.sort { order($0.value, $1.value) } }
+        return groups.map { "\($0.value): \($0.styles.joined(separator: ", "))" }.joined(separator: "\n")
     }
 
     @MainActor static func cell(_ source: CoverageSource, for family: Family, model: AppModel) -> CoverageCell? {
@@ -80,6 +244,15 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
             model.largestSet(in: series, for: family).map { .largest(label($0, in: series), level: $0.level) }
         case .set(let set):
             model.missingCount(set, family).flatMap { $0 < set.scalars.count ? .missing($0, of: set.scalars.count) : nil }
+        }
+    }
+
+    @MainActor static func cell(_ source: CoverageSource, for face: FaceID, model: AppModel) -> CoverageCell? {
+        switch source {
+        case .series(let series):
+            model.largestSet(in: series, for: face).map { .largest(label($0, in: series), level: $0.level) }
+        case .set(let set):
+            model.missingCount(set, face: face).flatMap { $0 < set.scalars.count ? .missing($0, of: set.scalars.count) : nil }
         }
     }
 
@@ -225,7 +398,7 @@ nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
         case .styles: KeyPathComparator(\.styles)
         case .foundry: KeyPathComparator(\.foundry, comparator: .localizedStandard)
         case .designer: KeyPathComparator(\.designer, comparator: .localizedStandard)
-        case .version: KeyPathComparator(\.version, comparator: .localizedStandard)
+        case .version: KeyPathComparator(\.versionSort, comparator: .localizedStandard)
         case .year: KeyPathComparator(\.year)
         case .rating: KeyPathComparator(\.rating)
         case .series, .characterSet: KeyPathComparator(\FontRow.[rank: self])
@@ -243,6 +416,7 @@ struct FontList: View {
     @AppStorage("fontList.columnOrder") private var columnOrder = ""
     @State private var anchor = SelectionAnchor()
     @State private var readAhead = ReadAhead()
+    @State private var expandedIDs: Set<String> = []
     @State private var resizing: (column: FontListColumn, start: [FontListColumn: CGFloat])?
     @State private var dragWidths: [FontListColumn: CGFloat]?
     @State private var fitting: FontListColumn?
@@ -264,12 +438,47 @@ struct FontList: View {
                 // A lazy stack, not a Table: a Table makes every row's cells whenever an accessibility client, like a password manager's autofill, walks the window.
                 LazyVStack(spacing: 0) {
                     ForEach(rows) { row in
+                        let isExpanded = row.family.faces.count > 1 && expandedIDs.contains(row.id)
+                        let previousExpanded = row.position > 0 && rows[row.position - 1].family.faces.count > 1 && expandedIDs.contains(rows[row.position - 1].id)
                         FontListRow(row: row, columns: columns, widths: widths, isStriped: !row.position.isMultiple(of: 2),
                                     model: model, moving: moved,
-                                    previous: row.position > 0 ? rows[row.position - 1].id : nil,
-                                    next: row.position + 1 < rows.count ? rows[row.position + 1].id : nil)
+                                    previous: previousExpanded ? nil : (row.position > 0 ? rows[row.position - 1].id : nil),
+                                    next: isExpanded ? nil : (row.position + 1 < rows.count ? rows[row.position + 1].id : nil),
+                                    isExpanded: isExpanded,
+                                    toggleExpand: { toggleExpand(row.family, all: rows) })
                             .modifier(FamilyItem(family: row.family, order: FamilyOrder(families), model: model, anchor: $anchor) { focused = true })
                             .onAppear { readAhead.around(row.family, in: families) }
+                        if isExpanded {
+                            ForEach(row.family.faces) { style in
+                                FontStyleRow(family: row.family, style: style, columns: columns, widths: widths,
+                                             model: model, moving: moved,
+                                             isSelected: model.selectedStyle == SelectedStyle(familyID: row.id, faceID: style.id))
+                                    .contentShape(.rect)
+                                    .onAppear {
+                                        if columns.contains(where: { $0.isSeries || $0.isSingleSet }) {
+                                            model.loadCoverage(for: row.family)
+                                        }
+                                    }
+                                    .onTapGesture {
+                                        focused = true
+                                        model.selectedStyle = SelectedStyle(familyID: row.id, faceID: style.id)
+                                        if let event = NSApp.currentEvent, event.clickCount == 2,
+                                           event.modifierFlags.isDisjoint(with: [.command, .shift, .control, .option]) {
+                                            model.openFamilyID = row.id
+                                            model.pageStyleID = style.id
+                                        }
+                                    }
+                                    .contextMenu {
+                                        StyleMenu(family: row.family, face: style, model: model)
+                                    }
+                                    .styleDrag(of: row.family, { [style] }) { style in
+                                        FontText(text: "\(row.family.name) \(style.face.styleName)", face: style.face, size: 20, weight: style.face.styleWeight)
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 6)
+                                            .background(.background, in: .rect(cornerRadius: 8))
+                                    }
+                            }
+                        }
                     }
                 }
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
@@ -292,7 +501,14 @@ struct FontList: View {
             .focused($focused)
             .focusEffectDisabled()
             .modifier(TakesStartFocus(focused: $focused))
-            .modifier(FamilyKeys(order: FamilyOrder(families), anchor: $anchor, proxy: proxy))
+            .modifier(FamilyKeys(order: FamilyOrder(families), anchor: $anchor, proxy: proxy,
+                                 onHorizontalArrow: { handleHorizontalArrow($0, in: families) }))
+        }
+        .onDisappear { model.selectedStyle = nil }
+        .onChange(of: FamilyOrder(families)) {
+            if let selected = model.selectedStyle, !families.contains(where: { $0.id == selected.familyID }) {
+                model.selectedStyle = nil
+            }
         }
         .onChange(of: model.shownSort, initial: true) {
             if let column = model.shownSort, column.canHide, allColumns.contains(column), !shownColumns.contains(column) { setShown(true, column) }
@@ -315,6 +531,60 @@ struct FontList: View {
                 }
             }
         }
+    }
+
+    private func toggleExpand(_ family: Family, all rows: [FontRow]) {
+        let expand = !expandedIDs.contains(family.id)
+        if NSEvent.modifierFlags.contains(.option) {
+            if expand {
+                expandedIDs = Set(rows.lazy.filter { $0.family.faces.count > 1 }.map(\.id))
+            } else {
+                expandedIDs = []
+                if let selected = model.selectedStyle {
+                    model.selectedIDs = [selected.familyID]
+                    anchor = SelectionAnchor(id: selected.familyID)
+                }
+            }
+            return
+        }
+        if expand {
+            expandedIDs.insert(family.id)
+            FontLoader.shared.prefetch(family.faces.map(\.face))
+            if shownColumns.contains(where: { $0.isSeries || $0.isSingleSet }) {
+                model.loadCoverage(for: family)
+            }
+        } else {
+            expandedIDs.remove(family.id)
+            if model.selectedStyle?.familyID == family.id {
+                model.selectedIDs = [family.id]
+                anchor = SelectionAnchor(id: family.id)
+            }
+        }
+    }
+
+    private func handleHorizontalArrow(_ isRight: Bool, in families: [Family]) -> Bool {
+        if isRight {
+            let shown = model.shownSelection
+            guard shown.count == 1, let id = shown.first,
+                  let family = families.first(where: { $0.id == id }),
+                  family.faces.count > 1, !expandedIDs.contains(id) else { return false }
+            expandedIDs.insert(id)
+            FontLoader.shared.prefetch(family.faces.map(\.face))
+            if shownColumns.contains(where: { $0.isSeries || $0.isSingleSet }) {
+                model.loadCoverage(for: family)
+            }
+            return true
+        }
+        if let selected = model.selectedStyle {
+            expandedIDs.remove(selected.familyID)
+            model.selectedIDs = [selected.familyID]
+            anchor = SelectionAnchor(id: selected.familyID)
+            return true
+        }
+        let shown = model.shownSelection
+        guard shown.count == 1, let id = shown.first, expandedIDs.contains(id) else { return false }
+        expandedIDs.remove(id)
+        return true
     }
 
     private var allColumns: [FontListColumn] {
@@ -590,7 +860,7 @@ struct FontList: View {
         case .version:
             return (row.version, "")
         case .year:
-            return row.year > 0 ? (String(row.year), "") : nil
+            return !row.yearText.isEmpty ? (row.yearText, "") : nil
         case .rating:
             return row.rating > 0 ? (Rating.stars(row.rating), "") : nil
         case .series:
@@ -603,7 +873,9 @@ struct FontList: View {
             default: return nil
             }
         case .added:
-            return row.added != .distantPast ? (row.added.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year()), "") : nil
+            guard row.added != .distantPast else { return nil }
+            let text = row.added.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year())
+            return (row.hasMultipleAddedDates ? text + "+" : text, "")
         case .format:
             return (row.format, "")
         }
@@ -725,6 +997,8 @@ private struct FontListRow: View {
     let moving: MovingColumn?
     var previous: FontRow.ID? = nil
     var next: FontRow.ID? = nil
+    var isExpanded = false
+    var toggleExpand: () -> Void = {}
 
     static let spacing: CGFloat = 12
     static let height: CGFloat = 30
@@ -758,6 +1032,19 @@ private struct FontListRow: View {
             ActivationSwitch(family: family, model: model)
         case .name:
             HStack(spacing: 6) {
+                if family.faces.count > 1 {
+                    Button(action: toggleExpand) {
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                            .frame(width: 14, height: Self.height)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Color.clear.frame(width: 14, height: 1)
+                }
                 Text(row.name).lineLimit(1).truncationMode(.middle)
                 TagDots(dots: row.tags)
                 StatusTag(family: family)
@@ -778,13 +1065,17 @@ private struct FontListRow: View {
             Text(row.classification).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
         case .foundry:
             Text(row.foundry).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                .optionalHelp(row.tooltip(for: .foundry, model: model))
         case .designer:
             Text(row.designer).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                .optionalHelp(row.tooltip(for: .designer, model: model))
         case .version:
             Text(row.version).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                .optionalHelp(row.tooltip(for: .version, model: model))
         case .year:
-            if row.year > 0 {
-                Text(String(row.year)).monospacedDigit().foregroundStyle(.secondary)
+            if !row.yearText.isEmpty {
+                Text(row.yearText).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                    .optionalHelp(row.tooltip(for: .year, model: model))
             }
         case .rating:
             if row.rating > 0 {
@@ -805,10 +1096,119 @@ private struct FontListRow: View {
             }
         case .added:
             if row.added != .distantPast {
-                Text(row.added, format: .dateTime.day(.twoDigits).month(.twoDigits).year()).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                HStack(spacing: 0) {
+                    Text(row.added, format: .dateTime.day(.twoDigits).month(.twoDigits).year())
+                    if row.hasMultipleAddedDates {
+                        Text("+").foregroundStyle(Color.accentColor)
+                    }
+                }
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .optionalHelp(row.tooltip(for: .added, model: model))
             }
         case .format:
             Text(row.format).foregroundStyle(.secondary).lineLimit(1)
+        }
+    }
+}
+
+private struct FontStyleRow: View {
+    @Environment(PreviewSettings.self) private var preview
+    let family: Family
+    let style: LibraryFace
+    let columns: [FontListColumn]
+    let widths: [FontListColumn: CGFloat]
+    let model: AppModel
+    let moving: MovingColumn?
+    let isSelected: Bool
+
+    var body: some View {
+        HStack(spacing: FontListRow.spacing) {
+            ForEach(columns) { column in
+                let isMoving = moving?.column == column
+                ZStack(alignment: .leading) { cell(column) }.frame(width: widths[column], alignment: .leading)
+                    .opacity(isMoving ? 0.5 : 1)
+                    .offset(x: isMoving ? moving?.offset ?? 0 : 0)
+                    .zIndex(isMoving ? 1 : 0)
+            }
+        }
+        .padding(.horizontal, FontListRow.inset)
+        .frame(height: FontListRow.height)
+        .background {
+            if isSelected {
+                ListRowBackground(isSelected: true, isStriped: false, joinsAbove: false, joinsBelow: false)
+            } else {
+                Rectangle().fill(.quaternary.opacity(0.2)).padding(.horizontal, ListRowBackground.inset)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func cell(_ column: FontListColumn) -> some View {
+        switch column {
+        case .status:
+            MiniSwitch(position: model.position(of: style, anyCopy: model.shownPlaces.isEmpty),
+                       isEnabled: style.canActivate || style.canDeactivate) {
+                model.toggle(style, in: family)
+            }
+            .help(style.state.label)
+        case .name:
+            Text(style.face.styleName)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .padding(.leading, 20)
+        case .preview:
+            FontLine(
+                text: model.scriptSamples.text(preview.text(for: family, face: style.face), for: style.face), face: style.face,
+                size: 17, weight: style.face.styleWeight, variations: model.variations(for: family, face: style.id), features: model.searchFeatures,
+                resolvesFigures: true, height: 22, showsPlaceholder: true
+            )
+            .frame(height: FontListRow.height)
+            .clipped()
+        case .styles, .classification, .rating:
+            EmptyView()
+        case .foundry:
+            Text(model.foundryName(of: style.face, in: family) ?? "").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+        case .designer:
+            Text(style.face.designer ?? "").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+        case .version:
+            Text(style.face.version.map(FontFace.displayVersion) ?? "").monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+        case .year:
+            if let year = style.face.year {
+                Text(String(year)).monospacedDigit().foregroundStyle(.secondary)
+            }
+        case .series:
+            if case .largest(let name, _) = model.coverageCell(column, for: style.id) {
+                Text(name).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            }
+        case .characterSet:
+            switch model.coverageCell(column, for: style.id) {
+            case .missing(0, _):
+                Image(systemName: "checkmark").foregroundStyle(.secondary)
+            case .missing(let missing, _):
+                Text("\(missing.plain) missing").foregroundStyle(.secondary).lineLimit(1)
+            default:
+                EmptyView()
+            }
+        case .added:
+            if let added = style.dateAdded {
+                Text(added, format: .dateTime.day(.twoDigits).month(.twoDigits).year()).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+            }
+        case .format:
+            Text(FontFormat.fileExtension(of: style.face.path).uppercased()).foregroundStyle(.secondary).lineLimit(1)
+        }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func optionalHelp(_ text: String?) -> some View {
+        if let text {
+            help(text)
+        } else {
+            self
         }
     }
 }

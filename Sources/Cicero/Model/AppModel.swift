@@ -3,6 +3,11 @@ import CoreText
 import Observation
 import CiceroCore
 
+struct SelectedStyle: Equatable {
+    let familyID: String
+    let faceID: FaceID
+}
+
 @Observable
 final class AppModel {
     // MARK: Services
@@ -167,9 +172,19 @@ final class AppModel {
         }
     }
     var selectedItems: Set<SidebarItem> = [.all] {
-        didSet { if selectedItems != oldValue { keepsOwnOrder = true } }
+        didSet {
+            if selectedItems != oldValue {
+                keepsOwnOrder = true
+                if selectedStyle != nil { selectedStyle = nil }
+            }
+        }
     }
-    var selectedIDs: Set<String> = []
+    var selectedIDs: Set<String> = [] {
+        didSet { if !selectedIDs.isEmpty, selectedStyle != nil { selectedStyle = nil } }
+    }
+    var selectedStyle: SelectedStyle? {
+        didSet { if selectedStyle != nil, !selectedIDs.isEmpty { selectedIDs = [] } }
+    }
     var openFamilyID: String? {
         didSet {
             if openFamilyID != oldValue {
@@ -707,6 +722,18 @@ final class AppModel {
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled, let self else { return }
             self.rescan(self.pendingScope ?? .files([]), check: true)
+        }
+    }
+
+    func loadCoverage(for family: Family) {
+        let missing = family.faces.map(\.face).filter { coverage.coverage(of: $0.id) == nil }
+        guard !missing.isEmpty else { return }
+        let index = coverage
+        Task {
+            for face in missing {
+                _ = await index.coverage(computing: face)
+            }
+            self.coverageRevision &+= 1
         }
     }
 

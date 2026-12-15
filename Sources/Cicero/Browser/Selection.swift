@@ -96,6 +96,7 @@ struct DeselectsOnEmptyClick: ViewModifier {
                     .onTapGesture {
                         focus()
                         model.selectedIDs = []
+                        model.selectedStyle = nil
                     }
             }
     }
@@ -194,6 +195,7 @@ struct FamilyKeys: ViewModifier {
     let proxy: ScrollViewProxy
     var layout = FamilyLayout.list
     var pinned: String?
+    var onHorizontalArrow: ((Bool) -> Bool)? = nil
     @State private var typed = ""
     @State private var lastTyped = Date.distantPast
     @State private var pendingQuickLook: Task<Void, Never>?
@@ -221,6 +223,7 @@ struct FamilyKeys: ViewModifier {
                 }
                 guard !families.isEmpty else { return .ignored }
                 model.selectedIDs = []
+                model.selectedStyle = nil
                 return .handled
             }
             .onKeyPress(.space, phases: [.down, .repeat]) { press in
@@ -324,6 +327,11 @@ struct FamilyKeys: ViewModifier {
             model.openFamilyID = shown.family.id
             return .handled
         }
+        if let selected = model.selectedStyle {
+            model.openFamilyID = selected.familyID
+            model.pageStyleID = selected.faceID
+            return .handled
+        }
         let shown = model.shownSelection
         guard shown.count == 1 else { return .ignored }
         model.openFamilyID = shown.first
@@ -352,6 +360,9 @@ struct FamilyKeys: ViewModifier {
             }
         case .list, .specimens:
             guard vertical else {
+                if !model.quickLook.isOpen, !press.modifiers.contains(.shift), onHorizontalArrow?(forward) == true {
+                    return .handled
+                }
                 guard model.quickLook.isOpen, !press.modifiers.contains(.shift) else { return .ignored }
                 model.quickLook.updateOrder(families.map(\.id))
                 return model.quickLook.step(forward ? 1 : -1) ? .handled : .ignored
