@@ -130,6 +130,7 @@ struct CiceroCommands: Commands {
                     .disabled(CommandLineTool.State.shared.isInstalling)
             }
         }
+        CommandGroup(replacing: .systemServices) {}
         CommandGroup(after: .newItem) {
             Button("Add Fonts", systemImage: "doc.badge.plus") { model.presentAddFontsPanel(intoSelection: LibraryFocus.shared.isKey) }
                 .keyboardShortcut(opensSelection ? nil : KeyboardShortcut("o"))
@@ -293,6 +294,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Before SwiftUI opens any window, so macOS 26 builds glass and window chrome in the saved appearance.
         Appearance.applySaved()
         PlainTyping.install()
+        ContextMenuServices.disable()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -401,22 +403,45 @@ enum PreferencesItem {
         // SwiftUI names the item Settings… again whenever it updates a menu, and gives that title to whatever holds ⌘, (a command group of Cicero's own too).
         for name in [NSMenu.didChangeItemNotification, NSMenu.didAddItemNotification, NSMenu.didBeginTrackingNotification] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in
-                MainActor.assumeIsolated { rename() }
+                MainActor.assumeIsolated { update() }
             })
         }
         // A main menu SwiftUI makes anew is put in place whole, without telling about its items.
         mainMenu = NSApp.observe(\.mainMenu) { _, _ in
-            MainActor.assumeIsolated { rename() }
+            MainActor.assumeIsolated { update() }
         }
-        rename()
+        update()
     }
 
     private static var appMenu: NSMenu? { NSApp.mainMenu?.items.first?.submenu }
 
-    private static func rename() {
-        for item in appMenu?.items ?? [] where item.keyEquivalent == "," && item.keyEquivalentModifierMask == .command && item.title != title {
-            item.title = title
+    private static func update() {
+        var sawSeparator = false
+        for item in appMenu?.items ?? [] {
+            if item.keyEquivalent == ",", item.keyEquivalentModifierMask == .command, item.title != title {
+                item.title = title
+            }
+            // Replacing .systemServices with an empty group leaves two separators next to each other in the app menu.
+            if item.isSeparatorItem {
+                if sawSeparator, !item.isHidden { item.isHidden = true }
+                if !item.isHidden { sawSeparator = true }
+            } else if !item.isHidden {
+                sawSeparator = false
+            }
         }
+    }
+}
+
+enum ContextMenuServices {
+    private static var observers: [NSObjectProtocol] = []
+
+    static func disable() {
+        guard observers.isEmpty else { return }
+        // On adding an item, with queue: nil: AppKit adds Services while it opens a menu, before didBeginTrackingNotification arrives.
+        observers.append(NotificationCenter.default.addObserver(forName: NSMenu.didAddItemNotification, object: nil, queue: nil) { note in
+            guard Thread.isMainThread, let menu = note.object as? NSMenu else { return }
+            if menu.allowsContextMenuPlugIns { menu.allowsContextMenuPlugIns = false }
+        })
     }
 }
 
