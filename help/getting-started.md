@@ -135,7 +135,7 @@ Cicero follows macOS. To choose for Cicero alone, open **Cicero → Preferences*
 
 Closing Cicero’s windows doesn’t quit it, so app folders keep working. Click Cicero in the Dock to open its window again.
 
-If Cicero opens at login, you can keep it out of the Dock: open **Preferences → General** and turn off **Show Cicero in the Dock**. Cicero is then in the Dock and the app switcher only while one of its windows is open. To see its window again, open Cicero from the Applications folder, or with Spotlight.
+You can keep Cicero out of the Dock: open **Preferences → General** and turn off **Show Cicero in the Dock**. Cicero is then in the Dock and the app switcher only while one of its windows is open. To see its window again, open Cicero from the Applications folder, or with Spotlight.
 
 ## Keep Cicero up to date
 

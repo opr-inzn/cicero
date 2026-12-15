@@ -93,13 +93,10 @@ struct GeneralSettings: View {
                         ? "Allow Cicero in System Settings → General → Login Items & Extensions."
                         : "App folders activate fonts only while Cicero is open.")
                 }
-                Toggle(isOn: Binding(get: { showsDockIcon || !opensAtLogin }, set: { showsDockIcon = $0 })) {
+                Toggle(isOn: $showsDockIcon) {
                     Text("Show Cicero in the Dock")
-                    Text(opensAtLogin
-                        ? "When this is off, Cicero is in the Dock only while one of its windows is open. Open Cicero from the Applications folder to see its window."
-                        : "Cicero can leave the Dock only when it opens at login.")
+                    Text("When this is off, Cicero is in the Dock only while one of its windows is open. Open Cicero from the Applications folder to see its window.")
                 }
-                .disabled(!opensAtLogin)
                 Toggle(isOn: $model.data.asksBeforeActivatingMany) {
                     Text("Ask before activating more than \(UserData.manyFamilies.plain) families at once")
                     Text("Apps load every active font as they open, so activating many at once can slow them down.")
