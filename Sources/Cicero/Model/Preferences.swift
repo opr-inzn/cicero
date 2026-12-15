@@ -60,6 +60,13 @@ nonisolated enum PreviewVariable: String, CaseIterable {
         }
     }
 
+    var pillTitle: String {
+        switch self {
+        case .family: "Family"
+        case .name: "Name"
+        }
+    }
+
     static func filled(_ text: String, family: String, face: FontFace) -> String {
         filled(text, family: family, name: face.fullName)
     }

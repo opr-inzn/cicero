@@ -980,6 +980,30 @@ struct FlowLayout: Layout {
     }
 }
 
+private struct VariablePill: View {
+    let variable: PreviewVariable
+    let action: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 2) {
+                Text("+").foregroundStyle(.secondary)
+                Text(variable.pillTitle)
+            }
+            .font(.system(size: 11))
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(isHovered ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.quinary)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .onHover { isHovered = $0 }
+        .help("Put each font’s \(variable.title.lowercased()) into the preview text")
+    }
+}
+
 struct OwnPreviewOptions {
     var text: Binding<String>
     var placeholder: String
@@ -1007,6 +1031,9 @@ private struct PreviewOptions: View {
     @Environment(PreviewSettings.self) private var preview
     @Environment(AppModel.self) private var model
     let own: OwnPreviewOptions?
+    @State private var selection: TextSelection?
+    @State private var cursor: NSRange?
+    @FocusState private var editing: Bool
     private var sources: SampleSources { .shared }
 
     var body: some View {
@@ -1015,11 +1042,24 @@ private struct PreviewOptions: View {
         let waiting = own == nil && sources.loading == .presets
         Form {
             Section {
-                TextField("Preview Text", text: waiting ? .constant("") : text,
-                          prompt: Text(waiting ? "Getting a text from Wikipedia…" : own?.placeholder ?? "Preview text"))
-                    .labelsHidden()
-                    .noAutoFill()
-                    .disabled(waiting)
+                HStack(spacing: 4) {
+                    TextField("Preview Text", text: waiting ? .constant("") : text, selection: waiting ? .constant(nil) : $selection,
+                              prompt: Text(waiting ? "Getting a text from Wikipedia…" : own?.placeholder ?? "Preview text"))
+                        .labelsHidden()
+                        .noAutoFill()
+                        .focused($editing)
+                        .disabled(waiting)
+                    if !waiting {
+                        ForEach(PreviewVariable.allCases, id: \.self) { variable in
+                            VariablePill(variable: variable) { insert(variable, in: text) }
+                        }
+                    }
+                }
+                .onChange(of: selection) { _, new in
+                    guard case .selection(let range) = new?.indices else { return }
+                    let string = text.wrappedValue
+                    if range.upperBound <= string.endIndex { cursor = NSRange(range, in: string) }
+                }
                 HStack {
                     Menu("Presets\u{200A}") {
                         if own == nil {
@@ -1044,15 +1084,6 @@ private struct PreviewOptions: View {
                     .menuStyle(.button)
                     .buttonStyle(.borderless)
                     .fixedSize()
-                    Menu("Insert\u{200A}") {
-                        ForEach(PreviewVariable.allCases, id: \.self) { variable in
-                            Button(variable.title) { insert(variable, in: text) }
-                        }
-                    }
-                    .menuStyle(.button)
-                    .buttonStyle(.borderless)
-                    .fixedSize()
-                    .help("Put the name of each font into the preview text")
                     Spacer()
                     if preview.isSavedPreset(text.wrappedValue) {
                         Button("Remove Preset") { preview.savedPresets.removeAll { $0 == text.wrappedValue } }
@@ -1096,12 +1127,26 @@ private struct PreviewOptions: View {
 
     private func choose(_ sample: String, in text: Binding<String>) {
         if own == nil { sources.stop(at: .presets) }
+        if sample != text.wrappedValue {
+            selection = nil
+            cursor = nil
+        }
         text.wrappedValue = sample
     }
 
     private func insert(_ variable: PreviewVariable, in text: Binding<String>) {
-        let current = text.wrappedValue
-        choose(current.isEmpty || current.last?.isWhitespace == true ? current + variable.token : current + " " + variable.token, in: text)
+        let current = text.wrappedValue as NSString
+        func snapped(_ location: Int) -> Int {
+            location >= current.length ? current.length : current.rangeOfComposedCharacterSequence(at: location).location
+        }
+        let lower = snapped(cursor?.location ?? current.length)
+        let upper = max(lower, snapped(cursor.map { $0.location + $0.length } ?? current.length))
+        let filled = current.replacingCharacters(in: NSRange(location: lower, length: upper - lower), with: variable.token)
+        let end = lower + (variable.token as NSString).length
+        choose(filled, in: text)
+        cursor = NSRange(location: end, length: 0)
+        editing = true
+        Task { @MainActor in selection = TextSelection(insertionPoint: String.Index(utf16Offset: end, in: filled)) }
     }
 
     private static func title(of preset: String) -> String {
