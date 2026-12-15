@@ -126,7 +126,9 @@ public enum FeatureSamples {
                               !after.glyphs.contains(where: isMissing) else { continue }
                         if let focus = candidate.focus {
                             let was = before.part(in: focus), now = after.part(in: focus)
-                            guard !was.isEmpty, !now.isEmpty, was != now else { continue }
+                            let edges = [focus.lowerBound] + (focus.upperBound < candidate.text.utf16.count ? [focus.upperBound] : [])
+                            guard !was.isEmpty, !now.isEmpty, was != now,
+                                  edges.allSatisfy({ before.indices.contains($0) && after.indices.contains($0) }) else { continue }
                         } else if spacing ? before == after : before.shape == after.shape {
                             continue
                         }
@@ -239,6 +241,10 @@ public enum FeatureSamples {
         var indices: [Int] = []
 
         var shape: [[Int]] { [glyphs.map(Int.init), heights] }
+
+        static func == (a: Drawing, b: Drawing) -> Bool {
+            a.glyphs == b.glyphs && a.places == b.places && a.heights == b.heights
+        }
 
         func part(in focus: Range<Int>) -> [[Int]] {
             glyphs.indices.filter { focus.contains(indices[$0]) }.map { [Int(glyphs[$0]), heights[$0]] }

@@ -296,6 +296,8 @@ struct SamplePair: View {
                     CTLineDraw(line, context)
                     return true
                 }
+                // CTLineDraw leaves the text position at the end of the line, and CTFontDrawGlyphs adds it to every position.
+                context.textPosition = .zero
                 for piece in pieces {
                     let positions = piece.positions.map { CGPoint(x: $0.x + x + start, y: $0.y - bottom) }
                     CTFontDrawGlyphs(piece.font, piece.glyphs, positions, piece.glyphs.count, context)
