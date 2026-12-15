@@ -48,11 +48,14 @@ public enum FeatureSamples {
             if gsubEntries == nil {
                 let tags = Set(shown.compactMap(\.choice.tag))
                 if !tags.isEmpty, let table = CTFontCopyTable(base, CTFontTableTag(kCTFontTableGSUB), []) as Data? {
-                    let found = GSUBSubstitutions.read(table, features: tags)
+                    let found = GSUBSubstitutions.read(table, features: tags, keepsContext: true)
                     gsubEntries = found
                     var needed = Set<CGGlyph>()
                     for entries in found.values {
-                        for entry in entries { needed.formUnion(entry.components) }
+                        for entry in entries {
+                            needed.formUnion(entry.components)
+                            for choices in entry.before + entry.after { needed.formUnion(choices) }
+                        }
                     }
                     gsubCharacters = needed.isEmpty ? [:] : LigatureGroup.characterGlyphs(of: base, needed: needed)
                 } else {
@@ -64,16 +67,12 @@ public enum FeatureSamples {
             var seen = Set<String>()
             var result: [String] = []
             for entry in entries where !entry.components.isEmpty {
+                let own = entry.components.map { component in characters[component].flatMap(Unicode.Scalar.init).flatMap { isUsable($0) ? $0 : nil } }
+                let scalars = entry.before.map { context($0, characters) } + own + entry.after.map { context($0, characters) }
+                guard !scalars.contains(nil) else { continue }
                 var text = ""
-                var ok = true
-                for component in entry.components {
-                    guard let raw = characters[component], let scalar = Unicode.Scalar(raw), isUsable(scalar) else {
-                        ok = false
-                        break
-                    }
-                    text.unicodeScalars.append(scalar)
-                }
-                if ok, seen.insert(text).inserted { result.append(text) }
+                text.unicodeScalars.append(contentsOf: scalars.compactMap { $0 })
+                if seen.insert(text).inserted { result.append(text) }
             }
             return result
         }
@@ -180,6 +179,10 @@ public enum FeatureSamples {
             && !scalar.properties.isWhitespace
             && !scalar.properties.isDefaultIgnorableCodePoint
             && !scalar.properties.isEmojiPresentation
+    }
+
+    private static func context(_ choices: [CGGlyph], _ characters: [CGGlyph: UInt32]) -> Unicode.Scalar? {
+        choices.lazy.compactMap { characters[$0].flatMap(Unicode.Scalar.init) }.first { isUsable($0) || $0.properties.generalCategory == .spaceSeparator }
     }
 
     private static func characters(of font: CTFont, besides listed: Set<String>) -> [String] {
