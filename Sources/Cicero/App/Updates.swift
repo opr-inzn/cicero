@@ -45,6 +45,7 @@ final class Updates {
     var restartsToUpdate: Bool { readyVersion != nil || newer != nil }
     var showsReadyNotes = false
     var switchOffer: Release?
+    var showsGeneralSettings = false
     private(set) var switching: Switching?
     var switchFailure: (release: Release, message: String)?
 
@@ -66,6 +67,8 @@ final class Updates {
     let version = Channels.version
     let build = Channels.build
     var isNightly: Bool { Channels.isNightly(version) }
+    var runsOtherTrack: Bool { !matchesTrack(isNightly) }
+    var olderOnTrack: Release? { latest[track].flatMap { Channels.isOlder($0.build, than: build) ? $0 : nil } }
 
     @ObservationIgnored private let channels = Channels()
     @ObservationIgnored private let controller: SPUStandardUpdaterController
@@ -88,8 +91,10 @@ final class Updates {
     @ObservationIgnored private var lastLook = Date()
     @ObservationIgnored private var lookTimer: Timer?
     @ObservationIgnored private var wakeObserver: NSObjectProtocol?
-    @ObservationIgnored private var latest: [Track: Release] = [:]
+    private(set) var latest: [Track: Release] = [:]
     @ObservationIgnored private var checkingNewTrack = false
+    @ObservationIgnored private var showsTrackResult = false
+    @ObservationIgnored private var openSettings: (() -> Void)?
     @ObservationIgnored private var removedInstaller = false
 
     init() {
@@ -155,15 +160,30 @@ final class Updates {
         }
     }
 
+    func connect(openSettings: @escaping () -> Void) {
+        self.openSettings = openSettings
+    }
+
+    private func showSettings() {
+        showsGeneralSettings = true
+        openSettings?()
+    }
+
     func checkForUpdates() {
-        checkWhenReady = true
+        if runsOtherTrack, available == nil, newer == nil, readyVersion == nil, !controller.updater.sessionInProgress,
+           latest[track] == nil || olderOnTrack != nil {
+            checkTrackWhenReady = true
+            showsTrackResult = true
+        } else {
+            checkWhenReady = true
+        }
         checkIfWaiting()
     }
 
     func restartToUpdate() {
         guard canQuitNow(), switching == nil, restartsToUpdate || available != nil else { return }
         let track = track
-        switching = Switching(full: "Checking for a newer version")
+        switching = Switching(full: "Checking for a newer version…")
         Task {
             await lookForNewer()
             guard self.track == track, canQuitNow() else {
@@ -190,7 +210,7 @@ final class Updates {
 
     private func installNow(_ installReady: () -> Void) {
         isInstalling = true
-        switching = Switching(full: "Restarting to install Cicero \(readyVersion ?? "")")
+        switching = Switching(full: "Restarting to install Cicero \(readyVersion ?? "")…")
         installTimeout?.cancel()
         let timeout = DispatchWorkItem { [weak self] in self?.stopInstalling() }
         installTimeout = timeout
@@ -210,7 +230,7 @@ final class Updates {
     }
 
     private func switchDirectly(to release: Release) {
-        switching = Switching(full: "Downloading Cicero \(release.version)")
+        switching = Switching(full: "Downloading Cicero \(release.version)…")
         Task {
             await removal?.value
             guard matchesTrack(release.isNightly) else {
@@ -240,7 +260,7 @@ final class Updates {
         }
         installWhenReady = thenInstall
         if thenInstall, let version = newer?.version ?? available?.version {
-            switching = Switching(full: "Downloading Cicero \(version)")
+            switching = Switching(full: "Downloading Cicero \(version)…")
         }
         downloadNewestWhenReady = true
         checkIfWaiting()
@@ -293,6 +313,7 @@ final class Updates {
             downloadNewestWhenReady = false
             if !sessionOpen {
                 checkTrackWhenReady = false
+                showsTrackResult = false
                 status = .checking
             }
             controller.checkForUpdates(nil)
@@ -313,6 +334,7 @@ final class Updates {
 
     private func trackChanged() {
         switchOffer = nil
+        showsTrackResult = false
         newer = nil
         newerNotes = nil
         if let readyVersion, !matchesTrack(Channels.isNightly(readyVersion)) { dropReadyUpdate() }
@@ -345,6 +367,10 @@ final class Updates {
             self.newer = nil
             newerNotes = nil
         }
+        if checkingNewTrack, showsTrackResult {
+            showsTrackResult = false
+            checkWhenReady = true
+        }
         checkingNewTrack = false
     }
 
@@ -356,8 +382,12 @@ final class Updates {
         newerNotes = nil
         guard checkingNewTrack else { return }
         checkingNewTrack = false
-        guard readyVersion == nil, switching == nil else { return }
-        if let release = latest[track], Channels.isOlder(release.build, than: build) { switchOffer = release }
+        let showsResult = showsTrackResult
+        showsTrackResult = false
+        if readyVersion == nil, switching == nil, let release = olderOnTrack {
+            switchOffer = release
+        }
+        if showsResult { showSettings() }
     }
 
     fileprivate func ready(_ version: String, build: String, notes: ReleaseNotes?, install: @escaping () -> Void) {
@@ -391,6 +421,10 @@ final class Updates {
         let removedInstaller = self.removedInstaller
         self.removedInstaller = false
         if readyVersion != nil, !removedInstaller { clearReady() }
+        if wasCheckingTrack, showsTrackResult {
+            showsTrackResult = false
+            showSettings()
+        }
         guard let error = error as NSError? else {
             if isInstalling { stopInstalling() }
             if wasCheckingTrack, status == .checking { status = .idle }
@@ -481,10 +515,10 @@ final class Updates {
 
     private func replace(with release: Release) async throws {
         isReplacing = true
-        switching = Switching(full: "Downloading Cicero \(release.version)")
+        switching = Switching(full: "Downloading Cicero \(release.version)…")
         var staged: URL?
         do {
-            let copied = try await VersionSwitch.stage(release) { [weak self] step in self?.switching = Switching(full: "\(step) Cicero \(release.version)") }
+            let copied = try await VersionSwitch.stage(release) { [weak self] step in self?.switching = Switching(full: "\(step) Cicero \(release.version)…") }
             staged = copied
             guard matchesTrack(release.isNightly) else {
                 try? FileManager.default.removeItem(at: copied)
@@ -493,7 +527,7 @@ final class Updates {
                 return trackChanged()
             }
             await removal?.value
-            switching = Switching(full: "Opening Cicero \(release.version)")
+            switching = Switching(full: "Opening Cicero \(release.version)…")
             try VersionSwitch.replaceAfterQuit(current: Bundle.main.bundleURL, with: copied)
             NSApp.terminateFromRunLoop(ifCancelled: { [weak self] in
                 VersionSwitch.cancelReplace()

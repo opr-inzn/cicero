@@ -104,6 +104,7 @@ struct CiceroCommands: Commands {
     let updates: Updates
     let promptWatcher: PromptWatcher
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     @FocusedBinding(\.compareSize) private var compareSize
     @FocusedBinding(\.glyphTileSize) private var glyphTileSize
     @FocusedValue(\.focusSearch) private var focusSearch
@@ -113,6 +114,7 @@ struct CiceroCommands: Commands {
     var body: some Commands {
         // The menu bar's commands are made at launch and have these even while no window is open.
         let _ = promptWatcher.connect(openWindow: openWindow)
+        let _ = updates.connect { openSettings() }
         CommandGroup(replacing: .appInfo) {
             Button("About Cicero", systemImage: "info.circle") {
                 NSApp.orderFrontStandardAboutPanel(options: [.credits: Self.credits])

@@ -1,13 +1,76 @@
 import SwiftUI
 
 struct SettingsWindow: View {
+    @Environment(AppModel.self) private var model
+    @Environment(Updates.self) private var updates
+    @State private var tab = SettingsTab.general
+
+    private enum SettingsTab { case general, locations, sidebar, coverage }
+
     var body: some View {
-        TabView {
-            Tab("General", systemImage: "gearshape") { GeneralSettings() }
-            Tab("Locations", systemImage: "folder") { FoldersSettings() }
-            Tab("Sidebar", systemImage: "sidebar.leading") { SidebarSettings() }
-            Tab("Coverage", systemImage: "character.textbox") { CharacterSetsSettings() }
+        TabView(selection: $tab) {
+            Tab("General", systemImage: "gearshape", value: .general) { GeneralSettings() }
+            Tab("Locations", systemImage: "folder", value: .locations) { FoldersSettings() }
+            Tab("Sidebar", systemImage: "sidebar.leading", value: .sidebar) { SidebarSettings() }
+            Tab("Coverage", systemImage: "character.textbox", value: .coverage) { CharacterSetsSettings() }
         }
         .frame(width: 600, height: 580)
+        .onAppear(perform: showGeneralIfAsked)
+        .onChange(of: updates.showsGeneralSettings, showGeneralIfAsked)
+        .confirmationDialog(
+            updates.switchOffer.map(switchTitle) ?? "",
+            isPresented: Binding(get: { updates.switchOffer != nil }, set: { if !$0 { updates.switchOffer = nil } }),
+            presenting: updates.switchOffer
+        ) { release in
+            Button(release.isNightly ? "Switch to \(release.version)" : "Go Back to \(release.version)") { switchTo(release) }
+                .disabled(model.job != nil || updates.switching != nil)
+            // Cancel is the default so Return never replaces the app by accident.
+            Button("Cancel", role: .cancel) {}
+                .keyboardShortcut(.defaultAction)
+        } message: { release in
+            Text(switchMessage(release))
+        }
+        .alert(
+            "Couldn’t switch to Cicero \(updates.switchFailure?.release.version ?? "")",
+            isPresented: Binding(get: { updates.switchFailure != nil }, set: { if !$0 { updates.switchFailure = nil } }),
+            presenting: updates.switchFailure
+        ) { failure in
+            Button("Download \(failure.release.version)") { NSWorkspace.shared.open(failure.release.url) }
+            Button("OK", role: .cancel) {}
+        } message: { failure in
+            Text("\(failure.message) This version stays. You can download Cicero \(failure.release.version) and put it in place of this one yourself.")
+        }
+    }
+
+    private func showGeneralIfAsked() {
+        guard updates.showsGeneralSettings else { return }
+        updates.showsGeneralSettings = false
+        tab = .general
+    }
+
+    private func switchTo(_ release: Updates.Release) {
+        if let message = model.quitWaitMessage {
+            model.showToast(message)
+            return
+        }
+        Task {
+            guard await model.saveSetupSnapshot(named: "Before Switching to \(release.version)", nothingWas: "changed") else { return }
+            if let message = model.quitWaitMessage {
+                model.showToast(message)
+                return
+            }
+            await updates.switchTo(release)
+        }
+    }
+
+    private func switchTitle(_ release: Updates.Release) -> String {
+        release.isNightly ? "Switch to Cicero \(release.version)?" : "Go back to Cicero \(release.version)?"
+    }
+
+    private func switchMessage(_ release: Updates.Release) -> String {
+        let steps = "Cicero saves your setup to its Backups folder, replaces this version with Cicero \(release.version), and opens it again."
+        return release.isNightly
+            ? "No nightly is newer than this version. The latest nightly has new features, but may not have every fix this version has. \(steps)"
+            : "No stable version is newer than this nightly. \(steps) Anything this nightly added to your setup that \(release.version) doesn’t know may be lost; the saved setup keeps it."
     }
 }

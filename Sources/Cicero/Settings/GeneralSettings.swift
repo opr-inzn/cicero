@@ -177,29 +177,6 @@ struct GeneralSettings: View {
             }
         }
         .formStyle(.grouped)
-        .confirmationDialog(
-            updates.switchOffer.map(switchTitle) ?? "",
-            isPresented: Binding(get: { updates.switchOffer != nil }, set: { if !$0 { updates.switchOffer = nil } }),
-            presenting: updates.switchOffer
-        ) { release in
-            Button(release.isNightly ? "Switch to \(release.version)" : "Go Back to \(release.version)") { switchTo(release) }
-                .disabled(model.job != nil || updates.switching != nil)
-            // Cancel is the default so Return never replaces the app by accident.
-            Button("Cancel", role: .cancel) {}
-                .keyboardShortcut(.defaultAction)
-        } message: { release in
-            Text(switchMessage(release))
-        }
-        .alert(
-            "Couldn’t switch to Cicero \(updates.switchFailure?.release.version ?? "")",
-            isPresented: Binding(get: { updates.switchFailure != nil }, set: { if !$0 { updates.switchFailure = nil } }),
-            presenting: updates.switchFailure
-        ) { failure in
-            Button("Download \(failure.release.version)") { NSWorkspace.shared.open(failure.release.url) }
-            Button("OK", role: .cancel) {}
-        } message: { failure in
-            Text("\(failure.message) This version stays. You can download Cicero \(failure.release.version) and put it in place of this one yourself.")
-        }
         .onChange(of: appearance) { appearance.apply() }
         .onChange(of: sharesUsageStatistics) {
             guard !sharesUsageStatistics else { return }
@@ -219,40 +196,16 @@ struct GeneralSettings: View {
         if let version = updates.readyVersion { return "Cicero \(version) is ready to install." }
         switch updates.status {
         case .idle: return nil
-        case .checking: return "Checking for updates"
+        case .checking: return "Checking for updates…"
         case .available(let version): return "Cicero \(version) is available."
         case .failed(let message): return "Couldn’t check for updates: \(message)"
         case .upToDate:
-            if updates.isNightly, updates.track == .stable { return "Up to date. The next stable version replaces this nightly." }
-            if !updates.isNightly, updates.track == .nightly { return "Up to date. The next nightly replaces this version." }
-            return "Up to date."
+            guard updates.runsOtherTrack else { return "Up to date." }
+            let stable = updates.track == .stable
+            guard updates.latest[updates.track] != nil else { return stable ? "No stable version is available." : "No nightly is available." }
+            guard let latest = updates.olderOnTrack else { return "Up to date." }
+            return stable ? "Cicero \(latest.version) is the latest stable version." : "Cicero \(latest.version) is the latest nightly."
         }
-    }
-
-    private func switchTo(_ release: Updates.Release) {
-        if let message = model.quitWaitMessage {
-            model.showToast(message)
-            return
-        }
-        Task {
-            guard await model.saveSetupSnapshot(named: "Before Switching to \(release.version)", nothingWas: "changed") else { return }
-            if let message = model.quitWaitMessage {
-                model.showToast(message)
-                return
-            }
-            await updates.switchTo(release)
-        }
-    }
-
-    private func switchTitle(_ release: Updates.Release) -> String {
-        release.isNightly ? "Switch to Cicero \(release.version)?" : "Go back to Cicero \(release.version)?"
-    }
-
-    private func switchMessage(_ release: Updates.Release) -> String {
-        let steps = "Cicero saves your setup to its Backups folder, replaces this version with Cicero \(release.version), and opens it again."
-        return release.isNightly
-            ? "No nightly is newer than this version. The latest nightly has new features, but may not have every fix this version has. \(steps)"
-            : "No stable version is newer than this nightly. \(steps) Anything this nightly added to your setup that \(release.version) doesn’t know may be lost; the saved setup keeps it."
     }
 
     private var guessingExplanation: String {
