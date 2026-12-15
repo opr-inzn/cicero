@@ -7,12 +7,9 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
     let id: String
     let name: String
     let foundry: String
-    let hasMultipleFoundries: Bool
     let designer: String
-    let hasMultipleDesigners: Bool
     let version: String
     let versionSort: String
-    let hasMultipleVersions: Bool
     let styles: Int
     let classification: String
     let format: String
@@ -22,7 +19,6 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
     let hasMultipleAddedDates: Bool
     let year: Int
     let yearText: String
-    let hasMultipleYears: Bool
     let rating: Int
     let tags: [TagDot]
     var position = 0
@@ -73,8 +69,7 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
         var versionsDiffer = false
         var minDate: Date?
         var maxDate: Date?
-        var minYear: Int?
-        var maxYear: Int?
+        var years: Set<Int> = []
         for face in faces {
             let fontFace = face.face
             if !singleFace, let name = inputs.faceFoundryName(fontFace, family) {
@@ -99,17 +94,12 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
                 if minDate == nil || date < minDate! { minDate = date }
                 if maxDate == nil || date > maxDate! { maxDate = date }
             }
-            if let faceYear = fontFace.year {
-                if minYear == nil || faceYear < minYear! { minYear = faceYear }
-                if maxYear == nil || faceYear > maxYear! { maxYear = faceYear }
-            }
+            if let faceYear = fontFace.year { years.insert(faceYear) }
         }
         if foundryValues.count > 1 {
             foundry = foundryValues.joined(separator: ", ")
-            hasMultipleFoundries = true
         } else {
             foundry = inputs.foundryName(family) ?? foundryValues.first ?? ""
-            hasMultipleFoundries = false
         }
         if designersDiffer {
             var seenDesigners: Set<String> = []
@@ -121,10 +111,8 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
                 }
             }
             designer = designerValues.joined(separator: ", ")
-            hasMultipleDesigners = designerValues.count > 1
         } else {
             designer = firstRawDesigner?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            hasMultipleDesigners = false
         }
         if versionsDiffer {
             var seenVersions: Set<String> = []
@@ -135,20 +123,17 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
             }
             if versionValues.count > 1 {
                 versionValues.sort { $0.localizedStandardCompare($1) == .orderedAscending }
-                version = "\(versionValues[0])–\(versionValues[versionValues.count - 1])"
+                version = versionValues.joined(separator: ", ")
                 versionSort = versionValues[versionValues.count - 1]
-                hasMultipleVersions = true
             } else {
                 let single = versionValues.first ?? ""
                 version = single
                 versionSort = single
-                hasMultipleVersions = false
             }
         } else {
             let single = firstRawVersion.map(FontFace.displayVersion) ?? ""
             version = single
             versionSort = single
-            hasMultipleVersions = false
         }
         styles = faces.count
         classification = inputs.classificationName(family)
@@ -171,31 +156,13 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
             false
         }
         year = family.year ?? 0
-        if let minYear, let maxYear {
-            yearText = minYear == maxYear ? String(minYear) : "\(minYear)–\(maxYear)"
-            hasMultipleYears = minYear != maxYear
-        } else {
-            yearText = ""
-            hasMultipleYears = false
-        }
+        yearText = years.sorted().map(String.init).joined(separator: ", ")
         rating = inputs.ratings[family.id] ?? 0
         tags = inputs.tagDots[family.id] ?? []
     }
 
     @MainActor func tooltip(for column: FontListColumn, model: AppModel) -> String? {
         switch column {
-        case .foundry where hasMultipleFoundries:
-            return Self.groupedTooltip(in: family) { model.foundryName(of: $0.face, in: family) }
-        case .designer where hasMultipleDesigners:
-            return Self.groupedTooltip(in: family) { $0.face.designer }
-        case .version where hasMultipleVersions:
-            return Self.groupedTooltip(in: family, sorted: { $0.localizedStandardCompare($1) == .orderedAscending }) {
-                $0.face.version.map(FontFace.displayVersion)
-            }
-        case .year where hasMultipleYears:
-            return Self.groupedTooltip(in: family, sorted: { (Int($0) ?? 0) < (Int($1) ?? 0) }) {
-                $0.face.year.map(String.init)
-            }
         case .added where hasMultipleAddedDates:
             let calendar = Calendar.current
             var days: [(day: Date, styles: [String])] = []
@@ -218,24 +185,6 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
         default:
             return nil
         }
-    }
-
-    private static func groupedTooltip(in family: Family, sorted order: ((String, String) -> Bool)? = nil,
-                                       value: (LibraryFace) -> String?) -> String? {
-        var groups: [(value: String, styles: [String])] = []
-        var indices: [String: Int] = [:]
-        for face in family.faces {
-            guard let raw = value(face)?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { continue }
-            if let index = indices[raw] {
-                groups[index].styles.append(face.face.styleName)
-            } else {
-                indices[raw] = groups.count
-                groups.append((raw, [face.face.styleName]))
-            }
-        }
-        guard groups.count > 1 else { return nil }
-        if let order { groups.sort { order($0.value, $1.value) } }
-        return groups.map { "\($0.value): \($0.styles.joined(separator: ", "))" }.joined(separator: "\n")
     }
 
     @MainActor static func cell(_ source: CoverageSource, for family: Family, model: AppModel) -> CoverageCell? {
@@ -1201,17 +1150,13 @@ private struct FontListRow: View {
             Text(row.classification).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
         case .foundry:
             Text(row.foundry).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                .optionalHelp(row.tooltip(for: .foundry, model: model))
         case .designer:
             Text(row.designer).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                .optionalHelp(row.tooltip(for: .designer, model: model))
         case .version:
             Text(row.version).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
-                .optionalHelp(row.tooltip(for: .version, model: model))
         case .year:
             if !row.yearText.isEmpty {
                 Text(row.yearText).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
-                    .optionalHelp(row.tooltip(for: .year, model: model))
             }
         case .rating:
             if row.rating > 0 {
