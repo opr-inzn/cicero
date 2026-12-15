@@ -28,6 +28,7 @@ What changed in each version of Cicero, newest first. To download a version, see
 - **Updates install themselves:** with **Install updates automatically** on in Settings → General, Cicero downloads a new version in the background and installs it when you quit. When an update is ready, a **Restart to Update** button shows at the bottom of the sidebar.
 - **Try new features first:** choose **Update track → Nightly** in Settings → General to get a new version most days, before it’s finished.
 - **Conflicts:** every group is now one table, with one bar to move the selected files to the Trash.
+- **Menu bar and Dock icons:** Cicero no longer has a menu bar icon. Its icon stays in the Dock while Cicero runs. **Show Cicero in the menu bar** and **Show Cicero in the Dock** are no longer in **Preferences → General**.
 - Performance improvements and bug fixes: Cicero is faster with large libraries, freezes and crashes less, and text fields no longer correct or complete what you type.
 
 ## 0.12.1
