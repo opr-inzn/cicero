@@ -7,6 +7,8 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
     let id: String
     let name: String
     let foundry: String
+    let designer: String
+    let version: String
     let styles: Int
     let classification: String
     let format: String
@@ -50,6 +52,8 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
         name = family.name
         libraryPosition = inputs.library.position(of: family.id) ?? .max
         foundry = inputs.foundryName(family) ?? ""
+        designer = family.regular.face.designer ?? family.faces.lazy.compactMap(\.face.designer).first ?? ""
+        version = (family.regular.face.version ?? family.faces.lazy.compactMap(\.face.version).first).map(FontFace.displayVersion) ?? ""
         styles = family.faces.count
         classification = inputs.classificationName(family)
         format = family.fileKinds
@@ -104,7 +108,7 @@ nonisolated enum CoverageCell: Equatable, Sendable {
 }
 
 nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
-    case status, name, preview, styles, classification, foundry, year, rating, added, format
+    case status, name, preview, styles, classification, foundry, designer, version, year, rating, added, format
     case series(String)
     case characterSet(String)
 
@@ -119,6 +123,8 @@ nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
         case .styles: "styles"
         case .classification: "classification"
         case .foundry: "foundry"
+        case .designer: "designer"
+        case .version: "version"
         case .year: "year"
         case .rating: "rating"
         case .added: "added"
@@ -131,7 +137,7 @@ nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
     }
 
     init?(id: String) {
-        if let column = [Self.status, .name, .preview, .styles, .classification, .foundry, .year, .rating, .latin, .adobe, .added, .format].first(where: { $0.id == id }) {
+        if let column = [Self.status, .name, .preview, .styles, .classification, .foundry, .designer, .version, .year, .rating, .latin, .adobe, .added, .format].first(where: { $0.id == id }) {
             self = column
         } else if id.hasPrefix("series.") {
             self = .series(String(id.dropFirst(7)))
@@ -150,6 +156,8 @@ nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
         case .styles: "Styles"
         case .classification: "Classification"
         case .foundry: "Foundry"
+        case .designer: "Designer"
+        case .version: "Version"
         case .year: "Year"
         case .rating: "Rating"
         case .added: "Date Added"
@@ -167,6 +175,8 @@ nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
         case .styles: 54
         case .classification: 110
         case .foundry: 150
+        case .designer: 150
+        case .version: 70
         case .year: 56
         case .rating: 76
         case .series: 96
@@ -182,8 +192,9 @@ nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
         case .name: 140
         case .preview: 160
         case .styles, .year: 44
+        case .version: 50
         case .rating: 60
-        case .classification, .foundry, .added, .format: 80
+        case .classification, .foundry, .designer, .added, .format: 80
         case .series, .characterSet: 60
         }
     }
@@ -213,6 +224,8 @@ nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
         case .preview, .classification, .format: nil
         case .styles: KeyPathComparator(\.styles)
         case .foundry: KeyPathComparator(\.foundry, comparator: .localizedStandard)
+        case .designer: KeyPathComparator(\.designer, comparator: .localizedStandard)
+        case .version: KeyPathComparator(\.version, comparator: .localizedStandard)
         case .year: KeyPathComparator(\.year)
         case .rating: KeyPathComparator(\.rating)
         case .series, .characterSet: KeyPathComparator(\FontRow.[rank: self])
@@ -307,7 +320,7 @@ struct FontList: View {
     private var allColumns: [FontListColumn] {
         let series = model.characterSetCatalog.series.map { FontListColumn.series($0.id) }
         let sets = singleSetGroups.flatMap(\.sets).map(\.id) + model.data.customCharacterSets.map(\.setID)
-        return [.status, .name, .preview, .styles, .classification, .foundry, .year, .rating] + series + sets.map(FontListColumn.characterSet) + [.added, .format]
+        return [.status, .name, .preview, .styles, .classification, .foundry, .version, .designer, .year, .rating] + series + sets.map(FontListColumn.characterSet) + [.added, .format]
     }
 
     private var singleSetGroups: [(name: String, sets: [CharacterSetDefinition])] {
@@ -571,6 +584,10 @@ struct FontList: View {
             return (row.classification, "")
         case .foundry:
             return (row.foundry, "")
+        case .designer:
+            return (row.designer, "")
+        case .version:
+            return (row.version, "")
         case .year:
             return row.year > 0 ? (String(row.year), "") : nil
         case .rating:
@@ -585,7 +602,7 @@ struct FontList: View {
             default: return nil
             }
         case .added:
-            return row.added != .distantPast ? (row.added.formatted(.dateTime.day(.twoDigits).month(.abbreviated).year()), "") : nil
+            return row.added != .distantPast ? (row.added.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year()), "") : nil
         case .format:
             return (row.format, "")
         }
@@ -757,6 +774,10 @@ private struct FontListRow: View {
             Text(row.classification).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
         case .foundry:
             Text(row.foundry).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+        case .designer:
+            Text(row.designer).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+        case .version:
+            Text(row.version).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
         case .year:
             if row.year > 0 {
                 Text(String(row.year)).monospacedDigit().foregroundStyle(.secondary)
@@ -780,7 +801,7 @@ private struct FontListRow: View {
             }
         case .added:
             if row.added != .distantPast {
-                Text(row.added, format: .dateTime.day(.twoDigits).month(.abbreviated).year()).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                Text(row.added, format: .dateTime.day(.twoDigits).month(.twoDigits).year()).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
             }
         case .format:
             Text(row.format).foregroundStyle(.secondary).lineLimit(1)
