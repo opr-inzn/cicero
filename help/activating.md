@@ -16,7 +16,7 @@ Turned on or off the wrong fonts? Click **Undo** in the message at the bottom of
 
 Any of these work:
 
-- Click the family’s switch in the list, grid or specimens. With several families selected, clicking the switch of one of them turns them all on.
+- Click the family’s switch in the list or grid. With several families selected, clicking the switch of one of them turns them all on.
 - Select one or more families and choose **Fonts → Activate** (⌘↩).
 - Right-click a family and choose **Activate**. If some of its styles are on already, the item says **Activate Remaining Styles**.
 - On a font page, click **Activate**.

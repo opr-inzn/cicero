@@ -78,7 +78,6 @@ enum FamilySelection {
 
 enum FamilyLayout {
     case list
-    case specimens
     case grid(columns: Int, groups: [Int] = [])
 }
 
@@ -359,7 +358,7 @@ struct FamilyKeys: ViewModifier {
                 let count = families.count - (pinned != nil && families.first?.id == pinned ? 1 : 0)
                 target = { FamilySelection.gridTarget(from: $0, forward: forward, columns: columns, groups: groups, count: count) }
             }
-        case .list, .specimens:
+        case .list:
             if vertical {
                 if onVerticalArrow?(forward ? 1 : -1, press.modifiers.contains(.shift)) == true {
                     return .handled
@@ -477,8 +476,7 @@ final class ReadAhead {
     private var last: (order: FamilyOrder, index: Int)?
     private var requested: Range<Int>?
 
-    func around(_ family: Family, in families: [Family], before: Int = 20, after: Int = 80,
-                faces: (ArraySlice<Family>) -> [FontFace] = { $0.map(\.regular.face) }) {
+    func around(_ family: Family, in families: [Family], before: Int = 20, after: Int = 80) {
         let order = FamilyOrder(families)
         if last?.order != order { last = nil }
         guard let index = Self.place(of: family.id, in: families, from: last?.index ?? 0) else { return }
@@ -488,15 +486,15 @@ final class ReadAhead {
         if requested == nil { DispatchQueue.main.async { self.requested = nil } }
         guard let previous, previous.overlaps(range) else {
             requested = range
-            FontLoader.shared.prefetch(faces(families[range]))
+            FontLoader.shared.prefetch(families[range].map(\.regular.face))
             return
         }
         requested = min(range.lowerBound, previous.lowerBound)..<max(range.upperBound, previous.upperBound)
         if range.lowerBound < previous.lowerBound {
-            FontLoader.shared.prefetch(faces(families[range.lowerBound..<previous.lowerBound]))
+            FontLoader.shared.prefetch(families[range.lowerBound..<previous.lowerBound].map(\.regular.face))
         }
         if range.upperBound > previous.upperBound {
-            FontLoader.shared.prefetch(faces(families[previous.upperBound..<range.upperBound]))
+            FontLoader.shared.prefetch(families[previous.upperBound..<range.upperBound].map(\.regular.face))
         }
     }
 

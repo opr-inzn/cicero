@@ -256,7 +256,7 @@ Smart folders with a **Times Activated** or **Last Activated** rule, made with a
 
 ## Tags
 
-Mark families with tags, which show as colored dots next to their names in the list, grid and specimens. A family can have as many tags as you like. A new library starts with no tags: make your own under **Tags** in the sidebar.
+Mark families with tags, which show as colored dots next to their names in the list and grid. A family can have as many tags as you like. A new library starts with no tags: make your own under **Tags** in the sidebar.
 
 Libraries from Cicero 0.13 and before may have the tags Cicero used to come with, Licensed, Unlicensed, Open Source and Trial. They’re tags like any other: rename them, delete them, or keep them. Libraries from before Cicero 0.5 got these too, once, and kept their own tags; the Red, Yellow and Green tags a library started with go if you never used them. Libraries from Cicero 0.9.1 and before also lose the Licensed + Non-Commercial, Partially Licensed and Public Domain tags they started with, once, if you never used them. From 0.5 to 0.6 a family had one tag at a time; the tags families had then, they keep.
 
@@ -282,13 +282,13 @@ Give a family one to five stars, to pick out your favorites or the ones you’d 
 - On a font page, right-click the text, the header or a style for the same menu.
 - In the [Info panel](browsing.md#see-a-fonts-details), click a star under **Rating**. Click the one it has again to take the rating away.
 
-A rated family shows its stars in the grid and specimens. To see ratings in the list, right-click the column headers and choose **Rating**; click its header to sort by it. To keep your favorites together, make a [smart folder](#smart-folders) with a **Rating** rule, like **Rating** **is more than** ★★★.
+A rated family shows its stars in the grid. To see ratings in the list, right-click the column headers and choose **Rating**; click its header to sort by it. To keep your favorites together, make a [smart folder](#smart-folders) with a **Rating** rule, like **Rating** **is more than** ★★★.
 
 ## Notes
 
 Write a note on a family: where its license is, which client it’s for, what it pairs well with. In the [Info panel](browsing.md#see-a-fonts-details), click under **Note** and type, pressing Return for a new line; Cicero saves it as you go. Delete the text to take the note away.
 
-A family with a note has a small note symbol next to its name in the grid and specimens; hold the pointer over it to read the note. Searching finds families by their notes too. To keep families with notes together, make a [smart folder](#smart-folders) with a **Note** rule, like **Note** **contains** Acme, or **Has Note** **Yes** for every family with a note and **Has Note** **No** for every family without one.
+A family with a note has a small note symbol next to its name in the grid; hold the pointer over it to read the note. Searching finds families by their notes too. To keep families with notes together, make a [smart folder](#smart-folders) with a **Note** rule, like **Note** **contains** Acme, or **Has Note** **Yes** for every family with a note and **Has Note** **No** for every family without one.
 
 ## Foundries
 

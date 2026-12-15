@@ -189,13 +189,12 @@ enum Appearance: String, CaseIterable, Identifiable {
 }
 
 enum BrowserMode: String, CaseIterable {
-    case list, grid, specimens
+    case list, grid
 
     var title: String {
         switch self {
         case .list: String(localized: "List")
         case .grid: String(localized: "Grid")
-        case .specimens: String(localized: "Specimens")
         }
     }
 
@@ -203,7 +202,6 @@ enum BrowserMode: String, CaseIterable {
         switch self {
         case .list: "list.triangle"
         case .grid: "square.grid.2x2"
-        case .specimens: "rectangle.grid.1x2"
         }
     }
 }

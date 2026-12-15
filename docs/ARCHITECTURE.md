@@ -76,8 +76,7 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
 - **Rendering** (`Rendering/`): `FontLoader` makes CTFonts straight from files (so inactive fonts
   preview) and prefetches them four files at a time: after a scan the browser's first 200 families, for a new list
   (a search, a sidebar item) its first 60, and in the grid and the list the families around those coming into view,
-  mostly after them (`ReadAhead`), not every family (4.7 s of CPU at each launch at 20,000 families); specimens
-  prefetch the styles of the cards around those coming into view. A prefetch has the whole file read ahead
+  mostly after them (`ReadAhead`), not every family (4.7 s of CPU at each launch at 20,000 families). A prefetch has the whole file read ahead
   (`F_RDADVISE`), glyphs included, not just the tables a descriptor needs.
   Feature groups, font info and glyph sections. `LigatureGroup` reads a face's ligatures from its GSUB table
   (`GSUBSubstitutions`, which checks every offset, so a damaged table gives fewer ligatures, never a crash) and maps
@@ -204,7 +203,7 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   whole column for a page pushed onto it, dropping whatever is wrapped around the stack. So the Info panel is an
   overlay on the split view (`InfoPanelOverlay`), and each page (the browser, a font page) makes room for it and
   takes dropped files itself (`DetailPage`).
-- Views are grouped by window: `Sidebar/`, `Browser/` (list, grid, specimens), `FontPage/`, `Info/`,
+- Views are grouped by window: `Sidebar/`, `Browser/` (list, grid), `FontPage/`, `Info/`,
   `Windows/` (Character Toolbox, Compare, Problems, Quick Look, sheets), `Settings/`. Shared pieces
   are in `Components/`.
 - The sidebar is a SwiftUI `List`, so every row it shows is a hosting view of its own, about a millisecond

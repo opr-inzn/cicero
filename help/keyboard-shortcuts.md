@@ -55,7 +55,7 @@ While you type in a text field, like the search field, the preview text or a fon
 | Shortcut | Does |
 | --- | --- |
 | ↑ ↓ | Move the selection in the browser; the preview follows. In the grid, ← → do too |
-| ← → | With several families selected, in the list and specimens: show the next or previous one, while the selection stays |
+| ← → | With several families selected, in the list: show the next or previous one, while the selection stays |
 | ↩ | Opens the family’s font page |
 | Space or Esc | Closes the preview |
 

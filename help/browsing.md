@@ -49,10 +49,6 @@ The tiles fit the type: **Size** in [Preview Options](#change-the-preview-text-a
 
 The grid is the view Cicero starts with.
 
-### Specimens
-
-One wide row per family: the name, the family’s stars if you’ve [rated](organizing.md#ratings) it and a note symbol if it has a [note](organizing.md#notes), the sample at the preview size, and up to 14 of its style names, each set in its own style.
-
 ### Status tags
 
 Small capsules next to a family’s name tell you more about its state:
@@ -66,7 +62,7 @@ Small capsules next to a family’s name tell you more about its state:
 | Temporary (with a clock) | On until Cicero quits. See [Turn a font on just for now](activating.md#turn-a-font-on-just-for-now) |
 | App Folder (with an app) | On while its app is open. See [Turn fonts on with an app](activating.md#turn-fonts-on-with-an-app) |
 
-A green **Variable** tag, with the symbol of sliders, marks a variable family, in the list, grid and specimens alike. Hold the pointer over it to see its axes, like “Variable: Weight, Width, Optical Size”, and move them with [Axes](#try-variable-axes) on its font page.
+A green **Variable** tag, with the symbol of sliders, marks a variable family, in the list and grid alike. Hold the pointer over it to see its axes, like “Variable: Weight, Width, Optical Size”, and move them with [Axes](#try-variable-axes) on its font page.
 
 ## Search
 
@@ -140,7 +136,7 @@ You can drag families onto a folder, a tag, a foundry or a classification in the
 Press Space, or choose **Fonts → Quick Look** (⌘Y), to see the selected family in a floating preview: a large sample, its styles, and its foundry, format and status.
 
 - Use the arrow keys to move the selection in the browser. The preview follows.
-- With several families selected, use **‹** and **›** to step through them, or ← and → in the list and specimens. The preview shows where you are, like “2 of 5”.
+- With several families selected, use **‹** and **›** to step through them, or ← and → in the list. The preview shows where you are, like “2 of 5”.
 - Press ↩ to open the family’s font page.
 - Press Space or Esc to close the preview.
 
@@ -206,7 +202,7 @@ Cicero sets text horizontally only, so features for vertical text aren’t liste
 
 Most features show their OpenType tag, like `liga`. In a menu, each option shows its tag. A menu’s first option, like **Default**, is the font’s own setting. Figures’ **Tabular** and **Proportional**, and **Lining** and **Oldstyle**, are pairs: turning one on turns the other off, and with both off the font uses its own setting. **Reset All**, next to the name of the first group, turns every feature back to the font’s default. Kerning has no switch: fonts are made to be kerned.
 
-The features you choose change the text on that family’s font page, until Cicero quits; everywhere else, like the list, grid and specimens and the page’s list of styles, its styles show as they are. Every alternate a feature offers is under **Glyphs** too, whether the feature is on or not: after the character it’s for, with a dot in your accent color, or in a group of its own, like **Small Caps**. They don’t change the font file.
+The features you choose change the text on that family’s font page, until Cicero quits; everywhere else, like the list, grid and the page’s list of styles, its styles show as they are. Every alternate a feature offers is under **Glyphs** too, whether the feature is on or not: after the character it’s for, with a dot in your accent color, or in a group of its own, like **Small Caps**. They don’t change the font file.
 
 ## Try variable axes
 
@@ -220,7 +216,7 @@ To close the axes, click **Axes** again, press Esc or click somewhere else.
 
 Each axis shows its name and its four-letter tag, like `wdth`, in the order the font gives them. **Reset All** puts them all back. **Optical Size** stays at the font’s own, like every other axis, rather than following the size of the text, until you move it. The axes the font asks apps not to show, like Roboto Flex’s parametric ones or SF Pro’s Width, come last.
 
-Like features, the axes apply to that family wherever Cicero previews it, in the list, grid, specimens, Quick Look and its font page, text and glyphs alike, until Cicero quits. Choosing a style on the font page puts them back.
+Like features, the axes apply to that family wherever Cicero previews it, in the list, grid, Quick Look and its font page, text and glyphs alike, until Cicero quits. Choosing a style on the font page puts them back.
 
 ## Change the preview text and size
 
@@ -229,7 +225,7 @@ Click **Preview Options** in the toolbar:
 - **Preview Text:** type your own text, or pick one from **Presets**. Under **Random** in **Presets**, **Pangram** gives a random pangram, and **Wikipedia** the start of a random article in the language you choose. **+ Family** and **+ Name** at the end of the field put the family name or the font name into the text where the cursor is, as `{family}` or `{name}`: each font then shows its own name there, like “Räg” – Avenir Next Bold for `“Räg” – {name}`. Type `{FAMILY}` or `{NAME}` for the name in capitals. **Save as Preset** adds the text you typed to **Presets**, and **Remove Preset** takes it out again. Leave it empty to show each family’s name (the grid then shows “Aa Gg 123”). A font with none of the text’s letters, like an Arabic or a Thai font for Latin text, shows text in its own script instead: the names of languages written in it, in their own letters, like العربية, or its first letters. Otherwise macOS would set the text in another font, and you wouldn’t see the font’s own letters, weights or axes.
 - **Size:** 24 to 200 pt.
 
-The same options apply to every view, font pages and the Compare window, but the size: font pages and the Compare window have their own. Samples in the list, grid, specimens, Quick Look and Compare keep each font’s own spacing and line up on the left; font pages have their own [tracking and alignment](#open-a-font-page). Cicero remembers them.
+The same options apply to every view, font pages and the Compare window, but the size: font pages and the Compare window have their own. Samples in the list, grid, Quick Look and Compare keep each font’s own spacing and line up on the left; font pages have their own [tracking and alignment](#open-a-font-page). Cicero remembers them.
 
 ## Compare fonts
 

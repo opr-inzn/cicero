@@ -41,12 +41,12 @@ After that, Cicero checks which characters each font has, in the background. Lis
 The main window has three parts:
 
 - **The sidebar** on the left chooses what to show: **All Fonts**, **Active**, **Inactive**, **Recents**, **System Fonts** and **Conflicts**, then your **Locations**, **Folders**, **Tags**, **Foundries**, **Classifications** and **Coverage**. See [Organizing your library](organizing.md).
-- **The browser** in the middle shows the families of what you chose, as a list, a grid or specimens. The title is the sidebar item’s name, and the subtitle counts the families and how many are active, like “1,298 families · 716 active”. See [Browsing and previewing](browsing.md).
+- **The browser** in the middle shows the families of what you chose, as a list or a grid. The title is the sidebar item’s name, and the subtitle counts the families and how many are active, like “1,298 families · 716 active”. See [Browsing and previewing](browsing.md).
 - **The Info panel** on the right, shown with the **Info** button in the toolbar or **Fonts → Show Info** (⌘I), describes the selected font.
 
 Double-click a family to open its **font page**, with a large text to type into, its styles, and its characters and ligatures.
 
-The toolbar has, from left to right, the view switcher (List, Grid, Specimens), **Preview Options**, **Info** and the search field.
+The toolbar has, from left to right, the view switcher (List, Grid), **Preview Options**, **Info** and the search field.
 
 Short messages at the bottom of the window confirm what Cicero did, like “Inter activated” or “Moved to the Trash”.
 

@@ -13,7 +13,6 @@ struct BrowserView: View {
     @State private var gridHeight: CGFloat = 0
     @State private var listWidth: CGFloat = 900
     @State private var listHeight: CGFloat = 0
-    @State private var specimenHeight: CGFloat = 0
 
     var body: some View {
         if model.selection == .problems {
@@ -32,7 +31,6 @@ struct BrowserView: View {
                 switch mode {
                 case .list: FontList(visibleWidth: $listWidth, visibleHeight: $listHeight)
                 case .grid: FontGrid(families: model.sortedFamilies, gridRoom: $gridRoom, visibleHeight: $gridHeight)
-                case .specimens: SpecimenList(families: model.sortedFamilies, visibleHeight: $specimenHeight)
                 }
             }
             .allowsHitTesting(!isEmpty)
@@ -199,7 +197,7 @@ private struct BrowserModePicker: View {
             mode = next
         }
         ToolbarPicker("View", values: BrowserMode.allCases, selection: selection, title: \.title, symbol: \.icon,
-                      help: "Show as a list, a grid or specimens")
+                      help: "Show as a list or a grid")
     }
 }
 

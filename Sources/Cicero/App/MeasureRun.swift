@@ -93,7 +93,7 @@ enum MeasureRun {
         }
         if only == "scroll" {
             for _ in 0..<2 {
-                for mode in [BrowserMode.grid, .list, .specimens] {
+                for mode in [BrowserMode.grid, .list] {
                     await step("mode", detail: mode.rawValue) { defaults.set(mode.rawValue, forKey: "browser.mode") }
                     await scroll(mode: mode)
                 }
@@ -102,7 +102,7 @@ enum MeasureRun {
         }
         if only == "mode" || only == "mode-scrolled" {
             for _ in 0..<(only == "mode" ? 10 : 5) {
-                for mode in [BrowserMode.list, .specimens, .grid] {
+                for mode in [BrowserMode.list, .grid] {
                     await step("mode", detail: mode.rawValue) { defaults.set(mode.rawValue, forKey: "browser.mode") }
                     if only == "mode-scrolled" { await scroll(mode: mode) }
                 }
@@ -110,7 +110,7 @@ enum MeasureRun {
             return
         }
         if only == "page" {
-            let mode = ProcessInfo.processInfo.environment["CICERO_MEASURE_MODE"].flatMap(BrowserMode.init(rawValue:)) ?? .specimens
+            let mode = ProcessInfo.processInfo.environment["CICERO_MEASURE_MODE"].flatMap(BrowserMode.init(rawValue:)) ?? .grid
             await step("mode", detail: mode.rawValue) { defaults.set(mode.rawValue, forKey: "browser.mode") }
             _ = await MainSettle.wait(quiet: .seconds(1), limit: .seconds(10))
             let picks = pagePicks(model)
@@ -145,7 +145,7 @@ enum MeasureRun {
                 model.isInfoPresented = info
                 _ = await MainSettle.wait(quiet: .milliseconds(500), limit: .seconds(10))
                 let tag = info ? ".info" : ""
-                for mode in [BrowserMode.grid, .list, .specimens] {
+                for mode in [BrowserMode.grid, .list] {
                     await step("mode", detail: mode.rawValue) { defaults.set(mode.rawValue, forKey: "browser.mode") }
                     _ = await MainSettle.wait(quiet: .milliseconds(500), limit: .seconds(10))
                     for family in model.visibleFamilies.prefix(12) {
@@ -261,7 +261,7 @@ enum MeasureRun {
         defaults.removeObject(forKey: "measure.scratch")
 
         let text = "Sphinx of black quartz"
-        for mode in [BrowserMode.grid, .list, .specimens] {
+        for mode in [BrowserMode.grid, .list] {
             await step("mode", detail: mode.rawValue) { defaults.set(mode.rawValue, forKey: "browser.mode") }
             for family in picks.prefix(3) {
                 await step("rate.\(mode.rawValue)", detail: family.name) { model.setRating(4, for: [family]) }
