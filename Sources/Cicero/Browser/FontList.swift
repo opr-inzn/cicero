@@ -521,7 +521,9 @@ struct FontList: View {
         } else if resizeEdge(left, in: columns) == .trailing {
             ColumnDivider(resize: { resize(left, by: $0, widths: widths) }, endResize: endResize) { fitting = left }
         } else {
-            Color.clear.frame(width: FontListRow.spacing)
+            Rectangle().fill(.separator).frame(width: 1, height: 16)
+                .frame(width: FontListRow.spacing)
+                .frame(maxHeight: .infinity)
         }
     }
 
