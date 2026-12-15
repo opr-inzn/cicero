@@ -624,7 +624,7 @@ private struct SidebarRowMenu: View {
     private func has(_ group: Group, _ rows: [SidebarRow]) -> Bool {
         switch group {
         case .search:
-            return rows.count == 1 && !model.selectedItems.contains(row.item) && model.data.smartRule(for: row.item, isExcluded: false) != nil
+            return model.isRulesPanelShown && model.openFamilyID == nil && rows.count == 1 && !model.selectedItems.contains(row.item) && model.data.smartRule(for: row.item, isExcluded: false) != nil
         case .activation:
             switch row.item {
             case .temporary: return rows.count == 1

@@ -4,7 +4,7 @@ Each version’s notes here become its release notes on the [releases page](http
 
 ## Unreleased
 
-- **Filters in search:** click the search field to build rules under the toolbar with **All** or **Any**, or keep them with **Save as Smart Folder**. Type a sidebar item to pick it from suggestions (start with **!** to exclude), or right-click it and choose **Add “…” to Search**.
+- **Filters in search:** click the search field to build rules under the toolbar with **All** or **Any**, or keep them with **Save as Smart Folder**. Type a sidebar item to pick it from suggestions (start with **!** to exclude), or right-click it while the rules show and choose **Add “…” to Search** or **Remove “…” from Search**.
 - **Groups in smart folders:** click **Add Group** to mix “all” and “any” rules, like serif families tagged Licensed or Trial. You can also filter by **Weight**, **Width** and **Figures**, with **Has Active Styles** and **Has Inactive Styles** in Status, and **Color** and **Optical Size** in Kind.
 - **OpenType features on the font page:** click **Features** above the sample text to try a font’s features while you see the text change. They used to be in the Info panel.
 - **More glyph groups:** on a font page, Character Variants, Stylistic Alternates and Swashes each have their own group. Stylistic sets now show their tabular and case-sensitive glyphs, and Ligatures also lists contextual and local ligatures.

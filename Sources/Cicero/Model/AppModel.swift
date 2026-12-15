@@ -237,6 +237,7 @@ final class AppModel {
         didSet { if searchRules.count < 2, !searchMatchAll { searchMatchAll = true } }
     }
     var searchMatchAll = true
+    var isRulesPanelShown = false
     @ObservationIgnored var lastTyped = ""
     @ObservationIgnored var smartSetFromSearch: UUID?
     @ObservationIgnored private(set) var isOpeningSuggestion = false

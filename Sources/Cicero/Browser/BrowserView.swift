@@ -75,6 +75,8 @@ struct BrowserView: View {
                 }
             }
         }
+        .onChange(of: shouldShowRules || isRulesOpen, initial: true) { model.isRulesPanelShown = $1 }
+        .onDisappear { model.isRulesPanelShown = false }
         .onChange(of: shouldShowRules, initial: true) { _, shown in
             if shown {
                 isRulesOpen = true
