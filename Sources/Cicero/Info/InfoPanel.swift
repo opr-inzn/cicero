@@ -183,7 +183,7 @@ struct KeepsTopOnResize: ViewModifier {
                 if !SearchState(model).isActive { tracker.unfilteredIsAtTop = new }
             }
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { old, new in
-                tracker.lastMove = (old, new, .now)
+                tracker.moves = (tracker.moves + [(old, new, .now)]).suffix(2)
                 if !SearchState(model).isActive { tracker.unfilteredY = scroll.y; tracker.unfilteredShift = tracker.openShift }
             }
             // Reported before the visible families update, so `topID` is still the one from before.
@@ -198,12 +198,15 @@ struct KeepsTopOnResize: ViewModifier {
                 // The scroll view moves the rows up by the height of a bar that closes above them, such as the rules panel. As the bar opens, the list's scroll view moves them down first, and the grid's moves them up and back.
                 let delta = new.top - old.top
                 if delta > 0 {
-                    let move = tracker.lastMove
-                    let bounced = Date.now.timeIntervalSince(move.date) < 0.2 && abs(move.to - old.y) < 1 && abs(move.to - move.from - delta) < 1
-                    let before = bounced ? move.from : old.y
-                    if before + old.top >= 1, abs(new.y - before + delta) < 1 { tracker.openShifts.append(delta) }
+                    var moves = tracker.moves
+                    if let last = moves.last, abs(last.from - old.y) < 1, abs(last.to - new.y) < 1 { moves.removeLast() }
+                    let bounced = moves.last.map { Date.now.timeIntervalSince($0.date) < 0.2 && abs($0.to - old.y) < 1 && abs($0.to - $0.from - delta) < 1 } ?? false
+                    let before = bounced ? moves.last!.from : old.y
+                    if delta >= 1, before + old.top >= 1, abs(new.y - before + delta) < 1 { tracker.openShifts.append(delta) }
                 } else if let index = tracker.openShifts.lastIndex(where: { abs($0 + delta) < 1 }) {
                     tracker.openShifts.remove(at: index)
+                } else if let count = stride(from: 2, through: tracker.openShifts.count, by: 1).first(where: { abs(tracker.openShifts.suffix($0).reduce(0, +) + delta) < 1 }) {
+                    tracker.openShifts.removeLast(count)
                 } else if old.y + old.top >= 1, abs(new.y - old.y) >= 1 {
                     scroll.scrollTo(y: old.y)
                 }
@@ -416,7 +419,7 @@ private final class ScrollOrderTracker {
     var unfilteredY: CGFloat?
     var unfilteredIsAtTop = true
     var unfilteredWidth: CGFloat = 0
-    var lastMove: (from: CGFloat, to: CGFloat, date: Date) = (0, 0, .distantPast)
+    var moves: [(from: CGFloat, to: CGFloat, date: Date)] = []
     var openShifts: [CGFloat] = []
     var openShift: CGFloat { -openShifts.reduce(0, +) }
     var unfilteredShift: CGFloat = 0
