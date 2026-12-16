@@ -41,7 +41,7 @@ extension AppModel {
             }.value
             guard !files.isEmpty, job == nil, importing == nil, FontExplorerImport.earlierImportLocation(in: data)?.id == folder.id else { return }
             let onCount = library.faces(inFiles: Set(files)).filter { isOnWhereItIs($0) }.count
-            let prompt = EarlierImportPrompt(folder: folder, name: data.folderNames[folder.id.uuidString] ?? folder.displayName,
+            let prompt = EarlierImportPrompt(folder: folder, name: data.folderNames[folder.id.uuidString] ?? folder.localizedDisplayName,
                                              files: files, copying: copying, countedForFontLibrary: intoFontLibrary,
                                              onCount: onCount, smartSets: smartSets)
             ask { model in

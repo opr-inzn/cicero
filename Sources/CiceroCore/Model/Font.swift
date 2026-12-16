@@ -664,7 +664,7 @@ public struct Family: Identifiable, Hashable, Sendable {
         var tags: [String] = []
         for axis in faces.lazy.flatMap(\.face.axes) where !tags.contains(axis.tag) {
             tags.append(axis.tag)
-            names[axis.tag] = axis.tag.first?.isLowercase == true ? axis.localizedName : axis.name
+            names[axis.tag] = axis.localizedName
         }
         let designers = tags.filter { $0.first?.isUppercase == true }
         let registered = tags.filter { $0.first?.isUppercase != true && !["wght", "wdth", "ital", "slnt"].contains($0) }

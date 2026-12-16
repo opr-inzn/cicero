@@ -540,7 +540,7 @@ extension AppModel {
         if let library = data.fontLibrary, path.hasPrefix(library.path + "/") { return String(localized: "in \(folderName(WatchedFolder.fontLibraryID))") }
         if data.fontFiles.contains(path) { return String(localized: "in \(folderName(WatchedFolder.addedFilesID))") }
         if let folder = data.namedFolders.filter({ path.hasPrefix($0.path + "/") }).max(by: { $0.path.count < $1.path.count }) {
-            return String(localized: "in \(folder.displayName)")
+            return String(localized: "in \(folder.localizedDisplayName)")
         }
         if WatchedFolder.appFontFolders().contains(where: { path.hasPrefix($0.path + "/") }) { return String(localized: "in \(folderName(WatchedFolder.adobeAppsID))") }
         return String(localized: "in “\(URL(fileURLWithPath: path).deletingLastPathComponent().lastPathComponent)”")
@@ -846,7 +846,7 @@ extension AppModel {
             if let outer = data.folders.first(where: { $0.id != libraryID && FolderPath.relationship(between: $0.url, and: url) == .contains }),
                let rel = FolderPath.relativePath(of: url, inside: outer.url) {
                 let shown = rel.split(separator: "/").prefix(UserData.folderLevels - 1).joined(separator: "/")
-                alreadyInside = (url.lastPathComponent, data.named(outer).displayName, outer.id, shown)
+                alreadyInside = (url.lastPathComponent, data.named(outer).localizedDisplayName, outer.id, shown)
                 continue
             }
             let newFolder = WatchedFolder(path: path)
@@ -860,7 +860,7 @@ extension AppModel {
                 for inner in contained {
                     if let rel = FolderPath.relativePath(of: inner.url, inside: url) {
                         data.absorb(inner, into: outerIndex, relativePath: rel)
-                        absorbedNames.append(data.named(inner).displayName)
+                        absorbedNames.append(data.named(inner).localizedDisplayName)
                     }
                 }
                 if var order = data.sidebar.order["folders"], let pos = order.firstIndex(of: firstKey) {
@@ -883,7 +883,7 @@ extension AppModel {
             data.sidebar.hidden.remove(SidebarSection.folders.key)
             rescan()
             if !absorbedNames.isEmpty, added.count == 1 {
-                let outerName = data.named(added[0]).displayName
+                let outerName = data.named(added[0]).localizedDisplayName
                 let message = if absorbedNames.count == 1 {
                     String(localized: "“\(absorbedNames[0])” is now inside “\(outerName)”")
                 } else if absorbedNames.count > 3 {
@@ -922,7 +922,7 @@ extension AppModel {
             }
         } else if let existing = alreadyExact {
             selection = .folder(existing.id)
-            showToast(paths.count == 1 ? String(localized: "“\(data.named(existing).displayName)” is already a location") : String(localized: "These folders are already locations"))
+            showToast(paths.count == 1 ? String(localized: "“\(data.named(existing).localizedDisplayName)” is already a location") : String(localized: "These folders are already locations"))
         } else if turnedOnAdobe {
             data.sidebar.hidden.remove(SidebarSection.folders.key)
             rescan()
@@ -940,7 +940,7 @@ extension AppModel {
         let before = data
         let keptOn = removingFolders(ids)
         let message = removed.count > 3 ? String(localized: "\(removed.count.plain) locations removed from the library")
-            : String(localized: "\(removed.map { data.named($0).displayName }.listed()) removed from the library")
+            : String(localized: "\(removed.map { data.named($0).localizedDisplayName }.listed()) removed from the library")
         showToast(message) { [weak self] in
             guard let self else { return }
             var data = self.data

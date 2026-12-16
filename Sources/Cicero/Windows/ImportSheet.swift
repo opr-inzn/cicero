@@ -401,7 +401,7 @@ struct ImportSheet: View {
         let first = count == 1
             ? String(localized: "1 classified style. A family goes in the classification most of its styles have, unless you’ve chosen one for it.")
             : String(localized: "\(count.plain) classified styles. A family goes in the classification most of its styles have, unless you’ve chosen one for it.")
-        return own.isEmpty ? first : first + " " + String(localized: "Your own, \(own.map { "“\($0)”" }.listed()), come along.")
+        return own.isEmpty ? first : first + " " + String(localized: "Your own, \(own.map { String(localized: "“\($0)”") }.listed()), come along.")
     }
 
     private func commonFolder(_ paths: [String]) -> String {
@@ -600,12 +600,12 @@ struct ImportSheet: View {
             lines.append(line)
         }
         if !summary.emptySets.isEmpty {
-            let names = summary.emptySets.map { "“\($0)”" }.listed()
+            let names = summary.emptySets.map { String(localized: "“\($0)”") }.listed()
             lines.append(summary.emptySets.count == 1 ? String(localized: "Not imported: \(names), as none of its fonts are in your library.")
                 : String(localized: "Not imported: \(names), as none of their fonts are in your library."))
         }
         if !summary.skippedSmartSets.isEmpty {
-            lines.append(String(localized: "Not imported: \(summary.skippedSmartSets.map { "“\($0)”" }.listed()), whose rules name sets or labels that didn’t come along."))
+            lines.append(String(localized: "Not imported: \(summary.skippedSmartSets.map { String(localized: "“\($0)”") }.listed()), whose rules name sets or labels that didn’t come along."))
         }
         if !summary.missingApps.isEmpty {
             lines.append(String(localized: "Not on this Mac, so their app folders are without them: \(summary.missingApps.listed())."))

@@ -517,9 +517,9 @@ struct GlyphsSection: View {
         case .spaceSeparator, .lineSeparator, .paragraphSeparator, .control, .format:
             return GlyphSection.shownName(of: scalar) ?? CharacterCodes.unicode(scalar)
         case .nonspacingMark, .enclosingMark, .spacingMark:
-            return "“\u{25CC}\(Character(character))”"
+            return String(localized: "“\("\u{25CC}" + String(character))”")
         default:
-            return "“\(Character(character))”"
+            return String(localized: "“\(String(character))”")
         }
     }
 

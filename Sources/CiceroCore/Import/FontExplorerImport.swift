@@ -520,7 +520,7 @@ private struct Reader {
             if let count = unreadable[kind] { library.notes.append(kind.describe(count)) }
         }
         if !unreadableSets.isEmpty {
-            let names = unreadableSets.map { "“\($0)”" }.listed()
+            let names = unreadableSets.map { String(localized: "“\($0)”") }.listed()
             library.notes.append(unreadableSets.count == 1
                 ? String(localized: "the set \(names), whose fonts Cicero can’t use")
                 : String(localized: "the sets \(names), whose fonts Cicero can’t use"))

@@ -282,7 +282,8 @@ struct CiceroCommands: Commands {
             .disabled(!hasFile)
             Button("Move to Trash", systemImage: "trash") {
                 if let style = model.selectedStyleTarget {
-                    model.requestTrash([style.face], removing: [], title: String(localized: "“\(style.family.name) \(style.face.face.styleName)”"))
+                    let name = "\(style.family.name) \(style.face.face.styleName)"
+                    model.requestTrash([style.face], removing: [], title: String(localized: "“\(name)”"))
                 } else {
                     model.requestTrash(model.selectedFamilies)
                 }

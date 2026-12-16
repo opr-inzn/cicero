@@ -244,7 +244,7 @@ struct StyleMenu: View {
         Divider()
         Button(one == nil ? "Move Styles to Trash" : "Move Style to Trash", systemImage: "trash") {
             model.requestTrash(present, removing: present.count == family.faces.count ? [family.id] : [],
-                               title: present.count == 1 ? "“\(family.name) \(present[0].face.styleName)”" : String(localized: "\(present.count.plain) Styles of “\(family.name)”"))
+                               title: present.count == 1 ? String(localized: "“\(family.name + " " + present[0].face.styleName)”") : String(localized: "\(present.count.plain) Styles of “\(family.name)”"))
         }
         .disabled(present.isEmpty)
     }

@@ -96,15 +96,6 @@ extension AppModel {
 struct OnlineOnlyCardNote {
     let count: Int
     let service: ActivationEngine.CloudService?
-
-    var place: String {
-        switch service {
-        case .iCloudDrive: String(localized: "in iCloud")
-        case .dropbox: String(localized: "in Dropbox")
-        case .googleDrive: String(localized: "in Google Drive")
-        case .other, nil: String(localized: "online only")
-        }
-    }
 }
 
 final class OnlineOnlyNotes {

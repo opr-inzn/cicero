@@ -32,6 +32,22 @@ extension AppModel {
         open(panel.urls, into: target)
     }
 
+    private static func copyPanelText(into location: DropLocation) -> String {
+        let name = location.name
+        if location.isActive { return String(localized: "Choose font files. Cicero copies them into “\(name)” and activates them. Originals stay where they are.") }
+        guard let app = location.app else { return String(localized: "Choose font files. Cicero copies them into “\(name)” without activating them. Originals stay where they are.") }
+        if app == "Adobe" { return String(localized: "Choose font files. Cicero copies them into “\(name)”, where Adobe apps use them. Originals stay where they are.") }
+        return String(localized: "Choose font files. Cicero copies them into “\(name)”, where \(app) uses them. Originals stay where they are.")
+    }
+
+    private static func movePanelText(into location: DropLocation) -> String {
+        let name = location.name
+        if location.isActive { return String(localized: "Choose font files. Cicero moves them into “\(name)” and activates them. The folders they were in stay.") }
+        guard let app = location.app else { return String(localized: "Choose font files. Cicero moves them into “\(name)” without activating them. The folders they were in stay.") }
+        if app == "Adobe" { return String(localized: "Choose font files. Cicero moves them into “\(name)”, where Adobe apps use them. The folders they were in stay.") }
+        return String(localized: "Choose font files. Cicero moves them into “\(name)”, where \(app) uses them. The folders they were in stay.")
+    }
+
     private func addPanelText(for target: SidebarItem?) -> (prompt: String, message: String) {
         let installs = installsAddedFiles ? String(localized: "Install") : String(localized: "Add")
         let byMethod = switch data.installMethod {
@@ -56,10 +72,9 @@ extension AppModel {
             return (String(localized: "Add"), String(localized: "Choose font files. They’re listed under \(folderName(WatchedFolder.addedFilesID)), where they are, without being activated."))
         default:
             guard let target, let location = dropLocation(for: target) else { break }
-            let effect = InstallSheet.effect(of: location, one: false)
             let message = switch data.installMethod {
-            case .copy: String(localized: "Choose font files. Cicero copies them into “\(location.name)”\(effect). Originals stay where they are.")
-            case .move: String(localized: "Choose font files. Cicero moves them into “\(location.name)”\(effect). The folders they were in stay.")
+            case .copy: Self.copyPanelText(into: location)
+            case .move: Self.movePanelText(into: location)
             case .inPlace: String(localized: "Choose font files. \(byMethod)")
             case .ask: String(localized: "Choose font files. Cicero asks whether to copy them into “\(location.name)”, move them there or leave them where they are.")
             }
@@ -579,9 +594,9 @@ extension AppModel {
             if online > 0 {
                 let added = library.onlineOnlyFiles[WatchedFolder.addedFilesID, default: []].contains(where: paths.contains)
                 let message = switch (online == 1, added) {
-                case (true, true): String(localized: "1 font file is online only, so it isn’t listed. Download it in Added Files")
+                case (true, true): String(localized: "1 font file is online only, so it isn’t listed. Download it in Added Fonts")
                 case (true, false): String(localized: "1 font file is online only, so it isn’t listed")
-                case (false, true): String(localized: "\(online.plain) font files are online only, so they aren’t listed. Download them in Added Files")
+                case (false, true): String(localized: "\(online.plain) font files are online only, so they aren’t listed. Download them in Added Fonts")
                 case (false, false): String(localized: "\(online.plain) font files are online only, so they aren’t listed")
                 }
                 return say(message)

@@ -495,7 +495,7 @@ private struct FolderOutOfReach: View {
 
     var body: some View {
         let folder = model.folder(folderID)
-        let name = folder?.displayName ?? String(localized: "This location")
+        let name = folder?.localizedDisplayName ?? String(localized: "This location")
         switch model.availability(ofFolder: folderID) {
         case .noAccess:
             EmptyState("Cicero Can’t Read “\(name)”", systemImage: "lock",

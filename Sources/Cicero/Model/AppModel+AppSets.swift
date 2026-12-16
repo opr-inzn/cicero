@@ -20,7 +20,7 @@ extension AppModel {
     }
 
     func appsOwnerName(_ id: UUID) -> String {
-        data.sets.first { $0.id == id }?.name ?? data.folders.first { $0.id == id }.map { data.named($0).displayName } ?? ""
+        data.sets.first { $0.id == id }?.name ?? data.folders.first { $0.id == id }.map { data.named($0).localizedDisplayName } ?? ""
     }
 
     func presentAppPicker(for id: UUID) {

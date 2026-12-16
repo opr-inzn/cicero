@@ -75,7 +75,7 @@ struct CharacterSetsSettings: View {
             HStack {
                 Text("Your Coverage Sets")
                 Spacer()
-                ListEditButton("New Coverage Set", systemImage: "plus") { editing = CustomCharacterSet(name: "", characters: "") }
+                ListEditButton(String(localized: "New Coverage Set"), systemImage: "plus") { editing = CustomCharacterSet(name: "", characters: "") }
                     .help("Create a coverage set")
             }
         }

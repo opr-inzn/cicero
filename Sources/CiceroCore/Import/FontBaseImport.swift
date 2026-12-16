@@ -155,7 +155,7 @@ public enum FontBaseImport {
         private func notes(_ library: inout ImportedLibrary, otherCollections: [String], missing: Int, notDownloaded: [String: Int],
                            unreadable: [FontExplorerImport.UnreadableKind: Int]) {
             if !otherCollections.isEmpty {
-                let names = otherCollections.map { "“\($0)”" }.listed()
+                let names = otherCollections.map { String(localized: "“\($0)”") }.listed()
                 library.notes.append(otherCollections.count == 1
                     ? String(localized: "the collection \(names)")
                     : String(localized: "the collections \(names)"))

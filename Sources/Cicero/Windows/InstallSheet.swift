@@ -64,15 +64,6 @@ struct InstallSheet: View {
         return one ? String(localized: "How should Cicero add this font file to “\(location.name)”?") : String(localized: "How should Cicero add these font files to “\(location.name)”?")
     }
 
-    static func effect(of location: DropLocation, one: Bool) -> String {
-        if location.isActive { return one ? String(localized: " and activates it") : String(localized: " and activates them") }
-        guard let app = location.app else { return one ? String(localized: " without activating it") : String(localized: " without activating them") }
-        if app == "Adobe" {
-            return one ? String(localized: ", where Adobe apps use it") : String(localized: ", where Adobe apps use them")
-        }
-        return one ? String(localized: ", where \(app) uses it") : String(localized: ", where \(app) uses them")
-    }
-
     private static func copyDetail(into location: DropLocation, one: Bool) -> String {
         let name = location.name
         if location.isActive {

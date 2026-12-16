@@ -484,8 +484,8 @@ private struct ReplaceAlerts: ViewModifier {
         }
         let families = spare.map(\.0)
         let spares = spare.reduce(0) { $0 + $1.1 } == 1
-            ? String(localized: "Cicero’s copy of \(families[0]) in your Fonts folder will be moved to the Trash, since the new copy in Cicero’s library takes over.")
-            : String(localized: "Cicero’s copies of \(families.listed()) in your Fonts folder will be moved to the Trash, since the new copies in Cicero’s library take over.")
+            ? String(localized: "Cicero’s copy of \(families[0]) in your Fonts folder will be moved to the Trash, since the new copy in Cicero’s Library takes over.")
+            : String(localized: "Cicero’s copies of \(families.listed()) in your Fonts folder will be moved to the Trash, since the new copies in Cicero’s Library take over.")
         return (lines + [String(localized: "Each of these files goes to the Trash, and the added one takes its place."), spares]).joined(separator: " ")
     }
 }

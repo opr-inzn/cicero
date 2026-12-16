@@ -35,10 +35,10 @@ public enum FontBookImport {
         }
         if !smart.isEmpty {
             library.notes.append(smart.count == 1 ? String(localized: "the smart collection “\(smart[0])”")
-                : String(localized: "the smart collections \(smart.map { "“\($0)”" }.listed())"))
+                : String(localized: "the smart collections \(smart.map { String(localized: "“\($0)”") }.listed())"))
         }
         if !unreadable.isEmpty {
-            let names = unreadable.map { "“\($0)”" }.listed()
+            let names = unreadable.map { String(localized: "“\($0)”") }.listed()
             library.notes.append(unreadable.count == 1
                 ? String(localized: "the file \(names), which Cicero can’t read")
                 : String(localized: "the files \(names), which Cicero can’t read"))

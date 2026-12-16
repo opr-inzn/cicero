@@ -823,7 +823,7 @@ private struct AxesButton: View {
     private var width: CGFloat {
         let face = model.previewStyle(of: family).0.face
         let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
-        let widest = FontLoader.shared.axes(of: face).map { ("\($0.name)  \($0.tag)" as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        let widest = FontLoader.shared.axes(of: face).map { ("\($0.localizedName)  \($0.tag)" as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
         return min(max(300, (widest + 92).rounded(.up)), 560)
     }
 }
