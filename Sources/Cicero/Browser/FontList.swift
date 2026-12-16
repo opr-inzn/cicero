@@ -406,6 +406,7 @@ struct FontList: View {
     @State private var horizontalScroll = HorizontalScroll()
     @State private var dragMinContentWidth: CGFloat = 0
     @State private var containerWidth: CGFloat = 0
+    @State private var scrollsVertically = false
     @FocusState private var focused: Bool
     @Binding var visibleWidth: CGFloat
     @Binding var visibleHeight: CGFloat
@@ -492,17 +493,19 @@ struct FontList: View {
                 .scrollTargetLayout()
                 .padding(.bottom, 8)
                 .scrollTopAnchor()
-                .containerRelativeFrame(.horizontal, alignment: .leading) { width, _ in max(width - Self.scrollerRoom, contentWidth) }
+                .containerRelativeFrame(.horizontal, alignment: .leading) { width, _ in max(width - scrollerRoom, contentWidth) }
                 .modifier(DeselectsOnEmptyClick(model: model, height: visibleHeight) { focused = true })
             }
             .defaultScrollAnchor(.topLeading, for: .alignment)
             .onScrollGeometryChange(for: ScrollMetrics.self) {
                 // The container size alone: in a scroll view that scrolls sideways, it already leaves out the sidebar and the Info panel, which the content insets name again, but not a scroll bar that always shows.
                 ScrollMetrics(width: $0.containerSize.width,
-                              offset: $0.contentOffset.x + $0.contentInsets.leading)
+                              offset: $0.contentOffset.x + $0.contentInsets.leading,
+                              scrollsVertically: $0.contentSize.height > $0.containerSize.height + 0.5)
             } action: { _, metrics in
-                if metrics.width != containerWidth {
+                if metrics.width != containerWidth || metrics.scrollsVertically != scrollsVertically {
                     containerWidth = metrics.width
+                    scrollsVertically = metrics.scrollsVertically
                     updateVisibleWidth()
                 }
                 if horizontalScroll.offset != metrics.offset { horizontalScroll.offset = metrics.offset }
@@ -692,12 +695,12 @@ struct FontList: View {
     private static let fixedColumns = 2
     private static let trailingRoom: CGFloat = 24
 
-    private static var scrollerRoom: CGFloat {
-        NSScroller.preferredScrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+    private var scrollerRoom: CGFloat {
+        scrollsVertically && NSScroller.preferredScrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
     }
 
     private func updateVisibleWidth() {
-        let width = containerWidth - Self.scrollerRoom
+        let width = containerWidth - scrollerRoom
         if width > 0, width != visibleWidth { visibleWidth = width }
     }
 
@@ -1126,6 +1129,7 @@ private struct HorizontalScrollOffset: ViewModifier {
 private struct ScrollMetrics: Equatable {
     let width: CGFloat
     let offset: CGFloat
+    let scrollsVertically: Bool
 }
 
 struct FitColumnsAction: Equatable {
