@@ -27,65 +27,120 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
     public struct StyleOption: Hashable, Sendable {
         public let value: String
         public let rank: Int
-        public let title: String
+        let name: String
         public let isClass: Bool
         let styleWords: [String]
         let searchWords: [String]
+
+        public var title: String {
+            switch value {
+            case "50": String(localized: "Hairline")
+            case "extrathin": String(localized: "Extra Thin")
+            case "ultrathin": String(localized: "Ultra Thin")
+            case "100": String(localized: "Thin")
+            case "ultralight": String(localized: "Ultra Light")
+            case "200": String(localized: "Extra Light")
+            case "300": String(localized: "Light")
+            case "semilight": String(localized: "Semi Light")
+            case "book": String(localized: "Book")
+            case "400": String(localized: "Regular")
+            case "roman": String(localized: "Roman")
+            case "500": String(localized: "Medium")
+            case "600": String(localized: "Semibold")
+            case "demibold": String(localized: "Demi Bold")
+            case "700": String(localized: "Bold")
+            case "800": String(localized: "Extra Bold")
+            case "ultrabold": String(localized: "Ultra Bold")
+            case "heavy": String(localized: "Heavy")
+            case "900": String(localized: "Black")
+            case "950": String(localized: "Extra Black")
+            case "nord": String(localized: "Nord")
+            case "fat": String(localized: "Fat")
+            case "ultrablack": String(localized: "Ultra Black")
+            case "ultra": String(localized: "Ultra")
+            case "super": String(localized: "Super")
+            case "1": String(localized: "Ultra Condensed")
+            case "ultracompressed": String(localized: "Ultra Compressed")
+            case "ultranarrow": String(localized: "Ultra Narrow")
+            case "2": String(localized: "Extra Condensed")
+            case "compressed": String(localized: "Compressed")
+            case "extranarrow": String(localized: "Extra Narrow")
+            case "3": String(localized: "Condensed")
+            case "narrow": String(localized: "Narrow")
+            case "slim": String(localized: "Slim")
+            case "4": String(localized: "Semi Condensed")
+            case "compact": String(localized: "Compact")
+            case "5": String(localized: "Normal")
+            case "6": String(localized: "Semi Expanded")
+            case "semiextended": String(localized: "Semi Extended")
+            case "semiwide": String(localized: "Semi Wide")
+            case "7": String(localized: "Expanded")
+            case "extendedWidth": String(localized: "Extended")
+            case "wide": String(localized: "Wide")
+            case "8": String(localized: "Extra Expanded")
+            case "extraextended": String(localized: "Extra Extended")
+            case "extrawide": String(localized: "Extra Wide")
+            case "9": String(localized: "Ultra Expanded")
+            case "ultraextended": String(localized: "Ultra Extended")
+            case "ultrawide": String(localized: "Ultra Wide")
+            default: name
+            }
+        }
     }
 
     public static let allWeights: [StyleOption] = [
-        StyleOption(value: "50", rank: 50, title: "Hairline", isClass: true, styleWords: ["hairline"], searchWords: []),
-        StyleOption(value: "extrathin", rank: 70, title: "Extra Thin", isClass: false, styleWords: ["extrathin", "xthin"], searchWords: ["extra thin", "extrathin"]),
-        StyleOption(value: "ultrathin", rank: 80, title: "Ultra Thin", isClass: false, styleWords: ["ultrathin", "lazer", "lz"], searchWords: ["ultra thin", "ultrathin"]),
-        StyleOption(value: "100", rank: 100, title: "Thin", isClass: true, styleWords: ["thin", "th"], searchWords: []),
-        StyleOption(value: "ultralight", rank: 190, title: "Ultra Light", isClass: false, styleWords: ["ultralight", "ultralt", "ult"], searchWords: ["ultra light", "ultralight"]),
-        StyleOption(value: "200", rank: 200, title: "Extra Light", isClass: true, styleWords: ["extralight", "extralt", "xlight", "xlt"], searchWords: ["extralight"]),
-        StyleOption(value: "300", rank: 300, title: "Light", isClass: true, styleWords: ["light", "lt"], searchWords: []),
-        StyleOption(value: "semilight", rank: 340, title: "Semi Light", isClass: false, styleWords: ["semilight"], searchWords: ["semi light", "semilight"]),
-        StyleOption(value: "book", rank: 350, title: "Book", isClass: false, styleWords: ["book", "bk"], searchWords: ["book"]),
-        StyleOption(value: "400", rank: 400, title: "Regular", isClass: true, styleWords: ["regular", "rg", "reg", "normal", "plain"], searchWords: ["normal"]),
-        StyleOption(value: "roman", rank: 400, title: "Roman", isClass: false, styleWords: ["roman"], searchWords: ["roman"]),
-        StyleOption(value: "500", rank: 500, title: "Medium", isClass: true, styleWords: ["medium", "md", "med"], searchWords: []),
-        StyleOption(value: "600", rank: 600, title: "Semibold", isClass: true, styleWords: ["semibold", "semibd", "sbd"], searchWords: ["semi bold"]),
-        StyleOption(value: "demibold", rank: 610, title: "Demi Bold", isClass: false, styleWords: ["demibold", "demi"], searchWords: ["demibold", "demi bold", "demi"]),
-        StyleOption(value: "700", rank: 700, title: "Bold", isClass: true, styleWords: ["bold", "bd"], searchWords: []),
-        StyleOption(value: "800", rank: 800, title: "Extra Bold", isClass: true, styleWords: ["extrabold", "extrabd", "xbold", "xbd"], searchWords: ["extrabold"]),
-        StyleOption(value: "ultrabold", rank: 810, title: "Ultra Bold", isClass: false, styleWords: ["ultrabold", "ultrabd", "ubd"], searchWords: ["ultra bold", "ultrabold"]),
-        StyleOption(value: "heavy", rank: 850, title: "Heavy", isClass: false, styleWords: ["heavy", "hv"], searchWords: ["heavy"]),
-        StyleOption(value: "900", rank: 900, title: "Black", isClass: true, styleWords: ["black", "bl", "blk"], searchWords: []),
-        StyleOption(value: "950", rank: 950, title: "Extra Black", isClass: true, styleWords: ["extrablack", "extrablk", "xblack"], searchWords: ["extrablack"]),
-        StyleOption(value: "nord", rank: 950, title: "Nord", isClass: false, styleWords: ["nord"], searchWords: ["nord"]),
-        StyleOption(value: "fat", rank: 950, title: "Fat", isClass: false, styleWords: ["fat"], searchWords: ["fat"]),
-        StyleOption(value: "ultrablack", rank: 960, title: "Ultra Black", isClass: false, styleWords: ["ultrablack", "ultrablk"], searchWords: ["ultra black", "ultrablack"]),
-        StyleOption(value: "ultra", rank: 960, title: "Ultra", isClass: false, styleWords: ["ultra"], searchWords: ["ultra"]),
-        StyleOption(value: "super", rank: 1000, title: "Super", isClass: false, styleWords: ["super"], searchWords: ["super"]),
+        StyleOption(value: "50", rank: 50, name: "Hairline", isClass: true, styleWords: ["hairline"], searchWords: []),
+        StyleOption(value: "extrathin", rank: 70, name: "Extra Thin", isClass: false, styleWords: ["extrathin", "xthin"], searchWords: ["extra thin", "extrathin"]),
+        StyleOption(value: "ultrathin", rank: 80, name: "Ultra Thin", isClass: false, styleWords: ["ultrathin", "lazer", "lz"], searchWords: ["ultra thin", "ultrathin"]),
+        StyleOption(value: "100", rank: 100, name: "Thin", isClass: true, styleWords: ["thin", "th"], searchWords: []),
+        StyleOption(value: "ultralight", rank: 190, name: "Ultra Light", isClass: false, styleWords: ["ultralight", "ultralt", "ult"], searchWords: ["ultra light", "ultralight"]),
+        StyleOption(value: "200", rank: 200, name: "Extra Light", isClass: true, styleWords: ["extralight", "extralt", "xlight", "xlt"], searchWords: ["extralight"]),
+        StyleOption(value: "300", rank: 300, name: "Light", isClass: true, styleWords: ["light", "lt"], searchWords: []),
+        StyleOption(value: "semilight", rank: 340, name: "Semi Light", isClass: false, styleWords: ["semilight"], searchWords: ["semi light", "semilight"]),
+        StyleOption(value: "book", rank: 350, name: "Book", isClass: false, styleWords: ["book", "bk"], searchWords: ["book"]),
+        StyleOption(value: "400", rank: 400, name: "Regular", isClass: true, styleWords: ["regular", "rg", "reg", "normal", "plain"], searchWords: ["normal"]),
+        StyleOption(value: "roman", rank: 400, name: "Roman", isClass: false, styleWords: ["roman"], searchWords: ["roman"]),
+        StyleOption(value: "500", rank: 500, name: "Medium", isClass: true, styleWords: ["medium", "md", "med"], searchWords: []),
+        StyleOption(value: "600", rank: 600, name: "Semibold", isClass: true, styleWords: ["semibold", "semibd", "sbd"], searchWords: ["semi bold"]),
+        StyleOption(value: "demibold", rank: 610, name: "Demi Bold", isClass: false, styleWords: ["demibold", "demi"], searchWords: ["demibold", "demi bold", "demi"]),
+        StyleOption(value: "700", rank: 700, name: "Bold", isClass: true, styleWords: ["bold", "bd"], searchWords: []),
+        StyleOption(value: "800", rank: 800, name: "Extra Bold", isClass: true, styleWords: ["extrabold", "extrabd", "xbold", "xbd"], searchWords: ["extrabold"]),
+        StyleOption(value: "ultrabold", rank: 810, name: "Ultra Bold", isClass: false, styleWords: ["ultrabold", "ultrabd", "ubd"], searchWords: ["ultra bold", "ultrabold"]),
+        StyleOption(value: "heavy", rank: 850, name: "Heavy", isClass: false, styleWords: ["heavy", "hv"], searchWords: ["heavy"]),
+        StyleOption(value: "900", rank: 900, name: "Black", isClass: true, styleWords: ["black", "bl", "blk"], searchWords: []),
+        StyleOption(value: "950", rank: 950, name: "Extra Black", isClass: true, styleWords: ["extrablack", "extrablk", "xblack"], searchWords: ["extrablack"]),
+        StyleOption(value: "nord", rank: 950, name: "Nord", isClass: false, styleWords: ["nord"], searchWords: ["nord"]),
+        StyleOption(value: "fat", rank: 950, name: "Fat", isClass: false, styleWords: ["fat"], searchWords: ["fat"]),
+        StyleOption(value: "ultrablack", rank: 960, name: "Ultra Black", isClass: false, styleWords: ["ultrablack", "ultrablk"], searchWords: ["ultra black", "ultrablack"]),
+        StyleOption(value: "ultra", rank: 960, name: "Ultra", isClass: false, styleWords: ["ultra"], searchWords: ["ultra"]),
+        StyleOption(value: "super", rank: 1000, name: "Super", isClass: false, styleWords: ["super"], searchWords: ["super"]),
     ]
 
     public static let allWidths: [StyleOption] = [
-        StyleOption(value: "1", rank: 1, title: "Ultra Condensed", isClass: true, styleWords: ["ultracondensed", "xxcondensed", "supercondensed"], searchWords: ["ultracondensed"]),
-        StyleOption(value: "ultracompressed", rank: 1, title: "Ultra Compressed", isClass: false, styleWords: ["ultracompressed", "xxcompressed", "supercompressed", "xcm"], searchWords: ["ultra compressed", "ultracompressed"]),
-        StyleOption(value: "ultranarrow", rank: 1, title: "Ultra Narrow", isClass: false, styleWords: ["ultranarrow", "xxnarrow"], searchWords: ["ultra narrow", "ultranarrow"]),
-        StyleOption(value: "2", rank: 2, title: "Extra Condensed", isClass: true, styleWords: ["extracondensed", "xcondensed"], searchWords: ["extracondensed"]),
-        StyleOption(value: "compressed", rank: 2, title: "Compressed", isClass: false, styleWords: ["compressed", "comp", "cm", "extracompressed", "xcompressed"], searchWords: ["compressed", "extra compressed", "extracompressed"]),
-        StyleOption(value: "extranarrow", rank: 2, title: "Extra Narrow", isClass: false, styleWords: ["extranarrow", "xnarrow"], searchWords: ["extra narrow", "extranarrow"]),
-        StyleOption(value: "3", rank: 3, title: "Condensed", isClass: true, styleWords: ["condensed", "cond", "cn"], searchWords: []),
-        StyleOption(value: "narrow", rank: 3, title: "Narrow", isClass: false, styleWords: ["narrow", "nar"], searchWords: ["narrow"]),
-        StyleOption(value: "slim", rank: 3, title: "Slim", isClass: false, styleWords: ["slim"], searchWords: ["slim"]),
-        StyleOption(value: "4", rank: 4, title: "Semi Condensed", isClass: true, styleWords: ["semicondensed", "semicond", "semicompressed", "seminarrow"], searchWords: ["semicondensed"]),
-        StyleOption(value: "compact", rank: 4, title: "Compact", isClass: false, styleWords: ["compact"], searchWords: ["compact"]),
-        StyleOption(value: "5", rank: 5, title: "Normal", isClass: true, styleWords: [], searchWords: ["normal width", "normalwidth"]),
-        StyleOption(value: "6", rank: 6, title: "Semi Expanded", isClass: true, styleWords: ["semiexpanded", "semiexp"], searchWords: ["semiexpanded"]),
-        StyleOption(value: "semiextended", rank: 6, title: "Semi Extended", isClass: false, styleWords: ["semiextended", "semiext"], searchWords: ["semi extended", "semiextended"]),
-        StyleOption(value: "semiwide", rank: 6, title: "Semi Wide", isClass: false, styleWords: ["semiwide"], searchWords: ["semi wide", "semiwide"]),
-        StyleOption(value: "7", rank: 7, title: "Expanded", isClass: true, styleWords: ["expanded", "exp"], searchWords: ["expanded"]),
-        StyleOption(value: "extendedWidth", rank: 7, title: "Extended", isClass: false, styleWords: ["extended", "ext"], searchWords: ["extended"]),
-        StyleOption(value: "wide", rank: 7, title: "Wide", isClass: false, styleWords: ["wide"], searchWords: ["wide"]),
-        StyleOption(value: "8", rank: 8, title: "Extra Expanded", isClass: true, styleWords: ["extraexpanded", "xexpanded"], searchWords: ["extraexpanded"]),
-        StyleOption(value: "extraextended", rank: 8, title: "Extra Extended", isClass: false, styleWords: ["extraextended", "xextended", "xext"], searchWords: ["extra extended", "extraextended"]),
-        StyleOption(value: "extrawide", rank: 8, title: "Extra Wide", isClass: false, styleWords: ["extrawide", "xwide"], searchWords: ["extra wide", "extrawide"]),
-        StyleOption(value: "9", rank: 9, title: "Ultra Expanded", isClass: true, styleWords: ["ultraexpanded", "xxexpanded", "superexpanded", "xexp"], searchWords: ["ultraexpanded"]),
-        StyleOption(value: "ultraextended", rank: 9, title: "Ultra Extended", isClass: false, styleWords: ["ultraextended", "xxextended", "superextended"], searchWords: ["ultra extended", "ultraextended"]),
-        StyleOption(value: "ultrawide", rank: 9, title: "Ultra Wide", isClass: false, styleWords: ["ultrawide", "xxwide", "superwide"], searchWords: ["ultra wide", "ultrawide"]),
+        StyleOption(value: "1", rank: 1, name: "Ultra Condensed", isClass: true, styleWords: ["ultracondensed", "xxcondensed", "supercondensed"], searchWords: ["ultracondensed"]),
+        StyleOption(value: "ultracompressed", rank: 1, name: "Ultra Compressed", isClass: false, styleWords: ["ultracompressed", "xxcompressed", "supercompressed", "xcm"], searchWords: ["ultra compressed", "ultracompressed"]),
+        StyleOption(value: "ultranarrow", rank: 1, name: "Ultra Narrow", isClass: false, styleWords: ["ultranarrow", "xxnarrow"], searchWords: ["ultra narrow", "ultranarrow"]),
+        StyleOption(value: "2", rank: 2, name: "Extra Condensed", isClass: true, styleWords: ["extracondensed", "xcondensed"], searchWords: ["extracondensed"]),
+        StyleOption(value: "compressed", rank: 2, name: "Compressed", isClass: false, styleWords: ["compressed", "comp", "cm", "extracompressed", "xcompressed"], searchWords: ["compressed", "extra compressed", "extracompressed"]),
+        StyleOption(value: "extranarrow", rank: 2, name: "Extra Narrow", isClass: false, styleWords: ["extranarrow", "xnarrow"], searchWords: ["extra narrow", "extranarrow"]),
+        StyleOption(value: "3", rank: 3, name: "Condensed", isClass: true, styleWords: ["condensed", "cond", "cn"], searchWords: []),
+        StyleOption(value: "narrow", rank: 3, name: "Narrow", isClass: false, styleWords: ["narrow", "nar"], searchWords: ["narrow"]),
+        StyleOption(value: "slim", rank: 3, name: "Slim", isClass: false, styleWords: ["slim"], searchWords: ["slim"]),
+        StyleOption(value: "4", rank: 4, name: "Semi Condensed", isClass: true, styleWords: ["semicondensed", "semicond", "semicompressed", "seminarrow"], searchWords: ["semicondensed"]),
+        StyleOption(value: "compact", rank: 4, name: "Compact", isClass: false, styleWords: ["compact"], searchWords: ["compact"]),
+        StyleOption(value: "5", rank: 5, name: "Normal", isClass: true, styleWords: [], searchWords: ["normal width", "normalwidth"]),
+        StyleOption(value: "6", rank: 6, name: "Semi Expanded", isClass: true, styleWords: ["semiexpanded", "semiexp"], searchWords: ["semiexpanded"]),
+        StyleOption(value: "semiextended", rank: 6, name: "Semi Extended", isClass: false, styleWords: ["semiextended", "semiext"], searchWords: ["semi extended", "semiextended"]),
+        StyleOption(value: "semiwide", rank: 6, name: "Semi Wide", isClass: false, styleWords: ["semiwide"], searchWords: ["semi wide", "semiwide"]),
+        StyleOption(value: "7", rank: 7, name: "Expanded", isClass: true, styleWords: ["expanded", "exp"], searchWords: ["expanded"]),
+        StyleOption(value: "extendedWidth", rank: 7, name: "Extended", isClass: false, styleWords: ["extended", "ext"], searchWords: ["extended"]),
+        StyleOption(value: "wide", rank: 7, name: "Wide", isClass: false, styleWords: ["wide"], searchWords: ["wide"]),
+        StyleOption(value: "8", rank: 8, name: "Extra Expanded", isClass: true, styleWords: ["extraexpanded", "xexpanded"], searchWords: ["extraexpanded"]),
+        StyleOption(value: "extraextended", rank: 8, name: "Extra Extended", isClass: false, styleWords: ["extraextended", "xextended", "xext"], searchWords: ["extra extended", "extraextended"]),
+        StyleOption(value: "extrawide", rank: 8, name: "Extra Wide", isClass: false, styleWords: ["extrawide", "xwide"], searchWords: ["extra wide", "extrawide"]),
+        StyleOption(value: "9", rank: 9, name: "Ultra Expanded", isClass: true, styleWords: ["ultraexpanded", "xxexpanded", "superexpanded", "xexp"], searchWords: ["ultraexpanded"]),
+        StyleOption(value: "ultraextended", rank: 9, name: "Ultra Extended", isClass: false, styleWords: ["ultraextended", "xxextended", "superextended"], searchWords: ["ultra extended", "ultraextended"]),
+        StyleOption(value: "ultrawide", rank: 9, name: "Ultra Wide", isClass: false, styleWords: ["ultrawide", "xxwide", "superwide"], searchWords: ["ultra wide", "ultrawide"]),
     ]
 
     public static let canonicalWeights = allWeights.filter(\.isClass)
@@ -109,10 +164,10 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
     }()
 
     public static let figureOptions: [(value: String, title: String, menuTitle: String)] = [
-        ("tabular", "Tabular Figures", "Tabular"),
-        ("proportional", "Proportional Figures", "Proportional"),
-        ("lining", "Lining Figures", "Lining"),
-        ("oldStyle", "Oldstyle Figures", "Oldstyle"),
+        ("tabular", String(localized: "Tabular Figures"), String(localized: "Tabular")),
+        ("proportional", String(localized: "Proportional Figures"), String(localized: "Proportional")),
+        ("lining", String(localized: "Lining Figures"), String(localized: "Lining")),
+        ("oldStyle", String(localized: "Oldstyle Figures"), String(localized: "Oldstyle")),
     ]
 
     public static let all: [SearchToken] = [.italic]
@@ -124,13 +179,21 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
     public static func widthOption(for value: String) -> StyleOption? { widthByValue[value] }
 
     public static func weightTitle(_ weight: Int, value: String? = nil) -> String {
-        if let value, let option = weightByValue[value] { return option.title }
-        return canonicalWeights.first { $0.rank == weight }?.title ?? String(weight)
+        weightOption(weight, value: value)?.name ?? String(weight)
     }
 
     public static func widthTitle(_ width: Int, value: String? = nil) -> String {
-        if let value, let option = widthByValue[value] { return option.title }
-        return canonicalWidths.first { $0.rank == width }?.title ?? String(width)
+        widthOption(width, value: value)?.name ?? String(width)
+    }
+
+    private static func weightOption(_ weight: Int, value: String?) -> StyleOption? {
+        if let value, let option = weightByValue[value] { return option }
+        return canonicalWeights.first { $0.rank == weight }
+    }
+
+    private static func widthOption(_ width: Int, value: String?) -> StyleOption? {
+        if let value, let option = widthByValue[value] { return option }
+        return canonicalWidths.first { $0.rank == width }
     }
 
     static func ruleWeight(of face: FontFace) -> Double {
@@ -191,6 +254,31 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
         }
     }
 
+    public var localizedTitle: String {
+        func weight(_ weight: Int, _ key: String?) -> String { Self.weightOption(weight, value: key)?.title ?? String(weight) }
+        func width(_ width: Int, _ key: String?) -> String { Self.widthOption(width, value: key)?.title ?? String(width) }
+        return switch self {
+        case .italic: String(localized: "Italic")
+        case .weight(let value): weight(value, nil)
+        case .weightNamed(let key, let value): weight(value, key)
+        case .weightLighterThan(let value, let key): String(localized: "Lighter than \(weight(value, key))")
+        case .weightHeavierThan(let value, let key): String(localized: "Heavier than \(weight(value, key))")
+        case .width(let value): width(value, nil)
+        case .widthNamed(let key, let value): width(value, key)
+        case .widthNarrowerThan(5, nil), .widthNarrowerThan(5, "5"): String(localized: "Condensed")
+        case .widthNarrowerThan(let value, let key): String(localized: "Narrower than \(width(value, key))")
+        case .widthWiderThan(5, nil), .widthWiderThan(5, "5"): String(localized: "Extended")
+        case .widthWiderThan(let value, let key): String(localized: "Wider than \(width(value, key))")
+        case .tabularFigures: String(localized: "Tabular Figures")
+        case .proportionalFigures: String(localized: "Proportional Figures")
+        case .liningFigures: String(localized: "Lining Figures")
+        case .oldStyleFigures: String(localized: "Oldstyle Figures")
+        case .variable: String(localized: "Variable")
+        case .opticalSize: String(localized: "Optical Size")
+        case .color: String(localized: "Color")
+        }
+    }
+
     var words: [String] {
         switch self {
         case .italic: ["italic", "italics", "oblique", "slanted", "slant"]
@@ -217,10 +305,10 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
         let kinds: Set<String> = ["weight", "width", "numbers", "numerals"]
         guard !kinds.contains(word) else { return nil }
         if let found = all.first(where: { $0.words.contains(word) }) { return found }
-        if let option = allWeights.first(where: { $0.title.lowercased() == word || $0.searchWords.contains(word) }) {
+        if let option = allWeights.first(where: { $0.name.lowercased() == word || $0.searchWords.contains(word) }) {
             return option.isClass ? .weight(option.rank) : .weightNamed(option.value, option.rank)
         }
-        if let option = allWidths.first(where: { $0.title.lowercased() == word || $0.searchWords.contains(word) }) {
+        if let option = allWidths.first(where: { $0.name.lowercased() == word || $0.searchWords.contains(word) }) {
             return option.isClass ? .width(option.rank) : .widthNamed(option.value, option.rank)
         }
         return nil
@@ -307,13 +395,13 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
         let positive = SmartRule(field: rule.field, comparison: positiveComparison, value: rule.value)
         let title: String?
         if let token = SearchToken(rule: positive) {
-            title = token.title
+            title = token.localizedTitle
         } else if rule.field == .kind, rule.value == "monospaced" {
-            title = "Monospaced"
+            title = String(localized: "Monospaced")
         } else {
             title = nil
         }
-        return title.map { negated ? "Not \($0)" : $0 }
+        return title.map { negated ? String(localized: "Not \($0)") : $0 }
     }
 
     public var rule: SmartRule {
