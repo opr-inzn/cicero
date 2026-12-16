@@ -328,7 +328,7 @@ struct VariableTag: View {
         if family.isVariable {
             Image(systemName: "slider.horizontal.3")
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Color.variable.opacity(0.9))
+                .foregroundStyle(.secondary)
                 .frame(height: 14)
                 .fixedSize()
                 .help(help)
