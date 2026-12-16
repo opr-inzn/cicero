@@ -1130,7 +1130,10 @@ private struct FontListRow: View {
                 } else {
                     Color.clear.frame(width: 14, height: 1)
                 }
-                Text(row.name).lineLimit(1).truncationMode(.middle)
+                HStack(spacing: 4) {
+                    Text(row.name).lineLimit(1).truncationMode(.middle)
+                    Text("(\(row.styles.plain))").foregroundStyle(.secondary).fixedSize()
+                }
                 TagDots(dots: row.tags)
                 StatusTag(family: family)
                 VariableTag(family: family)
