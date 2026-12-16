@@ -137,6 +137,8 @@ Closing Cicero’s windows doesn’t quit it, so app folders keep working. Click
 
 You can keep Cicero out of the Dock: open **Preferences → General** and set **Dock and menu bar** to **Hide Dock Icon**. Cicero then has an icon in the menu bar, and is in the Dock and the app switcher only while one of its windows is open. To see its window again, click that icon, or open Cicero from the Applications folder or with Spotlight.
 
+To have Cicero in the Dock and in the menu bar at the same time, choose **Show Both**.
+
 ## Keep Cicero up to date
 
 Cicero checks for new versions each time it opens and every 4 hours while it stays open. It downloads a new version in the background and installs it when you quit Cicero, or when you click **Restart to Update** at the bottom of the sidebar.

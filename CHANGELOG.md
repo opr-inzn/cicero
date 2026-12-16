@@ -12,7 +12,7 @@ Each version’s notes here become its release notes on the [releases page](http
 - **Update track from your download:** a version you download yourself now sets the update track, Nightly for a nightly and Stable for a stable version.
 - **Font names in the preview text:** in **Preview Options**, click **+ Family** or **+ Name** next to the preview text to put the font’s name into it, like “Räg” – {name}. Each font shows its own name there. Save the text as a preset to use it again.
 - **Usage statistics with your language:** if you share usage statistics, Cicero now also sends the first two languages set on your Mac, to help choose the languages to translate Cicero into. [Privacy](help/privacy.md#usage-statistics) has the details.
-- **Leave the Dock:** in **Preferences → General**, set **Dock and menu bar** to **Hide Dock Icon**. Cicero then has an icon in the menu bar, and is in the Dock only while one of its windows is open. Click the icon in the menu bar to see its window again.
+- **Leave the Dock:** in **Preferences → General**, set **Dock and menu bar** to **Hide Dock Icon**. Cicero then has an icon in the menu bar, and is in the Dock only while one of its windows is open. Click the icon in the menu bar to see its window again. To have both icons, choose **Show Both**.
 - **No Specimens view:** Cicero now browses your library as a list or a grid. If you were in Specimens, the window opens in the grid.
 - Performance improvements and bug fixes.
 

@@ -3,6 +3,7 @@ import AppKit
 @MainActor
 enum DockIcon {
     static let showsKey = "dock.showsIcon"
+    static let showsMenuBarKey = "dock.alsoShowsMenuBarIcon"
 
     private static var observers: [NSObjectProtocol] = []
     private static var statusItem: NSStatusItem?
@@ -12,7 +13,7 @@ enum DockIcon {
     static func start(openMainWindow open: @escaping @MainActor () -> Void) {
         guard observers.isEmpty else { return }
         openMainWindow = open
-        UserDefaults.standard.register(defaults: [showsKey: true])
+        UserDefaults.standard.register(defaults: [showsKey: true, showsMenuBarKey: false])
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: .main) { _ in
             MainActor.assumeIsolated { update() }
@@ -30,7 +31,7 @@ enum DockIcon {
     static func update() {
         guard !observers.isEmpty else { return }
         let hides = !UserDefaults.standard.bool(forKey: showsKey)
-        updateStatusItem(shows: hides)
+        updateStatusItem(shows: hides || UserDefaults.standard.bool(forKey: showsMenuBarKey))
         // Hidden with ⌘H, its windows aren't visible but still there.
         guard !NSApp.isHidden else { return }
         let hasWindow = NSApp.windows.contains { $0.styleMask.contains(.titled) && ($0.isVisible || $0.isMiniaturized) }

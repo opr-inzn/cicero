@@ -8,6 +8,7 @@ struct GeneralSettings: View {
     @AppStorage(Appearance.defaultsKey) private var appearance: Appearance = .system
     @AppStorage(UsageStatistics.defaultsKey) private var sharesUsageStatistics = true
     @AppStorage(DockIcon.showsKey) private var showsDockIcon = true
+    @AppStorage(DockIcon.showsMenuBarKey) private var showsMenuBarIcon = false
     @State private var isClearingCaches = false
     @State private var loginItem = LoginItem.status
     @State private var isBackingUp = false
@@ -96,7 +97,10 @@ struct GeneralSettings: View {
                         : "App folders activate fonts only while Cicero is open.")
                 }
                 LabeledContent {
-                    PopUpPicker(options: [(title: "Hide Menu Bar Icon", value: true), (title: "Hide Dock Icon", value: false)], selection: $showsDockIcon)
+                    PopUpPicker(options: [(title: "Hide Menu Bar Icon", value: "dock"), (title: "Hide Dock Icon", value: "menuBar"), (title: "Show Both", value: "both")], selection: Binding(
+                        get: { !showsDockIcon ? "menuBar" : showsMenuBarIcon ? "both" : "dock" },
+                        set: { showsDockIcon = $0 != "menuBar"; showsMenuBarIcon = $0 == "both" }
+                    ))
                 } label: {
                     Text("Dock and menu bar")
                 }
