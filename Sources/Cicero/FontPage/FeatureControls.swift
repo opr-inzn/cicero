@@ -608,6 +608,7 @@ struct FeaturesButton: View {
     let groupsID: AnyHashable
     @ObservedObject var panel: PopoverPanel
     @State private var opening: Task<Void, Never>?
+    @State private var openingChanges = 0
 
     var body: some View {
         Button {
@@ -644,7 +645,7 @@ struct FeaturesButton: View {
     private func toggle() {
         if opening != nil {
             cancelOpening()
-            return
+            if panel.changes == openingChanges { return }
         }
         if panel.isShown(Self.panelID) || FeatureSampleStore.shared.isReady(for: face) {
             panel.toggle(Self.panelID, content)
@@ -653,6 +654,7 @@ struct FeaturesButton: View {
         let face = face
         let shown = FeatureList.sampled(groups)
         let changes = panel.changes
+        openingChanges = changes
         opening = Task {
             await FeatureSampleStore.shared.wait(for: face, shown: shown, timeout: .milliseconds(120))
             guard !Task.isCancelled else { return }
