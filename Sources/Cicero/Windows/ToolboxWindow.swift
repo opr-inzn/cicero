@@ -14,14 +14,27 @@ enum ToolboxTab: String, CaseIterable {
 
 struct ToolboxWindow: View {
     @AppStorage("toolbox.tab") private var tab: ToolboxTab = .text
+    @Environment(AppModel.self) private var model
+    @State private var catalog: LanguageCatalog?
+    @State private var orders = LanguageOrders()
     @State private var opened: Set<ToolboxTab> = []
 
     var body: some View {
         ZStack {
             if opened.contains(.text) || tab == .text { shown(TextTab(), for: .text) }
-            if opened.contains(.languages) || tab == .languages { shown(LanguagesTab(), for: .languages) }
+            if opened.contains(.languages) || tab == .languages { shown(LanguagesTab(catalog: catalog, orders: orders), for: .languages) }
         }
+        .animation(nil, value: tab)
         .onChange(of: tab, initial: true) { opened.insert(tab) }
+        .task {
+            let languages = model.languages
+            await languages.load()
+            guard !Task.isCancelled else { return }
+            let sorted = await LanguageOrders.sorted(languages.languages)
+            guard !Task.isCancelled else { return }
+            catalog = languages
+            orders = sorted
+        }
         .toolbar {
             ToolbarItem(placement: .principal) {
                 ToolbarPicker("View", values: ToolboxTab.allCases, selection: $tab, title: \.title)
@@ -53,12 +66,18 @@ private struct TextTab: View {
     private var text: String { savedText.value }
     @AppStorage("toolbox.maxMissing") private var maxMissing = 0
     @AppStorage("toolbox.activatedOnly") private var activatedOnly = false
-    @State private var matches: [TextMatch] = []
-    @State private var unindexed = 0
-    @State private var isSearching = false
+    @State private var results = Results()
+    @State private var lastText: String?
     @State private var selection: Set<String> = []
 
-    private struct Query: Equatable {
+    private nonisolated struct Results: Sendable {
+        var query: Query?
+        var families = FamilyRows()
+        var missing: [String: [UInt32]] = [:]
+        var unindexed = 0
+    }
+
+    private nonisolated struct Query: Equatable, Sendable {
         var text: String
         var maxMissing: Int
         var activatedOnly: Bool
@@ -81,9 +100,9 @@ private struct TextTab: View {
             if query.text.isEmpty {
                 EmptyState("Find Fonts for Text", systemImage: "character.cursor.ibeam",
                            description: Text("Type or paste text, and Cicero lists the fonts that have every character in it."))
-            } else if matches.isEmpty && !isSearching {
+            } else if results.families.rows.isEmpty && results.query == query {
                 EmptyState(maxMissing == 0 ? "No Fonts Have Every Character" : "No Matching Fonts", systemImage: "character.textbox",
-                           description: Text(unindexed > 0 ? "Some fonts are still being checked."
+                           description: Text(results.unindexed > 0 ? "Some fonts are still being checked."
                                : maxMissing == 0 ? "Allow a few missing characters to see the closest fonts."
                                : maxMissing < 20 ? "Allow more missing characters to see closer matches."
                                : "No fonts in your library match this text."))
@@ -93,7 +112,7 @@ private struct TextTab: View {
         .topBar {
             VStack(spacing: 0) {
                 controls
-                if !query.text.isEmpty && !(matches.isEmpty && !isSearching) { columnTitles }
+                if !query.text.isEmpty { columnTitles }
             }
             .topBarTint()
         }
@@ -113,15 +132,16 @@ private struct TextTab: View {
             .fixedSize()
             Toggle("Active only", isOn: $activatedOnly)
                 .fixedSize()
-            Spacer(minLength: 0)
             Text(summary).foregroundStyle(.secondary).lineLimit(1)
+                .frame(minWidth: 96, maxWidth: .infinity, alignment: .trailing)
         }
         .padding([.horizontal, .top], 12)
         .padding(.bottom, 6)
     }
 
     private var summary: String {
-        guard !query.text.isEmpty else { return "" }
+        guard !query.text.isEmpty, results.query != nil else { return "" }
+        let matches = results.families.rows
         let count = matches.count == 1 ? String(localized: "1 Family") : String(localized: "\(matches.count.plain) Families")
         if let progress = model.coverageProgress {
             return String(localized: "\(count) · checking characters, \(progress.done.plain) of \(progress.total.plain)…")
@@ -131,10 +151,10 @@ private struct TextTab: View {
 
     private var table: some View {
         let model = self.model
-        let sample = query.text
-        let matches = sample.isEmpty ? [] : self.matches
-        let missing = Dictionary(matches.map { ($0.family.id, $0.missing) }) { first, _ in first }
-        return FamilyRowList(sections: [FamilyRowSection(id: "matches", families: matches.map(\.family))], selection: $selection) { family in
+        let sample = results.query?.text ?? ""
+        let families = query.text.isEmpty ? FamilyRows() : results.families
+        let missing = results.missing
+        return FamilyRowList(sections: [FamilyRowSection(id: "matches", families: families)], ids: families.ids, selection: $selection) { family in
                 HStack(spacing: 12) {
                     HStack(spacing: 6) {
                         Text(family.name).lineLimit(1).truncationMode(.middle)
@@ -175,40 +195,52 @@ private struct TextTab: View {
     }
 
     private func search(_ query: Query) async {
+        let typing = lastText != nil && lastText != query.text
+        lastText = query.text
         guard !query.text.isEmpty else {
-            isSearching = false
-            matches = []
-            unindexed = 0
+            results = Results()
             return
         }
-        isSearching = true
-        try? await Task.sleep(for: .milliseconds(200))
+        if typing { try? await Task.sleep(for: .milliseconds(200)) }
         guard !Task.isCancelled else { return }
         let data = model.data
-        let families = model.library.families.filter { family in
-            data.lists(family) && (!query.activatedOnly || family.hasActive)
-        }
+        let library = model.library.families
         let index = model.coverage
-        let text = query.text
-        let maxMissing = query.maxMissing
         let work = Task.detached(priority: .userInitiated) {
-            CoverageSearch.families(having: text, in: families, maxMissing: maxMissing, index: index)
+            let families = library.filter { data.lists($0) && (!query.activatedOnly || $0.hasActive) }
+            let found = CoverageSearch.families(having: query.text, in: families, maxMissing: query.maxMissing, index: index)
+            var result = Results(query: query, families: FamilyRows(found.matches.map(\.family)), unindexed: found.unindexed)
+            for match in found.matches where !match.missing.isEmpty {
+                result.missing[match.id] = match.missing
+            }
+            return result
         }
         let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
         guard !Task.isCancelled else { return }
-        matches = result.matches
-        unindexed = result.unindexed
-        isSearching = false
+        results = result
     }
 }
 
 // MARK: - Languages
 
+private nonisolated struct LanguageOrders: Sendable {
+    var byName: [Language] = []
+    var bySpeakers: [Language] = []
+
+    @concurrent static func sorted(_ languages: [Language]) async -> Self {
+        let names = languages.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        return Self(byName: names, bySpeakers: names.sorted { $0.speakers > $1.speakers })
+    }
+}
+
 private struct LanguagesTab: View {
+    let catalog: LanguageCatalog?
+    let orders: LanguageOrders
     @Environment(AppModel.self) private var model
     @AppStorage("toolbox.languageSort") private var sortByName = false
     @AppStorage("toolbox.language") private var languageID = ""
     @State private var search = ""
+    @State private var didRestoreSelection = false
     @State private var support = LanguageSupport()
     @State private var selection: Set<String> = []
     @State private var languageCache = LanguageListCache()
@@ -218,14 +250,15 @@ private struct LanguagesTab: View {
         var languages: [Language] = []
     }
 
-    private struct LanguageSupport {
+    private nonisolated struct LanguageSupport: Sendable {
         var languageID = ""
-        var full: [Family] = []
-        var base: [Family] = []
+        var full = FamilyRows()
+        var base = FamilyRows()
+        var ids: [String] = []
         var unindexed = 0
     }
 
-    private struct Query: Equatable {
+    private nonisolated struct Query: Equatable, Sendable {
         var id: String
         var showSystem: Bool
         var showCreativeCloud: Bool
@@ -238,8 +271,10 @@ private struct LanguagesTab: View {
             list.frame(minWidth: 260, idealWidth: 300, maxWidth: 420, maxHeight: .infinity)
             detail.frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
         }
-        .onAppear {
-            if languageID.isEmpty { languageID = model.languages.preferredLanguageID }
+        .onChange(of: catalog != nil, initial: true) {
+            guard let catalog else { return }
+            if languageID.isEmpty { languageID = catalog.preferredLanguageID }
+            didRestoreSelection = true
         }
     }
 
@@ -247,7 +282,7 @@ private struct LanguagesTab: View {
 
     private var languages: [Language] {
         let query = search.trimmingCharacters(in: .whitespaces)
-        let all = model.languages.languages
+        let all = sortByName ? orders.byName : orders.bySpeakers
         if let cached = languageCache.key, cached.search == query, cached.sortByName == sortByName, cached.count == all.count {
             return languageCache.languages
         }
@@ -256,13 +291,9 @@ private struct LanguagesTab: View {
                 || (language.autonym?.localizedCaseInsensitiveContains(query) ?? false)
                 || language.scripts.contains { $0.localizedCaseInsensitiveContains(query) }
         }
-        let sorted = found.sorted { a, b in
-            if sortByName || a.speakers == b.speakers { return a.name.localizedStandardCompare(b.name) == .orderedAscending }
-            return a.speakers > b.speakers
-        }
         languageCache.key = (query, sortByName, all.count)
-        languageCache.languages = sorted
-        return sorted
+        languageCache.languages = found
+        return found
     }
 
     private var list: some View {
@@ -309,14 +340,15 @@ private struct LanguagesTab: View {
 
     @ViewBuilder
     private var detail: some View {
-        if let language = model.languages.language(languageID) {
+        if let language = catalog?.language(languageID) {
             let query = Query(id: language.id, showSystem: model.data.showSystemFonts, showCreativeCloud: model.data.showCreativeCloudFonts,
                               fingerprint: model.library.fingerprint, coverageRevision: model.coverageRevision)
-            let shown = support.languageID == language.id ? support : LanguageSupport(languageID: language.id)
-            FamilyRowList(sections: [
-                FamilyRowSection(id: "full", title: "Fully Supported (\(shown.full.count.plain))", families: shown.full, emptyText: "None"),
-                FamilyRowSection(id: "base", title: "Base Characters Only (\(shown.base.count.plain))", families: shown.base, emptyText: "None"),
-            ], selection: $selection) { family in
+            let ready = support.languageID == language.id
+            let shown = support
+            FamilyRowList(sections: ready ? [
+                FamilyRowSection(id: "full", title: "Fully Supported (\(shown.full.rows.count.plain))", families: shown.full, emptyText: "None"),
+                FamilyRowSection(id: "base", title: "Base Characters Only (\(shown.base.rows.count.plain))", families: shown.base, emptyText: "None"),
+            ] : [], ids: ready ? shown.ids : [], selection: $selection) { family in
                 HStack(spacing: 12) {
                     HStack(spacing: 6) {
                         Text(family.name).lineLimit(1).truncationMode(.middle)
@@ -352,6 +384,8 @@ private struct LanguagesTab: View {
             }
             .hardTopScrollEdge()
             .task(id: query) { await load(query) }
+        } else if !didRestoreSelection {
+            Color.clear
         } else {
             EmptyState("No Language Selected", systemImage: "globe",
                        description: Text("Choose a language to see which fonts support it."))
@@ -360,7 +394,7 @@ private struct LanguagesTab: View {
 
     private func facts(_ language: Language, shown: LanguageSupport) -> String {
         var parts = ["\(language.scripts.joined(separator: ", ")) · \(language.speakers.formatted(.number.notation(.compactName))) speakers"]
-        if let progress = model.coverageProgress, shown.unindexed > 0 {
+        if let progress = model.coverageProgress, shown.languageID == language.id, shown.unindexed > 0 {
             parts.append("checking characters, \(progress.done.plain) of \(progress.total.plain)…")
         }
         return parts.joined(separator: " · ")
@@ -368,14 +402,17 @@ private struct LanguagesTab: View {
 
     private func load(_ query: Query) async {
         let data = model.data
-        let families = model.library.families.filter { data.lists($0) }
+        let library = model.library.families
         let index = model.coverage
         let id = query.id
         let work = Task.detached(priority: .userInitiated) {
-            CoverageSearch.families(supporting: id, in: families, index: index)
+            let found = CoverageSearch.families(supporting: id, in: library.filter { data.lists($0) }, index: index)
+            let full = FamilyRows(found.full)
+            let base = FamilyRows(found.base)
+            return LanguageSupport(languageID: id, full: full, base: base, ids: full.ids + base.ids, unindexed: found.unindexed)
         }
         let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
         guard !Task.isCancelled else { return }
-        support = LanguageSupport(languageID: id, full: result.full, base: result.base, unindexed: result.unindexed)
+        support = result
     }
 }

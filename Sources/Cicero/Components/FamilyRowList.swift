@@ -1,10 +1,26 @@
 import CiceroCore
 import SwiftUI
 
+nonisolated struct FamilyRows: Sendable {
+    struct Row: Identifiable, Sendable {
+        let index: Int
+        let family: Family
+        var id: String { family.id }
+    }
+
+    let rows: [Row]
+    let ids: [String]
+
+    init(_ families: [Family] = []) {
+        rows = families.enumerated().map { Row(index: $0.offset, family: $0.element) }
+        ids = families.map(\.id)
+    }
+}
+
 struct FamilyRowSection: Identifiable {
     var id: String
     var title: String?
-    var families: [Family]
+    var families: FamilyRows
     var emptyText: String?
 }
 
@@ -12,25 +28,29 @@ struct FamilyRowList<Row: View>: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
     let sections: [FamilyRowSection]
+    let ids: [String]
     @Binding var selection: Set<String>
     @ViewBuilder let row: (Family) -> Row
     @State private var anchor = SelectionAnchor()
     @FocusState private var focused: Bool
 
     var body: some View {
-        let ids = sections.flatMap { $0.families.map(\.id) }
         ScrollViewReader { proxy in
             ScrollView {
                 // A lazy stack, not a Table or List: those make every row whenever an accessibility client walks the window.
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(sections) { section in
                         Section {
-                            if section.families.isEmpty, let empty = section.emptyText {
-                                Text(empty).foregroundStyle(.tertiary).padding(.horizontal, ListRowBackground.contentInset).frame(height: 30)
+                            if section.families.rows.isEmpty, let empty = section.emptyText {
+                                Text(empty)
+                                    .foregroundStyle(.tertiary)
+                                    .padding(.horizontal, ListRowBackground.contentInset)
+                                    .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
                             }
-                            let families = section.families
-                            ForEach(Array(families.enumerated()), id: \.element.id) { index, family in
-                                item(family, isStriped: !index.isMultiple(of: 2), ids: ids,
+                            let families = section.families.rows
+                            ForEach(families) { entry in
+                                let index = entry.index
+                                item(entry.family, isStriped: !index.isMultiple(of: 2), ids: ids,
                                      previous: index > 0 ? families[index - 1].id : nil,
                                      next: index + 1 < families.count ? families[index + 1].id : nil)
                             }
