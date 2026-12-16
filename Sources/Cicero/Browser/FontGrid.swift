@@ -86,6 +86,9 @@ struct FontGrid: View {
         let fit = measure.fit(size: preview.size, ratio: ratio, restingTile: restingTile,
                               drawn: factor.map { GridScale.drawn(preview.size, factor: $0) } ?? preview.size)
         let inputs = sampleInputs
+        let locations = model.topLevelLocationRows.compactMap { row -> (id: UUID, name: String)? in
+            if case .folder(let id) = row.item { (id, row.title) } else { nil }
+        }
         let pinned = model.similarFamilyID.flatMap { id in families.first?.id == id ? families.first : nil }
         let rowWidth = CGFloat(count) * (tile + Self.spacing) - Self.spacing
         let groups = FamilyGroup.groups(pinned == nil ? families[...] : families.dropFirst(), sort: model.shownSort)
@@ -96,7 +99,7 @@ struct FontGrid: View {
                         Section {
                             ForEach(group.families) { family in
                                 Tile(family: family, sampleText: shown.text, sampleHeight: sampleHeight, baselineBelowCentre: measure.baselineBelowCentre, fit: fit,
-                                     wraps: wraps, model: model)
+                                     wraps: wraps, locations: locations, model: model)
                                     .modifier(FamilyItem(family: family, order: FamilyOrder(families), model: model, anchor: $anchor) { focused = true })
                                     .onAppear { readAhead.around(family, in: families) }
                             }
@@ -120,7 +123,7 @@ struct FontGrid: View {
             .modifier(PinnedBar(isShown: pinned != nil, infoShown: infoShown, scale: scale) {
                 if let pinned {
                     Tile(family: pinned, sampleText: shown.text, sampleHeight: measure.height(size: preview.size), baselineBelowCentre: measure.baselineBelowCentre, fit: fit,
-                         wraps: false, model: model)
+                         wraps: false, locations: locations, model: model)
                         .modifier(FamilyItem(family: pinned, order: FamilyOrder(families), model: model, anchor: $anchor) { focused = true })
                         .frame(width: rowWidth)
                         .opacity(known == nil ? 0 : 1)
@@ -354,6 +357,7 @@ private struct Tile: View {
     let baselineBelowCentre: CGFloat
     let fit: SampleFit
     let wraps: Bool
+    let locations: [(id: UUID, name: String)]
     let model: AppModel
 
     var body: some View {
@@ -405,12 +409,21 @@ private struct Tile: View {
                         .font(.callout.weight(.medium))
                         .lineLimit(1)
                         .truncationMode(.middle)
+                        .layoutPriority(1)
                     TagDots(dots: model.tagDots(of: family))
                     let note = model.note(of: family), rating = model.rating(of: family)
-                    if note != nil || rating != nil {
+                    let location = family.folderIDs.isEmpty ? "" : locations.filter { family.folderIDs.contains($0.id) }.map(\.name).joined(separator: ", ")
+                    if note != nil || rating != nil || !location.isEmpty {
                         Spacer(minLength: 8)
                         NoteMark(note: note)
                         RatingStars(rating: rating)
+                        if !location.isEmpty {
+                            Text(location)
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                                .lineLimit(1)
+                                .help(location)
+                        }
                     }
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
