@@ -404,7 +404,6 @@ struct FontList: View {
     @State private var measuredWidths: [FontListColumn: CGFloat] = [:]
     @State private var moving: (column: FontListColumn, start: CGFloat, offset: CGFloat)?
     @State private var horizontalScroll = HorizontalScroll()
-    @State private var dragMinContentWidth: CGFloat = 0
     @State private var containerWidth: CGFloat = 0
     @State private var scrollsVertically = false
     @FocusState private var focused: Bool
@@ -422,7 +421,7 @@ struct FontList: View {
             + columns.reduce(0) { $0 + (widths[$1] ?? $1.defaultWidth) }
             + FontListRow.spacing * CGFloat(columns.count)
             + Self.trailingRoom
-        let contentWidth = max(visibleWidth, columnsWidth, dragMinContentWidth)
+        let contentWidth = max(visibleWidth, columnsWidth)
         let moved = moving.map { MovingColumn(column: $0.column, offset: $0.offset) }
         let hasPreview = columns.contains(.preview)
         let visualStarts: [Int] = {
@@ -788,7 +787,7 @@ struct FontList: View {
                             .frame(maxHeight: .infinity)
                     }
                 } else {
-                    divider(for: column, in: columns, widths: widths, contentWidth: contentWidth)
+                    divider(for: column, in: columns, widths: widths)
                 }
             }
         }
@@ -797,7 +796,7 @@ struct FontList: View {
         .padding(.leading, FontListRow.inset)
         .padding(.trailing, Self.trailingRoom)
         .frame(width: contentWidth, height: 28, alignment: .leading)
-        .modifier(HorizontalScrollOffset(scroll: horizontalScroll))
+        .modifier(HorizontalScrollOffset(scroll: horizontalScroll, limit: resizing == nil ? nil : max(0, contentWidth - visibleWidth)))
         // As wide as the bar, whatever the columns add up to: while a font page covers the list, its width isn't measured again, and columns wider than the bar would widen the whole stack, page included.
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .clipped()
@@ -857,25 +856,23 @@ struct FontList: View {
         return ids.sorted().joined(separator: ",")
     }
 
-    private func divider(for column: FontListColumn, in columns: [FontListColumn], widths: [FontListColumn: CGFloat], contentWidth: CGFloat) -> some View {
+    private func divider(for column: FontListColumn, in columns: [FontListColumn], widths: [FontListColumn: CGFloat]) -> some View {
         let endResize = {
             if let dragWidths {
                 setWidths(dragWidths, in: columns)
                 self.dragWidths = nil
             }
             resizing = nil
-            dragMinContentWidth = 0
         }
-        return ColumnDivider(resize: { resize(column, by: $0, widths: widths, contentWidth: contentWidth) }, endResize: endResize) {
+        return ColumnDivider(resize: { resize(column, by: $0, widths: widths) }, endResize: endResize) {
             fitDivider(column, in: columns)
         }
     }
 
-    private func resize(_ column: FontListColumn, by change: CGFloat, widths: [FontListColumn: CGFloat], contentWidth: CGFloat) {
+    private func resize(_ column: FontListColumn, by change: CGFloat, widths: [FontListColumn: CGFloat]) {
         if resizing?.column != column {
             dragWidths = widths
             resizing = (column, widths[column] ?? column.defaultWidth)
-            dragMinContentWidth = contentWidth
         }
         guard let start = resizing?.start else { return }
         var next = dragWidths ?? widths
@@ -1122,9 +1119,11 @@ private final class HorizontalScroll {
 
 private struct HorizontalScrollOffset: ViewModifier {
     let scroll: HorizontalScroll
+    let limit: CGFloat?
 
     func body(content: Content) -> some View {
-        content.offset(x: -scroll.offset)
+        // During a resize, the rows' scroll view pulls its offset in as the columns narrow before the new offset is reported, so the header takes the same limit in this pass.
+        content.offset(x: -min(scroll.offset, limit ?? .infinity))
     }
 }
 
