@@ -82,7 +82,7 @@ struct CharacterSetsSettings: View {
     }
 
     private func count(_ characters: Int) -> String {
-        characters == 1 ? "1 character" : "\(characters.plain) characters"
+        characters == 1 ? String(localized: "1 character") : String(localized: "\(characters.plain) characters")
     }
 
     private func visibility(_ setID: String) -> Binding<Bool> {

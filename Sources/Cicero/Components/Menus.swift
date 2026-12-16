@@ -131,7 +131,7 @@ struct OrganizingMenus: View {
             }
             if !model.data.sets.isEmpty { Divider() }
             Button("New Folder from Selection", systemImage: "folder.badge.plus") {
-                model.prompt("New Folder", confirm: "Create") { model.addSet(named: $0, with: families) }
+                model.prompt(String(localized: "New Folder"), confirm: String(localized: "Create")) { model.addSet(named: $0, with: families) }
             }
         } label: {
             Label("Add to Folder", systemImage: SidebarSection.sets.icon)
@@ -209,7 +209,7 @@ struct StyleMenu: View {
             }
             if !model.data.sets.isEmpty { Divider() }
             Button("New Folder from Selection", systemImage: "folder.badge.plus") {
-                model.prompt("New Folder", confirm: "Create") { model.addSet(named: $0, styles: [family.id: names]) }
+                model.prompt(String(localized: "New Folder"), confirm: String(localized: "Create")) { model.addSet(named: $0, styles: [family.id: names]) }
             }
         } label: {
             Label(one == nil ? "Add Styles to Folder" : "Add Style to Folder", systemImage: SidebarSection.sets.icon)

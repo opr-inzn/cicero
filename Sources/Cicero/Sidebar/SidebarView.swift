@@ -441,10 +441,10 @@ private struct SidebarContent: View {
     private func addButton(_ section: SidebarSection) -> some View {
         switch section {
         case .folders:
-            plus("Add a location") { model.presentAddFolderPanel() }
+            plus(String(localized: "Add a location")) { model.presentAddFolderPanel() }
         case .sets:
             Menu {
-                Button("New Folder", systemImage: "folder") { model.prompt("New Folder", confirm: "Create") { model.addSet(named: $0) } }
+                Button("New Folder", systemImage: "folder") { model.prompt(String(localized: "New Folder"), confirm: String(localized: "Create")) { model.addSet(named: $0) } }
                 Button("New Smart Folder", systemImage: "gearshape") { model.ask { $0.editingSmartSet = SmartSet(name: "") } }
                 Button("New App Folder", systemImage: "app.badge.checkmark") { model.newApplicationSet() }
             } label: {
@@ -458,11 +458,11 @@ private struct SidebarContent: View {
             .fixedSize()
             .help("New folder, smart folder or app folder")
         case .tags:
-            plus("New tag") { model.newTag() }
+            plus(String(localized: "New tag")) { model.newTag() }
         case .characterSets:
-            plus("New coverage set") { model.ask { $0.editingCharacterSet = CustomCharacterSet(name: "", characters: "") } }
+            plus(String(localized: "New coverage set")) { model.ask { $0.editingCharacterSet = CustomCharacterSet(name: "", characters: "") } }
         case .classifications:
-            plus("New classification") { model.newClassification() }
+            plus(String(localized: "New classification")) { model.newClassification() }
         case .foundries:
             EmptyView()
         }
@@ -589,7 +589,7 @@ private struct SidebarRowMenu: View {
     var body: some View {
         let rows = model.menuTargets(of: row, selected: highlight.selected)
         if rows.count > 1 {
-            Text("\(rows.count.plain) \(noun)")
+            Text(countTitle(rows.count))
         }
         let shown = Set(Group.allCases.filter { has($0, rows) })
         if shown.contains(.search) {
@@ -729,7 +729,7 @@ private struct SidebarRowMenu: View {
                     Button("Rename", systemImage: "pencil") { highlight.renaming = .set(single.id) }
                     if model.data.canHoldFolders(single.id) {
                         Button("New Subfolder", systemImage: "folder.badge.plus") {
-                            model.prompt("New Folder", confirm: "Create") { model.addSet(named: $0, parentID: single.id) }
+                            model.prompt(String(localized: "New Folder"), confirm: String(localized: "Create")) { model.addSet(named: $0, parentID: single.id) }
                         }
                     }
                 } else if case .smartSet(let id) = row.item, let smartSet = model.data.smartSets.first(where: { $0.id == id }) {
@@ -745,11 +745,11 @@ private struct SidebarRowMenu: View {
             colorMenu(names)
         case .foundry(let name):
             Button("Rename", systemImage: "pencil") {
-                model.prompt("Rename Foundry", text: name, confirm: "Rename") { model.renameFoundry(name, to: $0) }
+                model.prompt(String(localized: "Rename Foundry"), text: name, confirm: String(localized: "Rename")) { model.renameFoundry(name, to: $0) }
             }
         case .classification(let name):
             Button("Rename", systemImage: "pencil") {
-                model.prompt("Rename Classification", text: name, confirm: "Rename") { model.renameClassification(name, to: $0) }
+                model.prompt(String(localized: "Rename Classification"), text: name, confirm: String(localized: "Rename")) { model.renameClassification(name, to: $0) }
             }
         case .characterSet:
             if let set = customSets(rows).first {
@@ -765,14 +765,17 @@ private struct SidebarRowMenu: View {
         switch row.item {
         case .folder, .subfolder:
             let removable = removableLocations(rows)
-            Button(Self.title("Remove", "Location", "Locations", count: removable.count, of: rows.count), systemImage: "folder.badge.minus") {
+            Button(Self.title(count: removable.count, of: rows.count, one: String(localized: "Remove Location"), many: String(localized: "Remove Locations"),
+                              someOne: String(localized: "Remove 1 Location"), someMany: String(localized: "Remove \(removable.count.plain) Locations")), systemImage: "folder.badge.minus") {
                 model.removeFolders(Set(removable))
             }
         case .set, .smartSet:
             let sets = Set(rows.compactMap { if case .set(let id) = $0.item { id } else { nil } })
             let smartSets = Set(rows.compactMap { if case .smartSet(let id) = $0.item { id } else { nil } })
-            let kind = sets.isEmpty ? "Smart Folder" : "Folder"
-            Button("Delete \(rows.count == 1 ? kind : kind + "s")", systemImage: "trash") {
+            let title = sets.isEmpty
+                ? rows.count == 1 ? String(localized: "Delete Smart Folder") : String(localized: "Delete Smart Folders")
+                : rows.count == 1 ? String(localized: "Delete Folder") : String(localized: "Delete Folders")
+            Button(title, systemImage: "trash") {
                 if !sets.isEmpty { model.deleteSets(sets) }
                 if !smartSets.isEmpty { model.deleteSmartSets(smartSets) }
             }
@@ -781,12 +784,14 @@ private struct SidebarRowMenu: View {
             Button(names.count == 1 ? "Delete Tag" : "Delete Tags", systemImage: "trash") { model.deleteTags(Set(names)) }
         case .classification:
             let own = ownClassifications(rows)
-            Button(Self.title("Delete", "Classification", "Classifications", count: own.count, of: rows.count), systemImage: "trash") {
+            Button(Self.title(count: own.count, of: rows.count, one: String(localized: "Delete Classification"), many: String(localized: "Delete Classifications"),
+                              someOne: String(localized: "Delete 1 Classification"), someMany: String(localized: "Delete \(own.count.plain) Classifications")), systemImage: "trash") {
                 model.deleteClassifications(Set(own))
             }
         case .characterSet:
             let custom = customSets(rows)
-            Button(Self.title("Delete", "Coverage Set", "Coverage Sets", count: custom.count, of: rows.count), systemImage: "trash") {
+            Button(Self.title(count: custom.count, of: rows.count, one: String(localized: "Delete Coverage Set"), many: String(localized: "Delete Coverage Sets"),
+                              someOne: String(localized: "Delete 1 Coverage Set"), someMany: String(localized: "Delete \(custom.count.plain) Coverage Sets")), systemImage: "trash") {
                 model.ask { $0.deletingCharacterSets = custom }
             }
         default:
@@ -794,8 +799,8 @@ private struct SidebarRowMenu: View {
         }
     }
 
-    private static func title(_ verb: String, _ one: String, _ many: String, count: Int, of total: Int) -> String {
-        count < total ? "\(verb) \(count.plain) \(count == 1 ? one : many)" : "\(verb) \(count == 1 ? one : many)"
+    private static func title(count: Int, of total: Int, one: String, many: String, someOne: String, someMany: String) -> String {
+        count < total ? count == 1 ? someOne : someMany : count == 1 ? one : many
     }
 
     private func locationIDs(_ rows: [SidebarRow]) -> [UUID] {
@@ -881,15 +886,15 @@ private struct SidebarRowMenu: View {
         return model.data.customCharacterSets.filter { ids.contains($0.setID) }
     }
 
-    private var noun: String {
+    private func countTitle(_ count: Int) -> String {
         switch row.item {
-        case .folder, .subfolder: "Locations"
-        case .set, .smartSet: "Folders"
-        case .tag: "Tags"
-        case .foundry: "Foundries"
-        case .classification: "Classifications"
-        case .characterSet: "Coverage Sets"
-        case .all, .active, .inactive, .temporary, .system, .recent, .problems: "Items"
+        case .folder, .subfolder: String(localized: "\(count.plain) Locations")
+        case .set, .smartSet: String(localized: "\(count.plain) Folders")
+        case .tag: String(localized: "\(count.plain) Tags")
+        case .foundry: String(localized: "\(count.plain) Foundries")
+        case .classification: String(localized: "\(count.plain) Classifications")
+        case .characterSet: String(localized: "\(count.plain) Coverage Sets")
+        case .all, .active, .inactive, .temporary, .system, .recent, .problems: String(localized: "\(count.plain) Items")
         }
     }
 
