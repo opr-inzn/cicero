@@ -405,6 +405,7 @@ struct FontList: View {
     @State private var moving: (column: FontListColumn, start: CGFloat, offset: CGFloat)?
     @State private var horizontalScroll = HorizontalScroll()
     @State private var dragMinContentWidth: CGFloat = 0
+    @State private var containerWidth: CGFloat = 0
     @FocusState private var focused: Bool
     @Binding var visibleWidth: CGFloat
     @Binding var visibleHeight: CGFloat
@@ -491,17 +492,22 @@ struct FontList: View {
                 .scrollTargetLayout()
                 .padding(.bottom, 8)
                 .scrollTopAnchor()
-                .containerRelativeFrame(.horizontal, alignment: .leading) { width, _ in max(width, contentWidth) }
+                .containerRelativeFrame(.horizontal, alignment: .leading) { width, _ in max(width - Self.scrollerRoom, contentWidth) }
                 .modifier(DeselectsOnEmptyClick(model: model, height: visibleHeight) { focused = true })
             }
             .defaultScrollAnchor(.topLeading, for: .alignment)
             .onScrollGeometryChange(for: ScrollMetrics.self) {
-                ScrollMetrics(width: $0.containerSize.width - $0.contentInsets.leading - $0.contentInsets.trailing,
+                // The container size alone: in a scroll view that scrolls sideways, it already leaves out the sidebar and the Info panel, which the content insets name again, but not a scroll bar that always shows.
+                ScrollMetrics(width: $0.containerSize.width,
                               offset: $0.contentOffset.x + $0.contentInsets.leading)
             } action: { _, metrics in
-                if metrics.width > 0, metrics.width != visibleWidth { visibleWidth = metrics.width }
+                if metrics.width != containerWidth {
+                    containerWidth = metrics.width
+                    updateVisibleWidth()
+                }
                 if horizontalScroll.offset != metrics.offset { horizontalScroll.offset = metrics.offset }
             }
+            .onReceive(NotificationCenter.default.publisher(for: NSScroller.preferredScrollerStyleDidChangeNotification)) { _ in updateVisibleWidth() }
             .topBar {
                 if !isEmpty { header(columns: columns, widths: widths, contentWidth: contentWidth, sort: sort).topBarTint() }
             }
@@ -685,6 +691,15 @@ struct FontList: View {
 
     private static let fixedColumns = 2
     private static let trailingRoom: CGFloat = 24
+
+    private static var scrollerRoom: CGFloat {
+        NSScroller.preferredScrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+    }
+
+    private func updateVisibleWidth() {
+        let width = containerWidth - Self.scrollerRoom
+        if width > 0, width != visibleWidth { visibleWidth = width }
+    }
 
     private func ordered(_ columns: [FontListColumn]) -> [FontListColumn] {
         var result = Array(columns.prefix(Self.fixedColumns))
