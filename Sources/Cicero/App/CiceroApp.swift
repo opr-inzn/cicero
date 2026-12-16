@@ -222,43 +222,44 @@ struct CiceroCommands: Commands {
             .disabled(fitColumnsToWindow == nil)
         }
         CommandMenu("Fonts") {
+            // Read the selection inside each action, not from the menu's body, because SwiftUI can keep an earlier closure when a menu item's title and disabled state do not change.
             let selection = LibraryFocus.shared.isKey ? model.selectedFamilies : []
             let style = LibraryFocus.shared.isKey ? model.selectedStyleTarget : nil
             let online = model.hasOnlineOnlyStyles(selection)
             Button("Activate", systemImage: "checkmark.seal") {
-                if let style {
+                if let style = model.selectedStyleTarget {
                     model.activate([style.face], title: "\(style.family.name) \(style.face.face.styleName)", inShownLocation: !model.shownPlaces.isEmpty)
                 } else {
-                    model.activate(selection)
+                    model.activate(model.selectedFamilies)
                 }
             }
             .keyboardShortcut(.return, modifiers: .command)
             .disabled(style.map { !$0.face.canActivate } ?? (!selection.contains(where: \.hasActivatable) && !online))
             Button("Activate Temporarily", systemImage: "clock") {
-                if let style {
+                if let style = model.selectedStyleTarget {
                     model.activateTemporarily([style.face], inShownLocation: !model.shownPlaces.isEmpty)
                 } else {
-                    model.activateTemporarily(selection)
+                    model.activateTemporarily(model.selectedFamilies)
                 }
             }
             .keyboardShortcut(.return, modifiers: [.command, .option])
             .disabled(style.map { !$0.face.canActivateTemporarily } ?? (!selection.contains(where: \.hasTemporarilyActivatable) && !online))
             Button("Deactivate", systemImage: "xmark.seal") {
-                if let style {
+                if let style = model.selectedStyleTarget {
                     model.deactivate([style.face], inShownLocation: !model.shownPlaces.isEmpty)
                 } else {
-                    model.deactivate(selection)
+                    model.deactivate(model.selectedFamilies)
                 }
             }
             .keyboardShortcut(DevBuild.deleteKeyShortcut(modifiers: []))
             .disabled(style.map { !$0.face.canDeactivate } ?? !selection.contains(where: \.hasDeactivatable))
             Divider()
             Button("Open", systemImage: "macwindow") {
-                if let style {
+                if let style = model.selectedStyleTarget {
                     model.openFamilyID = style.family.id
                     model.pageStyleID = style.face.id
                 } else {
-                    model.openFamilyID = selection.first?.id
+                    model.openFamilyID = model.selectedFamilies.first?.id
                 }
             }
             .keyboardShortcut(opensSelection ? KeyboardShortcut("o") : KeyboardShortcut(.downArrow))
@@ -271,41 +272,44 @@ struct CiceroCommands: Commands {
                 .disabled(!LibraryFocus.shared.isKey || !model.quickLook.isOpen && (selection.isEmpty && style == nil || model.openFamilyID != nil))
             let hasFile = style.map { !$0.face.isMissingFile } ?? (online || selection.contains { $0.faces.contains { !$0.isMissingFile } })
             Button("Reveal in Finder", systemImage: "finder") {
-                if let style {
+                if let style = model.selectedStyleTarget {
                     model.reveal(paths: [style.face.face.path])
                 } else {
-                    model.reveal(selection)
+                    model.reveal(model.selectedFamilies)
                 }
             }
             .keyboardShortcut("r", modifiers: [.command, .shift])
             .disabled(!hasFile)
             Button("Move to Trash", systemImage: "trash") {
-                if let style {
+                if let style = model.selectedStyleTarget {
                     model.requestTrash([style.face], removing: [], title: "“\(style.family.name) \(style.face.face.styleName)”")
                 } else {
-                    model.requestTrash(selection)
+                    model.requestTrash(model.selectedFamilies)
                 }
             }
             .keyboardShortcut(DevBuild.deleteKeyShortcut(modifiers: .command))
             .disabled(!hasFile)
             Divider()
             Button("Compare", systemImage: "rectangle.split.1x2") {
-                if let style {
+                if let style = model.selectedStyleTarget {
                     model.addStyleToCompare(style.family, style: style.face.id)
-                } else if selection.count > 1 {
-                    model.compare(selection)
                 } else {
-                    _ = model.addToCompare(selection.map(\.id))
+                    let selection = model.selectedFamilies
+                    if selection.count > 1 {
+                        model.compare(selection)
+                    } else {
+                        _ = model.addToCompare(selection.map(\.id))
+                    }
                 }
                 openWindow(id: WindowID.compare)
             }
             .keyboardShortcut("c", modifiers: [.command, .option])
             .disabled(!LibraryFocus.shared.isKey)
             Button("Show Similar Fonts", systemImage: "sparkle.magnifyingglass") {
-                if let style {
+                if let style = model.selectedStyleTarget {
                     model.showSimilar(to: style.family, style: style.face)
-                } else {
-                    model.showSimilar(to: selection[0], style: model.shownStyle(of: selection[0]))
+                } else if let first = model.selectedFamilies.first {
+                    model.showSimilar(to: first, style: model.shownStyle(of: first))
                 }
             }
             .disabled(style.map { !model.canShowSimilar($0.family, style: $0.face) } ?? (selection.count != 1 || !model.canShowSimilar(selection[0], style: model.shownStyle(of: selection[0]))))
