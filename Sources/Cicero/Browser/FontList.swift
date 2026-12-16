@@ -979,12 +979,14 @@ struct FontList: View {
     private func fitToWindow(_ columns: [FontListColumn]) {
         guard visibleWidth > 0 else { return }
         let room = visibleWidth - FontListRow.inset - FontListRow.spacing * CGFloat(columns.count) - Self.trailingRoom
-        let fixed = columns.contains(.status) ? FontListColumn.statusWidth : 0
-        let resizable = columns.filter { $0 != .status }
+        let pinned = columns.filter { $0 == .status || $0 == .format }
+        let fixed = pinned.reduce(0) { $0 + $1.minimumWidth }
+        let resizable = columns.filter { !pinned.contains($0) }
         guard !resizable.isEmpty else { return }
         let available = max(0, room - fixed)
         let minSum = resizable.reduce(0) { $0 + $1.minimumWidth }
         var fitted: [FontListColumn: CGFloat] = [:]
+        if columns.contains(.format) { fitted[.format] = FontListColumn.format.minimumWidth }
         if available <= minSum {
             for column in resizable { fitted[column] = column.minimumWidth }
         } else {
