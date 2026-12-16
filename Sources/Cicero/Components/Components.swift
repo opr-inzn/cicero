@@ -13,9 +13,6 @@ extension Color {
     static let selectionSeparator = Color(nsColor: NSColor(name: nil) { appearance in
         .black.withAlphaComponent(appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 0.25 : 0.06)
     })
-    static let variable = Color(nsColor: NSColor(name: nil) { appearance in
-        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .systemGreen : NSColor(srgbRed: 0.16, green: 0.55, blue: 0.24, alpha: 1)
-    })
     static let appSet = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             ? NSColor(srgbRed: 0.72, green: 0.77, blue: 0.85, alpha: 1)
@@ -328,7 +325,7 @@ struct VariableTag: View {
         if family.isVariable {
             Image(systemName: "slider.horizontal.3")
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.red.opacity(0.9))
                 .frame(height: 14)
                 .fixedSize()
                 .help(help)
