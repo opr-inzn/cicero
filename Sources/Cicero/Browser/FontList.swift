@@ -7,6 +7,7 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
     let id: String
     let name: String
     let foundry: String
+    let location: String
     let designer: String
     let version: String
     let versionSort: String
@@ -40,6 +41,7 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
         let classificationName: (Family) -> String
         let ratings: [String: Int]
         let tagDots: [String: [TagDot]]
+        let locations: [(id: UUID, name: String)]
 
         @MainActor init(_ model: AppModel) {
             library = model.library
@@ -49,6 +51,9 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
             classificationName = model.classificationNamer()
             ratings = model.data.familyRatings
             tagDots = model.tagDots
+            locations = model.topLevelLocationRows.compactMap { row in
+                if case .folder(let id) = row.item { (id, row.title) } else { nil }
+            }
         }
     }
 
@@ -136,6 +141,7 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
             versionSort = single
         }
         styles = faces.count
+        location = inputs.locations.filter { family.folderIDs.contains($0.id) }.map(\.name).joined(separator: ", ")
         classification = inputs.classificationName(family)
         format = family.fileKinds
         activation = switch family.state {
@@ -230,7 +236,7 @@ nonisolated enum CoverageCell: Equatable, Sendable {
 }
 
 nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
-    case status, name, preview, styles, classification, foundry, designer, version, year, rating, added, format
+    case status, name, preview, styles, classification, foundry, location, designer, version, year, rating, added, format
     case series(String)
     case characterSet(String)
 
@@ -245,6 +251,7 @@ nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
         case .styles: "styles"
         case .classification: "classification"
         case .foundry: "foundry"
+        case .location: "location"
         case .designer: "designer"
         case .version: "version"
         case .year: "year"
@@ -259,7 +266,7 @@ nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
     }
 
     init?(id: String) {
-        if let column = [Self.status, .name, .preview, .styles, .classification, .foundry, .designer, .version, .year, .rating, .latin, .adobe, .added, .format].first(where: { $0.id == id }) {
+        if let column = [Self.status, .name, .preview, .styles, .classification, .foundry, .location, .designer, .version, .year, .rating, .latin, .adobe, .added, .format].first(where: { $0.id == id }) {
             self = column
         } else if id.hasPrefix("series.") {
             self = .series(String(id.dropFirst(7)))
@@ -278,6 +285,7 @@ nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
         case .styles: String(localized: "Styles")
         case .classification: String(localized: "Classification")
         case .foundry: String(localized: "Foundry")
+        case .location: String(localized: "Location")
         case .designer: String(localized: "Designer")
         case .version: String(localized: "Version")
         case .year: String(localized: "Year")
@@ -304,6 +312,7 @@ nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
         case .styles: 54
         case .classification: 110
         case .foundry: 150
+        case .location: 120
         case .designer: 150
         case .version: 70
         case .year: 56
@@ -323,7 +332,7 @@ nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
         case .styles, .year: 44
         case .version: 50
         case .rating: 60
-        case .classification, .foundry, .designer, .added, .format: 80
+        case .classification, .foundry, .location, .designer, .added, .format: 80
         case .series, .characterSet: 60
         }
     }
@@ -341,7 +350,7 @@ nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
     var isStandard: Bool {
         switch self {
         case .series(let id): id == CharacterSetCatalog.latinSeriesID || id == CharacterSetCatalog.adobeSeriesID
-        case .year, .rating, .characterSet: false
+        case .year, .rating, .location, .characterSet: false
         default: true
         }
     }
@@ -353,6 +362,7 @@ nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
         case .preview, .classification, .format: nil
         case .styles: KeyPathComparator(\.styles)
         case .foundry: KeyPathComparator(\.foundry, comparator: .localizedStandard)
+        case .location: KeyPathComparator(\.location, comparator: .localizedStandard)
         case .designer: KeyPathComparator(\.designer, comparator: .localizedStandard)
         case .version: KeyPathComparator(\.versionSort, comparator: .localizedStandard)
         case .year: KeyPathComparator(\.year)
@@ -623,7 +633,7 @@ struct FontList: View {
     private var allColumns: [FontListColumn] {
         let series = model.characterSetCatalog.series.map { FontListColumn.series($0.id) }
         let sets = singleSetGroups.flatMap(\.sets).map(\.id) + model.data.customCharacterSets.map(\.setID)
-        return [.status, .name, .preview, .styles, .classification, .foundry, .designer, .version, .year, .rating] + series + sets.map(FontListColumn.characterSet) + [.added, .format]
+        return [.status, .name, .preview, .styles, .classification, .foundry, .location, .designer, .version, .year, .rating] + series + sets.map(FontListColumn.characterSet) + [.added, .format]
     }
 
     private var singleSetGroups: [(name: String, sets: [CharacterSetDefinition])] {
@@ -898,6 +908,8 @@ struct FontList: View {
             return (row.classification, "")
         case .foundry:
             return (row.foundry, "")
+        case .location:
+            return (row.location, "")
         case .designer:
             return (row.designer, "")
         case .version:
@@ -1153,6 +1165,8 @@ private struct FontListRow: View {
             Text(row.classification).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
         case .foundry:
             Text(row.foundry).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+        case .location:
+            Text(row.location).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
         case .designer:
             Text(row.designer).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
         case .version:
@@ -1247,7 +1261,7 @@ private struct FontStyleRow: View {
             )
             .frame(height: FontListRow.height)
             .clipped()
-        case .styles, .classification, .rating:
+        case .styles, .classification, .location, .rating:
             EmptyView()
         case .foundry:
             Text(model.foundryName(of: style.face, in: family) ?? "").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
