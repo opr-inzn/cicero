@@ -32,60 +32,7 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
         let styleWords: [String]
         let searchWords: [String]
 
-        public var title: String {
-            switch value {
-            case "50": String(localized: "Hairline")
-            case "extrathin": String(localized: "Extra Thin")
-            case "ultrathin": String(localized: "Ultra Thin")
-            case "100": String(localized: "Thin")
-            case "ultralight": String(localized: "Ultra Light")
-            case "200": String(localized: "Extra Light")
-            case "300": String(localized: "Light")
-            case "semilight": String(localized: "Semi Light")
-            case "book": String(localized: "Book")
-            case "400": String(localized: "Regular")
-            case "roman": String(localized: "Roman")
-            case "500": String(localized: "Medium")
-            case "600": String(localized: "Semibold")
-            case "demibold": String(localized: "Demi Bold")
-            case "700": String(localized: "Bold")
-            case "800": String(localized: "Extra Bold")
-            case "ultrabold": String(localized: "Ultra Bold")
-            case "heavy": String(localized: "Heavy")
-            case "900": String(localized: "Black")
-            case "950": String(localized: "Extra Black")
-            case "nord": String(localized: "Nord")
-            case "fat": String(localized: "Fat")
-            case "ultrablack": String(localized: "Ultra Black")
-            case "ultra": String(localized: "Ultra")
-            case "super": String(localized: "Super")
-            case "1": String(localized: "Ultra Condensed")
-            case "ultracompressed": String(localized: "Ultra Compressed")
-            case "ultranarrow": String(localized: "Ultra Narrow")
-            case "2": String(localized: "Extra Condensed")
-            case "compressed": String(localized: "Compressed")
-            case "extranarrow": String(localized: "Extra Narrow")
-            case "3": String(localized: "Condensed")
-            case "narrow": String(localized: "Narrow")
-            case "slim": String(localized: "Slim")
-            case "4": String(localized: "Semi Condensed")
-            case "compact": String(localized: "Compact")
-            case "5": String(localized: "Normal")
-            case "6": String(localized: "Semi Expanded")
-            case "semiextended": String(localized: "Semi Extended")
-            case "semiwide": String(localized: "Semi Wide")
-            case "7": String(localized: "Expanded")
-            case "extendedWidth": String(localized: "Extended")
-            case "wide": String(localized: "Wide")
-            case "8": String(localized: "Extra Expanded")
-            case "extraextended": String(localized: "Extra Extended")
-            case "extrawide": String(localized: "Extra Wide")
-            case "9": String(localized: "Ultra Expanded")
-            case "ultraextended": String(localized: "Ultra Extended")
-            case "ultrawide": String(localized: "Ultra Wide")
-            default: name
-            }
-        }
+        public var title: String { name }
     }
 
     public static let allWeights: [StyleOption] = [

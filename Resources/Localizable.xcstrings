@@ -176,7 +176,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Schriften"
+            "value": "Schriften (%@)"
           }
         }
       }
@@ -552,7 +552,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ nicht bewegt"
+            "value": "%@ nicht bewegbar"
           }
         }
       }
@@ -572,7 +572,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ nicht geschrieben"
+            "value": "%@ nicht schreibbar"
           }
         }
       }
@@ -777,7 +777,7 @@
         }
       }
     },
-    "%@ font files are online only, so they aren’t listed. Download them in Added Files": {
+    "%@ font files are online only, so they aren’t listed. Download them in Added Fonts": {
       "localizations": {
         "de": {
           "stringUnit": {
@@ -1572,7 +1572,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Regeln, alle"
+            "value": "%@ Regeln, alle müssen zutreffen"
           }
         }
       }
@@ -1582,7 +1582,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Regeln, mindestens eine"
+            "value": "%@ Regeln, mindestens eine muss zutreffen"
           }
         }
       }
@@ -2072,7 +2072,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 PostScript-Type-1-Schrift oder Schriftkoffer, den Cicero nicht verwenden kann"
+            "value": "1 PostScript-Type-1-Schrift oder Schriftkoffer, die Cicero nicht verwenden kann"
           }
         }
       }
@@ -2433,7 +2433,7 @@
         }
       }
     },
-    "1 font file is online only, so it isn’t listed. Download it in Added Files": {
+    "1 font file is online only, so it isn’t listed. Download it in Added Fonts": {
       "localizations": {
         "de": {
           "stringUnit": {
@@ -3966,7 +3966,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine beliebige Regel"
+            "value": "Mindestens eine Regel"
           }
         }
       }
@@ -4394,6 +4394,12 @@
             "state": "translated",
             "value": "Wortanfänge groß"
           }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capitalise"
+          }
         }
       }
     },
@@ -4682,7 +4688,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wählen Sie Schriftsammlung-Sammlungen (.collection-Dateien), etwa aus „Library/FontCollections“ in einem Benutzerordner."
+            "value": "Wählen Sie Sammlungen aus „Schriftsammlung“ (.collection-Dateien), etwa aus „Library/FontCollections“ in einem Benutzerordner."
           }
         }
       }
@@ -4823,6 +4829,26 @@
         }
       }
     },
+    "Choose font files. Cicero copies them into “%@” and activates them. Originals stay where they are.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wählen Sie Schriftdateien. Cicero kopiert sie in „%@“ und aktiviert sie. Die Originale bleiben an ihrem Ort."
+          }
+        }
+      }
+    },
+    "Choose font files. Cicero copies them into “%@” without activating them. Originals stay where they are.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wählen Sie Schriftdateien. Cicero kopiert sie in „%@“, ohne sie zu aktivieren. Die Originale bleiben an ihrem Ort."
+          }
+        }
+      }
+    },
     "Choose font files. Cicero copies them into “%@”%@. Originals stay where they are.": {
       "localizations": {
         "de": {
@@ -4833,12 +4859,72 @@
         }
       }
     },
+    "Choose font files. Cicero copies them into “%@”, where %@ uses them. Originals stay where they are.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wählen Sie Schriftdateien. Cicero kopiert sie in „%@“, wo %@ sie verwendet. Die Originale bleiben an ihrem Ort."
+          }
+        }
+      }
+    },
+    "Choose font files. Cicero copies them into “%@”, where Adobe apps use them. Originals stay where they are.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wählen Sie Schriftdateien. Cicero kopiert sie in „%@“, wo Adobe-Apps sie verwenden. Die Originale bleiben an ihrem Ort."
+          }
+        }
+      }
+    },
+    "Choose font files. Cicero moves them into “%@” and activates them. The folders they were in stay.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wählen Sie Schriftdateien. Cicero bewegt sie in „%@“ und aktiviert sie. Die bisherigen Ordner bleiben erhalten."
+          }
+        }
+      }
+    },
+    "Choose font files. Cicero moves them into “%@” without activating them. The folders they were in stay.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wählen Sie Schriftdateien. Cicero bewegt sie in „%@“, ohne sie zu aktivieren. Die bisherigen Ordner bleiben erhalten."
+          }
+        }
+      }
+    },
     "Choose font files. Cicero moves them into “%@”%@. The folders they were in stay.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Wählen Sie Schriftdateien. Cicero bewegt sie in „%@“%@. Die bisherigen Ordner bleiben erhalten."
+          }
+        }
+      }
+    },
+    "Choose font files. Cicero moves them into “%@”, where %@ uses them. The folders they were in stay.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wählen Sie Schriftdateien. Cicero bewegt sie in „%@“, wo %@ sie verwendet. Die bisherigen Ordner bleiben erhalten."
+          }
+        }
+      }
+    },
+    "Choose font files. Cicero moves them into “%@”, where Adobe apps use them. The folders they were in stay.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wählen Sie Schriftdateien. Cicero bewegt sie in „%@“, wo Adobe-Apps sie verwenden. Die bisherigen Ordner bleiben erhalten."
           }
         }
       }
@@ -5471,34 +5557,34 @@
         }
       }
     },
-    "Cicero’s copies of %@ in your Fonts folder will be moved to the Trash, since the new copies in Cicero’s library take over.": {
+    "Cicero’s copies of %@ in your Fonts folder will be moved to the Trash, since the new copies in Cicero’s Library take over.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ciceros Kopien von %@ in Ihrem Schriften-Ordner werden in den Papierkorb bewegt, da die neuen Kopien in Ciceros Bibliothek übernehmen."
+            "value": "Ciceros Kopien von %@ in Ihrem Schriften-Ordner werden in den Papierkorb bewegt, da die neuen Kopien in Ciceros Bibliothek an ihre Stelle treten."
           }
         },
         "en-GB": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cicero’s copies of %@ in your Fonts folder will be moved to the Bin, since the new copies in Cicero’s library take over."
+            "value": "Cicero’s copies of %@ in your Fonts folder will be moved to the Bin, since the new copies in Cicero’s Library takes over."
           }
         }
       }
     },
-    "Cicero’s copy of %@ in your Fonts folder will be moved to the Trash, since the new copy in Cicero’s library takes over.": {
+    "Cicero’s copy of %@ in your Fonts folder will be moved to the Trash, since the new copy in Cicero’s Library takes over.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ciceros Kopie von %@ in Ihrem Schriften-Ordner wird in den Papierkorb bewegt, da die neue Kopie in Ciceros Bibliothek übernimmt."
+            "value": "Ciceros Kopie von %@ in Ihrem Schriften-Ordner wird in den Papierkorb bewegt, da die neue Kopie in Ciceros Bibliothek an ihre Stelle tritt."
           }
         },
         "en-GB": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cicero’s copy of %@ in your Fonts folder will be moved to the Bin, since the new copy in Cicero’s library takes over."
+            "value": "Cicero’s copy of %@ in your Fonts folder will be moved to the Bin, since the new copy in Cicero’s Library takes over."
           }
         }
       }
@@ -6064,7 +6150,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ kopieren (behält diese Form in der Vorschau oben sowie in anderen Apps in Text auf %@)"
+            "value": "%@ kopieren (behält diese Form in der Vorschau oben sowie in anderen Apps bei der Textsprache %@)"
           }
         }
       }
@@ -6334,7 +6420,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "„%@“ kopieren (erscheint als diese Ligatur in der Vorschau oben und in anderen Apps in Text auf %@)"
+            "value": "„%@“ kopieren (erscheint als diese Ligatur in der Vorschau oben und in anderen Apps bei der Textsprache %@)"
           }
         }
       }
@@ -8756,7 +8842,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Familienname"
+            "value": "Name der Schriftfamilie"
           }
         }
       }
@@ -8931,12 +9017,22 @@
         }
       }
     },
+    "Font Book": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriftsammlung"
+          }
+        }
+      }
+    },
     "Font Book’s collections on this Mac": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sammlungen von Font Book auf diesem Mac"
+            "value": "Sammlungen der App „Schriftsammlung“ auf diesem Mac"
           }
         }
       }
@@ -8956,7 +9052,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schriftsammlung"
+            "value": "Font Collection"
           }
         }
       }
@@ -9442,7 +9538,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aus der Wikipedia auf %@: %@ · CC BY-SA 4.0"
+            "value": "Aus der Wikipedia (%@): %@ · CC BY-SA 4.0"
           }
         }
       }
@@ -10850,7 +10946,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Feiner als %@"
+            "value": "Magerer als %@"
           }
         }
       }
@@ -13886,7 +13982,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ an %@ Speicherorten ersetzen?"
+            "value": "%@ an %@ Orten ersetzen?"
           }
         }
       }
@@ -13946,7 +14042,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schriften an mehreren Speicherorten ersetzen?"
+            "value": "Schriften an mehreren Orten ersetzen?"
           }
         }
       }
@@ -17278,7 +17374,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hersteller"
+            "value": "Hersteller-ID"
           }
         }
       }
@@ -18050,7 +18146,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "in %@"
+            "value": "in „%@“"
           }
         }
       }
@@ -18230,7 +18326,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "ist feiner als"
+            "value": "ist magerer als"
           }
         }
       }
@@ -18330,7 +18426,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "ist nicht feiner als"
+            "value": "ist nicht magerer als"
           }
         }
       }
@@ -18458,7 +18554,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "macOS fragt um Erlaubnis, bevor Cicero in die Ordner von Office sieht."
+            "value": "macOS fragt um Erlaubnis, bevor Cicero auf die Ordner von Office zugreift."
           }
         }
       }
