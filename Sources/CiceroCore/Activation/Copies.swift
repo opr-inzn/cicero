@@ -261,10 +261,10 @@ public enum CopyChooser {
     }
 
     static func location(of folder: String, folders: [WatchedFolder], locations: Locations) -> Location {
-        if locations.isInInactiveFolder(folder + "/") { return Location(root: locations.inactiveFolder.path, name: "Inactive", below: []) }
+        if locations.isInInactiveFolder(folder + "/") { return Location(root: locations.inactiveFolder.path, name: String(localized: "Inactive"), below: []) }
         let root = folders.filter { folder == $0.path || folder.hasPrefix($0.path + "/") }.min { $0.path.count < $1.path.count }
         guard let root else { return Location(root: folder, name: (folder as NSString).lastPathComponent, below: []) }
-        return Location(root: root.path, name: root.displayName, below: folder.dropFirst(root.path.count).split(separator: "/").map(String.init))
+        return Location(root: root.path, name: root.localizedDisplayName, below: folder.dropFirst(root.path.count).split(separator: "/").map(String.init))
     }
 }
 

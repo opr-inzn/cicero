@@ -50,6 +50,8 @@ public struct VariationAxis: Hashable, Codable, Sendable {
         self.name = AxisTag.name(of: tag, given: name)
         self.value = value
     }
+
+    public var localizedName: String { AxisTag.localizedName(of: tag, name: name) }
 }
 
 public struct AxisRange: Hashable, Sendable, Identifiable {
@@ -62,17 +64,7 @@ public struct AxisRange: Hashable, Sendable, Identifiable {
 
     public var id: String { tag }
 
-    public var localizedName: String {
-        switch tag {
-        case "wght": String(localized: "Weight")
-        case "wdth": String(localized: "Width")
-        case "opsz": String(localized: "Optical Size")
-        case "ital": String(localized: "Italic")
-        case "slnt": String(localized: "Slant")
-        case "GRAD": String(localized: "Grade")
-        default: name
-        }
-    }
+    public var localizedName: String { AxisTag.localizedName(of: tag, name: name) }
 
     public init(tag: String, name: String, minimum: Double, maximum: Double, defaultValue: Double, isHidden: Bool = false) {
         self.tag = tag
@@ -645,7 +637,8 @@ public struct Family: Identifiable, Hashable, Sendable {
     public var hasItalics: Bool { storage.fields.hasItalics }
     public var hasOpticalSize: Bool { storage.fields.hasOpticalSize }
     public var isColor: Bool { storage.fields.isColor }
-    public var rangeLabel: String { storage.fields.rangeLabel }
+    public var rangeLabel: String { Self.localizedRangeLabel(storage.fields.rangeLabel) }
+    var storedRangeLabel: String { storage.fields.rangeLabel }
     public var app: String? { storage.fields.app }
     public var isAdobeFonts: Bool { storage.fields.isAdobeFonts }
     public var position: SwitchPosition { storage.fields.position }
@@ -667,11 +660,11 @@ public struct Family: Identifiable, Hashable, Sendable {
 
     public var stylesLabel: String { faces.count == 1 ? String(localized: "1 Style") : String(localized: "\(faces.count) Styles") }
     public var styleAxes: [(tag: String, name: String)] {
-        var names = ["wdth": "Width", "slnt": "Slant", "ital": "Italic"]
+        var names = ["wdth": String(localized: "Width"), "slnt": String(localized: "Slant"), "ital": String(localized: "Italic")]
         var tags: [String] = []
         for axis in faces.lazy.flatMap(\.face.axes) where !tags.contains(axis.tag) {
             tags.append(axis.tag)
-            names[axis.tag] = axis.name
+            names[axis.tag] = axis.tag.first?.isLowercase == true ? axis.localizedName : axis.name
         }
         let designers = tags.filter { $0.first?.isUppercase == true }
         let registered = tags.filter { $0.first?.isUppercase != true && !["wght", "wdth", "ital", "slnt"].contains($0) }
@@ -799,6 +792,20 @@ public struct Family: Identifiable, Hashable, Sendable {
         let told = Set(faces.indices.map { [weights[$0], Double(widthGroups[$0])] })
         if told.count < faces.count || parts.isEmpty { parts.append(faces.count == 1 ? "1 Style" : "\(faces.count) Styles") }
         return parts.joined(separator: " · ")
+    }
+
+    static func localizedRangeLabel(_ label: String) -> String {
+        label.components(separatedBy: " · ").map { part in
+            let words = part.split(separator: " ", maxSplits: 1).map(String.init)
+            guard words.count == 2, let count = Int(words[0]) else { return part }
+            return switch words[1] {
+            case "Weights": String(localized: "\(count) Weights")
+            case "Widths": String(localized: "\(count) Widths")
+            case "Style" where count == 1: String(localized: "1 Style")
+            case "Styles": String(localized: "\(count) Styles")
+            default: part
+            }
+        }.joined(separator: " · ")
     }
 
     private static func groups<Word: Hashable>(_ keys: [(place: Double, word: Word?)]) -> [Int] {

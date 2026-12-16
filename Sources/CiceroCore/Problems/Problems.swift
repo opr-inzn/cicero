@@ -241,8 +241,8 @@ public enum ProblemDetector {
             if let volume = Reachability.disconnectedVolume(of: path) { return String(localized: "Disk “\(volume)” isn’t connected") }
             guard let folder = folders.first(where: { library.unavailableFolders[$0.id] != nil && path.hasPrefix($0.path + "/") }) else { return nil }
             return library.unavailableFolders[folder.id] == .noAccess
-                ? String(localized: "No access to “\(folder.displayName)”")
-                : String(localized: "“\(folder.displayName)” can’t be found")
+                ? String(localized: "No access to “\(folder.localizedDisplayName)”")
+                : String(localized: "“\(folder.localizedDisplayName)” can’t be found")
         }
 
         func isInWatchedFolder(_ path: String) -> Bool {

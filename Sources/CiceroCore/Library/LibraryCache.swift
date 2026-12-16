@@ -41,7 +41,7 @@ enum LibraryCache {
                 chunk.write(UInt32(family.regularIndex))
                 chunk.write(UInt8(classifications.firstIndex(of: family.classification) ?? 0))
                 chunk.write(UInt8(family.mixesSerifAndSans ? 1 : 0))
-                chunk.write(family.rangeLabel)
+                chunk.write(family.storedRangeLabel)
                 chunk.write(family.fileKinds)
                 chunk.write(UInt32(family.faces.count))
                 for face in family.faces {

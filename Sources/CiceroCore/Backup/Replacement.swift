@@ -7,9 +7,13 @@ public struct KeptItemError: Error, Sendable {
 
     public var message: String {
         if noTrash {
-            return "“\(name)” \(isFolder ? "isn’t empty" : "is a font") and that disk has no Trash, so it wasn’t replaced. Choose another name or location."
+            return isFolder
+                ? String(localized: "“\(name)” isn’t empty and that disk has no Trash, so it wasn’t replaced. Choose another name or location.")
+                : String(localized: "“\(name)” is a font and that disk has no Trash, so it wasn’t replaced. Choose another name or location.")
         }
-        return "“\(name)” \(isFolder ? "contains fonts Cicero uses" : "is a font Cicero uses"), so it wasn’t replaced. Choose another name or location."
+        return isFolder
+            ? String(localized: "“\(name)” contains fonts Cicero uses, so it wasn’t replaced. Choose another name or location.")
+            : String(localized: "“\(name)” is a font Cicero uses, so it wasn’t replaced. Choose another name or location.")
     }
 }
 

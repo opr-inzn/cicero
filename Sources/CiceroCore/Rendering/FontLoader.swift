@@ -330,6 +330,18 @@ enum AxisTag {
     static let registeredNames = ["wght": "Weight", "wdth": "Width", "opsz": "Optical Size", "ital": "Italic",
                                   "slnt": "Slant", "GRAD": "Grade"]
 
+    static func localizedName(of tag: String, name: String) -> String {
+        switch tag {
+        case "wght": String(localized: "Weight")
+        case "wdth": String(localized: "Width")
+        case "opsz": String(localized: "Optical Size")
+        case "ital": String(localized: "Italic")
+        case "slnt": String(localized: "Slant")
+        case "GRAD": String(localized: "Grade")
+        default: name
+        }
+    }
+
     static func name(of tag: String, given: String) -> String {
         // macOS names the registered axes in the Mac's language, like Breite in German, and a library read before the language changed would keep that name.
         if tag.first?.isLowercase == true, let name = registeredNames[tag] { return name }

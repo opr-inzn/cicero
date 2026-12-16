@@ -326,7 +326,9 @@ public struct WatchedFolder: Codable, Hashable, Identifiable, Sendable {
         if id == Self.adobeAppsID { return String(localized: "Proofing") }
         if id == Self.adobeFontsID { return String(localized: "Adobe Fonts") }
         if id == Self.addedFilesID { return String(localized: "Added Fonts") }
-        return displayName
+        let last = url.lastPathComponent
+        guard last.caseInsensitiveCompare("Fonts") == .orderedSame else { return last }
+        return String(localized: "\(url.deletingLastPathComponent().lastPathComponent) Fonts")
     }
 
     private static let adobeFolderSuffix = "/application support/adobe/fonts"
