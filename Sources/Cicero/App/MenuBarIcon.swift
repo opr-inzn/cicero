@@ -1,0 +1,60 @@
+import AppKit
+
+enum MenuBarIcon {
+    static func image() -> NSImage {
+        let image = NSImage(size: NSSize(width: 15.72, height: 16), flipped: true) { _ in
+            let path = NSBezierPath()
+            path.move(to: NSPoint(x: 14.163, y: 6.814))
+            path.curve(to: NSPoint(x: 12.732, y: 5.554), controlPoint1: NSPoint(x: 14.163, y: 6.109), controlPoint2: NSPoint(x: 13.714, y: 5.554))
+            path.curve(to: NSPoint(x: 9.121, y: 8.203), controlPoint1: NSPoint(x: 11.621, y: 5.554), controlPoint2: NSPoint(x: 10.254, y: 6.387))
+            path.line(to: NSPoint(x: 9.485, y: 8.459))
+            path.curve(to: NSPoint(x: 10.895, y: 7.477), controlPoint1: NSPoint(x: 10.190, y: 7.669), controlPoint2: NSPoint(x: 10.595, y: 7.477))
+            path.curve(to: NSPoint(x: 11.258, y: 7.818), controlPoint1: NSPoint(x: 11.108, y: 7.477), controlPoint2: NSPoint(x: 11.258, y: 7.562))
+            path.curve(to: NSPoint(x: 10.510, y: 9.527), controlPoint1: NSPoint(x: 11.258, y: 8.160), controlPoint2: NSPoint(x: 11.001, y: 8.630))
+            path.curve(to: NSPoint(x: 8.267, y: 13.458), controlPoint1: NSPoint(x: 9.720, y: 10.980), controlPoint2: NSPoint(x: 8.887, y: 12.326))
+            path.curve(to: NSPoint(x: 7.840, y: 14.761), controlPoint1: NSPoint(x: 7.925, y: 14.077), controlPoint2: NSPoint(x: 7.840, y: 14.398))
+            path.curve(to: NSPoint(x: 9.335, y: 16.000), controlPoint1: NSPoint(x: 7.840, y: 15.487), controlPoint2: NSPoint(x: 8.374, y: 16.000))
+            path.curve(to: NSPoint(x: 12.988, y: 13.223), controlPoint1: NSPoint(x: 10.916, y: 16.000), controlPoint2: NSPoint(x: 12.283, y: 14.569))
+            path.line(to: NSPoint(x: 12.561, y: 12.967))
+            path.curve(to: NSPoint(x: 10.895, y: 14.462), controlPoint1: NSPoint(x: 11.792, y: 14.099), controlPoint2: NSPoint(x: 11.236, y: 14.462))
+            path.curve(to: NSPoint(x: 10.595, y: 14.184), controlPoint1: NSPoint(x: 10.681, y: 14.462), controlPoint2: NSPoint(x: 10.595, y: 14.334))
+            path.curve(to: NSPoint(x: 11.001, y: 13.266), controlPoint1: NSPoint(x: 10.595, y: 14.013), controlPoint2: NSPoint(x: 10.681, y: 13.842))
+            path.curve(to: NSPoint(x: 13.330, y: 9.079), controlPoint1: NSPoint(x: 11.792, y: 11.813), controlPoint2: NSPoint(x: 12.710, y: 10.232))
+            path.curve(to: NSPoint(x: 14.163, y: 6.814), controlPoint1: NSPoint(x: 13.885, y: 8.011), controlPoint2: NSPoint(x: 14.163, y: 7.434))
+            path.move(to: NSPoint(x: 2.606, y: 16.000))
+            path.curve(to: NSPoint(x: 6.964, y: 12.240), controlPoint1: NSPoint(x: 4.465, y: 16.000), controlPoint2: NSPoint(x: 5.917, y: 14.697))
+            path.line(to: NSPoint(x: 6.494, y: 12.027))
+            path.curve(to: NSPoint(x: 3.760, y: 14.142), controlPoint1: NSPoint(x: 5.533, y: 13.565), controlPoint2: NSPoint(x: 4.529, y: 14.142))
+            path.curve(to: NSPoint(x: 2.478, y: 12.411), controlPoint1: NSPoint(x: 2.905, y: 14.142), controlPoint2: NSPoint(x: 2.478, y: 13.543))
+            path.curve(to: NSPoint(x: 5.917, y: 6.366), controlPoint1: NSPoint(x: 2.478, y: 9.677), controlPoint2: NSPoint(x: 4.272, y: 6.366))
+            path.curve(to: NSPoint(x: 7.135, y: 8.160), controlPoint1: NSPoint(x: 6.644, y: 6.366), controlPoint2: NSPoint(x: 6.900, y: 6.964))
+            path.curve(to: NSPoint(x: 7.498, y: 8.310), controlPoint1: NSPoint(x: 7.178, y: 8.331), controlPoint2: NSPoint(x: 7.306, y: 8.352))
+            path.curve(to: NSPoint(x: 8.673, y: 7.113), controlPoint1: NSPoint(x: 8.160, y: 8.139), controlPoint2: NSPoint(x: 8.673, y: 7.754))
+            path.curve(to: NSPoint(x: 7.861, y: 5.853), controlPoint1: NSPoint(x: 8.673, y: 6.622), controlPoint2: NSPoint(x: 8.395, y: 6.259))
+            path.curve(to: NSPoint(x: 6.409, y: 3.546), controlPoint1: NSPoint(x: 7.049, y: 5.191), controlPoint2: NSPoint(x: 6.409, y: 4.358))
+            path.curve(to: NSPoint(x: 7.541, y: 2.328), controlPoint1: NSPoint(x: 6.409, y: 2.798), controlPoint2: NSPoint(x: 6.879, y: 2.328))
+            path.curve(to: NSPoint(x: 9.378, y: 3.012), controlPoint1: NSPoint(x: 8.053, y: 2.328), controlPoint2: NSPoint(x: 8.438, y: 2.521))
+            path.line(to: NSPoint(x: 10.510, y: 3.717))
+            path.curve(to: NSPoint(x: 13.031, y: 4.422), controlPoint1: NSPoint(x: 11.429, y: 4.208), controlPoint2: NSPoint(x: 12.283, y: 4.422))
+            path.curve(to: NSPoint(x: 15.722, y: 1.559), controlPoint1: NSPoint(x: 14.633, y: 4.422), controlPoint2: NSPoint(x: 15.722, y: 3.162))
+            path.curve(to: NSPoint(x: 14.398, y: 0.000), controlPoint1: NSPoint(x: 15.722, y: 0.619), controlPoint2: NSPoint(x: 15.231, y: 0.000))
+            path.curve(to: NSPoint(x: 13.287, y: 1.068), controlPoint1: NSPoint(x: 13.736, y: 0.000), controlPoint2: NSPoint(x: 13.287, y: 0.470))
+            path.curve(to: NSPoint(x: 13.949, y: 2.179), controlPoint1: NSPoint(x: 13.287, y: 1.474), controlPoint2: NSPoint(x: 13.522, y: 1.837))
+            path.curve(to: NSPoint(x: 14.462, y: 2.841), controlPoint1: NSPoint(x: 14.312, y: 2.521), controlPoint2: NSPoint(x: 14.462, y: 2.628))
+            path.curve(to: NSPoint(x: 14.035, y: 3.183), controlPoint1: NSPoint(x: 14.462, y: 3.055), controlPoint2: NSPoint(x: 14.291, y: 3.183))
+            path.curve(to: NSPoint(x: 12.155, y: 2.328), controlPoint1: NSPoint(x: 13.672, y: 3.183), controlPoint2: NSPoint(x: 13.095, y: 2.927))
+            path.line(to: NSPoint(x: 10.809, y: 1.453))
+            path.curve(to: NSPoint(x: 8.011, y: 0.491), controlPoint1: NSPoint(x: 9.762, y: 0.790), controlPoint2: NSPoint(x: 8.951, y: 0.491))
+            path.curve(to: NSPoint(x: 5.170, y: 3.097), controlPoint1: NSPoint(x: 6.280, y: 0.491), controlPoint2: NSPoint(x: 5.170, y: 1.688))
+            path.curve(to: NSPoint(x: 6.537, y: 5.554), controlPoint1: NSPoint(x: 5.170, y: 3.909), controlPoint2: NSPoint(x: 5.554, y: 4.700))
+            path.line(to: NSPoint(x: 6.473, y: 5.554))
+            path.curve(to: NSPoint(x: 0.000, y: 13.009), controlPoint1: NSPoint(x: 3.097, y: 5.469), controlPoint2: NSPoint(x: 0.000, y: 9.463))
+            path.curve(to: NSPoint(x: 2.606, y: 16.000), controlPoint1: NSPoint(x: 0.000, y: 14.975), controlPoint2: NSPoint(x: 1.047, y: 16.000))
+            NSColor.black.set()
+            path.fill()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+}

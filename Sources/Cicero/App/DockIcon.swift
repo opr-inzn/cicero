@@ -5,9 +5,13 @@ enum DockIcon {
     static let showsKey = "dock.showsIcon"
 
     private static var observers: [NSObjectProtocol] = []
+    private static var statusItem: NSStatusItem?
+    private static var openMainWindow: @MainActor () -> Void = {}
+    private static let clickTarget = ClickTarget()
 
-    static func start() {
+    static func start(openMainWindow open: @escaping @MainActor () -> Void) {
         guard observers.isEmpty else { return }
+        openMainWindow = open
         UserDefaults.standard.register(defaults: [showsKey: true])
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: .main) { _ in
@@ -25,13 +29,35 @@ enum DockIcon {
 
     static func update() {
         guard !observers.isEmpty else { return }
+        let hides = !UserDefaults.standard.bool(forKey: showsKey)
+        updateStatusItem(shows: hides)
         // Hidden with ⌘H, its windows aren't visible but still there.
         guard !NSApp.isHidden else { return }
-        let hides = !UserDefaults.standard.bool(forKey: showsKey)
         let hasWindow = NSApp.windows.contains { $0.styleMask.contains(.titled) && ($0.isVisible || $0.isMiniaturized) }
         let policy: NSApplication.ActivationPolicy = hides && !hasWindow ? .accessory : .regular
         guard NSApp.activationPolicy() != policy else { return }
         NSApp.setActivationPolicy(policy)
         if policy == .accessory, NSApp.isActive { NSApp.hide(nil) }
+    }
+
+    private static func updateStatusItem(shows: Bool) {
+        if shows, statusItem == nil {
+            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+            statusItem = item
+            item.autosaveName = "Cicero"
+            item.button?.image = MenuBarIcon.image()
+            item.button?.target = clickTarget
+            item.button?.action = #selector(ClickTarget.clicked)
+        } else if !shows, let statusItem {
+            self.statusItem = nil
+            NSStatusBar.system.removeStatusItem(statusItem)
+        }
+    }
+
+    @MainActor
+    private final class ClickTarget: NSObject {
+        @objc func clicked() {
+            NSApp.bringForward { DockIcon.openMainWindow() }
+        }
     }
 }

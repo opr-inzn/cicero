@@ -95,9 +95,12 @@ struct GeneralSettings: View {
                         ? "Allow Cicero in System Settings → General → Login Items & Extensions."
                         : "App folders activate fonts only while Cicero is open.")
                 }
-                Toggle(isOn: Binding(get: { !showsDockIcon }, set: { showsDockIcon = !$0 })) {
-                    Text("Auto-hide Cicero from Dock")
+                LabeledContent {
+                    PopUpPicker(options: [(title: "Hide Menu Bar Icon", value: true), (title: "Hide Dock Icon", value: false)], selection: $showsDockIcon)
+                } label: {
+                    Text("Dock and menu bar")
                 }
+                .formRowCentered()
                 Toggle(isOn: $model.data.asksBeforeActivatingMany) {
                     Text("Ask before activating more than \(UserData.manyFamilies.plain) families at once")
                     Text("Apps load every active font as they open, so activating many at once can slow them down.")
