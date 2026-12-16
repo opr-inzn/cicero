@@ -163,7 +163,11 @@ struct GeneralSettings: View {
                             .disabled(!updates.canCheckForUpdates || updates.switching != nil)
                     }
                 } label: {
-                    Text("Version \(updates.version) (\(updates.build))")
+                    if updates.isNightly {
+                        Text("Version \(updates.version)")
+                    } else {
+                        Text("Version \(updates.version) (\(updates.build))")
+                    }
                     if let updateStatus { Text(updateStatus) }
                 }
                 .formRowCentered(updateStatus == nil)
