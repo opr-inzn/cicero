@@ -12,7 +12,7 @@ struct FoldersSettings: View {
             HStack(spacing: 12) {
                 Text("When you add a location")
                 Spacer()
-                PopUpPicker(options: [(title: "Leave Fonts Inactive", value: false), (title: "Activate Fonts", value: true)],
+                PopUpPicker(options: [(title: String(localized: "Leave Fonts Inactive"), value: false), (title: String(localized: "Activate Fonts"), value: true)],
                             selection: $model.data.activatesLocationFonts)
                     .fixedSize()
             }
@@ -40,8 +40,8 @@ struct FoldersSettings: View {
             }
         }
         .inCard(
-            add: CardListButton(title: "Add Location", help: "Add a folder of fonts") { model.presentAddFolderPanel() },
-            remove: CardListButton(title: "Remove Locations", help: "Remove the selected locations from the library; their files stay where they are") {
+            add: CardListButton(title: String(localized: "Add Location"), help: String(localized: "Add a folder of fonts")) { model.presentAddFolderPanel() },
+            remove: CardListButton(title: String(localized: "Remove Locations"), help: String(localized: "Remove the selected locations from the library; their files stay where they are")) {
                 model.removeFolders(selection)
                 selection = []
             },
@@ -80,12 +80,12 @@ private struct FolderRow: View {
         let onlineOnly = model.onlineOnlyCount(inFolder: folder.id)
         switch model.availability(ofFolder: folder.id) {
         case .notFound:
-            warning("Can’t be found")
+            warning(String(localized: "Can’t be found"))
         case .disconnected(let volume):
-            warning("“\(volume)” isn’t connected")
+            warning(String(localized: "“\(volume)” isn’t connected"))
         case .noAccess:
             HStack(spacing: 6) {
-                warning("Cicero isn’t allowed to read it")
+                warning(String(localized: "Cicero isn’t allowed to read it"))
                 Button("Allow") { model.openFilesAndFoldersSettings() }
                     .buttonStyle(.link)
                     .font(.caption)

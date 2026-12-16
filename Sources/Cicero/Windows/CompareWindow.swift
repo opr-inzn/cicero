@@ -91,8 +91,8 @@ struct CompareWindow: View {
         .toolbar {
             ToolbarCapsule { AddFamiliesButton(isPresented: $isAdding) }
             ToolbarCapsule(spaced: true) {
-                ToolbarPicker("Layout", values: CompareLayout.allCases, selection: $layout, title: \.title,
-                              help: "Show styles in separate rows or layered on top of each other")
+                ToolbarPicker(String(localized: "Layout"), values: CompareLayout.allCases, selection: $layout, title: \.title,
+                              help: String(localized: "Show styles in separate rows or layered on top of each other"))
             }
             ToolbarCapsule(spaced: true) {
                 PreviewOptionsButton(own: OwnPreviewOptions(text: $savedText.value, placeholder: Self.placeholder, size: $size, sizeRange: Self.sizes))
@@ -235,8 +235,8 @@ private struct AddFamilies: View {
 
 private struct CompareSample: Identifiable {
     static let tints: [(title: String, color: Color)] = [
-        ("Blue", .blue), ("Red", .red), ("Green", .green), ("Orange", .orange), ("Purple", .purple), ("Pink", .pink),
-        ("Teal", .teal), ("Indigo", .indigo), ("Brown", .brown), ("Cyan", .cyan), ("Mint", .mint), ("Yellow", .yellow),
+        (String(localized: "Blue"), .blue), (String(localized: "Red"), .red), (String(localized: "Green"), .green), (String(localized: "Orange"), .orange), (String(localized: "Purple"), .purple), (String(localized: "Pink"), .pink),
+        (String(localized: "Teal"), .teal), (String(localized: "Indigo"), .indigo), (String(localized: "Brown"), .brown), (String(localized: "Cyan"), .cyan), (String(localized: "Mint"), .mint), (String(localized: "Yellow"), .yellow),
     ]
 
     let family: Family
@@ -546,7 +546,7 @@ private final class TintMenuView: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        toolTip = "Choose a color"
+        toolTip = String(localized: "Choose a color")
     }
 
     required init?(coder: NSCoder) { nil }

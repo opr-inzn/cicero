@@ -310,9 +310,9 @@ struct GlyphsSection: View {
 
     private var count: String {
         let ligatureCount = ligatures.reduce(0) { $0 + $1.ligatures.count }
-        var parts = [glyphCount == 1 ? "1 glyph" : "\(glyphCount.plain) glyphs"]
-        if ligatureCount > 0 { parts.append(ligatureCount == 1 ? "1 ligature" : "\(ligatureCount.plain) ligatures") }
-        if alternateCount > 0 { parts.append(alternateCount == 1 ? "1 alternate" : "\(alternateCount.plain) alternates") }
+        var parts = [glyphCount == 1 ? String(localized: "1 glyph") : String(localized: "\(glyphCount.plain) glyphs")]
+        if ligatureCount > 0 { parts.append(ligatureCount == 1 ? String(localized: "1 ligature") : String(localized: "\(ligatureCount.plain) ligatures")) }
+        if alternateCount > 0 { parts.append(alternateCount == 1 ? String(localized: "1 alternate") : String(localized: "\(alternateCount.plain) alternates")) }
         return parts.joined(separator: " · ")
     }
 
@@ -350,7 +350,7 @@ struct GlyphsSection: View {
                 .frame(maxWidth: .infinity)
                 .contentShape(.rect)
                 .onDrag { dragItem(cell, style: style) }
-                Text(GlyphSection.shownName(of: scalar) ?? "Unnamed").font(.callout).multilineTextAlignment(.center)
+                Text(GlyphSection.shownName(of: scalar) ?? String(localized: "Unnamed")).font(.callout).multilineTextAlignment(.center)
                 CharacterCodesGrid(scalar: scalar)
                 VStack {
                     Button("Copy Character", systemImage: "doc.on.doc") { copy(Self.text(scalar), shown: Self.shown(scalar)) }
@@ -364,16 +364,18 @@ struct GlyphsSection: View {
                     .contentShape(.rect)
                     .onDrag { dragItem(cell, style: style) }
                 VStack(spacing: 0) {
-                    Text(GlyphSection.shownName(of: glyph.character) ?? "Unnamed")
+                    Text(GlyphSection.shownName(of: glyph.character) ?? String(localized: "Unnamed"))
                     Text(zip(glyph.featureNames, glyph.featureTags).map { "\($0) (\($1))" }.joined(separator: "\n"))
                         .foregroundStyle(.secondary)
                 }
                 .font(.callout).multilineTextAlignment(.center)
                 CharacterCodesGrid(scalar: glyph.character)
                 VStack {
-                    let drawn = glyph.feature == "locl" ? "in \(glyph.featureName) text" : "with \(glyph.featureNames.listed()) on"
+                    let shown = Self.shown(glyph.character)
                     Button("Copy Character", systemImage: "doc.on.doc") { copyCharacter(cell, style: style) }
-                        .help("Copy \(Self.shown(glyph.character)) (keeps this form in the preview above, and in other apps \(drawn))")
+                        .help(glyph.feature == "locl"
+                            ? String(localized: "Copy \(shown) (keeps this form in the preview above, and in other apps in \(glyph.featureName) text)")
+                            : String(localized: "Copy \(shown) (keeps this form in the preview above, and in other apps with \(glyph.featureNames.listed()) on)"))
                     copyVectorButton(cell, style: style)
                 }
                 .buttonStyle(StillPushButtonStyle())
@@ -384,7 +386,7 @@ struct GlyphsSection: View {
                     .contentShape(.rect)
                     .onDrag { dragItem(cell, style: style) }
                 VStack(spacing: 0) {
-                    Text(GlyphSection.shownName(of: alternate.character) ?? "Unnamed")
+                    Text(GlyphSection.shownName(of: alternate.character) ?? String(localized: "Unnamed"))
                     Text(zip(alternate.allFeatureNames, alternate.allFeatures).map { "\($0) (\($1))" }.joined(separator: "\n"))
                         .foregroundStyle(.secondary)
                 }
@@ -458,16 +460,16 @@ struct GlyphsSection: View {
         }
         SampleClip(text: text, glyphs: runs).copy()
         CellPopover.shared.close()
-        model.showToast("\(isPlain && text.count <= 24 ? "“\(text)”" : "\(items.count.plain) glyphs") copied to clipboard")
+        model.showToast(isPlain && text.count <= 24 ? String(localized: "“\(text)” copied to clipboard") : String(localized: "\(items.count.plain) glyphs copied to clipboard"))
     }
 
     private func copyMenu(_ cell: Cell, style: Style) -> [GridMenuItem] {
         let scalar = Self.character(of: cell)
         return [
-            GridMenuItem(title: "Copy Character") { copyCharacter(cell, style: style) },
-            GridMenuItem(title: "Copy as Vector", isEnabled: outline(cell, style: style) != nil) { copyVector(cell, style: style) },
-            GridMenuItem(title: "Copy Unicode") { copy(CharacterCodes.unicode(scalar), shown: CharacterCodes.unicode(scalar)) },
-            GridMenuItem(title: "Copy HTML Entity") { copy(CharacterCodes.htmlEntity(scalar), shown: CharacterCodes.htmlEntity(scalar)) },
+            GridMenuItem(title: String(localized: "Copy Character")) { copyCharacter(cell, style: style) },
+            GridMenuItem(title: String(localized: "Copy as Vector"), isEnabled: outline(cell, style: style) != nil) { copyVector(cell, style: style) },
+            GridMenuItem(title: String(localized: "Copy Unicode")) { copy(CharacterCodes.unicode(scalar), shown: CharacterCodes.unicode(scalar)) },
+            GridMenuItem(title: String(localized: "Copy HTML Entity")) { copy(CharacterCodes.htmlEntity(scalar), shown: CharacterCodes.htmlEntity(scalar)) },
         ]
     }
 
@@ -480,13 +482,13 @@ struct GlyphsSection: View {
     private func copy(_ text: String, shown: String) {
         Self.copy(text)
         CellPopover.shared.close()
-        model.showToast("\(shown) copied to clipboard")
+        model.showToast(String(localized: "\(shown) copied to clipboard"))
     }
 
     private func copyCharacter(_ cell: Cell, style: Style) {
         sampleClip(cell, style: style).copy()
         CellPopover.shared.close()
-        model.showToast("\(Self.shown(Self.character(of: cell))) copied to clipboard")
+        model.showToast(String(localized: "\(Self.shown(Self.character(of: cell))) copied to clipboard"))
     }
 
     private func sampleClip(_ cell: Cell, style: Style) -> SampleClip {
@@ -506,7 +508,7 @@ struct GlyphsSection: View {
         guard let outline = outline(cell, style: style) else { return NSSound.beep() }
         GlyphVectors.copy(outline, style: style.face.fullName, fallback: Self.fileFallback(cell), clip: sampleClip(cell, style: style))
         CellPopover.shared.close()
-        model.showToast("\(Self.shown(Self.character(of: cell))) copied to clipboard as a vector")
+        model.showToast(String(localized: "\(Self.shown(Self.character(of: cell))) copied to clipboard as a vector"))
     }
 
     static func shown(_ scalar: UInt32) -> String {
@@ -565,7 +567,7 @@ struct GlyphsSection: View {
     private func copyVectors(_ items: [GlyphItem], style: Style) {
         let copied = GlyphVectors.copyFiles(items.compactMap { vector($0, style: style) })
         guard copied > 0 else { return NSSound.beep() }
-        model.showToast(copied == 1 ? "1 glyph copied to clipboard as an SVG file" : "\(copied.plain) glyphs copied to clipboard as SVG files")
+        model.showToast(copied == 1 ? String(localized: "1 glyph copied to clipboard as an SVG file") : String(localized: "\(copied.plain) glyphs copied to clipboard as SVG files"))
     }
 
     private static func fileFallback(_ cell: Cell) -> String {

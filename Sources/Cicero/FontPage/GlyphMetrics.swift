@@ -77,6 +77,17 @@ struct GlyphMetrics: View {
         }
     }
 
+    private static func title(of line: String) -> String {
+        switch line {
+        case "Cap Height": String(localized: "Cap Height")
+        case "x-Height": String(localized: "x-Height")
+        case "Baseline": String(localized: "Baseline")
+        case "Descender": String(localized: "Descender")
+        case "Ascender": String(localized: "Ascender")
+        default: line
+        }
+    }
+
     private static var screen: CGRect? { (NSApp.mainWindow?.screen ?? NSScreen.main)?.visibleFrame }
 
     static func height(face: FontFace, glyph: CGGlyph, weight: Double, variations: [String: Double]) -> CGFloat {
@@ -112,7 +123,7 @@ struct GlyphMetrics: View {
                     let below = !["Ascender", "Descender"].contains(name) && y + 2 + Self.labelHeight <= used
                     let labelY = below ? y + 2 : y - 2
                     used = below ? y : labelY - Self.labelHeight
-                    context.draw(Text(name).font(label).foregroundStyle(ink), at: CGPoint(x: 0, y: labelY), anchor: below ? .topLeading : .bottomLeading)
+                    context.draw(Text(Self.title(of: name)).font(label).foregroundStyle(ink), at: CGPoint(x: 0, y: labelY), anchor: below ? .topLeading : .bottomLeading)
                     guard name == line.names.last else { continue }
                     context.draw(Text(Int(line.value).plain).font(label).foregroundStyle(ink),
                                  at: CGPoint(x: area.width, y: labelY), anchor: below ? .topTrailing : .bottomTrailing)

@@ -66,7 +66,7 @@ struct LanguagesRow: View {
 
     private func summary(_ languages: [Language]) -> String {
         let sample = languages.prefix(5).map(\.name).listed()
-        return languages.count <= 5 ? sample : "\(languages.count.plain) languages, including \(sample)"
+        return languages.count <= 5 ? sample : String(localized: "\(languages.count.plain) languages, including \(sample)")
     }
 }
 
@@ -127,7 +127,7 @@ private struct LanguageList: View {
                                 MissingArrow().hidden()
                             }
                         } else {
-                            gapRow(language, help: "Show the rare letters the font lacks for \(language.name)") { rare } trailing: {
+                            gapRow(language, help: String(localized: "Show the rare letters the font lacks for \(language.name)")) { rare } trailing: {
                                 Self.check(full: false)
                             }
                         }
@@ -139,14 +139,14 @@ private struct LanguageList: View {
             if !results.unsupported.isEmpty {
                 Section {
                     ForEach(results.unsupported, id: \.language.id) { entry in
-                        gapRow(entry.language, help: "Show the characters the font needs for \(entry.language.name)") {
+                        gapRow(entry.language, help: String(localized: "Show the characters the font needs for \(entry.language.name)")) {
                             model.languages.missing(entry.language.id, in: coverage.scalars)
                         } trailing: {
                             Text("\(entry.missingCount.plain) missing").foregroundStyle(.secondary).fixedSize()
                         }
                     }
                 } header: {
-                    PopoverSectionHeader(title: "Not Supported (\(results.unsupported.count.plain))", isFirst: results.scripts.isEmpty)
+                    PopoverSectionHeader(title: String(localized: "Not Supported (\(results.unsupported.count.plain))"), isFirst: results.scripts.isEmpty)
                 }
             }
         }
@@ -180,7 +180,7 @@ private struct LanguageList: View {
         }
         if cache.query == query, let results = cache.results { return results }
         let shown = query.isEmpty ? languages : languages.filter(matches)
-        let grouped = Dictionary(grouping: shown) { $0.scripts.first ?? "Other" }
+        let grouped = Dictionary(grouping: shown) { $0.scripts.first ?? String(localized: "Other") }
         let scripts = grouped.keys.sorted { (grouped[$0]?.count ?? 0) > (grouped[$1]?.count ?? 0) }.map {
             (name: $0, languages: grouped[$0] ?? [])
         }
@@ -280,7 +280,7 @@ struct CharacterSetsRow: View {
                 OnlineOnlyNote()
             } else if let prepared = loaded?.value {
                 let has = prepared.supported
-                Text(has.isEmpty ? "None" : has.map(\.name).listed())
+                Text(has.isEmpty ? String(localized: "None") : has.map(\.name).listed())
                     .font(.callout)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
@@ -333,7 +333,7 @@ struct CharacterSetsRow: View {
 
     private func incompleteSets(in ranges: ScalarRanges) -> [(name: String, sets: [(set: CharacterSetDefinition, missing: Int)])] {
         let groups = model.characterSetCatalog.groups.filter { $0.id != Self.unicodeGroupID }.map { ($0.name, $0.sets) }
-            + [("Your Coverage Sets", model.customCharacterSets)]
+            + [(String(localized: "Your Coverage Sets"), model.customCharacterSets)]
         return groups.compactMap { name, sets in
             let incomplete = sets.compactMap { set in
                 let missing = ranges.missingCount(sorted: set.scalars)
@@ -417,7 +417,7 @@ private struct MissingCharacterList: View {
                 Text(Self.drawn(scalar))
                     .font(.system(size: 18))
                     .frame(width: 30, alignment: .leading)
-                Text(GlyphSection.shownName(of: scalar) ?? "Unnamed")
+                Text(GlyphSection.shownName(of: scalar) ?? String(localized: "Unnamed"))
                     .textSelection(.enabled)
                 Spacer()
                 Text(CharacterCodes.unicode(scalar))
@@ -481,7 +481,7 @@ private struct MissingCharacterList: View {
         // Spaced, so a combining mark doesn't stack on the letter before it.
         GlyphsSection.copy(missing.map(GlyphsSection.text).joined(separator: " "))
         dismiss()
-        model.showToast(missing.count == 1 ? "1 character copied to clipboard" : "\(missing.count.plain) characters copied to clipboard")
+        model.showToast(missing.count == 1 ? String(localized: "1 character copied to clipboard") : String(localized: "\(missing.count.plain) characters copied to clipboard"))
     }
 }
 
@@ -499,13 +499,14 @@ struct UnicodeBlocksRow: View {
             } else if let (ranges, coverage, _) = loaded?.value {
                 let complete = coverage.filter(\.isComplete).map(\.block.name)
                 let partial = coverage.count { $0.has > 0 && !$0.isComplete }
-                Text(complete.isEmpty ? "None complete" : "Complete: " + complete.listed())
+                Text(complete.isEmpty ? String(localized: "None complete") : String(localized: "Complete: \(complete.listed())"))
                     .font(.callout)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                 if partial > 0 {
-                    let word = partial == 1 ? "block" : "blocks"
-                    Text(complete.isEmpty ? "\(partial.plain) \(word) partly covered" : "\(partial.plain) more \(word) partly covered")
+                    Text(complete.isEmpty
+                        ? partial == 1 ? "1 block partly covered" : "\(partial.plain) blocks partly covered"
+                        : partial == 1 ? "1 more block partly covered" : "\(partial.plain) more blocks partly covered")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

@@ -25,7 +25,7 @@ struct BackupSheet: View {
                 Text("The backup has everything set up in Cicero: folders, smart folders, tags, ratings and notes, coverage sets, locations and added fonts, foundry names, the sidebar, and the settings for activation, system fonts, Adobe Fonts and Proofing.")
                     .foregroundStyle(.secondary)
             }
-            DetailToggle("Include font files", detail: fontsDetail, isOn: $includeFonts)
+            DetailToggle(String(localized: "Include font files"), detail: fontsDetail, isOn: $includeFonts)
                 .disabled(fonts?.isEmpty == true || step != nil)
             if let step {
                 VStack(alignment: .leading, spacing: 4) {
@@ -118,7 +118,8 @@ struct BackupSheet: View {
                     return
                 }
                 NSWorkspace.shared.activateFileViewerSelecting([destination])
-                model.showToast(include ? "Backed up your library and \(fonts.count == 1 ? "1 font file" : "\(fonts.count.plain) font files")" : "Backed up your library")
+                model.showToast(include ? fonts.count == 1 ? String(localized: "Backed up your library and 1 font file") : String(localized: "Backed up your library and \(fonts.count.plain) font files")
+                    : String(localized: "Backed up your library"))
                 dismiss()
             } catch is CancellationError {
                 dismiss()
@@ -130,7 +131,7 @@ struct BackupSheet: View {
                 model.showToast(failure.message)
             } catch {
                 step = nil
-                model.showToast("Couldn’t write the backup")
+                model.showToast(String(localized: "Couldn’t write the backup"))
             }
         }
     }

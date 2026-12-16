@@ -30,7 +30,7 @@ private struct FontCacheSheetModifier: ViewModifier {
                 Button("Restart Now") {
                     Task {
                         if await AppleScript.run("tell application \"loginwindow\" to «event aevtrrst»") != nil {
-                            model.showToast("Couldn’t restart. Choose Apple menu\u{00A0}→\u{00A0}Restart")
+                            model.showToast(String(localized: "Couldn’t restart. Choose Apple menu\u{00A0}→\u{00A0}Restart"))
                         }
                     }
                 }
@@ -60,11 +60,11 @@ struct FontCacheSheet: View {
                     .foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 10) {
-                DetailToggle("macOS (your account)", detail: "Removes your account’s font caches and restarts the font service.", isOn: $currentUser)
-                DetailToggle("macOS (all users)", detail: "Needs an administrator password.", isOn: $allUsers)
-                DetailToggle("Adobe apps", detail: adobeDetail, isOn: includes(.adobe))
+                DetailToggle(String(localized: "macOS (your account)"), detail: String(localized: "Removes your account’s font caches and restarts the font service."), isOn: $currentUser)
+                DetailToggle(String(localized: "macOS (all users)"), detail: String(localized: "Needs an administrator password."), isOn: $allUsers)
+                DetailToggle(String(localized: "Adobe apps"), detail: adobeDetail, isOn: includes(.adobe))
                     .disabled(runningApps[.adobe] != nil || adobeCaches?.isEmpty == true)
-                DetailToggle("Microsoft Office", detail: officeDetail, isOn: includes(.office))
+                DetailToggle(String(localized: "Microsoft Office"), detail: officeDetail, isOn: includes(.office))
                     .disabled(runningApps[.office] != nil)
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -102,15 +102,15 @@ struct FontCacheSheet: View {
     }
 
     private var adobeDetail: String {
-        if let name = runningApps[.adobe] { return "Quit \(name) first." }
-        guard let found = adobeCaches else { return "Looking for caches…" }
-        if found.isEmpty { return "No caches found." }
-        return "Moves \(found.size.formatted(.byteCount(style: .file))) of cache files to the Trash."
+        if let name = runningApps[.adobe] { return String(localized: "Quit \(name) first.") }
+        guard let found = adobeCaches else { return String(localized: "Looking for caches…") }
+        if found.isEmpty { return String(localized: "No caches found.") }
+        return String(localized: "Moves \(found.size.formatted(.byteCount(style: .file))) of cache files to the Trash.")
     }
 
     private var officeDetail: String {
-        if let name = runningApps[.office] { return "Quit \(name) first." }
-        return "macOS asks for permission before Cicero looks inside Office’s folders."
+        if let name = runningApps[.office] { return String(localized: "Quit \(name) first.") }
+        return String(localized: "macOS asks for permission before Cicero looks inside Office’s folders.")
     }
 
     private var eligibleApps: [AppFontCaches.App] {

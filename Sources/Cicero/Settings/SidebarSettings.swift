@@ -22,18 +22,18 @@ struct SidebarSettings: View {
                                 }
                             }
                         case .foundries:
-                            note("Hide individual foundries with Edit in the sidebar.")
+                            note(String(localized: "Hide individual foundries with Edit in the sidebar."))
                         case .folders:
                             let rows = model.topLevelLocationRows
                             if rows.isEmpty {
-                                note("No \(section.title.lowercased()) yet.")
+                                note(emptyNote(section))
                             } else {
                                 ForEach(rows) { checkbox($0, in: section) }
                             }
                         case .sets:
                             let rows = model.allRows(for: .sets)
                             if rows.isEmpty {
-                                note("No \(section.title.lowercased()) yet.")
+                                note(emptyNote(section))
                             } else {
                                 let parents = model.setParents()
                                 ForEach(rows) { checkbox($0, in: section, parents: parents).padding(.leading, CGFloat($0.depth) * 18) }
@@ -42,7 +42,7 @@ struct SidebarSettings: View {
                             // A section without rows still gets a card, or its header runs into the next one.
                             let rows = model.rows(for: section)
                             if rows.isEmpty {
-                                note("No \(section.title.lowercased()) yet.")
+                                note(emptyNote(section))
                             } else {
                                 ForEach(rows) { checkbox($0, in: section) }
                             }
@@ -85,6 +85,17 @@ struct SidebarSettings: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+    }
+
+    private func emptyNote(_ section: SidebarSection) -> String {
+        switch section {
+        case .folders: String(localized: "No locations yet.")
+        case .sets: String(localized: "No folders yet.")
+        case .tags: String(localized: "No tags yet.")
+        case .foundries: String(localized: "No foundries yet.")
+        case .classifications: String(localized: "No classifications yet.")
+        case .characterSets: String(localized: "No coverage yet.")
+        }
     }
 
     private func note(_ text: String) -> some View {

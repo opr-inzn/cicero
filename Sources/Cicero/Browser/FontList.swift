@@ -910,7 +910,7 @@ struct FontList: View {
         case .characterSet:
             switch model.coverageCell(column, of: row) {
             case .missing(0, _): return ("", "all")
-            case .missing(let missing, _): return ("\(missing.plain) missing", "")
+            case .missing(let missing, _): return (String(localized: "\(missing.plain) missing"), "")
             default: return nil
             }
         case .added:

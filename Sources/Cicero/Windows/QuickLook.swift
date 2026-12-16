@@ -237,7 +237,7 @@ final class QuickLookPanel: NSPanel {
             standardWindowButton(kind)?.isHidden = true
         }
         let closeButton = QuickLookTitleButton { [weak self] in self?.close() }
-        closeButton.toolTip = "Close"
+        closeButton.toolTip = String(localized: "Close")
         let top: NSView.AutoresizingMask = bar.isFlipped ? .maxYMargin : .minYMargin
         let centre = NSPoint(x: close.frame.midX + 1.5, y: close.frame.midY)
         let side = QuickLookTitleButton.side
@@ -485,7 +485,7 @@ private struct FamilyQuickLook: View {
         var parts: [String] = []
         if let style {
             if let foundry = model.foundryName(of: style.face, in: family) { parts.append(foundry) }
-            if !style.face.axes.isEmpty { parts.append("Variable") }
+            if !style.face.axes.isEmpty { parts.append(String(localized: "Variable")) }
             parts.append(style.state.label)
             return parts.joined(separator: " · ")
         }
