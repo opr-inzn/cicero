@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 extension AppModel {
     func newApplicationSet(with families: [Family] = []) {
-        prompt("New App Folder", confirm: "Create") { name in
+        prompt(String(localized: "New App Folder"), confirm: String(localized: "Create")) { name in
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return }
             let set = FontSet(name: trimmed, families: families.map(\.id))

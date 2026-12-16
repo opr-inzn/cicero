@@ -33,18 +33,18 @@ extension AppModel {
 
     func importFromFontExplorer() {
         guard let database = FontExplorerImport.database() else { return chooseImportFile(for: .fontExplorer) }
-        readImport([database], source: .fontExplorer, origin: "FontExplorer X’s library on this Mac")
+        readImport([database], source: .fontExplorer, origin: String(localized: "FontExplorer X’s library on this Mac"))
     }
 
     func importFromFontBook() {
         let collections = FontBookImport.collections()
         guard !collections.isEmpty else { return chooseImportFile(for: .fontBook) }
-        readImport(collections, source: .fontBook, origin: "Font Book’s collections on this Mac")
+        readImport(collections, source: .fontBook, origin: String(localized: "Font Book’s collections on this Mac"))
     }
 
     func importFromFontBase() {
         guard let folder = FontBaseImport.folder() else { return chooseImportFile(for: .fontBase) }
-        readImport([folder], source: .fontBase, origin: "FontBase’s library on this Mac")
+        readImport([folder], source: .fontBase, origin: String(localized: "FontBase’s library on this Mac"))
     }
 
     func chooseImportFile(for source: ImportedLibrary.Source) {
@@ -71,7 +71,7 @@ extension AppModel {
             panel.message = String(localized: "Choose FontBase’s library (the FontBase folder in Library/Application Support).")
         }
         guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
-        let origin = panel.urls.count == 1 ? "“\(panel.urls[0].lastPathComponent)”" : String(localized: "\(panel.urls.count) collections")
+        let origin = panel.urls.count == 1 ? String(localized: "“\(panel.urls[0].lastPathComponent)”") : String(localized: "\(panel.urls.count.plain) collections")
         readImport(panel.urls, source: source, origin: origin)
     }
 
@@ -79,9 +79,9 @@ extension AppModel {
         let fontExplorer = urls.filter { FontExplorerImport.fileExtensions.contains($0.pathExtension.lowercased()) }
         let fontBook = urls.filter { $0.pathExtension.lowercased() == FontBookImport.fileExtension }
         if let file = fontExplorer.first {
-            readImport([file], source: .fontExplorer, origin: "“\(file.lastPathComponent)”")
+            readImport([file], source: .fontExplorer, origin: String(localized: "“\(file.lastPathComponent)”"))
         } else if !fontBook.isEmpty {
-            readImport(fontBook, source: .fontBook, origin: fontBook.count == 1 ? "“\(fontBook[0].lastPathComponent)”" : "\(fontBook.count) collections")
+            readImport(fontBook, source: .fontBook, origin: fontBook.count == 1 ? String(localized: "“\(fontBook[0].lastPathComponent)”") : String(localized: "\(fontBook.count.plain) collections"))
         }
         return Set(fontExplorer + fontBook)
     }
@@ -89,7 +89,7 @@ extension AppModel {
     private func readImport(_ urls: [URL], source: ImportedLibrary.Source, origin: String) {
         Task {
             let files = await Task.detached(priority: .userInitiated) { Self.filesRead(for: urls, source: source) }.value
-            guard await downloadFirst(files, files: "File", to: .importing) else { return }
+            guard await downloadFirst(files, files: .files, to: .importing) else { return }
             let read = await Self.read(urls, source: source)
             switch read {
             case .success(let library) where job != nil:
@@ -97,7 +97,7 @@ extension AppModel {
                 showToast(job?.waitMessage ?? "")
             case .success(let library) where library.isEmpty:
                 library.discard()
-                showToast(source == .fontBook ? "No collections Cicero can import" : "Nothing found to import")
+                showToast(source == .fontBook ? String(localized: "No collections Cicero can import") : String(localized: "Nothing found to import"))
             case .success(let library):
                 let waits = source == .fontBase && urls.count == 1 && FontBaseImport.isThisMacs(urls[0])
                 let prompt = ImportPrompt(library: library, origin: origin, urls: urls, waitsForQuit: waits)
@@ -110,9 +110,9 @@ extension AppModel {
                 }
             case .failure:
                 switch source {
-                case .fontExplorer: showToast("That isn’t a FontExplorer X library or backup")
-                case .fontBook: showToast("Couldn’t read the collections")
-                case .fontBase: showToast("That isn’t FontBase’s folder")
+                case .fontExplorer: showToast(String(localized: "That isn’t a FontExplorer X library or backup"))
+                case .fontBook: showToast(String(localized: "Couldn’t read the collections"))
+                case .fontBase: showToast(String(localized: "That isn’t FontBase’s folder"))
                 }
             }
         }
@@ -176,11 +176,11 @@ extension AppModel {
 
     static func stoppedCopying(_ count: Int, on: Int = 0, appName: String = "", again: String) -> String {
         if count == 1 {
-            guard on > 0 else { return "Stopped. The font file copied so far stays inactive. \(again)" }
-            return "Stopped. The font file copied so far stays active, as in \(appName). \(again)"
+            guard on > 0 else { return String(localized: "Stopped. The font file copied so far stays inactive. \(again)") }
+            return String(localized: "Stopped. The font file copied so far stays active, as in \(appName). \(again)")
         }
-        guard on > 0 else { return "Stopped. The \(count.plain) font files copied so far stay inactive. \(again)" }
-        return "Stopped. The \(count.plain) font files copied so far stay in your library (\(on.plain) active, as in \(appName)). \(again)"
+        guard on > 0 else { return String(localized: "Stopped. The \(count.plain) font files copied so far stay inactive. \(again)") }
+        return String(localized: "Stopped. The \(count.plain) font files copied so far stay in your library (\(on.plain) active, as in \(appName)). \(again)")
     }
 
     func performImport(_ prompt: ImportPrompt, choices: ImportChoices, stage: @escaping @Sendable (ImportStage) -> Void) async -> ImportSummary? {
@@ -208,7 +208,7 @@ extension AppModel {
         if Task.isCancelled {
             let onCount = keepOn ? Set(on.compactMap { installed.placed[$0] }).intersection(installed.new).count { importEngine.isOn($0) } : 0
             if !installed.new.isEmpty {
-                showToast(Self.stoppedCopying(installed.new.count, on: onCount, appName: imported.source.appName, again: "Import again to finish"))
+                showToast(Self.stoppedCopying(installed.new.count, on: onCount, appName: imported.source.appName, again: String(localized: "Import again to finish")))
             }
             return nil
         }

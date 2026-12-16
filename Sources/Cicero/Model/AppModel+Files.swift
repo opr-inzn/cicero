@@ -35,10 +35,16 @@ extension AppModel {
     private func addPanelText(for target: SidebarItem?) -> (prompt: String, message: String) {
         let installs = installsAddedFiles ? String(localized: "Install") : String(localized: "Add")
         let byMethod = switch data.installMethod {
-        case .copy: String(localized: "They’re copied into \(installPlace) and activated. Originals stay where they are.")
-        case .move: String(localized: "They’re moved into \(installPlace) and activated.")
+        case .copy: data.installsIntoFontLibrary
+            ? String(localized: "They’re copied into Cicero’s Library and activated. Originals stay where they are.")
+            : String(localized: "They’re copied into your Fonts folder and activated. Originals stay where they are.")
+        case .move: data.installsIntoFontLibrary
+            ? String(localized: "They’re moved into Cicero’s Library and activated.")
+            : String(localized: "They’re moved into your Fonts folder and activated.")
         case .inPlace: String(localized: "They’re listed in your library where they are, without being activated.")
-        case .ask: String(localized: "Cicero asks whether to copy them into \(installPlace), move them there or leave them where they are.")
+        case .ask: data.installsIntoFontLibrary
+            ? String(localized: "Cicero asks whether to copy them into Cicero’s Library, move them there or leave them where they are.")
+            : String(localized: "Cicero asks whether to copy them into your Fonts folder, move them there or leave them where they are.")
         }
         switch target {
         case .set(let id):
@@ -174,8 +180,8 @@ extension AppModel {
             let nonEmpty = structures.filter { !$0.groups.isEmpty }
             guard !nonEmpty.isEmpty else {
                 return showToast(sources.count == 1
-                    ? "There are no fonts Cicero can read in “\(sources[0].lastPathComponent)”"
-                    : "There are no fonts Cicero can read in those folders")
+                    ? String(localized: "There are no fonts Cicero can read in “\(sources[0].lastPathComponent)”")
+                    : String(localized: "There are no fonts Cicero can read in those folders"))
             }
             var allPaths: [String] = []
             var seen = Set<String>()
@@ -252,8 +258,8 @@ extension AppModel {
             if let document = documents.first { findFonts(in: document) }
             guard !folders.isEmpty || !files.isEmpty else {
                 guard documents.isEmpty, imports.isEmpty else { return }
-                if !webFonts.isEmpty { return showToast("Cicero doesn’t support web fonts like \(webFonts.sorted().listed())") }
-                return showToast(totalCount == 1 ? "That isn’t a font Cicero can read" : "Those aren’t fonts Cicero can read")
+                if !webFonts.isEmpty { return showToast(String(localized: "Cicero doesn’t support web fonts like \(webFonts.sorted().listed())")) }
+                return showToast(totalCount == 1 ? String(localized: "That isn’t a font Cicero can read") : String(localized: "Those aren’t fonts Cicero can read"))
             }
             var method: InstallMethod?
             var location: DropLocation?
@@ -272,7 +278,7 @@ extension AppModel {
             }
             // Data loss: a place gone since it was named must never fall back to the Fonts folder, where Move would take the files from theirs.
             if let namedPlace, location == nil, data.installMethod != .inPlace {
-                return showToast("“\(namedPlace)” isn’t available, so nothing was added")
+                return showToast(String(localized: "“\(namedPlace)” isn’t available, so nothing was added"))
             }
             let opened = folders.filter { WatchedFolder.detectAppName(forPath: $0.path) == nil }
             guard (method ?? data.installMethod) != .inPlace, !opened.isEmpty else {
@@ -287,7 +293,7 @@ extension AppModel {
                 if seen.insert(path).inserted { expandedFiles.append(path) }
             }
             guard !expandedFiles.isEmpty || opened.count < folders.count else {
-                return showToast(opened.count == 1 ? "There are no fonts Cicero can read in “\(opened[0].lastPathComponent)”" : "There are no fonts Cicero can read in those folders")
+                return showToast(opened.count == 1 ? String(localized: "There are no fonts Cicero can read in “\(opened[0].lastPathComponent)”") : String(localized: "There are no fonts Cicero can read in those folders"))
             }
             add(expandedFiles, folders: folders.filter { !opened.contains($0) }, method: method, location: location, target: target)
         }
@@ -380,7 +386,7 @@ extension AppModel {
 
     var installsAddedFiles: Bool { data.installMethod == .copy || data.installMethod == .move }
 
-    var installPlace: String { data.installsIntoFontLibrary ? "Cicero’s Library" : "your Fonts folder" }
+    var installPlace: String { data.installsIntoFontLibrary ? String(localized: "Cicero’s Library") : String(localized: "your Fonts folder") }
 
     func addFontFiles(_ paths: [String], resolving duplicates: [AddedDuplicate] = [], choices: [String: DuplicateChoice] = [:],
                       method: InstallMethod? = nil, into location: DropLocation? = nil, then: ((AppModel, Set<String>, AddNote) -> Void)? = nil,
@@ -499,7 +505,7 @@ extension AppModel {
 
     private static func skipNote(_ skipped: [AddedDuplicate]) -> String {
         guard let names = FontNames.describe(families: skipped.map(\.family)) else { return "" }
-        return skipped.count > 2 ? "Skipped \(names) already in your library" : "Skipped \(names), already in your library"
+        return skipped.count > 2 ? String(localized: "Skipped \(names) already in your library") : String(localized: "Skipped \(names), already in your library")
     }
 
     nonisolated private struct PathLookup: Sendable {
@@ -574,24 +580,29 @@ extension AppModel {
             let online = Set(library.onlineOnlyFiles.values.joined()).intersection(paths).count
             if online > 0 {
                 let added = library.onlineOnlyFiles[WatchedFolder.addedFilesID, default: []].contains(where: paths.contains)
-                return say((online == 1 ? "1 font file is online only, so it isn’t listed" : "\(online.plain) font files are online only, so they aren’t listed")
-                           + (added ? (online == 1 ? ". Download it in Added Files" : ". Download them in Added Files") : ""))
+                let message = switch (online == 1, added) {
+                case (true, true): String(localized: "1 font file is online only, so it isn’t listed. Download it in Added Files")
+                case (true, false): String(localized: "1 font file is online only, so it isn’t listed")
+                case (false, true): String(localized: "\(online.plain) font files are online only, so they aren’t listed. Download them in Added Files")
+                case (false, false): String(localized: "\(online.plain) font files are online only, so they aren’t listed")
+                }
+                return say(message)
             }
             let name = paths.count == 1 ? URL(fileURLWithPath: paths.first!).lastPathComponent : nil
-            return say(name.map { "Couldn’t read “\($0)”" } ?? "Couldn’t read these fonts")
+            return say(name.map { String(localized: "Couldn’t read “\($0)”") } ?? String(localized: "Couldn’t read these fonts"))
         }
         let families = found.filter(data.lists)
         guard !families.isEmpty else {
             let singular = found.count == 1
             return say(found[0].state == .system
-                ? (singular ? "That font comes with macOS, and system fonts are hidden (Preferences → General)"
-                            : "Those fonts come with macOS, and system fonts are hidden (Preferences → General)")
-                : (singular ? "That font is from Adobe Fonts, which are hidden (Preferences → General)"
-                            : "Those fonts are from Adobe Fonts, which are hidden (Preferences → General)"))
+                ? (singular ? String(localized: "That font comes with macOS, and system fonts are hidden (Preferences → General)")
+                            : String(localized: "Those fonts come with macOS, and system fonts are hidden (Preferences → General)"))
+                : (singular ? String(localized: "That font is from Adobe Fonts, which are hidden (Preferences → General)")
+                            : String(localized: "Those fonts are from Adobe Fonts, which are hidden (Preferences → General)")))
         }
         let names = FontNames.describe(families: families.map(\.name)) ?? ""
         let joins = { (place: String) in
-            opened.note.installedAll ? self.showToast("\(names) installed and added to “\(place)”") : say("\(names) added to “\(place)”")
+            opened.note.installedAll ? self.showToast(String(localized: "\(names) installed and added to “\(place)”")) : say(String(localized: "\(names) added to “\(place)”"))
         }
         if !opened.folderAssignments.isEmpty {
             let installedCopies = data.records.installedCopies

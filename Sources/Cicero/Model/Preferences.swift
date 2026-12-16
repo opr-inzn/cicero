@@ -55,15 +55,15 @@ nonisolated enum PreviewVariable: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .family: "Family Name"
-        case .name: "Font Name"
+        case .family: String(localized: "Family Name")
+        case .name: String(localized: "Font Name")
         }
     }
 
     var pillTitle: String {
         switch self {
-        case .family: "Family"
-        case .name: "Name"
+        case .family: String(localized: "Family")
+        case .name: String(localized: "Name")
         }
     }
 

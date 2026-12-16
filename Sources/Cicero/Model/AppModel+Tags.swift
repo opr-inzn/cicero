@@ -13,7 +13,7 @@ extension AppModel {
     func renameTag(_ old: String, to new: String) {
         let trimmed = new.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed != old, data.tags.contains(old) else { return }
-        guard !data.tags.contains(trimmed) else { return showToast("There’s already a tag called “\(trimmed)”") }
+        guard !data.tags.contains(trimmed) else { return showToast(String(localized: "There’s already a tag called “\(trimmed)”")) }
         data.renameTag(old, to: trimmed)
         if selectedItems.contains(.tag(old)) {
             selectSidebarItems(Set(selectedItems.map { $0 == .tag(old) ? .tag(trimmed) : $0 }))
