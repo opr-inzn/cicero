@@ -171,7 +171,8 @@ Closing every window leaves Cicero running, so app folders and Adobe documents' 
 - **List** (rows under column headers in a lazy stack, like the grid: not a SwiftUI Table, which makes every
   row's cells whenever an accessibility client — a password manager's autofill, say — walks the window, and
   with a thousand families kept the app busy for minutes each time it came to the front): Status (switch) ·
-  Name (+ tag dot, status tag) · Preview (sample in the font, 17 pt) · Styles · Classification · Foundry · Year
+  Name (+ style count, tag dot, status tag) · Preview (sample in the font, 17 pt) · Styles · Classification · Foundry ·
+  Location (hidden; the sidebar's locations that hold the family, in sidebar order, empty for the font library) · Year
   (hidden; the earliest year among the family's faces: each face's earliest 1950-or-later year in its copyright notice, else
   its head table's created year from 1985 on; read when scanning and kept in the face cache) · Rating (hidden; the
   family's stars, ★ to ★★★★★, empty for none; sorts by stars) · Latin S–XL
