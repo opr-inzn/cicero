@@ -77,11 +77,13 @@ struct GeneralSettings: View {
                 } label: {
                     Text("When you add font files")
                 }
+                .formRowCentered()
                 LabeledContent {
                     PopUpPicker(options: DuplicateHandling.allCases.map { (title: $0.title, value: $0) }, selection: $model.data.duplicateHandling)
                 } label: {
                     Text("When an added font is already in your library")
                 }
+                .formRowCentered()
             }
             Section("Activation") {
                 Toggle(isOn: Binding(
