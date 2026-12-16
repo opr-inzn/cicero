@@ -499,7 +499,7 @@ struct FontList: View {
             .defaultScrollAnchor(.topLeading, for: .sizeChanges)
             // GeometryProxy, not onScrollGeometryChange: in a two-axis ScrollView that scrolls vertically, ScrollGeometry.contentInsets.trailing lags behind safeAreaPadding changes until a scroll.
             .onGeometryChange(for: CGFloat.self) { $0.size.width > 0 ? $0.size.width + $0.safeAreaInsets.trailing : 0 } action: { width in
-                guard width > 0, abs(width - containerWidth) >= 0.5 else { return }
+                guard width > 0, abs(width - containerWidth) > 0.5 else { return }
                 containerWidth = width
                 updateVisibleWidth()
             }
