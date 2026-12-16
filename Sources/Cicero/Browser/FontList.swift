@@ -414,7 +414,6 @@ struct FontList: View {
         let columnsWidth = FontListRow.inset
             + columns.reduce(0) { $0 + (widths[$1] ?? $1.defaultWidth) }
             + FontListRow.spacing * CGFloat(columns.count)
-            + Self.trailingRoom
         let contentWidth = max(visibleWidth, columnsWidth)
         let moved = moving.map { MovingColumn(column: $0.column, offset: $0.offset) }
         let hasPreview = columns.contains(.preview)
@@ -686,7 +685,6 @@ struct FontList: View {
     }
 
     private static let fixedColumns = 2
-    private static let trailingRoom: CGFloat = 24
 
     private var scrollerRoom: CGFloat {
         scrollsVertically && NSScroller.preferredScrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
@@ -788,7 +786,6 @@ struct FontList: View {
         .font(.subheadline)
         .foregroundStyle(.secondary)
         .padding(.leading, FontListRow.inset)
-        .padding(.trailing, Self.trailingRoom)
         .frame(width: contentWidth, height: 28, alignment: .leading)
         .modifier(HorizontalScrollOffset(scroll: horizontalScroll, limit: resizing == nil ? nil : max(0, contentWidth - visibleWidth)))
         // As wide as the bar, whatever the columns add up to: while a font page covers the list, its width isn't measured again, and columns wider than the bar would widen the whole stack, page included.
@@ -969,7 +966,7 @@ struct FontList: View {
 
     private func fitToWindow(_ columns: [FontListColumn]) {
         guard visibleWidth > 0 else { return }
-        let room = visibleWidth - FontListRow.inset - FontListRow.spacing * CGFloat(columns.count) - Self.trailingRoom
+        let room = visibleWidth - FontListRow.inset - FontListRow.spacing * CGFloat(columns.count)
         let pinned = columns.filter { $0 == .status || $0 == .format }
         let fixed = pinned.reduce(0) { $0 + $1.minimumWidth }
         let resizable = columns.filter { !pinned.contains($0) }
