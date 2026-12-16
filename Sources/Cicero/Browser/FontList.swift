@@ -421,6 +421,7 @@ struct FontList: View {
             self.widths
         }
         let columnsWidth = Self.totalWidth(of: columns, widths: widths)
+        let contentWidth = max(availableWidth, columnsWidth)
         let moved = moving.map { MovingColumn(column: $0.column, offset: $0.offset) }
         let hasPreview = columns.contains(.preview)
         let visualStarts: [Int] = {
@@ -490,19 +491,23 @@ struct FontList: View {
                 .scrollTargetLayout()
                 .padding(.bottom, 8)
                 .scrollTopAnchor()
-                .containerRelativeFrame(.horizontal, alignment: .leading) { width, _ in max(width - scrollerRoom, columnsWidth) }
+                // Explicit width, not .containerRelativeFrame: in a two-axis ScrollView that scrolls vertically, containerRelativeFrame ignores safeAreaPadding changes until a scroll.
+                .frame(width: contentWidth, alignment: .leading)
                 .modifier(DeselectsOnEmptyClick(model: model, height: visibleHeight) { focused = true })
             }
             .defaultScrollAnchor(.topLeading, for: .alignment)
             .defaultScrollAnchor(.topLeading, for: .sizeChanges)
+            // GeometryProxy, not onScrollGeometryChange: in a two-axis ScrollView that scrolls vertically, ScrollGeometry.contentInsets.trailing lags behind safeAreaPadding changes until a scroll.
+            .onGeometryChange(for: CGFloat.self) { $0.size.width > 0 ? $0.size.width + $0.safeAreaInsets.trailing : 0 } action: { width in
+                guard width > 0, abs(width - containerWidth) >= 0.5 else { return }
+                containerWidth = width
+                updateVisibleWidth()
+            }
             .onScrollGeometryChange(for: ScrollMetrics.self) {
-                // In a scroll view that scrolls sideways, the container size already leaves out the sidebar and the Info panel, which the content insets name again, but not a scroll bar that always shows.
-                ScrollMetrics(width: $0.containerSize.width + $0.contentInsets.trailing,
-                              offset: $0.contentOffset.x + $0.contentInsets.leading,
+                ScrollMetrics(offset: $0.contentOffset.x + $0.contentInsets.leading,
                               scrollsVertically: $0.contentSize.height > $0.containerSize.height + 0.5)
             } action: { _, metrics in
-                if abs(metrics.width - containerWidth) >= 0.5 || metrics.scrollsVertically != scrollsVertically {
-                    containerWidth = metrics.width
+                if metrics.scrollsVertically != scrollsVertically {
                     scrollsVertically = metrics.scrollsVertically
                     updateVisibleWidth()
                 }
@@ -816,7 +821,9 @@ struct FontList: View {
                 } endMove: {
                     moving = nil
                 }
-                .frame(width: widths[column] ?? column.defaultWidth, alignment: .leading)
+                .frame(width: widths[column] ?? column.defaultWidth, height: 28, alignment: .leading)
+                .clipped()
+                .geometryGroup()
                 .opacity(isMoving ? 0.5 : 1)
                 .offset(x: isMoving ? moving?.offset ?? 0 : 0)
                 .zIndex(isMoving ? 1 : 0)
@@ -835,6 +842,7 @@ struct FontList: View {
         .foregroundStyle(.secondary)
         .padding(.leading, FontListRow.inset)
         .frame(width: columnsWidth, height: 28, alignment: .leading)
+        .animation(InfoPanelOverlay.slide, value: model.isInfoShown)
         .modifier(HorizontalScrollOffset(scroll: horizontalScroll, limit: resizing == nil ? nil : max(0, columnsWidth - availableWidth)))
         // As wide as the bar, whatever the columns add up to: while a font page covers the list, its width isn't measured again, and columns wider than the bar would widen the whole stack, page included.
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
@@ -1175,7 +1183,6 @@ private struct HorizontalScrollOffset: ViewModifier {
 }
 
 private struct ScrollMetrics: Equatable {
-    let width: CGFloat
     let offset: CGFloat
     let scrollsVertically: Bool
 }
@@ -1215,7 +1222,7 @@ private struct FontListRow: View {
         HStack(spacing: Self.spacing) {
             ForEach(columns) { column in
                 let isMoving = moving?.column == column
-                ZStack(alignment: .leading) { cell(column) }.frame(width: widths[column] ?? (fillsWidth ? column.defaultWidth : nil), alignment: .leading)
+                ZStack(alignment: .leading) { cell(column) }.frame(width: widths[column] ?? (fillsWidth ? column.defaultWidth : nil), height: Self.height, alignment: .leading).clipped().geometryGroup()
                     .opacity(isMoving ? 0.5 : 1)
                     .offset(x: isMoving ? moving?.offset ?? 0 : 0)
                     .zIndex(isMoving ? 1 : 0)
@@ -1228,6 +1235,7 @@ private struct FontListRow: View {
         .background {
             RowSelectionBackground(rowID: row.id, isSelected: isSelected, isStriped: isStriped, previous: previous, next: next, model: model)
         }
+        .animation(InfoPanelOverlay.slide, value: model.isInfoShown)
     }
 
     @ViewBuilder
@@ -1381,7 +1389,7 @@ private struct FontStyleRow: View {
         HStack(spacing: FontListRow.spacing) {
             ForEach(columns) { column in
                 let isMoving = moving?.column == column
-                ZStack(alignment: .leading) { cell(column) }.frame(width: widths[column] ?? column.defaultWidth, alignment: .leading)
+                ZStack(alignment: .leading) { cell(column) }.frame(width: widths[column] ?? column.defaultWidth, height: FontListRow.height, alignment: .leading).clipped().geometryGroup()
                     .opacity(isMoving ? 0.5 : 1)
                     .offset(x: isMoving ? moving?.offset ?? 0 : 0)
                     .zIndex(isMoving ? 1 : 0)
@@ -1394,6 +1402,7 @@ private struct FontStyleRow: View {
         .background {
             ListRowBackground(isSelected: isSelected, isStriped: isStriped, joinsAbove: false, joinsBelow: false)
         }
+        .animation(InfoPanelOverlay.slide, value: model.isInfoShown)
     }
 
     @ViewBuilder
@@ -1471,9 +1480,9 @@ private struct NameList: View {
                         Text(text(shown)).lineLimit(1)
                             .help(shown < names.count ? names.joined(separator: "\n") : "")
                     }
-                    HStack(spacing: 4) {
+                    HStack(spacing: 0) {
                         Text(names[0]).lineLimit(1).truncationMode(.tail)
-                        Text("+\((names.count - 1).plain)").fixedSize()
+                        Text(", +\((names.count - 1).plain)").fixedSize()
                     }
                     .help(names.joined(separator: "\n"))
                 }
@@ -1484,6 +1493,6 @@ private struct NameList: View {
 
     private func text(_ shown: Int) -> String {
         let list = names.prefix(shown).joined(separator: ", ")
-        return shown < names.count ? "\(list) +\((names.count - shown).plain)" : list
+        return shown < names.count ? "\(list), +\((names.count - shown).plain)" : list
     }
 }
