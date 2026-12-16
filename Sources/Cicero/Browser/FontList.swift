@@ -146,7 +146,7 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
             ? ""
             : inputs.locations.filter { family.folderIDs.contains($0.id) }.map(\.name).joined(separator: ", ")
         classification = inputs.classificationName(family)
-        format = family.isVariable ? String(localized: "Variable") : family.fileKinds
+        format = family.fileKinds
         activation = switch family.state {
         case .active, .system: 0
         case .partial: 1
