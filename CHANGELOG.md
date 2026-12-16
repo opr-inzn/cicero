@@ -14,6 +14,7 @@ Each version’s notes here become its release notes on the [releases page](http
 - **Leave the Dock:** in **Preferences → General**, set **Dock and menu bar** to **Hide Dock Icon**. Cicero then has an icon in the menu bar, and is in the Dock only while one of its windows is open. Click the icon in the menu bar to see its window again. To have both icons, choose **Show Both**.
 - **No Specimens view:** Cicero now browses your library as a list or a grid. If you were in Specimens, the window opens in the grid.
 - **More in the list:** show the **Version**, **Designer** and **Location** columns from the right-click menu of the column headers. The number of styles shows after each family’s name. Choose **View → Fit Columns to Window** to make all columns fit.
+- **Cicero in German:** if German is your Mac’s language, Cicero’s menus, windows and messages are in German. To pick a language for Cicero only, open System Settings → General → Language & Region → Applications.
 - Performance improvements and bug fixes.
 
 ## 0.14.0
