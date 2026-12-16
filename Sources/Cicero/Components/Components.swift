@@ -1029,9 +1029,7 @@ private struct PreviewOptions: View {
     @Environment(PreviewSettings.self) private var preview
     @Environment(AppModel.self) private var model
     let own: OwnPreviewOptions?
-    @State private var selection: TextSelection?
-    @State private var cursor: NSRange?
-    @FocusState private var editing: Bool
+    @State private var field = PreviewFieldController()
     private var sources: SampleSources { .shared }
 
     var body: some View {
@@ -1041,22 +1039,17 @@ private struct PreviewOptions: View {
         Form {
             Section {
                 HStack(spacing: 4) {
-                    TextField("Preview Text", text: waiting ? .constant("") : text, selection: waiting ? .constant(nil) : $selection,
-                              prompt: Text(waiting ? "Getting a text from Wikipedia…" : own?.placeholder ?? "Preview text"))
-                        .labelsHidden()
-                        .noAutoFill()
-                        .focused($editing)
-                        .disabled(waiting)
+                    PreviewTextField(
+                        text: text,
+                        prompt: waiting ? String(localized: "Getting a text from Wikipedia…") : own?.placeholder ?? String(localized: "Preview text"),
+                        disabled: waiting,
+                        controller: field
+                    )
                     if !waiting && own == nil {
                         ForEach(PreviewVariable.allCases, id: \.self) { variable in
                             VariablePill(variable: variable) { insert(variable, in: text) }
                         }
                     }
-                }
-                .onChange(of: selection) { _, new in
-                    guard case .selection(let range) = new?.indices else { return }
-                    let string = text.wrappedValue
-                    if range.upperBound <= string.endIndex { cursor = NSRange(range, in: string) }
                 }
                 HStack {
                     Menu("Presets\u{200A}") {
@@ -1125,26 +1118,13 @@ private struct PreviewOptions: View {
 
     private func choose(_ sample: String, in text: Binding<String>) {
         if own == nil { sources.stop(at: .presets) }
-        if sample != text.wrappedValue {
-            selection = nil
-            cursor = nil
-        }
+        if sample != text.wrappedValue { field.resetCursor() }
         text.wrappedValue = sample
     }
 
     private func insert(_ variable: PreviewVariable, in text: Binding<String>) {
-        let current = text.wrappedValue as NSString
-        func snapped(_ location: Int) -> Int {
-            location >= current.length ? current.length : current.rangeOfComposedCharacterSequence(at: location).location
-        }
-        let lower = snapped(cursor?.location ?? current.length)
-        let upper = max(lower, snapped(cursor.map { $0.location + $0.length } ?? current.length))
-        let filled = current.replacingCharacters(in: NSRange(location: lower, length: upper - lower), with: variable.token)
-        let end = lower + (variable.token as NSString).length
-        choose(filled, in: text)
-        cursor = NSRange(location: end, length: 0)
-        editing = true
-        Task { @MainActor in selection = TextSelection(insertionPoint: String.Index(utf16Offset: end, in: filled)) }
+        if own == nil { sources.stop(at: .presets) }
+        field.insert(variable.token, into: text)
     }
 
     private static func title(of preset: String) -> String {
@@ -1156,6 +1136,159 @@ private struct PreviewOptions: View {
             HStack {
                 ValueSlider(value: value, range: range, step: step)
                 ValueField(title, value: value, range: range, step: step, unit: unit)
+            }
+        }
+    }
+}
+
+@MainActor
+private final class PreviewFieldController {
+    weak var field: NSTextField?
+    var lastSelection: NSRange?
+    var isUpdatingFromSwiftUI = false
+
+    func resetCursor() {
+        lastSelection = nil
+    }
+
+    func insert(_ token: String, into text: Binding<String>) {
+        if let field, let editor = field.currentEditor() as? NSTextView {
+            if editor.hasMarkedText() { editor.unmarkText() }
+            let range = editor.selectedRange()
+            editor.breakUndoCoalescing()
+            if editor.shouldChangeText(in: range, replacementString: token) {
+                editor.replaceCharacters(in: range, with: token)
+                editor.didChangeText()
+                editor.scrollRangeToVisible(editor.selectedRange())
+            }
+            return
+        }
+
+        let current = text.wrappedValue as NSString
+        func snapped(_ location: Int) -> Int {
+            let clamped = min(max(location, 0), current.length)
+            return clamped >= current.length ? current.length : current.rangeOfComposedCharacterSequence(at: clamped).location
+        }
+        let lower = snapped(lastSelection?.location ?? current.length)
+        let upper = max(lower, snapped(lastSelection.map { $0.location + $0.length } ?? current.length))
+        let filled = current.replacingCharacters(in: NSRange(location: lower, length: upper - lower), with: token)
+        let end = lower + (token as NSString).length
+
+        isUpdatingFromSwiftUI = true
+        text.wrappedValue = filled
+        field?.stringValue = filled
+        isUpdatingFromSwiftUI = false
+
+        if let field, field.window?.makeFirstResponder(field) == true,
+           let editor = field.currentEditor() as? NSTextView {
+            let caret = NSRange(location: end, length: 0)
+            editor.selectedRange = caret
+            editor.scrollRangeToVisible(caret)
+        }
+        lastSelection = NSRange(location: end, length: 0)
+    }
+}
+
+// AppKit NSTextField rather than SwiftUI's TextField with TextSelection, whose selection updates before text on macOS and uses UTF-16 indices that reject or trap against the previous string.
+private struct PreviewTextField: NSViewRepresentable {
+    let text: Binding<String>
+    let prompt: String
+    let disabled: Bool
+    let controller: PreviewFieldController
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    func makeNSView(context: Context) -> NSTextField {
+        let field = NSTextField()
+        field.isBordered = false
+        field.isBezeled = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = .systemFont(ofSize: NSFont.systemFontSize)
+        field.lineBreakMode = .byClipping
+        field.usesSingleLineMode = true
+        field.cell?.isScrollable = true
+        field.cell?.wraps = false
+        field.contentType = NSTextContentType(rawValue: "none")
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.delegate = context.coordinator
+        context.coordinator.attach(to: field)
+        controller.field = field
+        apply(to: field)
+        return field
+    }
+
+    func updateNSView(_ field: NSTextField, context: Context) {
+        context.coordinator.parent = self
+        controller.field = field
+        apply(to: field)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSTextField, context: Context) -> CGSize? {
+        let height = nsView.intrinsicContentSize.height
+        guard let width = proposal.width, width.isFinite else { return nil }
+        return CGSize(width: width, height: height)
+    }
+
+    private func apply(to field: NSTextField) {
+        field.placeholderString = prompt
+        field.isEnabled = !disabled
+        let displayed = disabled ? "" : text.wrappedValue
+        if disabled, field.currentEditor() != nil {
+            field.window?.makeFirstResponder(nil)
+        }
+        if let editor = field.currentEditor() as? NSTextView, editor.hasMarkedText() { return }
+        if field.stringValue != displayed {
+            controller.isUpdatingFromSwiftUI = true
+            field.stringValue = displayed
+            if let editor = field.currentEditor() as? NSTextView {
+                let end = (displayed as NSString).length
+                editor.selectedRange = NSRange(location: end, length: 0)
+            }
+            controller.isUpdatingFromSwiftUI = false
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var parent: PreviewTextField
+        weak var field: NSTextField?
+        nonisolated(unsafe) private var selectionObserver: Any?
+
+        init(parent: PreviewTextField) { self.parent = parent }
+
+        deinit {
+            if let selectionObserver { NotificationCenter.default.removeObserver(selectionObserver) }
+        }
+
+        func attach(to field: NSTextField) {
+            self.field = field
+            selectionObserver = NotificationCenter.default.addObserver(
+                forName: NSTextView.didChangeSelectionNotification,
+                object: nil,
+                queue: nil
+            ) { [weak self] note in
+                let sender = note.object.map { ObjectIdentifier($0 as AnyObject) }
+                MainActor.assumeIsolated {
+                    guard let self, let field = self.field,
+                          !self.parent.controller.isUpdatingFromSwiftUI,
+                          let editor = field.currentEditor() as? NSTextView,
+                          sender == ObjectIdentifier(editor),
+                          field.window?.firstResponder === editor else { return }
+                    self.parent.controller.lastSelection = editor.selectedRange()
+                }
+            }
+        }
+
+        func controlTextDidChange(_ obj: Notification) {
+            guard !parent.disabled, let field else { return }
+            let value = field.stringValue
+            if parent.text.wrappedValue != value {
+                parent.text.wrappedValue = value
+            }
+            if let editor = field.currentEditor() as? NSTextView {
+                parent.controller.lastSelection = editor.selectedRange()
             }
         }
     }
