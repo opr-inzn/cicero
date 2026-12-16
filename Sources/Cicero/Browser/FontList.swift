@@ -407,6 +407,11 @@ struct FontList: View {
     @State private var dragMinContentWidth: CGFloat = 0
     @State private var containerWidth: CGFloat = 0
     @State private var scrollsVertically = false
+    @State private var totalHeight: CGFloat = 0
+    @State private var styleAnchor: SelectedStyle?
+    @State private var styleBase: [SelectedStyle] = []
+    @AppStorage(PreviewPaneSettings.isShownKey) private var showsPreviewPane = false
+    @AppStorage(PreviewPaneSettings.heightKey) private var previewPaneHeight = PreviewPaneSettings.defaultHeight
     @FocusState private var focused: Bool
     @Binding var visibleWidth: CGFloat
     @Binding var visibleHeight: CGFloat
@@ -459,7 +464,7 @@ struct FontList: View {
                                 FontStyleRow(family: row.family, style: style, columns: columns, widths: widths, rowWidth: contentWidth,
                                              isStriped: !(visualRow + 1 + styleIndex).isMultiple(of: 2),
                                              model: model, moving: moved,
-                                             isSelected: model.selectedStyle == SelectedStyle(familyID: row.id, faceID: style.id))
+                                             isSelected: model.selectedStyles.contains(SelectedStyle(familyID: row.id, faceID: style.id)))
                                     .id(StyleRowID(familyID: row.id, faceID: style.id))
                                     .contentShape(.rect)
                                     .onAppear {
@@ -469,7 +474,7 @@ struct FontList: View {
                                     }
                                     .onTapGesture {
                                         focused = true
-                                        model.selectedStyle = SelectedStyle(familyID: row.id, faceID: style.id)
+                                        clickStyle(SelectedStyle(familyID: row.id, faceID: style.id), in: families)
                                         if let event = NSApp.currentEvent, event.clickCount == 2,
                                            event.modifierFlags.isDisjoint(with: [.command, .shift, .control, .option]) {
                                             model.openFamilyID = row.id
@@ -477,10 +482,15 @@ struct FontList: View {
                                         }
                                     }
                                     .contextMenu {
-                                        StyleMenu(family: row.family, face: style, model: model)
+                                        let targets = selectedStyleTargets(including: SelectedStyle(familyID: row.id, faceID: style.id), in: families)
+                                        if targets.count > 1 {
+                                            StyleMenu(styles: targets, model: model)
+                                        } else {
+                                            StyleMenu(family: row.family, face: style, model: model)
+                                        }
                                     }
-                                    .styleDrag(of: row.family, { [style] }) { style in
-                                        FontText(text: "\(row.family.name) \(style.face.styleName)", face: style.face, size: 20, weight: style.face.styleWeight)
+                                    .styleDrag { selectedStyleTargets(including: SelectedStyle(familyID: row.id, faceID: style.id), in: families, or: (row.family, style)) } preview: { family, style in
+                                        FontText(text: "\(family.name) \(style.face.styleName)", face: style.face, size: 20, weight: style.face.styleWeight)
                                             .padding(.horizontal, 12)
                                             .padding(.vertical, 6)
                                             .background(.background, in: .rect(cornerRadius: 8))
@@ -501,7 +511,7 @@ struct FontList: View {
                 // The container size alone: in a scroll view that scrolls sideways, it already leaves out the sidebar and the Info panel, which the content insets name again, but not a scroll bar that always shows.
                 ScrollMetrics(width: $0.containerSize.width,
                               offset: $0.contentOffset.x + $0.contentInsets.leading,
-                              scrollsVertically: $0.contentSize.height > $0.containerSize.height + 0.5)
+                              scrollsVertically: $0.contentSize.height > $0.containerSize.height - $0.contentInsets.bottom + 0.5)
             } action: { _, metrics in
                 if metrics.width != containerWidth || metrics.scrollsVertically != scrollsVertically {
                     containerWidth = metrics.width
@@ -526,10 +536,24 @@ struct FontList: View {
                                  onHorizontalArrow: { handleHorizontalArrow($0, in: families) },
                                  onVerticalArrow: { handleVerticalArrow($0, extending: $1, in: families, proxy: proxy) }))
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if showsPreviewPane, !isEmpty {
+                PreviewPane(families: families, totalHeight: totalHeight)
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { totalHeight = $0 }
+        .overlay(alignment: .bottom) {
+            if !isEmpty {
+                PaneDropArea(height: showsPreviewPane ? PreviewPaneSettings.shownHeight(previewPaneHeight, total: totalHeight) + PreviewPaneSettings.dividerHeight
+                                                      : PreviewPaneSettings.closedDropHeight)
+            }
+        }
+        .focusedSceneValue(\.previewPane, isCovered ? nil : PreviewPaneAction(isShown: showsPreviewPane) { showsPreviewPane.toggle() })
         .onDisappear { model.selectedStyle = nil }
         .onChange(of: FamilyOrder(families)) {
-            if let selected = model.selectedStyle, !families.contains(where: { $0.id == selected.familyID }) {
-                model.selectedStyle = nil
+            let shown = Set(families.map(\.id))
+            if model.selectedStyles.contains(where: { !shown.contains($0.familyID) }) {
+                model.selectedStyles.removeAll { !shown.contains($0.familyID) }
             }
         }
         .onChange(of: model.shownSort, initial: true) {
@@ -567,9 +591,10 @@ struct FontList: View {
                 expandedIDs = Set(rows.lazy.filter { $0.family.faces.count > 1 }.map(\.id))
             } else {
                 expandedIDs = []
-                if let selected = model.selectedStyle {
-                    model.selectedIDs = [selected.familyID]
-                    anchor = SelectionAnchor(id: selected.familyID)
+                if !model.selectedStyles.isEmpty {
+                    let ids = model.selectedStyles.map(\.familyID)
+                    model.selectedIDs = Set(ids)
+                    anchor = SelectionAnchor(id: ids.last)
                 }
             }
             return
@@ -582,9 +607,14 @@ struct FontList: View {
             }
         } else {
             expandedIDs.remove(family.id)
-            if model.selectedStyle?.familyID == family.id {
-                model.selectedIDs = [family.id]
-                anchor = SelectionAnchor(id: family.id)
+            if model.selectedStyles.contains(where: { $0.familyID == family.id }) {
+                let others = model.selectedStyles.filter { $0.familyID != family.id }
+                if others.isEmpty {
+                    model.selectedIDs = [family.id]
+                    anchor = SelectionAnchor(id: family.id)
+                } else {
+                    model.selectedStyles = others
+                }
             }
         }
     }
@@ -616,7 +646,16 @@ struct FontList: View {
 
     private func handleVerticalArrow(_ step: Int, extending: Bool, in families: [Family], proxy: ScrollViewProxy) -> Bool {
         guard !families.isEmpty, model.selectedStyle != nil || !expandedIDs.isEmpty else { return false }
-        if extending { return model.selectedStyle != nil }
+        if extending {
+            guard let cursor = model.selectedStyle else { return false }
+            let order = visibleStyles(in: families)
+            guard let index = order.firstIndex(of: cursor) else { return true }
+            let next = index + step
+            guard order.indices.contains(next) else { return true }
+            selectStyles(from: styleStart, to: order[next], in: order)
+            proxy.scrollTo(StyleRowID(familyID: order[next].familyID, faceID: order[next].faceID))
+            return true
+        }
         if let selected = model.selectedStyle,
            let familyIndex = families.firstIndex(where: { $0.id == selected.familyID }) {
             let family = families[familyIndex]
@@ -667,6 +706,58 @@ struct FontList: View {
             }
         }
         return false
+    }
+
+    private var styleStart: SelectedStyle? {
+        styleAnchor.flatMap { model.selectedStyles.contains($0) ? $0 : nil } ?? model.selectedStyles.first
+    }
+
+    private func visibleStyles(in families: [Family]) -> [SelectedStyle] {
+        families.flatMap { family in
+            family.faces.count > 1 && expandedIDs.contains(family.id) ? family.faces.map { SelectedStyle(familyID: family.id, faceID: $0.id) } : []
+        }
+    }
+
+    private func clickStyle(_ clicked: SelectedStyle, in families: [Family]) {
+        let flags = NSEvent.modifierFlags
+        if flags.contains(.shift), !model.selectedStyles.isEmpty {
+            selectStyles(from: styleStart, to: clicked, in: visibleStyles(in: families))
+        } else if flags.contains(.command) {
+            if model.selectedStyles.contains(clicked) {
+                model.selectedStyles.removeAll { $0 == clicked }
+            } else {
+                model.selectedStyles.append(clicked)
+            }
+            styleBase = model.selectedStyles.filter { $0 != clicked }
+            styleAnchor = clicked
+        } else {
+            model.selectedStyle = clicked
+            styleBase = []
+            styleAnchor = clicked
+        }
+    }
+
+    private func selectStyles(from start: SelectedStyle?, to end: SelectedStyle, in order: [SelectedStyle]) {
+        guard let start, let from = order.firstIndex(of: start), let to = order.firstIndex(of: end) else {
+            model.selectedStyle = end
+            styleBase = []
+            styleAnchor = end
+            return
+        }
+        let range = from <= to ? Array(order[from...to]) : Array(order[to...from].reversed())
+        let keepsBase = styleBase.allSatisfy(model.selectedStyles.contains)
+        let base = keepsBase ? styleBase.filter { !range.contains($0) && order.contains($0) } : []
+        if !keepsBase { styleBase = [] }
+        model.selectedStyles = base + range
+        styleAnchor = start
+    }
+
+    private func selectedStyleTargets(including style: SelectedStyle, in families: [Family], or single: (family: Family, face: LibraryFace)? = nil) -> [(family: Family, face: LibraryFace)] {
+        guard model.selectedStyles.count > 1, model.selectedStyles.contains(style) else { return single.map { [$0] } ?? [] }
+        let chosen = Set(model.selectedStyles)
+        return families.flatMap { family in
+            family.faces.filter { chosen.contains(SelectedStyle(familyID: family.id, faceID: $0.id)) }.map { (family, $0) }
+        }
     }
 
     private var allColumns: [FontListColumn] {
@@ -831,6 +922,7 @@ struct FontList: View {
                 }
             }
             Divider()
+            Toggle("Preview Pane", isOn: $showsPreviewPane)
             Button("Fit Columns to Window") { fitToWindow(columns) }
         }
     }

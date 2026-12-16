@@ -327,6 +327,7 @@ struct FamilyKeys: ViewModifier {
             model.openFamilyID = shown.family.id
             return .handled
         }
+        if model.selectedStyles.count > 1 { return .ignored }
         if let selected = model.selectedStyle {
             model.openFamilyID = selected.familyID
             model.pageStyleID = selected.faceID

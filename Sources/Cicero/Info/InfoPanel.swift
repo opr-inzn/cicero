@@ -485,6 +485,9 @@ private struct InfoPanel: View {
         // The same view from one family to the next, so what its rows work out stays until the next family's is ready.
         if let open = model.openFamily {
             FamilyInfo(family: open, face: open.regular)
+        } else if model.selectedStyles.count > 1 {
+            EmptyState("\(model.selectedStyles.count.plain) Styles Selected", systemImage: "info.circle",
+                       description: Text("Select a single family to see its info."))
         } else if let selected = model.selectedStyle, let family = model.family(selected.familyID),
                   let face = family.faces.first(where: { $0.id == selected.faceID }) {
             FamilyInfo(family: family, face: face, showsStyle: true)

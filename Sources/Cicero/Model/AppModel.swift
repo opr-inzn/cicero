@@ -3,7 +3,7 @@ import CoreText
 import Observation
 import CiceroCore
 
-struct SelectedStyle: Equatable {
+struct SelectedStyle: Hashable {
     let familyID: String
     let faceID: FaceID
 }
@@ -175,19 +175,31 @@ final class AppModel {
         didSet {
             if selectedItems != oldValue {
                 keepsOwnOrder = true
-                if selectedStyle != nil { selectedStyle = nil }
+                if !selectedStyles.isEmpty { selectedStyles = [] }
             }
         }
     }
     var selectedIDs: Set<String> = [] {
-        didSet { if !selectedIDs.isEmpty, selectedStyle != nil { selectedStyle = nil } }
+        didSet { if !selectedIDs.isEmpty, !selectedStyles.isEmpty { selectedStyles = [] } }
+    }
+    var selectedStyles: [SelectedStyle] = [] {
+        didSet { if !selectedStyles.isEmpty, !selectedIDs.isEmpty { selectedIDs = [] } }
     }
     var selectedStyle: SelectedStyle? {
-        didSet { if selectedStyle != nil, !selectedIDs.isEmpty { selectedIDs = [] } }
+        get { selectedStyles.last }
+        set { selectedStyles = newValue.map { [$0] } ?? [] }
     }
     var selectedStyleTarget: (family: Family, face: LibraryFace)? {
-        guard let selected = selectedStyle,
-              let family = family(selected.familyID),
+        guard openFamilyID == nil else { return nil }
+        return selectedStyle.flatMap(styleTarget)
+    }
+    var selectedStyleTargets: [(family: Family, face: LibraryFace)] {
+        guard openFamilyID == nil else { return [] }
+        return selectedStyles.compactMap(styleTarget)
+    }
+
+    private func styleTarget(_ selected: SelectedStyle) -> (family: Family, face: LibraryFace)? {
+        guard let family = family(selected.familyID),
               let face = family.faces.first(where: { $0.id == selected.faceID }) else { return nil }
         return (family, face)
     }
@@ -807,6 +819,9 @@ final class AppModel {
         }
         refreshGroups()
         selectedIDs = selectedIDs.filter { new.family($0) != nil }
+        if selectedStyles.contains(where: { style in new.family(style.familyID)?.faces.contains { $0.id == style.faceID } != true }) {
+            selectedStyles.removeAll { style in new.family(style.familyID)?.faces.contains { $0.id == style.faceID } != true }
+        }
         if let open = openFamilyID, new.family(open) == nil { openFamilyID = nil }
         if compareEntries.contains(where: { new.family($0.familyID) == nil }) { compareEntries.removeAll { new.family($0.familyID) == nil } }
         if let similar = similarFamilyID, new.family(similar) == nil { endSimilar() }

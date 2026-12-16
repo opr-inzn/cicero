@@ -165,8 +165,7 @@ private struct FolderMembershipMenuItems: View {
 }
 
 struct StyleMenu: View {
-    let family: Family
-    let faces: [LibraryFace]
+    let styles: [(family: Family, face: LibraryFace)]
     let model: AppModel
 
     init(family: Family, face: LibraryFace, model: AppModel) {
@@ -174,19 +173,28 @@ struct StyleMenu: View {
     }
 
     init(family: Family, faces: [LibraryFace], model: AppModel) {
-        self.family = family
-        self.faces = faces
+        self.init(styles: faces.map { (family, $0) }, model: model)
+    }
+
+    init(styles: [(family: Family, face: LibraryFace)], model: AppModel) {
+        self.styles = styles
         self.model = model
     }
 
     var body: some View {
-        let one = faces.count == 1 ? faces[0] : nil
+        let faces = styles.map(\.face)
+        let one = styles.count == 1 ? styles[0] : nil
+        let families = styles.reduce(into: [Family]()) { list, style in
+            if !list.contains(where: { $0.id == style.family.id }) { list.append(style.family) }
+        }
+        let family = families.count == 1 ? families[0] : nil
         let names = faces.map(\.face.postScriptName)
-        let present = faces.filter { !$0.isMissingFile }
-        if let one { Text(one.state.label) } else { Text("\(faces.count.plain) Styles") }
+        let present = styles.filter { !$0.face.isMissingFile }
+        let title = one.map { "\($0.family.name) \($0.face.face.styleName)" } ?? family?.name
+        if let one { Text(one.face.state.label) } else { Text("\(styles.count.plain) Styles") }
         if !faces.allSatisfy({ $0.state.source == .macOS || $0.isAdobeFonts }) {
             Button(one == nil ? "Activate Styles" : "Activate Style", systemImage: "checkmark.seal") {
-                model.activate(faces, title: one.map { "\(family.name) \($0.face.styleName)" } ?? family.name, inShownLocation: !model.shownPlaces.isEmpty)
+                model.activate(faces, title: title ?? String(localized: "\(styles.count.plain) Styles"), inShownLocation: !model.shownPlaces.isEmpty)
             }
             .disabled(!faces.contains(where: \.canActivate))
             Button(one == nil ? "Activate Styles Temporarily" : "Activate Style Temporarily", systemImage: "clock") {
@@ -203,28 +211,29 @@ struct StyleMenu: View {
         Menu {
             FolderMembershipMenuItems(parentID: nil, model: model) { setID in
                 Binding(
-                    get: { faces.allSatisfy { model.isMember($0, of: family, in: setID) } },
-                    set: { member in faces.forEach { model.setMembership(member, for: $0, of: family, in: setID) } }
+                    get: { styles.allSatisfy { model.isMember($0.face, of: $0.family, in: setID) } },
+                    set: { member in styles.forEach { model.setMembership(member, for: $0.face, of: $0.family, in: setID) } }
                 )
             }
             if !model.data.sets.isEmpty { Divider() }
             Button("New Folder from Selection", systemImage: "folder.badge.plus") {
-                model.prompt("New Folder", confirm: "Create") { model.addSet(named: $0, styles: [family.id: names]) }
+                let byFamily = Dictionary(grouping: styles, by: \.family.id).mapValues { $0.map(\.face.face.postScriptName) }
+                model.prompt("New Folder", confirm: "Create") { model.addSet(named: $0, styles: byFamily) }
             }
         } label: {
             Label(one == nil ? "Add Styles to Folder" : "Add Style to Folder", systemImage: SidebarSection.sets.icon)
         }
         Divider()
         if let one {
-            Button("Show Similar Fonts", systemImage: "sparkle.magnifyingglass") { model.showSimilar(to: family, style: one) }
-                .disabled(!model.canShowSimilar(family, style: one))
+            Button("Show Similar Fonts", systemImage: "sparkle.magnifyingglass") { model.showSimilar(to: one.family, style: one.face) }
+                .disabled(!model.canShowSimilar(one.family, style: one.face))
             Divider()
         }
-        Button("Reveal in Finder", systemImage: "finder") { model.reveal(paths: present.map(\.face.path)) }
+        Button("Reveal in Finder", systemImage: "finder") { model.reveal(paths: present.map(\.face.face.path)) }
             .disabled(present.isEmpty)
         Button(one == nil ? "Export Styles" : "Export Style", systemImage: "square.and.arrow.up") {
-            let ids = Set(faces.map(\.id))
-            model.exportFonts([family], named: one.map { "\(family.name) \($0.face.styleName)" } ?? family.name, including: { ids.contains($1.id) })
+            let chosen = Set(styles.map { SelectedStyle(familyID: $0.family.id, faceID: $0.face.id) })
+            model.exportFonts(families, named: title, including: { chosen.contains(SelectedStyle(familyID: $0.id, faceID: $1.id)) })
         }
         .disabled(present.isEmpty)
         Button(one == nil ? "Copy PostScript Names" : "Copy PostScript Name", systemImage: "doc.on.doc") {
@@ -232,13 +241,14 @@ struct StyleMenu: View {
             NSPasteboard.general.setString(names.joined(separator: "\n"), forType: .string)
         }
         Divider()
-        Section(family.name) {
-            OrganizingMenus(families: [family], model: model)
+        if let family {
+            Section(family.name) {
+                OrganizingMenus(families: [family], model: model)
+            }
+            Divider()
         }
-        Divider()
         Button(one == nil ? "Move Styles to Trash" : "Move Style to Trash", systemImage: "trash") {
-            model.requestTrash(present, removing: present.count == family.faces.count ? [family.id] : [],
-                               title: present.count == 1 ? "“\(family.name) \(present[0].face.styleName)”" : "\(present.count.plain) Styles of “\(family.name)”")
+            model.requestTrash(styles: styles)
         }
         .disabled(present.isEmpty)
     }

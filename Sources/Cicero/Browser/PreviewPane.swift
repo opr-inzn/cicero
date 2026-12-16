@@ -1,0 +1,311 @@
+import AppKit
+import CiceroCore
+import SwiftUI
+
+enum PreviewPaneSettings {
+    static let isShownKey = "fontList.showsPreviewPane"
+    static let heightKey = "fontList.previewPaneHeight"
+    static let defaultHeight = 300.0
+    static let minHeight: CGFloat = 120
+    static let minListHeight: CGFloat = 160
+    static let closingHeight: CGFloat = 60
+    static let closedDropHeight: CGFloat = 120
+    static let dividerHeight: CGFloat = 1
+
+    static func shownHeight(_ saved: Double, total: CGFloat) -> CGFloat {
+        guard total > 0 else { return max(CGFloat(saved), minHeight) }
+        return min(max(CGFloat(saved), minHeight), maxHeight(total: total))
+    }
+
+    static func maxHeight(total: CGFloat) -> CGFloat {
+        max(minHeight, total - minListHeight)
+    }
+}
+
+struct PaneStyle {
+    let family: Family
+    let face: LibraryFace
+
+    var id: SelectedStyle { SelectedStyle(familyID: family.id, faceID: face.id) }
+}
+
+extension AppModel {
+    func previewPaneStyles(in families: [Family]) -> [PaneStyle] {
+        if !selectedStyles.isEmpty {
+            let chosen = Set(selectedStyles)
+            return families.flatMap { family in
+                family.faces.filter { chosen.contains(SelectedStyle(familyID: family.id, faceID: $0.id)) }.map { PaneStyle(family: family, face: $0) }
+            }
+        }
+        let shown = shownSelection
+        guard !shown.isEmpty else { return [] }
+        return families.filter { shown.contains($0.id) }.flatMap { family in family.faces.map { PaneStyle(family: family, face: $0) } }
+    }
+
+    func select(_ drags: [FontDrag]) {
+        let shown = Set(visibleFamilies.map(\.id))
+        var styles: [SelectedStyle] = []
+        var families: Set<String> = []
+        for drag in drags {
+            if let name = drag.style, let id = drag.families.first {
+                if shown.contains(id), let face = family(id)?.faces.first(where: { $0.face.postScriptName == name }) {
+                    styles.append(SelectedStyle(familyID: id, faceID: face.id))
+                }
+            } else {
+                families.formUnion(drag.families.filter(shown.contains))
+            }
+        }
+        if !styles.isEmpty {
+            selectedStyles = styles
+        } else if !families.isEmpty {
+            selectedIDs = families
+        }
+    }
+}
+
+struct PreviewPaneAction {
+    let isShown: Bool
+    let toggle: () -> Void
+
+    func callAsFunction() { toggle() }
+}
+
+extension FocusedValues {
+    @Entry var previewPane: PreviewPaneAction?
+}
+
+@Observable
+final class PaneDropZone {
+    static let shared = PaneDropZone()
+    var rect: CGRect?
+    var isOver = false
+}
+
+struct PaneDropArea: View {
+    let height: CGFloat
+
+    var body: some View {
+        let zone = PaneDropZone.shared
+        Color.clear
+            .frame(height: height)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { zone.rect = $0 }
+            .onDisappear { zone.rect = nil }
+            .overlay {
+                if zone.isOver {
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(Color.canvas)
+                        .overlay { RoundedRectangle(cornerRadius: 12).fill(Color.accentColor.opacity(0.12)) }
+                        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.accentColor, lineWidth: 2) }
+                        .overlay {
+                            Label("Show in Preview Pane", systemImage: "rectangle.split.1x2")
+                                .font(.headline)
+                                .foregroundStyle(Color.accentColor)
+                        }
+                        .padding(4)
+                        .transition(.move(edge: .bottom))
+                }
+            }
+            .animation(.snappy(duration: 0.25), value: zone.isOver)
+            .allowsHitTesting(false)
+    }
+}
+
+struct PreviewPane: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage(PreviewPaneSettings.isShownKey) private var isShown = false
+    @AppStorage(PreviewPaneSettings.heightKey) private var savedHeight = PreviewPaneSettings.defaultHeight
+    @State private var dragHeight: CGFloat?
+    let families: [Family]
+    let totalHeight: CGFloat
+
+    var body: some View {
+        let maxHeight = PreviewPaneSettings.maxHeight(total: totalHeight)
+        let height = dragHeight.map { min(max($0, 0), maxHeight) } ?? PreviewPaneSettings.shownHeight(savedHeight, total: totalHeight)
+        VStack(spacing: 0) {
+            Divider()
+            PreviewPaneContent(families: families)
+                .frame(height: height)
+                .clipped()
+        }
+        .background(Color.canvas)
+        .overlay(alignment: .top) {
+            PaneDivider { start, translation in
+                dragHeight = start - translation
+            } endResize: {
+                guard let proposed = dragHeight else { return }
+                dragHeight = nil
+                if proposed < PreviewPaneSettings.closingHeight {
+                    isShown = false
+                } else {
+                    savedHeight = Double(min(max(proposed, PreviewPaneSettings.minHeight), maxHeight))
+                }
+            } startHeight: {
+                height
+            }
+            .offset(y: -PaneDivider.hitHeight / 2)
+        }
+    }
+}
+
+private struct PreviewPaneContent: View {
+    @Environment(AppModel.self) private var model
+    @Environment(PreviewSettings.self) private var preview
+    let families: [Family]
+
+    @State private var order: [SelectedStyle] = []
+    @State private var moving: (id: SelectedStyle, from: Int, translation: CGFloat)?
+    @GestureState private var isMoving = false
+
+    var body: some View {
+        let selected = model.previewPaneStyles(in: families)
+        let styles = ordered(selected)
+        let itemHeight = (preview.size * 1.35).rounded(.up) + 44
+        let target = moving.map { min(max($0.from + Int(($0.translation / itemHeight).rounded()), 0), styles.count - 1) }
+        Group {
+            if styles.isEmpty {
+                Text("Select fonts to see them here.")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView(.vertical) {
+                    // Every item the same height: a lazy stack with items of very different heights can loop forever while it estimates them.
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(styles.enumerated()), id: \.element.id) { index, style in
+                            let isMoving = moving?.id == style.id
+                            PreviewPaneItem(family: style.family, style: style.face)
+                                .frame(height: itemHeight, alignment: .topLeading)
+                                .background(isMoving ? Color.canvas : .clear)
+                                .clipped()
+                                .shadow(color: .black.opacity(isMoving ? 0.15 : 0), radius: 8, y: 2)
+                                .offset(y: isMoving ? moving?.translation ?? 0 : shift(index, target: target, itemHeight: itemHeight))
+                                .zIndex(isMoving ? 1 : 0)
+                                .animation(isMoving ? nil : .snappy(duration: 0.2), value: target)
+                                .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .global)
+                                    .updating($isMoving) { _, state, _ in state = true }
+                                    .onChanged { drag in moving = (style.id, index, drag.translation.height) }
+                                    .onEnded { _ in move(styles, to: target) })
+                        }
+                    }
+                }
+                .id(selected.first?.id)
+                // A cancelled drag never ends.
+                .onChange(of: isMoving) { _, now in if !now { move(styles, to: target) } }
+                .onChange(of: styles.prefix(40).map(\.id), initial: true) {
+                    FontLoader.shared.prefetch(styles.prefix(40).map(\.face.face))
+                }
+            }
+        }
+    }
+
+    private func ordered(_ styles: [PaneStyle]) -> [PaneStyle] {
+        guard !order.isEmpty else { return styles }
+        let places = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        return styles.enumerated()
+            .sorted { (places[$0.element.id] ?? Int.max, $0.offset) < (places[$1.element.id] ?? Int.max, $1.offset) }
+            .map(\.element)
+    }
+
+    private func shift(_ index: Int, target: Int?, itemHeight: CGFloat) -> CGFloat {
+        guard let moving, let target else { return 0 }
+        if moving.from < target, index > moving.from, index <= target { return -itemHeight }
+        if target < moving.from, index >= target, index < moving.from { return itemHeight }
+        return 0
+    }
+
+    private func move(_ styles: [PaneStyle], to target: Int?) {
+        guard let moving, let target else { return }
+        var ids = styles.map(\.id)
+        ids.move(fromOffsets: [moving.from], toOffset: target > moving.from ? target + 1 : target)
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            order = ids
+            self.moving = nil
+        }
+    }
+}
+
+private struct PreviewPaneItem: View {
+    @Environment(AppModel.self) private var model
+    @Environment(PreviewSettings.self) private var preview
+    let family: Family
+    let style: LibraryFace
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("\(family.name) \(style.face.styleName)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            FontText(
+                text: model.scriptSamples.text(preview.text(for: family, face: style.face), for: style.face), face: style.face,
+                size: preview.size, weight: style.face.styleWeight, variations: model.variations(for: family, face: style.id),
+                features: model.searchFeatures, resolvesFigures: true, showsPlaceholder: true
+            )
+            .fixedSize(horizontal: true, vertical: false)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, ListRowBackground.contentInset)
+        .padding(.top, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .overlay(alignment: .bottom) { Divider() }
+        .contentShape(.rect)
+        .onTapGesture(count: 2) {
+            model.openFamilyID = family.id
+            model.pageStyleID = style.id
+        }
+        .contextMenu { StyleMenu(family: family, face: style, model: model) }
+    }
+}
+
+private struct PaneDivider: View {
+    static let hitHeight: CGFloat = 8
+    let resize: (CGFloat, CGFloat) -> Void
+    let endResize: () -> Void
+    let startHeight: () -> CGFloat
+    @GestureState private var isResizing = false
+    @State private var isOver = false
+    @State private var start: CGFloat?
+
+    var body: some View {
+        Color.clear
+            .frame(maxWidth: .infinity)
+            .frame(height: Self.hitHeight)
+            .contentShape(.rect)
+            .onContinuousHover { phase in
+                if case .active = phase {
+                    isOver = true
+                    NSCursor.resizeUpDown.set()
+                } else {
+                    isOver = false
+                    if !isResizing { NSCursor.arrow.set() }
+                }
+            }
+            // Measured in the window, where the point doesn't move with the divider.
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .updating($isResizing) { _, state, _ in state = true }
+                .onChanged { drag in
+                    NSCursor.resizeUpDown.set()
+                    let begin = start ?? startHeight()
+                    start = begin
+                    resize(begin, drag.translation.height)
+                }
+                .onEnded { _ in finish() })
+            // A cancelled drag never ends.
+            .onChange(of: isResizing) { _, now in
+                if !now {
+                    finish()
+                    if !isOver { NSCursor.arrow.set() }
+                }
+            }
+            .onDisappear {
+                if isOver || isResizing { NSCursor.arrow.set() }
+            }
+    }
+
+    private func finish() {
+        guard start != nil else { return }
+        start = nil
+        endResize()
+    }
+}
