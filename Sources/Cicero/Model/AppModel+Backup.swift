@@ -24,7 +24,7 @@ extension AppModel {
             let showsMembers = list.0 == nil && list.1 == nil && list.2 == nil
             let export = { [self] in
                 guard Set(items) == selectedItems, search == (appliedSearch, searchRules, searchMatchAll), list == (documentList, similarFamilyID, externalSimilar, similarStyleID) else {
-                    return showToast("The selection or search changed, so nothing was exported")
+                    return showToast(String(localized: "The selection or search changed, so nothing was exported"))
                 }
                 var including: (Family, LibraryFace) -> Bool = { _, _ in true }
                 if showsMembers, items.contains(where: { if case .set = $0 { true } else { false } }) {
@@ -122,7 +122,16 @@ extension AppModel {
         let backup = backup
         let current = data
         let saved = await Task.detached(priority: .userInitiated) { (try? backup.saveSnapshot(current, named: name)) != nil }.value
-        if !saved { showToast("Couldn’t save the current setup first, so nothing was \(done)") }
+        if !saved {
+            let message = switch done {
+            case "restored": String(localized: "Couldn’t save the current setup first, so nothing was restored")
+            case "imported": String(localized: "Couldn’t save the current setup first, so nothing was imported")
+            case "copied": String(localized: "Couldn’t save the current setup first, so nothing was copied")
+            case "changed": String(localized: "Couldn’t save the current setup first, so nothing was changed")
+            default: String(localized: "Couldn’t save the current setup first, so nothing was \(done)")
+            }
+            showToast(message)
+        }
         return saved
     }
 
@@ -160,7 +169,7 @@ extension AppModel {
         panel.allowsMultipleSelection = false
         panel.prompt = String(localized: "Choose")
         panel.message = String(localized: "Choose a Cicero backup to restore.")
-        guard panel.runModal() == .OK, let url = panel.url, await downloadFirst([url.path], files: String(localized: "Backup"), to: .restore) else { return nil }
+        guard panel.runModal() == .OK, let url = panel.url, await downloadFirst([url.path], files: .backups, to: .restore) else { return nil }
         do {
             return try await LibraryBackup.open(url)
         } catch let failure as LibraryBackup.Failure {
@@ -264,27 +273,27 @@ extension AppModel {
         var parts: [String] = []
         if settings {
             let folders = data.sets.count, smart = data.smartSets.count
-            if folders > 0 { parts.append(folders == 1 ? "1 folder" : "\(folders.plain) folders") }
-            if smart > 0 { parts.append(smart == 1 ? "1 smart folder" : "\(smart.plain) smart folders") }
-            if parts.isEmpty { parts.append("your settings") }
+            if folders > 0 { parts.append(folders == 1 ? String(localized: "1 folder") : String(localized: "\(folders.plain) folders")) }
+            if smart > 0 { parts.append(smart == 1 ? String(localized: "1 smart folder") : String(localized: "\(smart.plain) smart folders")) }
+            if parts.isEmpty { parts.append(String(localized: "your settings")) }
         }
         if let fonts {
             let count = fonts.restored + fonts.fallback
-            parts.append(count == 1 ? "1 font file" : "\(count.plain) font files")
+            parts.append(count == 1 ? String(localized: "1 font file") : String(localized: "\(count.plain) font files"))
         }
         var notes: [String] = []
         if let fonts, fonts.skipped > 0 {
-            notes.append(fonts.skipped == 1 ? "1 was already there" : "\(fonts.skipped.plain) were already there")
+            notes.append(fonts.skipped == 1 ? String(localized: "1 was already there") : String(localized: "\(fonts.skipped.plain) were already there"))
         }
         if let fonts, fonts.fallback > 0 {
             notes.append(fonts.fallback == 1
-                ? "1 couldn’t be restored to its original location and is in ~/\(LibraryBackup.fallbackFolderPath)"
-                : "\(fonts.fallback.plain) couldn’t be restored to their original locations and are in ~/\(LibraryBackup.fallbackFolderPath)")
+                ? String(localized: "1 couldn’t be restored to its original location and is in ~/\(LibraryBackup.fallbackFolderPath)")
+                : String(localized: "\(fonts.fallback.plain) couldn’t be restored to their original locations and are in ~/\(LibraryBackup.fallbackFolderPath)"))
         }
         if let fonts, fonts.failed > 0 {
-            notes.append("\(fonts.failed.plain) couldn’t be written")
+            notes.append(String(localized: "\(fonts.failed.plain) couldn’t be written"))
         }
-        return (["Restored " + parts.listed()] + notes).joined(separator: "; ")
+        return ([String(localized: "Restored \(parts.listed())")] + notes).joined(separator: "; ")
     }
 }
 

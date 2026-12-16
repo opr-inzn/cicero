@@ -164,9 +164,11 @@ final class AppSetWatcher {
             let others = result.failed.count - failedOnline.count
             let newlyActive = Set(activeForAppSets).subtracting(before)
             let activatedFor = wanted.filter { newlyActive.contains($0.key) }
-            let activated = "\(FontNames.describe(self.faces(inFiles: newlyActive)) ?? "Fonts") activated for \(self.appNames(wanting: activatedFor.isEmpty ? wanted : activatedFor))"
+            let apps = self.appNames(wanting: activatedFor.isEmpty ? wanted : activatedFor)
+            let activated = FontNames.describe(self.faces(inFiles: newlyActive)).map { String(localized: "\($0) activated for \(apps)") }
+                ?? String(localized: "Fonts activated for \(apps)")
             if !result.failed.isEmpty {
-                let first = others > 0 ? "Couldn’t activate \(others.plain) of \((others + result.succeeded).plain) files" : result.succeeded > 0 ? activated : nil
+                let first = others > 0 ? String(localized: "Couldn’t activate \(others.plain) of \((others + result.succeeded).plain) files") : result.succeeded > 0 ? activated : nil
                 model.showToast([first, untold > 0 ? Self.onlineOnlyMessage(untold) : nil].compactMap(\.self).joined(separator: ". "))
             } else if result.succeeded > 0 {
                 model.showToast(untold > 0 ? activated + ". " + Self.onlineOnlyMessage(untold) : activated)
@@ -192,8 +194,8 @@ final class AppSetWatcher {
     }
 
     private static func onlineOnlyMessage(_ count: Int) -> String {
-        count == 1 ? "1 font file is online only, so it wasn’t activated. Download it first"
-            : "\(count.plain) font files are online only, so they weren’t activated. Download them first"
+        count == 1 ? String(localized: "1 font file is online only, so it wasn’t activated. Download it first")
+            : String(localized: "\(count.plain) font files are online only, so they weren’t activated. Download them first")
     }
 
     private func restoreRequests() {

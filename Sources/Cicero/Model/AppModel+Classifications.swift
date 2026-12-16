@@ -46,7 +46,7 @@ extension AppModel {
     }
 
     func newClassification(for families: [Family] = []) {
-        prompt("New Classification", confirm: "Create") { self.addClassification(named: $0, to: families) }
+        prompt(String(localized: "New Classification"), confirm: String(localized: "Create")) { self.addClassification(named: $0, to: families) }
     }
 
     func addClassification(named name: String, to families: [Family] = []) {

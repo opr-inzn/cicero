@@ -76,12 +76,16 @@ struct MainWindow: View {
             Button("Cancel", role: .cancel) {}
         } message: { request in
             let styles = request.plan.alsoTurnsOff
-            let shown = styles.count > 6 ? Array(styles.prefix(5)) + ["\(styles.count - 5) more"] : styles
+            let shown = styles.count > 6 ? Array(styles.prefix(5)) + [String(localized: "\((styles.count - 5).plain) more")] : styles
             let named = shown.listed()
-            Text("The file being deactivated also contains \(named). \(styles.count == 1 ? "It will be deactivated" : "They will be deactivated") too.")
+            if styles.count == 1 {
+                Text("The file being deactivated also contains \(named). It will be deactivated too.")
+            } else {
+                Text("The file being deactivated also contains \(named). They will be deactivated too.")
+            }
         }
         .alert(
-            model.trashPlan.map { "Move \($0.title) to the Trash?" } ?? "",
+            model.trashPlan.map { String(localized: "Move \($0.title) to the Trash?") } ?? "",
             isPresented: Binding(get: { model.trashPlan != nil }, set: { if !$0 { model.trashPlan = nil } }),
             presenting: model.trashPlan
         ) { plan in
@@ -156,22 +160,30 @@ struct MainWindow: View {
     }
 
     static func trashMessage(_ plan: TrashPlan) -> String {
+        let count = plan.paths.count.plain
         var parts = [plan.paths.count == 1
-            ? "1 font file will be moved to the Trash and deactivated in every app."
-            : "\(plan.paths.count.plain) font files\(plan.includesCopies ? ", including copies in other folders," : "") will be moved to the Trash and deactivated in every app."]
+            ? String(localized: "1 font file will be moved to the Trash and deactivated in every app.")
+            : plan.includesCopies
+                ? String(localized: "\(count) font files, including copies in other folders, will be moved to the Trash and deactivated in every app.")
+                : String(localized: "\(count) font files will be moved to the Trash and deactivated in every app.")]
         if !plan.otherFamilies.isEmpty {
-            let names = plan.otherFamilies.count > 3 ? plan.otherFamilies.prefix(3).joined(separator: ", ") + " and others" : plan.otherFamilies.listed()
-            let files = plan.paths.count == 1 ? "The file also contains" : "Some files also contain"
-            if plan.spareCopiesOf != nil {
-                let keep = plan.otherFamilies.count == 1 ? "which keeps its other copies" : "which keep their other copies"
-                parts.append("\(files) \(names), \(keep).")
-            } else {
-                parts.append("\(files) \(names), which will be removed too.")
+            let names = plan.otherFamilies.count > 3
+                ? String(localized: "\(plan.otherFamilies.prefix(3).joined(separator: ", ")) and others")
+                : plan.otherFamilies.listed()
+            let oneFile = plan.paths.count == 1, oneFamily = plan.otherFamilies.count == 1
+            let others = switch (plan.spareCopiesOf != nil, oneFile, oneFamily) {
+            case (true, true, true): String(localized: "The file also contains \(names), which keeps its other copies.")
+            case (true, true, false): String(localized: "The file also contains \(names), which keep their other copies.")
+            case (true, false, true): String(localized: "Some files also contain \(names), which keeps its other copies.")
+            case (true, false, false): String(localized: "Some files also contain \(names), which keep their other copies.")
+            case (false, true, _): String(localized: "The file also contains \(names), which will be removed too.")
+            case (false, false, _): String(localized: "Some files also contain \(names), which will be removed too.")
             }
+            parts.append(others)
         }
-        if plan.leavesOnlyAdobeFonts { parts.append("Only the copy from Adobe Fonts will be left. Creative Cloud can remove it at any time.") }
-        if plan.protectedCount > 0 { parts.append("Files that come with macOS or an app stay where they are.") }
-        parts.append(plan.paths.count == 1 ? "You can put it back from the Trash." : "You can put them back from the Trash.")
+        if plan.leavesOnlyAdobeFonts { parts.append(String(localized: "Only the copy from Adobe Fonts will be left. Creative Cloud can remove it at any time.")) }
+        if plan.protectedCount > 0 { parts.append(String(localized: "Files that come with macOS or an app stay where they are.")) }
+        parts.append(plan.paths.count == 1 ? String(localized: "You can put it back from the Trash.") : String(localized: "You can put them back from the Trash."))
         return parts.joined(separator: " ")
     }
 }
@@ -364,7 +376,7 @@ private struct LocationSwitchAlert: ViewModifier {
 
     private static func title(_ request: LocationSwitchRequest) -> String {
         let one = Set(request.plan.switches.compactMap { $0.others.isEmpty ? nil : $0.target?.face.familyName }).count <= 1
-        return one ? "Activate Copy in \(request.source) Instead?" : "Activate Copies in \(request.source) Instead?"
+        return one ? String(localized: "Activate Copy in \(request.source) Instead?") : String(localized: "Activate Copies in \(request.source) Instead?")
     }
 
     private func message(_ request: LocationSwitchRequest) -> String {
@@ -373,23 +385,35 @@ private struct LocationSwitchAlert: ViewModifier {
         let otherCopies = request.plan.others.map(FaceCopy.init)
         let others = model.activeCopyPlaces(otherCopies)
         let oneOther = Set(otherCopies.map(model.activeCopyPlace)).count <= 1 && request.plan.switches.allSatisfy { $0.others.count <= 1 }
-        var parts = [
-            families.count <= 1
-                ? "Activating the copy of \(families.first ?? "this font") in \(request.source) will deactivate the active \(oneOther ? "copy" : "copies") \(others)."
-                : "Activating the copies of \(families.listed()) in \(request.source) will deactivate the active copies \(others).",
-        ]
+        let source = request.source
+        let first = switch (families.count <= 1 ? families.first : nil, families.count <= 1, oneOther) {
+        case (let family?, _, true): String(localized: "Activating the copy of \(family) in \(source) will deactivate the active copy \(others).")
+        case (let family?, _, false): String(localized: "Activating the copy of \(family) in \(source) will deactivate the active copies \(others).")
+        case (nil, true, true): String(localized: "Activating the copy of this font in \(source) will deactivate the active copy \(others).")
+        case (nil, true, false): String(localized: "Activating the copy of this font in \(source) will deactivate the active copies \(others).")
+        case (nil, false, _): String(localized: "Activating the copies of \(families.listed()) in \(source) will deactivate the active copies \(others).")
+        }
+        var parts = [first]
         if !request.plan.alsoTurnsOff.isEmpty {
             let styles = request.plan.alsoTurnsOff
-            let shown = styles.count > 6 ? Array(styles.prefix(5)) + ["\(styles.count - 5) more"] : styles
+            let shown = (styles.count > 6 ? Array(styles.prefix(5)) + [String(localized: "\((styles.count - 5).plain) more")] : styles).listed()
             let shared = request.plan.others.filter { request.plan.sharedFiles.contains($0.face.path) }
             let files = Set(shared.map(\.face.path)).count
             let places = model.activeCopyPlaces(shared.map(FaceCopy.init))
-            parts.append((files <= 1 ? "The file \(places) also contains" : "The files \(places) also contain") + " \(shown.listed()). \(styles.count == 1 ? "It" : "They") will be deactivated too.")
+            let shares = switch (files <= 1, styles.count == 1) {
+            case (true, true): String(localized: "The file \(places) also contains \(shown). It will be deactivated too.")
+            case (true, false): String(localized: "The file \(places) also contains \(shown). They will be deactivated too.")
+            case (false, true): String(localized: "The files \(places) also contain \(shown). It will be deactivated too.")
+            case (false, false): String(localized: "The files \(places) also contain \(shown). They will be deactivated too.")
+            }
+            parts.append(shares)
         }
         if !request.plan.locked.isEmpty {
             let locked = model.familyNames(of: request.plan.locked.map(\.face))
             let places = model.activeCopyPlaces(request.plan.locked.flatMap(\.copies))
-            parts.append(locked.count <= 1 ? "\(locked.first ?? "This font") is active \(places) and will not change." : "\(locked.listed()) are active \(places) and will not change.")
+            parts.append(locked.count <= 1
+                ? locked.first.map { String(localized: "\($0) is active \(places) and will not change.") } ?? String(localized: "This font is active \(places) and will not change.")
+                : String(localized: "\(locked.listed()) are active \(places) and will not change."))
         }
         return parts.joined(separator: " ")
     }
@@ -426,39 +450,43 @@ private struct ReplaceAlerts: ViewModifier {
     }
 
     static func openAppsTitle(_ prompt: OpenAppsReplacePrompt) -> String {
-        "Replace Fonts While \(prompt.apps.listed()) \(prompt.apps.count == 1 ? "Is" : "Are") Open?"
+        prompt.apps.count == 1
+            ? String(localized: "Replace Fonts While \(prompt.apps.listed()) Is Open?")
+            : String(localized: "Replace Fonts While \(prompt.apps.listed()) Are Open?")
     }
 
     static func openAppsMessage(_ prompt: OpenAppsReplacePrompt) -> String {
         prompt.apps.count == 1
-            ? "\(prompt.apps[0]) will keep using the old version until it restarts, and open documents may show the wrong characters. Quit it first, or restart it afterward."
-            : "\(prompt.apps.listed()) will keep using the old version until they restart, and open documents may show the wrong characters. Quit them first, or restart them afterward."
+            ? String(localized: "\(prompt.apps[0]) will keep using the old version until it restarts, and open documents may show the wrong characters. Quit it first, or restart it afterward.")
+            : String(localized: "\(prompt.apps.listed()) will keep using the old version until they restart, and open documents may show the wrong characters. Quit them first, or restart them afterward.")
     }
 
     private func replaceTitle(_ prompt: DuplicatePrompt) -> String {
         let warned = prompt.duplicates.filter(model.warnsBeforeReplacing)
         guard warned.count == 1 else {
-            return warned.allSatisfy(\.replacesSeveralCopies) ? "Replace Fonts in More Than One Place?" : "Replace These Fonts?"
+            return warned.allSatisfy(\.replacesSeveralCopies) ? String(localized: "Replace Fonts in More Than One Place?") : String(localized: "Replace These Fonts?")
         }
         let one = warned[0]
-        return one.replacesSeveralCopies ? "Replace \(one.family) in \(one.replacements.count) Places?"
-            : "Replace \(one.family) \(model.replacedPlaces(one))?"
+        return one.replacesSeveralCopies ? String(localized: "Replace \(one.family) in \(one.replacements.count.plain) Places?")
+            : String(localized: "Replace \(one.family) \(model.replacedPlaces(one))?")
     }
 
     private func replaceMessage(_ prompt: DuplicatePrompt) -> String {
         let several = prompt.duplicates.filter(model.warnsBeforeReplacing)
-        var lines = several.prefix(3).map { "\($0.family) is \(model.replacedPlaces($0))." }
-        if several.count > 3 { lines.append("And \(several.count - 3) more.") }
+        var lines = several.prefix(3).map { String(localized: "\($0.family) is \(model.replacedPlaces($0)).") }
+        if several.count > 3 { lines.append(String(localized: "And \((several.count - 3).plain) more.")) }
         let spare = several.map { ($0.family, model.spareCopies($0).count) }.filter { $0.1 > 0 }
         guard !spare.isEmpty else {
-            let files = several.reduce(0) { $0 + $1.replacements.count } == 1 ? "The file goes" : "Each of these files goes"
-            return (lines + ["\(files) to the Trash, and the added one takes its place."]).joined(separator: " ")
+            let goes = several.reduce(0) { $0 + $1.replacements.count } == 1
+                ? String(localized: "The file goes to the Trash, and the added one takes its place.")
+                : String(localized: "Each of these files goes to the Trash, and the added one takes its place.")
+            return (lines + [goes]).joined(separator: " ")
         }
         let families = spare.map(\.0)
         let spares = spare.reduce(0) { $0 + $1.1 } == 1
-            ? "Cicero’s copy of \(families[0]) in your Fonts folder will be moved to the Trash, since the new copy in Cicero’s library takes over."
-            : "Cicero’s copies of \(families.listed()) in your Fonts folder will be moved to the Trash, since the new copies in Cicero’s library take over."
-        return (lines + ["Each of these files goes to the Trash, and the added one takes its place.", spares]).joined(separator: " ")
+            ? String(localized: "Cicero’s copy of \(families[0]) in your Fonts folder will be moved to the Trash, since the new copy in Cicero’s library takes over.")
+            : String(localized: "Cicero’s copies of \(families.listed()) in your Fonts folder will be moved to the Trash, since the new copies in Cicero’s library take over.")
+        return (lines + [String(localized: "Each of these files goes to the Trash, and the added one takes its place."), spares]).joined(separator: " ")
     }
 }
 

@@ -411,7 +411,7 @@ final class AppModel {
 
     private func begin() {
         store.onFailedWrite { [weak self] in
-            Task { @MainActor in self?.showToast("Cicero couldn’t save the last change. Check that the disk has space and can be written to.") }
+            Task { @MainActor in self?.showToast(String(localized: "Cicero couldn’t save the last change. Check that the disk has space and can be written to.")) }
         }
         let center = NotificationCenter.default
         center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
@@ -1096,7 +1096,7 @@ final class AppModel {
 
     var quitWaitMessage: String? {
         if let job { return job.waitMessage }
-        return isWorking ? "Cicero is still changing fonts. Try again when it’s done" : nil
+        return isWorking ? String(localized: "Cicero is still changing fonts. Try again when it’s done") : nil
     }
 
     func finishWork(within limit: Duration) async -> Bool {
@@ -1433,10 +1433,10 @@ enum LibraryJob: Equatable {
 
     var waitMessage: String {
         switch self {
-        case .importing, .copyingEarlierImport: "Wait for the import to finish first"
-        case .restoring: "Wait for the restore to finish first"
-        case .backingUp: "Wait for the backup to finish first"
-        case .clearingCaches: "Wait for the font caches to be cleared first"
+        case .importing, .copyingEarlierImport: String(localized: "Wait for the import to finish first")
+        case .restoring: String(localized: "Wait for the restore to finish first")
+        case .backingUp: String(localized: "Wait for the backup to finish first")
+        case .clearingCaches: String(localized: "Wait for the font caches to be cleared first")
         }
     }
 }
@@ -1458,39 +1458,57 @@ struct DownloadScope: Hashable {
     }
 }
 
+enum DownloadedFiles {
+    case fontFiles, files, backups
+}
+
 enum DownloadReason {
     case turnOn, add, replace, checkAdded, backUp, export, restore, readFonts, importing, move, useWithApps
 
-    func purpose(one: Bool) -> String {
-        let it = one ? "it" : "them"
+    func question(one: Bool, size: String) -> String {
+        if one {
+            return switch self {
+            case .turnOn: String(localized: "It’s online only, so it isn’t on this Mac. To turn it on, Cicero downloads \(size).")
+            case .add: String(localized: "It’s online only, so it isn’t on this Mac. To add it, Cicero downloads \(size).")
+            case .replace: String(localized: "It’s online only, so it isn’t on this Mac. To replace fonts with it, Cicero downloads \(size).")
+            case .checkAdded: String(localized: "It’s online only, so it isn’t on this Mac. To check it against the fonts you add, Cicero downloads \(size).")
+            case .backUp: String(localized: "It’s online only, so it isn’t on this Mac. To back it up, Cicero downloads \(size).")
+            case .export: String(localized: "It’s online only, so it isn’t on this Mac. To export it, Cicero downloads \(size).")
+            case .restore: String(localized: "It’s online only, so it isn’t on this Mac. To restore it, Cicero downloads \(size).")
+            case .readFonts: String(localized: "It’s online only, so it isn’t on this Mac. To read its fonts, Cicero downloads \(size).")
+            case .importing: String(localized: "It’s online only, so it isn’t on this Mac. To import it, Cicero downloads \(size).")
+            case .move: String(localized: "It’s online only, so it isn’t on this Mac. To move it with Cicero’s Library, Cicero downloads \(size).")
+            case .useWithApps: String(localized: "It’s online only, so it isn’t on this Mac. So the apps can use it, Cicero downloads \(size).")
+            }
+        }
         return switch self {
-        case .turnOn: "To turn \(it) on"
-        case .add: "To add \(it)"
-        case .replace: "To replace fonts with \(it)"
-        case .checkAdded: "To check \(it) against the fonts you add"
-        case .backUp: "To back \(it) up"
-        case .export: "To export \(it)"
-        case .restore: "To restore \(it)"
-        case .readFonts: one ? "To read its fonts" : "To read their fonts"
-        case .importing: "To import \(it)"
-        case .move: "To move \(it) with Cicero’s Library"
-        case .useWithApps: "So the apps can use \(it)"
+        case .turnOn: String(localized: "They’re online only, so they aren’t on this Mac. To turn them on, Cicero downloads \(size).")
+        case .add: String(localized: "They’re online only, so they aren’t on this Mac. To add them, Cicero downloads \(size).")
+        case .replace: String(localized: "They’re online only, so they aren’t on this Mac. To replace fonts with them, Cicero downloads \(size).")
+        case .checkAdded: String(localized: "They’re online only, so they aren’t on this Mac. To check them against the fonts you add, Cicero downloads \(size).")
+        case .backUp: String(localized: "They’re online only, so they aren’t on this Mac. To back them up, Cicero downloads \(size).")
+        case .export: String(localized: "They’re online only, so they aren’t on this Mac. To export them, Cicero downloads \(size).")
+        case .restore: String(localized: "They’re online only, so they aren’t on this Mac. To restore them, Cicero downloads \(size).")
+        case .readFonts: String(localized: "They’re online only, so they aren’t on this Mac. To read their fonts, Cicero downloads \(size).")
+        case .importing: String(localized: "They’re online only, so they aren’t on this Mac. To import them, Cicero downloads \(size).")
+        case .move: String(localized: "They’re online only, so they aren’t on this Mac. To move them with Cicero’s Library, Cicero downloads \(size).")
+        case .useWithApps: String(localized: "They’re online only, so they aren’t on this Mac. So the apps can use them, Cicero downloads \(size).")
         }
     }
 
     var button: String {
         switch self {
-        case .turnOn: "Download and Turn On"
-        case .add: "Download and Add"
-        case .replace: "Download and Replace"
-        case .checkAdded: "Download and Check"
-        case .backUp: "Download and Back Up"
-        case .export: "Download and Export"
-        case .restore: "Download and Restore"
-        case .readFonts: "Download and Open"
-        case .importing: "Download and Import"
-        case .move: "Download and Move"
-        case .useWithApps: "Download"
+        case .turnOn: String(localized: "Download and Turn On")
+        case .add: String(localized: "Download and Add")
+        case .replace: String(localized: "Download and Replace")
+        case .checkAdded: String(localized: "Download and Check")
+        case .backUp: String(localized: "Download and Back Up")
+        case .export: String(localized: "Download and Export")
+        case .restore: String(localized: "Download and Restore")
+        case .readFonts: String(localized: "Download and Open")
+        case .importing: String(localized: "Download and Import")
+        case .move: String(localized: "Download and Move")
+        case .useWithApps: String(localized: "Download")
         }
     }
 }

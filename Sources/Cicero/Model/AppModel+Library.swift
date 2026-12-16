@@ -423,7 +423,7 @@ extension AppModel {
         let ruleNames = searchRules.flatMap(\.leaves).compactMap { rule -> String? in
             if let style = SearchToken.ruleName(for: rule) { return style }
             return (rule.field == .status ? statuses[rule.value] : rule.sidebarItem).flatMap(title)
-                .map { rule.comparison == .isNot ? "Not \($0)" : $0 }
+                .map { rule.comparison == .isNot ? String(localized: "Not \($0)") : $0 }
         }
         let selected = selectedItems.count > 1 ? orderedSelectionRows.map(\.title) : selectedItems.compactMap(title)
         let names = selected + ruleNames
