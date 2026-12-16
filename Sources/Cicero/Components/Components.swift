@@ -326,7 +326,11 @@ struct VariableTag: View {
 
     var body: some View {
         if family.isVariable {
-            Tag(text: String(localized: "Variable"), tint: .variable, systemImage: "slider.horizontal.3")
+            Image(systemName: "slider.horizontal.3")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Color.variable.opacity(0.9))
+                .frame(height: 14)
+                .fixedSize()
                 .help(help)
         }
     }
