@@ -97,7 +97,7 @@ struct GeneralSettings: View {
                         : "App folders activate fonts only while Cicero is open.")
                 }
                 LabeledContent {
-                    PopUpPicker(options: [(title: "Hide Menu Bar Icon", value: "dock"), (title: "Hide Dock Icon", value: "menuBar"), (title: "Show Both", value: "both")], selection: Binding(
+                    PopUpPicker(options: [(title: String(localized: "Hide Menu Bar Icon"), value: "dock"), (title: String(localized: "Hide Dock Icon"), value: "menuBar"), (title: String(localized: "Show Both"), value: "both")], selection: Binding(
                         get: { !showsDockIcon ? "menuBar" : showsMenuBarIcon ? "both" : "dock" },
                         set: { showsDockIcon = $0 != "menuBar"; showsMenuBarIcon = $0 == "both" }
                     ))

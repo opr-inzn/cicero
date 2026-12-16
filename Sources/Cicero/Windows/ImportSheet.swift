@@ -259,7 +259,7 @@ struct ImportSheet: View {
     private var footer: some View {
         HStack(spacing: 12) {
             if let stage {
-                ImportProgress(stage: stage, starting: "Importing…", estimate: estimate, stacked: false)
+                ImportProgress(stage: stage, starting: String(localized: "Importing…"), estimate: estimate, stacked: false)
             } else if isRereading {
                 ProgressView().controlSize(.small)
                 Text("Reading \(appName)’s library…").font(.callout).foregroundStyle(.secondary)

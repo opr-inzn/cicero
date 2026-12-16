@@ -96,7 +96,9 @@ struct MainWindow: View {
                 .keyboardShortcut(.defaultAction)
             Button("Not Now", role: .cancel) { model.answerGuessing(false) }
         } message: {
-            Text("Many fonts don’t say whether they’re serif, sans serif, script or ornamental. Cicero tries to tell from the shapes of their letters" + (ClassificationGuesser.readsNames ? " and, with Apple Intelligence, from their names" : "") + ", on this Mac. Otherwise they stay Unclassified until you choose a classification. You can change this in Preferences → General.")
+            Text(ClassificationGuesser.readsNames
+                 ? "Many fonts don’t say whether they’re serif, sans serif, script or ornamental. Cicero tries to tell from the shapes of their letters and, with Apple Intelligence, from their names, on this Mac. Otherwise they stay Unclassified until you choose a classification. You can change this in Preferences → General."
+                 : "Many fonts don’t say whether they’re serif, sans serif, script or ornamental. Cicero tries to tell from the shapes of their letters, on this Mac. Otherwise they stay Unclassified until you choose a classification. You can change this in Preferences → General.")
         }
         .alert(
             model.textPrompt?.title ?? "",

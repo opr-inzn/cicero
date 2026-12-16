@@ -186,7 +186,7 @@ private struct FeatureList: View {
                     let defaultSample = otherFigure.flatMap { figureSample(for: control.choices[0], in: control, other: $0, choices: choices, found: found) }
                         ?? Self.plain(control.choices.dropFirst().compactMap { samples[FeatureSamples.key(control, $0)] })
                     Toggle(isOn: Binding { choices.shown(control) == control.choices[0].id } set: { if $0 { choices.select(control.choices[0], in: control) } }) {
-                        label("Default", tag: nil, sample: defaultSample, column: column)
+                        label(String(localized: "Default"), tag: nil, sample: defaultSample, column: column)
                     }
                     .toggleStyle(.checkbox)
                     .disabled(choices.isDisabled(control.choices[0], in: control))

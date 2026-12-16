@@ -20,14 +20,12 @@ struct EarlierImportSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Copy FontExplorer X’s Fonts Into Cicero?").font(.title2.bold())
-                Text("When you imported from FontExplorer X, Cicero added its Font Library as the location “\(name)”. "
-                    + "Imports copy fonts in now, so they keep working when FontExplorer X moves or deletes its files.")
+                Text("When you imported from FontExplorer X, Cicero added its Font Library as the location “\(name)”. Imports copy fonts in now, so they keep working when FontExplorer X moves or deletes its files.")
                 Text(detail).foregroundStyle(.secondary)
                 if !prompt.smartSets.isEmpty {
                     Label(prompt.smartSets.count == 1
                           ? "The smart folder “\(prompt.smartSets[0])” lists the fonts in this location. Without the location, it will be empty."
-                          : "The smart folders \(prompt.smartSets.map { "“\($0)”" }.listed()) list the fonts in this location. "
-                              + "Without the location, they will be empty.",
+                          : "The smart folders \(prompt.smartSets.map { String(localized: "“\($0)”") }.listed()) list the fonts in this location. Without the location, they will be empty.",
                           systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.secondary)
                 }
@@ -39,7 +37,7 @@ struct EarlierImportSheet: View {
             }
             HStack(spacing: 12) {
                 if let stage {
-                    ImportProgress(stage: stage, starting: "Activating fonts…", estimate: estimate, stacked: true)
+                    ImportProgress(stage: stage, starting: String(localized: "Activating fonts…"), estimate: estimate, stacked: true)
                 } else {
                     Text("Your current setup is saved first, in ~/Library/Application Support/Cicero/Backups.").font(.callout).foregroundStyle(.secondary)
                 }
@@ -108,8 +106,13 @@ struct EarlierImportSheet: View {
             }
             task = nil
             if let copied {
-                model.showToast(copied == 0 ? "FontExplorer X’s fonts were in \(model.installPlace) already"
-                    : "Copied \(copied == 1 ? "1 font file" : "\(copied.plain) font files") into \(model.installPlace)")
+                let library = model.data.installsIntoFontLibrary
+                let message = switch copied {
+                case 0: library ? String(localized: "FontExplorer X’s fonts were in Cicero’s Library already") : String(localized: "FontExplorer X’s fonts were in your Fonts folder already")
+                case 1: library ? String(localized: "Copied 1 font file into Cicero’s Library") : String(localized: "Copied 1 font file into your Fonts folder")
+                default: library ? String(localized: "Copied \(copied.plain) font files into Cicero’s Library") : String(localized: "Copied \(copied.plain) font files into your Fonts folder")
+                }
+                model.showToast(message)
             }
             dismiss()
         }
