@@ -51,6 +51,16 @@
         }
       }
     },
+    "%@ %lld minutes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %lld Minuten"
+          }
+        }
+      }
+    },
     "%@ (%@), from %@ to %@, %@ by default": {
       "localizations": {
         "de": {
@@ -551,6 +561,26 @@
         }
       }
     },
+    "%@, %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, %@"
+          }
+        }
+      }
+    },
+    "%@. Fonts you install later go there too. You can change this in Preferences → General.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. Schriften, die Sie später installieren, kommen ebenfalls dorthin. Sie können dies unter Einstellungen → Allgemein ändern."
+          }
+        }
+      }
+    },
     "%lld Families": {
       "localizations": {
         "de": {
@@ -597,6 +627,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld Dateien"
+          }
+        }
+      }
+    },
+    "%lld hours": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Stunden"
+          }
+        }
+      }
+    },
+    "%lld minutes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Minuten"
           }
         }
       }
@@ -831,6 +881,46 @@
         }
       }
     },
+    "1 hour": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Stunde"
+          }
+        }
+      }
+    },
+    "1 minute": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Minute"
+          }
+        }
+      }
+    },
+    "About %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Etwa %@"
+          }
+        }
+      }
+    },
+    "About %@ left": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch etwa %@"
+          }
+        }
+      }
+    },
     "About Cicero": {
       "localizations": {
         "de": {
@@ -891,12 +981,32 @@
         }
       }
     },
+    "Activate Style Temporarily": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schnitt vorübergehend aktivieren"
+          }
+        }
+      }
+    },
     "Activate Styles": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Schnitte aktivieren"
+          }
+        }
+      }
+    },
+    "Activate Styles Temporarily": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schnitte vorübergehend aktivieren"
           }
         }
       }
@@ -1047,6 +1157,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aktiviert Schriften für InDesign, Illustrator und Photoshop, wobei Adobes Dialog „Fehlende Schriften“ dennoch erscheinen kann."
+          }
+        }
+      }
+    },
+    "Activates fonts for InDesign, Illustrator and Photoshop. The missing fonts dialog may still appear.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktiviert Schriften für InDesign, Illustrator und Photoshop. Der Dialog „Fehlende Schriften“ kann dennoch erscheinen."
+          }
+        }
+      }
+    },
+    "Activating fonts…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften werden aktiviert …"
           }
         }
       }
@@ -2931,12 +3061,52 @@
         }
       }
     },
+    "Copied %@ font files into Cicero’s Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriftdateien in Ciceros Bibliothek kopiert"
+          }
+        }
+      }
+    },
+    "Copied %@ font files into your Fonts folder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriftdateien in Ihren Schriften-Ordner kopiert"
+          }
+        }
+      }
+    },
     "Copied %lld files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "%lld Dateien kopiert"
+          }
+        }
+      }
+    },
+    "Copied 1 font file into Cicero’s Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schriftdatei in Ciceros Bibliothek kopiert"
+          }
+        }
+      }
+    },
+    "Copied 1 font file into your Fonts folder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schriftdatei in Ihren Schriften-Ordner kopiert"
           }
         }
       }
@@ -3171,12 +3341,32 @@
         }
       }
     },
+    "Copying %@ font files can take a long time": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Kopieren von %@ Schriftdateien kann lange dauern"
+          }
+        }
+      }
+    },
     "Copying fonts, %@ of %@…": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Schriften werden kopiert, %@ von %@ …"
+          }
+        }
+      }
+    },
+    "Copying into Cicero’s Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopieren in Ciceros Bibliothek"
           }
         }
       }
@@ -4101,6 +4291,16 @@
         }
       }
     },
+    "Dock and menu bar": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dock und Menüleiste"
+          }
+        }
+      }
+    },
     "Done": {
       "localizations": {
         "de": {
@@ -4391,6 +4591,16 @@
         }
       }
     },
+    "Edit Linked Apps": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verknüpfte Apps bearbeiten"
+          }
+        }
+      }
+    },
     "Edit Sidebar": {
       "localizations": {
         "de": {
@@ -4507,6 +4717,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Schriften exportieren"
+          }
+        }
+      }
+    },
+    "Export Style": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schnitt exportieren"
+          }
+        }
+      }
+    },
+    "Export Styles": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schnitte exportieren"
           }
         }
       }
@@ -4667,6 +4897,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bearbeiten der Seitenleiste beenden"
+          }
+        }
+      }
+    },
+    "Fit Columns to Window": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spalten an Fenster anpassen"
           }
         }
       }
@@ -4837,6 +5077,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Schriftgröße in Punkt"
+          }
+        }
+      }
+    },
+    "FontExplorer X’s fonts were in Cicero’s Library already": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schriften aus FontExplorer X waren bereits in Ciceros Bibliothek"
+          }
+        }
+      }
+    },
+    "FontExplorer X’s fonts were in your Fonts folder already": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schriften aus FontExplorer X waren bereits in Ihrem Schriften-Ordner"
           }
         }
       }
@@ -5191,12 +5451,32 @@
         }
       }
     },
+    "Hide Dock Icon": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Symbol im Dock ausblenden"
+          }
+        }
+      }
+    },
     "Hide Info": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Informationen ausblenden"
+          }
+        }
+      }
+    },
+    "Hide Menu Bar Icon": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Symbol in der Menüleiste ausblenden"
           }
         }
       }
@@ -5397,6 +5677,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Importiert aus %@"
+          }
+        }
+      }
+    },
+    "Importing…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird importiert …"
           }
         }
       }
@@ -5881,6 +6171,26 @@
         }
       }
     },
+    "Less than a minute": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weniger als eine Minute"
+          }
+        }
+      }
+    },
+    "Less than a minute left": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch weniger als eine Minute"
+          }
+        }
+      }
+    },
     "Let Cicero classify fonts without a classification": {
       "localizations": {
         "de": {
@@ -6117,6 +6427,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hersteller"
+          }
+        }
+      }
+    },
+    "Many fonts don’t say whether they’re serif, sans serif, script or ornamental. Cicero tries to tell from the shapes of their letters and, with Apple Intelligence, from their names, on this Mac. Otherwise they stay Unclassified until you choose a classification. You can change this in Preferences → General.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viele Schriften geben nicht an, ob sie eine Serifenschrift, serifenlos, eine Schreibschrift oder eine Zierschrift sind. Cicero versucht direkt auf diesem Mac, das an den Formen ihrer Buchstaben und mit Apple Intelligence an ihren Namen zu erkennen. Sonst bleiben sie unter „Unklassifiziert“, bis Sie eine Klassifizierung wählen. Sie können dies unter Einstellungen → Allgemein ändern."
+          }
+        }
+      }
+    },
+    "Many fonts don’t say whether they’re serif, sans serif, script or ornamental. Cicero tries to tell from the shapes of their letters, on this Mac. Otherwise they stay Unclassified until you choose a classification. You can change this in Preferences → General.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viele Schriften geben nicht an, ob sie eine Serifenschrift, serifenlos, eine Schreibschrift oder eine Zierschrift sind. Cicero versucht direkt auf diesem Mac, das an den Formen ihrer Buchstaben zu erkennen. Sonst bleiben sie unter „Unklassifiziert“, bis Sie eine Klassifizierung wählen. Sie können dies unter Einstellungen → Allgemein ändern."
           }
         }
       }
@@ -6487,6 +6817,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neuer intelligenter Ordner"
+          }
+        }
+      }
+    },
+    "New Subfolder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Unterordner"
           }
         }
       }
@@ -7831,6 +8171,16 @@
         }
       }
     },
+    "Remove “%@” from Search": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ aus der Suche entfernen"
+          }
+        }
+      }
+    },
     "Rename": {
       "localizations": {
         "de": {
@@ -8347,6 +8697,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alle anzeigen"
+          }
+        }
+      }
+    },
+    "Show Both": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beide anzeigen"
           }
         }
       }
@@ -9351,6 +9711,26 @@
         }
       }
     },
+    "The smart folder “%@” lists the fonts in this location. Without the location, it will be empty.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der intelligente Ordner „%@“ zeigt die Schriften dieses Speicherorts. Ohne den Speicherort ist er leer."
+          }
+        }
+      }
+    },
+    "The smart folders %@ list the fonts in this location. Without the location, they will be empty.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die intelligenten Ordner %@ zeigen die Schriften dieses Speicherorts. Ohne den Speicherort sind sie leer."
+          }
+        }
+      }
+    },
     "There are no font files in your library.": {
       "localizations": {
         "de": {
@@ -10131,6 +10511,16 @@
         }
       }
     },
+    "When you imported from FontExplorer X, Cicero added its Font Library as the location “%@”. Imports copy fonts in now, so they keep working when FontExplorer X moves or deletes its files.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beim Import aus FontExplorer X hat Cicero dessen Font Library als Speicherort „%@“ hinzugefügt. Beim Import werden Schriften jetzt in Cicero kopiert, damit sie weiter funktionieren, wenn FontExplorer X seine Dateien bewegt oder löscht."
+          }
+        }
+      }
+    },
     "Width": {
       "localizations": {
         "de": {
@@ -10291,6 +10681,16 @@
         }
       }
     },
+    "[Privacy Policy](https://cicero.maximilianinzinger.com/privacy)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Datenschutzrichtlinie](https://cicero.maximilianinzinger.com/privacy)"
+          }
+        }
+      }
+    },
     "active": {
       "localizations": {
         "de": {
@@ -10427,6 +10827,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tage"
+          }
+        }
+      }
+    },
+    "default": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard"
           }
         }
       }
@@ -10671,6 +11081,16 @@
         }
       }
     },
+    "less than a minute": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "weniger als eine Minute"
+          }
+        }
+      }
+    },
     "location": {
       "localizations": {
         "de": {
@@ -10707,6 +11127,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "macOS weist sie %@ zu."
+          }
+        }
+      }
+    },
+    "macOS gets slower with each font in your Fonts folder. With Cicero’s Library, fonts you install later go there too, and Microsoft Office can’t use them.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS wird mit jeder Schrift in Ihrem Schriften-Ordner langsamer. Mit Ciceros Bibliothek kommen später installierte Schriften ebenfalls dorthin, und Microsoft Office kann sie nicht verwenden."
           }
         }
       }
@@ -10761,6 +11191,26 @@
         }
       }
     },
+    "or hours on a busy Mac": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "auf einem ausgelasteten Mac auch Stunden"
+          }
+        }
+      }
+    },
+    "or much longer on a busy Mac": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "auf einem ausgelasteten Mac auch viel länger"
+          }
+        }
+      }
+    },
     "partly active": {
       "localizations": {
         "de": {
@@ -10807,6 +11257,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ihr Schriften-Ordner"
+          }
+        }
+      }
+    },
+    "“%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“"
           }
         }
       }
