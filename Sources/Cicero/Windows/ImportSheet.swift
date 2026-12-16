@@ -150,7 +150,8 @@ struct ImportSheet: View {
         if library.fontFolder != nil || !library.otherFiles.isEmpty {
             section("Fonts") {
                 Text(copies != nil && toCopy.isEmpty ? "They’re in your library already. \(appName)’s own files stay where they are."
-                    : "They’re copied into \(model.installPlace). \(appName)’s own files stay where they are.")
+                    : model.data.installsIntoFontLibrary ? "They’re copied into Cicero’s Library. \(appName)’s own files stay where they are."
+                    : "They’re copied into your Fonts folder. \(appName)’s own files stay where they are.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -523,7 +524,13 @@ struct ImportSheet: View {
         ]
         let made = kinds.filter { $0.0 > 0 }.map { count($0.0, $0.1, $0.2) }
         if !made.isEmpty { lines.append(made.listed() + ".") }
-        if summary.fonts > 0 { lines.append("\(count(summary.fonts, "font file")) copied into \(model.installPlace).") }
+        if summary.fonts > 0 {
+            let library = model.data.installsIntoFontLibrary
+            let one = summary.fonts == 1
+            lines.append(library
+                ? one ? String(localized: "1 font file copied into Cicero’s Library.") : String(localized: "\(summary.fonts.plain) font files copied into Cicero’s Library.")
+                : one ? String(localized: "1 font file copied into your Fonts folder.") : String(localized: "\(summary.fonts.plain) font files copied into your Fonts folder."))
+        }
         if summary.notCopied > 0 {
             lines.append("\(count(summary.notCopied, "font file")) couldn’t be copied. Import again to try \(summary.notCopied == 1 ? "it" : "them") again.")
         }

@@ -25,14 +25,23 @@ struct InstallSheet: View {
                                detail: one ? "Moves the file \(into). The folder it was in stays."
                                    : "Moves the files \(into). The folders they were in stay.") { choose(.move) }
                     }
-                } else {
-                    option(model.data.installsIntoFontLibrary ? "Copy Into Cicero’s Library" : "Copy Into Fonts Folder", icon: "doc.on.doc",
-                           detail: one ? "Copies the file into \(model.installPlace) and activates it. The original stays where it is."
-                               : "Copies the files into \(model.installPlace) and activates them. Originals stay where they are.") { choose(.copy) }
+                } else if model.data.installsIntoFontLibrary {
+                    option(String(localized: "Copy Into Cicero’s Library"), icon: "doc.on.doc",
+                           detail: one ? String(localized: "Copies the file into Cicero’s Library and activates it. The original stays where it is.")
+                               : String(localized: "Copies the files into Cicero’s Library and activates them. Originals stay where they are.")) { choose(.copy) }
                     if prompt.offersMove {
-                        option(model.data.installsIntoFontLibrary ? "Move Into Cicero’s Library" : "Move Into Fonts Folder", icon: "folder",
-                               detail: one ? "Moves the file into \(model.installPlace) and activates it. The folder it was in stays."
-                                   : "Moves the files into \(model.installPlace) and activates them. The folders they were in stay.") { choose(.move) }
+                        option(String(localized: "Move Into Cicero’s Library"), icon: "folder",
+                               detail: one ? String(localized: "Moves the file into Cicero’s Library and activates it. The folder it was in stays.")
+                                   : String(localized: "Moves the files into Cicero’s Library and activates them. The folders they were in stay.")) { choose(.move) }
+                    }
+                } else {
+                    option(String(localized: "Copy Into Fonts Folder"), icon: "doc.on.doc",
+                           detail: one ? String(localized: "Copies the file into your Fonts folder and activates it. The original stays where it is.")
+                               : String(localized: "Copies the files into your Fonts folder and activates them. Originals stay where they are.")) { choose(.copy) }
+                    if prompt.offersMove {
+                        option(String(localized: "Move Into Fonts Folder"), icon: "folder",
+                               detail: one ? String(localized: "Moves the file into your Fonts folder and activates it. The folder it was in stays.")
+                                   : String(localized: "Moves the files into your Fonts folder and activates them. The folders they were in stay.")) { choose(.move) }
                     }
                 }
                 option(one ? "Leave File Where It Is" : "Leave Files Where They Are", icon: "link",
