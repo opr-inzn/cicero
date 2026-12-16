@@ -108,6 +108,7 @@ struct CiceroCommands: Commands {
     @FocusedBinding(\.compareSize) private var compareSize
     @FocusedBinding(\.glyphTileSize) private var glyphTileSize
     @FocusedValue(\.focusSearch) private var focusSearch
+    @FocusedValue(\.fitColumnsToWindow) private var fitColumnsToWindow
 
     private var opensSelection: Bool { LibraryFocus.shared.isKey && model.openFamilyID == nil && (!model.shownSelection.isEmpty || model.selectedStyle != nil) }
 
@@ -213,6 +214,12 @@ struct CiceroCommands: Commands {
             }
             .keyboardShortcut("-", modifiers: .command)
             .disabled(compareSize.map { $0 <= CompareWindow.sizes.lowerBound } ?? tile.map { GlyphsSection.smaller(than: $0) == nil } ?? true)
+            Divider()
+            Button("Fit Columns to Window", systemImage: "arrow.left.and.right.square") {
+                fitColumnsToWindow?()
+            }
+            .keyboardShortcut("0", modifiers: .command)
+            .disabled(fitColumnsToWindow == nil)
         }
         CommandMenu("Fonts") {
             let selection = LibraryFocus.shared.isKey ? model.selectedFamilies : []

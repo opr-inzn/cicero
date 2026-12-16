@@ -25,7 +25,7 @@ extension AppModel {
 }
 
 extension FontListColumn {
-    static let sortable: [FontListColumn] = [.name, .added, .foundry, .year, .rating, .status, .styles]
+    static let sortable: [FontListColumn] = [.name, .added, .foundry, .year, .rating, .status, .styles, .format]
 }
 
 struct FamilyGroup: Identifiable {

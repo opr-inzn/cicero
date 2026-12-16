@@ -88,7 +88,7 @@ struct DeselectsOnEmptyClick: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .frame(minWidth: 0, maxWidth: .infinity, minHeight: height, alignment: .top)
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: height, alignment: .topLeading)
             .background {
                 Color.clear
                     .contentShape(.rect)
@@ -309,7 +309,7 @@ struct FamilyKeys: ViewModifier {
     private func startAtTop() {
         guard model.jumpTargets == nil, lastJump.map({ Date.now.timeIntervalSince($0.date) >= 1 }) ?? true else { return }
         lastTop = .now
-        proxy.scrollTo(ScrollTop.id, anchor: .top)
+        proxy.scrollTo(ScrollTop.id, anchor: .topLeading)
     }
 
     private func stopTyping() {
@@ -319,7 +319,7 @@ struct FamilyKeys: ViewModifier {
     }
 
     private func scrollToTop(_ id: String) {
-        if id == families.first?.id { proxy.scrollTo(ScrollTop.id, anchor: .top) } else { proxy.scrollTo(id, anchor: .top) }
+        if id == families.first?.id { proxy.scrollTo(ScrollTop.id, anchor: .topLeading) } else { proxy.scrollTo(id, anchor: .topLeading) }
     }
 
     private func open() -> KeyPress.Result {
