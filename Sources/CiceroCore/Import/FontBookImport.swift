@@ -34,12 +34,14 @@ public enum FontBookImport {
             library.sets.append(set)
         }
         if !smart.isEmpty {
-            library.notes.append(smart.count == 1 ? "the smart collection “\(smart[0])”"
-                : "the smart collections " + smart.map { "“\($0)”" }.listed())
+            library.notes.append(smart.count == 1 ? String(localized: "the smart collection “\(smart[0])”")
+                : String(localized: "the smart collections \(smart.map { "“\($0)”" }.listed())"))
         }
         if !unreadable.isEmpty {
-            library.notes.append((unreadable.count == 1 ? "the file " : "the files ")
-                + unreadable.map { "“\($0)”" }.listed() + ", which Cicero can’t read")
+            let names = unreadable.map { "“\($0)”" }.listed()
+            library.notes.append(unreadable.count == 1
+                ? String(localized: "the file \(names), which Cicero can’t read")
+                : String(localized: "the files \(names), which Cicero can’t read"))
         }
         return library
     }
