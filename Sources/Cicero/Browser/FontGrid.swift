@@ -361,7 +361,6 @@ private struct Tile: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
                 StatusTag(family: family)
-                VariableTag(family: family)
                 Spacer()
                 ActivationSwitch(family: family, model: model)
             }
@@ -426,9 +425,12 @@ private struct Tile: View {
                             .help(family.rangeLabel)
                     }
                     Spacer(minLength: 0)
-                    Text(family.fileKinds)
-                        .foregroundStyle(.tertiary)
-                        .fixedSize()
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        VariableTag(family: family)
+                        Text(family.fileKinds)
+                    }
+                    .foregroundStyle(.tertiary)
+                    .fixedSize()
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)

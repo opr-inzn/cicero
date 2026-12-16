@@ -323,11 +323,7 @@ struct VariableTag: View {
 
     var body: some View {
         if family.isVariable {
-            Image(systemName: "slider.horizontal.3")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Color.red.opacity(0.9))
-                .frame(height: 14)
-                .fixedSize()
+            Text(Image(systemName: "slider.horizontal.3"))
                 .help(help)
         }
     }

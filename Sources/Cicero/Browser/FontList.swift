@@ -912,7 +912,7 @@ struct FontList: View {
             let text = row.added.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year())
             return (row.hasMultipleAddedDates ? text + "+" : text, "")
         case .format:
-            return (row.format, "")
+            return (row.format, "\(family.isVariable)")
         }
     }
 
@@ -1188,7 +1188,6 @@ private struct FontListRow: View {
                 }
                 if !row.tags.isEmpty { TagDots(dots: row.tags) }
                 StatusTag(family: family)
-                if family.isVariable { VariableTag(family: family) }
             }
         case .preview:
             PreviewCell(family: family, model: model)
@@ -1239,7 +1238,12 @@ private struct FontListRow: View {
                 .optionalHelp(row.tooltip(for: .added, model: model))
             }
         case .format:
-            Text(row.format).foregroundStyle(.secondary).lineLimit(1)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(row.format)
+                VariableTag(family: family)
+            }
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
         }
     }
 }
