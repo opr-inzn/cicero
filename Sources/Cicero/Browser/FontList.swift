@@ -297,12 +297,17 @@ nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
         }
     }
 
+    private static func titleWidth(_ title: String) -> CGFloat {
+        (title as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .semibold)]).width
+    }
+
     static let statusWidth: CGFloat = {
-        let title = (String(localized: "Status") as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .semibold)]).width
         let chevron = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: NSFont.preferredFont(forTextStyle: .caption2).pointSize, weight: .semibold))?.size.width ?? 10
-        return max(52, (title + 8 + chevron + 2).rounded(.up))
+        return max(52, (titleWidth(String(localized: "Status")) + 8 + chevron + 2).rounded(.up))
     }()
+
+    static let formatWidth: CGFloat = (titleWidth(String(localized: "Format")) + 2).rounded(.up)
 
     var defaultWidth: CGFloat? {
         switch self {
@@ -332,7 +337,8 @@ nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
         case .styles, .year: 44
         case .version: 50
         case .rating: 60
-        case .classification, .foundry, .location, .designer, .added, .format: 80
+        case .classification, .foundry, .location, .designer, .added: 80
+        case .format: Self.formatWidth
         case .series, .characterSet: 60
         }
     }
@@ -504,7 +510,7 @@ struct FontList: View {
                         VStack(alignment: .leading, spacing: 0) {
                             HeaderCell(column: column, title: column.title(model), sortColumn: sort, ascending: model.sortsAscending, isMovable: false,
                                        sort: {}, move: { _ in }, endMove: {})
-                                .font(.subheadline.weight(.semibold))
+                                .font(.subheadline)
                                 .padding(.horizontal, FontListRow.inset)
                             ForEach(widest(column, in: rows)) { row in
                                 FontListRow(row: row, columns: [column], widths: [:], isStriped: false, isSelected: false, model: model, moving: nil)
@@ -764,7 +770,7 @@ struct FontList: View {
                 .zIndex(isMoving ? 1 : 0)
             }
         }
-        .font(.subheadline.weight(.semibold))
+        .font(.subheadline)
         .foregroundStyle(.secondary)
         .padding(.horizontal, FontListRow.inset)
         .frame(width: visibleWidth, height: 28)
@@ -1006,7 +1012,7 @@ private struct HeaderCell: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Text(title).lineLimit(1)
+            Text(title).fontWeight(column == sortColumn ? .semibold : .regular).lineLimit(1)
             if column == sortColumn {
                 Spacer(minLength: 0)
                 Image(systemName: ascending ? "chevron.up" : "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
