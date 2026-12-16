@@ -3,7 +3,7 @@ import Foundation
 enum LibraryCache {
     private static let magic: UInt32 = 0x4243_4C43
     private static let legacyVersion: UInt32 = 2
-    private static let version: UInt32 = 3
+    private static let version: UInt32 = 4
 
     struct Decoded: Sendable {
         var library: Library

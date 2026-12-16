@@ -711,7 +711,7 @@ public struct Family: Identifiable, Hashable, Sendable {
             let kind = FontFormat.fileExtension(of: face.face.path).uppercased()
             if !kinds.contains(kind) { kinds.append(kind) }
         }
-        let fileKinds = kinds.sorted().joined(separator: " · ")
+        let fileKinds = kinds.sorted().joined(separator: ", ")
         let fields = Fields(
             name: name, faces: faces, state: state, folderIDs: folderIDs, manufacturer: manufacturer,
             regularIndex: regularIndex, classification: classification, mixesSerifAndSans: mixesSerifAndSans,
