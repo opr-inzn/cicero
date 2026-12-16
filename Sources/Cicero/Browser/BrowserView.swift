@@ -60,11 +60,11 @@ struct BrowserView: View {
                 if let id = model.similarFamilyID {
                     SimilarBar(familyID: id)
                 } else if let list = model.externalSimilar {
-                    ListBar(symbol: "sparkle.magnifyingglass", message: "Families most similar to \(list.name), closest first.") {
+                    ListBar(symbol: "sparkle.magnifyingglass", message: String(localized: "Families most similar to \(list.name), closest first.")) {
                         model.endExternalSimilar()
                     }
                 } else if let list = model.documentList {
-                    ListBar(symbol: "doc.text.magnifyingglass", message: "Fonts used in “\(list.name)” that are in your library.") {
+                    ListBar(symbol: "doc.text.magnifyingglass", message: String(localized: "Fonts used in “\(list.name)” that are in your library.")) {
                         model.endDocumentList()
                     }
                 }
@@ -102,7 +102,7 @@ struct BrowserView: View {
         case .subfolder(let id, let rel)? where !families.isEmpty && model.onlineOnlyCount(inSubfolder: rel, of: id) > 0:
             OnlineOnlyBar(folderID: id, relativePath: rel)
         case .all? where model.onlineOnlyCount(inFolder: WatchedFolder.fontLibraryID) > 0:
-            OnlineOnlyBar(folderID: WatchedFolder.fontLibraryID, relativePath: nil, place: "in \(model.folderName(WatchedFolder.fontLibraryID))")
+            OnlineOnlyBar(folderID: WatchedFolder.fontLibraryID, relativePath: nil, locationName: model.folderName(WatchedFolder.fontLibraryID))
         case .set(let id)? where !families.isEmpty:
             MembersOnlineOnlyBar(paths: model.onlineOnlyPaths(ofSet: id))
         case .tag(let name)? where !families.isEmpty:
@@ -196,8 +196,8 @@ private struct BrowserModePicker: View {
             }
             mode = next
         }
-        ToolbarPicker("View", values: BrowserMode.allCases, selection: selection, title: \.title, symbol: \.icon,
-                      help: "Show as a list or a grid")
+        ToolbarPicker(String(localized: "View"), values: BrowserMode.allCases, selection: selection, title: \.title, symbol: \.icon,
+                      help: String(localized: "Show as a list or a grid"))
     }
 }
 
@@ -219,9 +219,9 @@ private struct ScanCapsule: View {
 
     private func text(for progress: ScanProgress) -> String {
         switch progress {
-        case .finding: "Finding fonts…"
-        case .identifying(let done, let total): "Identifying fonts, \(done.plain) of \(total.plain)…"
-        case .updating(let done, let total): "Updating font details, \(done.plain) of \(total.plain)…"
+        case .finding: String(localized: "Finding fonts…")
+        case .identifying(let done, let total): String(localized: "Identifying fonts, \(done.plain) of \(total.plain)…")
+        case .updating(let done, let total): String(localized: "Updating font details, \(done.plain) of \(total.plain)…")
         }
     }
 }
@@ -230,12 +230,13 @@ private struct OnlineOnlyBar: View {
     @Environment(AppModel.self) private var model
     let folderID: UUID
     let relativePath: String?
-    var place: String?
+    var locationName: String?
 
     var body: some View {
         let scope = DownloadScope(folder: folderID, relativePath: relativePath)
         let paths = model.onlineOnlyFiles(in: scope)
-        OnlineOnlyBanner(paths: paths, service: model.cloudService(holding: paths), place: place, progress: model.downloadProgress(in: scope).map { "Downloading \($0.done.plain) of \($0.total.plain)…" }) {
+        OnlineOnlyBanner(paths: paths, service: model.cloudService(holding: paths), locationName: locationName,
+                         progress: model.downloadProgress(in: scope).map { String(localized: "Downloading \($0.done.plain) of \($0.total.plain)…") }) {
             model.downloadOnlineOnlyFonts(in: scope)
         }
     }
@@ -247,7 +248,7 @@ private struct MembersOnlineOnlyBar: View {
 
     var body: some View {
         if !paths.isEmpty {
-            OnlineOnlyBanner(paths: paths, service: model.cloudService(holding: paths), progress: model.isDownloading(any: paths) ? "Downloading…" : nil) {
+            OnlineOnlyBanner(paths: paths, service: model.cloudService(holding: paths), progress: model.isDownloading(any: paths) ? String(localized: "Downloading…") : nil) {
                 model.downloadUnlisted(paths)
             }
         }
@@ -257,7 +258,7 @@ private struct MembersOnlineOnlyBar: View {
 private struct OnlineOnlyBanner: View {
     let paths: [String]
     let service: ActivationEngine.CloudService?
-    var place: String?
+    var locationName: String?
     let progress: String?
     let download: () -> Void
 
@@ -298,12 +299,12 @@ private struct OnlineOnlyBanner: View {
             case .other, nil: String(localized: "“\(file)” is in a cloud service, not on this Mac.")
             }
         }
-        if let place {
+        if let name = locationName {
             return switch service {
-            case .iCloudDrive: String(localized: "\(paths.count.plain) fonts \(place) aren’t downloaded from iCloud Drive yet.")
-            case .dropbox: String(localized: "\(paths.count.plain) fonts \(place) aren’t downloaded from Dropbox yet.")
-            case .googleDrive: String(localized: "\(paths.count.plain) fonts \(place) aren’t downloaded from Google Drive yet.")
-            case .other, nil: String(localized: "\(paths.count.plain) fonts \(place) aren’t downloaded from the cloud yet.")
+            case .iCloudDrive: String(localized: "\(paths.count.plain) fonts in \(name) aren’t downloaded from iCloud Drive yet.")
+            case .dropbox: String(localized: "\(paths.count.plain) fonts in \(name) aren’t downloaded from Dropbox yet.")
+            case .googleDrive: String(localized: "\(paths.count.plain) fonts in \(name) aren’t downloaded from Google Drive yet.")
+            case .other, nil: String(localized: "\(paths.count.plain) fonts in \(name) aren’t downloaded from the cloud yet.")
             }
         }
         return switch service {
@@ -415,7 +416,7 @@ private struct RulesPanel: View {
                     .truncationMode(.middle)
             }
             if model.searchRules.count > 1 {
-                RulePopUp(label: "Match", selection: $model.searchMatchAll, items: [.option(true, title: "All"), .option(false, title: "Any")])
+                RulePopUp(label: String(localized: "Match"), selection: $model.searchMatchAll, items: [.option(true, title: String(localized: "All")), .option(false, title: String(localized: "Any"))])
                     .padding(.leading, 8)
                 Text("of these rules").foregroundStyle(.secondary)
             }
@@ -494,7 +495,7 @@ private struct FolderOutOfReach: View {
 
     var body: some View {
         let folder = model.folder(folderID)
-        let name = folder?.displayName ?? "This location"
+        let name = folder?.displayName ?? String(localized: "This location")
         switch model.availability(ofFolder: folderID) {
         case .noAccess:
             EmptyState("Cicero Can’t Read “\(name)”", systemImage: "lock",
@@ -629,16 +630,22 @@ private struct EmptyBrowser: View {
             }
         case .characterSet(let id) where model.coverageProgress != nil:
             EmptyState("Checking Characters…", systemImage: "character.textbox",
-                       description: Text("Fonts that include every character in \(model.characterSet(id)?.name ?? "this coverage set") will appear here."))
+                       description: Text(model.characterSet(id).map { String(localized: "Fonts that include every character in \($0.name) will appear here.") }
+                           ?? String(localized: "Fonts that include every character in this coverage set will appear here.")))
         case .characterSet(let id):
             EmptyState("No Fonts with Every Character", systemImage: "character.textbox",
-                       description: Text("None of the fonts in your library include every character in \(model.characterSet(id)?.name ?? "this coverage set")."))
+                       description: Text(model.characterSet(id).map { String(localized: "None of the fonts in your library include every character in \($0.name).") }
+                           ?? String(localized: "None of the fonts in your library include every character in this coverage set.")))
         case .tag:
             EmptyState("No Tagged Fonts", systemImage: "tag",
-                       description: Text("Drag fonts onto \(model.selectedItems.count > 1 ? "a" : "the") tag in the sidebar,\nor right-click a font and choose Tags."))
+                       description: Text(model.selectedItems.count > 1
+                           ? "Drag fonts onto a tag in the sidebar,\nor right-click a font and choose Tags."
+                           : "Drag fonts onto the tag in the sidebar,\nor right-click a font and choose Tags."))
         case .classification:
             EmptyState("No Fonts", systemImage: "textformat",
-                       description: Text("Drag fonts onto \(model.selectedItems.count > 1 ? "a" : "the") classification in the sidebar, or\nright-click a font and choose Classification."))
+                       description: Text(model.selectedItems.count > 1
+                           ? "Drag fonts onto a classification in the sidebar, or\nright-click a font and choose Classification."
+                           : "Drag fonts onto the classification in the sidebar, or\nright-click a font and choose Classification."))
         default:
             EmptyState("No Fonts", systemImage: "textformat")
         }

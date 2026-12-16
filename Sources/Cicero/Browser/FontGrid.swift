@@ -414,11 +414,12 @@ private struct Tile: View {
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     if let online = model.onlineOnlyNote(of: family) {
-                        Text("\(family.rangeLabel) · \(Image(systemName: "icloud.and.arrow.down")) \(online.count.plain) \(online.place)")
+                        let onlineText = Self.onlineOnlyText(online)
+                        Text("\(family.rangeLabel) · \(Image(systemName: "icloud.and.arrow.down")) \(onlineText)")
                             .lineLimit(1)
                             // Small, or the symbol makes the line taller than a card without it.
                             .imageScale(.small)
-                            .help("\(family.rangeLabel) · \(online.count.plain) \(online.place)")
+                            .help("\(family.rangeLabel) · \(onlineText)")
                     } else {
                         Text(family.rangeLabel)
                             .lineLimit(1)
@@ -439,6 +440,15 @@ private struct Tile: View {
         .padding(.horizontal, FontGrid.padding)
         .padding(.vertical, FontGrid.verticalPadding)
         .modifier(FamilyCard(isSelected: isSelected))
+    }
+
+    private static func onlineOnlyText(_ online: OnlineOnlyCardNote) -> String {
+        switch online.service {
+        case .iCloudDrive: String(localized: "\(online.count.plain) in iCloud")
+        case .dropbox: String(localized: "\(online.count.plain) in Dropbox")
+        case .googleDrive: String(localized: "\(online.count.plain) in Google Drive")
+        case .other, nil: String(localized: "\(online.count.plain) online only")
+        }
     }
 }
 
