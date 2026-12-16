@@ -358,15 +358,15 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         }
         let positionOrder = ["Superiors", "Inferiors", "Scientific Inferiors", "Ordinals"]
         var seenPositions = Set<String>()
-        positions = positions.filter { seenPositions.insert($0.checkboxName).inserted }.enumerated().sorted { a, b in
-            let rank = { (choice: Choice, offset: Int) in positionOrder.firstIndex(of: choice.checkboxName) ?? positionOrder.count + offset }
+        positions = positions.filter { seenPositions.insert($0.name).inserted }.enumerated().sorted { a, b in
+            let rank = { (choice: Choice, offset: Int) in positionOrder.firstIndex(of: choice.name) ?? positionOrder.count + offset }
             return rank(a.element, a.offset) < rank(b.element, b.offset)
         }.map(\.element)
         let isInferior = { (choice: Choice) in
-            choice.checkboxName == "Inferiors"
+            choice.name == "Inferiors"
         }
         let isScientific = { (choice: Choice) in
-            choice.checkboxName == "Scientific Inferiors"
+            choice.name == "Scientific Inferiors"
         }
         if let inferior = positions.first(where: isInferior)?.setting, let scientific = positions.first(where: isScientific)?.setting,
            draws(face, with: inferior, sameAs: scientific) {
@@ -1343,6 +1343,31 @@ public struct FontFeatureGroup: Identifiable, Sendable {
             "c2sc": String(localized: "Small Caps"),
             "c2pc": String(localized: "Petite Caps"),
         ]
+
+    public static func shownName(_ name: String) -> String {
+        if let shown = shownNames[name] { return shown }
+        guard let space = name.lastIndex(of: " "), let number = Int(name[name.index(after: space)...]),
+              let shown = shownNames[String(name[..<space])] else { return name }
+        return "\(shown) \(number)"
+    }
+
+    private static let shownNames: [String: String] = [
+        "Default": String(localized: "Default"),
+        "Off": String(localized: "Off"),
+        "On": String(localized: "On"),
+        "Style": String(localized: "Style"),
+        "Width": String(localized: "Width"),
+        "Oldstyle": String(localized: "Oldstyle"),
+        "Lining": String(localized: "Lining"),
+        "Tabular": String(localized: "Tabular"),
+        "Proportional": String(localized: "Proportional"),
+        "Superiors": String(localized: "Superiors"),
+        "Inferiors": String(localized: "Inferiors"),
+        "Scientific Inferiors": String(localized: "Scientific Inferiors"),
+        "Ordinals": String(localized: "Ordinals"),
+        "Fractions": String(localized: "Fractions"),
+        "Stacked Fractions": String(localized: "Stacked Fractions"),
+    ]
 
     static let switchNames: [String: String] = [
         "onum": String(localized: "Oldstyle"),
