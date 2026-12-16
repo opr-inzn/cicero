@@ -22,7 +22,7 @@ struct NewTagSheet: View {
         let taken = model.data.tags.contains(tagName)
         VStack(alignment: .leading, spacing: 14) {
             Text("New Tag").font(.title2.bold())
-            TextField("Name", text: $name, prompt: Text(color?.title ?? "Name"))
+            TextField("Name", text: $name, prompt: Text(color?.title ?? String(localized: "Name")))
                 .noAutoFill()
             HStack(spacing: 6) {
                 swatch(nil)
@@ -67,6 +67,6 @@ struct NewTagSheet: View {
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .help(option?.title ?? "No Color")
+        .help(option?.title ?? String(localized: "No Color"))
     }
 }

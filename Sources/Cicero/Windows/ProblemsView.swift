@@ -291,11 +291,11 @@ private enum ConflictColumn: String, Hashable {
 }
 
 private extension ProblemKind {
-    var groupTitle: String { self == .installedTwice ? "Extra Copies" : title }
+    var groupTitle: String { self == .installedTwice ? String(localized: "Extra Copies") : title }
 
     var groupExplanation: String {
         guard self == .installedTwice else { return explanation }
-        return "The same font is in more than one file. If more than one copy is active, macOS uses only one, so apps may get an older version. You can move selected files to the Trash, and Cicero always keeps at least one copy of each font."
+        return String(localized: "The same font is in more than one file. If more than one copy is active, macOS uses only one, so apps may get an older version. You can move selected files to the Trash, and Cicero always keeps at least one copy of each font.")
     }
 
     var trashesFromTable: Bool { self == .installedTwice || self == .duplicates || self == .unreadable }
@@ -591,9 +591,9 @@ private struct ConflictRowView: View {
 
     private var blocker: String? {
         guard row.problem.kind.trashesFromTable, let path = row.path, !row.problem.trashable.contains(path) else { return nil }
-        if ActiveSource.isAdobeFonts(path) { return "Managed by Creative Cloud. Deactivate this font in Adobe Fonts or Creative Cloud." }
-        if ActivationEngine.isProtected(path) { return "macOS or an app needs this file." }
-        return "This file contains the only copy of a font."
+        if ActiveSource.isAdobeFonts(path) { return String(localized: "Managed by Creative Cloud. Deactivate this font in Adobe Fonts or Creative Cloud.") }
+        if ActivationEngine.isProtected(path) { return String(localized: "macOS or an app needs this file.") }
+        return String(localized: "This file contains the only copy of a font.")
     }
 
     private func toggle(_ isOn: Bool) {
@@ -650,7 +650,7 @@ private struct TrashBar: View {
 
 private struct NewestTag: View {
     var body: some View {
-        Tag(text: "Newest", tint: .green).help("The highest version. Usually the copy to keep.")
+        Tag(text: String(localized: "Newest"), tint: .green).help("The highest version. Usually the copy to keep.")
     }
 }
 
@@ -658,7 +658,7 @@ private struct PreferredTag: View {
     let names: [String]
 
     var body: some View {
-        Tag(text: "Preferred", tint: .blue).help("Apps that ask for \(names.listed()) get this font.")
+        Tag(text: String(localized: "Preferred"), tint: .blue).help("Apps that ask for \(names.listed()) get this font.")
     }
 }
 
@@ -678,7 +678,7 @@ private struct FixButtons: View {
 
     private static func title(_ fix: ProblemFix) -> String {
         guard case .removeFromAdobeFonts(let paths) = fix else { return fix.title }
-        return CreativeCloud.page(for: paths) != nil ? "Manage in Adobe Fonts" : "Manage in Creative Cloud"
+        return CreativeCloud.page(for: paths) != nil ? String(localized: "Manage in Adobe Fonts") : String(localized: "Manage in Creative Cloud")
     }
 
     var body: some View {

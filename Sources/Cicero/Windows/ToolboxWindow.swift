@@ -37,7 +37,7 @@ struct ToolboxWindow: View {
         }
         .toolbar {
             ToolbarItem(placement: .principal) {
-                ToolbarPicker("View", values: ToolboxTab.allCases, selection: $tab, title: \.title)
+                ToolbarPicker(String(localized: "View"), values: ToolboxTab.allCases, selection: $tab, title: \.title)
             }
         }
     }
@@ -346,8 +346,8 @@ private struct LanguagesTab: View {
             let ready = support.languageID == language.id
             let shown = support
             FamilyRowList(sections: ready ? [
-                FamilyRowSection(id: "full", title: "Fully Supported (\(shown.full.rows.count.plain))", families: shown.full, emptyText: "None"),
-                FamilyRowSection(id: "base", title: "Base Characters Only (\(shown.base.rows.count.plain))", families: shown.base, emptyText: "None"),
+                FamilyRowSection(id: "full", title: String(localized: "Fully Supported (\(shown.full.rows.count.plain))"), families: shown.full, emptyText: String(localized: "None")),
+                FamilyRowSection(id: "base", title: String(localized: "Base Characters Only (\(shown.base.rows.count.plain))"), families: shown.base, emptyText: String(localized: "None")),
             ] : [], ids: ready ? shown.ids : [], selection: $selection) { family in
                 HStack(spacing: 12) {
                     HStack(spacing: 6) {
@@ -393,9 +393,9 @@ private struct LanguagesTab: View {
     }
 
     private func facts(_ language: Language, shown: LanguageSupport) -> String {
-        var parts = ["\(language.scripts.joined(separator: ", ")) · \(language.speakers.formatted(.number.notation(.compactName))) speakers"]
+        var parts = [String(localized: "\(language.scripts.joined(separator: ", ")) · \(language.speakers.formatted(.number.notation(.compactName))) speakers")]
         if let progress = model.coverageProgress, shown.languageID == language.id, shown.unindexed > 0 {
-            parts.append("checking characters, \(progress.done.plain) of \(progress.total.plain)…")
+            parts.append(String(localized: "checking characters, \(progress.done.plain) of \(progress.total.plain)…"))
         }
         return parts.joined(separator: " · ")
     }
