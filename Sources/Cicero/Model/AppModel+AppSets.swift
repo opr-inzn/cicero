@@ -23,10 +23,6 @@ extension AppModel {
         data.sets.first { $0.id == id }?.name ?? data.folders.first { $0.id == id }.map { data.named($0).displayName } ?? ""
     }
 
-    func appsOwnerNoun(_ id: UUID) -> String {
-        data.folders.contains { $0.id == id } ? String(localized: "location") : String(localized: "folder")
-    }
-
     func presentAppPicker(for id: UUID) {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.application]

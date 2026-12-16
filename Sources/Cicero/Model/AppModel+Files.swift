@@ -386,8 +386,6 @@ extension AppModel {
 
     var installsAddedFiles: Bool { data.installMethod == .copy || data.installMethod == .move }
 
-    var installPlace: String { data.installsIntoFontLibrary ? String(localized: "Cicero’s Library") : String(localized: "your Fonts folder") }
-
     func addFontFiles(_ paths: [String], resolving duplicates: [AddedDuplicate] = [], choices: [String: DuplicateChoice] = [:],
                       method: InstallMethod? = nil, into location: DropLocation? = nil, then: ((AppModel, Set<String>, AddNote) -> Void)? = nil,
                       askedAboutOpenApps: Bool = false) {
