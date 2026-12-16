@@ -69,11 +69,11 @@ struct LigaturesSection: View {
 
     private func menu(_ ligature: Ligature, in group: LigatureGroup) -> [GridMenuItem] {
         var items = [
-            GridMenuItem(title: "Copy Characters") { copyCharacters(ligature, in: group) },
-            GridMenuItem(title: "Copy as Vector", isEnabled: outline(ligature) != nil) { copyVector(ligature, in: group) },
+            GridMenuItem(title: String(localized: "Copy Characters")) { copyCharacters(ligature, in: group) },
+            GridMenuItem(title: String(localized: "Copy as Vector"), isEnabled: outline(ligature) != nil) { copyVector(ligature, in: group) },
         ]
         if let character = characters[ligature.glyph] {
-            items.append(GridMenuItem(title: "Copy Unicode") { copy(CharacterCodes.unicode(character), shown: CharacterCodes.unicode(character)) })
+            items.append(GridMenuItem(title: String(localized: "Copy Unicode")) { copy(CharacterCodes.unicode(character), shown: CharacterCodes.unicode(character)) })
         }
         return items
     }
@@ -97,9 +97,10 @@ struct LigaturesSection: View {
                     .textSelection(.enabled)
             }
             VStack {
-                let drawn = group.tag == "locl" && !ligature.languages.isEmpty ? "in \(group.name(of: ligature)) text" : "with \(group.name) on"
                 Button("Copy Characters", systemImage: "doc.on.doc") { copyCharacters(ligature, in: group) }
-                    .help("Copy “\(ligature.text)” (appears as this ligature in the preview above, and in other apps \(drawn))")
+                    .help(group.tag == "locl" && !ligature.languages.isEmpty
+                        ? String(localized: "Copy “\(ligature.text)” (appears as this ligature in the preview above, and in other apps in \(group.name(of: ligature)) text)")
+                        : String(localized: "Copy “\(ligature.text)” (appears as this ligature in the preview above, and in other apps with \(group.name) on)"))
                 Button("Copy as Vector", systemImage: "doc.on.doc") { copyVector(ligature, in: group) }
                     .disabled(outline(ligature) == nil)
                     .help("Copy the ligature’s outline as an editable vector shape or SVG code")
@@ -114,13 +115,13 @@ struct LigaturesSection: View {
     private func copy(_ text: String, shown: String) {
         GlyphsSection.copy(text)
         CellPopover.shared.close()
-        model.showToast("\(shown) copied to clipboard")
+        model.showToast(String(localized: "\(shown) copied to clipboard"))
     }
 
     private func copyCharacters(_ ligature: Ligature, in group: LigatureGroup) {
         sampleClip(ligature, in: group).copy()
         CellPopover.shared.close()
-        model.showToast("“\(ligature.text)” copied to clipboard")
+        model.showToast(String(localized: "“\(ligature.text)” copied to clipboard"))
     }
 
     private func sampleClip(_ ligature: Ligature, in group: LigatureGroup) -> SampleClip {
@@ -135,7 +136,7 @@ struct LigaturesSection: View {
         guard let outline = outline(ligature) else { return NSSound.beep() }
         GlyphVectors.copy(outline, style: face.fullName, fallback: Self.fileFallback(ligature), clip: sampleClip(ligature, in: group))
         CellPopover.shared.close()
-        model.showToast("“\(ligature.text)” copied to clipboard as a vector")
+        model.showToast(String(localized: "“\(ligature.text)” copied to clipboard as a vector"))
     }
 
     private func outline(_ ligature: Ligature) -> GlyphOutline? {

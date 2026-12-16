@@ -324,12 +324,12 @@ private struct Header: View {
 
     private var activation: String {
         let partly = family.faces.count { if case .appOnly = $0.state { true } else { false } }
-        let counts = [
-            (family.activeCount, String(localized: "active")),
-            (partly, String(localized: "partly active")),
-            (family.faces.count - family.activeCount - partly, String(localized: "inactive")),
-        ]
-        return counts.filter { $0.0 > 0 }.map { "\($0.0.plain) \($0.1)" }.joined(separator: " · ")
+        let inactive = family.faces.count - family.activeCount - partly
+        var parts: [String] = []
+        if family.activeCount > 0 { parts.append(String(localized: "\(family.activeCount.plain) active")) }
+        if partly > 0 { parts.append(String(localized: "\(partly.plain) partly active")) }
+        if inactive > 0 { parts.append(String(localized: "\(inactive.plain) inactive")) }
+        return parts.joined(separator: " · ")
     }
 
     private var hasAdobeFonts: Bool { family.faces.contains(where: \.isAdobeFonts) }
@@ -705,7 +705,7 @@ private struct TypeTester: View {
 
     private var longestStyleTitle: String {
         var titles = family.faces.map(\.face.styleName)
-        if family.faces.contains(where: { !$0.face.axes.isEmpty }) { titles.append("Custom") }
+        if family.faces.contains(where: { !$0.face.axes.isEmpty }) { titles.append(String(localized: "Custom")) }
         if let cached = Self.longestStyleCache[family.id], cached.titles == titles { return cached.title }
         let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
         let title = titles.max { ($0 as NSString).size(withAttributes: [.font: font]).width < ($1 as NSString).size(withAttributes: [.font: font]).width } ?? ""
@@ -717,18 +717,18 @@ private struct TypeTester: View {
     private func styleTitle(_ choice: StyleChoice) -> String {
         switch choice {
         case .style(let id): family.face(matching: id)?.face.styleName ?? family.regular.face.styleName
-        case .custom: "Custom"
+        case .custom: String(localized: "Custom")
         case .addAnother: ""
         }
     }
 
     @ViewBuilder
     private var sliders: some View {
-        slider("Size", symbol: "textformat", $size, range: 12...240, unit: " pt")
+        slider(String(localized: "Size"), symbol: "textformat", $size, range: 12...240, unit: " pt")
             .help("Font size in points")
-        slider("Tracking", symbol: "arrow.left.and.right.text.vertical", $tracking, range: -10...40, unit: "%")
+        slider(String(localized: "Tracking"), symbol: "arrow.left.and.right.text.vertical", $tracking, range: -10...40, unit: "%")
             .help("Extra space between letters, as a percentage of the em, added to the font’s kerning")
-        slider("Leading", symbol: "arrow.up.and.down.text.horizontal",
+        slider(String(localized: "Leading"), symbol: "arrow.up.and.down.text.horizontal",
                Binding { preview.lineSpacing } set: { preview.lineSpacing = $0 }, range: PreviewSettings.lineSpacings, step: 5, unit: "%")
             .help("Line spacing, as a percentage of the font size")
     }
@@ -1291,7 +1291,7 @@ private struct StyleRows: View {
             return (tag: axis.tag, name: axis.name, width: max(Self.width(fitting: [axis.name], in: headerFont), numbersWidth ?? 0), numbersWidth: numbersWidth)
         }
         let statuses = family.faces.flatMap { style in
-            [style.state.label, "Active", "Inactive"] + (style.app.map { [FaceState.appOnly($0).label] } ?? [])
+            [style.state.label, String(localized: "Active"), String(localized: "Inactive")] + (style.app.map { [FaceState.appOnly($0).label] } ?? [])
         }
         let statusWidth = 26 + 8 + Self.width(fitting: statuses, in: .preferredFont(forTextStyle: .body))
         var showsWeight = family.isVariable && family.stylesDifferInWeight
