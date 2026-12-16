@@ -123,9 +123,9 @@ struct PreviewPane: View {
         let height = dragHeight.map { min(max($0, 0), maxHeight) } ?? PreviewPaneSettings.shownHeight(savedHeight, total: totalHeight)
         VStack(spacing: 0) {
             Divider()
+                .ignoresSafeArea(.container, edges: .trailing)
             PreviewPaneContent(families: families)
                 .frame(height: height)
-                .clipped()
         }
         .background(Color.canvas)
         .overlay(alignment: .top) {
@@ -166,6 +166,7 @@ private struct PreviewPaneContent: View {
                 Text("Select fonts to see them here.")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
             } else {
                 ScrollView(.vertical) {
                     // Every item the same height: a lazy stack with items of very different heights can loop forever while it estimates them.
@@ -187,6 +188,7 @@ private struct PreviewPaneContent: View {
                         }
                     }
                 }
+                .ignoresSafeArea(.container, edges: .trailing)
                 .id(selected.first?.id)
                 // A cancelled drag never ends.
                 .onChange(of: isMoving) { _, now in if !now { move(styles, to: target) } }
