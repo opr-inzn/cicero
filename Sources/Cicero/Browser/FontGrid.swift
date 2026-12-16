@@ -426,7 +426,7 @@ private struct Tile: View {
                             .help(family.rangeLabel)
                     }
                     Spacer(minLength: 0)
-                    Text(family.fileKinds)
+                    Text(family.isVariable ? String(localized: "Variable") : family.fileKinds)
                         .foregroundStyle(.tertiary)
                         .fixedSize()
                 }
