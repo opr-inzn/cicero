@@ -534,7 +534,7 @@ private struct InfoRows: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             NoteRow(family: family)
-            row("Status", face.state.label)
+            row(String(localized: "Status"), face.state.label)
             TagsRow(family: family)
             RatingRow(family: family)
             ClassificationRow(family: family)
@@ -550,7 +550,7 @@ private struct InfoRows: View {
             UnicodeBlocksRow(face: face.face)
             if !face.isMissingFile {
                 VStack(alignment: .leading, spacing: 4) {
-                    label("Location")
+                    label(String(localized: "Location"))
                     Text(face.face.path).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     Button("Reveal in Finder") { model.reveal(path: face.face.path) }
                         .controlSize(.small)
@@ -559,7 +559,7 @@ private struct InfoRows: View {
             }
             if !face.otherCopies.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
-                    label("Other Copies")
+                    label(String(localized: "Other Copies"))
                     ForEach(face.otherCopies, id: \.self) { path in
                         Button(path) { model.reveal(path: path) }
                             .buttonStyle(.link)
@@ -664,7 +664,7 @@ private struct RatingRow: View {
                             .contentShape(.rect)
                     }
                     .buttonStyle(.borderless)
-                    .help(stars == rating ? "Remove rating" : Rating.description(stars))
+                    .help(stars == rating ? String(localized: "Remove rating") : Rating.description(stars))
                 }
             }
             .font(.callout)

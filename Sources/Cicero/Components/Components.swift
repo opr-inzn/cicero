@@ -829,9 +829,9 @@ enum CaseConversion: CaseIterable {
 
     var title: String {
         switch self {
-        case .upper: "Uppercase"
-        case .title: "Capitalize"
-        case .lower: "Lowercase"
+        case .upper: String(localized: "Uppercase")
+        case .title: String(localized: "Capitalize")
+        case .lower: String(localized: "Lowercase")
         }
     }
 
@@ -1092,19 +1092,19 @@ private struct PreviewOptions: View {
             }
             Section {
                 if let own {
-                    row("Size", own.size, range: own.sizeRange, unit: " pt")
+                    row(String(localized: "Size"), own.size, range: own.sizeRange, unit: " pt")
                 } else if let factor = GridScale.shared.factor {
-                    row("Size", Binding {
+                    row(String(localized: "Size"), Binding {
                         GridScale.drawn(preview.size, factor: factor)
                     } set: {
                         preview.size = min(max(GridScale.chosen(drawing: $0, factor: factor), PreviewSettings.sizes.lowerBound), PreviewSettings.sizes.upperBound)
                     }, range: GridScale.drawn(PreviewSettings.sizes.lowerBound, factor: factor)...GridScale.drawn(PreviewSettings.sizes.upperBound, factor: factor), unit: " pt")
                     .help("The size the grid shows now. With the sidebar shown and the Info panel closed, it’s \(Int(preview.size)) pt.")
                 } else {
-                    row("Size", $preview.size, range: PreviewSettings.sizes, unit: " pt")
+                    row(String(localized: "Size"), $preview.size, range: PreviewSettings.sizes, unit: " pt")
                 }
                 if own == nil {
-                    row("Leading", $preview.gridLineSpacing, range: PreviewSettings.lineSpacings, step: 5, unit: "%")
+                    row(String(localized: "Leading"), $preview.gridLineSpacing, range: PreviewSettings.lineSpacings, step: 5, unit: "%")
                         .help("Line spacing, as a percentage of the font size, when a sample takes more than one line")
                 }
             }

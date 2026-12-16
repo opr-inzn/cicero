@@ -74,7 +74,7 @@ struct WikipediaCredit: View {
         // In an isolate, so the arrow stays after a title in Arabic or Hebrew.
         var title = AttributedString("\u{2068}\(article.title)\u{2069} ↗")
         title.link = article.url
-        return Text(AttributedString("From Wikipedia in \(language): ") + title + AttributedString(" · CC BY-SA 4.0"))
+        return Text(AttributedString(localized: "From Wikipedia in \(language): \(title) · CC BY-SA 4.0"))
             .font(.caption)
             .foregroundStyle(.secondary)
             .help("Open the article. Wikipedia’s texts are under the CC BY-SA 4.0 license.")

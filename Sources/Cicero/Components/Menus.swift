@@ -6,14 +6,20 @@ struct ActivationTitles {
     let app: String?
     let activate: String
     let deactivate: String
+    let activateInAppOnly: String?
 
     init(_ families: [Family], canActivateMore: Bool = true) {
         let apps = Set(families.compactMap(\.app))
-        app = families.allSatisfy { $0.app != nil } && apps.count == 1 ? apps.first.map { $0 == "Adobe" ? "Adobe Apps" : $0 } : nil
+        app = families.allSatisfy { $0.app != nil } && apps.count == 1 ? apps.first : nil
         let temporary = families.allSatisfy { $0.temporaryScope != nil }
         let partial = canActivateMore && families.contains { $0.hasActive && $0.temporaryScope == nil }
-        activate = temporary ? "Activate Permanently" : app != nil ? "Activate in All Apps" : partial ? "Activate Remaining Styles" : "Activate"
-        deactivate = app.map { families.contains(where: \.hasActive) ? "Deactivate in All Apps" : "Deactivate in \($0)" } ?? "Deactivate"
+        activate = temporary ? String(localized: "Activate Permanently") : app != nil ? String(localized: "Activate in All Apps")
+            : partial ? String(localized: "Activate Remaining Styles") : String(localized: "Activate")
+        deactivate = app.map { app in
+            families.contains(where: \.hasActive) ? String(localized: "Deactivate in All Apps")
+                : app == "Adobe" ? String(localized: "Deactivate in Adobe Apps") : String(localized: "Deactivate in \(app)")
+        } ?? String(localized: "Deactivate")
+        activateInAppOnly = app.map { $0 == "Adobe" ? String(localized: "Activate in Adobe Apps Only") : String(localized: "Activate in \($0) Only") }
     }
 }
 
@@ -38,8 +44,8 @@ struct FamilyMenu: View {
         if online || !families.allSatisfy({ $0.faces.allSatisfy { $0.state.source == .macOS || $0.isAdobeFonts } }) {
             Button(titles.activate, systemImage: "checkmark.seal") { model.activate(families, inShownLocation: inShownLocation) }
                 .disabled(!online && !families.contains(where: \.hasActivatable))
-            if let app {
-                Button("Activate in \(app) Only", systemImage: "circle.lefthalf.filled") { model.useInAppOnly(families, in: places) }
+            if let title = titles.activateInAppOnly {
+                Button(title, systemImage: "circle.lefthalf.filled") { model.useInAppOnly(families, in: places) }
                     .disabled(!online && !families.contains(where: { $0.position != .app }))
             }
             Button(app != nil ? "Activate Temporarily in All Apps" : "Activate Temporarily", systemImage: "clock") {
@@ -238,7 +244,7 @@ struct StyleMenu: View {
         Divider()
         Button(one == nil ? "Move Styles to Trash" : "Move Style to Trash", systemImage: "trash") {
             model.requestTrash(present, removing: present.count == family.faces.count ? [family.id] : [],
-                               title: present.count == 1 ? "“\(family.name) \(present[0].face.styleName)”" : "\(present.count.plain) Styles of “\(family.name)”")
+                               title: present.count == 1 ? "“\(family.name) \(present[0].face.styleName)”" : String(localized: "\(present.count.plain) Styles of “\(family.name)”"))
         }
         .disabled(present.isEmpty)
     }
@@ -266,9 +272,9 @@ struct CopySourcesMenu: View {
 
     private func label(_ source: CopySource) -> String {
         var details: [String] = []
-        if let version = source.version { details.append("version \(version)") }
+        if let version = source.version { details.append(String(localized: "version \(version)")) }
         if styles.count > 1 && source.choices.count < styles.count {
-            details.append(source.choices.count == 1 ? "1 style" : "\(source.choices.count) styles")
+            details.append(source.choices.count == 1 ? String(localized: "1 style") : String(localized: "\(source.choices.count) styles"))
         }
         return details.isEmpty ? source.name : "\(source.name) (\(details.joined(separator: ", ")))"
     }
@@ -296,7 +302,7 @@ struct RatingMenuItems: View {
 enum Rating {
     static func stars(_ count: Int) -> String { String(repeating: "★", count: count) }
 
-    static func description(_ count: Int) -> String { count == 1 ? "1 star" : "\(count) stars" }
+    static func description(_ count: Int) -> String { count == 1 ? String(localized: "1 star") : String(localized: "\(count) stars") }
 }
 
 struct RatingStars: View {
@@ -333,7 +339,7 @@ struct ClassificationMenuItems: View {
         let overrides = model.data.classificationOverrides
         let automatic = families.allSatisfy { overrides[$0.id] == nil }
         let suggested = families.count == 1 ? model.suggestedClassification(of: families[0]) : nil
-        Toggle(suggested.map { "Automatic (\(model.name(of: $0)))" } ?? "Automatic", isOn: Binding(
+        Toggle(suggested.map { String(localized: "Automatic (\(model.name(of: $0)))") } ?? String(localized: "Automatic"), isOn: Binding(
             get: { automatic },
             set: { if $0 { model.setClassification(nil, for: families) } }
         ))
