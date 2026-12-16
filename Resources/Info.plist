@@ -8,6 +8,7 @@
 	<array>
 		<string>en</string>
 		<string>en-GB</string>
+		<string>de</string>
 	</array>
 	<key>CFBundleDisplayName</key>
 	<string>Cicero</string>
