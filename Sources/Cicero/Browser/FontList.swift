@@ -7,8 +7,10 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
     let id: String
     let name: String
     let foundry: String
+    let foundries: [String]
     let location: String
     let designer: String
+    let designers: [String]
     let version: String
     let versionSort: String
     let styles: Int
@@ -68,8 +70,7 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
         var foundryValues: [String] = []
         var foundryKeys: Set<String> = []
         var designerValues: [String] = []
-        var firstRawDesigner: String?
-        var designersDiffer = false
+        var seenDesigners: Set<String> = []
         var versionValues: [String] = []
         var firstRawVersion: String?
         var versionsDiffer = false
@@ -83,10 +84,8 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
                 if foundryKeys.insert(key).inserted { foundryValues.append(name) }
             }
             if let rawDesigner = fontFace.designer {
-                if firstRawDesigner == nil {
-                    firstRawDesigner = rawDesigner
-                } else if rawDesigner != firstRawDesigner {
-                    designersDiffer = true
+                for name in FontRow.names(rawDesigner) where seenDesigners.insert(name).inserted {
+                    designerValues.append(name)
                 }
             }
             if let rawVersion = fontFace.version {
@@ -103,23 +102,14 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
             if let faceYear = fontFace.year { years.insert(faceYear) }
         }
         if foundryValues.count > 1 {
-            foundry = foundryValues.joined(separator: ", ")
+            foundries = foundryValues
         } else {
-            foundry = inputs.foundryName(family) ?? foundryValues.first ?? ""
+            let single = inputs.foundryName(family) ?? foundryValues.first ?? ""
+            foundries = single.isEmpty ? [] : [single]
         }
-        if designersDiffer {
-            var seenDesigners: Set<String> = []
-            for face in faces {
-                guard let raw = face.face.designer else { continue }
-                for part in raw.split(separator: ",") {
-                    let trimmed = part.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !trimmed.isEmpty, seenDesigners.insert(trimmed).inserted { designerValues.append(trimmed) }
-                }
-            }
-            designer = designerValues.joined(separator: ", ")
-        } else {
-            designer = firstRawDesigner?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        }
+        foundry = foundries.joined(separator: ", ")
+        designers = designerValues
+        designer = designerValues.joined(separator: ", ")
         if versionsDiffer {
             var seenVersions: Set<String> = []
             for face in faces {
@@ -174,6 +164,10 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
         }
         rating = inputs.ratings[family.id] ?? 0
         tags = inputs.tagDots[family.id] ?? []
+    }
+
+    static func names(_ raw: String) -> [String] {
+        raw.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     }
 
     @MainActor func tooltip(for column: FontListColumn, model: AppModel) -> String? {
@@ -1216,11 +1210,11 @@ private struct FontListRow: View {
         case .classification:
             Text(row.classification).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
         case .foundry:
-            Text(row.foundry).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            NameList(names: row.foundries)
         case .location:
             Text(row.location).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
         case .designer:
-            Text(row.designer).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            NameList(names: row.designers)
         case .version:
             Text(row.version).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
         case .year:
@@ -1367,7 +1361,7 @@ private struct FontStyleRow: View {
         case .foundry:
             Text(model.foundryName(of: style.face, in: family) ?? "").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
         case .designer:
-            Text(style.face.designer ?? "").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            NameList(names: style.face.designer.map(FontRow.names) ?? [])
         case .version:
             Text(style.face.version.map(FontFace.displayVersion) ?? "").monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
         case .year:
@@ -1405,5 +1399,35 @@ private extension View {
         } else {
             self
         }
+    }
+}
+
+private struct NameList: View {
+    let names: [String]
+
+    var body: some View {
+        Group {
+            if names.count < 2 {
+                Text(names.first ?? "").lineLimit(1).truncationMode(.tail)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    ForEach((1...names.count).reversed(), id: \.self) { shown in
+                        Text(text(shown)).lineLimit(1)
+                            .help(shown < names.count ? names.joined(separator: "\n") : "")
+                    }
+                    HStack(spacing: 4) {
+                        Text(names[0]).lineLimit(1).truncationMode(.tail)
+                        Text("+\((names.count - 1).plain)").fixedSize()
+                    }
+                    .help(names.joined(separator: "\n"))
+                }
+            }
+        }
+        .foregroundStyle(.secondary)
+    }
+
+    private func text(_ shown: Int) -> String {
+        let list = names.prefix(shown).joined(separator: ", ")
+        return shown < names.count ? "\(list) +\((names.count - shown).plain)" : list
     }
 }
