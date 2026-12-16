@@ -143,7 +143,7 @@ struct CiceroCommands: Commands {
             Button("Find Fonts in Document", systemImage: "doc.text.magnifyingglass") { model.presentFindFontsPanel() }
             let hasSelection = !model.selectedFamilies.isEmpty || model.selectedStyleTarget != nil
             Button(hasSelection ? "New Folder from Selection" : "New Folder", systemImage: "folder") {
-                model.prompt("New Folder", confirm: "Create") { name in
+                model.prompt(String(localized: "New Folder"), confirm: String(localized: "Create")) { name in
                     if let style = model.selectedStyleTarget {
                         model.addSet(named: name, styles: [style.family.id: [style.face.face.postScriptName]])
                     } else {
@@ -282,7 +282,7 @@ struct CiceroCommands: Commands {
             .disabled(!hasFile)
             Button("Move to Trash", systemImage: "trash") {
                 if let style = model.selectedStyleTarget {
-                    model.requestTrash([style.face], removing: [], title: "“\(style.family.name) \(style.face.face.styleName)”")
+                    model.requestTrash([style.face], removing: [], title: String(localized: "“\(style.family.name) \(style.face.face.styleName)”"))
                 } else {
                     model.requestTrash(model.selectedFamilies)
                 }
@@ -463,7 +463,7 @@ final class LibraryFocus {
 }
 
 enum PreferencesItem {
-    static let title = "Preferences"
+    static let title = String(localized: "Preferences")
     private static var observers: [NSObjectProtocol] = []
     private static var mainMenu: NSKeyValueObservation?
 
@@ -542,9 +542,9 @@ enum WindowList {
     private static func title(of window: NSWindow) -> String? {
         guard window.styleMask.contains(.titled), !(window is NSPanel), window.sheetParent == nil else { return nil }
         switch window.identifier?.rawValue {
-        case WindowID.main: return "Library"
-        case WindowID.compare: return "Compare"
-        case WindowID.toolbox: return "Character Toolbox"
+        case WindowID.main: return String(localized: "Library")
+        case WindowID.compare: return String(localized: "Compare")
+        case WindowID.toolbox: return String(localized: "Character Toolbox")
         case let id? where id.contains("Settings"): return PreferencesItem.title
         default: return window.title.isEmpty ? nil : window.title
         }

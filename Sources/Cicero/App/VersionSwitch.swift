@@ -21,9 +21,13 @@ enum VersionSwitch {
         }
     }
 
+    enum Step {
+        case checking, copying
+    }
+
     static let helperLabel = "com.maximilianinzinger.Cicero.switch-version"
 
-    static func stage(_ release: Updates.Release, step: @MainActor (String) -> Void) async throws -> URL {
+    static func stage(_ release: Updates.Release, step: @MainActor (Step) -> Void) async throws -> URL {
         let current = Bundle.main.bundleURL
         let folder = current.deletingLastPathComponent()
         let fm = FileManager.default
@@ -45,7 +49,7 @@ enum VersionSwitch {
             throw Failure.download
         }
 
-        step("Checking")
+        step(.checking)
         try await Task.detached(priority: .userInitiated) { try verifySignature(of: dmg, signature: release.signature) }.value
 
         let mount = work.appendingPathComponent("mount", isDirectory: true)
@@ -63,7 +67,7 @@ enum VersionSwitch {
     }
 
     private static func stage(from mount: URL, release: Updates.Release, next current: URL,
-                              step: @MainActor (String) -> Void) async throws -> URL {
+                              step: @MainActor (Step) -> Void) async throws -> URL {
         let fm = FileManager.default
         guard let app = (try? fm.contentsOfDirectory(at: mount, includingPropertiesForKeys: nil))?.first(where: {
             $0.pathExtension == "app" && Bundle(url: $0)?.bundleIdentifier == Bundle.main.bundleIdentifier
@@ -72,7 +76,7 @@ enum VersionSwitch {
         else { throw Failure.wrongApp }
         try await Task.detached(priority: .userInitiated) { try verifyCodeSignature(of: app, like: current) }.value
 
-        step("Copying")
+        step(.copying)
         let staged = current.deletingLastPathComponent()
             .appendingPathComponent(".Cicero \(release.version) \(UUID().uuidString).app", isDirectory: true)
         guard await run("/usr/bin/ditto", [app.path, staged.path]) else {

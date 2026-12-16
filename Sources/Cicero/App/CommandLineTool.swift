@@ -135,7 +135,7 @@ enum CommandLineTool {
             let script = needPassword.map {
                 "/bin/mkdir -p \(quoted($0.at.deletingLastPathComponent().path)) && /bin/ln -sfn \(quoted($0.to.path)) \(quoted($0.at.path))"
             }.joined(separator: " && ")
-            let source = "do shell script \(literal(script)) with prompt \(literal("Cicero wants to install its CLI in \(prefix.path).")) with administrator privileges"
+            let source = "do shell script \(literal(script)) with prompt \(literal(String(localized: "Cicero wants to install its CLI in \(prefix.path)."))) with administrator privileges"
             if (await AppleScript.run(source))?.number == -128 { return .cancelled }
         }
         return links.allSatisfy(\.isMade) ? .installed : .failed
