@@ -1768,7 +1768,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ · Zeichen werden geprüft, %@ von %@ …"
+            "value": "%@ · Zeichen werden geprüft, %@ von %@…"
           }
         }
       }
@@ -3158,7 +3158,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schriften werden aktiviert …"
+            "value": "Schriften werden aktiviert…"
           }
         }
       }
@@ -4636,7 +4636,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zeichen werden geprüft …"
+            "value": "Zeichen werden geprüft…"
           }
         }
       }
@@ -4646,7 +4646,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cicero %@ wird geprüft …"
+            "value": "Cicero %@ wird geprüft…"
           }
         }
       }
@@ -4656,7 +4656,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schriften werden geprüft …"
+            "value": "Schriften werden geprüft…"
           }
         }
       }
@@ -4666,7 +4666,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Es wird nach einer neueren Version gesucht …"
+            "value": "Es wird nach einer neueren Version gesucht…"
           }
         }
       }
@@ -4676,7 +4676,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bibliothek wird auf vorhandene Schriften geprüft …"
+            "value": "Bibliothek wird auf vorhandene Schriften geprüft…"
           }
         }
       }
@@ -4686,7 +4686,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Es wird nach Updates gesucht …"
+            "value": "Es wird nach Updates gesucht…"
           }
         }
       }
@@ -5742,7 +5742,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird gelöscht …"
+            "value": "Wird gelöscht…"
           }
         }
       }
@@ -5908,7 +5908,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird komprimiert …"
+            "value": "Wird komprimiert…"
           }
         }
       }
@@ -6498,7 +6498,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cicero %@ wird kopiert …"
+            "value": "Cicero %@ wird kopiert…"
           }
         }
       }
@@ -6508,7 +6508,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schriften werden kopiert, %@ von %@ …"
+            "value": "Schriften werden kopiert, %@ von %@…"
           }
         }
       }
@@ -7394,7 +7394,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird gezählt …"
+            "value": "Wird gezählt…"
           }
         }
       }
@@ -8294,7 +8294,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ von %@ Dateien werden heruntergeladen …"
+            "value": "%@ von %@ Dateien werden heruntergeladen…"
           }
         }
       }
@@ -8304,7 +8304,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ von %@ Schriftdateien werden heruntergeladen …"
+            "value": "%@ von %@ Schriftdateien werden heruntergeladen…"
           }
         }
       }
@@ -8314,7 +8314,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ von %@ werden heruntergeladen …"
+            "value": "%@ von %@ werden heruntergeladen…"
           }
         }
       }
@@ -8324,7 +8324,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 Datei wird heruntergeladen …"
+            "value": "1 Datei wird heruntergeladen…"
           }
         }
       }
@@ -8334,7 +8334,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 Schriftdatei wird heruntergeladen …"
+            "value": "1 Schriftdatei wird heruntergeladen…"
           }
         }
       }
@@ -8344,7 +8344,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cicero %@ wird heruntergeladen …"
+            "value": "Cicero %@ wird heruntergeladen…"
           }
         }
       }
@@ -8354,7 +8354,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird heruntergeladen …"
+            "value": "Wird heruntergeladen…"
           }
         }
       }
@@ -9010,7 +9010,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schriften werden gesucht …"
+            "value": "Schriften werden gesucht…"
           }
         }
       }
@@ -9626,7 +9626,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Text wird von Wikipedia geladen …"
+            "value": "Text wird von Wikipedia geladen…"
           }
         }
       }
@@ -10002,7 +10002,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schriften werden erkannt, %@ von %@ …"
+            "value": "Schriften werden erkannt, %@ von %@…"
           }
         }
       }
@@ -10124,7 +10124,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird importiert …"
+            "value": "Wird importiert…"
           }
         }
       }
@@ -11130,7 +11130,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Caches werden gesucht …"
+            "value": "Caches werden gesucht…"
           }
         }
       }
@@ -11280,7 +11280,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Buchstaben werden vermessen, %@ von %@ …"
+            "value": "Buchstaben werden vermessen, %@ von %@…"
           }
         }
       }
@@ -13070,7 +13070,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cicero %@ wird geöffnet …"
+            "value": "Cicero %@ wird geöffnet…"
           }
         }
       }
@@ -13648,7 +13648,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bibliothek von %@ wird gelesen …"
+            "value": "Bibliothek von %@ wird gelesen…"
           }
         }
       }
@@ -13658,7 +13658,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schriften werden gelesen, %@ von %@ …"
+            "value": "Schriften werden gelesen, %@ von %@…"
           }
         }
       }
@@ -14334,7 +14334,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neustart zur Installation von Cicero %@ …"
+            "value": "Neustart zur Installation von Cicero %@…"
           }
         }
       }
@@ -14400,7 +14400,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schriften werden wiederhergestellt, %@ von %@ …"
+            "value": "Schriften werden wiederhergestellt, %@ von %@…"
           }
         }
       }
@@ -14410,7 +14410,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird wiederhergestellt …"
+            "value": "Wird wiederhergestellt…"
           }
         }
       }
@@ -15386,7 +15386,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird gestoppt …"
+            "value": "Wird gestoppt…"
           }
         }
       }
@@ -17262,7 +17262,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schriftdetails werden aktualisiert, %@ von %@ …"
+            "value": "Schriftdetails werden aktualisiert, %@ von %@…"
           }
         }
       }
@@ -17272,7 +17272,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird aktualisiert …"
+            "value": "Wird aktualisiert…"
           }
         }
       }
@@ -17562,7 +17562,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Warten auf den Abschluss anderer Änderungen …"
+            "value": "Warten auf den Abschluss anderer Änderungen…"
           }
         }
       }
@@ -18074,7 +18074,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zeichen werden geprüft, %@ von %@ …"
+            "value": "Zeichen werden geprüft, %@ von %@…"
           }
         }
       }
