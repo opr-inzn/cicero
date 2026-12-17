@@ -331,9 +331,9 @@ struct VariableTag: View {
     private var help: String {
         var axes: [VariationAxis] = []
         for face in family.faces {
-            for axis in face.face.axes where !axes.contains(where: { $0.name == axis.name }) { axes.append(axis) }
+            for axis in face.face.axes where !axes.contains(where: { $0.tag == axis.tag }) { axes.append(axis) }
         }
-        return axes.isEmpty ? String(localized: "Variable") : String(localized: "Variable: \(axes.map(\.name).joined(separator: ", "))")
+        return axes.isEmpty ? String(localized: "Variable") : String(localized: "Variable: \(axes.map(\.localizedName).joined(separator: ", "))")
     }
 }
 
