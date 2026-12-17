@@ -5514,7 +5514,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cicero möchte %lld Dateien in den Papierkorb bewegen."
+            "value": "Cicero möchte %lld Dateien in den Papierkorb verschieben."
           }
         }
       }
@@ -5530,7 +5530,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cicero möchte „%@“ in den Papierkorb bewegen."
+            "value": "Cicero möchte „%@“ in den Papierkorb verschieben."
           }
         }
       }
@@ -11396,7 +11396,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Dateien in den Papierkorb bewegen"
+            "value": "%@ Dateien in den Papierkorb verschieben"
           }
         }
       }
@@ -11412,7 +11412,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ in den Papierkorb bewegen?"
+            "value": "%@ in den Papierkorb verschieben?"
           }
         }
       }
@@ -11428,7 +11428,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 Datei in den Papierkorb bewegen"
+            "value": "1 Datei in den Papierkorb verschieben"
           }
         }
       }
@@ -11454,7 +11454,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zusätzliche Kopien in den Papierkorb bewegen"
+            "value": "Zusätzliche Kopien in den Papierkorb verschieben"
           }
         }
       }
@@ -11500,7 +11500,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schnitt in den Papierkorb bewegen"
+            "value": "Schnitt in den Papierkorb verschieben"
           }
         }
       }
@@ -11516,7 +11516,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schnitte in den Papierkorb bewegen"
+            "value": "Schnitte in den Papierkorb verschieben"
           }
         }
       }
@@ -16170,7 +16170,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieselbe Schrift ist in mehreren Dateien vorhanden. Sie können ausgewählte Dateien in den Papierkorb bewegen; Cicero behält immer mindestens eine Kopie jeder Schrift."
+            "value": "Dieselbe Schrift ist in mehreren Dateien vorhanden. Sie können ausgewählte Dateien in den Papierkorb verschieben; Cicero behält immer mindestens eine Kopie jeder Schrift."
           }
         }
       }
@@ -16196,7 +16196,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieselbe Schrift ist in mehreren Dateien vorhanden. Wenn mehr als eine Kopie aktiv ist, verwendet macOS nur eine davon, sodass Apps möglicherweise eine ältere Version erhalten. Sie können ausgewählte Dateien in den Papierkorb bewegen; Cicero behält immer mindestens eine Kopie jeder Schrift."
+            "value": "Dieselbe Schrift ist in mehreren Dateien vorhanden. Wenn mehr als eine Kopie aktiv ist, verwendet macOS nur eine davon, sodass Apps möglicherweise eine ältere Version erhalten. Sie können ausgewählte Dateien in den Papierkorb verschieben; Cicero behält immer mindestens eine Kopie jeder Schrift."
           }
         },
         "en-GB": {
