@@ -73,6 +73,22 @@ text tries only single characters and a short list of pairs. Contextual Alternat
 - How many texts the search may try before the panel opens without waiting.
 - Whether a sample may show a whole word when only one glyph in it changes.
 
+### Vertical text and vertical OpenType features
+
+**What.** Let people view and edit East Asian sample text top-to-bottom (right-to-left columns), and turn on vertical OpenType and AAT features (`vert`, `vrt2`, `vkna`, `vhal`, `vpal`, `valt`, `vkrn`, `vrtr`, `vchw`, vertical kana alternates, and vertical Roman placement) that Cicero hides today because samples are horizontal only.
+
+**How.**
+- Add a writing-direction toggle (horizontal or vertical) on the font page's sample bar, shown when a font has vertical metrics (`vhea`/`vmtx`) or vertical features.
+- Lay out the sample editor vertically when vertical mode is on (`NSTextView` vertical layout orientation, `kCTVerticalFormsAttributeName`, and right-to-left column flow), and adjust line height, tracking, alignment, and height sizing for columns instead of horizontal lines.
+- Unhide the vertical feature tags and AAT types in `FontFeatures` when vertical mode is active (or show them under a Vertical section in the Features panel).
+- Render vertical feature previews in `FeatureSamples` with vertical glyph forms so each vertical checkbox can show its before/after sample.
+- Show vertical advance and vertical origin (`vmtx`/`VORG`) in the glyph popover when a font defines them.
+
+**Open.**
+- Whether vertical mode is saved per family, per font page session, or also offered in the browser's grid and list cards.
+- Whether vertical features stay hidden while the sample is horizontal, or appear disabled with a note to switch to vertical text.
+- How TextKit 2 handles vertical `NSTextView` editing, input methods (IME), and accent marks for changed glyphs, or whether vertical mode needs a dedicated CoreText view or TextKit 1 fallback.
+
 ## Not planned
 
 Buying fonts inside Cicero, font subscription and rental services, and team servers with accounts: Cicero has no

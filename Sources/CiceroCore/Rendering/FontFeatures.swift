@@ -262,7 +262,17 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                 guard type != Int(kAllTypographicFeaturesType), !verticalTypes.contains(type),
                       !(hidesCharacterAlternatives && type == Int(kCharacterAlternativesType)) else { continue }
                 let isShown = { (option: AATOption) in isShownAAT(option, type: type) }
-                let options = selectors.compactMap(AATOption.init)
+                let options = selectors.compactMap(AATOption.init).map { option in
+                    // CoreText labels kProportionalTextSelector as pkna even when the font defines only pwid in GSUB or GPOS.
+                    if type == Int(kTextSpacingType), option.selector == Int(kProportionalTextSelector), option.tag == "pkna" {
+                        let otTags = FontFileReader.featureTags(CTFontCopyTable(font, CTFontTableTag(kCTFontTableGSUB), []) as Data?)
+                            .union(FontFileReader.featureTags(CTFontCopyTable(font, CTFontTableTag(kCTFontTableGPOS), []) as Data?))
+                        if otTags.contains("pwid") && !otTags.contains("pkna") {
+                            return AATOption(option, tag: "pwid")
+                        }
+                    }
+                    return option
+                }
                 let shown = options.filter(isShown)
                 let isExclusive = feature[kCTFontFeatureTypeExclusiveKey as String] as? Bool ?? false
                 if type == Int(kNumberCaseType) || type == Int(kNumberSpacingType),
@@ -541,6 +551,13 @@ public struct FontFeatureGroup: Identifiable, Sendable {
             name = option.name
             tag = option.tag
             self.isDefault = isDefault
+        }
+
+        init(_ option: AATOption, tag: String?) {
+            selector = option.selector
+            name = option.name
+            self.tag = tag
+            isDefault = option.isDefault
         }
     }
 

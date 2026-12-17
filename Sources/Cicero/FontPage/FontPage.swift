@@ -368,8 +368,10 @@ private struct FamilyName: View {
 
     private static func draw(_ name: String, face: FontFace, in area: CGSize, color: CGColor, into context: CGContext) {
         func line(_ size: CGFloat) -> (font: CTFont, line: CTLine, ink: CGRect) {
-            let font = FontLoader.shared.font(face, size: size, weight: 400)
-            let line = TextLine(name, font: font, kerning: 0).line
+            let own = FontLoader.shared.font(face, size: size, weight: 400)
+            let fallback = !own.missingCharacters(in: name).isEmpty
+            let font = fallback ? NSFont.systemFont(ofSize: size) as CTFont : own
+            let line = TextLine(name, font: font, kerning: 0, showsNotdef: !fallback).line
             return (font, line, CTLineGetBoundsWithOptions(line, .useGlyphPathBounds))
         }
         var set = line(size)

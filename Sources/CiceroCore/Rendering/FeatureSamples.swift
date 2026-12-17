@@ -162,7 +162,17 @@ public enum FeatureSamples {
 
     private static let ordered = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:;!?¡¿'\"()[]{}-/@&%#*".map(String.init)
     private static let sequences = ["fi", "fl", "ff", "ffi", "ffl", "ft", "fj", "st", "ct", "sp", "ck", "ch", "tz", "tt", "ti", "fb", "fh", "fk", "Th", "Qu", "ae", "oe", "->", "<-", "1/2", "1st", "2nd", "1o", "1a", "No", "(H)", "H-H"]
-    private static let preferredByTag = ["frac": ["1/2"], "afrc": ["1/2"], "tnum": ["123"], "pnum": ["123"], "onum": ["123"], "lnum": ["123"]]
+    private static let preferredByTag = [
+        "frac": ["1/2"], "afrc": ["1/2"],
+        "tnum": ["123"], "pnum": ["123"], "onum": ["123"], "lnum": ["123"],
+        "pkna": ["あい", "アイ", "「」", "ab", "12"],
+        "pwid": ["「」", "あい", "ab", "12"],
+        "fwid": ["ab", "12", "「」"],
+        "hwid": ["「」", "アイ", "ab", "12"],
+        "palt": ["「」", "（）", "あい", "、。", "ab"],
+        "halt": ["「」", "（）", "、。", "ab"],
+        "chws": ["」「", "。「", "、「"],
+    ]
     private static let preferredByType = [Int(kFractionsType): ["1/2"], Int(kNumberSpacingType): ["123"], Int(kNumberCaseType): ["123"]]
     private static let numbering: Set<String> = ["set", "variant", "variants", "alternate", "alternates", "style", "form", "forms"]
 
