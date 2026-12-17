@@ -1030,6 +1030,7 @@ private struct PreviewOptions: View {
     @Environment(AppModel.self) private var model
     let own: OwnPreviewOptions?
     @State private var field = PreviewFieldController()
+    @State private var pillsWidth: CGFloat = 0
     private var sources: SampleSources { .shared }
 
     var body: some View {
@@ -1038,17 +1039,22 @@ private struct PreviewOptions: View {
         let waiting = own == nil && sources.loading == .presets
         Form {
             Section {
-                HStack(spacing: 4) {
-                    PreviewTextField(
-                        text: text,
-                        prompt: waiting ? String(localized: "Getting a text from Wikipedia…") : own?.placeholder ?? String(localized: "Preview text"),
-                        disabled: waiting,
-                        controller: field
-                    )
-                    if !waiting && own == nil {
-                        ForEach(PreviewVariable.allCases, id: \.self) { variable in
-                            VariablePill(variable: variable) { insert(variable, in: text) }
+                let showsPills = !waiting && own == nil
+                PreviewTextField(
+                    text: text,
+                    prompt: waiting ? String(localized: "Getting a text from Wikipedia…") : own?.placeholder ?? String(localized: "Preview text"),
+                    disabled: waiting,
+                    coveredTrailing: showsPills ? pillsWidth : 0,
+                    controller: field
+                )
+                .overlay(alignment: .trailing) {
+                    if showsPills {
+                        HStack(spacing: 4) {
+                            ForEach(PreviewVariable.allCases, id: \.self) { variable in
+                                VariablePill(variable: variable) { insert(variable, in: text) }
+                            }
                         }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pillsWidth = $0 }
                     }
                 }
                 HStack {
@@ -1141,6 +1147,66 @@ private struct PreviewOptions: View {
     }
 }
 
+private final class CoveredTextField: NSTextField {
+    private static let gap: CGFloat = 6
+    private static let fadeWidth: CGFloat = 16
+    private let fade = CAGradientLayer()
+
+    override class var cellClass: AnyClass? {
+        get { CoveredTextFieldCell.self }
+        set {}
+    }
+
+    var covered: CGFloat = 0 {
+        didSet { if covered != oldValue { updateFade() } }
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        updateFade()
+    }
+
+    private func updateFade() {
+        let width = bounds.width
+        let visibleEnd = max(0, width - covered - Self.gap)
+        let fadeStart = max(0, visibleEnd - Self.fadeWidth)
+        (cell as? CoveredTextFieldCell)?.editingWidth = covered > 0 ? fadeStart : nil
+        guard covered > 0, width > 0 else {
+            layer?.mask = nil
+            return
+        }
+        wantsLayer = true
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        fade.frame = bounds
+        fade.startPoint = CGPoint(x: 0, y: 0.5)
+        fade.endPoint = CGPoint(x: 1, y: 0.5)
+        fade.colors = [NSColor.black.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor, NSColor.clear.cgColor]
+        fade.locations = [0, fadeStart / width, visibleEnd / width, 1].map { NSNumber(value: Double($0)) }
+        layer?.mask = fade
+        CATransaction.commit()
+    }
+}
+
+private final class CoveredTextFieldCell: NSTextFieldCell {
+    var editingWidth: CGFloat?
+
+    private func narrowed(_ rect: NSRect) -> NSRect {
+        guard let editingWidth else { return rect }
+        var rect = rect
+        rect.size.width = min(rect.width, editingWidth)
+        return rect
+    }
+
+    override func edit(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, event: NSEvent?) {
+        super.edit(withFrame: narrowed(rect), in: controlView, editor: textObj, delegate: delegate, event: event)
+    }
+
+    override func select(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, start selStart: Int, length selLength: Int) {
+        super.select(withFrame: narrowed(rect), in: controlView, editor: textObj, delegate: delegate, start: selStart, length: selLength)
+    }
+}
+
 @MainActor
 private final class PreviewFieldController {
     weak var field: NSTextField?
@@ -1194,12 +1260,13 @@ private struct PreviewTextField: NSViewRepresentable {
     let text: Binding<String>
     let prompt: String
     let disabled: Bool
+    let coveredTrailing: CGFloat
     let controller: PreviewFieldController
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
     func makeNSView(context: Context) -> NSTextField {
-        let field = NSTextField()
+        let field = CoveredTextField()
         field.isBordered = false
         field.isBezeled = false
         field.drawsBackground = false
@@ -1232,6 +1299,7 @@ private struct PreviewTextField: NSViewRepresentable {
     }
 
     private func apply(to field: NSTextField) {
+        (field as? CoveredTextField)?.covered = coveredTrailing
         field.placeholderString = prompt
         field.isEnabled = !disabled
         let displayed = disabled ? "" : text.wrappedValue
