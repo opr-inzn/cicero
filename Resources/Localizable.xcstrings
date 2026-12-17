@@ -186,7 +186,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Schriftanbieter"
+            "value": "%@ Hersteller"
           }
         }
       }
@@ -9526,7 +9526,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schriftanbieter"
+            "value": "Hersteller"
           }
         }
       }
@@ -9536,7 +9536,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schriftanbieter"
+            "value": "Hersteller"
           }
         }
       }
@@ -9852,7 +9852,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Blenden Sie einzelne Schriftanbieter über „Bearbeiten“ in der Seitenleiste aus."
+            "value": "Blenden Sie einzelne Hersteller über „Bearbeiten“ in der Seitenleiste aus."
           }
         }
       }
@@ -12374,7 +12374,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Noch keine Schriftanbieter"
+            "value": "Noch keine Hersteller"
           }
         }
       }
@@ -12384,7 +12384,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Noch keine Schriftanbieter."
+            "value": "Noch keine Hersteller."
           }
         }
       }
@@ -14000,7 +14000,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schriftanbieter umbenennen"
+            "value": "Hersteller umbenennen"
           }
         }
       }
@@ -15866,7 +15866,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Sicherung enthält alle Einstellungen aus Cicero: Ordner, intelligente Ordner, Tags, Bewertungen und Notizen, Zeichensätze, Speicherorte und hinzugefügte Schriften, Namen der Schriftanbieter, die Seitenleiste sowie die Einstellungen für Aktivierung, Systemschriften, Adobe Fonts und Proofing."
+            "value": "Die Sicherung enthält alle Einstellungen aus Cicero: Ordner, intelligente Ordner, Tags, Bewertungen und Notizen, Zeichensätze, Speicherorte und hinzugefügte Schriften, Namen der Hersteller, die Seitenleiste sowie die Einstellungen für Aktivierung, Systemschriften, Adobe Fonts und Proofing."
           }
         }
       }
