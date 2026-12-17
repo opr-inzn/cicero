@@ -542,6 +542,11 @@ struct FontList: View {
             if let column = model.shownSort, column.canHide, allColumns.contains(column), !shownColumns.contains(column) { setShown(true, column) }
         }
         .focusedSceneValue(\.fitColumnsToWindow, isCovered || isEmpty ? nil : FitColumnsAction(id: ObjectIdentifier(horizontalScroll), columns: columns) { fitToWindow(columns) })
+        .focusedSceneValue(\.expandFamilies, isCovered || isEmpty ? nil : ExpandFamiliesAction(
+            id: ObjectIdentifier(horizontalScroll),
+            canExpand: rows.contains { $0.family.faces.count > 1 && !expandedIDs.contains($0.id) },
+            canCollapse: rows.contains { $0.family.faces.count > 1 && expandedIDs.contains($0.id) },
+            expand: expandAll, collapse: collapseAll))
         .background {
             if !fitting.isEmpty {
                 ZStack {
@@ -569,15 +574,7 @@ struct FontList: View {
     private func toggleExpand(_ family: Family, all rows: [FontRow]) {
         let expand = !expandedIDs.contains(family.id)
         if NSEvent.modifierFlags.contains(.option) {
-            if expand {
-                expandedIDs = Set(rows.lazy.filter { $0.family.faces.count > 1 }.map(\.id))
-            } else {
-                expandedIDs = []
-                if let selected = model.selectedStyle {
-                    model.selectedIDs = [selected.familyID]
-                    anchor = SelectionAnchor(id: selected.familyID)
-                }
-            }
+            if expand { expandAll() } else { collapseAll() }
             return
         }
         if expand {
@@ -592,6 +589,18 @@ struct FontList: View {
                 model.selectedIDs = [family.id]
                 anchor = SelectionAnchor(id: family.id)
             }
+        }
+    }
+
+    private func expandAll() {
+        expandedIDs = Set(model.visibleFamilies.lazy.filter { $0.faces.count > 1 }.map(\.id))
+    }
+
+    private func collapseAll() {
+        expandedIDs = []
+        if let selected = model.selectedStyle {
+            model.selectedIDs = [selected.familyID]
+            anchor = SelectionAnchor(id: selected.familyID)
         }
     }
 
@@ -1196,8 +1205,19 @@ struct FitColumnsAction: Equatable {
     func callAsFunction() { action() }
 }
 
+struct ExpandFamiliesAction: Equatable {
+    let id: ObjectIdentifier
+    let canExpand: Bool
+    let canCollapse: Bool
+    let expand: () -> Void
+    let collapse: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id && lhs.canExpand == rhs.canExpand && lhs.canCollapse == rhs.canCollapse }
+}
+
 extension FocusedValues {
     @Entry var fitColumnsToWindow: FitColumnsAction?
+    @Entry var expandFamilies: ExpandFamiliesAction?
 }
 
 private struct FontListRow: View {

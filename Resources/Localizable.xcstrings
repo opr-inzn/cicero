@@ -5767,6 +5767,16 @@
         }
       }
     },
+    "Collapse All": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle reduzieren"
+          }
+        }
+      }
+    },
     "Collections": {
       "localizations": {
         "de": {
@@ -8631,6 +8641,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alles ist aktiv"
+          }
+        }
+      }
+    },
+    "Expand All": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle erweitern"
           }
         }
       }

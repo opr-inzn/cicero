@@ -37,6 +37,7 @@ One row per family, under column headers:
 
 - **Sort:** click a column header. Click it again to reverse the order. A character set column sorts by the largest set a family has, or by how many of the set’s characters it has.
 - **Show or hide columns:** right-click the headers. The character set columns are under **Coverage** in that menu: Latin S–XL, Adobe Latin, the GF sets and the Unicode blocks, then your own sets. Status, Name and Preview always show.
+- **Show the styles:** click the arrow next to a family to list its styles under it. To show the styles of every family, choose **View → Expand All** (⌥⌘→) or ⌥-click an arrow. **View → Collapse All** (⌥⌘←) hides them again.
 - **Resize a column:** drag the edge between two headers. Left of the preview, that’s the column’s right edge; right of it, its left edge. The preview gets narrower or wider to make up the difference.
 
 Cicero remembers the columns you show and their widths. When the window gets narrow, for example with the Info panel open, the preview gives way first.
