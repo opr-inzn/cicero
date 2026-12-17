@@ -808,7 +808,10 @@ final class AppModel {
         refreshGroups()
         selectedIDs = selectedIDs.filter { new.family($0) != nil }
         if let open = openFamilyID, new.family(open) == nil { openFamilyID = nil }
-        if let style = selectedStyle, new.family(style.familyID)?.faces.contains(where: { $0.id == style.faceID }) != true { selectedStyle = nil }
+        if let style = selectedStyle {
+            let faces = family(style.familyID)?.faces ?? []
+            if faces.count < 2 || !faces.contains(where: { $0.id == style.faceID }) { selectedStyle = nil }
+        }
         if compareEntries.contains(where: { new.family($0.familyID) == nil }) { compareEntries.removeAll { new.family($0.familyID) == nil } }
         if let similar = similarFamilyID, new.family(similar) == nil { endSimilar() }
         FontLoader.shared.invalidate(paths: new.changedPaths)
