@@ -5712,7 +5712,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Löschen"
+            "value": "Entfernen"
           }
         }
       }
@@ -5958,7 +5958,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kontextbedingte Alternativen"
+            "value": "Kontextvarianten"
           }
         }
       }
@@ -5968,7 +5968,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kontextbedingte Ligaturen"
+            "value": "Kontextabhängige Ligaturen"
           }
         }
       }
@@ -7484,7 +7484,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eigene"
+            "value": "Benutzerdefiniert"
           }
         }
       }
@@ -8014,7 +8014,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Laden"
+            "value": "Herunterladen"
           }
         }
       }
@@ -8354,7 +8354,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird geladen …"
+            "value": "Wird heruntergeladen …"
           }
         }
       }
@@ -11562,7 +11562,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "In den Papierkorb bewegen"
+            "value": "In den Papierkorb verschieben"
           }
         }
       }
@@ -14440,7 +14440,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zeigen"
+            "value": "Anzeigen"
           }
         }
       }
@@ -14886,7 +14886,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "In Bibliothek zeigen"
+            "value": "In der Bibliothek einblenden"
           }
         }
       }
@@ -15076,7 +15076,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Durchgestrichene Null"
+            "value": "Null mit Schrägstrich"
           }
         }
       }
@@ -16832,7 +16832,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Marke"
+            "value": "Warenzeichen"
           }
         }
       }
