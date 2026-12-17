@@ -1437,6 +1437,22 @@
         }
       }
     },
+    "%@ old files are in the Trash and 1 is in Cicero’s Inactive folder": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ old files are in the Bin and 1 is in Cicero’s Inactive folder"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ alte Dateien liegen im Papierkorb und 1 liegt im Ordner „Inaktiv“ von Cicero"
+          }
+        }
+      }
+    },
     "%@ online only": {
       "localizations": {
         "de": {
@@ -2621,6 +2637,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 weiterer Block teilweise abgedeckt"
+          }
+        }
+      }
+    },
+    "1 old file is in the Trash and %@ are in Cicero’s Inactive folder": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 old file is in the Bin and %@ are in Cicero’s Inactive folder"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 alte Datei liegt im Papierkorb und %@ liegen im Ordner „Inaktiv“ von Cicero"
+          }
+        }
+      }
+    },
+    "1 old file is in the Trash and 1 is in Cicero’s Inactive folder": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 old file is in the Bin and 1 is in Cicero’s Inactive folder"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 alte Datei liegt im Papierkorb und 1 im Ordner „Inaktiv“ von Cicero"
           }
         }
       }
