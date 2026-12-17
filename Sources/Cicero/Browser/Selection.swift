@@ -107,7 +107,7 @@ nonisolated enum ScrollTop: Hashable {
 
 extension View {
     func visibleHeight(_ height: Binding<CGFloat>) -> some View {
-        onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom } action: { _, value in
+        onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, value in
             if value > 0, value != height.wrappedValue { height.wrappedValue = value }
         }
     }

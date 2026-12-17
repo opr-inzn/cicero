@@ -83,6 +83,7 @@ final class PaneDropZone {
 
 struct PaneDropArea: View {
     let height: CGFloat
+    let isPaneShown: Bool
 
     var body: some View {
         let zone = PaneDropZone.shared
@@ -97,15 +98,15 @@ struct PaneDropArea: View {
                         .overlay { RoundedRectangle(cornerRadius: 12).fill(Color.accentColor.opacity(0.12)) }
                         .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.accentColor, lineWidth: 2) }
                         .overlay {
-                            Label("Show in Preview Pane", systemImage: "rectangle.split.1x2")
+                            Label(isPaneShown ? "Show Here" : "Show in Preview Pane", systemImage: "rectangle.split.1x2")
                                 .font(.headline)
                                 .foregroundStyle(Color.accentColor)
                         }
                         .padding(4)
-                        .transition(.move(edge: .bottom))
+                        .transition(isPaneShown ? .identity : .move(edge: .bottom))
                 }
             }
-            .animation(.snappy(duration: 0.25), value: zone.isOver)
+            .animation(isPaneShown ? nil : .snappy(duration: 0.25), value: zone.isOver)
             .allowsHitTesting(false)
     }
 }
@@ -117,10 +118,12 @@ struct PreviewPane: View {
     @State private var dragHeight: CGFloat?
     let families: [Family]
     let totalHeight: CGFloat
+    let rowFit: CGFloat
 
     var body: some View {
         let maxHeight = PreviewPaneSettings.maxHeight(total: totalHeight)
-        let height = dragHeight.map { min(max($0, 0), maxHeight) } ?? PreviewPaneSettings.shownHeight(savedHeight, total: totalHeight)
+        let baseHeight = dragHeight.map { min(max($0, 0), maxHeight) } ?? PreviewPaneSettings.shownHeight(savedHeight, total: totalHeight)
+        let height = baseHeight + rowFit
         VStack(spacing: 0) {
             Divider()
                 .ignoresSafeArea(.container, edges: .trailing)
@@ -140,7 +143,7 @@ struct PreviewPane: View {
                     savedHeight = Double(min(max(proposed, PreviewPaneSettings.minHeight), maxHeight))
                 }
             } startHeight: {
-                height
+                baseHeight
             }
             .offset(y: -PaneDivider.hitHeight / 2)
         }
@@ -174,7 +177,7 @@ private struct PreviewPaneContent: View {
                         ForEach(Array(styles.enumerated()), id: \.element.id) { index, style in
                             let isMoving = moving?.id == style.id
                             PreviewPaneItem(family: style.family, style: style.face)
-                                .frame(height: itemHeight, alignment: .topLeading)
+                                .frame(height: itemHeight)
                                 .background(isMoving ? Color.canvas : .clear)
                                 .clipped()
                                 .shadow(color: .black.opacity(isMoving ? 0.15 : 0), radius: 8, y: 2)
@@ -248,8 +251,7 @@ private struct PreviewPaneItem: View {
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, ListRowBackground.contentInset)
-        .padding(.top, 10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .overlay(alignment: .bottom) { Divider() }
         .contentShape(.rect)
         .onTapGesture(count: 2) {
