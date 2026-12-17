@@ -46,7 +46,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Schriften von %@, die Sie nicht geladen haben"
+            "value": "%@ Schriften von %@, die Sie nicht heruntergeladen haben"
           }
         }
       }
@@ -116,7 +116,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ %@ weitere laden"
+            "value": "%@ %@ weitere herunterladen"
           }
         }
       }
@@ -266,7 +266,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Diese Version bleibt erhalten. Sie können Cicero %@ laden und diese Version selbst ersetzen."
+            "value": "%@ Diese Version bleibt erhalten. Sie können Cicero %@ herunterladen und diese Version selbst ersetzen."
           }
         }
       }
@@ -782,7 +782,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Schriftdateien sind nur online verfügbar und werden daher nicht aufgeführt. Laden Sie sie unter „Hinzugefügte Schriften“"
+            "value": "%@ Schriftdateien sind nur online verfügbar und werden daher nicht aufgeführt. Laden Sie sie unter „Hinzugefügte Schriften“ herunter"
           }
         }
       }
@@ -792,7 +792,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Schriftdateien sind nur online verfügbar und wurden ausgelassen. Laden Sie sie zuerst"
+            "value": "%@ Schriftdateien sind nur online verfügbar und wurden ausgelassen. Laden Sie sie zuerst herunter"
           }
         }
       }
@@ -802,7 +802,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Schriftdateien sind nur online verfügbar und wurden nicht aktiviert. Laden Sie sie zuerst"
+            "value": "%@ Schriftdateien sind nur online verfügbar und wurden nicht aktiviert. Laden Sie sie zuerst herunter"
           }
         }
       }
@@ -934,7 +934,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Schriften %@ wurden noch nicht aus Dropbox geladen."
+            "value": "%@ Schriften %@ wurden noch nicht aus Dropbox heruntergeladen."
           }
         }
       }
@@ -944,7 +944,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Schriften %@ wurden noch nicht aus Google Drive geladen."
+            "value": "%@ Schriften %@ wurden noch nicht aus Google Drive heruntergeladen."
           }
         }
       }
@@ -954,7 +954,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Schriften %@ wurden noch nicht aus iCloud Drive geladen."
+            "value": "%@ Schriften %@ wurden noch nicht aus iCloud Drive heruntergeladen."
           }
         }
       }
@@ -964,7 +964,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Schriften %@ wurden noch nicht aus der Cloud geladen."
+            "value": "%@ Schriften %@ wurden noch nicht aus der Cloud heruntergeladen."
           }
         }
       }
@@ -974,7 +974,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Schriften wurden noch nicht aus Dropbox geladen."
+            "value": "%@ Schriften wurden noch nicht aus Dropbox heruntergeladen."
           }
         }
       }
@@ -984,7 +984,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Schriften wurden noch nicht aus Google Drive geladen."
+            "value": "%@ Schriften wurden noch nicht aus Google Drive heruntergeladen."
           }
         }
       }
@@ -994,7 +994,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Schriften wurden noch nicht aus iCloud Drive geladen."
+            "value": "%@ Schriften wurden noch nicht aus iCloud Drive heruntergeladen."
           }
         }
       }
@@ -1004,7 +1004,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Schriften wurden noch nicht aus der Cloud geladen."
+            "value": "%@ Schriften wurden noch nicht aus der Cloud heruntergeladen."
           }
         }
       }
@@ -1014,7 +1014,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Schriften in %@ wurden noch nicht aus Dropbox geladen."
+            "value": "%@ Schriften in %@ wurden noch nicht aus Dropbox heruntergeladen."
           }
         }
       }
@@ -1024,7 +1024,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Schriften in %@ wurden noch nicht aus Google Drive geladen."
+            "value": "%@ Schriften in %@ wurden noch nicht aus Google Drive heruntergeladen."
           }
         }
       }
@@ -1034,7 +1034,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Schriften in %@ wurden noch nicht aus iCloud Drive geladen."
+            "value": "%@ Schriften in %@ wurden noch nicht aus iCloud Drive heruntergeladen."
           }
         }
       }
@@ -1044,7 +1044,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Schriften in %@ wurden noch nicht aus der Cloud geladen."
+            "value": "%@ Schriften in %@ wurden noch nicht aus der Cloud heruntergeladen."
           }
         }
       }
@@ -2058,7 +2058,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 Schrift von %@, die Sie nicht geladen haben"
+            "value": "1 Schrift von %@, die Sie nicht heruntergeladen haben"
           }
         }
       }
@@ -2454,7 +2454,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 Schriftdatei ist nur online verfügbar und wird daher nicht aufgeführt. Laden Sie sie unter „Hinzugefügte Schriften“"
+            "value": "1 Schriftdatei ist nur online verfügbar und wird daher nicht aufgeführt. Laden Sie sie unter „Hinzugefügte Schriften“ herunter"
           }
         }
       }
@@ -2464,7 +2464,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 Schriftdatei ist nur online verfügbar und wurde ausgelassen. Laden Sie sie zuerst"
+            "value": "1 Schriftdatei ist nur online verfügbar und wurde ausgelassen. Laden Sie sie zuerst herunter"
           }
         }
       }
@@ -2474,7 +2474,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 Schriftdatei ist nur online verfügbar und wurde nicht aktiviert. Laden Sie sie zuerst"
+            "value": "1 Schriftdatei ist nur online verfügbar und wurde nicht aktiviert. Laden Sie sie zuerst herunter"
           }
         }
       }
@@ -3974,7 +3974,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beantworten Sie zuerst die Frage zum Laden"
+            "value": "Beantworten Sie zuerst die Frage zum Herunterladen"
           }
         }
       }
@@ -6758,7 +6758,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ von %@ Dateien konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut"
+            "value": "%@ von %@ Dateien konnten nicht heruntergeladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut"
           }
         }
       }
@@ -6768,7 +6768,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ von %@ Schriftdateien konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut"
+            "value": "%@ von %@ Schriftdateien konnten nicht heruntergeladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut"
           }
         }
       }
@@ -6778,7 +6778,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Datei konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut"
+            "value": "Die Datei konnte nicht heruntergeladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut"
           }
         }
       }
@@ -6788,7 +6788,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Schriftdatei konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut"
+            "value": "Die Schriftdatei konnte nicht heruntergeladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut"
           }
         }
       }
@@ -6798,7 +6798,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Update konnte nicht geladen werden. %@"
+            "value": "Das Update konnte nicht heruntergeladen werden. %@"
           }
         }
       }
@@ -8024,7 +8024,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ laden"
+            "value": "%@ herunterladen"
           }
         }
       }
@@ -8034,7 +8034,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Sicherungen laden?"
+            "value": "%@ Sicherungen herunterladen?"
           }
         }
       }
@@ -8044,7 +8044,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Dateien laden?"
+            "value": "%@ Dateien herunterladen?"
           }
         }
       }
@@ -8054,7 +8054,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Schriftdateien laden?"
+            "value": "%@ Schriftdateien herunterladen?"
           }
         }
       }
@@ -8064,7 +8064,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 Sicherung laden?"
+            "value": "1 Sicherung herunterladen?"
           }
         }
       }
@@ -8074,7 +8074,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 Datei laden?"
+            "value": "1 Datei herunterladen?"
           }
         }
       }
@@ -8084,7 +8084,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 Schriftdatei laden?"
+            "value": "1 Schriftdatei herunterladen?"
           }
         }
       }
@@ -8094,7 +8094,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Laden und hinzufügen"
+            "value": "Herunterladen und hinzufügen"
           }
         }
       }
@@ -8104,7 +8104,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Laden und sichern"
+            "value": "Herunterladen und sichern"
           }
         }
       }
@@ -8114,7 +8114,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Laden und prüfen"
+            "value": "Herunterladen und prüfen"
           }
         }
       }
@@ -8124,7 +8124,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Laden und exportieren"
+            "value": "Herunterladen und exportieren"
           }
         }
       }
@@ -8134,7 +8134,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Laden und importieren"
+            "value": "Herunterladen und importieren"
           }
         }
       }
@@ -8144,7 +8144,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Laden und bewegen"
+            "value": "Herunterladen und bewegen"
           }
         }
       }
@@ -8154,7 +8154,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Laden und öffnen"
+            "value": "Herunterladen und öffnen"
           }
         }
       }
@@ -8164,7 +8164,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Laden und ersetzen"
+            "value": "Herunterladen und ersetzen"
           }
         }
       }
@@ -8174,7 +8174,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Laden und wiederherstellen"
+            "value": "Herunterladen und wiederherstellen"
           }
         }
       }
@@ -8184,7 +8184,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Laden und aktivieren"
+            "value": "Herunterladen und aktivieren"
           }
         }
       }
@@ -8194,7 +8194,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Laden Sie die Datei aus dem Cloud-Dienst, damit ihre Schnitte angezeigt werden."
+            "value": "Laden Sie die Datei aus dem Cloud-Dienst herunter, damit ihre Schnitte angezeigt werden."
           }
         }
       }
@@ -8204,7 +8204,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aus dem Cloud-Dienst laden, damit sie angezeigt wird"
+            "value": "Aus dem Cloud-Dienst herunterladen, damit sie angezeigt wird"
           }
         }
       }
@@ -8214,7 +8214,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Laden Sie sie aus dem Cloud-Dienst, damit sie angezeigt wird. Um sie auf diesem Mac zu behalten, stellen Sie den Ordner im Finder offline bereit."
+            "value": "Laden Sie sie aus dem Cloud-Dienst herunter, damit sie angezeigt wird. Um sie auf diesem Mac zu behalten, stellen Sie den Ordner im Finder offline bereit."
           }
         }
       }
@@ -8224,7 +8224,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Laden gestoppt"
+            "value": "Herunterladen gestoppt"
           }
         }
       }
@@ -8234,7 +8234,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die nur online verfügbaren Schriftdateien dieser Familie aus dem Cloud-Dienst laden, damit Cicero sie anzeigen kann"
+            "value": "Die nur online verfügbaren Schriftdateien dieser Familie aus dem Cloud-Dienst herunterladen, damit Cicero sie anzeigen kann"
           }
         }
       }
@@ -8244,7 +8244,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Laden Sie sie aus dem Cloud-Dienst, damit ihre Schnitte angezeigt werden."
+            "value": "Laden Sie sie aus dem Cloud-Dienst herunter, damit ihre Schnitte angezeigt werden."
           }
         }
       }
@@ -8254,7 +8254,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aus dem Cloud-Dienst laden, damit sie angezeigt werden"
+            "value": "Aus dem Cloud-Dienst herunterladen, damit sie angezeigt werden"
           }
         }
       }
@@ -8264,7 +8264,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Laden Sie sie aus dem Cloud-Dienst, damit sie angezeigt werden. Um sie auf diesem Mac zu behalten, stellen Sie den Ordner im Finder offline bereit."
+            "value": "Laden Sie sie aus dem Cloud-Dienst herunter, damit sie angezeigt werden. Um sie auf diesem Mac zu behalten, stellen Sie den Ordner im Finder offline bereit."
           }
         }
       }
@@ -8274,7 +8274,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Schriftdateien geladen"
+            "value": "%@ Schriftdateien heruntergeladen"
           }
         }
       }
@@ -8284,7 +8284,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 Schriftdatei geladen"
+            "value": "1 Schriftdatei heruntergeladen"
           }
         }
       }
@@ -8294,7 +8294,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ von %@ Dateien werden geladen …"
+            "value": "%@ von %@ Dateien werden heruntergeladen …"
           }
         }
       }
@@ -8304,7 +8304,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ von %@ Schriftdateien werden geladen …"
+            "value": "%@ von %@ Schriftdateien werden heruntergeladen …"
           }
         }
       }
@@ -8314,7 +8314,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ von %@ werden geladen …"
+            "value": "%@ von %@ werden heruntergeladen …"
           }
         }
       }
@@ -8324,7 +8324,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 Datei wird geladen …"
+            "value": "1 Datei wird heruntergeladen …"
           }
         }
       }
@@ -8334,7 +8334,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 Schriftdatei wird geladen …"
+            "value": "1 Schriftdatei wird heruntergeladen …"
           }
         }
       }
@@ -8344,7 +8344,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cicero %@ wird geladen …"
+            "value": "Cicero %@ wird heruntergeladen …"
           }
         }
       }
@@ -15796,7 +15796,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die %@ Schriftdateien hier sind nur online verfügbar: Der Cloud-Dienst hält sie nicht auf diesem Mac vor. Laden Sie sie, um sie zu sehen. Um sie auf diesem Mac zu behalten, stellen Sie den Ordner im Finder offline bereit."
+            "value": "Die %@ Schriftdateien hier sind nur online verfügbar: Der Cloud-Dienst hält sie nicht auf diesem Mac vor. Laden Sie sie herunter, um sie zu sehen. Um sie auf diesem Mac zu behalten, stellen Sie den Ordner im Finder offline bereit."
           }
         }
       }
@@ -15806,7 +15806,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die %@ Schriftdateien der Schriften hier sind nur online verfügbar: Der Cloud-Dienst hält sie nicht auf diesem Mac vor. Laden Sie sie, um sie zu sehen."
+            "value": "Die %@ Schriftdateien der Schriften hier sind nur online verfügbar: Der Cloud-Dienst hält sie nicht auf diesem Mac vor. Laden Sie sie herunter, um sie zu sehen."
           }
         }
       }
@@ -16052,7 +16052,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Schriftdatei hier ist nur online verfügbar: Der Cloud-Dienst hält sie nicht auf diesem Mac vor. Laden Sie sie, um sie zu sehen. Um sie auf diesem Mac zu behalten, stellen Sie den Ordner im Finder offline bereit."
+            "value": "Die Schriftdatei hier ist nur online verfügbar: Der Cloud-Dienst hält sie nicht auf diesem Mac vor. Laden Sie sie herunter, um sie zu sehen. Um sie auf diesem Mac zu behalten, stellen Sie den Ordner im Finder offline bereit."
           }
         }
       }
@@ -16062,7 +16062,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Schriftdatei der Schrift hier ist nur online verfügbar: Der Cloud-Dienst hält sie nicht auf diesem Mac vor. Laden Sie sie, um sie zu sehen."
+            "value": "Die Schriftdatei der Schrift hier ist nur online verfügbar: Der Cloud-Dienst hält sie nicht auf diesem Mac vor. Laden Sie sie herunter, um sie zu sehen."
           }
         }
       }
@@ -17182,7 +17182,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Update %@ geladen. Cicero kann neu starten, sobald der aktuelle Vorgang abgeschlossen ist."
+            "value": "Update %@ heruntergeladen. Cicero kann neu starten, sobald der aktuelle Vorgang abgeschlossen ist."
           }
         }
       }
@@ -17192,7 +17192,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Update %@ geladen. Klicken, um neu zu starten und zu installieren."
+            "value": "Update %@ heruntergeladen. Klicken, um neu zu starten und zu installieren."
           }
         }
       }
@@ -17212,7 +17212,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Update %@ ist verfügbar. Klicken, um es zu laden und neu zu starten."
+            "value": "Update %@ ist verfügbar. Klicken, um es herunterzuladen und neu zu starten."
           }
         }
       }
