@@ -755,8 +755,9 @@ public struct ActivationEngine: Sendable {
         guard !paths.isEmpty else { return nil }
         let set = Set(paths)
         let removing = Set(families)
+        let chosen = Set(faces.map(\.id))
         var otherFamilies = library.families
-            .filter { !removing.contains($0.id) && $0.faces.contains { set.contains($0.face.path) } }
+            .filter { !removing.contains($0.id) && $0.faces.contains { set.contains($0.face.path) && !chosen.contains($0.id) } }
             .map(\.id)
         if !onlineOnly.isEmpty {
             otherFamilies += library.onlineOnlyFamilies
