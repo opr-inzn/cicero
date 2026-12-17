@@ -67,35 +67,33 @@ private struct Flock {
     var homeX: CGFloat
     var rowXRange: ClosedRange<CGFloat>?
 
-    func rest() -> (frame: CGRect, full: NSImage, front: NSImage)? {
+    func rest() -> (frame: CGRect, image: NSImage)? {
         var box = CGRect.null
         for flight in flights where flight.isFront || flight.plain != nil {
             box = box.union(flight.slot)
         }
         guard !box.isNull else { return nil }
         box = box.insetBy(dx: -Self.margin, dy: -Self.margin).integral
-        func draw(_ items: [Flight]) -> NSImage {
-            NSImage(size: box.size, flipped: false) { _ in
-                guard let context = NSGraphicsContext.current?.cgContext else { return false }
-                let shadow = NSShadow()
-                shadow.shadowColor = .black.withAlphaComponent(0.2)
-                shadow.shadowBlurRadius = 6
-                shadow.shadowOffset = NSSize(width: 0, height: -3)
-                shadow.set()
-                context.beginTransparencyLayer(auxiliaryInfo: nil)
-                for flight in items {
-                    let rect = flight.slot.offsetBy(dx: -box.minX, dy: -box.minY)
-                    if flight.isFront {
-                        context.draw(flight.card, in: rect)
-                    } else if let plain = flight.plain {
-                        context.draw(plain, in: rect)
-                    }
+        let image = NSImage(size: box.size, flipped: false) { _ in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            let shadow = NSShadow()
+            shadow.shadowColor = .black.withAlphaComponent(0.2)
+            shadow.shadowBlurRadius = 6
+            shadow.shadowOffset = NSSize(width: 0, height: -3)
+            shadow.set()
+            context.beginTransparencyLayer(auxiliaryInfo: nil)
+            for flight in flights {
+                let rect = flight.slot.offsetBy(dx: -box.minX, dy: -box.minY)
+                if flight.isFront {
+                    context.draw(flight.card, in: rect)
+                } else if let plain = flight.plain {
+                    context.draw(plain, in: rect)
                 }
-                context.endTransparencyLayer()
-                return true
             }
+            context.endTransparencyLayer()
+            return true
         }
-        return (box, draw(flights), draw(flights.filter(\.isFront)))
+        return (box, image)
     }
 
     static func springEase(_ t: CGFloat) -> CGFloat {
@@ -116,9 +114,6 @@ private struct Flock {
         let raw = CGFloat(min(max((elapsed - delay) / span, 0), 1))
         let eased = Self.springEase(raw)
         let fadeIn = Self.smoothstep(raw / 0.22)
-        if flight.plain != nil {
-            return (eased, fadeIn, 0.94 + 0.06 * eased)
-        }
         let fadeOut = 1 - Self.smoothstep((eased - 0.35) / 0.55)
         return (eased, fadeIn * fadeOut, 0.94 + 0.06 * fadeIn - 0.08 * eased)
     }
@@ -215,10 +210,8 @@ final class FontDragSource: NSObject, NSDraggingSource {
     }
 
     private struct Lift {
-        var session: NSDraggingSession
         var window: NSWindow
         var flock: Flock
-        var restImage: NSImage
         var stage: Stage?
         var start: CFTimeInterval
         var link: CADisplayLink?
@@ -281,7 +274,7 @@ final class FontDragSource: NSObject, NSDraggingSource {
         guard let first = items.first else { return }
         let hasOthers = flock.flights.count > 1
         let restFrame = rest.frame.offsetBy(dx: point.x, dy: point.y)
-        first.setDraggingFrame(view.convert(restFrame, from: nil), contents: hasOthers ? rest.front : rest.full)
+        first.setDraggingFrame(view.convert(restFrame, from: nil), contents: rest.image)
         started = start
         draggedPaths = dragged
         droppedInCicero = false
@@ -296,16 +289,14 @@ final class FontDragSource: NSObject, NSDraggingSource {
         let stage = Stage.make(for: flock, frame: Self.stageFrame(for: window, around: NSEvent.mouseLocation))
         if hasOthers {
             let link = Self.displayLink(for: window, target: self, selector: #selector(gather))
-            lift = Lift(session: session, window: window, flock: flock, restImage: rest.full, stage: stage,
-                        start: CACurrentMediaTime(), link: link, finished: false)
+            lift = Lift(window: window, flock: flock, stage: stage, start: CACurrentMediaTime(), link: link, finished: false)
             updateGather(at: 0)
         } else {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             stage.shadow.isHidden = true
             CATransaction.commit()
-            lift = Lift(session: session, window: window, flock: flock, restImage: rest.full, stage: stage,
-                        start: CACurrentMediaTime(), link: nil, finished: true)
+            lift = Lift(window: window, flock: flock, stage: stage, start: CACurrentMediaTime(), link: nil, finished: true)
         }
         stage.panel.orderFront(nil)
         CATransaction.flush()
@@ -397,15 +388,8 @@ final class FontDragSource: NSObject, NSDraggingSource {
             item.container.position = stage.position(of: center, in: current.window)
             item.container.opacity = Float(state.alpha)
             item.container.transform = CATransform3DMakeScale(state.scale, state.scale, 1)
-            if let plain = item.plain {
-                let morph = min(state.progress * 1.6, 1)
-                let width = item.flight.cardSize.width + (item.flight.slot.width - item.flight.cardSize.width) * morph
-                let height = item.flight.cardSize.height + (item.flight.slot.height - item.flight.cardSize.height) * morph
-                plain.bounds = CGRect(origin: .zero, size: CGSize(width: width, height: height))
-                item.card.opacity = Float(max(1 - state.progress * 1.8, 0))
-            } else {
-                item.card.opacity = 1
-            }
+            item.plain?.opacity = 0
+            item.card.opacity = 1
         }
         CATransaction.commit()
     }
@@ -415,18 +399,6 @@ final class FontDragSource: NSObject, NSDraggingSource {
         current.link?.invalidate()
         current.link = nil
         current.finished = true
-        let image = current.restImage
-        // Swap only the image component, not draggingFrame: resizing a dragging frame mid-drag stretches and shifts it in AppKit.
-        current.session.enumerateDraggingItems(options: [], for: nil, classes: [NSPasteboardItem.self], searchOptions: [:]) { item, _, stop in
-            let size = item.draggingFrame.size
-            item.imageComponentsProvider = {
-                let component = NSDraggingImageComponent(key: .icon)
-                component.contents = image
-                component.frame = NSRect(origin: .zero, size: size)
-                return [component]
-            }
-            stop.pointee = true
-        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         current.stage?.shadow.isHidden = true
@@ -452,8 +424,11 @@ final class FontDragSource: NSObject, NSDraggingSource {
         guard var current = lift, current.window.isVisible else { return }
         let elapsed = CACurrentMediaTime() - current.start
         let from: [(progress: CGFloat, alpha: CGFloat)] = current.flock.flights.map { flight in
-            if flight.isFront || current.finished {
-                return (1, flight.isFront || flight.plain != nil ? 1 : 0)
+            if flight.isFront || flight.plain != nil {
+                return (1, 1)
+            }
+            if current.finished {
+                return (1, 0)
             }
             let state = current.flock.gatherState(for: flight, elapsed: elapsed)
             return (state.progress, state.alpha)
@@ -527,6 +502,7 @@ final class FontDragSource: NSObject, NSDraggingSource {
                 let width = item.flight.cardSize.width + (item.flight.slot.width - item.flight.cardSize.width) * morph
                 let height = item.flight.cardSize.height + (item.flight.slot.height - item.flight.cardSize.height) * morph
                 plain.bounds = CGRect(origin: .zero, size: CGSize(width: width, height: height))
+                plain.opacity = 1
                 item.card.opacity = Float(max(1 - p * 1.8, 0))
                 item.container.opacity = Float(min(start.alpha, 1) * settleAlpha)
                 item.container.transform = CATransform3DMakeScale(settleScale, settleScale, 1)
