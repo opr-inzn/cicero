@@ -1380,7 +1380,7 @@ private struct StyleRows: View {
                     .contentShape(.rect)
                     .onTapGesture { selection.click(style.id, in: ids) }
                     .contextMenu { StyleMenu(family: family, faces: selection.faces(for: style, of: family), model: model) }
-                    .styleDrag(of: family, { selection.faces(for: style, of: family) }) { style in
+                    .styleDrag(of: family, grabbing: style, { selection.faces(for: style, of: family) }) { style in
                         FontText(text: "\(family.name) \(style.face.styleName)", face: style.face, size: 20, weight: style.face.styleWeight)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)

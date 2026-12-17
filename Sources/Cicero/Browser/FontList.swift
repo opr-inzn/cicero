@@ -478,7 +478,7 @@ struct FontList: View {
                                     .contextMenu {
                                         StyleMenu(family: row.family, face: style, model: model)
                                     }
-                                    .styleDrag(of: row.family, { [style] }) { style in
+                                    .styleDrag(of: row.family, grabbing: style, { [style] }) { style in
                                         FontText(text: "\(row.family.name) \(style.face.styleName)", face: style.face, size: 20, weight: style.face.styleWeight)
                                             .padding(.horizontal, 12)
                                             .padding(.vertical, 6)
