@@ -64,7 +64,7 @@ Coming next: a search field that **searches licenses and descriptions**, and a *
 
 Cicero has no accounts and no ads, and everything it knows about your fonts stays in local files on your Mac. It goes online for two things, and you can turn them off in Preferences → General:
 
-- **Usage statistics.** Each time Cicero opens, it sends [TelemetryDeck](https://telemetrydeck.com) its version, the macOS version and a hashed random number that stands for your Mac, to count how many people use Cicero; the first time, it also says your Mac is new. That’s all it sends; the code is in [UsageStatistics.swift](Sources/Cicero/App/UsageStatistics.swift). Turn it off with Share usage statistics.
+- **Usage statistics.** Each time Cicero opens, it sends [TelemetryDeck](https://telemetrydeck.com) its version, the macOS version, your Mac’s first two languages and a hashed random number that stands for your Mac, to count how many people use Cicero; the first time, it also says your Mac is new. That’s all it sends; the code is in [UsageStatistics.swift](Sources/Cicero/App/UsageStatistics.swift). Turn it off with Share usage statistics.
 - **Updates.** Each time Cicero opens, and once a day while it stays open, it checks GitHub for a new version. Turn it off with Check for updates automatically.
 
 Classifications Cicero recognizes, from the shapes of the letters or, on macOS 26, with Apple Intelligence from the names, are worked out on your Mac too. The Help menu opens web pages in your browser.
