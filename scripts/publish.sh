@@ -6,13 +6,14 @@
 # and .../latest/download/appcast.xml offers it as an update. If that version's release exists, its files
 # are replaced in place, and the replaced files' download counts are added to docs/downloads.tsv first (local only, in .gitignore).
 #
-# Both are published from main. A stable version (0.14.0) becomes the latest release. A nightly (0.14.0-nightly.1)
+# Both are published from main. A stable version (0.14.1) becomes the latest release. A nightly (0.14.1-nightly.20261210.1832)
 # is published as a pre-release, so the latest download link stays on the stable version, and its feed
 # (stable + nightly) replaces appcast.xml on the latest stable release.
 #   ./scripts/publish.sh                  publish the version in Resources/Info.plist
 #   CICERO_SKIP_VERSION_CHECK=1 ./scripts/publish.sh   replace a published version in place: move its tag to HEAD and push it first
 #   ./scripts/publish.sh --allow-unsigned publish even if the DMG isn't notarized
-#   CICERO_NIGHTLY_BUILD=1   for nightly.sh: a nightly's version, notes and version history aren't committed
+#   CICERO_BUILD_ONLY=1      for nightly.sh and stable.sh: the version, notes and version history aren't committed, and the
+#                            release is of HEAD, a commit on origin/main
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -20,10 +21,19 @@ VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resource
 DMG="build/Cicero-$VERSION.dmg"
 [[ -f "$DMG" ]] || { echo "Missing $DMG — run ./scripts/release.sh first." >&2; exit 1; }
 
-if [[ "$VERSION" =~ -nightly\.[0-9]+$ ]]; then NIGHTLY=1; else NIGHTLY=; fi
-CURRENT=$(git rev-parse --abbrev-ref HEAD)
-[[ "$CURRENT" == main ]] ||
-    { echo "Cicero $VERSION is published from main, and this is $CURRENT." >&2; exit 1; }
+if [[ "$VERSION" =~ -nightly\.[0-9.]+$ ]]; then NIGHTLY=1; else NIGHTLY=; fi
+BUILD_ONLY=()
+if [[ -n "${CICERO_BUILD_ONLY:-}" ]]; then
+    BUILD_ONLY=(':!Resources/Info.plist' ':!CHANGELOG.md' ':!help/version-history.md')
+    git merge-base --is-ancestor HEAD origin/main ||
+        { echo "Cicero $VERSION is published from main, and $(git rev-parse --short HEAD) isn't on origin/main." >&2; exit 1; }
+    PUBLISHED_FROM=HEAD
+else
+    CURRENT=$(git rev-parse --abbrev-ref HEAD)
+    [[ "$CURRENT" == main ]] ||
+        { echo "Cicero $VERSION is published from main, and this is $CURRENT." >&2; exit 1; }
+    PUBLISHED_FROM='@{u}'
+fi
 
 if [[ "${1:-}" != "--allow-unsigned" ]] && ! xcrun stapler validate "$DMG" >/dev/null 2>&1; then
     echo "$DMG isn't notarized. Run ./scripts/release.sh, or pass --allow-unsigned." >&2
@@ -34,9 +44,7 @@ NOTES=$(awk -v v="$VERSION" '$0 == "## " v { found = 1; next } found && /^## / {
 [[ -n "${NOTES//[[:space:]]/}" ]] || { echo "Add a \"## $VERSION\" section to CHANGELOG.md first." >&2; exit 1; }
 grep -qx "## $VERSION" help/version-history.md || { echo "help/version-history.md doesn't have $VERSION: run scripts/make-version-history.sh and commit it." >&2; exit 1; }
 
-BUILD_ONLY=()
-[[ -n "$NIGHTLY" && -n "${CICERO_NIGHTLY_BUILD:-}" ]] && BUILD_ONLY=(':!Resources/Info.plist' ':!CHANGELOG.md' ':!help/version-history.md')
-if [[ -n "$(git status --porcelain -- . ${BUILD_ONLY[@]+"${BUILD_ONLY[@]}"})" ]] || [[ "$(git rev-parse HEAD)" != "$(git rev-parse '@{u}')" ]]; then
+if [[ -n "$(git status --porcelain -- . ${BUILD_ONLY[@]+"${BUILD_ONLY[@]}"})" ]] || [[ "$(git rev-parse HEAD)" != "$(git rev-parse "$PUBLISHED_FROM")" ]]; then
     echo "Commit and push your changes first, so the release tag matches the published code." >&2
     exit 1
 fi

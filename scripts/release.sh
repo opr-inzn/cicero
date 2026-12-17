@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds an Apple silicon, Developer ID–signed, notarized and stapled build/Cicero-<version>.dmg.
 #   ./scripts/release.sh          release the version in Resources/Info.plist
-#   ./scripts/release.sh 1.1      set the version (and bump the build number) first
+#   ./scripts/release.sh 1.1      set the version first, and the build: the UTC date and time (20261210.1832), or a nightly's own
 #
 # One-time setup on the Mac that releases:
 #   1. A "Developer ID Application" certificate in the login keychain (Xcode → Settings → Accounts →
@@ -31,19 +31,10 @@ fi
 
 if [[ $# -ge 1 ]]; then
     plutil -replace CFBundleShortVersionString -string "$1" Resources/Info.plist
-    CURRENT_BUILD=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' Resources/Info.plist)
-    BASE="${CURRENT_BUILD%%.*}"
-    if [[ "$1" =~ -nightly\.([0-9]+)$ ]]; then
-        NIGHTLY_NUM="${BASH_REMATCH[1]}"
-        FEED=${CICERO_FEED_URL:-https://github.com/opr-inzn/cicero/releases/latest/download/appcast.xml}
-        if FEED_TEXT=$(curl -fsSL --max-time 30 "$FEED" 2>/dev/null); then
-            STABLE=$(awk '/<item>/{b=""} {b=b $0} /<\/item>/{if (b !~ /<sparkle:channel>/) print b}' <<<"$FEED_TEXT" |
-                sed -n 's|.*<sparkle:version>\([0-9.]*\)</sparkle:version>.*|\1|p' | sort -V | tail -1)
-            [[ -n "$STABLE" ]] && BASE="$STABLE"
-        fi
-        BUILD="$BASE.$NIGHTLY_NUM"
+    if [[ "$1" =~ -nightly\.([0-9]{8}\.[0-9]{4})$ ]]; then
+        BUILD="${BASH_REMATCH[1]}"
     else
-        BUILD=$(( BASE + 1 ))
+        BUILD=$(date -u +%Y%m%d.%H%M)
     fi
     plutil -replace CFBundleVersion -string "$BUILD" Resources/Info.plist
 fi

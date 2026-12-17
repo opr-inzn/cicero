@@ -2,12 +2,11 @@
 # Writes build/appcast.xml, the feed Sparkle reads for updates, for build/Cicero-<version>.dmg (made by
 # release.sh). The DMG is signed with the EdDSA key whose public half is SUPublicEDKey in Info.plist, and
 # that version's section of CHANGELOG.md becomes the release notes. A nightly's notes are its section and the sections of the
-# earlier nightlies of its version right below it (nightly.sh writes them), with their headings, after its own items once more with no
-# heading: apps up to 0.14.0-nightly.4 show only those, and later ones skip text above the first heading. publish.sh runs this and uploads the
+# earlier nightlies of its version right below it (nightly.sh writes them), with their headings. publish.sh runs this and uploads the
 # feed to the latest stable release, so https://github.com/opr-inzn/cicero/releases/latest/download/appcast.xml
 # (SUFeedURL) always describes the latest version.
 #
-# A nightly (0.14.0-nightly.1) goes in Sparkle's "nightly" channel, which only the Nightly track is offered,
+# A nightly (0.14.1-nightly.20261210.1832) goes in Sparkle's "nightly" channel, which only the Nightly track is offered,
 # next to the stable item of the published feed, so the Stable track keeps its offer. A stable fix (0.13.1)
 # keeps a published nightly of a newer version (0.14.0-nightly.2); the stable version it leads to (0.14.0)
 # becomes the feed's only item.
@@ -32,11 +31,9 @@ BUILT=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" build/Cicero.app/Cont
     { echo "build/Cicero.app is build ${BUILT:-(missing)}, Info.plist says $BUILD — run ./scripts/release.sh again." >&2; exit 1; }
 ./scripts/check-version.sh
 
-if [[ "$VERSION" =~ -nightly\.[0-9]+$ ]]; then
+if [[ "$VERSION" =~ -nightly\.[0-9.]+$ ]]; then
     NOTES=$(awk -v v="$VERSION" -v base="## ${VERSION%%-nightly.*}-nightly." \
         '$0 == "## " v { found = 1 } found && /^## / && index($0, base) != 1 { exit } found' CHANGELOG.md)
-    OWN=$(awk -v v="$VERSION" '$0 == "## " v { found = 1; next } found && /^## / { exit } found' CHANGELOG.md)
-    NOTES="$OWN"$'\n\n'"$NOTES"
 else
     NOTES=$(awk -v v="$VERSION" '$0 == "## " v { found = 1; next } found && /^## / { exit } found' CHANGELOG.md)
 fi
@@ -58,7 +55,7 @@ CHANNEL=
 KEPT_ITEMS=
 FEED_URL=${CICERO_FEED_URL:-https://github.com/opr-inzn/cicero/releases/latest/download/appcast.xml}
 items() { awk '/<item>/{b=""; i=1} i{b=b $0 "\n"} /<\/item>/{printf "%s%c", b, 0; i=0}' <<<"$1"; }
-if [[ "$VERSION" =~ -nightly\.[0-9]+$ ]]; then
+if [[ "$VERSION" =~ -nightly\.[0-9.]+$ ]]; then
     CHANNEL=$'\n            <sparkle:channel>nightly</sparkle:channel>'
     PUBLISHED=$(curl -fsSL --max-time 30 "$FEED_URL") ||
         { echo "Couldn't read the published feed at $FEED_URL; a nightly's feed must keep the stable version." >&2; exit 1; }
