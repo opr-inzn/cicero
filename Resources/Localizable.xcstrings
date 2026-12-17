@@ -11079,12 +11079,12 @@
         }
       }
     },
-    "Lists the fonts in folders that Adobe apps load automatically for font testing.\n[Learn how to test fonts in Adobe apps](https://glyphsapp.com/learn/testing-your-fonts-in-adobe-apps).": {
+    "Lists the fonts in folders that Adobe apps load automatically for font testing.\n[Learn how to test fonts in Adobe apps](https://glyphsapp.com/learn/testing-your-fonts-in-adobe-apps)": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Listet Schriften in Ordnern auf, die Adobe-Apps automatisch zum Testen von Schriften laden.\n[Mehr über das Testen von Schriften in Adobe-Apps](https://glyphsapp.com/learn/testing-your-fonts-in-adobe-apps)."
+            "value": "Listet Schriften in Ordnern auf, die Adobe-Apps automatisch zum Testen von Schriften laden.\n[Mehr über das Testen von Schriften in Adobe-Apps](https://glyphsapp.com/learn/testing-your-fonts-in-adobe-apps)"
           }
         }
       }
