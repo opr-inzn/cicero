@@ -41,6 +41,7 @@ struct CiceroApp: App {
     var body: some Scene {
         Window("Library", id: WindowID.main) {
             MainWindow()
+                .dragWindow()
                 .environment(model)
                 .environment(preview)
                 .environment(updates)
@@ -64,6 +65,7 @@ struct CiceroApp: App {
 
         Window("Character Toolbox", id: WindowID.toolbox) {
             ToolboxWindow()
+                .dragWindow()
                 .environment(model)
                 .environment(preview)
                 .frame(minWidth: 760, minHeight: 480)
