@@ -300,7 +300,7 @@ private struct RuleRow: View {
         case .status:
             options(SmartRuleValue.statuses.map { ($0, Self.statusTitle($0)) })
         case .kind:
-            options([("", String(localized: "Any"))] + SmartRuleValue.kinds.map { ($0, Self.kindTitle($0)) })
+            options([("", String(localized: "Any Kind", defaultValue: "Any"))] + SmartRuleValue.kinds.map { ($0, Self.kindTitle($0)) })
         case .weight, .width, .figures:
             options(styleOptions(for: rule.field, including: rule.value))
         case .format:
