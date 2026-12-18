@@ -1171,6 +1171,7 @@ private final class CoveredTextField: NSTextField {
         let visibleEnd = max(0, width - covered - Self.gap)
         let fadeStart = max(0, visibleEnd - Self.fadeWidth)
         (cell as? CoveredTextFieldCell)?.editingWidth = covered > 0 ? fadeStart : nil
+        fitActiveEditor()
         guard covered > 0, width > 0 else {
             layer?.mask = nil
             return
@@ -1186,6 +1187,18 @@ private final class CoveredTextField: NSTextField {
         layer?.mask = fade
         CATransaction.commit()
     }
+
+    private func fitActiveEditor() {
+        guard let cell = cell as? CoveredTextFieldCell, let editor = currentEditor() as? NSTextView,
+              let clip = editor.superview as? NSClipView, clip.superview === self else { return }
+        let available = cell.editingWidth.map { min(bounds.width, $0) } ?? bounds.width
+        let width = max(0, available - clip.frame.minX - cell.editorTrailingInset)
+        guard clip.frame.width != width else { return }
+        clip.setFrameSize(NSSize(width: width, height: clip.frame.height))
+        editor.minSize = NSSize(width: width, height: editor.minSize.height)
+        editor.sizeToFit()
+        editor.scrollRangeToVisible(editor.selectedRange())
+    }
 }
 
 private final class CoveredTextFieldCell: NSTextFieldCell {
@@ -1198,12 +1211,23 @@ private final class CoveredTextFieldCell: NSTextFieldCell {
         return rect
     }
 
+    private(set) var editorTrailingInset: CGFloat = 0
+
+    private func noteInset(of textObj: NSText, in rect: NSRect) {
+        guard let clip = textObj.superview, clip.superview != nil else { return }
+        editorTrailingInset = max(0, rect.maxX - clip.frame.maxX)
+    }
+
     override func edit(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, event: NSEvent?) {
-        super.edit(withFrame: narrowed(rect), in: controlView, editor: textObj, delegate: delegate, event: event)
+        let rect = narrowed(rect)
+        super.edit(withFrame: rect, in: controlView, editor: textObj, delegate: delegate, event: event)
+        noteInset(of: textObj, in: rect)
     }
 
     override func select(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, start selStart: Int, length selLength: Int) {
-        super.select(withFrame: narrowed(rect), in: controlView, editor: textObj, delegate: delegate, start: selStart, length: selLength)
+        let rect = narrowed(rect)
+        super.select(withFrame: rect, in: controlView, editor: textObj, delegate: delegate, start: selStart, length: selLength)
+        noteInset(of: textObj, in: rect)
     }
 }
 
