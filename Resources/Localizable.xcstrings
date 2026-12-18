@@ -76,7 +76,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ polices sur %@ que vous n’avez pas téléchargées"
+            "value": "%@ polices %@ que vous n’avez pas téléchargées"
           }
         }
       }
@@ -188,7 +188,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Télécharger %@ de plus"
+            "value": "%@ Télécharger les %@ autres"
           }
         }
       }
@@ -444,7 +444,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ activées"
+            "value": "Activation effectuée : %@"
           }
         }
       }
@@ -460,7 +460,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ activées pour %@"
+            "value": "Activation effectuée : %@ (pour %@)"
           }
         }
       }
@@ -476,7 +476,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ activées jusqu’à la fermeture de Cicero"
+            "value": "Activation jusqu’à la fermeture de Cicero : %@"
           }
         }
       }
@@ -524,7 +524,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ajoutées à « %@ »"
+            "value": "Ajout effectué : %@ dans « %@ »"
           }
         }
       }
@@ -668,7 +668,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ bloquées par un fichier existant"
+            "value": "%@ bloqués par un fichier existant"
           }
         }
       }
@@ -812,7 +812,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ copiées"
+            "value": "Copie effectuée : %@"
           }
         }
       }
@@ -882,7 +882,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ n’ont pas pu être déplacées"
+            "value": "%@ n’ont pas pu être déplacés"
           }
         }
       }
@@ -914,7 +914,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ n’ont pas pu être enregistrées"
+            "value": "%@ n’ont pas pu être enregistrés"
           }
         }
       }
@@ -946,7 +946,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ désactivées"
+            "value": "Désactivation effectuée : %@"
           }
         }
       }
@@ -962,7 +962,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ supprimés"
+            "value": "Suppression effectuée : %@"
           }
         }
       }
@@ -1058,7 +1058,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ familles notées."
+            "value": "%@ familles évaluées."
           }
         }
       }
@@ -1710,7 +1710,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ polices des sets, tags, classifications et notes de %@ ne sont pas dans votre bibliothèque."
+            "value": "%@ polices des sets, tags, classifications et évaluations de %@ ne sont pas dans votre bibliothèque."
           }
         }
       }
@@ -1886,7 +1886,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ installées"
+            "value": "Installation effectuée : %@"
           }
         }
       }
@@ -1902,7 +1902,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ installées et ajoutées à « %@ »"
+            "value": "Installation et ajout effectués : %@ dans « %@ »"
           }
         }
       }
@@ -2100,7 +2100,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ manquantes"
+            "value": "%@ manquants"
           }
         }
       }
@@ -2116,7 +2116,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ de plus"
+            "value": "%@ autres"
           }
         }
       }
@@ -2164,7 +2164,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ déplacées"
+            "value": "Déplacement effectué : %@"
           }
         }
       }
@@ -2272,7 +2272,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ anciens fichiers sont dans la corbeille et %@ sont dans le dossier « Inactif » de Cicero"
+            "value": "%@ anciens fichiers sont dans la corbeille et %@ sont dans le dossier « Inactive » de Cicero"
           }
         }
       }
@@ -2294,7 +2294,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ anciens fichiers sont dans la corbeille et 1 est dans le dossier « Inactif » de Cicero"
+            "value": "%@ anciens fichiers sont dans la corbeille et 1 est dans le dossier « Inactive » de Cicero"
           }
         }
       }
@@ -2406,7 +2406,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ styles notés. Une famille reçoit les étoiles de son style le mieux noté, sauf si elle a déjà une note."
+            "value": "%@ styles évalués. Une famille reçoit les étoiles de son style le mieux évalué, sauf si elle a déjà une évaluation."
           }
         }
       }
@@ -2422,7 +2422,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ retirées de la bibliothèque"
+            "value": "%@ retirés de la bibliothèque"
           }
         }
       }
@@ -2486,7 +2486,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ remplacées"
+            "value": "Remplacement effectué : %@"
           }
         }
       }
@@ -2502,7 +2502,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ restaurés"
+            "value": "Restauration effectuée : %@"
           }
         }
       }
@@ -2678,7 +2678,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ basculées"
+            "value": "Basculement effectué : %@"
           }
         }
       }
@@ -2710,7 +2710,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ mises à jour"
+            "value": "Mise à jour effectuée : %@"
           }
         }
       }
@@ -3030,7 +3030,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld de plus"
+            "value": "%lld autres"
           }
         }
       }
@@ -3126,7 +3126,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "+%@ de plus"
+            "value": "+%@ autres"
           }
         }
       }
@@ -3270,7 +3270,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 police sur %@ que vous n’avez pas téléchargée"
+            "value": "1 police %@ que vous n’avez pas téléchargée"
           }
         }
       }
@@ -3628,7 +3628,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 famille notée."
+            "value": "1 famille évaluée."
           }
         }
       }
@@ -4034,7 +4034,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 police des sets, tags, classifications et notes de %@ n’est pas dans votre bibliothèque."
+            "value": "1 police des sets, tags, classifications et évaluations de %@ n’est pas dans votre bibliothèque."
           }
         }
       }
@@ -4206,7 +4206,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 ancien fichier est dans la corbeille et %@ sont dans le dossier « Inactif » de Cicero"
+            "value": "1 ancien fichier est dans la corbeille et %@ sont dans le dossier « Inactive » de Cicero"
           }
         }
       }
@@ -4228,7 +4228,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 ancien fichier est dans la corbeille et 1 est dans le dossier « Inactif » de Cicero"
+            "value": "1 ancien fichier est dans la corbeille et 1 est dans le dossier « Inactive » de Cicero"
           }
         }
       }
@@ -4276,7 +4276,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 style noté. Une famille reçoit les étoiles de son style le mieux noté, sauf si elle a déjà une note."
+            "value": "1 style évalué. Une famille reçoit les étoiles de son style le mieux évalué, sauf si elle a déjà une évaluation."
           }
         }
       }
@@ -5716,7 +5716,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ajouter des règles devant toutes ou au moins en partie correspondre, par ex. « Tag est A » ou « Tag est B »"
+            "value": "Ajouter des règles dont toutes ou au moins une doivent correspondre, par ex. « Tag est A » ou « Tag est B »"
           }
         }
       }
@@ -5892,7 +5892,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ajoutées : %@"
+            "value": "Ajoutée : %@"
           }
         }
       }
@@ -6186,7 +6186,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Et %@ de plus."
+            "value": "Et %@ autres."
           }
         }
       }
@@ -6346,7 +6346,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toutes les chasses condensées"
+            "value": "Toute chasse condensée"
           }
         }
       }
@@ -6362,7 +6362,23 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toutes les chasses étendues"
+            "value": "Toute chasse étendue"
+          }
+        }
+      }
+    },
+    "Any Kind": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beliebig"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "N’importe lequel"
           }
         }
       }
@@ -6426,7 +6442,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les dossiers d’app, l’ouverture à la session et les mises à jour ne fonctionnent que lorsque Cicero se trouve dans le dossier Applications."
+            "value": "Les dossiers d’app, le lancement à l’ouverture de session et les mises à jour ne fonctionnent que lorsque Cicero se trouve dans le dossier Applications."
           }
         }
       }
@@ -8674,7 +8690,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cicero conserve son dossier « Inactif » dans « %@ ». Choisissez un autre dossier ou créez-y un nouveau dossier."
+            "value": "Cicero conserve son dossier « Inactive » dans « %@ ». Choisissez un autre dossier ou créez-y un nouveau dossier."
           }
         }
       }
@@ -8894,7 +8910,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bibliothèque de Cicero déplacée vers %@, mais 1 police n’ont pas pu être réactivée"
+            "value": "Bibliothèque de Cicero déplacée vers %@, mais 1 police n’a pas pu être réactivée"
           }
         }
       }
@@ -9520,7 +9536,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copié"
+            "value": "Copiée"
           }
         }
       }
@@ -9872,7 +9888,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copier %@ (conserve cette forme dans l’aperçu ci-dessus et dans d’autres apps avec %@ activé)"
+            "value": "Copier %@ (conserve cette forme dans l’aperçu ci-dessus et dans d’autres apps si vous activez %@)"
           }
         }
       }
@@ -10304,7 +10320,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copier « %@ » (apparaît sous cette ligature dans l’aperçu ci-dessus et dans d’autres apps avec %@ activé)"
+            "value": "Copier « %@ » (apparaît sous cette ligature dans l’aperçu ci-dessus et dans d’autres apps si vous activez %@)"
           }
         }
       }
@@ -11460,7 +11476,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Redémarrage impossible. Choisissez menu Pomme → Redémarrer"
+            "value": "Redémarrage impossible. Choisissez le menu Pomme → Redémarrer"
           }
         }
       }
@@ -13850,7 +13866,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ exportées"
+            "value": "Exportation effectuée : %@"
           }
         }
       }
@@ -16818,7 +16834,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elle est en ligne uniquement et ne se trouve donc pas sur ce Mac. Pour que les apps puissent l’utiliser, Cicero télécharge %@."
+            "value": "Ce fichier est en ligne uniquement et ne se trouve donc pas sur ce Mac. Pour que les apps puissent l’utiliser, Cicero télécharge %@."
           }
         }
       }
@@ -16834,7 +16850,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elle est en ligne uniquement et ne se trouve donc pas sur ce Mac. Pour l’ajouter, Cicero télécharge %@."
+            "value": "Ce fichier est en ligne uniquement et ne se trouve donc pas sur ce Mac. Pour l’ajouter, Cicero télécharge %@."
           }
         }
       }
@@ -16850,7 +16866,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elle est en ligne uniquement et ne se trouve donc pas sur ce Mac. Pour la sauvegarder, Cicero télécharge %@."
+            "value": "Ce fichier est en ligne uniquement et ne se trouve donc pas sur ce Mac. Pour le sauvegarder, Cicero télécharge %@."
           }
         }
       }
@@ -16866,7 +16882,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elle est en ligne uniquement et ne se trouve donc pas sur ce Mac. Pour la comparer aux polices ajoutées, Cicero télécharge %@."
+            "value": "Ce fichier est en ligne uniquement et ne se trouve donc pas sur ce Mac. Pour le comparer aux polices ajoutées, Cicero télécharge %@."
           }
         }
       }
@@ -16882,7 +16898,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elle est en ligne uniquement et ne se trouve donc pas sur ce Mac. Pour l’exporter, Cicero télécharge %@."
+            "value": "Ce fichier est en ligne uniquement et ne se trouve donc pas sur ce Mac. Pour l’exporter, Cicero télécharge %@."
           }
         }
       }
@@ -16898,7 +16914,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elle est en ligne uniquement et ne se trouve donc pas sur ce Mac. Pour l’importer, Cicero télécharge %@."
+            "value": "Ce fichier est en ligne uniquement et ne se trouve donc pas sur ce Mac. Pour l’importer, Cicero télécharge %@."
           }
         }
       }
@@ -16914,7 +16930,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elle est en ligne uniquement et ne se trouve donc pas sur ce Mac. Pour la déplacer avec la bibliothèque de Cicero, Cicero télécharge %@."
+            "value": "Ce fichier est en ligne uniquement et ne se trouve donc pas sur ce Mac. Pour le déplacer avec la bibliothèque de Cicero, Cicero télécharge %@."
           }
         }
       }
@@ -16930,7 +16946,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elle est en ligne uniquement et ne se trouve donc pas sur ce Mac. Pour lire ses polices, Cicero télécharge %@."
+            "value": "Ce fichier est en ligne uniquement et ne se trouve donc pas sur ce Mac. Pour lire ses polices, Cicero télécharge %@."
           }
         }
       }
@@ -16946,7 +16962,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elle est en ligne uniquement et ne se trouve donc pas sur ce Mac. Pour remplacer des polices par celle-ci, Cicero télécharge %@."
+            "value": "Ce fichier est en ligne uniquement et ne se trouve donc pas sur ce Mac. Pour remplacer des polices par celui-ci, Cicero télécharge %@."
           }
         }
       }
@@ -16962,7 +16978,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elle est en ligne uniquement et ne se trouve donc pas sur ce Mac. Pour la restaurer, Cicero télécharge %@."
+            "value": "Ce fichier est en ligne uniquement et ne se trouve donc pas sur ce Mac. Pour le restaurer, Cicero télécharge %@."
           }
         }
       }
@@ -16978,7 +16994,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elle est en ligne uniquement et ne se trouve donc pas sur ce Mac. Pour l’activer, Cicero télécharge %@."
+            "value": "Ce fichier est en ligne uniquement et ne se trouve donc pas sur ce Mac. Pour l’activer, Cicero télécharge %@."
           }
         }
       }
@@ -17026,7 +17042,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ sont restées actives dans %@, car leurs dossiers sont partagés"
+            "value": "Activation maintenue : %@ dans %@, car leurs dossiers sont partagés"
           }
         }
       }
@@ -17042,7 +17058,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ sont restées actives dans %@, car « %@ » est partagé"
+            "value": "Activation maintenue : %@ dans %@, car « %@ » est partagé"
           }
         }
       }
@@ -17058,7 +17074,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ sont restées actives dans leurs apps, car leurs dossiers sont partagés"
+            "value": "Activation maintenue : %@ dans leurs apps, car leurs dossiers sont partagés"
           }
         }
       }
@@ -17074,7 +17090,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ sont restées actives dans leurs apps, car « %@ » est partagé"
+            "value": "Activation maintenue : %@ dans leurs apps, car « %@ » est partagé"
           }
         }
       }
@@ -19062,7 +19078,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plus récentes"
+            "value": "Plus récente"
           }
         }
       }
@@ -19324,7 +19340,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aucune note"
+            "value": "Aucune évaluation"
           }
         }
       }
@@ -20588,7 +20604,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ouvrir Cicero avec la session"
+            "value": "Ouvrir Cicero à l’ouverture de session"
           }
         }
       }
@@ -20636,7 +20652,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ouvrir avec la session"
+            "value": "Ouvrir à l’ouverture de session"
           }
         }
       }
@@ -21652,7 +21668,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Note"
+            "value": "Évaluation"
           }
         }
       }
@@ -21668,7 +21684,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notes"
+            "value": "Évaluations"
           }
         }
       }
@@ -22096,7 +22112,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Retirer la note"
+            "value": "Retirer l’évaluation"
           }
         }
       }
@@ -22288,7 +22304,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remplacer %@ dans %@ emplacements ?"
+            "value": "Remplacer %@ à %@ endroits ?"
           }
         }
       }
@@ -22448,7 +22464,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ remplacées. %@"
+            "value": "Remplacement effectué : %@. %@"
           }
         }
       }
@@ -22846,7 +22862,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ restaurés"
+            "value": "Restauration effectuée : %@"
           }
         }
       }
@@ -23150,7 +23166,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enregistré"
+            "value": "Enregistrés"
           }
         }
       }
@@ -23892,7 +23908,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ignorées, déjà dans votre bibliothèque"
+            "value": "Déjà dans votre bibliothèque, ignoré : %@"
           }
         }
       }
@@ -23908,7 +23924,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ignorées, déjà dans votre bibliothèque"
+            "value": "Déjà dans votre bibliothèque, ignoré : %@"
           }
         }
       }
@@ -24884,7 +24900,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tags, classifications, notes et activations"
+            "value": "Tags, classifications, évaluations et activations"
           }
         }
       }
@@ -25204,7 +25220,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La sauvegarde contient toute votre configuration dans Cicero : dossiers, dossiers intelligents, tags, notes et commentaires, jeux de caractères, emplacements et polices ajoutées, noms de fonderies, barre latérale, ainsi que les réglages d’activation, des polices système, d’Adobe Fonts et d’Épreuvage."
+            "value": "La sauvegarde contient toute votre configuration dans Cicero : dossiers, dossiers intelligents, tags, évaluations et notes, jeux de caractères, emplacements et polices ajoutées, noms de fonderies, barre latérale, ainsi que les réglages d’activation, des polices système, d’Adobe Fonts et d’Épreuvage."
           }
         }
       }
@@ -25594,7 +25610,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’ancien fichier est dans le dossier « Inactif » de Cicero"
+            "value": "L’ancien fichier est dans le dossier « Inactive » de Cicero"
           }
         }
       }
@@ -25632,7 +25648,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les anciens fichiers sont dans le dossier « Inactif » de Cicero"
+            "value": "Les anciens fichiers sont dans le dossier « Inactive » de Cicero"
           }
         }
       }
@@ -26248,7 +26264,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elles sont en ligne uniquement et ne se trouvent donc pas sur ce Mac. Pour que les apps puissent les utiliser, Cicero télécharge %@."
+            "value": "Ces fichiers sont en ligne uniquement et ne se trouvent donc pas sur ce Mac. Pour que les apps puissent les utiliser, Cicero télécharge %@."
           }
         }
       }
@@ -26264,7 +26280,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elles sont en ligne uniquement et ne se trouvent donc pas sur ce Mac. Pour les ajouter, Cicero télécharge %@."
+            "value": "Ces fichiers sont en ligne uniquement et ne se trouvent donc pas sur ce Mac. Pour les ajouter, Cicero télécharge %@."
           }
         }
       }
@@ -26280,7 +26296,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elles sont en ligne uniquement et ne se trouvent donc pas sur ce Mac. Pour les sauvegarder, Cicero télécharge %@."
+            "value": "Ces fichiers sont en ligne uniquement et ne se trouvent donc pas sur ce Mac. Pour les sauvegarder, Cicero télécharge %@."
           }
         }
       }
@@ -26296,7 +26312,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elles sont en ligne uniquement et ne se trouvent donc pas sur ce Mac. Pour les comparer aux polices ajoutées, Cicero télécharge %@."
+            "value": "Ces fichiers sont en ligne uniquement et ne se trouvent donc pas sur ce Mac. Pour les comparer aux polices ajoutées, Cicero télécharge %@."
           }
         }
       }
@@ -26312,7 +26328,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elles sont en ligne uniquement et ne se trouvent donc pas sur ce Mac. Pour les exporter, Cicero télécharge %@."
+            "value": "Ces fichiers sont en ligne uniquement et ne se trouvent donc pas sur ce Mac. Pour les exporter, Cicero télécharge %@."
           }
         }
       }
@@ -26328,7 +26344,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elles sont en ligne uniquement et ne se trouvent donc pas sur ce Mac. Pour les importer, Cicero télécharge %@."
+            "value": "Ces fichiers sont en ligne uniquement et ne se trouvent donc pas sur ce Mac. Pour les importer, Cicero télécharge %@."
           }
         }
       }
@@ -26344,7 +26360,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elles sont en ligne uniquement et ne se trouvent donc pas sur ce Mac. Pour les déplacer avec la bibliothèque de Cicero, Cicero télécharge %@."
+            "value": "Ces fichiers sont en ligne uniquement et ne se trouvent donc pas sur ce Mac. Pour les déplacer avec la bibliothèque de Cicero, Cicero télécharge %@."
           }
         }
       }
@@ -26360,7 +26376,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elles sont en ligne uniquement et ne se trouvent donc pas sur ce Mac. Pour lire leurs polices, Cicero télécharge %@."
+            "value": "Ces fichiers sont en ligne uniquement et ne se trouvent donc pas sur ce Mac. Pour lire leurs polices, Cicero télécharge %@."
           }
         }
       }
@@ -26376,7 +26392,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elles sont en ligne uniquement et ne se trouvent donc pas sur ce Mac. Pour remplacer des polices par celles-ci, Cicero télécharge %@."
+            "value": "Ces fichiers sont en ligne uniquement et ne se trouvent donc pas sur ce Mac. Pour remplacer des polices par ceux-ci, Cicero télécharge %@."
           }
         }
       }
@@ -26392,7 +26408,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elles sont en ligne uniquement et ne se trouvent donc pas sur ce Mac. Pour les restaurer, Cicero télécharge %@."
+            "value": "Ces fichiers sont en ligne uniquement et ne se trouvent donc pas sur ce Mac. Pour les restaurer, Cicero télécharge %@."
           }
         }
       }
@@ -26408,7 +26424,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elles sont en ligne uniquement et ne se trouvent donc pas sur ce Mac. Pour les activer, Cicero télécharge %@."
+            "value": "Ces fichiers sont en ligne uniquement et ne se trouvent donc pas sur ce Mac. Pour les activer, Cicero télécharge %@."
           }
         }
       }
@@ -28324,7 +28340,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vos dossiers, tags, notes et commentaires restent intacts. L’emplacement est ensuite retiré. Les propres fichiers de FontExplorer X restent à leur emplacement."
+            "value": "Vos dossiers, tags, évaluations et notes restent intacts. L’emplacement est ensuite retiré. Les propres fichiers de FontExplorer X restent à leur emplacement."
           }
         }
       }
@@ -28372,7 +28388,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les vôtres (%@) sont conservés."
+            "value": "Les vôtres (%@) sont également importées."
           }
         }
       }
@@ -29028,7 +29044,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "dans le dossier « Inactif »"
+            "value": "dans le dossier « Inactive »"
           }
         }
       }
