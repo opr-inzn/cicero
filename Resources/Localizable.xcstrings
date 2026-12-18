@@ -476,7 +476,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activation effectuée jusqu’à la fermeture de Cicero : %@"
+            "value": "Activation effectuée : %@ (jusqu’à la fermeture de Cicero)"
           }
         }
       }
@@ -978,7 +978,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Suppression effectuée : %@. Masquage dans la barre latérale : %@"
+            "value": "Suppression effectuée : %@. Retrait de la barre latérale : %@"
           }
         }
       }
@@ -1774,7 +1774,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Masquage dans la barre latérale : %@"
+            "value": "Retrait de la barre latérale : %@"
           }
         }
       }
@@ -2454,7 +2454,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Retrait de la bibliothèque : %@. Suppression effectuée : %@. Masquage dans la barre latérale : %@"
+            "value": "Retrait de la bibliothèque : %@. Suppression effectuée : %@. Retrait de la barre latérale : %@"
           }
         }
       }
@@ -2470,7 +2470,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Retrait de la bibliothèque : %@. Masquage dans la barre latérale : %@"
+            "value": "Retrait de la bibliothèque : %@. Retrait de la barre latérale : %@"
           }
         }
       }
@@ -3533,6 +3533,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 n’a pas pu être restauré à son emplacement d’origine et se trouve dans ~/%@"
+          }
+        }
+      }
+    },
+    "1 couldn’t be written": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 nicht schreibbar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 n’a pas pu être enregistré"
           }
         }
       }

@@ -291,7 +291,7 @@ extension AppModel {
                 : String(localized: "\(fonts.fallback.plain) couldn’t be restored to their original locations and are in ~/\(LibraryBackup.fallbackFolderPath)"))
         }
         if let fonts, fonts.failed > 0 {
-            notes.append(String(localized: "\(fonts.failed.plain) couldn’t be written"))
+            notes.append(fonts.failed == 1 ? String(localized: "1 couldn’t be written") : String(localized: "\(fonts.failed.plain) couldn’t be written"))
         }
         return ([String(localized: "Restored \(parts.listed())")] + notes).joined(separator: String(localized: "; "))
     }
