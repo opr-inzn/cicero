@@ -231,7 +231,7 @@ final class FontDragSource: NSObject, NSDraggingSource {
     }
 
     static let shared = FontDragSource()
-    var rows: [UUID: (key: AnyHashable, frame: CGRect)] = [:]
+    var rows: [UUID: (key: AnyHashable, frame: CGRect, window: DragWindow?)] = [:]
     private var started: CGPoint?
     private var draggedPaths: Set<String> = []
     private var leftOut: (count: Int, report: (Int) -> Void)?
@@ -315,8 +315,8 @@ final class FontDragSource: NSObject, NSDraggingSource {
         return base.union(CGRect(x: screenPoint.x - 300, y: screenPoint.y - 300, width: 600, height: 600))
     }
 
-    private func rowFrames(for key: AnyHashable) -> [CGRect] {
-        rows.values.filter { $0.key == key }.map(\.frame)
+    private func rowFrames(for key: AnyHashable, in window: NSWindow) -> [CGRect] {
+        rows.values.filter { $0.key == key && $0.window?.window === window }.map(\.frame)
     }
 
     private func flock(_ entries: [Entry], front: Int, grabbedAt start: CGPoint, pointer: CGPoint, in window: NSWindow, dark: Bool) -> Flock? {
@@ -326,11 +326,11 @@ final class FontDragSource: NSObject, NSDraggingSource {
             renderer.scale = scale
             return renderer.cgImage.map { ($0, CGSize(width: CGFloat($0.width) / scale, height: CGFloat($0.height) / scale)) }
         }
-        let grabbedFrames = rowFrames(for: entries[front].key)
+        let grabbedFrames = rowFrames(for: entries[front].key, in: window)
         let grabbed = grabbedFrames.first { $0.contains(start) } ?? grabbedFrames.first
         func row(_ key: AnyHashable) -> CGRect? {
             guard let grabbed else { return nil }
-            return rowFrames(for: key).min { hypot($0.midX - grabbed.midX, $0.midY - grabbed.midY) < hypot($1.midX - grabbed.midX, $1.midY - grabbed.midY) }
+            return rowFrames(for: key, in: window).min { hypot($0.midX - grabbed.midX, $0.midY - grabbed.midY) < hypot($1.midX - grabbed.midX, $1.midY - grabbed.midY) }
         }
         guard let frontCard = render(entries[front].preview()) else { return nil }
         let slot = CGRect(x: -frontCard.size.width / 2, y: -frontCard.size.height / 2, width: frontCard.size.width, height: frontCard.size.height)
@@ -545,15 +545,67 @@ final class FontDragSource: NSObject, NSDraggingSource {
 private struct DragRow: ViewModifier {
     let key: AnyHashable
     @State private var token = UUID()
+    @Environment(\.dragWindow) private var window
 
     func body(content: Content) -> some View {
         content
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { FontDragSource.shared.rows[token] = (key, $0) }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { FontDragSource.shared.rows[token] = (key, $0, window) }
+            .onChange(of: key) { _, key in
+                guard let row = FontDragSource.shared.rows[token] else { return }
+                FontDragSource.shared.rows[token] = (key, row.frame, window)
+            }
             .onDisappear { FontDragSource.shared.rows[token] = nil }
     }
 }
 
+final class DragWindow {
+    weak var window: NSWindow?
+}
+
+extension EnvironmentValues {
+    @Entry var dragWindow: DragWindow?
+}
+
+private struct DragWindowRoot: ViewModifier {
+    @State private var box = DragWindow()
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.dragWindow, box)
+            .background(DragWindowReader(box: box).frame(width: 0, height: 0))
+    }
+}
+
+private struct DragWindowReader: NSViewRepresentable {
+    let box: DragWindow
+
+    func makeNSView(context: Context) -> Reader { Reader(box: box) }
+    func updateNSView(_ view: Reader, context: Context) { view.box = box }
+
+    final class Reader: NSView {
+        var box: DragWindow
+
+        init(box: DragWindow) {
+            self.box = box
+            super.init(frame: .zero)
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            box.window = window
+        }
+    }
+}
+
 extension View {
+    func dragWindow() -> some View {
+        modifier(DragWindowRoot())
+    }
+
     func styleDrag(of family: Family, grabbing grabbed: LibraryFace, _ faces: @escaping () -> [LibraryFace], @ViewBuilder preview: @escaping (LibraryFace) -> some View) -> some View {
         modifier(DragRow(key: grabbed.id)).simultaneousGesture(DragGesture(minimumDistance: 3, coordinateSpace: .global).onChanged { value in
             let faces = faces()
