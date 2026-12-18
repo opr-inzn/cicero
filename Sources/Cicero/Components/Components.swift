@@ -1193,9 +1193,10 @@ private final class CoveredTextField: NSTextField {
               let clip = editor.superview as? NSClipView, clip.superview === self else { return }
         let available = cell.editingWidth.map { min(bounds.width, $0) } ?? bounds.width
         let width = max(0, available - clip.frame.minX - cell.editorTrailingInset)
-        guard clip.frame.width != width else { return }
+        guard abs(clip.frame.width - width) > 0.01 else { return }
         clip.setFrameSize(NSSize(width: width, height: clip.frame.height))
-        editor.minSize = NSSize(width: width, height: editor.minSize.height)
+        let inner = max(0, width - clip.contentInsets.left - clip.contentInsets.right)
+        editor.minSize = NSSize(width: inner, height: editor.minSize.height)
         editor.sizeToFit()
         editor.scrollRangeToVisible(editor.selectedRange())
     }
@@ -1215,7 +1216,7 @@ private final class CoveredTextFieldCell: NSTextFieldCell {
 
     private func noteInset(of textObj: NSText, in rect: NSRect) {
         guard let clip = textObj.superview, clip.superview != nil else { return }
-        editorTrailingInset = max(0, rect.maxX - clip.frame.maxX)
+        editorTrailingInset = rect.maxX - clip.frame.maxX
     }
 
     override func edit(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, event: NSEvent?) {
