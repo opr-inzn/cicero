@@ -476,7 +476,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activation jusqu’à la fermeture de Cicero : %@"
+            "value": "Activation effectuée jusqu’à la fermeture de Cicero : %@"
           }
         }
       }
@@ -978,7 +978,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ supprimés et %@ masqués de la barre latérale"
+            "value": "Suppression effectuée : %@. Masquage dans la barre latérale : %@"
           }
         }
       }
@@ -1774,7 +1774,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ masqués de la barre latérale"
+            "value": "Masquage dans la barre latérale : %@"
           }
         }
       }
@@ -2422,7 +2422,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ retirés de la bibliothèque"
+            "value": "Retrait de la bibliothèque : %@"
           }
         }
       }
@@ -2438,7 +2438,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ retirés de la bibliothèque et %@ supprimés"
+            "value": "Retrait de la bibliothèque : %@. Suppression effectuée : %@"
           }
         }
       }
@@ -2454,7 +2454,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ retirés de la bibliothèque, %@ supprimés et %@ masqués de la barre latérale"
+            "value": "Retrait de la bibliothèque : %@. Suppression effectuée : %@. Masquage dans la barre latérale : %@"
           }
         }
       }
@@ -2470,7 +2470,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ retirés de la bibliothèque et %@ masqués de la barre latérale"
+            "value": "Retrait de la bibliothèque : %@. Masquage dans la barre latérale : %@"
           }
         }
       }
@@ -4473,6 +4473,22 @@
         }
       }
     },
+    "; ": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "; "
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " ; "
+          }
+        }
+      }
+    },
     "A font file is online only again, so nothing changed": {
       "localizations": {
         "de": {
@@ -5962,7 +5978,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chacune"
+            "value": "Toutes"
           }
         }
       }
@@ -17042,7 +17058,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activation maintenue : %@ dans %@, car leurs dossiers sont partagés"
+            "value": "Activation maintenue : %@ dans %@, car les dossiers sont partagés"
           }
         }
       }
@@ -17074,7 +17090,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activation maintenue : %@ dans leurs apps, car leurs dossiers sont partagés"
+            "value": "Activation maintenue : %@ dans les apps concernées, car les dossiers sont partagés"
           }
         }
       }
@@ -17090,7 +17106,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activation maintenue : %@ dans leurs apps, car « %@ » est partagé"
+            "value": "Activation maintenue : %@ dans les apps concernées, car « %@ » est partagé"
           }
         }
       }
@@ -23908,7 +23924,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Déjà dans votre bibliothèque, ignoré : %@"
+            "value": "Ajout ignoré (déjà dans votre bibliothèque) : %@"
           }
         }
       }
@@ -23924,7 +23940,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Déjà dans votre bibliothèque, ignoré : %@"
+            "value": "Ajout ignoré (déjà dans votre bibliothèque) : %@"
           }
         }
       }

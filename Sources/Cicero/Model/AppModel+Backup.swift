@@ -293,7 +293,7 @@ extension AppModel {
         if let fonts, fonts.failed > 0 {
             notes.append(String(localized: "\(fonts.failed.plain) couldn’t be written"))
         }
-        return ([String(localized: "Restored \(parts.listed())")] + notes).joined(separator: "; ")
+        return ([String(localized: "Restored \(parts.listed())")] + notes).joined(separator: String(localized: "; "))
     }
 }
 
