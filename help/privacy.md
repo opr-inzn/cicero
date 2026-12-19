@@ -2,13 +2,13 @@
 
 [Cicero Help](README.md) › Privacy
 
-Cicero has no accounts and no ads. To count how many people use it, it sends a short note each time it opens, and one switch turns that off. Nothing about your fonts leaves your Mac.
+Cicero has no accounts and no ads. To count how many people use it, and how often it crashes or freezes, it sends short notes, and one switch turns that off. A report on a problem goes only by email, when you send it yourself. Nothing about your fonts leaves your Mac.
 
 The full [privacy policy](https://cicero.maximilianinzinger.com/privacy), for Cicero and its website, is on the website. **Help → Privacy Policy** opens it.
 
 ## When Cicero goes online
 
-- **Each time it opens**, to count how many people use Cicero, while **Share usage statistics** is on, under **Updates** in **Preferences → General**. It’s on at first. See [Usage statistics](#usage-statistics).
+- **Each time it opens**, to count how many people use Cicero, and when it finds that it crashed or froze, to count how often, while **Share usage statistics** is on, under **Updates** in **Preferences → General**. It’s on at first. See [Usage statistics](#usage-statistics).
 - **To check GitHub for a new version** of Cicero, and to download it. While **Install updates automatically** is on, Cicero downloads it by itself, else only when you choose to install it. Cicero checks by itself, each time it opens and every 4 hours while it stays open, as long as **Check for updates automatically** is on, under **Updates** in **Preferences → General**. It’s on at first. Turn it off, and Cicero only checks when you choose **Cicero → Check for Updates**
 - **To get a text from Wikipedia**, when you choose **Wikipedia** in the preview text’s **Presets** menu or on a font page, or use `cicero compare --sample wikipedia`. Cicero asks Wikipedia for a random article in the language you chose. Wikipedia receives your IP address and Cicero’s version, but the request doesn’t include your fonts, your library or anything you typed. See the [Wikimedia privacy policy](https://foundation.wikimedia.org/wiki/Policy:Privacy_policy).
 
@@ -29,15 +29,26 @@ Each time Cicero opens, it sends [TelemetryDeck](https://telemetrydeck.com), a G
 
 The first time, it also sends a second note saying your Mac is new, with that day’s date, to count how many people start using Cicero.
 
+When Cicero quit unexpectedly or stopped responding for 2 seconds or more, it sends one more note for each time, with the same information and the build number of the version that had the problem. The note doesn’t say what went wrong. It goes even if you don’t send the [problem report](#problem-reports).
+
 That’s all: not your name, your Mac’s name, where you are or anything about your fonts. TelemetryDeck sees your IP address, as any website does, but doesn’t store it, and hashes the number again before it keeps it. The code that sends the note is in [UsageStatistics.swift](https://github.com/opr-inzn/cicero/blob/main/Sources/Cicero/App/UsageStatistics.swift).
 
 To stop it, open **Preferences → General** and, under **Updates**, turn off **Share usage statistics**. Cicero sends nothing more, and forgets the random number; if you turn it on again, it makes a new one.
+
+## Problem reports
+
+When Cicero quit unexpectedly or stopped responding for 2 seconds or more, macOS makes a report on it, which stays on your Mac. The next time Cicero opens, it copies the report and asks if you want to send it:
+
+- **Send by Email…** opens a new email in your mail app, with the report attached. Read it if you like, then send it or not. Cicero never sends it by itself.
+- **Don’t Send** deletes Cicero’s copy.
+
+A report says what Cicero was doing when it crashed or froze: the code it ran, your version of Cicero and macOS, and your Mac’s model. It can also include the name of a file or font Cicero was working with. Cicero replaces your home folder’s path with “~”.
 
 ## What Cicero keeps on your Mac
 
 | Where | What |
 | --- | --- |
-| `~/Library/Application Support/Cicero` | Your folders, smart folders, tags, coverage sets, locations, added fonts and settings, and a note of the fonts Cicero turned on, so it can turn them off correctly. Also the setup saved before a restore, in **Backups**. |
+| `~/Library/Application Support/Cicero` | Your folders, smart folders, tags, coverage sets, locations, added fonts and settings, and a note of the fonts Cicero turned on, so it can turn them off correctly. Also the setup saved before a restore, in **Backups**, and problem reports waiting for your answer, in **Problem Reports**. |
 | `~/Cicero/Library` | The fonts Cicero installs, when you keep them in [Cicero’s Library](activating.md#ciceros-library), unless you moved it. |
 | `~/Cicero/Inactive` | The fonts Cicero moved out of an app’s own font folder to turn them off there (see [The Inactive folder](activating.md#the-inactive-folder)). |
 | `~/Library/Caches/Cicero` | What Cicero read from your font files, like names, characters and the shapes of their letters, so it doesn’t have to read them again, your font list as Cicero last found it, to show as soon as it opens, and the classifications Apple Intelligence recognized. **Fonts → Rebuild Library** reads everything again. |

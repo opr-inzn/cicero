@@ -2,6 +2,8 @@
 # Builds an Apple silicon, Developer ID–signed, notarized and stapled build/Cicero-<version>.dmg.
 #   ./scripts/release.sh          release the version in Resources/Info.plist
 #   ./scripts/release.sh 1.1      set the version first, and the build: the UTC date and time (20261210.1832), or a nightly's own
+#   DSYM_ARCHIVE                  where each build's debug symbols are kept for scripts/symbolicate.py, outside the checkout,
+#                                 which the release runner cleans (default ~/Library/Application Support/Cicero Releases/dSYMs)
 #
 # One-time setup on the Mac that releases:
 #   1. A "Developer ID Application" certificate in the login keychain (Xcode → Settings → Accounts →
@@ -57,6 +59,11 @@ notarize() {
 }
 
 SIGN_IDENTITY="$IDENTITY" ./scripts/build-app.sh
+SYMBOLS="$VERSION-$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' Resources/Info.plist)"
+ARCHIVE="${DSYM_ARCHIVE:-$HOME/Library/Application Support/Cicero Releases/dSYMs}"
+mkdir -p "$ARCHIVE"
+rm -rf "${ARCHIVE:?}/$SYMBOLS"
+ditto "build/dSYMs/$SYMBOLS" "$ARCHIVE/$SYMBOLS"
 
 # Notarize and staple the app itself, so it also opens offline once copied out of the DMG.
 ZIP="$(mktemp -d)/Cicero.zip"

@@ -91,4 +91,8 @@ In `~/Library/Application Support/Cicero` and `~/Library/Caches/Cicero`, on your
 
 ### How do I report a bug or ask a question?
 
-Choose **Help → Report an Issue**. It opens a new issue on GitHub. Say which version you have (**Cicero → About Cicero**) and what you did.
+Choose **Help → Report an Issue on GitHub** to open a new issue on GitHub, with your version of Cicero and macOS already filled in. Say what happened and what you did before it. Without a GitHub account, choose **Help → Report an Issue by Email**: your mail app opens a new email, with your version of Cicero and macOS in it.
+
+### Cicero quit unexpectedly or stopped responding. What now?
+
+The next time you open Cicero, it asks if you want to send a problem report. Click **Send by Email…**, and your mail app opens a new email with the report attached. Read it if you like, say what you did before the problem, and send it. Cicero sends nothing by itself. Click **Don’t Send**, and Cicero deletes the report. See [Problem reports](privacy.md#problem-reports).

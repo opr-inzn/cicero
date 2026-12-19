@@ -1,0 +1,192 @@
+import AppKit
+import MetricKit
+
+final class ProblemReports: NSObject, MXMetricManagerSubscriber, NSSharingServiceDelegate {
+    static let shared = ProblemReports()
+    static let address = "cicero@maximilianinzinger.com"
+    private static let checkedKey = "problemReports.checkedThrough"
+    private nonisolated static let shortestFreeze = 2.0
+    private nonisolated static let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Cicero/Problem Reports", isDirectory: true)
+    private var isWaitingToAsk = false
+
+    func start() {
+        guard Bundle.main.bundleURL.pathExtension == "app", !UsageStatistics.isTestBuild else { return }
+        MXMetricManager.shared.add(self)
+        let since = UserDefaults.standard.object(forKey: Self.checkedKey) as? Date
+        let now = Date.now
+        Task.detached(priority: .utility) {
+            let builds = since.map { Self.saveCrashes(since: $0, until: now) } ?? []
+            await MainActor.run {
+                UserDefaults.standard.set(now, forKey: Self.checkedKey)
+                UsageStatistics.sendProblems("Cicero.crash", builds: builds)
+                self.askSoon()
+            }
+        }
+    }
+
+    nonisolated func didReceive(_ payloads: [MXDiagnosticPayload]) {
+        var builds: [String] = []
+        for payload in payloads {
+            for hang in payload.hangDiagnostics ?? [] where hang.hangDuration.converted(to: .seconds).value >= Self.shortestFreeze {
+                let name = "Cicero-freeze-\(Self.stamp(payload.timeStampEnd))-\(UUID().uuidString.prefix(8)).json"
+                if Self.save(String(decoding: hang.jsonRepresentation(), as: UTF8.self), named: name) {
+                    builds.append(hang.metaData.applicationBuildVersion)
+                }
+            }
+        }
+        guard !builds.isEmpty else { return }
+        Task { @MainActor in
+            UsageStatistics.sendProblems("Cicero.freeze", builds: builds)
+            self.askSoon()
+        }
+    }
+
+    static var versionLine: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "Cicero \(version) (\(build)), \(macOSVersion)"
+    }
+
+    static var macOSVersion: String {
+        let system = ProcessInfo.processInfo.operatingSystemVersion
+        return "macOS \(system.majorVersion).\(system.minorVersion).\(system.patchVersion)"
+    }
+
+    static var issueURL: URL {
+        let info = Bundle.main.infoDictionary
+        let version = "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
+        return URL(string: "https://github.com/opr-inzn/cicero/issues/new?template=bug.yml&version=\(encoded(version))&macos=\(encoded(macOSVersion))")!
+    }
+
+    static func reportByEmail() {
+        openMail(subject: String(localized: "Issue with Cicero"),
+                 body: String(localized: "What happened, and what did you do before it?") + "\n\n\n" + versionLine)
+    }
+
+    private func askSoon() {
+        guard !isWaitingToAsk, !Self.pending().isEmpty else { return }
+        isWaitingToAsk = true
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            while NSApp.modalWindow != nil || !NSApp.isActive { try? await Task.sleep(for: .seconds(2)) }
+            isWaitingToAsk = false
+            ask()
+        }
+    }
+
+    private func ask() {
+        let reports = Self.pending()
+        guard !reports.isEmpty else { return }
+        let crashed = reports.contains { $0.pathExtension == "ips" }
+        let froze = reports.contains { $0.pathExtension == "json" }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Send a Problem Report?")
+        let what = crashed && froze ? String(localized: "Cicero quit unexpectedly and stopped responding.")
+            : crashed ? String(localized: "Cicero quit unexpectedly.") : String(localized: "Cicero stopped responding for a while.")
+        alert.informativeText = what + " " + String(localized: "A report by email helps fix the problem. Your mail app shows the email with the report attached, so you can read it before you send it.")
+        alert.addButton(withTitle: String(localized: "Send by Email…"))
+        alert.addButton(withTitle: String(localized: "Don’t Send"))
+        let sends = alert.runModal() == .alertFirstButtonReturn
+        guard sends else {
+            reports.forEach { try? FileManager.default.removeItem(at: $0) }
+            return
+        }
+        compose(attaching: Self.takeOut(reports))
+    }
+
+    private func compose(attaching files: [URL]) {
+        if let service = NSSharingService(named: .composeEmail) {
+            service.recipients = [Self.address]
+            service.subject = Self.reportSubject
+            service.delegate = self
+            let items: [Any] = [Self.reportBody] + files
+            if service.canPerform(withItems: items) {
+                service.perform(withItems: items)
+                return
+            }
+        }
+        Self.composeByHand(attaching: files)
+    }
+
+    func sharingService(_ sharingService: NSSharingService, didFailToShareItems items: [Any], error: any Error) {
+        let error = error as NSError
+        guard !(error.domain == NSCocoaErrorDomain && error.code == NSUserCancelledError) else { return }
+        Self.composeByHand(attaching: items.compactMap { $0 as? URL })
+    }
+
+    private static var reportSubject: String { String(localized: "Cicero Problem Report") }
+
+    private static var reportBody: String {
+        String(localized: "What were you doing when the problem happened?") + "\n\n\n" + versionLine
+    }
+
+    private static func composeByHand(attaching files: [URL]) {
+        openMail(subject: reportSubject, body: reportBody + "\n\n" + String(localized: "Please attach the report files that Cicero shows in the Finder."))
+        NSWorkspace.shared.activateFileViewerSelecting(files)
+    }
+
+    private static func openMail(subject: String, body: String) {
+        guard let url = URL(string: "mailto:\(address)?subject=\(encoded(subject))&body=\(encoded(body))") else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    private static func encoded(_ text: String) -> String {
+        text.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")) ?? ""
+    }
+
+    private static func pending() -> [URL] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { ["ips", "json"].contains($0.pathExtension) }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    private static func takeOut(_ reports: [URL]) -> [URL] {
+        let fm = FileManager.default
+        let place = fm.temporaryDirectory.appendingPathComponent("Cicero Problem Reports/\(UUID().uuidString)", isDirectory: true)
+        guard (try? fm.createDirectory(at: place, withIntermediateDirectories: true)) != nil else { return reports }
+        return reports.map { report in
+            let moved = place.appendingPathComponent(report.lastPathComponent)
+            return (try? fm.moveItem(at: report, to: moved)) != nil ? moved : report
+        }
+    }
+
+    private nonisolated static func saveCrashes(since: Date, until: Date) -> [String] {
+        let logs = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/DiagnosticReports", isDirectory: true)
+        let files = (try? FileManager.default.contentsOfDirectory(at: logs, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        var builds: [String] = []
+        for file in files where file.pathExtension == "ips" && file.lastPathComponent.hasPrefix("Cicero-") {
+            guard let date = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                  date > since, date <= until,
+                  let text = try? String(contentsOf: file, encoding: .utf8),
+                  let build = crashBuild(text),
+                  save(text, named: file.lastPathComponent) else { continue }
+            builds.append(build)
+        }
+        return builds
+    }
+
+    private nonisolated static func crashBuild(_ text: String) -> String? {
+        guard let end = text.firstIndex(of: "\n"),
+              let header = try? JSONSerialization.jsonObject(with: Data(text[..<end].utf8)) as? [String: Any],
+              header["bug_type"] as? String == "309",
+              let body = try? JSONSerialization.jsonObject(with: Data(text[text.index(after: end)...].utf8)) as? [String: Any],
+              body["codeSigningID"] as? String == Bundle.main.bundleIdentifier,
+              let team = body["codeSigningTeamID"] as? String, !team.isEmpty else { return nil }
+        return header["build_version"] as? String ?? ""
+    }
+
+    private nonisolated static func save(_ text: String, named name: String) -> Bool {
+        let home = NSHomeDirectory()
+        let scrubbed = text.replacingOccurrences(of: home, with: "~").replacingOccurrences(of: home.replacingOccurrences(of: "/", with: "\\/"), with: "~")
+        guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else { return false }
+        return (try? scrubbed.write(to: folder.appendingPathComponent(name), atomically: true, encoding: .utf8)) != nil
+    }
+
+    private nonisolated static func stamp(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd-HHmmss"
+        return formatter.string(from: date)
+    }
+}
