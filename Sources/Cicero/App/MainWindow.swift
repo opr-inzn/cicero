@@ -677,19 +677,29 @@ extension EnvironmentValues {
 private struct FileDrop: ViewModifier {
     var isCovered = false
     @Environment(AppModel.self) private var model
+    @AppStorage(PreviewPaneSettings.isShownKey) private var showsPreviewPane = false
     @State private var isTargeted = false
+    @State private var frame: CGRect = .zero
 
     func body(content: Content) -> some View {
+        let zone = PaneDropZone.shared
+        let takesPaneDrops = !isCovered && model.openFamilyID == nil && zone.rect != nil
         content
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
             .overlay {
                 if !isCovered {
-                    FontDropTarget(files: .init(isOver: { isTargeted = $0 }) { urls in
+                    FontDropTarget(isOver: { zone.isOver = $0 }, files: .init(isOver: { isTargeted = $0 }) { urls in
                         isTargeted = false
                         // A glyph dragged off a font page and let go over it again: macOS 15 doesn't say the drag is Cicero's own, so its file is left out.
                         let urls = urls.filter { !GlyphVectors.isDragFile($0) }
                         guard !urls.isEmpty else { return }
                         model.open(urls, into: model.targetForAddedFiles)
-                    })
+                    }, accepts: { point, _ in
+                        takesPaneDrops && zone.rect?.contains(CGPoint(x: frame.minX + point.x, y: frame.minY + point.y)) == true
+                    }) { drags in
+                        zone.isOver = false
+                        if model.select(drags) { showsPreviewPane = true }
+                    }
                 }
             }
             .onPasteCommand(of: [.fileURL]) { _ in model.pasteFiles() }

@@ -11,9 +11,15 @@ extension AppModel {
     // MARK: Export
 
     func exportSelectionOrList() {
-        if let style = selectedStyleTarget {
-            guard !style.face.isMissingFile else { return }
-            exportFonts([style.family], named: "\(style.family.name) \(style.face.face.styleName)", including: { _, face in face.id == style.face.id })
+        let styles = selectedStyleTargets
+        if !styles.isEmpty {
+            let families = styles.reduce(into: [Family]()) { list, style in
+                if !list.contains(where: { $0.id == style.family.id }) { list.append(style.family) }
+            }
+            let chosen = Set(styles.map { SelectedStyle(familyID: $0.family.id, faceID: $0.face.id) })
+            let name = styles.count == 1 ? "\(styles[0].family.name) \(styles[0].face.face.styleName)"
+                : families.count == 1 ? families[0].name : String(localized: "\(styles.count.plain) Styles")
+            exportFonts(families, named: name, including: { chosen.contains(SelectedStyle(familyID: $0.id, faceID: $1.id)) })
             return
         }
         let selected = selectedFamilies

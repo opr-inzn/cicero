@@ -385,6 +385,22 @@
         }
       }
     },
+    "%@ Styles Selected": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schnitte ausgewählt"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ styles sélectionnés"
+          }
+        }
+      }
+    },
     "%@ Styles of “%@”": {
       "localizations": {
         "de": {
@@ -15707,6 +15723,22 @@
         }
       }
     },
+    "Hide Preview Pane": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschaubereich ausblenden"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masquer le panneau d’aperçu"
+          }
+        }
+      }
+    },
     "Hide from Sidebar": {
       "localizations": {
         "de": {
@@ -21303,6 +21335,22 @@
         }
       }
     },
+    "Preview Pane": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschaubereich"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Panneau d’aperçu"
+          }
+        }
+      }
+    },
     "Preview Text": {
       "localizations": {
         "de": {
@@ -22437,6 +22485,22 @@
         }
       }
     },
+    "Replace Preview": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschau ersetzen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remplacer l’aperçu"
+          }
+        }
+      }
+    },
     "Replace These Fonts?": {
       "localizations": {
         "de": {
@@ -23353,6 +23417,22 @@
         }
       }
     },
+    "Select fonts to see them here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wählen Sie Schriften aus, um sie hier zu sehen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sélectionnez des polices pour les voir ici."
+          }
+        }
+      }
+    },
     "Semi Condensed": {
       "localizations": {
         "de": {
@@ -23577,6 +23657,22 @@
         }
       }
     },
+    "Show Preview Pane": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschaubereich einblenden"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher le panneau d’aperçu"
+          }
+        }
+      }
+    },
     "Show Similar": {
       "localizations": {
         "de": {
@@ -23685,6 +23781,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Afficher dans la bibliothèque"
+          }
+        }
+      }
+    },
+    "Show in Preview Pane": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Vorschaubereich anzeigen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher dans le panneau d’aperçu"
           }
         }
       }

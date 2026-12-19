@@ -607,13 +607,17 @@ extension View {
     }
 
     func styleDrag(of family: Family, grabbing grabbed: LibraryFace, _ faces: @escaping () -> [LibraryFace], @ViewBuilder preview: @escaping (LibraryFace) -> some View) -> some View {
+        styleDrag(grabbing: grabbed, { faces().map { (family, $0) } }, preview: { preview($1) })
+    }
+
+    func styleDrag(grabbing grabbed: LibraryFace, _ styles: @escaping () -> [(family: Family, face: LibraryFace)], @ViewBuilder preview: @escaping (Family, LibraryFace) -> some View) -> some View {
         modifier(DragRow(key: grabbed.id)).simultaneousGesture(DragGesture(minimumDistance: 3, coordinateSpace: .global).onChanged { value in
-            let faces = faces()
-            let entries = faces.map { face in
+            let styles = styles()
+            let entries = styles.map { family, face in
                 FontDragSource.Entry(key: face.id, drag: FontDrag(family: family.id, style: face.face.postScriptName),
-                                     paths: { FontDragSource.paths(of: family) { $0.id == face.id } }, preview: { AnyView(preview(face)) })
+                                     paths: { FontDragSource.paths(of: family) { $0.id == face.id } }, preview: { AnyView(preview(family, face)) })
             }
-            FontDragSource.shared.begin(entries, front: faces.firstIndex { $0.id == grabbed.id } ?? 0, from: value.startLocation)
+            FontDragSource.shared.begin(entries, front: styles.firstIndex { $0.face.id == grabbed.id } ?? 0, from: value.startLocation)
         })
     }
 
@@ -648,10 +652,12 @@ struct FontDropTarget: NSViewRepresentable {
     var isOver: ((Bool) -> Void)?
     var files: FileDrops?
     var perform: (([FontDrag]) -> Void)?
+    var accepts: ((CGPoint, CGSize) -> Bool)?
 
-    init(isOver: ((Bool) -> Void)? = nil, files: FileDrops? = nil, perform: @escaping ([FontDrag]) -> Void) {
+    init(isOver: ((Bool) -> Void)? = nil, files: FileDrops? = nil, accepts: ((CGPoint, CGSize) -> Bool)? = nil, perform: @escaping ([FontDrag]) -> Void) {
         self.isOver = isOver
         self.files = files
+        self.accepts = accepts
         self.perform = perform
     }
 
@@ -674,6 +680,7 @@ struct FontDropTarget: NSViewRepresentable {
         view.isOver = isOver
         view.files = files
         view.perform = perform
+        view.accepts = accepts
     }
 
     final class TargetView: NSView {
@@ -681,6 +688,7 @@ struct FontDropTarget: NSViewRepresentable {
         var isOver: ((Bool) -> Void)?
         var files: FileDrops?
         var perform: (([FontDrag]) -> Void)?
+        var accepts: ((CGPoint, CGSize) -> Bool)?
 
         // Clicks go to the view in front, and drags still find this one: AppKit finds where a drag is over by the types registered here.
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -709,7 +717,7 @@ struct FontDropTarget: NSViewRepresentable {
                 return true
             }
             let drags = Self.drags(on: sender.draggingPasteboard)
-            guard let perform, !drags.isEmpty else {
+            guard let perform, !drags.isEmpty, isAccepted(sender) else {
                 sender.animatesToDestination = false
                 return false
             }
@@ -734,12 +742,19 @@ struct FontDropTarget: NSViewRepresentable {
                 sender.draggingFormation = .pile
                 return .copy
             }
-            let takes = perform != nil && sender.draggingPasteboard.availableType(from: Array(Self.types.prefix(2))) != nil
+            let takes = perform != nil && sender.draggingPasteboard.availableType(from: Array(Self.types.prefix(2))) != nil && isAccepted(sender)
             isOver?(takes)
             if takes, case let count = (sender.draggingPasteboard.pasteboardItems ?? []).count(where: { $0.availableType(from: [Self.types[0]]) != nil }), count > 0 {
                 sender.numberOfValidItemsForDrop = count
             }
             return takes ? .copy : []
+        }
+
+        private func isAccepted(_ sender: any NSDraggingInfo) -> Bool {
+            guard let accepts else { return true }
+            guard sender.draggingPasteboard.availableType(from: [Self.types[0]]) != nil else { return false }
+            let point = convert(sender.draggingLocation, from: nil)
+            return accepts(CGPoint(x: point.x, y: isFlipped ? point.y : bounds.height - point.y), bounds.size)
         }
 
         static func fileURLs(on pasteboard: NSPasteboard) -> [URL] {

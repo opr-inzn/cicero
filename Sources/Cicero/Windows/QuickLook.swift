@@ -28,7 +28,10 @@ final class QuickLook {
 
     var families: [Family] {
         guard let model else { return [] }
-        if let selected = model.selectedStyle, let family = model.family(selected.familyID) { return [family] }
+        if !model.selectedStyles.isEmpty {
+            var seen = Set<String>()
+            return model.selectedStyles.map(\.familyID).filter { seen.insert($0).inserted }.compactMap(model.family)
+        }
         let selected = model.shownSelection
         if selected.count == 1, let id = selected.first { return model.family(id).map { [$0] } ?? [] }
         var ids = order.filter(selected.contains)
@@ -354,7 +357,7 @@ private struct QuickLookView: View {
 
     var body: some View {
         if model.quickLook.isOpen, let shown = model.quickLook.shown {
-            let style = model.selectedStyleTarget.flatMap { $0.family.id == shown.family.id ? $0.face : nil }
+            let style = model.selectedStyleTargets.last { $0.family.id == shown.family.id }?.face
             GeometryReader { proxy in
                 FamilyQuickLook(family: shown.family, style: style, index: shown.index, count: shown.count, width: proxy.size.width,
                                 titleBar: proxy.safeAreaInsets.top)

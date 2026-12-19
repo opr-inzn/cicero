@@ -15,6 +15,7 @@
 | ⌘← | **View → Back** (a font page) |
 | ⌥⌘→ | **View → Expand All** (the list) |
 | ⌥⌘← | **View → Collapse All** (the list) |
+| ⇧⌘P | **View → Show Preview Pane** (the list) |
 | ⌘+ | **View → Zoom In** (the Compare window, or a font page’s glyphs) |
 | ⌘− | **View → Zoom Out** (the Compare window, or a font page’s glyphs) |
 | ⌘↩ | **Fonts → Activate** |

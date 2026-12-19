@@ -35,6 +35,7 @@ struct FontText: View {
     var cached = true
     var onCaps = false
     var showsPlaceholder = false
+    var keepsDescenders = false
     @State private var readPath: String?
 
     var body: some View {
@@ -48,6 +49,7 @@ struct FontText: View {
                 .font(Font(font))
                 .lineLimit(lineLimit)
                 .lineHeight(lineHeight, natural: font.naturalLineHeight)
+                .padding(.bottom, keepsDescenders ? Self.overhang(lineHeight, natural: font.naturalLineHeight) : 0)
                 .textRenderer(UnclippedText(font: font))
                 .onCaps(onCaps ? font : nil)
         } else {
@@ -55,6 +57,7 @@ struct FontText: View {
                 .font(.system(size: size))
                 .lineLimit(lineLimit)
                 .lineHeight(lineHeight, natural: (NSFont.systemFont(ofSize: size) as CTFont).naturalLineHeight)
+                .padding(.bottom, keepsDescenders ? Self.overhang(lineHeight, natural: (NSFont.systemFont(ofSize: size) as CTFont).naturalLineHeight) : 0)
                 .onCaps(onCaps ? NSFont.systemFont(ofSize: size) as CTFont : nil)
                 .hidden()
                 .overlay {
@@ -65,6 +68,12 @@ struct FontText: View {
                     readPath = face.path
                 }
         }
+    }
+
+    private static func overhang(_ lineHeight: Double?, natural: Double) -> CGFloat {
+        // macOS 26 sets the first line at the top of an exact line height, so lines tighter than the font's own push the last line's descenders out at the bottom.
+        if #available(macOS 26, *) { return max(0, natural - (lineHeight ?? natural)) }
+        return 0
     }
 }
 

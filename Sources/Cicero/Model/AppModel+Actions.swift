@@ -646,6 +646,23 @@ extension AppModel {
                      removing: families.map(\.id), title: title)
     }
 
+    func requestTrash(styles: [(family: Family, face: LibraryFace)]) {
+        let present = styles.filter { !$0.face.isMissingFile }
+        guard !present.isEmpty else { return }
+        let families = present.reduce(into: [Family]()) { list, style in
+            if !list.contains(where: { $0.id == style.family.id }) { list.append(style.family) }
+        }
+        let whole = families.filter { family in family.faces.allSatisfy { face in present.contains { $0.family.id == family.id && $0.face.id == face.id } } }
+        let title: String = if present.count == 1 {
+            String(localized: "“\(present[0].family.name + " " + present[0].face.face.styleName)”")
+        } else if families.count == 1 {
+            String(localized: "\(present.count.plain) Styles of “\(families[0].name)”")
+        } else {
+            String(localized: "\(present.count.plain) Styles")
+        }
+        requestTrash(present.map(\.face), removing: whole.map(\.id), title: title)
+    }
+
     func requestTrash(_ faces: [LibraryFace], onlineOnly: [String] = [], removing families: [String], title: String) {
         guard let plan = engine.trashPlan(for: faces, onlineOnly: onlineOnly, removing: families, in: library, title: title) else {
             return showToast(String(localized: "Fonts that come with macOS or an app can’t be moved to the Trash"))
@@ -2407,6 +2424,16 @@ extension AppModel {
             showToast(String(localized: "Compare holds up to \(Self.compareLimit.plain) styles"))
         }
         return !added.isEmpty
+    }
+
+    func compare(styles: [(family: Family, face: LibraryFace)]) {
+        compareEntries = []
+        for style in styles.prefix(Self.compareLimit) {
+            compareEntries.append(CompareEntry(familyID: style.family.id, style: style.face.id, tint: nextCompareTint))
+        }
+        if styles.count > Self.compareLimit {
+            showToast(String(localized: "Compare holds up to \(Self.compareLimit.plain) styles"))
+        }
     }
 
     func addStyleToCompare(_ family: Family, style: FaceID) {
