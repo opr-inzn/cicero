@@ -3,7 +3,7 @@ import Foundation
 enum LibraryCache {
     private static let magic: UInt32 = 0x4243_4C43
     private static let legacyVersion: UInt32 = 2
-    private static let version: UInt32 = 3
+    private static let version: UInt32 = 4
 
     struct Decoded: Sendable {
         var library: Library
@@ -41,7 +41,7 @@ enum LibraryCache {
                 chunk.write(UInt32(family.regularIndex))
                 chunk.write(UInt8(classifications.firstIndex(of: family.classification) ?? 0))
                 chunk.write(UInt8(family.mixesSerifAndSans ? 1 : 0))
-                chunk.write(family.rangeLabel)
+                chunk.write(family.storedRangeLabel)
                 chunk.write(family.fileKinds)
                 chunk.write(UInt32(family.faces.count))
                 for face in family.faces {

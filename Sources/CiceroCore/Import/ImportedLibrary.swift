@@ -23,7 +23,7 @@ public struct ImportedLibrary: Sendable {
         public var appName: String {
             switch self {
             case .fontExplorer: "FontExplorer X"
-            case .fontBook: "Font Book"
+            case .fontBook: String(localized: "Font Book")
             case .fontBase: "FontBase"
             }
         }

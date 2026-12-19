@@ -78,7 +78,7 @@ extension AppModel {
     func downloadUnlisted(_ paths: [String]) {
         let paths = Array(Set(paths)).sorted()
         guard !paths.isEmpty else { return }
-        guard !isDownloading(any: paths) else { return showToast("Wait for the download to finish first") }
+        guard !isDownloading(any: paths) else { return showToast(String(localized: "Wait for the download to finish first")) }
         let wanted = Set(paths).filter { library.neverOnDisk.contains($0) || data.records.inPlace.contains($0) }
         Task { [weak self] in
             guard let self else { return }
@@ -96,15 +96,6 @@ extension AppModel {
 struct OnlineOnlyCardNote {
     let count: Int
     let service: ActivationEngine.CloudService?
-
-    var place: String {
-        switch service {
-        case .iCloudDrive: "in iCloud"
-        case .dropbox: "in Dropbox"
-        case .googleDrive: "in Google Drive"
-        case .other, nil: "online only"
-        }
-    }
 }
 
 final class OnlineOnlyNotes {

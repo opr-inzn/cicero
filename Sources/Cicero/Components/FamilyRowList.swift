@@ -112,7 +112,7 @@ struct FamilyRowList<Row: View>: View {
                 FamilySelection.click(family.id, in: ids, selection: &selection, anchor: &anchor)
             })
             .contextMenu { FamilyMenu(families: targets(for: family.id, in: ids).compactMap(model.library.family), model: model, inShownLocation: false) }
-            .familyDrag(in: []) { targets(for: family.id, in: ids).compactMap(model.library.family) }
+            .familyDrag(in: [], grabbing: family.id) { targets(for: family.id, in: ids).compactMap(model.library.family) }
     }
 
     private func targets(for id: String, in ids: [String]) -> [String] {

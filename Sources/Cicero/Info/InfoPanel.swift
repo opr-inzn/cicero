@@ -107,6 +107,7 @@ struct KeepsTopOnResize: ViewModifier {
     // ScrollViewProxy, not .scrollPosition: in a sectioned LazyVGrid, SwiftUI's ScrollPosition jumps to the top when any view inside updates, such as on window resign-key or click.
     let proxy: ScrollViewProxy
     let order: FamilyOrder
+    var reflowsOnResize = true
     @State private var scroll = ScrollViewRef()
     @State private var tracker = ScrollOrderTracker()
     @State private var topID: String?
@@ -182,6 +183,7 @@ struct KeepsTopOnResize: ViewModifier {
             }
             // Reported before the visible families update, so `topID` is still the one from before.
             .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.width - $0.contentInsets.leading - $0.contentInsets.trailing } action: { old, new in
+                guard reflowsOnResize else { return }
                 width = new
                 if !SearchState(model).isActive { tracker.unfilteredWidth = new }
                 guard old > 0, new > 0, abs(new - old) >= 0.5 else { return }
@@ -337,7 +339,7 @@ struct KeepsTopOnResize: ViewModifier {
             clearHeld()
             return
         }
-        if let offset = current.offset, abs(width - offset.width) < 0.5 {
+        if let offset = current.offset, !reflowsOnResize || abs(width - offset.width) < 0.5 {
             current.usedOffset = true
             scrollTo(y: offset.y)
             current.appliedY = scroll.y
@@ -346,7 +348,7 @@ struct KeepsTopOnResize: ViewModifier {
             current.usedOffset = false
             current.appliedY = nil
             held = current
-            proxy.scrollTo(current.id, anchor: .top)
+            proxy.scrollTo(current.id, anchor: .topLeading)
         }
     }
 
@@ -372,7 +374,7 @@ struct KeepsTopOnResize: ViewModifier {
         clearHeld()
         tracker.lastIdleMove = nil
         tracker.selfMoveTarget = nil
-        proxy.scrollTo(ScrollTop.id, anchor: .top)
+        proxy.scrollTo(ScrollTop.id, anchor: .topLeading)
     }
 
     private func hold(_ next: Held) {
@@ -537,7 +539,7 @@ private struct InfoRows: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             NoteRow(family: family)
-            row("Status", face.state.label)
+            row(String(localized: "Status"), face.state.label)
             TagsRow(family: family)
             RatingRow(family: family)
             ClassificationRow(family: family)
@@ -553,7 +555,7 @@ private struct InfoRows: View {
             UnicodeBlocksRow(face: face.face)
             if !face.isMissingFile {
                 VStack(alignment: .leading, spacing: 4) {
-                    label("Location")
+                    label(String(localized: "Location"))
                     Text(face.face.path).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     Button("Reveal in Finder") { model.reveal(path: face.face.path) }
                         .controlSize(.small)
@@ -562,7 +564,7 @@ private struct InfoRows: View {
             }
             if !face.otherCopies.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
-                    label("Other Copies")
+                    label(String(localized: "Other Copies"))
                     ForEach(face.otherCopies, id: \.self) { path in
                         Button(path) { model.reveal(path: path) }
                             .buttonStyle(.link)
@@ -667,7 +669,7 @@ private struct RatingRow: View {
                             .contentShape(.rect)
                     }
                     .buttonStyle(.borderless)
-                    .help(stars == rating ? "Remove rating" : Rating.description(stars))
+                    .help(stars == rating ? String(localized: "Remove rating") : Rating.description(stars))
                 }
             }
             .font(.callout)

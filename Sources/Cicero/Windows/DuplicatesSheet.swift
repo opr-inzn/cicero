@@ -85,7 +85,7 @@ struct DuplicatesSheet: View {
             Spacer(minLength: 12)
             Picker("Choice", selection: Binding(get: { choices[duplicate.id] ?? duplicate.startingChoice(for: prompt.handling) }, set: { choices[duplicate.id] = $0 })) {
                 ForEach(DuplicateChoice.allCases.filter { $0 != .replace || duplicate.canReplace }, id: \.self) { choice in
-                    Text(choice == .replace && duplicate.replacements.count > 1 ? "Replace Existing Copies" : choice.title).tag(choice)
+                    Text(choice == .replace && duplicate.replacements.count > 1 ? String(localized: "Replace Existing Copies") : choice.title).tag(choice)
                 }
             }
             .labelsHidden()
@@ -100,10 +100,10 @@ struct DuplicatesSheet: View {
     }
 
     private func detail(_ duplicate: AddedDuplicate) -> String {
-        let styles = duplicate.styles.count == 1 ? "1 style" : "\(duplicate.styles.count.plain) styles"
+        let styles = duplicate.styles.count == 1 ? String(localized: "1 style") : String(localized: "\(duplicate.styles.count.plain) styles")
         let places = duplicate.styles.map(place).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        let library = "In your library: \(Self.versions(duplicate.libraryVersions)), \(places.joined(separator: "; "))"
-        return [styles, library, "Added: \(Self.versions(duplicate.addedVersions))"].joined(separator: " · ")
+        let library = String(localized: "In your library: \(Self.versions(duplicate.libraryVersions)), \(places.joined(separator: "; "))")
+        return [styles, library, String(localized: "Added: \(Self.versions(duplicate.addedVersions))")].joined(separator: " · ")
     }
 
     private static func versions(_ versions: [String]) -> String {

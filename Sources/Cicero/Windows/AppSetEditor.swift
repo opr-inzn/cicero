@@ -12,10 +12,12 @@ struct AppSetEditor: View {
 
     var body: some View {
         let apps = model.linkedApps(of: id)
-        let noun = model.appsOwnerNoun(id)
+        let isLocation = model.data.folders.contains { $0.id == id }
         VStack(alignment: .leading, spacing: 14) {
             Text("Activate “\(model.appsOwnerName(id))” with Apps").font(.title2.bold())
-            Text("When one of these apps opens, Cicero activates this \(noun)’s inactive fonts and deactivates them when the app quits. Fonts you activated yourself stay active. This works while Cicero is open.")
+            Text(isLocation
+                ? "When one of these apps opens, Cicero activates this location’s inactive fonts and deactivates them when the app quits. Fonts you activated yourself stay active. This works while Cicero is open."
+                : "When one of these apps opens, Cicero activates this folder’s inactive fonts and deactivates them when the app quits. Fonts you activated yourself stay active. This works while Cicero is open.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             List(selection: $selection) {
@@ -39,8 +41,9 @@ struct AppSetEditor: View {
                 }
             }
             .inCard(
-                add: CardListButton(title: "Add App", help: "Add the apps that need this \(noun)’s fonts") { model.presentAppPicker(for: id) },
-                remove: CardListButton(title: "Remove Apps", help: "Remove the selected apps") {
+                add: CardListButton(title: String(localized: "Add App"),
+                                     help: isLocation ? String(localized: "Add the apps that need this location’s fonts") : String(localized: "Add the apps that need this folder’s fonts")) { model.presentAppPicker(for: id) },
+                remove: CardListButton(title: String(localized: "Remove Apps"), help: String(localized: "Remove the selected apps")) {
                     for bundleID in selection { model.removeApp(bundleID, from: id) }
                     selection = []
                 },
@@ -86,7 +89,7 @@ enum LoginItem {
         do {
             if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {
-            model.showToast(enabled ? "Couldn’t add Cicero to Login Items" : "Couldn’t remove Cicero from Login Items")
+            model.showToast(enabled ? String(localized: "Couldn’t add Cicero to Login Items") : String(localized: "Couldn’t remove Cicero from Login Items"))
         }
         DockIcon.update()
         return status

@@ -64,13 +64,13 @@ struct SettingsWindow: View {
     }
 
     private func switchTitle(_ release: Updates.Release) -> String {
-        release.isNightly ? "Switch to Cicero \(release.version)?" : "Go back to Cicero \(release.version)?"
+        release.isNightly ? String(localized: "Switch to Cicero \(release.version)?") : String(localized: "Go back to Cicero \(release.version)?")
     }
 
     private func switchMessage(_ release: Updates.Release) -> String {
-        let steps = "Cicero saves your setup to its Backups folder, replaces this version with Cicero \(release.version), and opens it again."
+        let version = release.version
         return release.isNightly
-            ? "No nightly is newer than this version. The latest nightly has new features, but may not have every fix this version has. \(steps)"
-            : "No stable version is newer than this nightly. \(steps) Anything this nightly added to your setup that \(release.version) doesn’t know may be lost; the saved setup keeps it."
+            ? String(localized: "No nightly is newer than this version. The latest nightly has new features, but may not have every fix this version has. Cicero saves your setup to its Backups folder, replaces this version with Cicero \(version), and opens it again.")
+            : String(localized: "No stable version is newer than this nightly. Cicero saves your setup to its Backups folder, replaces this version with Cicero \(version), and opens it again. Anything this nightly added to your setup that \(version) doesn’t know may be lost; the saved setup keeps it.")
     }
 }

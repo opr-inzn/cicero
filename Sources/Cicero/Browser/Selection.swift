@@ -459,7 +459,7 @@ struct FamilyItem: ViewModifier {
             .contextMenu {
                 TargetsMenu(family: family, model: model)
             }
-            .familyDrag { model.targets(for: family) }
+            .familyDrag(grabbing: family.id) { model.targets(for: family) }
     }
 }
 

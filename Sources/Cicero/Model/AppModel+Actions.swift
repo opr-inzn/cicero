@@ -60,7 +60,7 @@ extension AppModel {
         let unlisted = onlineOnlyStylePaths(of: families, in: places)
         guard !unlisted.isEmpty else { return work(families) }
         let keys = Set(ids.map { "family." + $0 })
-        guard fetchingStyles.isDisjoint(with: keys) else { return showToast("Wait for the download to finish first") }
+        guard fetchingStyles.isDisjoint(with: keys) else { return showToast(String(localized: "Wait for the download to finish first")) }
         fetchingStyles.formUnion(keys)
         let listed = families.flatMap(\.faces).filter { !$0.isMissingFile }.map(\.face.path)
         afterDownloading(Array(unlisted) + listed, to: reason, otherwise: { [weak self] in self?.fetchingStyles.subtract(keys) }) { [weak self] in
@@ -75,7 +75,7 @@ extension AppModel {
                     return only?[id] ?? family
                 }
                 guard !found.isEmpty else {
-                    return self.showToast(families.count == 1 ? "“\(families[0].name)” is no longer in the library" : "These families are no longer in the library")
+                    return self.showToast(families.count == 1 ? String(localized: "“\(families[0].name)” is no longer in the library") : String(localized: "These families are no longer in the library"))
                 }
                 work(found)
             }
@@ -104,7 +104,7 @@ extension AppModel {
             enqueue { model in
                 let records = model.data.records
                 var result = await model.engine.activate(faces, method: .inPlace, records: records)
-                if let named, result.failed.isEmpty { result.message = FontNames.describe(named).map { "\($0) activated" } ?? "" }
+                if let named, result.failed.isEmpty { result.message = FontNames.describe(named).map { String(localized: "\($0) activated") } ?? "" }
                 if let note, result.failed.isEmpty, !result.message.isEmpty {
                     result.message += ". " + note
                 }
@@ -192,7 +192,7 @@ extension AppModel {
                 )
                 if result.failed.isEmpty {
                     let count = Set(request.plan.styles.map(\.face.familyName)).count
-                    result.message = (count == 1 ? "Using copy in \(request.source)" : "Using copies in \(request.source)")
+                    result.message = (count == 1 ? String(localized: "Using copy in \(request.source)") : String(localized: "Using copies in \(request.source)"))
                         + (lockedNote.map { ". \($0)" } ?? "")
                 }
                 let undo = result.failed.isEmpty ? model.undo(restoring: restoring, result: result, records: records) : nil
@@ -399,7 +399,7 @@ extension AppModel {
                     face.state.isActive ? LibraryFace(face: face.face, state: face.app.map(FaceState.appOnly) ?? .inactive, copies: face.copies, app: face.app) : face
                 }
                 if !temporary.isEmpty { take(await model.engine.activateTemporarily(temporary, records: records)) }
-                let message = failure ?? ["\(FontNames.describe(named) ?? "Fonts") restored", kept].compactMap { $0 }.joined(separator: ". ")
+                let message = failure ?? [FontNames.describe(named).map { String(localized: "\($0) restored") } ?? String(localized: "Fonts restored"), kept].compactMap { $0 }.joined(separator: ". ")
                 model.finish(ActivationResult(records: records, succeeded: 0, failed: failed, message: message), operations: operations)
                 model.appSets.allow(forApps)
             }
@@ -434,7 +434,7 @@ extension AppModel {
     }
 
     static func title(for families: [Family]) -> String {
-        families.count == 1 ? families[0].name : "\(families.count.plain) families"
+        families.count == 1 ? families[0].name : String(localized: "\(families.count.plain) families")
     }
 
     // MARK: Copies
@@ -460,8 +460,9 @@ extension AppModel {
             enqueue { model in
                 var result = await model.engine.switchCopies(request.plan.switches, method: .inPlace, records: model.data.records)
                 if result.failed.isEmpty {
-                    result.message = "Using copies from \(request.source)"
-                        + (request.plan.leavesOtherCopiesOn ? ". Another copy is still active outside Cicero, so apps may use it instead" : "")
+                    result.message = request.plan.leavesOtherCopiesOn
+                        ? String(localized: "Using copies from \(request.source). Another copy is still active outside Cicero, so apps may use it instead")
+                        : String(localized: "Using copies from \(request.source)")
                 }
                 model.finish(result, operation: operation)
             }
@@ -480,22 +481,22 @@ extension AppModel {
             default: ""
             }
         }.filter { !$0.isEmpty }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-        return names.isEmpty ? "this location" : names.listed()
+        return names.isEmpty ? String(localized: "this location") : names.listed()
     }
 
     func activeCopyPlace(of copy: FaceCopy) -> String {
         switch copy.state.source {
-        case .macOS: return "with macOS"
-        case .allUsers: return "for all users"
-        case .app: return "in another app"
-        case .otherApp: return "in another font manager"
-        case .adobeFonts: return "in Adobe Fonts"
+        case .macOS: return String(localized: "with macOS")
+        case .allUsers: return String(localized: "for all users")
+        case .app: return String(localized: "in another app")
+        case .otherApp: return String(localized: "in another font manager")
+        case .adobeFonts: return String(localized: "in Adobe Fonts")
         default: break
         }
         let path = data.records.installedCopies[copy.face.path] ?? copy.face.path
         if let folder = data.namedFolders.filter({ path.hasPrefix($0.path + "/") }).max(by: { $0.path.count < $1.path.count }),
            shownLocation == folder.id {
-            return "in “\(URL(fileURLWithPath: path).deletingLastPathComponent().lastPathComponent)”"
+            return String(localized: "in “\(URL(fileURLWithPath: path).deletingLastPathComponent().lastPathComponent)”")
         }
         return placeName(of: path)
     }
@@ -515,8 +516,11 @@ extension AppModel {
     func activeCopyMessage(for faces: [LibraryFace], copies: [FaceCopy]) -> String {
         let places = activeCopyPlaces(copies)
         let names = familyNames(of: faces)
-        if names.count <= 1 { return "Another copy of \(names.first ?? "this font") is already active \(places)" }
-        return "Other copies of \(names.listed()) are already active \(places)"
+        if names.count <= 1 {
+            return names.first.map { String(localized: "Another copy of \($0) is already active \(places)") }
+                ?? String(localized: "Another copy of this font is already active \(places)")
+        }
+        return String(localized: "Other copies of \(names.listed()) are already active \(places)")
     }
 
     func activeCopyPlaces(_ copies: [FaceCopy]) -> String {
@@ -525,21 +529,21 @@ extension AppModel {
 
     func familyNames(of faces: [LibraryFace]) -> [String] {
         let names = faces.map(\.face.familyName).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        return names.count > 3 ? Array(names.prefix(3)) + ["\(names.count - 3) more"] : names
+        return names.count > 3 ? Array(names.prefix(3)) + [String(localized: "\((names.count - 3).plain) more")] : names
     }
 
     // MARK: Font Library
 
     func placeName(of path: String) -> String {
-        if path.hasPrefix(locations.userFonts.path + "/") { return "in your Fonts folder" }
-        if locations.isInInactiveFolder(path) { return "in the Inactive folder" }
-        if let library = data.fontLibrary, path.hasPrefix(library.path + "/") { return "in \(folderName(WatchedFolder.fontLibraryID))" }
-        if data.fontFiles.contains(path) { return "in \(folderName(WatchedFolder.addedFilesID))" }
+        if path.hasPrefix(locations.userFonts.path + "/") { return String(localized: "in your Fonts folder") }
+        if locations.isInInactiveFolder(path) { return String(localized: "in the Inactive folder") }
+        if let library = data.fontLibrary, path.hasPrefix(library.path + "/") { return String(localized: "in \(folderName(WatchedFolder.fontLibraryID))") }
+        if data.fontFiles.contains(path) { return String(localized: "in \(folderName(WatchedFolder.addedFilesID))") }
         if let folder = data.namedFolders.filter({ path.hasPrefix($0.path + "/") }).max(by: { $0.path.count < $1.path.count }) {
-            return "in \(folder.displayName)"
+            return String(localized: "in \(folder.localizedDisplayName)")
         }
-        if WatchedFolder.appFontFolders().contains(where: { path.hasPrefix($0.path + "/") }) { return "in \(folderName(WatchedFolder.adobeAppsID))" }
-        return "in “\(URL(fileURLWithPath: path).deletingLastPathComponent().lastPathComponent)”"
+        if WatchedFolder.appFontFolders().contains(where: { path.hasPrefix($0.path + "/") }) { return String(localized: "in \(folderName(WatchedFolder.adobeAppsID))") }
+        return String(localized: "in “\(URL(fileURLWithPath: path).deletingLastPathComponent().lastPathComponent)”")
     }
 
     func replacedPlaces(_ duplicate: AddedDuplicate) -> String { places(of: duplicate.replacements.map(\.old)) }
@@ -565,10 +569,17 @@ extension AppModel {
     func replaceWarning(_ duplicate: AddedDuplicate) -> String {
         let spare = spareCopies(duplicate)
         let replaced = duplicate.replacements.map(\.old).filter { !spare.contains($0) }
-        let files = replaced.count == 1 ? "the file \(places(of: replaced))" : "\(replaced.count) files: \(places(of: replaced))"
-        guard !spare.isEmpty else { return "Replaces \(files)" }
-        let copies = spare.count == 1 ? "Cicero’s copy \(places(of: spare)) goes" : "Cicero’s copies \(places(of: spare)) go"
-        return "Replaces \(files), and \(copies) to the Trash"
+        let files = places(of: replaced), count = replaced.count.plain
+        guard !spare.isEmpty else {
+            return replaced.count == 1 ? String(localized: "Replaces the file \(files)") : String(localized: "Replaces \(count) files: \(files)")
+        }
+        let copies = places(of: spare)
+        return switch (replaced.count == 1, spare.count == 1) {
+        case (true, true): String(localized: "Replaces the file \(files), and Cicero’s copy \(copies) goes to the Trash")
+        case (true, false): String(localized: "Replaces the file \(files), and Cicero’s copies \(copies) go to the Trash")
+        case (false, true): String(localized: "Replaces \(count) files: \(files), and Cicero’s copy \(copies) goes to the Trash")
+        case (false, false): String(localized: "Replaces \(count) files: \(files), and Cicero’s copies \(copies) go to the Trash")
+        }
     }
 
     func setInstallsIntoFontLibrary(_ on: Bool) {
@@ -610,7 +621,7 @@ extension AppModel {
         let destination = ActivationEngine.fontLibraryFolder(in: url)
         Task {
             let files = await Task.detached(priority: .userInitiated) { current.map { ActivationEngine.filesToMove(in: $0, locations: locations) } ?? [] }.value
-            guard await downloadFirst(files, files: "File", to: .move) else { return }
+            guard await downloadFirst(files, files: .files, to: .move) else { return }
             enqueue { model in
                 let result = await model.engine.moveFontLibrary(to: destination, records: model.data.records)
                 let moved = result.succeeded > 0 || result.failed.isEmpty
@@ -630,7 +641,7 @@ extension AppModel {
     // MARK: Trash
 
     func requestTrash(_ families: [Family], in places: Set<SidebarItem>? = nil) {
-        let title = families.count == 1 ? "“\(families[0].name)”" : "\(families.count) Families"
+        let title = families.count == 1 ? String(localized: "“\(families[0].name)”") : String(localized: "\(families.count.plain) Families")
         requestTrash(families.flatMap(\.faces).filter { !$0.isMissingFile }, onlineOnly: onlineOnlyStylePaths(of: families, in: places).sorted(),
                      removing: families.map(\.id), title: title)
     }
@@ -643,9 +654,9 @@ extension AppModel {
         }
         let whole = families.filter { family in family.faces.allSatisfy { face in present.contains { $0.family.id == family.id && $0.face.id == face.id } } }
         let title: String = if present.count == 1 {
-            "“\(present[0].family.name) \(present[0].face.face.styleName)”"
+            String(localized: "“\(present[0].family.name + " " + present[0].face.face.styleName)”")
         } else if families.count == 1 {
-            "\(present.count.plain) Styles of “\(families[0].name)”"
+            String(localized: "\(present.count.plain) Styles of “\(families[0].name)”")
         } else {
             String(localized: "\(present.count.plain) Styles")
         }
@@ -723,20 +734,23 @@ extension AppModel {
     }
 
     static func putBackMessage(back: Int, problems: [String: ActivationEngine.PutBackProblem], unknown: Int = 0) -> String {
-        guard !problems.isEmpty || unknown > 0 else { return back == 1 ? "Put back from the Trash" : "Put back \(back.plain) files from the Trash" }
+        guard !problems.isEmpty || unknown > 0 else {
+            return back == 1 ? String(localized: "Put back from the Trash") : String(localized: "Put back \(back.plain) files from the Trash")
+        }
         let total = back + problems.count + unknown
-        guard !problems.isEmpty else { return "Put back \(back.plain) of \(total.plain) files" }
+        guard !problems.isEmpty else { return String(localized: "Put back \(back.plain) of \(total.plain) files") }
         let gone = problems.values.count { $0 == .notInTrash }, taken = problems.values.count { $0 == .pathTaken }
         if back == 0 && total == 1 {
-            if gone > 0 { return "Couldn’t put the file back: it’s no longer in the Trash" }
-            if taken > 0 { return "Couldn’t put the file back: another file is already in that location" }
-            return "Couldn’t put the file back: it couldn’t be moved"
+            if gone > 0 { return String(localized: "Couldn’t put the file back: it’s no longer in the Trash") }
+            if taken > 0 { return String(localized: "Couldn’t put the file back: another file is already in that location") }
+            return String(localized: "Couldn’t put the file back: it couldn’t be moved")
         }
-        let reasons = [gone > 0 ? "\(gone.plain) no longer in the Trash" : nil, taken > 0 ? "\(taken.plain) blocked by an existing file" : nil,
-                       problems.count - gone - taken > 0 ? "\((problems.count - gone - taken).plain) couldn’t be moved" : nil].compactMap { $0 }
-        let lead = back == 0 ? "Couldn’t put the files back"
-            : "Put back \(back.plain) of \(total.plain) files"
-        return lead + ": " + reasons.joined(separator: ", ")
+        let reasons = [gone > 0 ? String(localized: "\(gone.plain) no longer in the Trash") : nil,
+                       taken > 0 ? String(localized: "\(taken.plain) blocked by an existing file") : nil,
+                       problems.count - gone - taken > 0 ? String(localized: "\((problems.count - gone - taken).plain) couldn’t be moved") : nil]
+            .compactMap { $0 }.joined(separator: ", ")
+        return back == 0 ? String(localized: "Couldn’t put the files back: \(reasons)")
+            : String(localized: "Put back \(back.plain) of \(total.plain) files: \(reasons)")
     }
 
     struct TrashUndo {
@@ -849,7 +863,7 @@ extension AppModel {
             if let outer = data.folders.first(where: { $0.id != libraryID && FolderPath.relationship(between: $0.url, and: url) == .contains }),
                let rel = FolderPath.relativePath(of: url, inside: outer.url) {
                 let shown = rel.split(separator: "/").prefix(UserData.folderLevels - 1).joined(separator: "/")
-                alreadyInside = (url.lastPathComponent, data.named(outer).displayName, outer.id, shown)
+                alreadyInside = (url.lastPathComponent, data.named(outer).localizedDisplayName, outer.id, shown)
                 continue
             }
             let newFolder = WatchedFolder(path: path)
@@ -863,7 +877,7 @@ extension AppModel {
                 for inner in contained {
                     if let rel = FolderPath.relativePath(of: inner.url, inside: url) {
                         data.absorb(inner, into: outerIndex, relativePath: rel)
-                        absorbedNames.append(data.named(inner).displayName)
+                        absorbedNames.append(data.named(inner).localizedDisplayName)
                     }
                 }
                 if var order = data.sidebar.order["folders"], let pos = order.firstIndex(of: firstKey) {
@@ -886,9 +900,15 @@ extension AppModel {
             data.sidebar.hidden.remove(SidebarSection.folders.key)
             rescan()
             if !absorbedNames.isEmpty, added.count == 1 {
-                let outerName = data.named(added[0]).displayName
-                let innerText = absorbedNames.count > 3 ? "\(absorbedNames.count) locations" : absorbedNames.map { "“\($0)”" }.listed()
-                showToast("\(innerText) \(absorbedNames.count == 1 ? "is" : "are") now inside “\(outerName)”") { [weak self] in
+                let outerName = data.named(added[0]).localizedDisplayName
+                let message = if absorbedNames.count == 1 {
+                    String(localized: "“\(absorbedNames[0])” is now inside “\(outerName)”")
+                } else if absorbedNames.count > 3 {
+                    String(localized: "\(absorbedNames.count.plain) locations are now inside “\(outerName)”")
+                } else {
+                    String(localized: "\(absorbedNames.map { String(localized: "“\($0)”") }.listed()) are now inside “\(outerName)”")
+                }
+                showToast(message) { [weak self] in
                     guard let self else { return }
                     var restored = self.data
                     restored.folders = before.folders
@@ -899,9 +919,9 @@ extension AppModel {
                     self.rescan()
                 }
             } else if added.count == 1 {
-                showToast("Added “\(URL(fileURLWithPath: added[0].path).lastPathComponent)” as a location")
+                showToast(String(localized: "Added “\(URL(fileURLWithPath: added[0].path).lastPathComponent)” as a location"))
             } else {
-                showToast("Added \(added.count.plain) locations")
+                showToast(String(localized: "Added \(added.count.plain) locations"))
             }
             return
         }
@@ -912,14 +932,14 @@ extension AppModel {
             expandAncestors(of: inside.id, relativePath: inside.rel)
             if library.folderTree(for: inside.id)?.nodes[inside.rel] != nil {
                 selection = .subfolder(inside.id, inside.rel)
-                showToast("“\(inside.sub)” is already in “\(inside.outer)”")
+                showToast(String(localized: "“\(inside.sub)” is already in “\(inside.outer)”"))
             } else {
                 selection = .folder(inside.id)
-                showToast("“\(inside.sub)” in “\(inside.outer)” has no fonts")
+                showToast(String(localized: "“\(inside.sub)” in “\(inside.outer)” has no fonts"))
             }
         } else if let existing = alreadyExact {
             selection = .folder(existing.id)
-            showToast(paths.count == 1 ? "“\(data.named(existing).displayName)” is already a location" : "These folders are already locations")
+            showToast(paths.count == 1 ? String(localized: "“\(data.named(existing).localizedDisplayName)” is already a location") : String(localized: "These folders are already locations"))
         } else if turnedOnAdobe {
             data.sidebar.hidden.remove(SidebarSection.folders.key)
             rescan()
@@ -936,8 +956,9 @@ extension AppModel {
         guard !store.isReadOnly else { return showToast(store.readOnlyMessage) }
         let before = data
         let keptOn = removingFolders(ids)
-        let names = removed.count > 3 ? "\(removed.count) locations" : removed.map { data.named($0).displayName }.listed()
-        showToast("\(names) removed from the library") { [weak self] in
+        let message = removed.count > 3 ? String(localized: "\(removed.count.plain) locations removed from the library")
+            : String(localized: "\(removed.map { data.named($0).localizedDisplayName }.listed()) removed from the library")
+        showToast(message) { [weak self] in
             guard let self else { return }
             var data = self.data
             data.folders = before.folders
@@ -1026,7 +1047,7 @@ extension AppModel {
     func downloadOnlineOnlyFonts(in scope: DownloadScope) {
         let paths = onlineOnlyFiles(in: scope)
         guard !paths.isEmpty, downloadProgress(in: scope) == nil else { return }
-        guard isNotDownloading(paths) else { return showToast("Wait for the download to finish first") }
+        guard isNotDownloading(paths) else { return showToast(String(localized: "Wait for the download to finish first")) }
         downloads[scope] = WorkProgress(done: 0, total: paths.count)
         let wanted = Set(paths).filter { library.neverOnDisk.contains($0) || data.records.inPlace.contains($0) }
         Task { [weak self] in
@@ -1044,43 +1065,46 @@ extension AppModel {
         }
     }
 
-    func afterDownloading(_ paths: some Sequence<String>, files noun: String = "Font File", to reason: DownloadReason,
+    func afterDownloading(_ paths: some Sequence<String>, files kind: DownloadedFiles = .fontFiles, to reason: DownloadReason,
                           otherwise: (() -> Void)? = nil, then work: @escaping () -> Void) {
         let paths = Array(paths)
         func go(_ online: (paths: [String], bytes: Int64)) {
             guard !online.paths.isEmpty else { return work() }
-            Task { if await download(online, files: noun, to: reason) { work() } else { otherwise?() } }
+            Task { if await download(online, files: kind, to: reason) { work() } else { otherwise?() } }
         }
         guard paths.count > 200 else { return go(Reachability.onlineOnly(among: paths)) }
         Task { go(await Task.detached { Reachability.onlineOnly(among: paths) }.value) }
     }
 
-    func downloadFirst(_ paths: [String], files noun: String = "Font File", to reason: DownloadReason, asking: () -> Void = {},
+    func downloadFirst(_ paths: [String], files kind: DownloadedFiles = .fontFiles, to reason: DownloadReason, asking: () -> Void = {},
                        progress: (@MainActor (DownloadProgress) -> Void)? = nil) async -> Bool {
         let online = await Task.detached { Reachability.onlineOnly(among: paths) }.value
         guard !Task.isCancelled else { return false }
         guard !online.paths.isEmpty else { return true }
         asking()
-        return await download(online, files: noun, to: reason, progress: progress)
+        return await download(online, files: kind, to: reason, progress: progress)
     }
 
-    private func download(_ online: (paths: [String], bytes: Int64), files noun: String, to reason: DownloadReason,
+    private func download(_ online: (paths: [String], bytes: Int64), files kind: DownloadedFiles = .fontFiles, to reason: DownloadReason,
                           progress: (@MainActor (DownloadProgress) -> Void)? = nil) async -> Bool {
         guard !isAskingToDownload else {
-            showToast("Answer the download question first")
+            showToast(String(localized: "Answer the download question first"))
             return false
         }
         guard isNotDownloading(online.paths) else {
-            showToast("Wait for the download to finish first")
+            showToast(String(localized: "Wait for the download to finish first"))
             return false
         }
         let count = online.paths.count
         let alert = NSAlert()
-        alert.messageText = count == 1 ? "Download 1 \(noun)?" : "Download \(count.plain) \(noun)s?"
-        alert.informativeText = (count == 1 ? "It’s online only, so it isn’t on this Mac. " : "They’re online only, so they aren’t on this Mac. ")
-            + "\(reason.purpose(one: count == 1)), Cicero downloads \(online.bytes.formatted(.byteCount(style: .file)))."
+        alert.messageText = switch kind {
+        case .fontFiles: count == 1 ? String(localized: "Download 1 Font File?") : String(localized: "Download \(count.plain) Font Files?")
+        case .files: count == 1 ? String(localized: "Download 1 File?") : String(localized: "Download \(count.plain) Files?")
+        case .backups: count == 1 ? String(localized: "Download 1 Backup?") : String(localized: "Download \(count.plain) Backups?")
+        }
+        alert.informativeText = reason.question(one: count == 1, size: online.bytes.formatted(.byteCount(style: .file)))
         alert.addButton(withTitle: reason.button)
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: String(localized: "Cancel"))
         if !NSApp.isActive { NSApp.bringForward() }
         var window = NSApp.keyWindow.flatMap { $0 is NSPanel && $0.sheetParent == nil ? nil : $0 } ?? NSApp.mainWindow
         // A sheet on a window that already has one waits until that one closes, which never happens while the backup sheet waits for this answer.
@@ -1091,20 +1115,20 @@ extension AppModel {
         isAskingToDownload = false
         guard response == .alertFirstButtonReturn else { return false }
         guard isNotDownloading(online.paths) else {
-            showToast("Wait for the download to finish first")
+            showToast(String(localized: "Wait for the download to finish first"))
             return false
         }
         progress?(DownloadProgress(files: 0, totalFiles: count, bytes: 0, totalBytes: online.bytes))
         let (failed, stopped) = await trackedDownload(online.paths, progress: progress)
         guard !Task.isCancelled else { return false }
         guard !stopped else {
-            showToast("Download stopped")
+            showToast(String(localized: "Download stopped"))
             return false
         }
         guard failed.isEmpty else {
             showToast(count == 1
-                ? "Couldn’t download the file. Check your connection and try again"
-                : "Couldn’t download \(failed.count.plain) of \(count.plain) files. Check your connection and try again")
+                ? String(localized: "Couldn’t download the file. Check your connection and try again")
+                : String(localized: "Couldn’t download \(failed.count.plain) of \(count.plain) files. Check your connection and try again"))
             return false
         }
         return true
@@ -1137,13 +1161,13 @@ extension AppModel {
 
     func showDownloadToast(total: Int, failed: Int, stopped: Bool) {
         if stopped {
-            showToast("Download stopped")
+            showToast(String(localized: "Download stopped"))
         } else if failed == 0 {
-            showToast(total == 1 ? "Downloaded 1 font file" : "Downloaded \(total.plain) font files")
+            showToast(total == 1 ? String(localized: "Downloaded 1 font file") : String(localized: "Downloaded \(total.plain) font files"))
         } else {
             showToast(total == 1
-                ? "Couldn’t download the font file. Check your connection and try again"
-                : "Couldn’t download \(failed.plain) of \(total.plain) font files. Check your connection and try again")
+                ? String(localized: "Couldn’t download the font file. Check your connection and try again")
+                : String(localized: "Couldn’t download \(failed.plain) of \(total.plain) font files. Check your connection and try again"))
         }
     }
 
@@ -1284,8 +1308,8 @@ extension AppModel {
             }
         }
         guard undoable else { return }
-        let names = removed.count > 3 ? "\(removed.count) folders" : removed.map(\.name).listed()
-        showToast("\(names) deleted") { [weak self] in
+        let message = removed.count > 3 ? String(localized: "\(removed.count.plain) folders deleted") : String(localized: "\(removed.map(\.name).listed()) deleted")
+        showToast(message) { [weak self] in
             guard let self else { return }
             var restored = self.data
             restored.sets = before.sets
@@ -1504,7 +1528,7 @@ extension AppModel {
     }
 
     func activateFonts(in rows: [SidebarRow], confirmed: Bool = false, known: Set<String>? = nil) {
-        let names = rows.map { "“\($0.title)”" }.listed(), items = rows.map(\.item)
+        let names = rows.map { String(localized: "“\($0.title)”") }.listed(), items = rows.map(\.item)
         if !confirmed, known == nil, readsKnownFirst(items, then: { [weak self] in self?.activateFonts(in: rows, known: $0) }) { return }
         if !confirmed, askFirstAboutMany(in: items, also: known ?? [], title: names, temporarily: false, then: { [weak self] in
             self?.activateFonts(in: rows, confirmed: true, known: known)
@@ -1513,7 +1537,7 @@ extension AppModel {
         }
         afterDownloadingMembers(of: items, known: known) { [self] in
             let faces = faces(in: rows.map(\.item), turningOn: true)
-            guard !faces.isEmpty else { return showToast(self.faces(in: rows.map(\.item)).isEmpty ? "There are no fonts in \(names)" : "Already active") }
+            guard !faces.isEmpty else { return showToast(self.faces(in: rows.map(\.item)).isEmpty ? String(localized: "There are no fonts in \(names)") : String(localized: "Already active")) }
             activate(faces, title: names, confirmed: confirmed)
         }
     }
@@ -1527,7 +1551,7 @@ extension AppModel {
         }
         afterDownloadingMembers(of: items, known: known) { [self] in
             let faces = faces(in: items, turningOn: true)
-            guard !faces.isEmpty else { return showToast("Nothing to activate") }
+            guard !faces.isEmpty else { return showToast(String(localized: "Nothing to activate")) }
             activateTemporarily(faces, confirmed: confirmed)
         }
     }
@@ -1592,12 +1616,12 @@ extension AppModel {
         guard data.asksBeforeActivatingMany, readsKnownFamilies(items) else { return false }
         let (folders, styles) = downloadGuards(items)
         guard turningOnFolders.isDisjoint(with: folders), fetchingStyles.isDisjoint(with: styles) else {
-            showToast("Wait for the download to finish first")
+            showToast(String(localized: "Wait for the download to finish first"))
             return true
         }
         let keys = styles.union(folders.map(\.uuidString))
         guard readingKnown.isDisjoint(with: keys) else {
-            showToast("Wait a moment and try again")
+            showToast(String(localized: "Wait a moment and try again"))
             return true
         }
         readingKnown.formUnion(keys)
@@ -1644,8 +1668,8 @@ extension AppModel {
             return item
         }
         let (folders, tags) = downloadGuards(items)
-        guard turningOnFolders.isDisjoint(with: folders), fetchingStyles.isDisjoint(with: tags) else { return showToast("Wait for the download to finish first") }
-        guard readingKnown.isDisjoint(with: tags.union(folders.map(\.uuidString))) else { return showToast("Wait a moment and try again") }
+        guard turningOnFolders.isDisjoint(with: folders), fetchingStyles.isDisjoint(with: tags) else { return showToast(String(localized: "Wait for the download to finish first")) }
+        guard readingKnown.isDisjoint(with: tags.union(folders.map(\.uuidString))) else { return showToast(String(localized: "Wait a moment and try again")) }
         var unlisted = knownOnlineOnlyPaths(in: items)
         var listed: [String] = []
         for id in locations {
@@ -1704,10 +1728,10 @@ extension AppModel {
             let online = await Task.detached { Reachability.onlineOnly(among: Array(unlisted.union(listed))) }.value
             if online.paths.isEmpty, unlisted.isEmpty { return work() }
             if !online.paths.isEmpty {
-                guard !isDownloadingMembers else { return showToast("Wait for the download to finish first") }
+                guard !isDownloadingMembers else { return showToast(String(localized: "Wait for the download to finish first")) }
                 isDownloadingMembers = true
                 defer { isDownloadingMembers = false }
-                guard await download(online, files: "Font File", to: reason) else { return }
+                guard await download(online, to: reason) else { return }
             }
             await waitForScan(rescanQuietly())
             work()
@@ -1843,7 +1867,7 @@ extension AppModel {
 
     func deactivateFonts(in items: [SidebarItem]) {
         let faces = faces(in: items, turningOn: false)
-        guard !faces.isEmpty else { return showToast("Nothing to deactivate") }
+        guard !faces.isEmpty else { return showToast(String(localized: "Nothing to deactivate")) }
         deactivate(faces)
     }
 
@@ -2220,15 +2244,23 @@ extension AppModel {
         if !tags.isEmpty { deleteTags(tags) }
         if !hidden.isEmpty { hide(hidden.map(\.key)) }
 
-        func names(_ rows: [SidebarRow], _ noun: String) -> String {
-            rows.count > 3 ? "\(rows.count) \(noun)" : rows.map(\.title).listed()
+        func names(_ rows: [SidebarRow], _ many: (String) -> String) -> String {
+            rows.count > 3 ? many(rows.count.plain) : rows.map(\.title).listed()
         }
-        let deletedNoun = deleted.allSatisfy { if case .tag = $0.item { true } else { false } } ? "tags" : "folders"
-        let message = [
-            locations.isEmpty ? nil : "\(names(locations, "locations")) removed from the library",
-            deleted.isEmpty ? nil : "\(names(deleted, deletedNoun)) deleted",
-            hidden.isEmpty ? nil : "\(names(hidden, "items")) hidden from the sidebar",
-        ].compactMap { $0 }.joined(separator: " and ")
+        let onlyTags = deleted.allSatisfy { if case .tag = $0.item { true } else { false } }
+        let removedNames = names(locations) { String(localized: "\($0) locations") }
+        let deletedNames = names(deleted) { onlyTags ? String(localized: "\($0) tags") : String(localized: "\($0) folders") }
+        let hiddenNames = names(hidden) { String(localized: "\($0) items") }
+        let message = switch (!locations.isEmpty, !deleted.isEmpty, !hidden.isEmpty) {
+        case (true, false, false): String(localized: "\(removedNames) removed from the library")
+        case (false, true, false): String(localized: "\(deletedNames) deleted")
+        case (false, false, true): String(localized: "\(hiddenNames) hidden from the sidebar")
+        case (true, true, false): String(localized: "\(removedNames) removed from the library and \(deletedNames) deleted")
+        case (true, false, true): String(localized: "\(removedNames) removed from the library and \(hiddenNames) hidden from the sidebar")
+        case (false, true, true): String(localized: "\(deletedNames) deleted and \(hiddenNames) hidden from the sidebar")
+        case (true, true, true): String(localized: "\(removedNames) removed from the library and \(deletedNames) deleted and \(hiddenNames) hidden from the sidebar")
+        case (false, false, false): ""
+        }
         showToast(message) { [weak self] in
             guard let self else { return }
             var data = self.data
@@ -2301,7 +2333,7 @@ extension AppModel {
         }
         var groups = characterSetCatalog.groups.map { (id: $0.id, title: $0.name, rows: $0.sets.map(row)) }
         if !data.customCharacterSets.isEmpty {
-            groups.append((id: CharacterSetDefinition.customGroupID, title: "Your Coverage Sets", rows: customCharacterSets.map(row)))
+            groups.append((id: CharacterSetDefinition.customGroupID, title: String(localized: "Your Coverage Sets"), rows: customCharacterSets.map(row)))
         }
         let ordered = groups.map { (id: $0.id, title: $0.title, rows: data.sidebar.ordered($0.rows, in: "charsetgroup.\($0.id)", key: \.key)) }
         return data.sidebar.ordered(ordered, in: SidebarSection.characterSets.rawValue) { "charsetgroup.\($0.id)" }
@@ -2389,7 +2421,7 @@ extension AppModel {
             compareEntries.append(CompareEntry(familyID: name, tint: nextCompareTint))
         }
         if added.count < new.count {
-            showToast("Compare holds up to \(Self.compareLimit) styles")
+            showToast(String(localized: "Compare holds up to \(Self.compareLimit.plain) styles"))
         }
         return !added.isEmpty
     }
@@ -2400,14 +2432,14 @@ extension AppModel {
             compareEntries.append(CompareEntry(familyID: style.family.id, style: style.face.id, tint: nextCompareTint))
         }
         if styles.count > Self.compareLimit {
-            showToast("Compare holds up to \(Self.compareLimit) styles")
+            showToast(String(localized: "Compare holds up to \(Self.compareLimit.plain) styles"))
         }
     }
 
     func addStyleToCompare(_ family: Family, style: FaceID) {
         guard !compareEntries.contains(where: { $0.familyID == family.id && $0.style == style }) else { return }
         guard !isCompareFull else {
-            showToast("Compare holds up to \(Self.compareLimit) styles")
+            showToast(String(localized: "Compare holds up to \(Self.compareLimit.plain) styles"))
             return
         }
         compareEntries.append(CompareEntry(familyID: family.id, style: style, tint: nextCompareTint))
@@ -2472,7 +2504,7 @@ extension AppModel {
                 clearedSystem = true
             } catch SystemFontCaches.Failure.cancelled {
             } catch {
-                showToast("Couldn’t clear the macOS font caches")
+                showToast(String(localized: "Couldn’t clear the macOS font caches"))
             }
         }
         // Clearing them makes macOS forget the fonts Cicero uses where they are, for good or for a while: on again.
@@ -2480,14 +2512,14 @@ extension AppModel {
             await enqueued { model in
                 let result = await model.engine.registerAgain(model.data.records)
                 if !result.failed.isEmpty {
-                    model.showToast(result.failed.count == 1 ? "Couldn’t reactivate 1 font" : "Couldn’t reactivate \(result.failed.count.plain) fonts")
+                    model.showToast(result.failed.count == 1 ? String(localized: "Couldn’t reactivate 1 font") : String(localized: "Couldn’t reactivate \(result.failed.count.plain) fonts"))
                 }
             }
         }
         if failures > 0 {
-            showToast(failures == 1 ? "Couldn’t move 1 cache item to the Trash" : "Couldn’t move \(failures.plain) cache items to the Trash")
+            showToast(failures == 1 ? String(localized: "Couldn’t move 1 cache item to the Trash") : String(localized: "Couldn’t move \(failures.plain) cache items to the Trash"))
         } else if !trashed.isEmpty && !clearedSystem {
-            showToast("Moved the \(trashed.listed()) font caches to the Trash")
+            showToast(String(localized: "Moved the \(trashed.listed()) font caches to the Trash"))
         }
         if clearedSystem || !trashed.isEmpty { rebuildFontList() }
         return clearedSystem
@@ -2564,7 +2596,7 @@ extension AppModel {
         guard var plan = engine.spareCopiesTrashPlan(paths, families: Set(problems.compactMap(\.family)), in: library) else { return }
         plan.leavesOnlyAdobeFonts = problems.contains { !$0.leavesAdobeFonts.isDisjoint(with: plan.paths) }
         if !problems.contains(where: { $0.kind == .unreadable }) {
-            plan.title = plan.paths.count == 1 ? "1 Extra Copy" : "\(plan.paths.count.plain) Extra Copies"
+            plan.title = plan.paths.count == 1 ? String(localized: "1 Extra Copy") : String(localized: "\(plan.paths.count.plain) Extra Copies")
         }
         ask { [plan] in $0.trashPlan = plan }
     }
@@ -2581,7 +2613,7 @@ private final class FontLibraryFolderCheck: NSObject, NSOpenSavePanelDelegate {
         let url = url.standardizedFileURL
         if let reason = refusal(url) {
             throw NSError(domain: "Cicero", code: 1, userInfo: [
-                NSLocalizedDescriptionKey: "Cicero’s Library can’t be placed in “\(url.lastPathComponent)”.",
+                NSLocalizedDescriptionKey: String(localized: "Cicero’s Library can’t be placed in “\(url.lastPathComponent)”."),
                 NSLocalizedRecoverySuggestionErrorKey: reason,
             ])
         }
@@ -2590,14 +2622,14 @@ private final class FontLibraryFolderCheck: NSObject, NSOpenSavePanelDelegate {
         alert.alertStyle = .warning
         switch service {
         case .iCloudDrive:
-            alert.messageText = "“\(url.lastPathComponent)” Syncs With iCloud Drive"
-            alert.informativeText = "iCloud Drive can remove fonts from this Mac to save space, which can stop them from working in your apps. To keep them on this Mac, right-click Cicero’s Library in the Finder and choose Keep Downloaded."
+            alert.messageText = String(localized: "“\(url.lastPathComponent)” Syncs With iCloud Drive")
+            alert.informativeText = String(localized: "iCloud Drive can remove fonts from this Mac to save space, which can stop them from working in your apps. To keep them on this Mac, right-click Cicero’s Library in the Finder and choose Keep Downloaded.")
         case .dropbox, .googleDrive, .other:
-            alert.messageText = "“\(url.lastPathComponent)” Syncs With a Cloud Service"
-            alert.informativeText = "The service can remove fonts from this Mac to save space, which can stop them from working in your apps. To keep them on this Mac, right-click Cicero’s Library in the Finder and make it available offline."
+            alert.messageText = String(localized: "“\(url.lastPathComponent)” Syncs With a Cloud Service")
+            alert.informativeText = String(localized: "The service can remove fonts from this Mac to save space, which can stop them from working in your apps. To keep them on this Mac, right-click Cicero’s Library in the Finder and make it available offline.")
         }
-        alert.addButton(withTitle: "Choose Another Folder")
-        alert.addButton(withTitle: "Use Anyway")
+        alert.addButton(withTitle: String(localized: "Choose Another Folder"))
+        alert.addButton(withTitle: String(localized: "Use Anyway"))
         let response: NSApplication.ModalResponse
         if let panel = sender as? NSWindow {
             // A sheet on the panel, waited for here: the panel needs the answer before Choose goes on.

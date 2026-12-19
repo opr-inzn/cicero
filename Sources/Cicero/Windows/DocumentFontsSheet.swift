@@ -66,7 +66,7 @@ struct DocumentFontsSheet: View {
                 HStack(spacing: 6) {
                     Text(title(match)).lineLimit(1).truncationMode(.middle)
                     if match.font.isEmbedded == true {
-                        Tag(text: "Embedded", tint: .secondary)
+                        Tag(text: String(localized: "Embedded"), tint: .secondary)
                             .help("Embedded in the PDF, so the document displays correctly even if the font isn’t installed")
                     }
                 }
@@ -75,7 +75,7 @@ struct DocumentFontsSheet: View {
                 }
             }
             Spacer(minLength: 12)
-            Text(online != nil ? "Online only" : statusText(match))
+            Text(online != nil ? String(localized: "Online only") : statusText(match))
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -104,7 +104,7 @@ struct DocumentFontsSheet: View {
 
     private func statusText(_ match: DocumentFontMatch) -> String {
         if let face = match.face { return face.state.label }
-        return match.isInstalled ? "Installed with macOS" : "Not in your library"
+        return match.isInstalled ? String(localized: "Installed with macOS") : String(localized: "Not in your library")
     }
 
     @ViewBuilder
@@ -156,13 +156,13 @@ struct DocumentFontsSheet: View {
     }
 
     private func summary(_ total: Int, active: Int, inApps: [String], inactive: Int, online: Int, missing: Int) -> String {
-        var parts = [total == 1 ? "1 style" : "\(total.plain) styles", "\(active.plain) active"]
+        var parts = [total == 1 ? String(localized: "1 style") : String(localized: "\(total.plain) styles"), String(localized: "\(active.plain) active")]
         var apps: [String] = []
         for app in inApps where !apps.contains(app) { apps.append(app) }
-        parts += apps.map { app in "\(inApps.count { $0 == app }.plain) in \(app)" }
-        if inactive > 0 { parts.append("\(inactive.plain) inactive") }
-        if online > 0 { parts.append("\(online.plain) online only") }
-        if missing > 0 { parts.append("\(missing.plain) missing") }
+        parts += apps.map { app in String(localized: "\(inApps.count { $0 == app }.plain) in \(app)") }
+        if inactive > 0 { parts.append(String(localized: "\(inactive.plain) inactive")) }
+        if online > 0 { parts.append(String(localized: "\(online.plain) online only")) }
+        if missing > 0 { parts.append(String(localized: "\(missing.plain) missing")) }
         return parts.joined(separator: " · ")
     }
 }

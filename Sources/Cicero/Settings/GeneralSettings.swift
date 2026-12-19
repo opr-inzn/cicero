@@ -97,7 +97,7 @@ struct GeneralSettings: View {
                         : "App folders activate fonts only while Cicero is open.")
                 }
                 LabeledContent {
-                    PopUpPicker(options: [(title: "Hide Menu Bar Icon", value: "dock"), (title: "Hide Dock Icon", value: "menuBar"), (title: "Show Both", value: "both")], selection: Binding(
+                    PopUpPicker(options: [(title: String(localized: "Hide Menu Bar Icon"), value: "dock"), (title: String(localized: "Hide Dock Icon"), value: "menuBar"), (title: String(localized: "Show Both"), value: "both")], selection: Binding(
                         get: { !showsDockIcon ? "menuBar" : showsMenuBarIcon ? "both" : "dock" },
                         set: { showsDockIcon = $0 != "menuBar"; showsMenuBarIcon = $0 == "both" }
                     ))
@@ -122,7 +122,7 @@ struct GeneralSettings: View {
                 }
                 Toggle(isOn: $model.data.showAdobeAppFolders) {
                     Text("Show fonts installed for proofing in Adobe apps")
-                    Text("Lists the fonts in folders that Adobe apps load automatically for font testing.\n[Learn how to test fonts in Adobe apps](https://glyphsapp.com/learn/testing-your-fonts-in-adobe-apps).")
+                    Text("Lists the fonts in folders that Adobe apps load automatically for font testing.\n[Learn how to test fonts in Adobe apps](https://glyphsapp.com/learn/testing-your-fonts-in-adobe-apps)")
                 }
                 Toggle(isOn: $model.guessesClassifications) {
                     Text("Classify fonts automatically")
@@ -163,7 +163,11 @@ struct GeneralSettings: View {
                             .disabled(!updates.canCheckForUpdates || updates.switching != nil)
                     }
                 } label: {
-                    Text("Version \(updates.version) (\(updates.build))")
+                    if updates.isNightly {
+                        Text("Version \(updates.version)")
+                    } else {
+                        Text("Version \(updates.version) (\(updates.build))")
+                    }
                     if let updateStatus { Text(updateStatus) }
                 }
                 .formRowCentered(updateStatus == nil)
@@ -200,29 +204,29 @@ struct GeneralSettings: View {
 
     private var updateStatus: String? {
         if let switching = updates.switching { return switching.full }
-        if let newer = updates.newer { return "Cicero \(newer.version) is available." }
-        if let version = updates.readyVersion { return "Cicero \(version) is ready to install." }
+        if let newer = updates.newer { return String(localized: "Cicero \(newer.version) is available.") }
+        if let version = updates.readyVersion { return String(localized: "Cicero \(version) is ready to install.") }
         switch updates.status {
         case .idle: return nil
-        case .checking: return "Checking for updates…"
-        case .available(let version): return "Cicero \(version) is available."
-        case .failed(let message): return "Couldn’t check for updates: \(message)"
+        case .checking: return String(localized: "Checking for updates…")
+        case .available(let version): return String(localized: "Cicero \(version) is available.")
+        case .failed(let message): return String(localized: "Couldn’t check for updates: \(message)")
         case .upToDate:
-            guard updates.runsOtherTrack else { return "Up to date." }
+            guard updates.runsOtherTrack else { return String(localized: "Up to date.") }
             let stable = updates.track == .stable
-            guard updates.latest[updates.track] != nil else { return stable ? "No stable version is available." : "No nightly is available." }
-            guard let latest = updates.olderOnTrack else { return "Up to date." }
-            return stable ? "Cicero \(latest.version) is the latest stable version." : "Cicero \(latest.version) is the latest nightly."
+            guard updates.latest[updates.track] != nil else { return stable ? String(localized: "No stable version is available.") : String(localized: "No nightly is available.") }
+            guard let latest = updates.olderOnTrack else { return String(localized: "Up to date.") }
+            return stable ? String(localized: "Cicero \(latest.version) is the latest stable version.") : String(localized: "Cicero \(latest.version) is the latest nightly.")
         }
     }
 
     private var guessingExplanation: String {
-        let what = "If a font doesn’t state its classification, Cicero tries to recognize it from its letter shapes and, with Apple Intelligence, from its name. Everything stays on this Mac."
+        let what = String(localized: "If a font doesn’t state its classification, Cicero tries to recognize it from its letter shapes and, with Apple Intelligence, from its name. Everything stays on this Mac.")
         return switch ClassificationGuesser.availability {
         case .available: what
-        case .notEnabled: what + " Turn on Apple Intelligence in System Settings to use names too."
-        case .notReady: what + " Apple Intelligence is getting ready."
-        case .unavailable: "If a font doesn’t state its classification, Cicero tries to recognize it from its letter shapes. Everything stays on this Mac."
+        case .notEnabled: what + " " + String(localized: "Turn on Apple Intelligence in System Settings to use names too.")
+        case .notReady: what + " " + String(localized: "Apple Intelligence is getting ready.")
+        case .unavailable: String(localized: "If a font doesn’t state its classification, Cicero tries to recognize it from its letter shapes. Everything stays on this Mac.")
         }
     }
 

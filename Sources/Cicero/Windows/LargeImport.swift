@@ -14,9 +14,8 @@ struct FontLibraryOffer: View {
 
     var body: some View {
         if model.data.installsIntoFontLibrary {
-            notice(icon: Image(systemName: "checkmark.circle.fill"), tint: .green, title: "Copying into Cicero’s Library") {
-                Text("\(Self.about(CopyTimeEstimate.onFastMac(count, intoFontsFolder: false))). Fonts you install later go there too. "
-                    + "You can change this in Preferences\u{00A0}→\u{00A0}General.")
+            notice(icon: Image(systemName: "checkmark.circle.fill"), tint: .green, title: String(localized: "Copying into Cicero’s Library")) {
+                Text("\(Self.about(CopyTimeEstimate.onFastMac(count, intoFontsFolder: false))). Fonts you install later go there too. You can change this in Preferences\u{00A0}→\u{00A0}General.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Use the Fonts Folder") {
@@ -27,8 +26,8 @@ struct FontLibraryOffer: View {
             }
         } else {
             let fontsFolder = CopyTimeEstimate.onFastMac(count, intoFontsFolder: true)
-            let busy = fontsFolder >= 600 ? "or hours on a busy Mac" : "or much longer on a busy Mac"
-            notice(icon: Image(systemName: "clock"), tint: .secondary, title: "Copying \(count.plain) font files can take a long time") {
+            let busy = fontsFolder >= 600 ? String(localized: "or hours on a busy Mac") : String(localized: "or much longer on a busy Mac")
+            notice(icon: Image(systemName: "clock"), tint: .secondary, title: String(localized: "Copying \(count.plain) font files can take a long time")) {
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 2) {
                     GridRow {
                         Text("Into your Fonts folder").foregroundStyle(.secondary)
@@ -39,8 +38,7 @@ struct FontLibraryOffer: View {
                         Text(Self.about(CopyTimeEstimate.onFastMac(count, intoFontsFolder: false)))
                     }
                 }
-                Text("macOS gets slower with each font in your Fonts folder. With Cicero’s Library, fonts you install later go there too, "
-                    + "and Microsoft Office can’t use them.")
+                Text("macOS gets slower with each font in your Fonts folder. With Cicero’s Library, fonts you install later go there too, and Microsoft Office can’t use them.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 4)
@@ -68,7 +66,7 @@ struct FontLibraryOffer: View {
     }
 
     private static func about(_ seconds: Double) -> String {
-        seconds < 60 ? "Less than a minute" : "About " + CopyTimeEstimate.phrase(seconds)
+        seconds < 60 ? String(localized: "Less than a minute") : String(localized: "About \(CopyTimeEstimate.phrase(seconds))")
     }
 }
 
@@ -80,7 +78,7 @@ struct CopyingProgressLine: View {
 
     var body: some View {
         let count = Text("Copying fonts, \(done.plain) of \(total.plain)…").fixedSize()
-        let left = estimate.remaining(total: total).map { $0 < 60 ? "Less than a minute left" : "About \(CopyTimeEstimate.phrase($0)) left" }
+        let left = estimate.remaining(total: total).map { $0 < 60 ? String(localized: "Less than a minute left") : String(localized: "About \(CopyTimeEstimate.phrase($0)) left") }
         if stacked {
             VStack(alignment: .leading, spacing: 4) {
                 count

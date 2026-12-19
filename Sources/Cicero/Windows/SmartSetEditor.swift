@@ -19,7 +19,7 @@ struct SmartSetEditor: View {
     init(original: SmartSet) {
         self.original = original
         var draft = original
-        if draft.name.isEmpty { draft.name = "Smart Folder" }
+        if draft.name.isEmpty { draft.name = String(localized: "Smart Folder") }
         _draft = State(initialValue: draft)
     }
 
@@ -33,8 +33,8 @@ struct SmartSetEditor: View {
                     .noAutoFill()
                     .focused($isNameFocused)
                 LabeledContent("Match") {
-                    RulePopUp(label: "Match", selection: $draft.matchAll,
-                              items: [.option(true, title: "All of the rules"), .option(false, title: "Any of the rules")])
+                    RulePopUp(label: String(localized: "Match"), selection: $draft.matchAll,
+                              items: [.option(true, title: String(localized: "All of the rules")), .option(false, title: String(localized: "Any of the rules"))])
                 }
                 Section {
                     RuleList(rules: $draft.rules)
@@ -86,7 +86,7 @@ struct SmartSetEditor: View {
         let test = model.matcher(for: draft)
         let data = model.data
         let count = model.library.families.count { data.lists($0) && test($0) }
-        let summary = count == 1 ? "1 family matches" : "\(count.plain) families match"
+        let summary = count == 1 ? String(localized: "1 family matches") : String(localized: "\(count.plain) families match")
         summaryCache.key = key
         summaryCache.summary = summary
         return summary
@@ -186,7 +186,7 @@ private struct GroupRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            RulePopUp(label: "Match", selection: $matchAll, items: [.option(false, title: "Any"), .option(true, title: "All")])
+            RulePopUp(label: String(localized: "Match"), selection: $matchAll, items: [.option(false, title: String(localized: "Any")), .option(true, title: String(localized: "All"))])
             Text("of these rules")
             Spacer(minLength: 0)
             Button("Remove Group", systemImage: "minus.circle", action: remove)
@@ -208,18 +208,18 @@ private struct RuleRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            RulePopUp(label: "Field", selection: field, items: fields.map { .option($0, title: $0.title) })
+            RulePopUp(label: String(localized: "Field"), selection: field, items: fields.map { .option($0, title: $0.title) })
                 .focusedRule(focusedRule, id: rule.id, control: 0)
-            RulePopUp(label: "Comparison", selection: comparison,
+            RulePopUp(label: String(localized: "Comparison"), selection: comparison,
                       items: rule.field.comparisons.map { .option($0, title: $0.title(for: rule.field)) })
                 .focusedRule(focusedRule, id: rule.id, control: 1)
             value
             Spacer(minLength: 0)
-            rowButton("Remove Rule", icon: "minus.circle", action: remove)
+            rowButton(String(localized: "Remove Rule"), icon: "minus.circle", action: remove)
                 .fixedSize()
                 .disabled(!canRemove)
                 .focusedRule(focusedRule, id: rule.id, control: 3)
-            rowButton("Add Rule", icon: "plus.circle", action: add)
+            rowButton(String(localized: "Add Rule"), icon: "plus.circle", action: add)
                 .fixedSize()
                 .focusedRule(focusedRule, id: rule.id, control: 4)
         }
@@ -279,7 +279,7 @@ private struct RuleRow: View {
                 text
             } else {
                 let gone = rule.value.isEmpty || model.foundryNames.contains(rule.value) ? [] : [rule.value]
-                options((model.foundryNames + gone).map { ($0, $0) }, empty: "No foundries yet")
+                options((model.foundryNames + gone).map { ($0, $0) }, empty: String(localized: "No foundries yet"))
             }
         case .designer:
             text
@@ -300,7 +300,7 @@ private struct RuleRow: View {
         case .status:
             options(SmartRuleValue.statuses.map { ($0, Self.statusTitle($0)) })
         case .kind:
-            options([("", String(localized: "Any"))] + SmartRuleValue.kinds.map { ($0, Self.kindTitle($0)) })
+            options([("", String(localized: "Any Kind", defaultValue: "Any"))] + SmartRuleValue.kinds.map { ($0, Self.kindTitle($0)) })
         case .weight, .width, .figures:
             options(styleOptions(for: rule.field, including: rule.value))
         case .format:
@@ -346,7 +346,7 @@ private struct RuleRow: View {
             Text(empty).foregroundStyle(.secondary)
         } else {
             RulePopUp(
-                label: "Value",
+                label: String(localized: "Value"),
                 selection: $rule.value,
                 items: options.map { .option($0.id, title: $0.title, image: colors[$0.id]?.menuImage) },
                 maxWidth: 320

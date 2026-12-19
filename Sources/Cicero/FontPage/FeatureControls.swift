@@ -186,7 +186,7 @@ private struct FeatureList: View {
                     let defaultSample = otherFigure.flatMap { figureSample(for: control.choices[0], in: control, other: $0, choices: choices, found: found) }
                         ?? Self.plain(control.choices.dropFirst().compactMap { samples[FeatureSamples.key(control, $0)] })
                     Toggle(isOn: Binding { choices.shown(control) == control.choices[0].id } set: { if $0 { choices.select(control.choices[0], in: control) } }) {
-                        label("Default", tag: nil, sample: defaultSample, column: column)
+                        label(String(localized: "Default"), tag: nil, sample: defaultSample, column: column)
                     }
                     .toggleStyle(.checkbox)
                     .disabled(choices.isDisabled(control.choices[0], in: control))
@@ -217,7 +217,7 @@ private struct FeatureList: View {
                 Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
                     ForEach(pickers) { control in
                         GridRow {
-                            Text(control.name).lineLimit(1).gridColumnAlignment(.trailing)
+                            Text(FontFeatureGroup.shownName(control.name)).lineLimit(1).gridColumnAlignment(.trailing)
                             picker(control, choices)
                         }
                     }
@@ -265,15 +265,16 @@ private struct FeatureList: View {
 
     private func picker(_ control: FontFeatureGroup.Control, _ choices: FeatureChoices) -> some View {
         Menu {
-            Picker(control.name, selection: Binding { choices.chosen(control) } set: { choices.choose(id: $0, in: control) }) {
+            Picker(FontFeatureGroup.shownName(control.name), selection: Binding { choices.chosen(control) } set: { choices.choose(id: $0, in: control) }) {
                 ForEach(control.choices) { choice in
-                    Text(choice.tag.map { "\(choice.name)  \($0)" } ?? choice.name).tag(choice.id)
+                    let name = FontFeatureGroup.shownName(choice.name)
+                    Text(choice.tag.map { "\(name)  \($0)" } ?? name).tag(choice.id)
                 }
             }
             .pickerStyle(.inline)
             .labelsHidden()
         } label: {
-            Text(control.chosen(in: choices.settings).name)
+            Text(FontFeatureGroup.shownName(control.chosen(in: choices.settings).name))
         }
         .fixedSize()
     }
@@ -291,7 +292,7 @@ private struct FeatureList: View {
                     }
                     .alignmentGuide(.firstTextBaseline) { _ in SamplePair.rowBaseline }
             }
-            Text(name).lineLimit(1)
+            Text(FontFeatureGroup.shownName(name)).lineLimit(1)
             if let tag, tag != name { Text(tag).lineLimit(1).fixedSize().foregroundStyle(.secondary) }
             if isDefault, name != "Default" { Text("default").lineLimit(1).fixedSize().foregroundStyle(.tertiary) }
         }

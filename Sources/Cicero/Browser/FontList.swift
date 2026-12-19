@@ -7,8 +7,10 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
     let id: String
     let name: String
     let foundry: String
+    let foundries: [String]
     let location: String
     let designer: String
+    let designers: [String]
     let version: String
     let versionSort: String
     let styles: Int
@@ -68,8 +70,7 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
         var foundryValues: [String] = []
         var foundryKeys: Set<String> = []
         var designerValues: [String] = []
-        var firstRawDesigner: String?
-        var designersDiffer = false
+        var seenDesigners: Set<String> = []
         var versionValues: [String] = []
         var firstRawVersion: String?
         var versionsDiffer = false
@@ -83,10 +84,8 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
                 if foundryKeys.insert(key).inserted { foundryValues.append(name) }
             }
             if let rawDesigner = fontFace.designer {
-                if firstRawDesigner == nil {
-                    firstRawDesigner = rawDesigner
-                } else if rawDesigner != firstRawDesigner {
-                    designersDiffer = true
+                for name in FontRow.names(rawDesigner) where seenDesigners.insert(name).inserted {
+                    designerValues.append(name)
                 }
             }
             if let rawVersion = fontFace.version {
@@ -103,23 +102,14 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
             if let faceYear = fontFace.year { years.insert(faceYear) }
         }
         if foundryValues.count > 1 {
-            foundry = foundryValues.joined(separator: ", ")
+            foundries = foundryValues
         } else {
-            foundry = inputs.foundryName(family) ?? foundryValues.first ?? ""
+            let single = inputs.foundryName(family) ?? foundryValues.first ?? ""
+            foundries = single.isEmpty ? [] : [single]
         }
-        if designersDiffer {
-            var seenDesigners: Set<String> = []
-            for face in faces {
-                guard let raw = face.face.designer else { continue }
-                for part in raw.split(separator: ",") {
-                    let trimmed = part.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !trimmed.isEmpty, seenDesigners.insert(trimmed).inserted { designerValues.append(trimmed) }
-                }
-            }
-            designer = designerValues.joined(separator: ", ")
-        } else {
-            designer = firstRawDesigner?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        }
+        foundry = foundries.joined(separator: ", ")
+        designers = designerValues
+        designer = designerValues.joined(separator: ", ")
         if versionsDiffer {
             var seenVersions: Set<String> = []
             for face in faces {
@@ -174,6 +164,10 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
         }
         rating = inputs.ratings[family.id] ?? 0
         tags = inputs.tagDots[family.id] ?? []
+    }
+
+    static func names(_ raw: String) -> [String] {
+        raw.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     }
 
     @MainActor func tooltip(for column: FontListColumn, model: AppModel) -> String? {
@@ -404,8 +398,8 @@ struct FontList: View {
     @State private var measuredWidths: [FontListColumn: CGFloat] = [:]
     @State private var moving: (column: FontListColumn, start: CGFloat, offset: CGFloat)?
     @State private var horizontalScroll = HorizontalScroll()
-    @State private var dragMinContentWidth: CGFloat = 0
     @State private var containerWidth: CGFloat = 0
+    @State private var infoWidths: [FontListColumn: CGFloat]?
     @State private var scrollsVertically = false
     @State private var totalHeight: CGFloat = 0
     @State private var styleAnchor: SelectedStyle?
@@ -422,12 +416,17 @@ struct FontList: View {
         let sortsByCoverage = sort.map { $0.isSeries || $0.isSingleSet } ?? false
         let (rows, families) = model.fontRows(sortedBy: sort.map(model.sortOrder) ?? [], coverageColumns: sortsByCoverage ? sort.map { [$0] } ?? [] : [])
         let isEmpty = rows.isEmpty && model.hasScanned
-        let widths = self.widths
-        let columnsWidth = FontListRow.inset
-            + columns.reduce(0) { $0 + (widths[$1] ?? $1.defaultWidth) }
-            + FontListRow.spacing * CGFloat(columns.count)
-            + Self.trailingRoom
-        let contentWidth = max(visibleWidth, columnsWidth, dragMinContentWidth)
+        let infoRoom = self.infoRoom
+        let availableWidth = self.availableWidth
+        let widths = if dragWidths != nil {
+            self.widths
+        } else if infoRoom > 0 {
+            infoWidths ?? Self.narrowed(columns, widths: self.widths, visibleWidth: availableWidth, infoRoom: infoRoom)
+        } else {
+            self.widths
+        }
+        let columnsWidth = Self.totalWidth(of: columns, widths: widths)
+        let contentWidth = max(availableWidth, columnsWidth)
         let moved = moving.map { MovingColumn(column: $0.column, offset: $0.offset) }
         let hasPreview = columns.contains(.preview)
         let visualStarts: [Int] = {
@@ -451,7 +450,7 @@ struct FontList: View {
                         let visualRow = visualStarts.isEmpty ? row.position : visualStarts[row.position]
                         let isExpanded = row.family.faces.count > 1 && expandedIDs.contains(row.id)
                         let previousExpanded = row.position > 0 && rows[row.position - 1].family.faces.count > 1 && expandedIDs.contains(rows[row.position - 1].id)
-                        FontListRow(row: row, columns: columns, widths: widths, rowWidth: contentWidth, isStriped: !visualRow.isMultiple(of: 2),
+                        FontListRow(row: row, columns: columns, widths: widths, fillsWidth: true, isStriped: !visualRow.isMultiple(of: 2),
                                     model: model, moving: moved,
                                     previous: previousExpanded ? nil : (row.position > 0 ? rows[row.position - 1].id : nil),
                                     next: isExpanded ? nil : (row.position + 1 < rows.count ? rows[row.position + 1].id : nil),
@@ -461,7 +460,7 @@ struct FontList: View {
                             .onAppear { if hasPreview { readAhead.around(row.family, in: families) } }
                         if isExpanded {
                             ForEach(Array(row.family.faces.enumerated()), id: \.element.id) { styleIndex, style in
-                                FontStyleRow(family: row.family, style: style, columns: columns, widths: widths, rowWidth: contentWidth,
+                                FontStyleRow(family: row.family, style: style, columns: columns, widths: widths,
                                              isStriped: !(visualRow + 1 + styleIndex).isMultiple(of: 2),
                                              model: model, moving: moved,
                                              isSelected: model.selectedStyles.contains(SelectedStyle(familyID: row.id, faceID: style.id)))
@@ -489,7 +488,7 @@ struct FontList: View {
                                             StyleMenu(family: row.family, face: style, model: model)
                                         }
                                     }
-                                    .styleDrag { selectedStyleTargets(including: SelectedStyle(familyID: row.id, faceID: style.id), in: families, or: (row.family, style)) } preview: { family, style in
+                                    .styleDrag(grabbing: style, { selectedStyleTargets(including: SelectedStyle(familyID: row.id, faceID: style.id), in: families, or: (row.family, style)) }) { family, style in
                                         FontText(text: "\(family.name) \(style.face.styleName)", face: style.face, size: 20, weight: style.face.styleWeight)
                                             .padding(.horizontal, 12)
                                             .padding(.vertical, 6)
@@ -499,22 +498,26 @@ struct FontList: View {
                         }
                     }
                 }
-                .frame(width: contentWidth, alignment: .leading)
                 .scrollTargetLayout()
                 .padding(.bottom, 8)
                 .scrollTopAnchor()
-                .containerRelativeFrame(.horizontal, alignment: .leading) { width, _ in max(width - scrollerRoom, contentWidth) }
+                // Explicit width, not .containerRelativeFrame: in a two-axis ScrollView that scrolls vertically, containerRelativeFrame ignores safeAreaPadding changes until a scroll.
+                .frame(width: contentWidth, alignment: .leading)
                 .modifier(DeselectsOnEmptyClick(model: model, height: visibleHeight) { focused = true })
             }
             .defaultScrollAnchor(.topLeading, for: .alignment)
+            .defaultScrollAnchor(.topLeading, for: .sizeChanges)
+            // GeometryProxy, not onScrollGeometryChange: in a two-axis ScrollView that scrolls vertically, ScrollGeometry.contentInsets.trailing lags behind safeAreaPadding changes until a scroll.
+            .onGeometryChange(for: CGFloat.self) { $0.size.width > 0 ? $0.size.width + $0.safeAreaInsets.trailing : 0 } action: { width in
+                guard width > 0, abs(width - containerWidth) > 0.5 else { return }
+                containerWidth = width
+                updateVisibleWidth()
+            }
             .onScrollGeometryChange(for: ScrollMetrics.self) {
-                // The container size alone: in a scroll view that scrolls sideways, it already leaves out the sidebar and the Info panel, which the content insets name again, but not a scroll bar that always shows.
-                ScrollMetrics(width: $0.containerSize.width,
-                              offset: $0.contentOffset.x + $0.contentInsets.leading,
-                              scrollsVertically: $0.contentSize.height > $0.containerSize.height - $0.contentInsets.bottom + 0.5)
+                ScrollMetrics(offset: $0.contentOffset.x + $0.contentInsets.leading,
+                              scrollsVertically: $0.contentSize.height > $0.containerSize.height + 0.5)
             } action: { _, metrics in
-                if metrics.width != containerWidth || metrics.scrollsVertically != scrollsVertically {
-                    containerWidth = metrics.width
+                if metrics.scrollsVertically != scrollsVertically {
                     scrollsVertically = metrics.scrollsVertically
                     updateVisibleWidth()
                 }
@@ -522,11 +525,11 @@ struct FontList: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: NSScroller.preferredScrollerStyleDidChangeNotification)) { _ in updateVisibleWidth() }
             .topBar {
-                if !isEmpty { header(columns: columns, widths: widths, contentWidth: contentWidth, sort: sort).topBarTint() }
+                if !isEmpty { header(columns: columns, widths: widths, columnsWidth: columnsWidth, availableWidth: availableWidth, sort: sort).topBarTint() }
             }
             .hardTopScrollEdge(!isCovered && !isEmpty)
             .visibleHeight($visibleHeight)
-            .modifier(KeepsTopOnResize(proxy: proxy, order: FamilyOrder(families)))
+            .modifier(KeepsTopOnResize(proxy: proxy, order: FamilyOrder(families), reflowsOnResize: false))
             .background(Color.canvas)
             .focusable(!isEmpty || focused)
             .focused($focused)
@@ -557,10 +560,18 @@ struct FontList: View {
                 model.selectedStyles.removeAll { !shown.contains($0.familyID) }
             }
         }
+        .onChange(of: model.isInfoShown) { if !$1 { infoWidths = nil } }
+        .onChange(of: visibleWidth) { infoWidths = nil }
+        .onChange(of: columns) { infoWidths = nil }
         .onChange(of: model.shownSort, initial: true) {
             if let column = model.shownSort, column.canHide, allColumns.contains(column), !shownColumns.contains(column) { setShown(true, column) }
         }
         .focusedSceneValue(\.fitColumnsToWindow, isCovered || isEmpty ? nil : FitColumnsAction(id: ObjectIdentifier(horizontalScroll), columns: columns) { fitToWindow(columns) })
+        .focusedSceneValue(\.expandFamilies, isCovered || isEmpty ? nil : ExpandFamiliesAction(
+            id: ObjectIdentifier(horizontalScroll),
+            canExpand: rows.contains { $0.family.faces.count > 1 && !expandedIDs.contains($0.id) },
+            canCollapse: rows.contains { $0.family.faces.count > 1 && expandedIDs.contains($0.id) },
+            expand: expandAll, collapse: collapseAll))
         .background {
             if !fitting.isEmpty {
                 ZStack {
@@ -588,16 +599,7 @@ struct FontList: View {
     private func toggleExpand(_ family: Family, all rows: [FontRow]) {
         let expand = !expandedIDs.contains(family.id)
         if NSEvent.modifierFlags.contains(.option) {
-            if expand {
-                expandedIDs = Set(rows.lazy.filter { $0.family.faces.count > 1 }.map(\.id))
-            } else {
-                expandedIDs = []
-                if !model.selectedStyles.isEmpty {
-                    let ids = model.selectedStyles.map(\.familyID)
-                    model.selectedIDs = Set(ids)
-                    anchor = SelectionAnchor(id: ids.last)
-                }
-            }
+            if expand { expandAll() } else { collapseAll() }
             return
         }
         if expand {
@@ -617,6 +619,19 @@ struct FontList: View {
                     model.selectedStyles = others
                 }
             }
+        }
+    }
+
+    private func expandAll() {
+        expandedIDs = Set(model.visibleFamilies.lazy.filter { $0.faces.count > 1 }.map(\.id))
+    }
+
+    private func collapseAll() {
+        expandedIDs = []
+        if !model.selectedStyles.isEmpty {
+            let ids = model.selectedStyles.map(\.familyID)
+            model.selectedIDs = Set(ids)
+            anchor = SelectionAnchor(id: ids.last)
         }
     }
 
@@ -785,10 +800,17 @@ struct FontList: View {
     }
 
     private static let fixedColumns = 2
-    private static let trailingRoom: CGFloat = 24
 
     private var scrollerRoom: CGFloat {
         scrollsVertically && NSScroller.preferredScrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+    }
+
+    private var infoRoom: CGFloat {
+        model.isInfoShown ? InfoPanelOverlay.room(shown: 1, scale: 1) : 0
+    }
+
+    private var availableWidth: CGFloat {
+        max(0, visibleWidth - infoRoom)
     }
 
     private func updateVisibleWidth() {
@@ -828,6 +850,37 @@ struct FontList: View {
         moving = (column, start, position - left(column, in: order))
     }
 
+    private static func totalWidth(of columns: [FontListColumn], widths: [FontListColumn: CGFloat]) -> CGFloat {
+        FontListRow.inset
+            + columns.reduce(0) { $0 + (widths[$1] ?? $1.defaultWidth) }
+            + FontListRow.spacing * CGFloat(columns.count)
+    }
+
+    private static func narrowed(_ columns: [FontListColumn], widths: [FontListColumn: CGFloat], visibleWidth: CGFloat, infoRoom: CGFloat) -> [FontListColumn: CGFloat] {
+        guard visibleWidth > 0, infoRoom > 0 else { return widths }
+        var remaining = min(totalWidth(of: columns, widths: widths) - visibleWidth, infoRoom)
+        guard remaining > 0 else { return widths }
+        var result = widths
+        if columns.contains(.preview) {
+            let width = result[.preview] ?? FontListColumn.preview.defaultWidth
+            let take = min(remaining, max(0, width - FontListColumn.preview.minimumWidth))
+            let next = max(FontListColumn.preview.minimumWidth, (width - take).rounded(.down))
+            result[.preview] = next
+            remaining -= width - next
+        }
+        guard remaining > 0 else { return result }
+        let others = columns.filter { $0 != .status && $0 != .preview }
+        let slack = others.reduce(0) { $0 + max(0, (result[$1] ?? $1.defaultWidth) - $1.minimumWidth) }
+        guard slack > 0 else { return result }
+        let ratio = min(1, remaining / slack)
+        for column in others {
+            let width = result[column] ?? column.defaultWidth
+            let colSlack = max(0, width - column.minimumWidth)
+            result[column] = max(column.minimumWidth, (width - colSlack * ratio).rounded(.down))
+        }
+        return result
+    }
+
     private var widths: [FontListColumn: CGFloat] {
         var widths: [FontListColumn: CGFloat] = [:]
         for column in allColumns { widths[column] = column.defaultWidth }
@@ -853,7 +906,7 @@ struct FontList: View {
         return widths
     }
 
-    private func header(columns: [FontListColumn], widths: [FontListColumn: CGFloat], contentWidth: CGFloat, sort: FontListColumn?) -> some View {
+    private func header(columns: [FontListColumn], widths: [FontListColumn: CGFloat], columnsWidth: CGFloat, availableWidth: CGFloat, sort: FontListColumn?) -> some View {
         HStack(spacing: 0) {
             ForEach(Array(columns.enumerated()), id: \.element) { index, column in
                 let isMoving = moving?.column == column
@@ -869,7 +922,9 @@ struct FontList: View {
                 } endMove: {
                     moving = nil
                 }
-                .frame(width: widths[column], alignment: .leading)
+                .frame(width: widths[column] ?? column.defaultWidth, height: 28, alignment: .leading)
+                .clipped()
+                .geometryGroup()
                 .opacity(isMoving ? 0.5 : 1)
                 .offset(x: isMoving ? moving?.offset ?? 0 : 0)
                 .zIndex(isMoving ? 1 : 0)
@@ -880,16 +935,16 @@ struct FontList: View {
                             .frame(maxHeight: .infinity)
                     }
                 } else {
-                    divider(for: column, in: columns, widths: widths, contentWidth: contentWidth)
+                    divider(for: column, in: columns, widths: widths)
                 }
             }
         }
         .font(.subheadline)
         .foregroundStyle(.secondary)
         .padding(.leading, FontListRow.inset)
-        .padding(.trailing, Self.trailingRoom)
-        .frame(width: contentWidth, height: 28, alignment: .leading)
-        .modifier(HorizontalScrollOffset(scroll: horizontalScroll))
+        .frame(width: columnsWidth, height: 28, alignment: .leading)
+        .animation(InfoPanelOverlay.slide, value: model.isInfoShown)
+        .modifier(HorizontalScrollOffset(scroll: horizontalScroll, limit: resizing == nil ? nil : max(0, columnsWidth - availableWidth)))
         // As wide as the bar, whatever the columns add up to: while a font page covers the list, its width isn't measured again, and columns wider than the bar would widen the whole stack, page included.
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .clipped()
@@ -950,25 +1005,23 @@ struct FontList: View {
         return ids.sorted().joined(separator: ",")
     }
 
-    private func divider(for column: FontListColumn, in columns: [FontListColumn], widths: [FontListColumn: CGFloat], contentWidth: CGFloat) -> some View {
+    private func divider(for column: FontListColumn, in columns: [FontListColumn], widths: [FontListColumn: CGFloat]) -> some View {
         let endResize = {
             if let dragWidths {
-                setWidths(dragWidths, in: columns)
+                setWidths(dragWidths, in: columns, changed: resizing.map { [$0.column] })
                 self.dragWidths = nil
             }
             resizing = nil
-            dragMinContentWidth = 0
         }
-        return ColumnDivider(resize: { resize(column, by: $0, widths: widths, contentWidth: contentWidth) }, endResize: endResize) {
+        return ColumnDivider(resize: { resize(column, by: $0, widths: widths) }, endResize: endResize) {
             fitDivider(column, in: columns)
         }
     }
 
-    private func resize(_ column: FontListColumn, by change: CGFloat, widths: [FontListColumn: CGFloat], contentWidth: CGFloat) {
+    private func resize(_ column: FontListColumn, by change: CGFloat, widths: [FontListColumn: CGFloat]) {
         if resizing?.column != column {
             dragWidths = widths
             resizing = (column, widths[column] ?? column.defaultWidth)
-            dragMinContentWidth = contentWidth
         }
         guard let start = resizing?.start else { return }
         var next = dragWidths ?? widths
@@ -1015,7 +1068,7 @@ struct FontList: View {
         case .characterSet:
             switch model.coverageCell(column, of: row) {
             case .missing(0, _): return ("", "all")
-            case .missing(let missing, _): return ("\(missing.plain) missing", "")
+            case .missing(let missing, _): return (String(localized: "\(missing.plain) missing"), "")
             default: return nil
             }
         case .added:
@@ -1055,7 +1108,7 @@ struct FontList: View {
             measuredWidths = [:]
             var fitted = widths
             fitted[column] = measured
-            setWidths(fitted, in: columns)
+            setWidths(fitted, in: columns, changed: [column])
             return
         }
         measuredWidths[column] = measured
@@ -1064,20 +1117,29 @@ struct FontList: View {
         for (col, colWidth) in measuredWidths {
             fitted[col] = colWidth
         }
+        let changed = Set(measuredWidths.keys)
         fitting = []
         measuredWidths = [:]
-        setWidths(fitted, in: columns)
+        setWidths(fitted, in: columns, changed: changed)
     }
 
     private func fitToWindow(_ columns: [FontListColumn]) {
         guard visibleWidth > 0 else { return }
-        let room = visibleWidth - FontListRow.inset - FontListRow.spacing * CGFloat(columns.count) - Self.trailingRoom
-        let fixed = columns.contains(.status) ? FontListColumn.statusWidth : 0
-        let resizable = columns.filter { $0 != .status }
-        guard !resizable.isEmpty else { return }
+        let infoRoom = self.infoRoom
+        setWidths(fitted(columns, in: visibleWidth), in: columns)
+        if infoRoom > 0 { infoWidths = widths.merging(fitted(columns, in: availableWidth)) { $1 } }
+    }
+
+    private func fitted(_ columns: [FontListColumn], in visibleWidth: CGFloat) -> [FontListColumn: CGFloat] {
+        let room = visibleWidth - FontListRow.inset - FontListRow.spacing * CGFloat(columns.count)
+        let pinned = columns.filter { $0 == .status || $0 == .format }
+        let fixed = pinned.reduce(0) { $0 + $1.minimumWidth }
+        let resizable = columns.filter { !pinned.contains($0) }
+        guard !resizable.isEmpty else { return [:] }
         let available = max(0, room - fixed)
         let minSum = resizable.reduce(0) { $0 + $1.minimumWidth }
         var fitted: [FontListColumn: CGFloat] = [:]
+        if columns.contains(.format) { fitted[.format] = FontListColumn.format.minimumWidth }
         if available <= minSum {
             for column in resizable { fitted[column] = column.minimumWidth }
         } else {
@@ -1101,17 +1163,18 @@ struct FontList: View {
                 fitted[primary, default: primary.minimumWidth] += extra
             }
         }
-        setWidths(fitted, in: columns)
+        return fitted
     }
 
-    private func setWidths(_ widths: [FontListColumn: CGFloat], in columns: [FontListColumn]) {
+    private func setWidths(_ widths: [FontListColumn: CGFloat], in columns: [FontListColumn], changed: Set<FontListColumn>? = nil) {
         var saved = savedWidths
-        for (column, width) in widths where column != .status {
+        for (column, width) in widths where column != .status && changed?.contains(column) ?? true {
             saved[column] = max(column.minimumWidth, width.rounded())
         }
         let text = saved.compactMap { column, width in
             width == column.defaultWidth ? nil : "\(column.id):\(Int(width))"
         }.sorted().joined(separator: ",")
+        infoWidths = model.isInfoShown && changed != nil ? widths : nil
         if text != columnWidths { columnWidths = text }
     }
 }
@@ -1213,14 +1276,15 @@ private final class HorizontalScroll {
 
 private struct HorizontalScrollOffset: ViewModifier {
     let scroll: HorizontalScroll
+    let limit: CGFloat?
 
     func body(content: Content) -> some View {
-        content.offset(x: -scroll.offset)
+        // During a resize, the rows' scroll view pulls its offset in as the columns narrow before the new offset is reported, so the header takes the same limit in this pass.
+        content.offset(x: -min(scroll.offset, limit ?? .infinity))
     }
 }
 
 private struct ScrollMetrics: Equatable {
-    let width: CGFloat
     let offset: CGFloat
     let scrollsVertically: Bool
 }
@@ -1234,15 +1298,26 @@ struct FitColumnsAction: Equatable {
     func callAsFunction() { action() }
 }
 
+struct ExpandFamiliesAction: Equatable {
+    let id: ObjectIdentifier
+    let canExpand: Bool
+    let canCollapse: Bool
+    let expand: () -> Void
+    let collapse: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id && lhs.canExpand == rhs.canExpand && lhs.canCollapse == rhs.canCollapse }
+}
+
 extension FocusedValues {
     @Entry var fitColumnsToWindow: FitColumnsAction?
+    @Entry var expandFamilies: ExpandFamiliesAction?
 }
 
 private struct FontListRow: View {
     let row: FontRow
     let columns: [FontListColumn]
     let widths: [FontListColumn: CGFloat]
-    var rowWidth: CGFloat? = nil
+    var fillsWidth = false
     let isStriped: Bool
     var isSelected: Bool? = nil
     let model: AppModel
@@ -1260,17 +1335,20 @@ private struct FontListRow: View {
         HStack(spacing: Self.spacing) {
             ForEach(columns) { column in
                 let isMoving = moving?.column == column
-                ZStack(alignment: .leading) { cell(column) }.frame(width: widths[column], alignment: .leading)
+                ZStack(alignment: .leading) { cell(column) }.frame(width: widths[column] ?? (fillsWidth ? column.defaultWidth : nil), height: Self.height, alignment: .leading).clipped().geometryGroup()
                     .opacity(isMoving ? 0.5 : 1)
                     .offset(x: isMoving ? moving?.offset ?? 0 : 0)
                     .zIndex(isMoving ? 1 : 0)
             }
         }
-        .padding(.horizontal, Self.inset)
-        .frame(width: rowWidth, height: Self.height, alignment: .leading)
+        .padding(.leading, Self.inset)
+        .padding(.trailing, fillsWidth ? Self.spacing : Self.inset)
+        .frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .leading)
+        .frame(height: Self.height)
         .background {
             RowSelectionBackground(rowID: row.id, isSelected: isSelected, isStriped: isStriped, previous: previous, next: next, model: model)
         }
+        .animation(InfoPanelOverlay.slide, value: model.isInfoShown)
     }
 
     @ViewBuilder
@@ -1308,11 +1386,11 @@ private struct FontListRow: View {
         case .classification:
             Text(row.classification).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
         case .foundry:
-            Text(row.foundry).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            NameList(names: row.foundries)
         case .location:
             Text(row.location).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
         case .designer:
-            Text(row.designer).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            NameList(names: row.designers)
         case .version:
             Text(row.version).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
         case .year:
@@ -1415,7 +1493,6 @@ private struct FontStyleRow: View {
     let style: LibraryFace
     let columns: [FontListColumn]
     let widths: [FontListColumn: CGFloat]
-    let rowWidth: CGFloat
     let isStriped: Bool
     let model: AppModel
     let moving: MovingColumn?
@@ -1425,17 +1502,20 @@ private struct FontStyleRow: View {
         HStack(spacing: FontListRow.spacing) {
             ForEach(columns) { column in
                 let isMoving = moving?.column == column
-                ZStack(alignment: .leading) { cell(column) }.frame(width: widths[column], alignment: .leading)
+                ZStack(alignment: .leading) { cell(column) }.frame(width: widths[column] ?? column.defaultWidth, height: FontListRow.height, alignment: .leading).clipped().geometryGroup()
                     .opacity(isMoving ? 0.5 : 1)
                     .offset(x: isMoving ? moving?.offset ?? 0 : 0)
                     .zIndex(isMoving ? 1 : 0)
             }
         }
-        .padding(.horizontal, FontListRow.inset)
-        .frame(width: rowWidth, height: FontListRow.height, alignment: .leading)
+        .padding(.leading, FontListRow.inset)
+        .padding(.trailing, FontListRow.spacing)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: FontListRow.height)
         .background {
             ListRowBackground(isSelected: isSelected, isStriped: isStriped, joinsAbove: false, joinsBelow: false)
         }
+        .animation(InfoPanelOverlay.slide, value: model.isInfoShown)
     }
 
     @ViewBuilder
@@ -1459,7 +1539,7 @@ private struct FontStyleRow: View {
         case .foundry:
             Text(model.foundryName(of: style.face, in: family) ?? "").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
         case .designer:
-            Text(style.face.designer ?? "").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            NameList(names: style.face.designer.map(FontRow.names) ?? [])
         case .version:
             Text(style.face.version.map(FontFace.displayVersion) ?? "").monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
         case .year:
@@ -1497,5 +1577,35 @@ private extension View {
         } else {
             self
         }
+    }
+}
+
+private struct NameList: View {
+    let names: [String]
+
+    var body: some View {
+        Group {
+            if names.count < 2 {
+                Text(names.first ?? "").lineLimit(1).truncationMode(.tail)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    ForEach((1...names.count).reversed(), id: \.self) { shown in
+                        Text(text(shown)).lineLimit(1)
+                            .help(shown < names.count ? names.joined(separator: "\n") : "")
+                    }
+                    HStack(spacing: 0) {
+                        Text(names[0]).lineLimit(1).truncationMode(.tail)
+                        Text(", +\((names.count - 1).plain)").fixedSize()
+                    }
+                    .help(names.joined(separator: "\n"))
+                }
+            }
+        }
+        .foregroundStyle(.secondary)
+    }
+
+    private func text(_ shown: Int) -> String {
+        let list = names.prefix(shown).joined(separator: ", ")
+        return shown < names.count ? "\(list), +\((names.count - shown).plain)" : list
     }
 }

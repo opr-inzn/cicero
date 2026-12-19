@@ -9,6 +9,18 @@
             "state": "translated",
             "value": "Cicero asks InDesign, Illustrator and Photoshop which fonts their open documents use, to activate the ones that are off, asks the app in front which document it has open when you choose Find Fonts in Current Document, and asks macOS to restart your Mac when you choose Restart Now after clearing font caches."
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero fragt InDesign, Illustrator und Photoshop, welche Schriften in den geöffneten Dokumenten verwendet werden, um deaktivierte Schriften zu aktivieren, fragt die aktive App nach dem geöffneten Dokument, wenn Sie „Schriften im aktuellen Dokument suchen“ wählen, und bittet macOS, Ihren Mac neu zu starten, wenn Sie nach dem Löschen der Schrift-Caches „Jetzt neu starten“ wählen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero demande à InDesign, Illustrator et Photoshop quelles polices leurs documents ouverts utilisent afin d’activer celles qui sont désactivées, demande à l’app au premier plan quel document est ouvert lorsque vous choisissez « Rechercher les polices du document actuel », et demande à macOS de redémarrer votre Mac lorsque vous choisissez « Redémarrer maintenant » après avoir effacé les caches de polices."
+          }
         }
       }
     },
@@ -19,6 +31,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cicero reads the fonts in your library that are kept here, like ones you added or a folder it watches. Nothing leaves your Mac."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero liest die Schriften Ihrer Bibliothek, die hier gespeichert sind, etwa hinzugefügte Schriften oder einen überwachten Ordner. Nichts verlässt Ihren Mac."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero lit les polices de votre bibliothèque conservées ici, comme celles que vous avez ajoutées ou un dossier qu’il surveille. Rien ne quitte votre Mac."
           }
         }
       }
@@ -31,6 +55,18 @@
             "state": "translated",
             "value": "Cicero reads the fonts in your library that are kept here, like ones you added or a folder it watches. Nothing leaves your Mac."
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero liest die Schriften Ihrer Bibliothek, die hier gespeichert sind, etwa hinzugefügte Schriften oder einen überwachten Ordner. Nichts verlässt Ihren Mac."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero lit les polices de votre bibliothèque conservées ici, comme celles que vous avez ajoutées ou un dossier qu’il surveille. Rien ne quitte votre Mac."
+          }
         }
       }
     },
@@ -41,6 +77,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cicero reads the fonts in your library that are kept here, like ones you added or a folder it watches. Nothing leaves your Mac."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero liest die Schriften Ihrer Bibliothek, die hier gespeichert sind, etwa hinzugefügte Schriften oder einen überwachten Ordner. Nichts verlässt Ihren Mac."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero lit les polices de votre bibliothèque conservées ici, comme celles que vous avez ajoutées ou un dossier qu’il surveille. Rien ne quitte votre Mac."
           }
         }
       }

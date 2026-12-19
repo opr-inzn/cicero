@@ -338,11 +338,11 @@ struct VariableTag: View {
     }
 
     private var help: String {
-        var axes: [VariationAxis] = []
+        var names: [String] = []
         for face in family.faces {
-            for axis in face.face.axes where !axes.contains(where: { $0.name == axis.name }) { axes.append(axis) }
+            for axis in face.face.axes where !names.contains(axis.localizedName) { names.append(axis.localizedName) }
         }
-        return axes.isEmpty ? String(localized: "Variable") : String(localized: "Variable: \(axes.map(\.name).joined(separator: ", "))")
+        return names.isEmpty ? String(localized: "Variable") : String(localized: "Variable: \(names.joined(separator: ", "))")
     }
 }
 
@@ -838,9 +838,9 @@ enum CaseConversion: CaseIterable {
 
     var title: String {
         switch self {
-        case .upper: "Uppercase"
-        case .title: "Capitalize"
-        case .lower: "Lowercase"
+        case .upper: String(localized: "Uppercase")
+        case .title: String(localized: "Capitalize")
+        case .lower: String(localized: "Lowercase")
         }
     }
 
@@ -1038,9 +1038,8 @@ private struct PreviewOptions: View {
     @Environment(PreviewSettings.self) private var preview
     @Environment(AppModel.self) private var model
     let own: OwnPreviewOptions?
-    @State private var selection: TextSelection?
-    @State private var cursor: NSRange?
-    @FocusState private var editing: Bool
+    @State private var field = PreviewFieldController()
+    @State private var pillsWidth: CGFloat = 0
     private var sources: SampleSources { .shared }
 
     var body: some View {
@@ -1049,23 +1048,23 @@ private struct PreviewOptions: View {
         let waiting = own == nil && sources.loading == .presets
         Form {
             Section {
-                HStack(spacing: 4) {
-                    TextField("Preview Text", text: waiting ? .constant("") : text, selection: waiting ? .constant(nil) : $selection,
-                              prompt: Text(waiting ? "Getting a text from Wikipedia…" : own?.placeholder ?? "Preview text"))
-                        .labelsHidden()
-                        .noAutoFill()
-                        .focused($editing)
-                        .disabled(waiting)
-                    if !waiting && own == nil {
-                        ForEach(PreviewVariable.allCases, id: \.self) { variable in
-                            VariablePill(variable: variable) { insert(variable, in: text) }
+                let showsPills = !waiting && own == nil
+                PreviewTextField(
+                    text: text,
+                    prompt: waiting ? String(localized: "Getting a text from Wikipedia…") : own?.placeholder ?? String(localized: "Preview text"),
+                    disabled: waiting,
+                    coveredTrailing: showsPills ? pillsWidth : 0,
+                    controller: field
+                )
+                .overlay(alignment: .trailing) {
+                    if showsPills {
+                        HStack(spacing: 4) {
+                            ForEach(PreviewVariable.allCases, id: \.self) { variable in
+                                VariablePill(variable: variable) { insert(variable, in: text) }
+                            }
                         }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pillsWidth = $0 }
                     }
-                }
-                .onChange(of: selection) { _, new in
-                    guard case .selection(let range) = new?.indices else { return }
-                    let string = text.wrappedValue
-                    if range.upperBound <= string.endIndex { cursor = NSRange(range, in: string) }
                 }
                 HStack {
                     Menu("Presets\u{200A}") {
@@ -1108,19 +1107,19 @@ private struct PreviewOptions: View {
             }
             Section {
                 if let own {
-                    row("Size", own.size, range: own.sizeRange, unit: " pt")
+                    row(String(localized: "Size"), own.size, range: own.sizeRange, unit: " pt")
                 } else if let factor = GridScale.shared.factor {
-                    row("Size", Binding {
+                    row(String(localized: "Size"), Binding {
                         GridScale.drawn(preview.size, factor: factor)
                     } set: {
                         preview.size = min(max(GridScale.chosen(drawing: $0, factor: factor), PreviewSettings.sizes.lowerBound), PreviewSettings.sizes.upperBound)
                     }, range: GridScale.drawn(PreviewSettings.sizes.lowerBound, factor: factor)...GridScale.drawn(PreviewSettings.sizes.upperBound, factor: factor), unit: " pt")
                     .help("The size the grid shows now. With the sidebar shown and the Info panel closed, it’s \(Int(preview.size)) pt.")
                 } else {
-                    row("Size", $preview.size, range: PreviewSettings.sizes, unit: " pt")
+                    row(String(localized: "Size"), $preview.size, range: PreviewSettings.sizes, unit: " pt")
                 }
                 if own == nil {
-                    row("Leading", $preview.gridLineSpacing, range: PreviewSettings.lineSpacings, step: 5, unit: "%")
+                    row(String(localized: "Leading"), $preview.gridLineSpacing, range: PreviewSettings.lineSpacings, step: 5, unit: "%")
                         .help("Line spacing, as a percentage of the font size, when a sample takes more than one line")
                 }
             }
@@ -1134,26 +1133,13 @@ private struct PreviewOptions: View {
 
     private func choose(_ sample: String, in text: Binding<String>) {
         if own == nil { sources.stop(at: .presets) }
-        if sample != text.wrappedValue {
-            selection = nil
-            cursor = nil
-        }
+        if sample != text.wrappedValue { field.resetCursor() }
         text.wrappedValue = sample
     }
 
     private func insert(_ variable: PreviewVariable, in text: Binding<String>) {
-        let current = text.wrappedValue as NSString
-        func snapped(_ location: Int) -> Int {
-            location >= current.length ? current.length : current.rangeOfComposedCharacterSequence(at: location).location
-        }
-        let lower = snapped(cursor?.location ?? current.length)
-        let upper = max(lower, snapped(cursor.map { $0.location + $0.length } ?? current.length))
-        let filled = current.replacingCharacters(in: NSRange(location: lower, length: upper - lower), with: variable.token)
-        let end = lower + (variable.token as NSString).length
-        choose(filled, in: text)
-        cursor = NSRange(location: end, length: 0)
-        editing = true
-        Task { @MainActor in selection = TextSelection(insertionPoint: String.Index(utf16Offset: end, in: filled)) }
+        if own == nil { sources.stop(at: .presets) }
+        field.insert(variable.token, into: text)
     }
 
     private static func title(of preset: String) -> String {
@@ -1165,6 +1151,246 @@ private struct PreviewOptions: View {
             HStack {
                 ValueSlider(value: value, range: range, step: step)
                 ValueField(title, value: value, range: range, step: step, unit: unit)
+            }
+        }
+    }
+}
+
+private final class CoveredTextField: NSTextField {
+    private static let gap: CGFloat = 6
+    private static let fadeWidth: CGFloat = 16
+    private let fade = CAGradientLayer()
+
+    override class var cellClass: AnyClass? {
+        get { CoveredTextFieldCell.self }
+        set {}
+    }
+
+    var covered: CGFloat = 0 {
+        didSet { if covered != oldValue { updateFade() } }
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        updateFade()
+    }
+
+    private func updateFade() {
+        let width = bounds.width
+        let visibleEnd = max(0, width - covered - Self.gap)
+        let fadeStart = max(0, visibleEnd - Self.fadeWidth)
+        (cell as? CoveredTextFieldCell)?.editingWidth = covered > 0 ? fadeStart : nil
+        fitActiveEditor()
+        guard covered > 0, width > 0 else {
+            layer?.mask = nil
+            return
+        }
+        wantsLayer = true
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        fade.frame = bounds
+        fade.startPoint = CGPoint(x: 0, y: 0.5)
+        fade.endPoint = CGPoint(x: 1, y: 0.5)
+        fade.colors = [NSColor.black.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor, NSColor.clear.cgColor]
+        fade.locations = [0, fadeStart / width, visibleEnd / width, 1].map { NSNumber(value: Double($0)) }
+        layer?.mask = fade
+        CATransaction.commit()
+    }
+
+    private func fitActiveEditor() {
+        guard let cell = cell as? CoveredTextFieldCell, let editor = currentEditor() as? NSTextView,
+              let clip = editor.superview as? NSClipView, clip.superview === self else { return }
+        let available = cell.editingWidth.map { min(bounds.width, $0) } ?? bounds.width
+        let width = max(0, available - clip.frame.minX - cell.editorTrailingInset)
+        guard abs(clip.frame.width - width) > 0.01 else { return }
+        clip.setFrameSize(NSSize(width: width, height: clip.frame.height))
+        let inner = max(0, width - clip.contentInsets.left - clip.contentInsets.right)
+        editor.minSize = NSSize(width: inner, height: editor.minSize.height)
+        editor.sizeToFit()
+        editor.scrollRangeToVisible(editor.selectedRange())
+    }
+}
+
+private final class CoveredTextFieldCell: NSTextFieldCell {
+    var editingWidth: CGFloat?
+
+    private func narrowed(_ rect: NSRect) -> NSRect {
+        guard let editingWidth else { return rect }
+        var rect = rect
+        rect.size.width = min(rect.width, editingWidth)
+        return rect
+    }
+
+    private(set) var editorTrailingInset: CGFloat = 0
+
+    private func noteInset(of textObj: NSText, in rect: NSRect) {
+        guard let clip = textObj.superview, clip.superview != nil else { return }
+        editorTrailingInset = rect.maxX - clip.frame.maxX
+    }
+
+    override func edit(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, event: NSEvent?) {
+        let rect = narrowed(rect)
+        super.edit(withFrame: rect, in: controlView, editor: textObj, delegate: delegate, event: event)
+        noteInset(of: textObj, in: rect)
+    }
+
+    override func select(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, start selStart: Int, length selLength: Int) {
+        let rect = narrowed(rect)
+        super.select(withFrame: rect, in: controlView, editor: textObj, delegate: delegate, start: selStart, length: selLength)
+        noteInset(of: textObj, in: rect)
+    }
+}
+
+@MainActor
+private final class PreviewFieldController {
+    weak var field: NSTextField?
+    var lastSelection: NSRange?
+    var isUpdatingFromSwiftUI = false
+
+    func resetCursor() {
+        lastSelection = nil
+    }
+
+    func insert(_ token: String, into text: Binding<String>) {
+        if let field, let editor = field.currentEditor() as? NSTextView {
+            if editor.hasMarkedText() { editor.unmarkText() }
+            let range = editor.selectedRange()
+            editor.breakUndoCoalescing()
+            if editor.shouldChangeText(in: range, replacementString: token) {
+                editor.replaceCharacters(in: range, with: token)
+                editor.didChangeText()
+                editor.scrollRangeToVisible(editor.selectedRange())
+            }
+            return
+        }
+
+        let current = text.wrappedValue as NSString
+        func snapped(_ location: Int) -> Int {
+            let clamped = min(max(location, 0), current.length)
+            return clamped >= current.length ? current.length : current.rangeOfComposedCharacterSequence(at: clamped).location
+        }
+        let lower = snapped(lastSelection?.location ?? current.length)
+        let upper = max(lower, snapped(lastSelection.map { $0.location + $0.length } ?? current.length))
+        let filled = current.replacingCharacters(in: NSRange(location: lower, length: upper - lower), with: token)
+        let end = lower + (token as NSString).length
+
+        isUpdatingFromSwiftUI = true
+        text.wrappedValue = filled
+        field?.stringValue = filled
+        isUpdatingFromSwiftUI = false
+
+        if let field, field.window?.makeFirstResponder(field) == true,
+           let editor = field.currentEditor() as? NSTextView {
+            let caret = NSRange(location: end, length: 0)
+            editor.selectedRange = caret
+            editor.scrollRangeToVisible(caret)
+        }
+        lastSelection = NSRange(location: end, length: 0)
+    }
+}
+
+// AppKit NSTextField rather than SwiftUI's TextField with TextSelection, whose selection updates before text on macOS and uses UTF-16 indices that reject or trap against the previous string.
+private struct PreviewTextField: NSViewRepresentable {
+    let text: Binding<String>
+    let prompt: String
+    let disabled: Bool
+    let coveredTrailing: CGFloat
+    let controller: PreviewFieldController
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    func makeNSView(context: Context) -> NSTextField {
+        let field = CoveredTextField()
+        field.isBordered = false
+        field.isBezeled = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = .systemFont(ofSize: NSFont.systemFontSize)
+        field.lineBreakMode = .byClipping
+        field.usesSingleLineMode = true
+        field.cell?.isScrollable = true
+        field.cell?.wraps = false
+        field.contentType = NSTextContentType(rawValue: "none")
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.delegate = context.coordinator
+        context.coordinator.attach(to: field)
+        controller.field = field
+        apply(to: field)
+        return field
+    }
+
+    func updateNSView(_ field: NSTextField, context: Context) {
+        context.coordinator.parent = self
+        controller.field = field
+        apply(to: field)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSTextField, context: Context) -> CGSize? {
+        let height = nsView.intrinsicContentSize.height
+        guard let width = proposal.width, width.isFinite else { return nil }
+        return CGSize(width: width, height: height)
+    }
+
+    private func apply(to field: NSTextField) {
+        (field as? CoveredTextField)?.covered = coveredTrailing
+        field.placeholderString = prompt
+        field.isEnabled = !disabled
+        let displayed = disabled ? "" : text.wrappedValue
+        if disabled, field.currentEditor() != nil {
+            field.window?.makeFirstResponder(nil)
+        }
+        if let editor = field.currentEditor() as? NSTextView, editor.hasMarkedText() { return }
+        if field.stringValue != displayed {
+            controller.isUpdatingFromSwiftUI = true
+            field.stringValue = displayed
+            if let editor = field.currentEditor() as? NSTextView {
+                let end = (displayed as NSString).length
+                editor.selectedRange = NSRange(location: end, length: 0)
+            }
+            controller.isUpdatingFromSwiftUI = false
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var parent: PreviewTextField
+        weak var field: NSTextField?
+        nonisolated(unsafe) private var selectionObserver: Any?
+
+        init(parent: PreviewTextField) { self.parent = parent }
+
+        deinit {
+            if let selectionObserver { NotificationCenter.default.removeObserver(selectionObserver) }
+        }
+
+        func attach(to field: NSTextField) {
+            self.field = field
+            selectionObserver = NotificationCenter.default.addObserver(
+                forName: NSTextView.didChangeSelectionNotification,
+                object: nil,
+                queue: nil
+            ) { [weak self] note in
+                let sender = note.object.map { ObjectIdentifier($0 as AnyObject) }
+                MainActor.assumeIsolated {
+                    guard let self, let field = self.field,
+                          !self.parent.controller.isUpdatingFromSwiftUI,
+                          let editor = field.currentEditor() as? NSTextView,
+                          sender == ObjectIdentifier(editor),
+                          field.window?.firstResponder === editor else { return }
+                    self.parent.controller.lastSelection = editor.selectedRange()
+                }
+            }
+        }
+
+        func controlTextDidChange(_ obj: Notification) {
+            guard !parent.disabled, let field else { return }
+            let value = field.stringValue
+            if parent.text.wrappedValue != value {
+                parent.text.wrappedValue = value
+            }
+            if let editor = field.currentEditor() as? NSTextView {
+                parent.controller.lastSelection = editor.selectedRange()
             }
         }
     }

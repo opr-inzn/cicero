@@ -41,7 +41,7 @@ extension AppModel {
             }.value
             guard !files.isEmpty, job == nil, importing == nil, FontExplorerImport.earlierImportLocation(in: data)?.id == folder.id else { return }
             let onCount = library.faces(inFiles: Set(files)).filter { isOnWhereItIs($0) }.count
-            let prompt = EarlierImportPrompt(folder: folder, name: data.folderNames[folder.id.uuidString] ?? folder.displayName,
+            let prompt = EarlierImportPrompt(folder: folder, name: data.folderNames[folder.id.uuidString] ?? folder.localizedDisplayName,
                                              files: files, copying: copying, countedForFontLibrary: intoFontLibrary,
                                              onCount: onCount, smartSets: smartSets)
             ask { model in
@@ -81,7 +81,7 @@ extension AppModel {
         guard await downloadFirst(files + unlisted, to: .importing, asking: { stage(.downloading) }), !Task.isCancelled else { return nil }
         if !unlisted.isEmpty {
             guard await waitForScan(rescanQuietly([prompt.folder.id])) else {
-                if !Task.isCancelled { showToast("Couldn’t read the downloaded font files, so nothing changed") }
+                if !Task.isCancelled { showToast(String(localized: "Couldn’t read the downloaded font files, so nothing changed")) }
                 return nil
             }
         }
@@ -95,23 +95,23 @@ extension AppModel {
         // Forgetting the location while a file of it is online only would drop that font from the library.
         let stillOnline = await Task.detached { [files] in Set(Reachability.onlineOnly(among: files).paths) }.value.union(unlisted).count
         guard stillOnline == 0 else {
-            showToast(stillOnline == 1 ? "A font file is online only again, so nothing changed"
-                : "\(stillOnline.plain) font files are online only again, so nothing changed")
+            showToast(stillOnline == 1 ? String(localized: "A font file is online only again, so nothing changed")
+                : String(localized: "\(stillOnline.plain) font files are online only again, so nothing changed"))
             return nil
         }
         holdScans()
         defer { releaseScans() }
         let installed = await importEngine.installOff(files, on: onFiles) { done, total in stage(.copying(done: done, total: total)) }
         if Task.isCancelled {
-            if !installed.new.isEmpty { showToast(Self.stoppedCopying(installed.new.count, again: "Cicero will offer the rest on the next launch")) }
+            if !installed.new.isEmpty { showToast(Self.stoppedCopying(installed.new.count, again: String(localized: "Cicero will offer the rest on the next launch"))) }
             return nil
         }
         // Every file has to be in: a location whose fonts aren't all copied would lose some as it goes.
         let missing = files.filter { installed.placed[$0] == nil }
         guard missing.isEmpty else {
             for path in installed.new { try? FileManager.default.removeItem(atPath: path) }
-            showToast(missing.count == 1 ? "Couldn’t copy “\((missing[0] as NSString).lastPathComponent)”, so nothing changed"
-                : "Couldn’t copy \(missing.count.plain) font files, so nothing changed")
+            showToast(missing.count == 1 ? String(localized: "Couldn’t copy “\((missing[0] as NSString).lastPathComponent)”, so nothing changed")
+                : String(localized: "Couldn’t copy \(missing.count.plain) font files, so nothing changed"))
             return nil
         }
         stage(.starting)

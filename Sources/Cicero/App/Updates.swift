@@ -31,7 +31,7 @@ final class Updates {
     private(set) var sessionIsLong = false
     var locksTrack: Bool { sessionInProgress && readyVersion == nil || switching != nil }
     var showsTrackLockedReason: Bool { locksTrack && sessionIsLong }
-    static let trackLockedReason = "An update is in progress."
+    static let trackLockedReason = String(localized: "An update is in progress.")
     private(set) var status: Status = .idle
     private(set) var readyVersion: String?
     private(set) var readyNotes: ReleaseNotes?
@@ -183,7 +183,7 @@ final class Updates {
     func restartToUpdate() {
         guard canQuitNow(), switching == nil, restartsToUpdate || available != nil else { return }
         let track = track
-        switching = Switching(full: "Checking for a newer version…")
+        switching = Switching(full: String(localized: "Checking for a newer version…"))
         Task {
             await lookForNewer()
             guard self.track == track, canQuitNow() else {
@@ -210,7 +210,7 @@ final class Updates {
 
     private func installNow(_ installReady: () -> Void) {
         isInstalling = true
-        switching = Switching(full: "Restarting to install Cicero \(readyVersion ?? "")…")
+        switching = Switching(full: String(localized: "Restarting to install Cicero \(readyVersion ?? "")…"))
         installTimeout?.cancel()
         let timeout = DispatchWorkItem { [weak self] in self?.stopInstalling() }
         installTimeout = timeout
@@ -230,7 +230,7 @@ final class Updates {
     }
 
     private func switchDirectly(to release: Release) {
-        switching = Switching(full: "Downloading Cicero \(release.version)…")
+        switching = Switching(full: String(localized: "Downloading Cicero \(release.version)…"))
         Task {
             await removal?.value
             guard matchesTrack(release.isNightly) else {
@@ -240,7 +240,7 @@ final class Updates {
             do {
                 try await replace(with: release)
             } catch {
-                AppDelegate.launchModel?.showToast("Couldn’t update to Cicero \(release.version). \(error.localizedDescription)")
+                AppDelegate.launchModel?.showToast(String(localized: "Couldn’t update to Cicero \(release.version). \(error.localizedDescription)"))
             }
         }
     }
@@ -260,7 +260,7 @@ final class Updates {
         }
         installWhenReady = thenInstall
         if thenInstall, let version = newer?.version ?? available?.version {
-            switching = Switching(full: "Downloading Cicero \(version)…")
+            switching = Switching(full: String(localized: "Downloading Cicero \(version)…"))
         }
         downloadNewestWhenReady = true
         checkIfWaiting()
@@ -439,12 +439,12 @@ final class Updates {
         let canceled = error.domain == SUSparkleErrorDomain && error.code == Int(SUError.installationCanceledError.rawValue)
         if isInstalling {
             stopInstalling()
-            if !noUpdate, !canceled { AppDelegate.launchModel?.showToast("Couldn’t install the update. \(error.localizedDescription)") }
+            if !noUpdate, !canceled { AppDelegate.launchModel?.showToast(String(localized: "Couldn’t install the update. \(error.localizedDescription)")) }
         }
         if installWhenReady, !downloadNewestWhenReady {
             installWhenReady = false
             switching = nil
-            if !noUpdate { AppDelegate.launchModel?.showToast("Couldn’t download the update. \(error.localizedDescription)") }
+            if !noUpdate { AppDelegate.launchModel?.showToast(String(localized: "Couldn’t download the update. \(error.localizedDescription)")) }
         }
         if noUpdate {
             if status == .checking { status = .upToDate }
@@ -515,10 +515,16 @@ final class Updates {
 
     private func replace(with release: Release) async throws {
         isReplacing = true
-        switching = Switching(full: "Downloading Cicero \(release.version)…")
+        switching = Switching(full: String(localized: "Downloading Cicero \(release.version)…"))
         var staged: URL?
         do {
-            let copied = try await VersionSwitch.stage(release) { [weak self] step in self?.switching = Switching(full: "\(step) Cicero \(release.version)…") }
+            let copied = try await VersionSwitch.stage(release) { [weak self] step in
+                let full = switch step {
+                case .checking: String(localized: "Checking Cicero \(release.version)…")
+                case .copying: String(localized: "Copying Cicero \(release.version)…")
+                }
+                self?.switching = Switching(full: full)
+            }
             staged = copied
             guard matchesTrack(release.isNightly) else {
                 try? FileManager.default.removeItem(at: copied)
@@ -527,7 +533,7 @@ final class Updates {
                 return trackChanged()
             }
             await removal?.value
-            switching = Switching(full: "Opening Cicero \(release.version)…")
+            switching = Switching(full: String(localized: "Opening Cicero \(release.version)…"))
             try VersionSwitch.replaceAfterQuit(current: Bundle.main.bundleURL, with: copied)
             NSApp.terminateFromRunLoop(ifCancelled: { [weak self] in
                 VersionSwitch.cancelReplace()

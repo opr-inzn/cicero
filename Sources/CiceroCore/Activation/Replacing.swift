@@ -126,8 +126,10 @@ extension ActivationEngine {
                 whereOld = done.count == 1 ? String(localized: "The old file is in the Trash") : String(localized: "The old files are in the Trash")
             } else if trashed == 0 {
                 whereOld = done.count == 1 ? String(localized: "The old file is in Cicero’s Inactive folder") : String(localized: "The old files are in Cicero’s Inactive folder")
+            } else if trashed == 1 {
+                whereOld = keptAside == 1 ? String(localized: "1 old file is in the Trash and 1 is in Cicero’s Inactive folder") : String(localized: "1 old file is in the Trash and \(keptAside.plain) are in Cicero’s Inactive folder")
             } else {
-                whereOld = String(localized: "\(trashed.plain) old files are in the Trash and \(keptAside.plain) are in Cicero’s Inactive folder")
+                whereOld = keptAside == 1 ? String(localized: "\(trashed.plain) old files are in the Trash and 1 is in Cicero’s Inactive folder") : String(localized: "\(trashed.plain) old files are in the Trash and \(keptAside.plain) are in Cicero’s Inactive folder")
             }
             message = String(localized: "Replaced \(names). \(whereOld)")
             if !failed.isEmpty {

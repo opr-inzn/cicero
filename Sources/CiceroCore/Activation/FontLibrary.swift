@@ -329,33 +329,33 @@ extension ActivationEngine {
             [path, resolved].contains { $0 == other || $0.hasPrefix(other + "/") }
         }
         var isDirectory: ObjCBool = false
-        guard fm.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue else { return "Choose a folder." }
+        guard fm.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue else { return String(localized: "Choose a folder.") }
         if ([locations.userFonts, locations.allUsersFonts] + locations.systemFonts).contains(where: { isIn($0.path) }) {
-            return "macOS automatically activates every font in a Fonts folder, so Cicero wouldn’t be able to deactivate fonts in your library."
+            return String(localized: "macOS automatically activates every font in a Fonts folder, so Cicero wouldn’t be able to deactivate fonts in your library.")
         }
         if [locations.support, locations.caches, locations.inactiveFolder].contains(where: { isIn($0.path) }) {
-            return "Cicero uses that folder for its own files."
+            return String(localized: "Cicero uses that folder for its own files.")
         }
         let inactive = [locations.inactiveFolder.standardizedFileURL.path, locations.inactiveFolder.resolvingSymlinksInPath().path]
         if inactive.contains(where: { $0.hasPrefix(path + "/") || $0.hasPrefix(resolved + "/") }),
            (try? Reachability.listing({ try fm.contentsOfDirectory(atPath: path) }))?.allSatisfy({ $0 == ".DS_Store" }) == true {
-            return "Cicero keeps its Inactive folder in “\(folder.lastPathComponent)”. Choose another folder, or create a new folder inside it."
+            return String(localized: "Cicero keeps its Inactive folder in “\(folder.lastPathComponent)”. Choose another folder, or create a new folder inside it.")
         }
         if isProtected(path + "/") {
-            return "That folder is reserved for macOS or another app."
+            return String(localized: "That folder is reserved for macOS or another app.")
         }
         if let current {
             let places = [current.standardizedFileURL, current.resolvingSymlinksInPath()]
             if places.contains(where: { [path, resolved].contains($0.path) || [path, resolved].contains($0.deletingLastPathComponent().path) }) {
-                return "Cicero’s Library is already in that folder."
+                return String(localized: "Cicero’s Library is already in that folder.")
             }
-            if places.contains(where: { isIn($0.path) }) { return "That folder is in Cicero’s Library." }
+            if places.contains(where: { isIn($0.path) }) { return String(localized: "That folder is in Cicero’s Library.") }
         }
         if let watched = folders.first(where: { $0.id != WatchedFolder.fontLibraryID && isIn($0.path) }) {
-            return "That folder is in “\(watched.displayName)”, which is already in your locations. Choose a folder outside your locations."
+            return String(localized: "That folder is in “\(watched.localizedDisplayName)”, which is already in your locations. Choose a folder outside your locations.")
         }
-        guard (try? Reachability.listing({ try fm.contentsOfDirectory(atPath: path) })) != nil else { return "Cicero can’t read that folder." }
-        guard fm.isWritableFile(atPath: path) else { return "Cicero can’t make changes in that folder." }
+        guard (try? Reachability.listing({ try fm.contentsOfDirectory(atPath: path) })) != nil else { return String(localized: "Cicero can’t read that folder.") }
+        guard fm.isWritableFile(atPath: path) else { return String(localized: "Cicero can’t make changes in that folder.") }
         return nil
     }
 

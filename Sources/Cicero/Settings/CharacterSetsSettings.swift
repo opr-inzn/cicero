@@ -75,14 +75,14 @@ struct CharacterSetsSettings: View {
             HStack {
                 Text("Your Coverage Sets")
                 Spacer()
-                ListEditButton("New Coverage Set", systemImage: "plus") { editing = CustomCharacterSet(name: "", characters: "") }
+                ListEditButton(String(localized: "New Coverage Set"), systemImage: "plus") { editing = CustomCharacterSet(name: "", characters: "") }
                     .help("Create a coverage set")
             }
         }
     }
 
     private func count(_ characters: Int) -> String {
-        characters == 1 ? "1 character" : "\(characters.plain) characters"
+        characters == 1 ? String(localized: "1 character") : String(localized: "\(characters.plain) characters")
     }
 
     private func visibility(_ setID: String) -> Binding<Bool> {

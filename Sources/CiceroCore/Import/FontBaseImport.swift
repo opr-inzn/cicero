@@ -93,7 +93,7 @@ public enum FontBaseImport {
                 library.fontFolderCount = count
                 library.fontFolderFiles = inFolder.sorted()
             } else if !(values["fontbase_pathsAll"]?.properties ?? []).isEmpty {
-                library.notes.append("FontBase’s folder, \((root as NSString).abbreviatingWithTildeInPath), which isn’t on this Mac")
+                library.notes.append(String(localized: "FontBase’s folder, \((root as NSString).abbreviatingWithTildeInPath), which isn’t on this Mac"))
             }
             library.otherFiles = other.sorted()
 
@@ -155,30 +155,44 @@ public enum FontBaseImport {
         private func notes(_ library: inout ImportedLibrary, otherCollections: [String], missing: Int, notDownloaded: [String: Int],
                            unreadable: [FontExplorerImport.UnreadableKind: Int]) {
             if !otherCollections.isEmpty {
-                library.notes.append((otherCollections.count == 1 ? "the collection " : "the collections ")
-                    + otherCollections.map { "“\($0)”" }.listed())
+                let names = otherCollections.map { String(localized: "“\($0)”") }.listed()
+                library.notes.append(otherCollections.count == 1
+                    ? String(localized: "the collection \(names)")
+                    : String(localized: "the collections \(names)"))
             }
             let automatic = ["fontbase_fontsTagsSystem", "fontbase_fontsTagsCrowd"].contains { !(values[$0]?.properties ?? []).isEmpty }
-            if automatic { library.notes.append("automatic FontBase tags, like Sans and Script") }
+            if automatic { library.notes.append(String(localized: "automatic FontBase tags, like Sans and Script")) }
             let edited = values["fontbase_fontsOverrides"]?.properties?.count ?? 0
-            if edited > 0 { library.notes.append(edited == 1 ? "your changes to 1 font’s details" : "your changes to \(edited.plain) fonts’ details") }
+            if edited > 0 {
+                library.notes.append(edited == 1
+                    ? String(localized: "your changes to 1 font’s details")
+                    : String(localized: "your changes to \(edited.plain) fonts’ details"))
+            }
             let licenses = values["fontbase_licensesAll"]?.properties?.count ?? 0
-            if licenses > 0 { library.notes.append(licenses == 1 ? "1 license you added" : "\(licenses.plain) licenses you added") }
+            if licenses > 0 {
+                library.notes.append(licenses == 1 ? String(localized: "1 license you added") : String(localized: "\(licenses.plain) licenses you added"))
+            }
             let activeFolders = (values["fontbase_foldersAll"]?.properties ?? []).filter { $0.value["status"]?.string == "active" && $0.value["virtual"]?.bool != true }
             if !activeFolders.isEmpty {
-                library.notes.append("automatically activating new fonts in \(activeFolders.count == 1 ? "the active folder" : "active folders")")
+                library.notes.append(activeFolders.count == 1
+                    ? String(localized: "automatically activating new fonts in the active folder")
+                    : String(localized: "automatically activating new fonts in active folders"))
             }
-            library.notes.append("sample texts and preview settings")
+            library.notes.append(String(localized: "sample texts and preview settings"))
             for kind in FontExplorerImport.UnreadableKind.allCases {
                 if let count = unreadable[kind] { library.notes.append(kind.describe(count)) }
             }
             let total = notDownloaded.values.reduce(0, +)
             if total > 0 {
                 let providers = notDownloaded.keys.sorted().listed()
-                library.notes.append("\(total.plain) \(providers) \(total == 1 ? "font" : "fonts") you haven’t downloaded")
+                library.notes.append(total == 1
+                    ? String(localized: "1 \(providers) font you haven’t downloaded")
+                    : String(localized: "\(total.plain) \(providers) fonts you haven’t downloaded"))
             }
             if missing > 0 {
-                library.notes.append(missing == 1 ? "1 font file that isn’t on this Mac" : "\(missing.plain) font files that aren’t on this Mac")
+                library.notes.append(missing == 1
+                    ? String(localized: "1 font file that isn’t on this Mac")
+                    : String(localized: "\(missing.plain) font files that aren’t on this Mac"))
             }
         }
 

@@ -38,7 +38,7 @@ struct SearchSuggestions: View {
                     .searchCompletion(SearchItem.family(id: family.id, name: family.name))
                 }
             } header: {
-                SuggestionsHeader(title: "Families")
+                SuggestionsHeader(title: String(localized: "Families"))
             }
         }
     }

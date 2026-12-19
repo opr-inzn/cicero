@@ -755,8 +755,9 @@ public struct ActivationEngine: Sendable {
         guard !paths.isEmpty else { return nil }
         let set = Set(paths)
         let removing = Set(families)
+        let chosen = Set(faces.flatMap { [$0.id] + $0.copies.map(\.face.id) })
         var otherFamilies = library.families
-            .filter { !removing.contains($0.id) && $0.faces.contains { set.contains($0.face.path) } }
+            .filter { !removing.contains($0.id) && $0.faces.contains { set.contains($0.face.path) && !chosen.contains($0.id) } }
             .map(\.id)
         if !onlineOnly.isEmpty {
             otherFamilies += library.onlineOnlyFamilies
@@ -779,7 +780,7 @@ public struct ActivationEngine: Sendable {
             .filter { !families.contains($0.id) && $0.faces.contains { set.contains($0.face.path) || $0.otherCopies.contains(where: set.contains) } }
             .map(\.id)
         return TrashPlan(
-            title: allowed.count == 1 ? "“\((allowed[0] as NSString).lastPathComponent)”" : String(localized: "\(allowed.count) Files"),
+            title: allowed.count == 1 ? String(localized: "“\((allowed[0] as NSString).lastPathComponent)”") : String(localized: "\(allowed.count) Files"),
             paths: allowed, otherFamilies: otherFamilies, protectedCount: paths.count - allowed.count, removedFamilies: [],
             includesCopies: false, spareCopiesOf: library
         )

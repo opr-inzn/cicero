@@ -178,47 +178,48 @@ public enum FontExplorerImport {
     }
 
     private static let textComparisons = [
-        "is", "is not", "ends with", "doesn’t end with", "begins with", "doesn’t begin with", "contains", "doesn’t contain",
+        String(localized: "is"), String(localized: "is not"), String(localized: "ends with"), String(localized: "doesn’t end with"),
+        String(localized: "begins with"), String(localized: "doesn’t begin with"), String(localized: "contains"), String(localized: "doesn’t contain"),
     ]
 
     static func fieldName(field: Int) -> String {
         switch field {
-        case 0: "Name"
-        case 1: "PostScript Name"
-        case 3: "Path"
-        case 4: "Family Name"
-        case 5: "Style"
-        case 6: "Copyright"
-        case 7: "Version"
-        case 8: "Trademark"
-        case 9: "Manufacturer"
-        case 10: "Comment"
-        case 11: "Designer"
-        case 12: "Description"
-        case 100: "Is Activated"
-        case 101: "Is in Conflict"
-        case 102: "Is in System Folder"
-        case 105: "Is System Font"
-        case 200: "Format"
-        case 300: "Vendor"
-        case 400: "Rating"
-        case 500: "Contained In"
-        case 501: "Not Contained In"
-        case 600: "Label"
-        case 700: "Number of Activations"
-        case 701: "Last Activated"
-        case 702: "Number of Last Activated Fonts"
-        case 800: "Import Date"
-        case 801: "Number of Last Imported Fonts"
-        case 900: "Embedding Rights"
-        case 1100: "Language"
-        case 1200: "OpenType Features"
+        case 0: String(localized: "Name")
+        case 1: String(localized: "PostScript Name")
+        case 3: String(localized: "Path")
+        case 4: String(localized: "Family Name")
+        case 5: String(localized: "Style")
+        case 6: String(localized: "Copyright")
+        case 7: String(localized: "Version")
+        case 8: String(localized: "Trademark")
+        case 9: String(localized: "Manufacturer")
+        case 10: String(localized: "Comment")
+        case 11: String(localized: "Designer")
+        case 12: String(localized: "Description")
+        case 100: String(localized: "Is Activated")
+        case 101: String(localized: "Is in Conflict")
+        case 102: String(localized: "Is in System Folder")
+        case 105: String(localized: "Is System Font")
+        case 200: String(localized: "Format")
+        case 300: String(localized: "Vendor")
+        case 400: String(localized: "Rating")
+        case 500: String(localized: "Contained In")
+        case 501: String(localized: "Not Contained In")
+        case 600: String(localized: "Label")
+        case 700: String(localized: "Number of Activations")
+        case 701: String(localized: "Last Activated")
+        case 702: String(localized: "Number of Last Activated Fonts")
+        case 800: String(localized: "Import Date")
+        case 801: String(localized: "Number of Last Imported Fonts")
+        case 900: String(localized: "Embedding Rights")
+        case 1100: String(localized: "Language")
+        case 1200: String(localized: "OpenType Features")
         case 1300: "SkyFonts"
         case 1301: "Monotype"
-        case 1302: "Adobe Fonts"
-        case 1500: "Classification"
-        case 1600: "Last Deactivated"
-        default: "a kind of rule from another version of FontExplorer X"
+        case 1302: String(localized: "Adobe Fonts")
+        case 1500: String(localized: "Classification")
+        case 1600: String(localized: "Last Deactivated")
+        default: String(localized: "a kind of rule from another version of FontExplorer X")
         }
     }
 
@@ -237,10 +238,10 @@ public enum FontExplorerImport {
         func describe(_ count: Int) -> String {
             let number = count.plain
             return switch self {
-            case .type1: count == 1 ? "1 PostScript Type 1 font or font suitcase, which Cicero can’t use"
-                : "\(number) PostScript Type 1 fonts and font suitcases, which Cicero can’t use"
-            case .web: count == 1 ? "1 web font, which Cicero can’t use" : "\(number) web fonts, which Cicero can’t use"
-            case .other: count == 1 ? "1 other file Cicero can’t use" : "\(number) other files Cicero can’t use"
+            case .type1: count == 1 ? String(localized: "1 PostScript Type 1 font or font suitcase, which Cicero can’t use")
+                : String(localized: "\(number) PostScript Type 1 fonts and font suitcases, which Cicero can’t use")
+            case .web: count == 1 ? String(localized: "1 web font, which Cicero can’t use") : String(localized: "\(number) web fonts, which Cicero can’t use")
+            case .other: count == 1 ? String(localized: "1 other file Cicero can’t use") : String(localized: "\(number) other files Cicero can’t use")
             }
         }
     }
@@ -519,22 +520,38 @@ private struct Reader {
             if let count = unreadable[kind] { library.notes.append(kind.describe(count)) }
         }
         if !unreadableSets.isEmpty {
-            let names = unreadableSets.map { "“\($0)”" }.listed()
-            library.notes.append("the \(unreadableSets.count == 1 ? "set" : "sets") \(names), whose fonts Cicero can’t use")
+            let names = unreadableSets.map { String(localized: "“\($0)”") }.listed()
+            library.notes.append(unreadableSets.count == 1
+                ? String(localized: "the set \(names), whose fonts Cicero can’t use")
+                : String(localized: "the sets \(names), whose fonts Cicero can’t use"))
         }
         if let absentLibrary {
             let place = absentLibrary.path.hasPrefix(home + "/") ? "~" + absentLibrary.path.dropFirst(home.count) : absentLibrary.path
-            let files = absentLibrary.files == 1 ? "1 font file" : "\(absentLibrary.files.plain) font files"
-            library.notes.append("\(files) in \(place) (not on this Mac)")
+            library.notes.append(absentLibrary.files == 1
+                ? String(localized: "1 font file in \(place) (not on this Mac)")
+                : String(localized: "\(absentLibrary.files.plain) font files in \(place) (not on this Mac)"))
         }
         if missing > 0 {
-            let other = absentLibrary == nil ? "" : "other "
-            library.notes.append(missing == 1 ? "1 \(other)font file that isn’t on this Mac" : "\(missing.plain) \(other)font files that aren’t on this Mac")
+            if absentLibrary == nil {
+                library.notes.append(missing == 1
+                    ? String(localized: "1 font file that isn’t on this Mac")
+                    : String(localized: "\(missing.plain) font files that aren’t on this Mac"))
+            } else {
+                library.notes.append(missing == 1
+                    ? String(localized: "1 other font file that isn’t on this Mac")
+                    : String(localized: "\(missing.plain) other font files that aren’t on this Mac"))
+            }
         }
         let licensed = containers.values.count(where: \.hasLicense)
-        if licensed > 0 { library.notes.append("license details for \(licensed == 1 ? "1 font" : "\(licensed.plain) fonts")") }
+        if licensed > 0 {
+            library.notes.append(licensed == 1
+                ? String(localized: "license details for 1 font")
+                : String(localized: "license details for \(licensed.plain) fonts"))
+        }
         if deactivating > 0 {
-            library.notes.append("the fonts \(deactivating == 1 ? "an application set deactivates" : "\(deactivating.plain) application sets deactivate") (Autodeactivate)")
+            library.notes.append(deactivating == 1
+                ? String(localized: "the fonts an application set deactivates (Autodeactivate)")
+                : String(localized: "the fonts \(deactivating.plain) application sets deactivate (Autodeactivate)"))
         }
         return library
     }

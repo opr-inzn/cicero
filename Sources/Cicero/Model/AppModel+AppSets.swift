@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 extension AppModel {
     func newApplicationSet(with families: [Family] = []) {
-        prompt("New App Folder", confirm: "Create") { name in
+        prompt(String(localized: "New App Folder"), confirm: String(localized: "Create")) { name in
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return }
             let set = FontSet(name: trimmed, families: families.map(\.id))
@@ -20,11 +20,7 @@ extension AppModel {
     }
 
     func appsOwnerName(_ id: UUID) -> String {
-        data.sets.first { $0.id == id }?.name ?? data.folders.first { $0.id == id }.map { data.named($0).displayName } ?? ""
-    }
-
-    func appsOwnerNoun(_ id: UUID) -> String {
-        data.folders.contains { $0.id == id } ? String(localized: "location") : String(localized: "folder")
+        data.sets.first { $0.id == id }?.name ?? data.folders.first { $0.id == id }.map { data.named($0).localizedDisplayName } ?? ""
     }
 
     func presentAppPicker(for id: UUID) {

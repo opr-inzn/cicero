@@ -28,9 +28,9 @@ struct RestoreSheet: View {
                     .foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 10) {
-                DetailToggle("Folders, locations and settings", detail: settingsDetail, isOn: $settings)
+                DetailToggle(String(localized: "Folders, locations and settings"), detail: settingsDetail, isOn: $settings)
                 if includesFonts {
-                    DetailToggle("Font files", detail: fontsDetail, isOn: $fonts)
+                    DetailToggle(String(localized: "Font files"), detail: fontsDetail, isOn: $fonts)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -77,18 +77,20 @@ struct RestoreSheet: View {
 
     private var settingsDetail: String {
         let data = contents.userData
-        let counts = [
-            (data.sets.count, "folder", "folders"), (data.smartSets.count, "smart folder", "smart folders"), (data.tags.count, "tag", "tags"),
-            (data.folders.count, "location", "locations"), (data.fontFiles.count, "added font", "added fonts"),
-            (data.customCharacterSets.count, "coverage set", "coverage sets"),
-        ]
-        let parts = counts.filter { $0.0 > 0 }.map { "\($0.0.plain) \($0.0 == 1 ? $0.1 : $0.2)" }
-        let inside = parts.isEmpty ? "No folders or locations, just settings." : parts.listed() + "."
-        return inside + " Replaces what’s set up now; the current setup is saved first, in ~/Library/Application Support/Cicero/Backups."
+        var parts: [String] = []
+        if case let n = data.sets.count, n > 0 { parts.append(n == 1 ? String(localized: "1 folder") : String(localized: "\(n.plain) folders")) }
+        if case let n = data.smartSets.count, n > 0 { parts.append(n == 1 ? String(localized: "1 smart folder") : String(localized: "\(n.plain) smart folders")) }
+        if case let n = data.tags.count, n > 0 { parts.append(n == 1 ? String(localized: "1 tag") : String(localized: "\(n.plain) tags")) }
+        if case let n = data.folders.count, n > 0 { parts.append(n == 1 ? String(localized: "1 location") : String(localized: "\(n.plain) locations")) }
+        if case let n = data.fontFiles.count, n > 0 { parts.append(n == 1 ? String(localized: "1 added font") : String(localized: "\(n.plain) added fonts")) }
+        if case let n = data.customCharacterSets.count, n > 0 { parts.append(n == 1 ? String(localized: "1 coverage set") : String(localized: "\(n.plain) coverage sets")) }
+        let inside = parts.isEmpty ? String(localized: "No folders or locations, just settings.") : parts.listed() + "."
+        return inside + " " + String(localized: "Replaces what’s set up now; the current setup is saved first, in ~/Library/Application Support/Cicero/Backups.")
     }
 
     private var fontsDetail: String {
-        "\(contents.fontCount == 1 ? "1 file" : "\(contents.fontCount.plain) files"). Restores each file to its original location unless a file is already there."
+        contents.fontCount == 1 ? String(localized: "1 file. Restores each file to its original location unless a file is already there.")
+            : String(localized: "\(contents.fontCount.plain) files. Restores each file to its original location unless a file is already there.")
     }
 
     private func restore() {

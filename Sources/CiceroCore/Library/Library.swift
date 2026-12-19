@@ -1710,7 +1710,7 @@ public final class LibraryScanner: Sendable {
                 return Family(
                     name: family.id, faces: family.faces, state: family.state, folderIDs: family.folderIDs, manufacturer: spelling,
                     regularIndex: family.regularIndex, classification: family.classification, mixesSerifAndSans: family.mixesSerifAndSans,
-                    rangeLabel: family.rangeLabel, fileKinds: family.fileKinds
+                    rangeLabel: family.storedRangeLabel, fileKinds: family.fileKinds
                 )
             }
             spellings[key] = manufacturer

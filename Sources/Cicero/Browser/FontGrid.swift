@@ -83,6 +83,10 @@ struct FontGrid: View {
         let wraps = count == 1
         let sampleHeight = wraps ? measure.height(size: preview.size) : max(measure.height(size: preview.size), restingTile * Self.sampleHeightPerWidth)
         let factor = tile != restingTile ? tile / restingTile : nil
+        let restingInner = max(1, restingTile - Self.padding * 2)
+        let slide = wraps && factor != nil
+            ? SlideScale(restingWidth: restingInner, scale: max(1, tile - Self.padding * 2) / restingInner)
+            : nil
         let fit = measure.fit(size: preview.size, ratio: ratio, restingTile: restingTile,
                               drawn: factor.map { GridScale.drawn(preview.size, factor: $0) } ?? preview.size)
         let inputs = sampleInputs
@@ -96,7 +100,7 @@ struct FontGrid: View {
                         Section {
                             ForEach(group.families) { family in
                                 Tile(family: family, sampleText: shown.text, sampleHeight: sampleHeight, baselineBelowCentre: measure.baselineBelowCentre, fit: fit,
-                                     wraps: wraps, model: model)
+                                     wraps: wraps, slide: slide, model: model)
                                     .modifier(FamilyItem(family: family, order: FamilyOrder(families), model: model, anchor: $anchor) { focused = true })
                                     .onAppear { readAhead.around(family, in: families) }
                             }
@@ -120,7 +124,7 @@ struct FontGrid: View {
             .modifier(PinnedBar(isShown: pinned != nil, infoShown: infoShown, scale: scale) {
                 if let pinned {
                     Tile(family: pinned, sampleText: shown.text, sampleHeight: measure.height(size: preview.size), baselineBelowCentre: measure.baselineBelowCentre, fit: fit,
-                         wraps: false, model: model)
+                         wraps: false, slide: nil, model: model)
                         .modifier(FamilyItem(family: pinned, order: FamilyOrder(families), model: model, anchor: $anchor) { focused = true })
                         .frame(width: rowWidth)
                         .opacity(known == nil ? 0 : 1)
@@ -346,6 +350,34 @@ struct SampleFit: Equatable {
     }
 }
 
+private struct SlideScale: Equatable {
+    var restingWidth: CGFloat
+    var scale: CGFloat
+}
+
+private struct ScaledSampleLayout: Layout {
+    var slide: SlideScale?
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let subview = subviews.first else { return .zero }
+        guard let slide else { return subview.sizeThatFits(proposal) }
+        let size = subview.sizeThatFits(ProposedViewSize(width: slide.restingWidth, height: nil))
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? size.width * slide.scale
+        return CGSize(width: width, height: size.height * slide.scale)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let subview = subviews.first else { return }
+        guard let slide else {
+            subview.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: ProposedViewSize(bounds.size))
+            return
+        }
+        let size = subview.sizeThatFits(ProposedViewSize(width: slide.restingWidth, height: nil))
+        subview.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center,
+                      proposal: ProposedViewSize(width: slide.restingWidth, height: size.height))
+    }
+}
+
 private struct Tile: View {
     @Environment(PreviewSettings.self) private var preview
     let family: Family
@@ -354,6 +386,7 @@ private struct Tile: View {
     let baselineBelowCentre: CGFloat
     let fit: SampleFit
     let wraps: Bool
+    let slide: SlideScale?
     let model: AppModel
 
     var body: some View {
@@ -369,15 +402,19 @@ private struct Tile: View {
                                              variations: model.variations(for: family, face: style.id), features: model.searchFeatures)
             let text = model.scriptSamples.text(sample.filledText, for: style.face)
             if wraps {
-                FontText(
-                    text: text, face: style.face,
-                    size: preview.size, weight: weight, variations: sample.variations, features: sample.features, resolvesFigures: true,
-                    lineLimit: nil, lineHeight: preview.size * fit.factor * preview.gridLineSpacing / 100, scale: { _ in fit.factor },
-                    showsPlaceholder: true
-                )
-                .foregroundStyle(Color.ink)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+                let drawnFactor = slide == nil ? fit.factor : 1
+                ScaledSampleLayout(slide: slide) {
+                    FontText(
+                        text: text, face: style.face,
+                        size: preview.size, weight: weight, variations: sample.variations, features: sample.features, resolvesFigures: true,
+                        lineLimit: nil, lineHeight: preview.size * drawnFactor * preview.gridLineSpacing / 100, scale: { _ in drawnFactor },
+                        showsPlaceholder: true
+                    )
+                    .foregroundStyle(Color.ink)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .scaleEffect(slide?.scale ?? 1)
+                }
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, minHeight: sampleHeight)
             } else {
@@ -414,11 +451,12 @@ private struct Tile: View {
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     if let online = model.onlineOnlyNote(of: family) {
-                        Text("\(family.rangeLabel) · \(Image(systemName: "icloud.and.arrow.down")) \(online.count.plain) \(online.place)")
+                        let onlineText = Self.onlineOnlyText(online)
+                        Text("\(family.rangeLabel) · \(Image(systemName: "icloud.and.arrow.down")) \(onlineText)")
                             .lineLimit(1)
                             // Small, or the symbol makes the line taller than a card without it.
                             .imageScale(.small)
-                            .help("\(family.rangeLabel) · \(online.count.plain) \(online.place)")
+                            .help("\(family.rangeLabel) · \(onlineText)")
                     } else {
                         Text(family.rangeLabel)
                             .lineLimit(1)
@@ -439,6 +477,15 @@ private struct Tile: View {
         .padding(.horizontal, FontGrid.padding)
         .padding(.vertical, FontGrid.verticalPadding)
         .modifier(FamilyCard(isSelected: isSelected))
+    }
+
+    private static func onlineOnlyText(_ online: OnlineOnlyCardNote) -> String {
+        switch online.service {
+        case .iCloudDrive: String(localized: "\(online.count.plain) in iCloud")
+        case .dropbox: String(localized: "\(online.count.plain) in Dropbox")
+        case .googleDrive: String(localized: "\(online.count.plain) in Google Drive")
+        case .other, nil: String(localized: "\(online.count.plain) online only")
+        }
     }
 }
 
