@@ -18,13 +18,7 @@ struct ScriptSample: Hashable, Sendable {
     }
 
     init?(characters: ScalarRanges, currentBySpeakers: [Language], drawsNothing: (UInt32) -> Bool) {
-        var lettersByScript: [String: Int] = [:]
-        for range in characters.ranges {
-            for value in range {
-                guard let scalar = Unicode.Scalar(value), Self.isLetter(scalar), let script = UnicodeScripts.script(of: value) else { continue }
-                lettersByScript[script, default: 0] += 1
-            }
-        }
+        let lettersByScript = GlyphGroup.scripts(of: characters)
         guard lettersByScript.values.contains(where: { $0 >= Self.minimumLetters }) else {
             guard let symbols = Self.symbols(of: characters, drawsNothing: drawsNothing) else { return nil }
             short = String(String.UnicodeScalarView(symbols.prefix(4)))
@@ -115,7 +109,7 @@ public final class ScriptSamples: Sendable {
     private func sample(for face: FontFace, generation: Int, font: CTFont) -> ScriptSample? {
         if let known = samples.withLock({ $0[face.id] }), known.generation == generation { return known.sample }
         let sample = ScriptSample(characters: CharacterMap.characters(of: font), currentBySpeakers: languages.currentBySpeakers,
-                                  drawsNothing: EmptyGlyphs(font: font).contains(character:))
+                                  drawsNothing: EmptyGlyphs(font: font).drawsNothing(for:))
         samples.withLock {
             if $0.count >= Self.cacheLimit { $0.removeAll(keepingCapacity: true) }
             $0[face.id] = (generation, sample)
