@@ -11,7 +11,7 @@ nonisolated struct PageContent: Sendable {
     // Glyphs are by ID, and a new version of the file can give those IDs to other glyphs.
     let generation: Int
 
-    init(ligatures: [LigatureGroup], glyphs: [GlyphSection], alternates: [UInt32: [FeatureAlternate]], font: CTFont, generation: Int) {
+    init(ligatures: [LigatureGroup], glyphs: [GlyphSection], alternates: [UInt32: [FeatureAlternate]], font: CTFont, isOwnFont: Bool, generation: Int) {
         self.alternates = alternates
         self.generation = generation
         let made = Set(ligatures.flatMap { $0.ligatures.map(\.glyph) })
@@ -61,7 +61,7 @@ nonisolated struct PageContent: Sendable {
                 }
             }
         }
-        let others = (0 ..< CTFontGetGlyphCount(font)).compactMap { CGGlyph(exactly: $0) }.filter { !shown.contains($0) }
+        let others = !isOwnFont ? [] : (0 ..< CTFontGetGlyphCount(font)).compactMap { CGGlyph(exactly: $0) }.filter { !shown.contains($0) }
         self.glyphs = others.isEmpty ? sections : sections + [GlyphSection(group: .otherGlyphs, scalars: [], others: others)]
         glyphCount = shown.count + others.count
         alternateCount = choices
@@ -163,7 +163,7 @@ final class PageContents {
         let sections = GlyphSection.sections(for: scalars, features: featureGlyphs,
                                              privateUse: substitutions.privateUse,
                                              leavingOut: { smallCaps.contains($0) || EmptyGlyphs.isInvisible($0) && empty.drawsNothing(for: $0) })
-        return PageContent(ligatures: drawn, glyphs: sections, alternates: listed, font: font, generation: version)
+        return PageContent(ligatures: drawn, glyphs: sections, alternates: listed, font: font, isOwnFont: ownFont != nil, generation: version)
     }
 }
 
