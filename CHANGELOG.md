@@ -15,6 +15,7 @@ Each version’s notes here become its release notes on the [releases page](http
 - **No Specimens view:** Cicero now browses your library as a list or a grid. If you were in Specimens, the window opens in the grid.
 - **More in the list:** show the **Version**, **Designer** and **Location** columns from the right-click menu of the column headers. The number of styles shows after each family’s name. Choose **View → Fit Columns to Window** to make all columns fit.
 - **Expand or collapse all families:** in the list, choose **View → Expand All** (⌥⌘→) to see the styles of every family, and **View → Collapse All** (⌥⌘←) to hide them again.
+- **Preview Pane:** in the list, choose **View → Show Preview Pane** (⇧⌘P) to see big samples of the selected fonts under the list. You can also drag a font to the bottom of the list to show it there.
 - **Cicero in French and German:** if French or German is your Mac’s language, Cicero’s menus, windows and messages are in that language. To pick a language for Cicero only, open System Settings → General → Language & Region → Applications.
 - Performance improvements and bug fixes.
 
