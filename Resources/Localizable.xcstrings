@@ -4537,6 +4537,22 @@
         }
       }
     },
+    "A report by email helps fix the problem. Your mail app shows the email with the report attached, so you can read it before you send it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Bericht per E-Mail hilft, das Problem zu beheben. Ihre E-Mail-App zeigt die E-Mail mit dem angehängten Bericht an, sodass Sie sie vor dem Senden lesen können."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un rapport par e-mail aide à résoudre le problème. Votre app de messagerie affiche l’e-mail avec le rapport en pièce jointe afin que vous puissiez le lire avant de l’envoyer."
+          }
+        }
+      }
+    },
     "About %@": {
       "localizations": {
         "de": {
@@ -8241,6 +8257,22 @@
         }
       }
     },
+    "Cicero Problem Report": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Problembericht für Cicero"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rapport de problème pour Cicero"
+          }
+        }
+      }
+    },
     "Cicero asks whether to copy them into %@, move them there or leave them where they are.": {
       "localizations": {
         "de": {
@@ -8743,6 +8775,38 @@
         }
       }
     },
+    "Cicero quit unexpectedly and stopped responding.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero wurde unerwartet beendet und hat nicht mehr reagiert."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero a quitté de manière imprévue et a cessé de répondre."
+          }
+        }
+      }
+    },
+    "Cicero quit unexpectedly.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero wurde unerwartet beendet."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero a quitté de manière imprévue."
+          }
+        }
+      }
+    },
     "Cicero remembers these files or families, but they can’t be found. They may have been moved or deleted.": {
       "localizations": {
         "de": {
@@ -8755,6 +8819,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cicero garde en mémoire ces fichiers ou familles, mais ils sont introuvables. Ils ont peut-être été déplacés ou supprimés."
+          }
+        }
+      }
+    },
+    "Cicero stopped responding for a while.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero hat eine Zeit lang nicht mehr reagiert."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero a cessé de répondre pendant un moment."
           }
         }
       }
@@ -12777,6 +12857,22 @@
         }
       }
     },
+    "Don’t Send": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht senden"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ne pas envoyer"
+          }
+        }
+      }
+    },
     "Don’t ask again": {
       "localizations": {
         "de": {
@@ -16771,6 +16867,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Formes isolées"
+          }
+        }
+      }
+    },
+    "Issue with Cicero": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Problem mit Cicero"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Problème avec Cicero"
           }
         }
       }
@@ -21143,6 +21255,22 @@
         }
       }
     },
+    "Please attach the report files that Cicero shows in the Finder.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bitte hängen Sie die Berichtsdateien an, die Cicero im Finder anzeigt."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Veuillez joindre les fichiers de rapport que Cicero affiche dans le Finder."
+          }
+        }
+      }
+    },
     "Plus %lld more changes.": {
       "localizations": {
         "de": {
@@ -22717,18 +22845,34 @@
         }
       }
     },
-    "Report an Issue": {
+    "Report an Issue by Email": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Problem melden"
+            "value": "Problem per E-Mail melden"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Signaler un problème"
+            "value": "Signaler un problème par e-mail"
+          }
+        }
+      }
+    },
+    "Report an Issue on GitHub": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Problem auf GitHub melden"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signaler un problème sur GitHub"
           }
         }
       }
@@ -23525,6 +23669,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Semibold"
+          }
+        }
+      }
+    },
+    "Send a Problem Report?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Problembericht senden?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer un rapport de problème ?"
+          }
+        }
+      }
+    },
+    "Send by Email…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per E-Mail senden…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer par e-mail…"
           }
         }
       }
@@ -28121,6 +28297,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Graisse"
+          }
+        }
+      }
+    },
+    "What happened, and what did you do before it?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was ist passiert, und was haben Sie davor gemacht?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Que s’est-il passé et qu’avez-vous fait avant cela ?"
+          }
+        }
+      }
+    },
+    "What were you doing when the problem happened?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was haben Sie gemacht, als das Problem aufgetreten ist?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Que faisiez-vous lorsque le problème est survenu ?"
           }
         }
       }
