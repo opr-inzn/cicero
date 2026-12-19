@@ -8,14 +8,16 @@ nonisolated struct GlyphHeading: Hashable, Sendable {
     let detail: String
     let startsCategory: Bool
     let lifts: Bool
+    let previousIsBar: Bool?
 
-    init(index: Int, category: String, name: String, detail: String, after previous: String?, labelFollows: Bool = false) {
+    init(index: Int, category: String, name: String, detail: String, after previous: String?, previousIsBar: Bool?, labelFollows: Bool = false) {
         self.index = index
         self.category = category
         self.name = name == category ? nil : name
         self.detail = detail
         startsCategory = previous != category
         lifts = labelFollows
+        self.previousIsBar = previousIsBar
     }
 }
 
@@ -50,11 +52,16 @@ struct GlyphHeader: View {
     static let headingHeight = line + 8
     static let labelLift = headingHeight - line
 
+    static func height(isBar: Bool) -> CGFloat {
+        isBar ? barHeight + labelLift : barHeight + headingHeight
+    }
+
     @Environment(\.pinsHeadings) private var pins
     let heading: GlyphHeading
 
     var body: some View {
-        let height = heading.name == nil ? Self.barHeight + Self.labelLift : Self.barHeight + Self.headingHeight
+        let height = Self.height(isBar: heading.name == nil)
+        let above = heading.previousIsBar.map(Self.height) ?? 0
         let lift = heading.lifts ? Self.labelLift : 0
         let barHeight = Self.barHeight
         VStack(alignment: .leading, spacing: 0) {
@@ -79,6 +86,12 @@ struct GlyphHeader: View {
                 content.scaleEffect(x: 1, y: pins && proxy.frame(in: .scrollView).minY <= 1.5 ? 1 : (height - lift) / height, anchor: .bottom)
             }
         }
+        .mask(alignment: .top) {
+            Color.black.frame(height: height + lift).visualEffect { [pins, above] content, proxy in
+                let y = proxy.frame(in: .scrollView).minY
+                return content.offset(y: pins && y > 0.5 ? max(0, above - y) : 0)
+            }
+        }
         .background(alignment: .top) {
             Color.canvas.frame(height: 200).alignmentGuide(.top) { $0[.bottom] }
                 .modifier(WhenPinned(always: false, below: -200))
@@ -91,7 +104,7 @@ struct GlyphHeader: View {
             let pushed = pins && y < 0.5 && y > -height + 0.5
             return content.offset(y: pushed ? -y : 0).opacity(pins && y <= -height + 0.5 ? 0 : 1)
         }
-        .zIndex(Double(100_000 - heading.index))
+        .zIndex(Double(1 + heading.index))
     }
 }
 

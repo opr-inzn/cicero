@@ -225,6 +225,13 @@ struct GlyphsSection: View {
             }
         }
 
+        var isBar: Bool {
+            switch self {
+            case .section(let prepared): prepared.section.name == prepared.section.category
+            case .ligatures(let group, let category): group.name == category
+            }
+        }
+
         var isLocalizedForms: Bool {
             if case .section(let prepared) = self { prepared.section.group.isLocalizedForms } else { false }
         }
@@ -256,15 +263,16 @@ struct GlyphsSection: View {
         let categories = items.map(\.category)
         ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
             let previous = index > 0 ? categories[index - 1] : nil
+            let previousIsBar = index > 0 ? items[index - 1].isBar : nil
             switch item {
             case .section(let prepared):
-                self.section(prepared, style: style, index: index, after: previous, categories: categories, lifted: lifted)
+                self.section(prepared, style: style, index: index, after: previous, previousIsBar: previousIsBar, categories: categories, lifted: lifted)
             case .ligatures(let group, let category):
                 LigaturesSection(family: family.id, face: style.face, weight: style.weight, variations: style.variations,
                                  columns: columns, groups: [group], characters: ligatureCharacters, generation: generation,
                                  selection: selection, vector: { vector($0, style: style) }, hasOutline: { hasOutline($0, style: style) }, copyVectors: { copyVectors($0, style: style) },
                                  copyCharacters: { copyCharacters($0, style: style) }, overlay: { overlay($0, solid: $1, style: style) },
-                                 firstIndex: index, category: category, after: previous, categories: categories, lifted: lifted)
+                                 firstIndex: index, category: category, after: previous, previousIsBar: previousIsBar, categories: categories, lifted: lifted)
             }
         }
     }
@@ -274,12 +282,12 @@ struct GlyphsSection: View {
         return lifted.contains(index + 1) ? bottom - GlyphHeader.labelLift : bottom
     }
 
-    private func section(_ prepared: PreparedSection, style: Style, index: Int, after previous: String?, categories: [String], lifted: Set<Int>) -> some View {
+    private func section(_ prepared: PreparedSection, style: Style, index: Int, after previous: String?, previousIsBar: Bool?, categories: [String], lifted: Set<Int>) -> some View {
         let section = prepared.section
         let rows = prepared.rows
         let total = prepared.total
         let heading = GlyphHeading(index: index, category: section.category, name: section.name,
-                                   detail: (section.kind.map { "(\($0)) " } ?? "") + "– \(total.plain)", after: previous,
+                                   detail: (section.kind.map { "(\($0)) " } ?? "") + "– \(total.plain)", after: previous, previousIsBar: previousIsBar,
                                    labelFollows: section.group.isLocalizedForms)
         return Section {
             // Not a LazyVGrid per group, which made the page's lazy stack lay it out again at full CPU, nor a stack per group, which drew other groups' rows after a long jump.

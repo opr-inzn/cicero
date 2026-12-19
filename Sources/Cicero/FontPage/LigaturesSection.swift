@@ -21,6 +21,7 @@ struct LigaturesSection: View {
     let firstIndex: Int
     let category: String
     let after: String?
+    let previousIsBar: Bool?
     let categories: [String]
     let lifted: Set<Int>
     @State private var popover: (tag: String, ligature: Ligature)?
@@ -31,7 +32,8 @@ struct LigaturesSection: View {
     var body: some View {
         ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
             let heading = GlyphHeading(index: firstIndex + index, category: category, name: group.name,
-                                       detail: "– \(group.ligatures.count.plain)", after: index == 0 ? after : category)
+                                       detail: "– \(group.ligatures.count.plain)", after: index == 0 ? after : category,
+                                       previousIsBar: index == 0 ? previousIsBar : groups[index - 1].name == category)
             Section {
                 let rows = (group.ligatures.count + columns - 1) / columns
                 ForEach(0..<rows, id: \.self) { row in
