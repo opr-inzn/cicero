@@ -356,7 +356,8 @@ struct CiceroCommands: Commands {
             }
             Button("Privacy Policy", systemImage: "hand.raised") { NSWorkspace.shared.open(URL(string: "https://cicero.maximilianinzinger.com/privacy")!) }
             Divider()
-            Button("Report an Issue", systemImage: "exclamationmark.bubble") { NSWorkspace.shared.open(URL(string: "https://github.com/opr-inzn/cicero/issues/new")!) }
+            Button("Report an Issue on GitHub", systemImage: "exclamationmark.bubble") { NSWorkspace.shared.open(ProblemReports.issueURL) }
+            Button("Report an Issue by Email", systemImage: "envelope") { ProblemReports.reportByEmail() }
         }
     }
 
@@ -391,6 +392,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationDidFinishLaunching(_ notification: Notification) {
         if model == nil { model = Self.launchModel }
         UsageStatistics.sendLaunch()
+        ProblemReports.shared.start()
         PreferencesItem.keepNamed()
         WindowList.start()
     }

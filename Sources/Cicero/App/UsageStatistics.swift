@@ -13,17 +13,43 @@ enum UsageStatistics {
     }
 
     static func sendLaunch() {
+        guard let (id, version, build) = sender() else { return }
+        let isNew = !UserDefaults.standard.bool(forKey: newMacKey)
+        var signals = [Signal(type: "TelemetryDeck.Session.started")]
+        if isNew {
+            let today = ISO8601DateFormatter.string(from: .now, timeZone: .current, formatOptions: .withFullDate)
+            signals.insert(Signal(type: "TelemetryDeck.Acquisition.newInstallDetected",
+                                  parameters: ["TelemetryDeck.Acquisition.firstSessionDate": today]), at: 0)
+        }
+        DispatchQueue.global(qos: .utility).async { [signals] in
+            send(signals, id: id, version: version, build: build) {
+                if isNew { UserDefaults.standard.set(true, forKey: newMacKey) }
+            }
+        }
+    }
+
+    static func sendProblems(_ type: String, builds: [String]) {
+        guard !builds.isEmpty, let (id, version, build) = sender() else { return }
+        let signals = builds.map { Signal(type: type, parameters: ["Cicero.problemBuild": $0]) }
+        DispatchQueue.global(qos: .utility).async { send(signals, id: id, version: version, build: build) {} }
+    }
+
+    private nonisolated struct Signal: Sendable {
+        var type: String
+        var parameters: [String: String] = [:]
+    }
+
+    private static func sender() -> (id: String, version: String, build: String)? {
         let defaults = UserDefaults.standard
         guard isOn, !appID.isEmpty, Bundle.main.bundleURL.pathExtension == "app",
               let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
-              let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String else { return }
+              let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String else { return nil }
         let id = defaults.string(forKey: idKey) ?? UUID().uuidString
         defaults.set(id, forKey: idKey)
-        let isNew = !defaults.bool(forKey: newMacKey)
-        DispatchQueue.global(qos: .utility).async { send(id: id, version: version, build: build, isNew: isNew) }
+        return (id, version, build)
     }
 
-    private nonisolated static func send(id: String, version: String, build: String, isNew: Bool) {
+    private nonisolated static func send(_ signals: [Signal], id: String, version: String, build: String, onSuccess: @escaping @Sendable () -> Void) {
         let system = ProcessInfo.processInfo.operatingSystemVersion
         let clientUser = SHA256.hash(data: Data(id.utf8)).map { String(format: "%02x", $0) }.joined()
         let sessionID = UUID().uuidString
@@ -45,24 +71,18 @@ enum UsageStatistics {
             "TelemetryDeck.UserPreference.language": languages.first ?? "zz",
         ]
         if languages.count > 1 { payload["Cicero.secondLanguage"] = languages[1] }
-        func signal(_ type: String, adding parameters: [String: String] = [:]) -> [String: Any] {
-            ["appID": appID, "clientUser": clientUser, "sessionID": sessionID, "type": type, "isTestMode": isTestMode,
-             "payload": payload.merging(parameters) { $1 }]
-        }
-        var signals = [signal("TelemetryDeck.Session.started")]
-        if isNew {
-            let today = ISO8601DateFormatter.string(from: .now, timeZone: .current, formatOptions: .withFullDate)
-            signals.insert(signal("TelemetryDeck.Acquisition.newInstallDetected",
-                                  adding: ["TelemetryDeck.Acquisition.firstSessionDate": today]), at: 0)
+        let body: [[String: Any]] = signals.map {
+            ["appID": appID, "clientUser": clientUser, "sessionID": sessionID, "type": $0.type, "isTestMode": isTestMode,
+             "payload": payload.merging($0.parameters) { $1 }]
         }
         var request = URLRequest(url: URL(string: "https://nom.telemetrydeck.com/v2/")!)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try? JSONSerialization.data(withJSONObject: signals)
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         let session = URLSession(configuration: .ephemeral)
         session.dataTask(with: request) { _, response, _ in
-            guard isNew, let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode) else { return }
-            UserDefaults.standard.set(true, forKey: newMacKey)
+            guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode) else { return }
+            onSuccess()
         }.resume()
         session.finishTasksAndInvalidate()
     }

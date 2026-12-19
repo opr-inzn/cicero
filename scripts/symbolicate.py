@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+# Prints a problem report from Cicero (a crash's .ips file or a freeze's .json file) with the names of Cicero's functions.
+#   scripts/symbolicate.py <report> [<dSYM folder>...]
+# It looks for the build's debug symbols in the folders given, else in $DSYM_ARCHIVE (as release.sh keeps them,
+# default ~/Library/Application Support/Cicero Releases/dSYMs) and in build/dSYMs.
+import json
+import os
+import re
+import subprocess
+import sys
+
+LOAD = 0x1000
+
+
+def dwarf_files(folders):
+    found = {}
+    for folder in folders:
+        for root, dirs, _ in os.walk(folder):
+            for name in dirs:
+                if not name.endswith(".dSYM"):
+                    continue
+                out = subprocess.run(["dwarfdump", "--uuid", os.path.join(root, name)], capture_output=True, text=True).stdout
+                for uuid, path in re.findall(r"UUID: ([0-9A-F-]+) \(arm64\) (.+)", out):
+                    found[uuid.replace("-", "").lower()] = path.strip()
+    return found
+
+
+def names(dwarf, offsets):
+    if not offsets:
+        return {}
+    out = subprocess.run(["atos", "-o", dwarf, "-arch", "arm64", "-l", hex(LOAD)] + [hex(LOAD + o) for o in offsets],
+                         capture_output=True, text=True).stdout.splitlines()
+    return dict(zip(offsets, out))
+
+
+def lookup(frames, dwarfs):
+    wanted = {}
+    for uuid, offset in frames:
+        if uuid in dwarfs:
+            wanted.setdefault(uuid, set()).add(offset)
+    return {(uuid, offset): name for uuid, offsets in wanted.items() for offset, name in names(dwarfs[uuid], sorted(offsets)).items()}
+
+
+def crash(text, dwarfs):
+    header_line, body_text = text.split("\n", 1)
+    header, body = json.loads(header_line), json.loads(body_text)
+    print(f"{header.get('app_name')} {header.get('app_version')} ({header.get('build_version')}), {header.get('os_version')}")
+    print(f"Exception: {body.get('exception')}")
+    print(f"Termination: {body.get('termination', {}).get('indicator')}")
+    images = body.get("usedImages", [])
+    key = lambda f: (images[f["imageIndex"]].get("uuid", "").replace("-", "").lower(), f["imageOffset"])
+    frames = [key(f) for t in body.get("threads", []) for f in t.get("frames", []) if f.get("imageIndex", -1) < len(images)]
+    found = lookup(frames, dwarfs)
+    threads = sorted(enumerate(body.get("threads", [])), key=lambda t: not t[1].get("triggered"))
+    for number, thread in threads:
+        title = " ".join(x for x in [thread.get("name"), thread.get("queue")] if x)
+        print(f"\nThread {number}{' (crashed)' if thread.get('triggered') else ''}{': ' + title if title else ''}")
+        for depth, frame in enumerate(thread.get("frames", [])):
+            image = images[frame["imageIndex"]] if frame.get("imageIndex", -1) < len(images) else {}
+            name = found.get(key(frame)) if image else None
+            if name is None:
+                name = frame.get("symbol", hex(frame.get("imageOffset", 0)))
+            print(f"{depth:3} {image.get('name', '?'):30} {name}")
+
+
+def freeze(report, dwarfs):
+    meta = report.get("diagnosticMetaData", {})
+    print(f"Cicero build {meta.get('appBuildVersion')}, {meta.get('osVersion')}, hang {meta.get('hangDuration')}")
+    stacks = report.get("callStackTree", {}).get("callStacks", [])
+
+    def walk(frames):
+        for frame in frames:
+            yield frame
+            yield from walk(frame.get("subFrames", []))
+
+    all_frames = [f for s in stacks for f in walk(s.get("callStackRootFrames", []))]
+    found = lookup([(f.get("binaryUUID", "").replace("-", "").lower(), f.get("offsetIntoBinaryTextSegment", 0)) for f in all_frames], dwarfs)
+
+    def show(frames, depth):
+        for frame in frames:
+            uuid = frame.get("binaryUUID", "").replace("-", "").lower()
+            name = found.get((uuid, frame.get("offsetIntoBinaryTextSegment", 0)), hex(frame.get("offsetIntoBinaryTextSegment", 0)))
+            print(f"{'  ' * depth}{frame.get('binaryName', '?')}  {name}  ({frame.get('sampleCount', 0)} samples)")
+            show(frame.get("subFrames", []), depth + 1)
+
+    for number, stack in enumerate(stacks):
+        print(f"\nThread {number}{' (the one that froze)' if stack.get('threadAttributed') else ''}")
+        show(stack.get("callStackRootFrames", []), 1)
+
+
+def main():
+    if len(sys.argv) < 2:
+        sys.exit(__doc__ or "usage: scripts/symbolicate.py <report> [<dSYM folder>...]")
+    folders = sys.argv[2:] or [
+        os.environ.get("DSYM_ARCHIVE", os.path.expanduser("~/Library/Application Support/Cicero Releases/dSYMs")),
+        os.path.join(os.path.dirname(__file__), "..", "build", "dSYMs"),
+    ]
+    dwarfs = dwarf_files([f for f in folders if os.path.isdir(f)])
+    with open(sys.argv[1], encoding="utf-8") as file:
+        text = file.read()
+    if text.lstrip().startswith("{") and "\n" in text.strip() and text.split("\n", 1)[0].strip().endswith("}"):
+        crash(text, dwarfs)
+    else:
+        freeze(json.loads(text), dwarfs)
+
+
+main()
