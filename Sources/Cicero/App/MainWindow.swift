@@ -698,8 +698,7 @@ private struct FileDrop: ViewModifier {
                         takesPaneDrops && zone.rect?.contains(CGPoint(x: frame.minX + point.x, y: frame.minY + point.y)) == true
                     }) { drags in
                         zone.isOver = false
-                        model.select(drags)
-                        showsPreviewPane = true
+                        if model.select(drags) { showsPreviewPane = true }
                     }
                 }
             }

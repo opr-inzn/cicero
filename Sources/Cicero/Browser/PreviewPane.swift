@@ -43,7 +43,8 @@ extension AppModel {
         return families.filter { shown.contains($0.id) }.flatMap { family in family.faces.map { PaneStyle(family: family, face: $0) } }
     }
 
-    func select(_ drags: [FontDrag]) {
+    @discardableResult
+    func select(_ drags: [FontDrag]) -> Bool {
         let shown = Set(visibleFamilies.map(\.id))
         var styles: [SelectedStyle] = []
         var families: Set<String> = []
@@ -61,12 +62,16 @@ extension AppModel {
         } else if !families.isEmpty {
             selectedIDs = families
         }
+        return !styles.isEmpty || !families.isEmpty
     }
 }
 
-struct PreviewPaneAction {
+struct PreviewPaneAction: Equatable {
+    let id: ObjectIdentifier
     let isShown: Bool
     let toggle: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id && lhs.isShown == rhs.isShown }
 
     func callAsFunction() { toggle() }
 }
@@ -161,7 +166,7 @@ private struct PreviewPaneContent: View {
     let families: [Family]
 
     @State private var order: [SelectedStyle] = []
-    @State private var moving: (id: SelectedStyle, from: Int, translation: CGFloat)?
+    @State private var moving: (id: SelectedStyle, translation: CGFloat)?
     @State private var heights = PaneItemHeights()
     @State private var trailingRoom: CGFloat = 0
     @GestureState private var isMoving = false
@@ -171,7 +176,8 @@ private struct PreviewPaneContent: View {
         let styles = ordered(selected)
         let itemHeight = (preview.size * 1.35).rounded(.up) + 44
         let height = { (id: SelectedStyle) in heights.values[id] ?? itemHeight }
-        let target = moving.map { place($0, in: styles, height: height) }
+        let from = moving.flatMap { moving in styles.firstIndex { $0.id == moving.id } }
+        let target = from.map { place(from: $0, by: moving?.translation ?? 0, in: styles, height: height) }
         Group {
             if styles.isEmpty {
                 ViewThatFits(in: .vertical) {
@@ -197,26 +203,26 @@ private struct PreviewPaneContent: View {
                                 .background(isMoving ? Color.canvas : .clear)
                                 .clipped()
                                 .shadow(color: .black.opacity(isMoving ? 0.15 : 0), radius: 8, y: 2)
-                                .offset(y: isMoving ? moving?.translation ?? 0 : shift(index, target: target, by: moving.map { height($0.id) } ?? 0))
+                                .offset(y: isMoving ? moving?.translation ?? 0 : shift(index, from: from, target: target, by: moving.map { height($0.id) } ?? 0))
                                 .zIndex(isMoving ? 1 : 0)
                                 .animation(isMoving ? nil : .snappy(duration: 0.2), value: target)
                                 .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .global)
                                     .updating($isMoving) { _, state, _ in state = true }
-                                    .onChanged { drag in moving = (style.id, index, drag.translation.height) }
-                                    .onEnded { _ in move(styles, to: target) })
+                                    .onChanged { drag in moving = (style.id, drag.translation.height) }
+                                    .onEnded { _ in move(styles, from: from, to: target) })
                         }
                     }
                 }
                 .ignoresSafeArea(.container, edges: .trailing)
                 .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.trailing } action: { trailingRoom = $0 }
                 .id(selected.first?.id)
-                // A cancelled drag never ends.
-                .onChange(of: isMoving) { _, now in if !now { move(styles, to: target) } }
                 .onChange(of: styles.prefix(40).map(\.id), initial: true) {
                     FontLoader.shared.prefetch(styles.prefix(40).map(\.face.face))
                 }
             }
         }
+        // A cancelled drag never ends. Here, not on the scroll view, which goes away when the selection empties mid-drag.
+        .onChange(of: isMoving) { _, now in if !now { move(styles, from: from, to: target) } }
     }
 
     private func ordered(_ styles: [PaneStyle]) -> [PaneStyle] {
@@ -227,9 +233,9 @@ private struct PreviewPaneContent: View {
             .map(\.element)
     }
 
-    private func place(_ moving: (id: SelectedStyle, from: Int, translation: CGFloat), in styles: [PaneStyle], height: (SelectedStyle) -> CGFloat) -> Int {
-        var index = moving.from
-        var rest = moving.translation
+    private func place(from start: Int, by translation: CGFloat, in styles: [PaneStyle], height: (SelectedStyle) -> CGFloat) -> Int {
+        var index = start
+        var rest = translation
         while rest > 0, index + 1 < styles.count, rest >= height(styles[index + 1].id) / 2 {
             rest -= height(styles[index + 1].id)
             index += 1
@@ -241,22 +247,23 @@ private struct PreviewPaneContent: View {
         return index
     }
 
-    private func shift(_ index: Int, target: Int?, by distance: CGFloat) -> CGFloat {
-        guard let moving, let target else { return 0 }
-        if moving.from < target, index > moving.from, index <= target { return -distance }
-        if target < moving.from, index >= target, index < moving.from { return distance }
+    private func shift(_ index: Int, from: Int?, target: Int?, by distance: CGFloat) -> CGFloat {
+        guard let from, let target else { return 0 }
+        if from < target, index > from, index <= target { return -distance }
+        if target < from, index >= target, index < from { return distance }
         return 0
     }
 
-    private func move(_ styles: [PaneStyle], to target: Int?) {
-        guard let moving, let target else { return }
-        var ids = styles.map(\.id)
-        ids.move(fromOffsets: [moving.from], toOffset: target > moving.from ? target + 1 : target)
+    private func move(_ styles: [PaneStyle], from: Int?, to target: Int?) {
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
-            order = ids
-            self.moving = nil
+            if let from, let target, styles.indices.contains(from) {
+                var ids = styles.map(\.id)
+                ids.move(fromOffsets: [from], toOffset: target > from ? target + 1 : target)
+                order = ids
+            }
+            moving = nil
         }
     }
 }

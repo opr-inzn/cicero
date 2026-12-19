@@ -552,7 +552,7 @@ struct FontList: View {
                              isPaneShown: showsPreviewPane)
             }
         }
-        .focusedSceneValue(\.previewPane, isCovered ? nil : PreviewPaneAction(isShown: showsPreviewPane) { showsPreviewPane.toggle() })
+        .focusedSceneValue(\.previewPane, isCovered || isEmpty ? nil : PreviewPaneAction(id: ObjectIdentifier(horizontalScroll), isShown: showsPreviewPane) { showsPreviewPane.toggle() })
         .onDisappear { model.selectedStyle = nil }
         .onChange(of: FamilyOrder(families)) {
             let shown = Set(families.map(\.id))
