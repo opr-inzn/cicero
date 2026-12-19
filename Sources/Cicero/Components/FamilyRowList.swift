@@ -27,6 +27,7 @@ struct FamilyRowSection: Identifiable {
 struct FamilyRowList<Row: View>: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.toolboxWatcher) private var toolboxWatcher
     let sections: [FamilyRowSection]
     let ids: [String]
     @Binding var selection: Set<String>
@@ -91,7 +92,7 @@ struct FamilyRowList<Row: View>: View {
 
     private func open(_ id: String) {
         model.openFamilyID = id
-        openWindow(id: WindowID.main)
+        (toolboxWatcher?.openWindow ?? openWindow)(id: WindowID.main)
     }
 
     private func item(_ family: Family, isStriped: Bool, ids: [String], previous: String?, next: String?) -> some View {

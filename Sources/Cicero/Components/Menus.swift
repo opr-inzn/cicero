@@ -29,6 +29,7 @@ struct FamilyMenu: View {
     var inShownLocation: Bool? = nil
     var article: WikipediaArticle? = nil
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.toolboxWatcher) private var toolboxWatcher
 
     var body: some View {
         if families.count > 1 {
@@ -80,12 +81,12 @@ struct FamilyMenu: View {
         if families.count > 1 {
             Button("Compare", systemImage: "rectangle.split.1x2") {
                 model.compare(families)
-                openWindow(id: WindowID.compare)
+                (toolboxWatcher?.openWindow ?? openWindow)(id: WindowID.compare)
             }
         } else {
             Button("Add to Compare", systemImage: "rectangle.split.1x2") {
                 _ = model.addToCompare(families.map(\.id))
-                openWindow(id: WindowID.compare)
+                (toolboxWatcher?.openWindow ?? openWindow)(id: WindowID.compare)
             }
         }
 

@@ -20,6 +20,7 @@ struct CiceroApp: App {
         _model = State(initialValue: model)
         _updates = State(initialValue: updates)
         _promptWatcher = State(initialValue: promptWatcher)
+        ToolboxWindow.shared.connect(model: model, watcher: promptWatcher)
         AppDelegate.launchModel = model
         AppDelegate.launchUpdates = updates
         NotificationCenter.default.addObserver(forName: NSApplication.didFinishLaunchingNotification, object: nil, queue: .main) { _ in
@@ -46,6 +47,7 @@ struct CiceroApp: App {
                 .environment(preview)
                 .environment(updates)
                 .frame(minWidth: 960, minHeight: 600)
+                .task { await ToolboxWindow.shared.prepare() }
                 .onAppear {
                     TextEditingKeys.install()
                     SearchFolding.install()
@@ -62,16 +64,6 @@ struct CiceroApp: App {
         .defaultSize(width: 1440, height: 900)
         .handlesExternalEvents(matching: ["*"])
         .commands { CiceroCommands(model: model, updates: updates, promptWatcher: promptWatcher) }
-
-        Window("Character Toolbox", id: WindowID.toolbox) {
-            ToolboxWindow()
-                .dragWindow()
-                .environment(model)
-                .environment(preview)
-                .frame(minWidth: 760, minHeight: 480)
-        }
-        .defaultSize(width: 1000, height: 660)
-        .handlesExternalEvents(matching: [])
 
         Window("Compare", id: WindowID.compare) {
             CompareWindow()
@@ -335,13 +327,16 @@ struct CiceroCommands: Commands {
                 }
             }
             .disabled(styles.count > 1 || style.map { !model.canShowSimilar($0.family, style: $0.face) } ?? (selection.count != 1 || !model.canShowSimilar(selection[0], style: model.shownStyle(of: selection[0]))))
-            Button("Character Toolbox", systemImage: "character.textbox") { openWindow(id: WindowID.toolbox) }
+            Button("Character Toolbox", systemImage: "character.textbox") { ToolboxWindow.shared.show() }
                 .keyboardShortcut("t", modifiers: [.command, .option])
             Divider()
             Button("Rescan Library", systemImage: "arrow.clockwise") { model.rescan() }
                 .keyboardShortcut("r", modifiers: .command)
             Button("Rebuild Library", systemImage: "list.bullet.rectangle") { model.rebuildFontList() }
             Button("Clear Font Caches", systemImage: "eraser") { model.ask { $0.isClearingCaches = true } }
+        }
+        CommandGroup(after: .windowArrangement) {
+            Button("Character Toolbox") { ToolboxWindow.shared.show() }
         }
         CommandGroup(replacing: .help) {
             Button("Cicero Help", systemImage: "questionmark.circle") {
@@ -399,6 +394,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     // A change half made when Cicero quits would leave fonts on or off that its records don't know about.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        ToolboxWindow.shared.saveTab()
         guard let model else { return .terminateNow }
         if let job = model.job {
             NSApp.bringForward()

@@ -12,42 +12,179 @@ enum ToolboxTab: String, CaseIterable {
     }
 }
 
-struct ToolboxWindow: View {
-    @AppStorage("toolbox.tab") private var tab: ToolboxTab = .text
-    @Environment(AppModel.self) private var model
-    @State private var catalog: LanguageCatalog?
-    @State private var orders = LanguageOrders()
-    @State private var opened: Set<ToolboxTab> = []
+@MainActor
+final class ToolboxWindow: NSObject, NSToolbarDelegate, NSWindowDelegate, NSWindowRestoration {
+    static let shared = ToolboxWindow()
+    private var model: AppModel?
+    private var watcher: PromptWatcher?
+    private var window: NSWindow?
+    private var releaseTask: Task<Void, Never>?
+    private var pages: [Int: Page] = [:]
+    private let itemID = NSToolbarItem.Identifier("toolbox.pages")
+    private lazy var picker = NSSegmentedControl(labels: ToolboxTab.allCases.map(\.title), trackingMode: .selectOne, target: self, action: #selector(selectTab))
 
-    var body: some View {
-        ZStack {
-            if opened.contains(.text) || tab == .text { shown(TextTab(), for: .text) }
-            if opened.contains(.languages) || tab == .languages { shown(LanguagesTab(catalog: catalog, orders: orders), for: .languages) }
-        }
-        .animation(nil, value: tab)
-        .onChange(of: tab, initial: true) { opened.insert(tab) }
-        .task {
-            let languages = model.languages
-            await languages.load()
-            guard !Task.isCancelled else { return }
-            let sorted = await LanguageOrders.sorted(languages.languages)
-            guard !Task.isCancelled else { return }
-            catalog = languages
-            orders = sorted
-        }
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                ToolbarPicker(String(localized: "View"), values: ToolboxTab.allCases, selection: $tab, title: \.title)
-            }
+    func connect(model: AppModel, watcher: PromptWatcher) {
+        self.model = model
+        self.watcher = watcher
+    }
+
+    func prepare() async {
+        guard window == nil, let model, UserDefaults.standard.string(forKey: "toolbox.tab") != nil || !SavedSoon.toolboxText.value.isEmpty else { return }
+        await model.languages.load()
+        let orders = await LanguageOrders.sorted(model.languages.languages)
+        for _ in 0..<12 {
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            guard !Task.isCancelled, window == nil else { return }
+            guard model.hasScanned, model.coverageProgress == nil, NSApp.isActive, NSApp.modalWindow == nil,
+                  ProcessInfo.processInfo.systemUptime - (NSApp.currentEvent?.timestamp ?? 0) > 0.8 else { continue }
+            build(orders: orders)
+            releaseWhenUnused(after: .seconds(120))
+            return
         }
     }
 
-    private func shown(_ content: some View, for tab: ToolboxTab) -> some View {
-        let isShown = self.tab == tab
-        return content
-            .opacity(isShown ? 1 : 0)
-            .allowsHitTesting(isShown)
-            .disabled(!isShown)
+    func show() {
+        releaseTask?.cancel()
+        if window == nil { build() }
+        guard let window else { return }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.orderFront(nil)
+        CATransaction.flush()
+        window.makeKey()
+    }
+
+    static func restoreWindow(withIdentifier identifier: NSUserInterfaceItemIdentifier, state: NSCoder,
+                              completionHandler: @escaping (NSWindow?, Error?) -> Void) {
+        if shared.window == nil { shared.build() }
+        completionHandler(shared.window, nil)
+    }
+
+    private func build(orders: LanguageOrders? = nil) {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 608),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        self.window = window
+        window.delegate = self
+        window.isReleasedWhenClosed = false
+        window.animationBehavior = .none
+        window.title = String(localized: "Character Toolbox")
+        window.identifier = NSUserInterfaceItemIdentifier(WindowID.toolbox)
+        window.restorationClass = Self.self
+        window.isRestorable = true
+        window.toolbarStyle = .unified
+        let tab = UserDefaults.standard.string(forKey: "toolbox.tab")
+        picker.selectedSegment = tab == ToolboxTab.languages.rawValue ? 1 : 0
+        let bar = NSToolbar(identifier: "toolbox")
+        bar.displayMode = .iconOnly
+        bar.delegate = self
+        bar.centeredItemIdentifiers = [itemID]
+        window.toolbar = bar
+        window.setContentSize(NSSize(width: 1000, height: 608))
+        window.minSize = NSSize(width: 760, height: 480)
+        window.center()
+        window.setFrameUsingName(WindowID.toolbox)
+        window.setFrameAutosaveName(WindowID.toolbox)
+        addPage(picker.selectedSegment, orders: orders)
+        if orders != nil { window.display() }
+        Task { [weak window] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard let window, self.window === window, window.isVisible || orders != nil else { return }
+            self.addPage(1 - self.picker.selectedSegment, orders: orders)
+            if !window.isVisible { window.displayIfNeeded() }
+        }
+    }
+
+    private func addPage(_ index: Int, orders: LanguageOrders? = nil) {
+        guard pages[index] == nil, let model, let watcher, let content = window?.contentView else { return }
+        let container = Page(frame: content.bounds)
+        container.autoresizingMask = [.width, .height]
+        container.wantsLayer = true
+        container.alphaValue = index == picker.selectedSegment ? 1 : 0
+        @ViewBuilder func page() -> some View {
+            if index == 0 { TextTab() }
+            else { LanguagePage(prepared: orders) }
+        }
+        let host = NSHostingView(rootView: page().background(Color.canvas).dragWindow().environment(model).environment(\.toolboxWatcher, watcher))
+        host.sizingOptions = []
+        host.frame = container.bounds
+        host.autoresizingMask = [.width, .height]
+        container.addSubview(host)
+        content.addSubview(container)
+        pages[index] = container
+    }
+
+    private final class Page: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            alphaValue == 0 ? nil : super.hitTest(point)
+        }
+
+        override func accessibilityChildren() -> [Any]? {
+            alphaValue == 0 ? [] : super.accessibilityChildren()
+        }
+    }
+
+    @objc private func selectTab() {
+        window?.makeFirstResponder(nil)
+        addPage(picker.selectedSegment)
+        for (index, page) in pages {
+            page.alphaValue = index == picker.selectedSegment ? 1 : 0
+            if page.isHidden && index == picker.selectedSegment { page.isHidden = false }
+        }
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        saveTab()
+        // AppKit can restore focus to a transparent text field when the window opens again.
+        pages[1 - picker.selectedSegment]?.isHidden = true
+        releaseWhenUnused(after: .seconds(30))
+    }
+
+    private func releaseWhenUnused(after delay: Duration) {
+        releaseTask?.cancel()
+        releaseTask = Task { [weak self] in
+            do { try await Task.sleep(for: delay) } catch { return }
+            guard let self, self.window?.isVisible == false else { return }
+            self.window?.toolbar = nil
+            self.pages.removeAll()
+            self.window = nil
+        }
+    }
+
+    func saveTab() {
+        guard window != nil, ToolboxTab.allCases.indices.contains(picker.selectedSegment) else { return }
+        let tab = ToolboxTab.allCases[picker.selectedSegment].rawValue
+        if UserDefaults.standard.string(forKey: "toolbox.tab") != tab {
+            UserDefaults.standard.set(tab, forKey: "toolbox.tab")
+        }
+    }
+
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [.flexibleSpace, itemID, .flexibleSpace] }
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { toolbarDefaultItemIdentifiers(toolbar) }
+    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        guard id == itemID else { return nil }
+        let item = NSToolbarItem(itemIdentifier: id)
+        item.label = String(localized: "View")
+        item.view = picker
+        return item
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var toolboxWatcher: PromptWatcher?
+}
+
+private struct LanguagePage: View {
+    let prepared: LanguageOrders?
+    @Environment(AppModel.self) private var model
+    @State private var loaded: LanguageOrders?
+
+    var body: some View {
+        let orders = prepared ?? loaded
+        LanguagesTab(catalog: orders == nil ? nil : model.languages, orders: orders ?? LanguageOrders())
+            .task {
+                guard orders == nil else { return }
+                await model.languages.load()
+                loaded = await LanguageOrders.sorted(model.languages.languages)
+            }
     }
 }
 
