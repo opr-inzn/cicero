@@ -77,7 +77,7 @@ struct FontGrid: View {
     var body: some View {
         let known = shown ?? SampleWidths.shared.ratio(forText: sampleText).map { Shown(text: sampleText, ratio: $0) }
         let shown = known ?? Shown(text: sampleText, ratio: SampleWidths.shared.listRatio)
-        let measure = Measure.of(PreviewVariable.filled(shown.text, family: "Family", name: "Family Name"), size: preview.size)
+        let measure = Measure.of(PreviewVariable.filled(shown.text, family: "Family", style: "Regular", name: "Family Name"), size: preview.size)
         let ratio = shown.ratio
         let (count, tile, restingTile) = layout(minimum: measure.minimumWidth(size: preview.size, ratio: ratio))
         let wraps = count == 1

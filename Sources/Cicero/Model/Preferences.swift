@@ -49,22 +49,26 @@ final class PreviewSettings {
 
 nonisolated enum PreviewVariable: String, CaseIterable {
     case family
+    case style
     case name
+
+    static let inMenu: [PreviewVariable] = [.family, .style]
 
     var token: String { "{\(rawValue)}" }
 
     var title: String {
         switch self {
         case .family: String(localized: "Family Name")
+        case .style: String(localized: "Style Name")
         case .name: String(localized: "Font Name")
         }
     }
 
     static func filled(_ text: String, family: String, face: FontFace) -> String {
-        filled(text, family: family, name: face.fullName)
+        filled(text, family: family, style: face.styleName, name: face.fullName)
     }
 
-    static func filled(_ text: String, family: String, name: String) -> String {
+    static func filled(_ text: String, family: String, style: String, name: String) -> String {
         guard text.contains("{") else { return text }
         var filled = "", rest = Substring(text)
         while let open = rest.firstIndex(of: "{") {
@@ -76,7 +80,11 @@ nonisolated enum PreviewVariable: String, CaseIterable {
                 continue
             }
             let typed = rest.prefix(variable.token.count)
-            let value = variable == .family ? family : name
+            let value = switch variable {
+            case .family: family
+            case .style: style
+            case .name: name
+            }
             filled += typed == variable.token.uppercased() ? value.uppercased() : value
             rest = rest.dropFirst(typed.count)
         }

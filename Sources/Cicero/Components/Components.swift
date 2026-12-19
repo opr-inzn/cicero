@@ -1046,7 +1046,7 @@ private struct PreviewOptions: View {
                                                apply: { choose($0, in: text) }, showMessage: { [model] in model.showToast($0) })
                             }
                             Section("Variables") {
-                                ForEach(PreviewVariable.allCases, id: \.self) { variable in
+                                ForEach(PreviewVariable.inMenu, id: \.self) { variable in
                                     Button(variable.title, systemImage: "curlybraces") { insert(variable, in: text) }
                                         .badge(Text(verbatim: variable.token))
                                         .disabled(waiting)

@@ -24505,6 +24505,22 @@
         }
       }
     },
+    "Style Name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schnittname"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nom du style"
+          }
+        }
+      }
+    },
     "Styles": {
       "localizations": {
         "de": {
@@ -27705,6 +27721,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Variable : %@"
+          }
+        }
+      }
+    },
+    "Variables": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Variablen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Variables"
           }
         }
       }
