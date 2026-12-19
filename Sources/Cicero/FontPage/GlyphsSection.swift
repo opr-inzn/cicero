@@ -435,6 +435,7 @@ struct GlyphsSection: View {
             }
             VStack {
                 Button("Copy Characters", systemImage: "doc.on.doc") { copyCharacters(items, style: style) }
+                    .disabled(!items.contains(where: \.hasCharacters))
                     .help("Copy the \(items.count.plain) glyphs’ characters, with a space between them")
                 Button("Copy as Vectors", systemImage: "doc.on.doc") {
                     CellPopover.shared.close()
@@ -460,7 +461,7 @@ struct GlyphsSection: View {
     }
 
     private func copyCharacters(_ items: [GlyphItem], style: Style) {
-        let items = items.filter { if case .cell(.glyph) = $0 { false } else { true } }
+        let items = items.filter(\.hasCharacters)
         guard !items.isEmpty else { return NSSound.beep() }
         var text = ""
         var runs: [SampleGlyphRun] = []

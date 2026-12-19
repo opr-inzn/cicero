@@ -83,7 +83,7 @@ struct SampleClip: Codable {
         self.init(text: text, glyphs: glyph.map { [SampleGlyphRun(location: 0, glyph: $0)] } ?? [])
     }
 
-    var data: Data? { try? JSONEncoder().encode(self) }
+    var data: Data? { text.isEmpty && glyphs.isEmpty ? nil : try? JSONEncoder().encode(self) }
 
     func copy() {
         NSPasteboard.general.clearContents()

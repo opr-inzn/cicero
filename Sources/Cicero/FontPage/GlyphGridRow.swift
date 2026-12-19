@@ -689,7 +689,7 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
         let items: [GridMenuItem]
         if selection.items.count > 1, selection.items.contains(actions.item(index)) {
             let ordered = selection.ordered
-            items = [GridMenuItem(title: String(localized: "Copy Characters")) { actions.copyCharacters(ordered) },
+            items = [GridMenuItem(title: String(localized: "Copy Characters"), isEnabled: ordered.contains(where: \.hasCharacters)) { actions.copyCharacters(ordered) },
                      GridMenuItem(title: String(localized: "Copy \(ordered.count.plain) Glyphs as Vectors"), isEnabled: actions.hasOutline(ordered)) {
                          actions.copyVectors(ordered)
                      }]
