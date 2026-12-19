@@ -159,9 +159,13 @@ struct FontPage: View {
                 // SwiftUI hands keys to this page before the sample text's NSTextView, which is inside it, so typing there would jump too.
                 guard !(NSApp.keyWindow?.firstResponder is NSTextView) else { return .ignored }
                 // Here, as the onExitCommand below never gets the Esc on this page.
-                if press.key == .escape, !glyphSelection.isEmpty || !styleSelection.isEmpty {
-                    glyphSelection.clear()
-                    styleSelection.clear()
+                if press.key == .escape, press.modifiers.subtracting(.capsLock).isEmpty {
+                    if glyphSelection.isEmpty, styleSelection.isEmpty {
+                        model.openFamilyID = nil
+                    } else {
+                        glyphSelection.clear()
+                        styleSelection.clear()
+                    }
                     return .handled
                 }
                 if press.modifiers.subtracting(.capsLock) == .command, press.characters.lowercased() == "a", !styleSelection.isEmpty {
