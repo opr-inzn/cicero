@@ -37,26 +37,41 @@ nonisolated struct PageContent: Sendable {
             let left = group.ligatures.filter { !kept.contains($0.glyph) }
             return left.isEmpty ? nil : LigatureGroup(tag: group.tag, ligatures: left, script: group.script)
         }
-        self.glyphs = listed.isEmpty ? glyphs : glyphs.compactMap { section in
+        let sections = listed.isEmpty ? glyphs : glyphs.compactMap { section in
             let left = section.scalars.filter { !listed.contains($0) }
             return left.isEmpty && section.glyphs.isEmpty ? nil : GlyphSection(group: section.group, scalars: left, glyphs: section.glyphs)
         }
         ligatureCharacters = characters
-        var cells = self.ligatures.reduce(0) { $0 + $1.ligatures.count }, choices = 0
-        for section in self.glyphs {
+        var shown = Set(self.ligatures.flatMap { $0.ligatures.map(\.glyph) }), choices = 0
+        for section in sections {
             for run in section.runs(alternates: { alternates[$0] ?? [] }) {
-                cells += run.count
-                choices += run.count { cell in
+                for cell in run {
                     switch cell {
-                    case .character: false
-                    case .feature(let glyph): glyph.featureTags.contains(where: Self.isChoice)
-                    case .alternate(let alternate): alternate.allFeatures.contains(where: Self.isChoice)
+                    case .character(let scalar):
+                        if let glyph = Self.glyph(of: scalar, in: font) { shown.insert(glyph) }
+                    case .feature(let glyph):
+                        shown.insert(glyph.glyph)
+                        if glyph.featureTags.contains(where: Self.isChoice) { choices += 1 }
+                    case .alternate(let alternate):
+                        shown.insert(alternate.glyph)
+                        if alternate.allFeatures.contains(where: Self.isChoice) { choices += 1 }
+                    case .glyph(let glyph):
+                        shown.insert(glyph)
                     }
                 }
             }
         }
-        glyphCount = cells
+        let others = (0 ..< CTFontGetGlyphCount(font)).compactMap { CGGlyph(exactly: $0) }.filter { !shown.contains($0) }
+        self.glyphs = others.isEmpty ? sections : sections + [GlyphSection(group: .otherGlyphs, scalars: [], others: others)]
+        glyphCount = shown.count + others.count
         alternateCount = choices
+    }
+
+    private static func glyph(of scalar: UInt32, in font: CTFont) -> CGGlyph? {
+        guard let character = Unicode.Scalar(scalar) else { return nil }
+        var units = Array(String(Character(character)).utf16)
+        var glyphs = [CGGlyph](repeating: 0, count: units.count)
+        return CTFontGetGlyphsForCharacters(font, &units, &glyphs, units.count) ? glyphs[0] : nil
     }
 
     private static func isChoice(_ tag: String) -> Bool {

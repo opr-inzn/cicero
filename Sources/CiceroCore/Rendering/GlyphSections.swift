@@ -10,7 +10,7 @@ public enum GlyphGroup: Hashable, Comparable, Sendable {
     case script(String)
     case scriptPart(String, ScriptPart)
     case featureSet(tag: String, name: String)
-    case graphical, diacriticalMarks, combiningMarks
+    case graphical, diacriticalMarks, combiningMarks, otherGlyphs
 
     public static let greek = GlyphGroup.script("Greek")
 
@@ -91,6 +91,7 @@ public enum GlyphGroup: Hashable, Comparable, Sendable {
         case .script(let name), .scriptPart(let name, _): name
         case .graphical: String(localized: "Graphical")
         case .diacriticalMarks, .combiningMarks: String(localized: "Marks")
+        case .otherGlyphs: String(localized: "Other Glyphs")
         }
     }
 
@@ -130,6 +131,7 @@ public enum GlyphGroup: Hashable, Comparable, Sendable {
         case .graphical: String(localized: "Graphical")
         case .diacriticalMarks: String(localized: "Diacritical Marks")
         case .combiningMarks: String(localized: "Combining Marks")
+        case .otherGlyphs: String(localized: "Other Glyphs")
         }
     }
 
@@ -182,6 +184,7 @@ public enum GlyphGroup: Hashable, Comparable, Sendable {
         case .graphical: 30
         case .diacriticalMarks: 31
         case .combiningMarks: 32
+        case .otherGlyphs: 33
         }
     }
 
@@ -356,12 +359,22 @@ public enum GlyphCell: Hashable, Sendable {
     case character(UInt32)
     case feature(FeatureGlyph)
     case alternate(FeatureAlternate)
+    case glyph(CGGlyph)
 
     public var isAlternate: Bool {
         switch self {
-        case .character: false
+        case .character, .glyph: false
         case .feature(let glyph): glyph.isAlternate
         case .alternate(let alternate): !alternate.isFigureStyle
+        }
+    }
+
+    public var character: UInt32? {
+        switch self {
+        case .character(let value): value
+        case .feature(let glyph): glyph.character
+        case .alternate(let alternate): alternate.character
+        case .glyph: nil
         }
     }
 }
@@ -379,16 +392,18 @@ public struct GlyphSection: Identifiable, Sendable {
     public let group: GlyphGroup
     public let scalars: [UInt32]
     public let glyphs: [FeatureGlyph]
+    public let others: [CGGlyph]
     public var title: String { group.title }
     public var category: String { group.category }
     public var name: String { group.name }
     public var kind: String? { group.kind }
     public var id: GlyphGroup { group }
 
-    public init(group: GlyphGroup, scalars: [UInt32], glyphs: [FeatureGlyph] = []) {
+    public init(group: GlyphGroup, scalars: [UInt32], glyphs: [FeatureGlyph] = [], others: [CGGlyph] = []) {
         self.group = group
         self.scalars = scalars
         self.glyphs = glyphs
+        self.others = others
     }
 
     public static func sections(for coverage: ScalarRanges, features: [FeatureGlyph] = [], privateUse: PrivateUseNames = .none,
@@ -727,6 +742,7 @@ public struct GlyphSection: Identifiable, Sendable {
     }
 
     public func runs(alternates: (UInt32) -> [FeatureAlternate]) -> [[GlyphCell]] {
+        if group == .otherGlyphs { return others.isEmpty ? [] : [others.map(GlyphCell.glyph)] }
         let owned = Set(glyphs.lazy.filter { !$0.isAlternate }.map(\.character))
         var byCharacter: [UInt32: [Int]] = [:]
         for (index, glyph) in glyphs.enumerated() where glyph.isAlternate && !owned.contains(glyph.character) {
@@ -770,12 +786,7 @@ public struct GlyphSection: Identifiable, Sendable {
             var runs: [[GlyphCell]] = []
             var enclosure: String?
             for cell in withAlternates(scalars) + left.map(GlyphCell.feature) {
-                let character = switch cell {
-                case .character(let value): value
-                case .feature(let glyph): glyph.character
-                case .alternate(let alternate): alternate.character
-                }
-                let kind = GlyphGroup.of(character) == .circledFigures ? GlyphGroup.enclosureKind(of: character) : nil
+                let kind = cell.character.flatMap { GlyphGroup.of($0) == .circledFigures ? GlyphGroup.enclosureKind(of: $0) : nil }
                 if runs.isEmpty || kind != enclosure { runs.append([]) }
                 enclosure = kind
                 runs[runs.count - 1].append(cell)

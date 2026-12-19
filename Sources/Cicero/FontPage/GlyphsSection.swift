@@ -398,6 +398,19 @@ struct GlyphsSection: View {
                     copyVectorButton(cell, style: style)
                 }
                 .buttonStyle(StillPushButtonStyle())
+            case .glyph(let glyph):
+                GlyphMetrics(face: style.face, glyph: glyph, weight: style.weight, variations: style.variations)
+                    .frame(maxWidth: .infinity)
+                    .contentShape(.rect)
+                    .onDrag { dragItem(cell, style: style) }
+                VStack(spacing: 0) {
+                    Text(Self.name(of: glyph, style: style) ?? String(localized: "Unnamed"))
+                    Text("Glyph \(glyph.plain)")
+                        .foregroundStyle(.secondary)
+                }
+                .font(.callout).multilineTextAlignment(.center)
+                copyVectorButton(cell, style: style)
+                    .buttonStyle(StillPushButtonStyle())
             }
         }
         .padding(Self.popoverPadding)
@@ -439,6 +452,8 @@ struct GlyphsSection: View {
     }
 
     private func copyCharacters(_ items: [GlyphItem], style: Style) {
+        let items = items.filter { if case .cell(.glyph) = $0 { false } else { true } }
+        guard !items.isEmpty else { return NSSound.beep() }
         var text = ""
         var runs: [SampleGlyphRun] = []
         var isPlain = true
@@ -464,10 +479,11 @@ struct GlyphsSection: View {
     }
 
     private func copyMenu(_ cell: Cell, style: Style) -> [GridMenuItem] {
-        let scalar = Self.character(of: cell)
+        let vector = GridMenuItem(title: String(localized: "Copy as Vector"), isEnabled: outline(cell, style: style) != nil) { copyVector(cell, style: style) }
+        guard let scalar = cell.character else { return [vector] }
         return [
             GridMenuItem(title: String(localized: "Copy Character")) { copyCharacter(cell, style: style) },
-            GridMenuItem(title: String(localized: "Copy as Vector"), isEnabled: outline(cell, style: style) != nil) { copyVector(cell, style: style) },
+            vector,
             GridMenuItem(title: String(localized: "Copy Unicode")) { copy(CharacterCodes.unicode(scalar), shown: CharacterCodes.unicode(scalar)) },
             GridMenuItem(title: String(localized: "Copy HTML Entity")) { copy(CharacterCodes.htmlEntity(scalar), shown: CharacterCodes.htmlEntity(scalar)) },
         ]
@@ -488,13 +504,13 @@ struct GlyphsSection: View {
     private func copyCharacter(_ cell: Cell, style: Style) {
         sampleClip(cell, style: style).copy()
         CellPopover.shared.close()
-        model.showToast(String(localized: "\(Self.shown(Self.character(of: cell))) copied to clipboard"))
+        model.showToast(String(localized: "\(Self.shown(cell)) copied to clipboard"))
     }
 
     private func sampleClip(_ cell: Cell, style: Style) -> SampleClip {
-        let text = Self.text(Self.character(of: cell))
+        let text = cell.character.map(Self.text) ?? ""
         let glyph: SampleGlyph? = switch cell {
-        case .character: nil
+        case .character, .glyph: nil
         case .feature(let glyph):
             SampleGlyph(family: family.id, characters: text, face: style.face, glyph: glyph.glyph, features: glyph.featureTags)
         case .alternate(let alternate):
@@ -508,7 +524,7 @@ struct GlyphsSection: View {
         guard let outline = outline(cell, style: style) else { return NSSound.beep() }
         GlyphVectors.copy(outline, style: style.face.fullName, fallback: Self.fileFallback(cell), clip: sampleClip(cell, style: style))
         CellPopover.shared.close()
-        model.showToast(String(localized: "\(Self.shown(Self.character(of: cell))) copied to clipboard as a vector"))
+        model.showToast(String(localized: "\(Self.shown(cell)) copied to clipboard as a vector"))
     }
 
     static func shown(_ scalar: UInt32) -> String {
@@ -523,12 +539,16 @@ struct GlyphsSection: View {
         }
     }
 
-    private static func character(of cell: Cell) -> UInt32 {
+    private static func shown(_ cell: Cell) -> String {
         switch cell {
-        case .character(let scalar): scalar
-        case .feature(let glyph): glyph.character
-        case .alternate(let alternate): alternate.character
+        case .glyph(let glyph): String(localized: "Glyph \(glyph.plain)")
+        default: cell.character.map { shown($0) } ?? ""
         }
+    }
+
+    private static func name(of glyph: CGGlyph, style: Style) -> String? {
+        let font = GlyphVectors.font(style.face, weight: style.weight, variations: style.variations)
+        return (CTFontCopyNameForGlyph(font, glyph) as String?).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     private func glyph(of cell: Cell, style: Style) -> CGGlyph? {
@@ -536,6 +556,7 @@ struct GlyphsSection: View {
         case .character(let scalar): GlyphVectors.glyph(of: scalar, in: GlyphVectors.font(style.face, weight: style.weight, variations: style.variations))
         case .feature(let glyph): glyph.glyph
         case .alternate(let alternate): alternate.glyph
+        case .glyph(let glyph): glyph
         }
     }
 
@@ -575,6 +596,7 @@ struct GlyphsSection: View {
         case .character(let scalar): CharacterCodes.unicode(scalar)
         case .feature(let glyph): ([CharacterCodes.unicode(glyph.character)] + glyph.featureTags).joined(separator: ".")
         case .alternate(let alternate): ([CharacterCodes.unicode(alternate.character)] + alternate.drawnWith).joined(separator: ".")
+        case .glyph(let glyph): "glyph \(glyph)"
         }
     }
 
@@ -592,6 +614,7 @@ struct GlyphsSection: View {
         case .character(let scalar): CharacterCodes.unicode(scalar)
         case .feature(let glyph): "\(CharacterCodes.unicode(glyph.character)), \(glyph.featureNames.listed())"
         case .alternate(let alternate): "\(CharacterCodes.unicode(alternate.character)), \(alternate.listedNames)"
+        case .glyph(let glyph): "glyph \(glyph)"
         }
     }
 
@@ -607,6 +630,8 @@ struct GlyphsSection: View {
             return GridCell(content: .glyph(glyph.glyph), isAlternate: dot && cell.isAlternate, id: id)
         case .alternate(let alternate):
             return GridCell(content: .glyph(alternate.glyph), isAlternate: dot && cell.isAlternate, id: id)
+        case .glyph(let glyph):
+            return GridCell(content: .glyph(glyph), id: id)
         }
     }
 
