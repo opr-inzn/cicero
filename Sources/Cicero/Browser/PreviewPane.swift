@@ -174,10 +174,18 @@ private struct PreviewPaneContent: View {
         let target = moving.map { place($0, in: styles, height: height) }
         Group {
             if styles.isEmpty {
-                Text("Select fonts to see them here.")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipped()
+                ViewThatFits(in: .vertical) {
+                    VStack(spacing: 8) {
+                        Image(systemName: "textformat")
+                            .font(.system(size: 36))
+                            .foregroundStyle(.tertiary)
+                        Text("Select fonts to see them here.")
+                    }
+                    Text("Select fonts to see them here.")
+                }
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
             } else {
                 ScrollView(.vertical) {
                     // No item shorter than one line of the sample: a lazy stack with items of very different heights can loop forever while it estimates them.
