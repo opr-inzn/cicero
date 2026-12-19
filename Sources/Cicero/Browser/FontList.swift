@@ -533,7 +533,7 @@ struct FontList: View {
                                  onVerticalArrow: { handleVerticalArrow($0, extending: $1, in: families, proxy: proxy) }))
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if showsPreviewPane, !isEmpty {
+            if showsPreviewPane {
                 PreviewPane(families: families, totalHeight: totalHeight)
             }
         }

@@ -6,6 +6,8 @@ struct BrowserView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.isSearchFocused) private var isSearchFocused
     @AppStorage("browser.mode") private var mode: BrowserMode = .grid
+    @AppStorage(PreviewPaneSettings.isShownKey) private var showsPreviewPane = false
+    @AppStorage(PreviewPaneSettings.heightKey) private var previewPaneHeight = PreviewPaneSettings.defaultHeight
     @FocusState private var emptyFocused: Bool
     @FocusState private var focusedRule: RuleFocus?
     @State private var isRulesOpen = false
@@ -13,6 +15,7 @@ struct BrowserView: View {
     @State private var gridHeight: CGFloat = 0
     @State private var listWidth: CGFloat = 900
     @State private var listHeight: CGFloat = 0
+    @State private var browserHeight: CGFloat = 0
 
     var body: some View {
         if model.selection == .problems {
@@ -25,6 +28,9 @@ struct BrowserView: View {
     private var browser: some View {
         let families = model.visibleFamilies
         let isEmpty = families.isEmpty && model.hasScanned
+        let paneRoom = mode == .list && showsPreviewPane
+            ? PreviewPaneSettings.shownHeight(previewPaneHeight, total: browserHeight) + PreviewPaneSettings.dividerHeight
+            : 0
         // Kept mounted under EmptyBrowser in a ZStack so an empty list, or a mode change while empty, never tears down the focused view and hands the cursor to search.
         return ZStack {
             Group {
@@ -33,6 +39,7 @@ struct BrowserView: View {
                 case .grid: FontGrid(families: model.sortedFamilies, gridRoom: $gridRoom, visibleHeight: $gridHeight)
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { browserHeight = $0 }
             .allowsHitTesting(!isEmpty)
             .environment(\.ignoresStartFocus, isEmpty)
             .environment(\.isRulesPanelOpen, shouldShowRules || isRulesOpen)
@@ -46,11 +53,13 @@ struct BrowserView: View {
                     .modifier(TakesStartFocus(focused: $emptyFocused, isEmptyState: true))
                     .environment(\.ignoresStartFocus, !isEmpty)
                     .allowsHitTesting(isEmpty)
+                    .padding(.bottom, paneRoom)
                     .zIndex(isEmpty ? 1 : 0)
             }
             if isEmpty {
                 EmptyBrowser()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.bottom, paneRoom)
                     .zIndex(2)
             }
         }
