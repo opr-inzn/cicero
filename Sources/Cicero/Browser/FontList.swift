@@ -408,7 +408,6 @@ struct FontList: View {
     @State private var containerWidth: CGFloat = 0
     @State private var scrollsVertically = false
     @State private var totalHeight: CGFloat = 0
-    @State private var paneRowFit: CGFloat = 0
     @State private var styleAnchor: SelectedStyle?
     @State private var styleBase: [SelectedStyle] = []
     @AppStorage(PreviewPaneSettings.isShownKey) private var showsPreviewPane = false
@@ -539,15 +538,13 @@ struct FontList: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if showsPreviewPane, !isEmpty {
-                PreviewPane(families: families, totalHeight: totalHeight, rowFit: paneRowFit)
+                PreviewPane(families: families, totalHeight: totalHeight)
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { totalHeight = $0 }
-        .onChange(of: visibleHeight, initial: true) { fitPaneToRows() }
-        .onChange(of: showsPreviewPane) { fitPaneToRows() }
         .overlay(alignment: .bottom) {
             if !isEmpty {
-                PaneDropArea(height: showsPreviewPane ? PreviewPaneSettings.shownHeight(previewPaneHeight, total: totalHeight) + paneRowFit + PreviewPaneSettings.dividerHeight
+                PaneDropArea(height: showsPreviewPane ? PreviewPaneSettings.shownHeight(previewPaneHeight, total: totalHeight) + PreviewPaneSettings.dividerHeight
                                                       : PreviewPaneSettings.closedDropHeight,
                              isPaneShown: showsPreviewPane)
             }
@@ -1070,16 +1067,6 @@ struct FontList: View {
         fitting = []
         measuredWidths = [:]
         setWidths(fitted, in: columns)
-    }
-
-    private func fitPaneToRows() {
-        guard showsPreviewPane, visibleHeight > 0 else {
-            if paneRowFit != 0 { paneRowFit = 0 }
-            return
-        }
-        let sliver = (visibleHeight + paneRowFit).truncatingRemainder(dividingBy: FontListRow.height)
-        let fit = sliver < 8 ? sliver : 0
-        if abs(fit - paneRowFit) > 0.25 { paneRowFit = fit }
     }
 
     private func fitToWindow(_ columns: [FontListColumn]) {

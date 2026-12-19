@@ -11,6 +11,7 @@ enum PreviewPaneSettings {
     static let closingHeight: CGFloat = 60
     static let closedDropHeight: CGFloat = 120
     static let dividerHeight: CGFloat = 1
+    static let snapDistance: CGFloat = 12
 
     static func shownHeight(_ saved: Double, total: CGFloat) -> CGFloat {
         guard total > 0 else { return max(CGFloat(saved), minHeight) }
@@ -98,7 +99,7 @@ struct PaneDropArea: View {
                         .overlay { RoundedRectangle(cornerRadius: 12).fill(Color.accentColor.opacity(0.12)) }
                         .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.accentColor, lineWidth: 2) }
                         .overlay {
-                            Label(isPaneShown ? "Show Here" : "Show in Preview Pane", systemImage: "rectangle.split.1x2")
+                            Label(isPaneShown ? "Replace Preview" : "Show in Preview Pane", systemImage: "rectangle.split.1x2")
                                 .font(.headline)
                                 .foregroundStyle(Color.accentColor)
                         }
@@ -118,12 +119,10 @@ struct PreviewPane: View {
     @State private var dragHeight: CGFloat?
     let families: [Family]
     let totalHeight: CGFloat
-    let rowFit: CGFloat
 
     var body: some View {
         let maxHeight = PreviewPaneSettings.maxHeight(total: totalHeight)
-        let baseHeight = dragHeight.map { min(max($0, 0), maxHeight) } ?? PreviewPaneSettings.shownHeight(savedHeight, total: totalHeight)
-        let height = baseHeight + rowFit
+        let height = dragHeight.map { min(max($0, 0), maxHeight) } ?? PreviewPaneSettings.shownHeight(savedHeight, total: totalHeight)
         VStack(spacing: 0) {
             Divider()
                 .ignoresSafeArea(.container, edges: .trailing)
@@ -133,7 +132,13 @@ struct PreviewPane: View {
         .background(Color.canvas)
         .overlay(alignment: .top) {
             PaneDivider { start, translation in
-                dragHeight = start - translation
+                let middle = (totalHeight / 2).rounded() - PreviewPaneSettings.dividerHeight
+                let proposed = start - translation
+                let snaps = abs(proposed - middle) < PreviewPaneSettings.snapDistance
+                if snaps, dragHeight != middle {
+                    NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                }
+                dragHeight = snaps ? middle : proposed
             } endResize: {
                 guard let proposed = dragHeight else { return }
                 dragHeight = nil
@@ -143,7 +148,7 @@ struct PreviewPane: View {
                     savedHeight = Double(min(max(proposed, PreviewPaneSettings.minHeight), maxHeight))
                 }
             } startHeight: {
-                baseHeight
+                height
             }
             .offset(y: -PaneDivider.hitHeight / 2)
         }
@@ -157,13 +162,16 @@ private struct PreviewPaneContent: View {
 
     @State private var order: [SelectedStyle] = []
     @State private var moving: (id: SelectedStyle, from: Int, translation: CGFloat)?
+    @State private var heights = PaneItemHeights()
+    @State private var trailingRoom: CGFloat = 0
     @GestureState private var isMoving = false
 
     var body: some View {
         let selected = model.previewPaneStyles(in: families)
         let styles = ordered(selected)
         let itemHeight = (preview.size * 1.35).rounded(.up) + 44
-        let target = moving.map { min(max($0.from + Int(($0.translation / itemHeight).rounded()), 0), styles.count - 1) }
+        let height = { (id: SelectedStyle) in heights.values[id] ?? itemHeight }
+        let target = moving.map { place($0, in: styles, height: height) }
         Group {
             if styles.isEmpty {
                 Text("Select fonts to see them here.")
@@ -172,16 +180,16 @@ private struct PreviewPaneContent: View {
                     .clipped()
             } else {
                 ScrollView(.vertical) {
-                    // Every item the same height: a lazy stack with items of very different heights can loop forever while it estimates them.
+                    // No item shorter than one line of the sample: a lazy stack with items of very different heights can loop forever while it estimates them.
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(styles.enumerated()), id: \.element.id) { index, style in
                             let isMoving = moving?.id == style.id
-                            PreviewPaneItem(family: style.family, style: style.face)
-                                .frame(height: itemHeight)
+                            PreviewPaneItem(family: style.family, style: style.face, trailingRoom: trailingRoom)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights.values[style.id] = $0 }
                                 .background(isMoving ? Color.canvas : .clear)
                                 .clipped()
                                 .shadow(color: .black.opacity(isMoving ? 0.15 : 0), radius: 8, y: 2)
-                                .offset(y: isMoving ? moving?.translation ?? 0 : shift(index, target: target, itemHeight: itemHeight))
+                                .offset(y: isMoving ? moving?.translation ?? 0 : shift(index, target: target, by: moving.map { height($0.id) } ?? 0))
                                 .zIndex(isMoving ? 1 : 0)
                                 .animation(isMoving ? nil : .snappy(duration: 0.2), value: target)
                                 .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .global)
@@ -192,6 +200,7 @@ private struct PreviewPaneContent: View {
                     }
                 }
                 .ignoresSafeArea(.container, edges: .trailing)
+                .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.trailing } action: { trailingRoom = $0 }
                 .id(selected.first?.id)
                 // A cancelled drag never ends.
                 .onChange(of: isMoving) { _, now in if !now { move(styles, to: target) } }
@@ -210,10 +219,24 @@ private struct PreviewPaneContent: View {
             .map(\.element)
     }
 
-    private func shift(_ index: Int, target: Int?, itemHeight: CGFloat) -> CGFloat {
+    private func place(_ moving: (id: SelectedStyle, from: Int, translation: CGFloat), in styles: [PaneStyle], height: (SelectedStyle) -> CGFloat) -> Int {
+        var index = moving.from
+        var rest = moving.translation
+        while rest > 0, index + 1 < styles.count, rest >= height(styles[index + 1].id) / 2 {
+            rest -= height(styles[index + 1].id)
+            index += 1
+        }
+        while rest < 0, index > 0, -rest >= height(styles[index - 1].id) / 2 {
+            rest += height(styles[index - 1].id)
+            index -= 1
+        }
+        return index
+    }
+
+    private func shift(_ index: Int, target: Int?, by distance: CGFloat) -> CGFloat {
         guard let moving, let target else { return 0 }
-        if moving.from < target, index > moving.from, index <= target { return -itemHeight }
-        if target < moving.from, index >= target, index < moving.from { return itemHeight }
+        if moving.from < target, index > moving.from, index <= target { return -distance }
+        if target < moving.from, index >= target, index < moving.from { return distance }
         return 0
     }
 
@@ -230,11 +253,16 @@ private struct PreviewPaneContent: View {
     }
 }
 
+private final class PaneItemHeights {
+    var values: [SelectedStyle: CGFloat] = [:]
+}
+
 private struct PreviewPaneItem: View {
     @Environment(AppModel.self) private var model
     @Environment(PreviewSettings.self) private var preview
     let family: Family
     let style: LibraryFace
+    let trailingRoom: CGFloat
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -245,13 +273,17 @@ private struct PreviewPaneItem: View {
             FontText(
                 text: model.scriptSamples.text(preview.text(for: family, face: style.face), for: style.face), face: style.face,
                 size: preview.size, weight: style.face.styleWeight, variations: model.variations(for: family, face: style.id),
-                features: model.searchFeatures, resolvesFigures: true, showsPlaceholder: true
+                features: model.searchFeatures, resolvesFigures: true, lineLimit: nil, lineHeight: preview.size * preview.gridLineSpacing / 100,
+                showsPlaceholder: true, keepsDescenders: true
             )
-            .fixedSize(horizontal: true, vertical: false)
-            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, ListRowBackground.contentInset)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .padding(.leading, ListRowBackground.contentInset)
+        .padding(.trailing, ListRowBackground.contentInset + trailingRoom)
+        .padding(.top, (preview.size * 0.05).rounded() + 10)
+        .padding(.bottom, (preview.size * 0.1).rounded() + 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .bottom) { Divider() }
         .contentShape(.rect)
         .onTapGesture(count: 2) {
