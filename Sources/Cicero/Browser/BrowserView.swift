@@ -29,7 +29,7 @@ struct BrowserView: View {
         let families = model.visibleFamilies
         let isEmpty = families.isEmpty && model.hasScanned
         let paneRoom = mode == .list && showsPreviewPane
-            ? PreviewPaneSettings.shownHeight(previewPaneHeight, total: browserHeight) + PreviewPaneSettings.dividerHeight
+            ? PreviewPaneSettings.shownHeight(previewPaneHeight, total: browserHeight) + PreviewPaneSettings.dividerHeight + 4
             : 0
         // Kept mounted under EmptyBrowser in a ZStack so an empty list, or a mode change while empty, never tears down the focused view and hands the cursor to search.
         return ZStack {
@@ -40,7 +40,7 @@ struct BrowserView: View {
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { browserHeight = $0 }
-            .allowsHitTesting(!isEmpty)
+            .allowsHitTesting(!isEmpty || paneRoom > 0)
             .environment(\.ignoresStartFocus, isEmpty)
             .environment(\.isRulesPanelOpen, shouldShowRules || isRulesOpen)
             .zIndex(isEmpty ? 0 : 1)
@@ -376,7 +376,7 @@ private struct RulesPanel: View {
                     TextEditingKeys.mainWindow?.makeFirstResponder(nil)
                 }
         }
-        .overlay { RulesPanelViewReader().allowsHitTesting(false) }
+        .overlay { RulesPanelViewReader(isShown: model.openFamilyID == nil).allowsHitTesting(false) }
         .onAppear {
             TextEditingKeys.unfocusRuleField = {
                 guard focusedRule.wrappedValue?.control == 2 else { return false }
@@ -452,14 +452,20 @@ private struct RulesPanel: View {
 }
 
 private struct RulesPanelViewReader: NSViewRepresentable {
+    let isShown: Bool
+
     func makeNSView(context: Context) -> PassThroughView {
         let view = PassThroughView()
-        TextEditingKeys.rulesPanelView = view
+        TextEditingKeys.rulesPanelView = isShown ? view : nil
         return view
     }
 
     func updateNSView(_ view: PassThroughView, context: Context) {
-        TextEditingKeys.rulesPanelView = view
+        if isShown {
+            TextEditingKeys.rulesPanelView = view
+        } else if TextEditingKeys.rulesPanelView === view {
+            TextEditingKeys.rulesPanelView = nil
+        }
     }
 
     final class PassThroughView: NSView {
