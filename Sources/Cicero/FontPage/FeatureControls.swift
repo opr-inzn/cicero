@@ -780,9 +780,9 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
         })
         // Not bound to NSApp.mainMenu as an object: SwiftUI replaces the whole main menu when it rebuilds its commands.
         observers.append(center.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] note in
-            let isMainMenu = (note.object as? NSMenu).map { $0 === NSApp.mainMenu } ?? false
+            let menu = (note.object as? NSMenu).map(ObjectIdentifier.init)
             MainActor.assumeIsolated {
-                if isMainMenu { self?.close() } else { self?.isInMenu = true }
+                if let menu, menu == NSApp.mainMenu.map(ObjectIdentifier.init) { self?.close() } else { self?.isInMenu = true }
             }
         })
         observers.append(center.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: .main) { [weak self] _ in

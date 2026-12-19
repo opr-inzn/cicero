@@ -106,7 +106,7 @@ struct GlyphGridRow: View {
         min(side / GlyphsSection.cell, mostZoom)
     }
 
-    private static let mostZoom: CGFloat = 3
+    private nonisolated static let mostZoom: CGFloat = 3
 
     nonisolated static func baseline(in height: CGFloat, font: CTFont, scale: CGFloat = 1) -> CGFloat {
         ((height / 2 + GlyphDrawing.middle(of: font)) * scale).rounded() / scale

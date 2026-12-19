@@ -21,8 +21,11 @@ enum DockIcon {
         // A window that closes is still there as this comes. Menus are windows too, without a title bar: one closing as its item opens a window would count before that window shows.
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.willCloseNotification, NSApplication.didUnhideNotification] {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { note in
-                guard (note.object as? NSWindow)?.styleMask.contains(.titled) ?? true else { return }
-                Task { @MainActor in update() }
+                let window = note.object as? NSWindow
+                MainActor.assumeIsolated {
+                    guard window?.styleMask.contains(.titled) ?? true else { return }
+                    Task { @MainActor in update() }
+                }
             })
         }
         update()
