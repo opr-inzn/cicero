@@ -48,15 +48,16 @@ def crash(text, dwarfs):
     print(f"Exception: {body.get('exception')}")
     print(f"Termination: {body.get('termination', {}).get('indicator')}")
     images = body.get("usedImages", [])
-    key = lambda f: (images[f["imageIndex"]].get("uuid", "").replace("-", "").lower(), f["imageOffset"])
-    frames = [key(f) for t in body.get("threads", []) for f in t.get("frames", []) if f.get("imageIndex", -1) < len(images)]
+    image_of = lambda f: images[f["imageIndex"]] if 0 <= f.get("imageIndex", -1) < len(images) else None
+    key = lambda f: (image_of(f).get("uuid", "").replace("-", "").lower(), f.get("imageOffset", 0))
+    frames = [key(f) for t in body.get("threads", []) for f in t.get("frames", []) if image_of(f)]
     found = lookup(frames, dwarfs)
     threads = sorted(enumerate(body.get("threads", [])), key=lambda t: not t[1].get("triggered"))
     for number, thread in threads:
         title = " ".join(x for x in [thread.get("name"), thread.get("queue")] if x)
         print(f"\nThread {number}{' (crashed)' if thread.get('triggered') else ''}{': ' + title if title else ''}")
         for depth, frame in enumerate(thread.get("frames", [])):
-            image = images[frame["imageIndex"]] if frame.get("imageIndex", -1) < len(images) else {}
+            image = image_of(frame) or {}
             name = found.get(key(frame)) if image else None
             if name is None:
                 name = frame.get("symbol", hex(frame.get("imageOffset", 0)))

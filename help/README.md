@@ -40,4 +40,4 @@ New to Cicero? Start with [Getting started](getting-started.md). To open this gu
 ## Get more help
 
 - **Help → What’s New in Cicero** shows what changed in this version, and **Help → Version History** opens [every version and what changed in each](version-history.md).
-- **Help → Report an Issue** opens a new issue on GitHub, where you can describe a problem or ask a question.
+- **Help → Report an Issue on GitHub** opens a new issue on GitHub, where you can describe a problem or ask a question. **Help → Report an Issue by Email** opens a new email instead.

@@ -7,6 +7,7 @@ enum UsageStatistics {
     private static let idKey = "usageStatistics.id"
     private nonisolated static let newMacKey = "usageStatistics.countedAsNew"
     private nonisolated static let appID = "E1677081-90F9-4658-91F1-B9C63EFDAEAD"
+    private nonisolated static let sessionID = UUID().uuidString
 
     static var isOn: Bool {
         UserDefaults.standard.object(forKey: defaultsKey) as? Bool ?? true
@@ -52,7 +53,6 @@ enum UsageStatistics {
     private nonisolated static func send(_ signals: [Signal], id: String, version: String, build: String, onSuccess: @escaping @Sendable () -> Void) {
         let system = ProcessInfo.processInfo.operatingSystemVersion
         let clientUser = SHA256.hash(data: Data(id.utf8)).map { String(format: "%02x", $0) }.joined()
-        let sessionID = UUID().uuidString
         let isTestMode = isTestBuild
         var languages: [String] = []
         for language in Locale.preferredLanguages {

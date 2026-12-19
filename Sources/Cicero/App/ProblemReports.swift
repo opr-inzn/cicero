@@ -1,7 +1,7 @@
 import AppKit
 import MetricKit
 
-final class ProblemReports: NSObject, MXMetricManagerSubscriber {
+final class ProblemReports: NSObject, MXMetricManagerSubscriber, NSSharingServiceDelegate {
     static let shared = ProblemReports()
     static let address = "cicero@maximilianinzinger.com"
     private static let checkedKey = "problemReports.checkedThrough"
@@ -13,13 +13,12 @@ final class ProblemReports: NSObject, MXMetricManagerSubscriber {
     func start() {
         guard Bundle.main.bundleURL.pathExtension == "app", !UsageStatistics.isTestBuild else { return }
         MXMetricManager.shared.add(self)
-        let defaults = UserDefaults.standard
-        let since = defaults.object(forKey: Self.checkedKey) as? Date
+        let since = UserDefaults.standard.object(forKey: Self.checkedKey) as? Date
         let now = Date.now
-        defaults.set(now, forKey: Self.checkedKey)
         Task.detached(priority: .utility) {
             let builds = since.map { Self.saveCrashes(since: $0, until: now) } ?? []
             await MainActor.run {
+                UserDefaults.standard.set(now, forKey: Self.checkedKey)
                 UsageStatistics.sendProblems("Cicero.crash", builds: builds)
                 self.askSoon()
             }
@@ -30,7 +29,7 @@ final class ProblemReports: NSObject, MXMetricManagerSubscriber {
         var builds: [String] = []
         for payload in payloads {
             for hang in payload.hangDiagnostics ?? [] where hang.hangDuration.converted(to: .seconds).value >= Self.shortestFreeze {
-                let name = "Cicero-freeze-\(Self.stamp(payload.timeStampEnd))-\(builds.count + 1).json"
+                let name = "Cicero-freeze-\(Self.stamp(payload.timeStampEnd))-\(UUID().uuidString.prefix(8)).json"
                 if Self.save(String(decoding: hang.jsonRepresentation(), as: UTF8.self), named: name) {
                     builds.append(hang.metaData.applicationBuildVersion)
                 }
@@ -98,18 +97,33 @@ final class ProblemReports: NSObject, MXMetricManagerSubscriber {
     }
 
     private func compose(attaching files: [URL]) {
-        let subject = String(localized: "Cicero Problem Report")
-        let body = String(localized: "What were you doing when the problem happened?") + "\n\n\n" + Self.versionLine
         if let service = NSSharingService(named: .composeEmail) {
             service.recipients = [Self.address]
-            service.subject = subject
-            let items: [Any] = [body] + files
+            service.subject = Self.reportSubject
+            service.delegate = self
+            let items: [Any] = [Self.reportBody] + files
             if service.canPerform(withItems: items) {
                 service.perform(withItems: items)
                 return
             }
         }
-        Self.openMail(subject: subject, body: body + "\n\n" + String(localized: "Please attach the report files that Cicero shows in the Finder."))
+        Self.composeByHand(attaching: files)
+    }
+
+    func sharingService(_ sharingService: NSSharingService, didFailToShareItems items: [Any], error: any Error) {
+        let error = error as NSError
+        guard !(error.domain == NSCocoaErrorDomain && error.code == NSUserCancelledError) else { return }
+        Self.composeByHand(attaching: items.compactMap { $0 as? URL })
+    }
+
+    private static var reportSubject: String { String(localized: "Cicero Problem Report") }
+
+    private static var reportBody: String {
+        String(localized: "What were you doing when the problem happened?") + "\n\n\n" + versionLine
+    }
+
+    private static func composeByHand(attaching files: [URL]) {
+        openMail(subject: reportSubject, body: reportBody + "\n\n" + String(localized: "Please attach the report files that Cicero shows in the Finder."))
         NSWorkspace.shared.activateFileViewerSelecting(files)
     }
 
@@ -163,7 +177,8 @@ final class ProblemReports: NSObject, MXMetricManagerSubscriber {
     }
 
     private nonisolated static func save(_ text: String, named name: String) -> Bool {
-        let scrubbed = text.replacingOccurrences(of: NSHomeDirectory(), with: "~")
+        let home = NSHomeDirectory()
+        let scrubbed = text.replacingOccurrences(of: home, with: "~").replacingOccurrences(of: home.replacingOccurrences(of: "/", with: "\\/"), with: "~")
         guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else { return false }
         return (try? scrubbed.write(to: folder.appendingPathComponent(name), atomically: true, encoding: .utf8)) != nil
     }

@@ -153,5 +153,5 @@ Updates come from Cicero’s [releases page on GitHub](https://github.com/opr-in
 ## Get help
 
 - **Help → Cicero Help** opens this guide.
-- **Help → Report an Issue** opens a new issue on GitHub.
+- **Help → Report an Issue on GitHub** opens a new issue on GitHub, and **Help → Report an Issue by Email** a new email.
 - To see which version you have, choose **Cicero → About Cicero**.
