@@ -15493,6 +15493,22 @@
         }
       }
     },
+    "Glyph %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glyphe %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glyphe %@"
+          }
+        }
+      }
+    },
     "Glyphs": {
       "localizations": {
         "de": {
@@ -21091,6 +21107,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Autres copies"
+          }
+        }
+      }
+    },
+    "Other Glyphs": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weitere Glyphen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autres glyphes"
           }
         }
       }
