@@ -627,8 +627,22 @@ private final class FieldOutsideClicks {
                   let field = (window.firstResponder as? NSTextView)?.delegate as? NSTextField,
                   !field.bounds.contains(field.convert(event.locationInWindow, from: nil)) else { return event }
             window.makeFirstResponder(nil)
+            // Again once the click is handled: a click on a SwiftUI form's background hands the focus to its first text field.
+            if !Self.hitsText(event, in: window) {
+                DispatchQueue.main.async { if window.firstResponder is NSTextView { window.makeFirstResponder(nil) } }
+            }
             return event
         }
+    }
+
+    private static func hitsText(_ event: NSEvent, in window: NSWindow) -> Bool {
+        guard let content = window.contentView else { return false }
+        var view = content.hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow)
+        while let current = view {
+            if current is NSText || current is NSTextField { return true }
+            view = current.superview
+        }
+        return false
     }
 
     func stop() {
@@ -981,27 +995,6 @@ struct FlowLayout: Layout {
     }
 }
 
-private struct VariablePill: View {
-    let variable: PreviewVariable
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 2) {
-                Text("+").foregroundStyle(.secondary)
-                Text(variable.pillTitle)
-            }
-            .font(.system(size: 11))
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(Capsule().fill(.quinary))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .fixedSize()
-    }
-}
-
 struct OwnPreviewOptions {
     var text: Binding<String>
     var placeholder: String
@@ -1030,7 +1023,7 @@ private struct PreviewOptions: View {
     @Environment(AppModel.self) private var model
     let own: OwnPreviewOptions?
     @State private var field = PreviewFieldController()
-    @State private var pillsWidth: CGFloat = 0
+    @State private var outsideClicks = FieldOutsideClicks()
     private var sources: SampleSources { .shared }
 
     var body: some View {
@@ -1039,30 +1032,25 @@ private struct PreviewOptions: View {
         let waiting = own == nil && sources.loading == .presets
         Form {
             Section {
-                let showsPills = !waiting && own == nil
                 PreviewTextField(
                     text: text,
                     prompt: waiting ? String(localized: "Getting a text from Wikipedia…") : own?.placeholder ?? String(localized: "Preview text"),
                     disabled: waiting,
-                    coveredTrailing: showsPills ? pillsWidth : 0,
                     controller: field
                 )
-                .overlay(alignment: .trailing) {
-                    if showsPills {
-                        HStack(spacing: 4) {
-                            ForEach(PreviewVariable.allCases, id: \.self) { variable in
-                                VariablePill(variable: variable) { insert(variable, in: text) }
-                            }
-                        }
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pillsWidth = $0 }
-                    }
-                }
                 HStack {
                     Menu("Presets\u{200A}") {
                         if own == nil {
                             Section("Random") {
                                 RandomTextMenu(place: .presets, current: { text.wrappedValue }, wholeParagraph: false,
                                                apply: { choose($0, in: text) }, showMessage: { [model] in model.showToast($0) })
+                            }
+                            Section("Variables") {
+                                ForEach(PreviewVariable.allCases, id: \.self) { variable in
+                                    Button(variable.title, systemImage: "curlybraces") { insert(variable, in: text) }
+                                        .badge(Text(verbatim: variable.token))
+                                        .disabled(waiting)
+                                }
                             }
                         }
                         if !preview.savedPresets.isEmpty {
@@ -1116,6 +1104,8 @@ private struct PreviewOptions: View {
             }
         }
         .onChange(of: text.wrappedValue) { if own == nil { sources.stop(at: .presets) } }
+        .onAppear { outsideClicks.watch() }
+        .onDisappear { outsideClicks.stop() }
         .formStyle(.grouped)
         .popoverFormMargins()
         .frame(width: 340)
@@ -1144,91 +1134,6 @@ private struct PreviewOptions: View {
                 ValueField(title, value: value, range: range, step: step, unit: unit)
             }
         }
-    }
-}
-
-private final class CoveredTextField: NSTextField {
-    private static let gap: CGFloat = 6
-    private static let fadeWidth: CGFloat = 16
-    private let fade = CAGradientLayer()
-
-    override class var cellClass: AnyClass? {
-        get { CoveredTextFieldCell.self }
-        set {}
-    }
-
-    var covered: CGFloat = 0 {
-        didSet { if covered != oldValue { updateFade() } }
-    }
-
-    override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
-        updateFade()
-    }
-
-    private func updateFade() {
-        let width = bounds.width
-        let visibleEnd = max(0, width - covered - Self.gap)
-        let fadeStart = max(0, visibleEnd - Self.fadeWidth)
-        (cell as? CoveredTextFieldCell)?.editingWidth = covered > 0 ? fadeStart : nil
-        fitActiveEditor()
-        guard covered > 0, width > 0 else {
-            layer?.mask = nil
-            return
-        }
-        wantsLayer = true
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        fade.frame = bounds
-        fade.startPoint = CGPoint(x: 0, y: 0.5)
-        fade.endPoint = CGPoint(x: 1, y: 0.5)
-        fade.colors = [NSColor.black.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor, NSColor.clear.cgColor]
-        fade.locations = [0, fadeStart / width, visibleEnd / width, 1].map { NSNumber(value: Double($0)) }
-        layer?.mask = fade
-        CATransaction.commit()
-    }
-
-    private func fitActiveEditor() {
-        guard let cell = cell as? CoveredTextFieldCell, let editor = currentEditor() as? NSTextView,
-              let clip = editor.superview as? NSClipView, clip.superview === self else { return }
-        let available = cell.editingWidth.map { min(bounds.width, $0) } ?? bounds.width
-        let width = max(0, available - clip.frame.minX - cell.editorTrailingInset)
-        guard abs(clip.frame.width - width) > 0.01 else { return }
-        clip.setFrameSize(NSSize(width: width, height: clip.frame.height))
-        let inner = max(0, width - clip.contentInsets.left - clip.contentInsets.right)
-        editor.minSize = NSSize(width: inner, height: editor.minSize.height)
-        editor.sizeToFit()
-        editor.scrollRangeToVisible(editor.selectedRange())
-    }
-}
-
-private final class CoveredTextFieldCell: NSTextFieldCell {
-    var editingWidth: CGFloat?
-
-    private func narrowed(_ rect: NSRect) -> NSRect {
-        guard let editingWidth else { return rect }
-        var rect = rect
-        rect.size.width = min(rect.width, editingWidth)
-        return rect
-    }
-
-    private(set) var editorTrailingInset: CGFloat = 0
-
-    private func noteInset(of textObj: NSText, in rect: NSRect) {
-        guard let clip = textObj.superview, clip.superview != nil else { return }
-        editorTrailingInset = rect.maxX - clip.frame.maxX
-    }
-
-    override func edit(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, event: NSEvent?) {
-        let rect = narrowed(rect)
-        super.edit(withFrame: rect, in: controlView, editor: textObj, delegate: delegate, event: event)
-        noteInset(of: textObj, in: rect)
-    }
-
-    override func select(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, start selStart: Int, length selLength: Int) {
-        let rect = narrowed(rect)
-        super.select(withFrame: rect, in: controlView, editor: textObj, delegate: delegate, start: selStart, length: selLength)
-        noteInset(of: textObj, in: rect)
     }
 }
 
@@ -1285,13 +1190,12 @@ private struct PreviewTextField: NSViewRepresentable {
     let text: Binding<String>
     let prompt: String
     let disabled: Bool
-    let coveredTrailing: CGFloat
     let controller: PreviewFieldController
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
     func makeNSView(context: Context) -> NSTextField {
-        let field = CoveredTextField()
+        let field = NSTextField()
         field.isBordered = false
         field.isBezeled = false
         field.drawsBackground = false
@@ -1324,7 +1228,6 @@ private struct PreviewTextField: NSViewRepresentable {
     }
 
     private func apply(to field: NSTextField) {
-        (field as? CoveredTextField)?.covered = coveredTrailing
         field.placeholderString = prompt
         field.isEnabled = !disabled
         let displayed = disabled ? "" : text.wrappedValue
