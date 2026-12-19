@@ -45,6 +45,10 @@ struct MainWindow: View {
                 model.searchRules = []
                 return true
             }
+            TextEditingKeys.endSearch = { [model] in
+                model.clearSearch()
+                DispatchQueue.main.async { TextEditingKeys.mainWindow?.makeFirstResponder(nil) }
+            }
         }
         .sheet(item: Binding(get: { model.documentFonts == nil ? model.installPrompt : nil }, set: { model.installPrompt = $0 })) {
             InstallSheet(prompt: $0)
