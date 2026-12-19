@@ -399,7 +399,7 @@ struct FontList: View {
     @State private var moving: (column: FontListColumn, start: CGFloat, offset: CGFloat)?
     @State private var horizontalScroll = HorizontalScroll()
     @State private var containerWidth: CGFloat = 0
-    @State private var infoWidths: [FontListColumn: CGFloat]?
+    @State private var heldWidths: [FontListColumn: CGFloat]?
     @State private var scrollsVertically = false
     @State private var totalHeight: CGFloat = 0
     @State private var styleAnchor: SelectedStyle?
@@ -416,15 +416,8 @@ struct FontList: View {
         let sortsByCoverage = sort.map { $0.isSeries || $0.isSingleSet } ?? false
         let (rows, families) = model.fontRows(sortedBy: sort.map(model.sortOrder) ?? [], coverageColumns: sortsByCoverage ? sort.map { [$0] } ?? [] : [])
         let isEmpty = rows.isEmpty && model.hasScanned
-        let infoRoom = self.infoRoom
         let availableWidth = self.availableWidth
-        let widths = if dragWidths != nil {
-            self.widths
-        } else if infoRoom > 0 {
-            infoWidths ?? Self.narrowed(columns, widths: self.widths, visibleWidth: availableWidth, infoRoom: infoRoom)
-        } else {
-            self.widths
-        }
+        let widths = shownWidths(columns, visibleWidth: availableWidth)
         let columnsWidth = Self.totalWidth(of: columns, widths: widths)
         let contentWidth = max(availableWidth, columnsWidth)
         let moved = moving.map { MovingColumn(column: $0.column, offset: $0.offset) }
@@ -560,9 +553,9 @@ struct FontList: View {
                 model.selectedStyles.removeAll { !shown.contains($0.familyID) }
             }
         }
-        .onChange(of: model.isInfoShown) { if !$1 { infoWidths = nil } }
-        .onChange(of: visibleWidth) { infoWidths = nil }
-        .onChange(of: columns) { infoWidths = nil }
+        .onChange(of: model.isInfoShown) { _, _ in heldWidths = nil }
+        .onChange(of: visibleWidth) { heldWidths = nil }
+        .onChange(of: columns) { heldWidths = nil }
         .onChange(of: model.shownSort, initial: true) {
             if let column = model.shownSort, column.canHide, allColumns.contains(column), !shownColumns.contains(column) { setShown(true, column) }
         }
@@ -856,9 +849,9 @@ struct FontList: View {
             + FontListRow.spacing * CGFloat(columns.count)
     }
 
-    private static func narrowed(_ columns: [FontListColumn], widths: [FontListColumn: CGFloat], visibleWidth: CGFloat, infoRoom: CGFloat) -> [FontListColumn: CGFloat] {
-        guard visibleWidth > 0, infoRoom > 0 else { return widths }
-        var remaining = min(totalWidth(of: columns, widths: widths) - visibleWidth, infoRoom)
+    private static func narrowed(_ columns: [FontListColumn], widths: [FontListColumn: CGFloat], visibleWidth: CGFloat) -> [FontListColumn: CGFloat] {
+        guard visibleWidth > 0 else { return widths }
+        var remaining = totalWidth(of: columns, widths: widths) - visibleWidth
         guard remaining > 0 else { return widths }
         var result = widths
         if columns.contains(.preview) {
@@ -879,6 +872,11 @@ struct FontList: View {
             result[column] = max(column.minimumWidth, (width - colSlack * ratio).rounded(.down))
         }
         return result
+    }
+
+    private func shownWidths(_ columns: [FontListColumn], visibleWidth: CGFloat) -> [FontListColumn: CGFloat] {
+        if dragWidths != nil { return widths }
+        return heldWidths ?? Self.narrowed(columns, widths: widths, visibleWidth: visibleWidth)
     }
 
     private var widths: [FontListColumn: CGFloat] {
@@ -1127,7 +1125,7 @@ struct FontList: View {
         guard visibleWidth > 0 else { return }
         let infoRoom = self.infoRoom
         setWidths(fitted(columns, in: visibleWidth), in: columns)
-        if infoRoom > 0 { infoWidths = widths.merging(fitted(columns, in: availableWidth)) { $1 } }
+        if infoRoom > 0 { heldWidths = widths.merging(fitted(columns, in: availableWidth)) { $1 } }
     }
 
     private func fitted(_ columns: [FontListColumn], in visibleWidth: CGFloat) -> [FontListColumn: CGFloat] {
@@ -1174,7 +1172,7 @@ struct FontList: View {
         let text = saved.compactMap { column, width in
             width == column.defaultWidth ? nil : "\(column.id):\(Int(width))"
         }.sorted().joined(separator: ",")
-        infoWidths = model.isInfoShown && changed != nil ? widths : nil
+        heldWidths = changed != nil ? widths : nil
         if text != columnWidths { columnWidths = text }
     }
 }
