@@ -9,16 +9,37 @@ enum TextEditingKeys {
     static var endSearch: (() -> Void)?
     private static var searchCancel: SearchCancel?
 
+    private static var lastDownInRulesPanel = false
+    private static var swallowsClick = false
+
     static func install() {
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { event in
-            if event.type == .leftMouseDown {
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .leftMouseDragged, .leftMouseUp]) { event in
+            switch event.type {
+            case .leftMouseDown:
                 if let window = event.window, window === mainWindow { wrapSearchCancel(in: window) }
+                let inPanel = isInRulesPanel(event)
+                // AppKit counts a click on what slid under the pointer, after a rule's − shrank or closed the panel, as the second click of a double click: it would open a font.
+                swallowsClick = event.clickCount > 1 && lastDownInRulesPanel && !inPanel
+                if swallowsClick { return nil }
+                lastDownInRulesPanel = inPanel
                 unfocusFieldIfClickedOutside(event)
                 return event
+            case .leftMouseDragged, .leftMouseUp:
+                guard swallowsClick else { return event }
+                if event.type == .leftMouseUp { swallowsClick = false }
+                return nil
+            case .keyDown:
+                return handle(event, in: NSApp.keyWindow)
+            default:
+                return event
             }
-            return event.type == .keyDown ? handle(event, in: NSApp.keyWindow) : event
         }
+    }
+
+    private static func isInRulesPanel(_ event: NSEvent) -> Bool {
+        guard let panel = rulesPanelView, let window = event.window, panel.window === window else { return false }
+        return panel.bounds.contains(panel.convert(event.locationInWindow, from: nil))
     }
 
     private static func unfocusFieldIfClickedOutside(_ event: NSEvent) {
@@ -31,10 +52,7 @@ enum TextEditingKeys {
               let field = text.delegate as? NSTextField,
               !(field is NSSearchField)
         else { return }
-        if let panel = rulesPanelView, panel.window === window,
-           panel.bounds.contains(panel.convert(event.locationInWindow, from: nil)) {
-            return
-        }
+        if isInRulesPanel(event) { return }
         if field.bounds.contains(field.convert(event.locationInWindow, from: nil)) { return }
         _ = unfocusRuleField?()
     }
