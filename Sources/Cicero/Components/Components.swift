@@ -1160,7 +1160,10 @@ private struct PreviewOptions: View {
         }
         .onChange(of: text.wrappedValue) { if own == nil { sources.stop(at: .presets) } }
         .onAppear { outsideClicks.watch() }
-        .onDisappear { outsideClicks.stop() }
+        .onDisappear {
+            outsideClicks.stop()
+            field.forgetUndo()
+        }
         .formStyle(.grouped)
         .popoverFormMargins()
         .frame(width: 340)
@@ -1213,6 +1216,7 @@ private struct PreviewOptions: View {
 private final class PreviewFieldController {
     weak var field: NSTextField?
     var lastSelection: NSRange?
+    private weak var undoManager: UndoManager?
     var isUpdatingFromSwiftUI = false
 
     func resetCursor() {
@@ -1224,10 +1228,16 @@ private final class PreviewFieldController {
         let old = text.wrappedValue
         resetCursor()
         text.wrappedValue = sample
-        field?.window?.undoManager?.registerUndo(withTarget: self) { $0.replace(text, with: old) }
+        if let manager = field?.window?.undoManager { undoManager = manager }
+        undoManager?.registerUndo(withTarget: self) { $0.replace(text, with: old) }
+    }
+
+    func forgetUndo() {
+        undoManager?.removeAllActions(withTarget: self)
     }
 
     func insert(_ token: String, into text: Binding<String>) {
+        forgetUndo()
         if let field, let editor = field.currentEditor() as? NSTextView {
             if editor.hasMarkedText() { editor.unmarkText() }
             let range = editor.selectedRange()
@@ -1365,6 +1375,7 @@ private struct PreviewTextField: NSViewRepresentable {
             }
             if let editor = field.currentEditor() as? NSTextView {
                 parent.controller.lastSelection = editor.selectedRange()
+                if editor.undoManager?.isUndoing != true, editor.undoManager?.isRedoing != true { parent.controller.forgetUndo() }
             }
         }
     }
