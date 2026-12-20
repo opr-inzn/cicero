@@ -89,7 +89,10 @@ final class ToolboxWindow: NSObject, NSToolbarDelegate, NSWindowDelegate, NSWind
             try? await Task.sleep(for: .milliseconds(300))
             guard let window, self.window === window, window.isVisible || orders != nil else { return }
             self.addPage(1 - self.picker.selectedSegment, orders: orders)
-            if !window.isVisible { window.displayIfNeeded() }
+            window.displayIfNeeded()
+            CATransaction.flush()
+            // Hidden only after this first draw: AppKit draws no hidden view, and a page with alpha 0 still takes Tab focus.
+            self.showSelectedPage()
         }
     }
 
@@ -125,16 +128,19 @@ final class ToolboxWindow: NSObject, NSToolbarDelegate, NSWindowDelegate, NSWind
     @objc private func selectTab() {
         window?.makeFirstResponder(nil)
         addPage(picker.selectedSegment)
+        showSelectedPage()
+    }
+
+    private func showSelectedPage() {
         for (index, page) in pages {
-            page.alphaValue = index == picker.selectedSegment ? 1 : 0
-            if page.isHidden && index == picker.selectedSegment { page.isHidden = false }
+            let shown = index == picker.selectedSegment
+            page.alphaValue = shown ? 1 : 0
+            page.isHidden = !shown
         }
     }
 
     func windowWillClose(_ notification: Notification) {
         saveTab()
-        // AppKit can restore focus to a transparent text field when the window opens again.
-        pages[1 - picker.selectedSegment]?.isHidden = true
         releaseWhenUnused(after: .seconds(30))
     }
 
