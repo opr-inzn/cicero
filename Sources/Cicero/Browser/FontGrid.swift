@@ -378,6 +378,26 @@ private struct ScaledSampleLayout: Layout {
     }
 }
 
+private struct OverflowingLine: Layout {
+    var rightToLeft: Bool
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let size = subviews.first?.sizeThatFits(.unspecified) else { return .zero }
+        return CGSize(width: proposal.width ?? size.width, height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let subview = subviews.first else { return }
+        let width = subview.sizeThatFits(.unspecified).width
+        let x = width <= bounds.width ? bounds.midX - width / 2 : rightToLeft ? bounds.maxX - width : bounds.minX
+        subview.place(at: CGPoint(x: x, y: bounds.minY), anchor: .topLeading, proposal: .unspecified)
+    }
+
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? {
+        subviews.first.map { bounds.minY + $0.dimensions(in: .unspecified)[guide] }
+    }
+}
+
 private struct Tile: View {
     @Environment(PreviewSettings.self) private var preview
     let family: Family
@@ -423,16 +443,15 @@ private struct Tile: View {
                     .frame(height: sampleHeight)
                     .alignmentGuide(.firstTextBaseline) { $0.height / 2 + baselineBelowCentre }
                     .overlay(alignment: Alignment(horizontal: .center, vertical: .firstTextBaseline)) {
-                        FontText(
-                            text: text, face: style.face,
-                            size: preview.size, weight: weight, variations: sample.variations, features: sample.features, resolvesFigures: true,
-                            scale: { fit.scale(sample, text: text, in: $0) }, showsPlaceholder: true
-                        )
-                        .foregroundStyle(Color.ink)
-                        .minimumScaleFactor(0.4)
-                        // Its whole line, though that's higher than the sample: proposed less, it shrank to fit, drawn below the baseline it reported.
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity)
+                        OverflowingLine(rightToLeft: CTLineCreateWithAttributedString(NSAttributedString(string: text)).isRightToLeft) {
+                            FontText(
+                                text: text, face: style.face,
+                                size: preview.size, weight: weight, variations: sample.variations, features: sample.features, resolvesFigures: true,
+                                scale: { fit.scale(sample, text: text, in: $0) }, showsPlaceholder: true
+                            )
+                            .foregroundStyle(Color.ink)
+                        }
+                        .mask { Rectangle().padding(.horizontal, -FontGrid.padding).padding(.vertical, -sampleHeight) }
                     }
             }
             VStack(alignment: .leading, spacing: 2) {

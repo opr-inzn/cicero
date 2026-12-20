@@ -170,12 +170,11 @@ struct FontLine: View {
         let shown = NSMutableAttributedString(string: text, attributes: attributes)
         shown.showMissingAsNotdef(in: font)
         let line = CTLineCreateWithAttributedString(shown)
-        let lineWidth = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
-        if lineWidth > width {
+        if CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line)) > width {
             // A right-to-left line begins at its right end, so a long one keeps that end and loses its left.
-            if CTLineGetOffsetForStringIndex(line, 0, nil) > lineWidth / 2 {
+            if line.isRightToLeft {
                 context.clip(to: Path(CGRect(x: left, y: 0, width: size.width - left, height: size.height)))
-                x = left + width - lineWidth
+                x = left + CGFloat(CTLineGetPenOffsetForFlush(line, 1, Double(width)))
             } else {
                 context.clip(to: Path(CGRect(x: 0, y: 0, width: left + width, height: size.height)))
             }
@@ -187,6 +186,12 @@ struct FontLine: View {
             cg.textPosition = .zero
             CTLineDraw(line, cg)
         }
+    }
+}
+
+extension CTLine {
+    var isRightToLeft: Bool {
+        CTLineGetOffsetForStringIndex(self, 0, nil) > CTLineGetOffsetForStringIndex(self, CTLineGetStringRange(self).length, nil)
     }
 }
 
