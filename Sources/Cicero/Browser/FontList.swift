@@ -398,6 +398,7 @@ struct FontList: View {
     @State private var measuredWidths: [FontListColumn: CGFloat] = [:]
     @State private var moving: (column: FontListColumn, start: CGFloat, offset: CGFloat)?
     @State private var horizontalScroll = HorizontalScroll()
+    @State private var fitRequest = FitRequest()
     @State private var containerWidth: CGFloat = 0
     @State private var heldWidths: [FontListColumn: CGFloat]?
     @State private var scrollsVertically = false
@@ -517,6 +518,7 @@ struct FontList: View {
                 if horizontalScroll.offset != metrics.offset { horizontalScroll.offset = metrics.offset }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSScroller.preferredScrollerStyleDidChangeNotification)) { _ in updateVisibleWidth() }
+            .onChange(of: fitRequest.count) { fitToWindow(columns) }
             .topBar {
                 if !isEmpty { header(columns: columns, widths: widths, columnsWidth: columnsWidth, availableWidth: availableWidth, sort: sort).topBarTint() }
             }
@@ -559,7 +561,7 @@ struct FontList: View {
         .onChange(of: model.shownSort, initial: true) {
             if let column = model.shownSort, column.canHide, allColumns.contains(column), !shownColumns.contains(column) { setShown(true, column) }
         }
-        .focusedSceneValue(\.fitColumnsToWindow, isCovered || isEmpty ? nil : FitColumnsAction(id: ObjectIdentifier(horizontalScroll), columns: columns) { fitToWindow(columns) })
+        .focusedSceneValue(\.fitColumnsToWindow, isCovered || isEmpty ? nil : fitColumnsAction(columns))
         .focusedSceneValue(\.expandFamilies, isCovered || isEmpty ? nil : ExpandFamiliesAction(
             id: ObjectIdentifier(horizontalScroll),
             canExpand: rows.contains { $0.family.faces.count > 1 && !expandedIDs.contains($0.id) },
@@ -1121,6 +1123,12 @@ struct FontList: View {
         setWidths(fitted, in: columns, changed: changed)
     }
 
+    private func fitColumnsAction(_ columns: [FontListColumn]) -> FitColumnsAction {
+        let request = fitRequest
+        // The menu can keep an earlier copy of this action, made before the widths changed, so it only asks and this view fits with its current state.
+        return FitColumnsAction(id: ObjectIdentifier(horizontalScroll), columns: columns) { request.count += 1 }
+    }
+
     private func fitToWindow(_ columns: [FontListColumn]) {
         guard visibleWidth > 0 else { return }
         let infoRoom = self.infoRoom
@@ -1270,6 +1278,11 @@ private struct MovingColumn {
 @Observable
 private final class HorizontalScroll {
     var offset: CGFloat = 0
+}
+
+@Observable
+private final class FitRequest {
+    var count = 0
 }
 
 private struct HorizontalScrollOffset: ViewModifier {
