@@ -1128,7 +1128,7 @@ private struct PreviewOptions: View {
                 }
                 // ß in capitals is SS, as the text is set in every font, not all of which have ẞ.
                 LabeledContent("Case") {
-                    CaseButtons { choose($0.apply(to: text.wrappedValue), in: text) }
+                    CaseButtons { choose($0.apply(to: text.wrappedValue), in: text, keepsSelection: true) }
                 }
             }
             if let own {
@@ -1168,9 +1168,11 @@ private struct PreviewOptions: View {
         .wholePointHeight()
     }
 
-    private func choose(_ sample: String, in text: Binding<String>) {
+    private func choose(_ sample: String, in text: Binding<String>, keepsSelection: Bool = false) {
         if own == nil { sources.stop(at: .presets) }
-        if sample != text.wrappedValue { field.resetCursor() }
+        guard sample != text.wrappedValue else { return }
+        if field.replaceAll(with: sample, keepsSelection: keepsSelection) { return }
+        field.resetCursor()
         text.wrappedValue = sample
     }
 
@@ -1217,6 +1219,25 @@ private final class PreviewFieldController {
 
     func resetCursor() {
         lastSelection = nil
+    }
+
+    func replaceAll(with sample: String, keepsSelection: Bool) -> Bool {
+        guard let field, field.isEnabled else { return false }
+        let wasEditing = field.currentEditor() != nil
+        let previous = lastSelection
+        if !wasEditing, field.window?.makeFirstResponder(field) != true { return false }
+        guard let editor = field.currentEditor() as? NSTextView else { return false }
+        if editor.hasMarkedText() { editor.unmarkText() }
+        let kept = wasEditing ? editor.selectedRange() : previous ?? NSRange(location: (editor.string as NSString).length, length: 0)
+        let all = NSRange(location: 0, length: (editor.string as NSString).length)
+        editor.breakUndoCoalescing()
+        guard editor.shouldChangeText(in: all, replacementString: sample) else { return true }
+        editor.replaceCharacters(in: all, with: sample)
+        editor.didChangeText()
+        let length = (sample as NSString).length
+        editor.selectedRange = keepsSelection && NSMaxRange(kept) <= length ? kept : NSRange(location: length, length: 0)
+        editor.scrollRangeToVisible(editor.selectedRange())
+        return true
     }
 
     func insert(_ token: String, into text: Binding<String>) {
