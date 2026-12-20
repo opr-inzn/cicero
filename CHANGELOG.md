@@ -18,6 +18,7 @@ Each version’s notes here become its release notes on the [releases page](http
 - **Expand or collapse all families:** in the list, choose **View → Expand All** (⌥⌘→) to see the styles of every family, and **View → Collapse All** (⌥⌘←) to hide them again.
 - **Preview Pane:** in the list, choose **View → Show Preview Pane** (⇧⌘P) to see big samples of the selected fonts under the list. You can also drag a font to the bottom of the list to show it there.
 - **Cicero in French and German:** if French or German is your Mac’s language, Cicero’s menus, windows and messages are in that language. To pick a language for Cicero only, open System Settings → General → Language & Region → Applications.
+- **Better crash reports:** when Cicero crashes or stops responding, the note it sends now says where in Cicero’s code the problem happened, so it can be fixed faster. It never includes your files or fonts.
 - Performance improvements and bug fixes.
 
 ## 0.14.0
