@@ -308,7 +308,7 @@ private struct PreviewPaneItem: View {
             } else {
                 FontLine(
                     text: text, face: style.face, size: preview.paneSize, weight: style.face.styleWeight, variations: variations,
-                    features: model.searchFeatures, resolvesFigures: true, height: (preview.paneSize * 1.35).rounded(.up), showsPlaceholder: true
+                    features: model.searchFeatures, resolvesFigures: true, height: (preview.paneSize * 1.35).rounded(.up), showsPlaceholder: true, truncates: false
                 )
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

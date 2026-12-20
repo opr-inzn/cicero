@@ -101,6 +101,7 @@ struct FontLine: View {
     var resolvesFigures = false
     let height: CGFloat
     var showsPlaceholder = false
+    var truncates = true
     @State private var readPath: String?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
@@ -121,7 +122,7 @@ struct FontLine: View {
             let left = max(0, -box.minX).rounded(.up), right = max(0, box.maxX).rounded(.up)
             Canvas { context, size in
                 _ = scheme
-                Self.draw(text, font: font, in: &context, x: left, width: size.width - left - right, baseline: line.baseline - top)
+                Self.draw(text, font: font, in: &context, size: size, left: left, right: right, baseline: line.baseline - top, truncates: truncates)
             }
             .frame(height: bottom - top)
             .padding(.top, top)
@@ -161,7 +162,9 @@ struct FontLine: View {
         return (top, line, top + ascent)
     }
 
-    private static func draw(_ text: String, font: CTFont, in context: inout GraphicsContext, x: CGFloat, width: CGFloat, baseline: CGFloat) {
+    private static func draw(_ text: String, font: CTFont, in context: inout GraphicsContext, size: CGSize, left: CGFloat, right: CGFloat, baseline: CGFloat, truncates: Bool) {
+        var x = left
+        let width = size.width - left - right
         guard width > 0 else { return }
         let color = Color.ink.resolve(in: context.environment).cgColor
         let attributes: [NSAttributedString.Key: Any] = [.font: font, NSAttributedString.Key(kCTForegroundColorAttributeName as String): color]
@@ -169,7 +172,19 @@ struct FontLine: View {
         shown.showMissingAsNotdef(in: font)
         let line = CTLineCreateWithAttributedString(shown)
         let ellipsis = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: attributes))
-        let drawn = CTLineCreateTruncatedLine(line, Double(width), .end, ellipsis) ?? line
+        var drawn = line
+        if truncates {
+            drawn = CTLineCreateTruncatedLine(line, Double(width), .end, ellipsis) ?? line
+        } else {
+            let lineWidth = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+            // A right-to-left line begins at its right end, so a long one keeps that end and loses its left.
+            if lineWidth > width, CTLineGetOffsetForStringIndex(line, 0, nil) > lineWidth / 2 {
+                context.clip(to: Path(CGRect(x: left, y: 0, width: size.width - left, height: size.height)))
+                x = left + width - lineWidth
+            } else {
+                context.clip(to: Path(CGRect(x: 0, y: 0, width: left + width, height: size.height)))
+            }
+        }
         context.withCGContext { cg in
             cg.textMatrix = .identity
             cg.translateBy(x: x, y: baseline)
