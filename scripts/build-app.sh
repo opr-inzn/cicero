@@ -2,7 +2,10 @@
 # Builds build/Cicero.app. Pass --install to also copy it to /Applications.
 #   SIGN_IDENTITY  codesigning identity (default: ad-hoc "-"). A real identity also enables the hardened runtime
 #                  and a secure timestamp, as notarization needs. An ad-hoc build is a dev build (-D CICERO_DEV):
-#                  there the Delete key neither deactivates nor moves fonts to the Trash
+#                  there the Delete key neither deactivates nor moves fonts to the Trash. A dev build is signed with the
+#                  keychain's first Apple Development identity when there is one and it can sign without a prompt
+#                  (not with a locked keychain over SSH), else ad hoc
+#   DEV_SIGN_IDENTITY  the identity a dev build is signed with instead ("-" for ad hoc)
 #   MEASURE=1      compiles in the app performance runs' measurements (-D CICERO_MEASURE), for
 #                  Tests/E2E/app-perf/build-perf-app.sh only, and keeps the symbols that Instruments shows. Without it,
 #                  a binary that has them is refused, and both binaries are stripped, their symbols kept in
@@ -86,7 +89,14 @@ xcrun actool "$PWD/Resources/AppIcon.icon" --compile "$PWD/$APP/Contents/Resourc
 
 IDENTITY="${SIGN_IDENTITY:--}"
 if [[ "$IDENTITY" == "-" ]]; then
-    SIGN=(codesign --force --sign -)
+    # macOS forgets an ad-hoc build's folder permissions (Downloads, Documents) with every build, as its signature changes: a certificate keeps them.
+    DEV_IDENTITY="${DEV_SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/"Apple Development: / && !found { print $2; found = 1 }' || true)}"
+    if [[ "${DEV_IDENTITY:--}" != "-" ]]; then
+        PROBE="$(mktemp -d)/probe"
+        cp /usr/bin/true "$PROBE"
+        codesign --force --sign "$DEV_IDENTITY" "$PROBE" 2>/dev/null || DEV_IDENTITY=-
+    fi
+    SIGN=(codesign --force --sign "${DEV_IDENTITY:--}")
 else
     SIGN=(codesign --force --options runtime --timestamp --sign "$IDENTITY")
 fi

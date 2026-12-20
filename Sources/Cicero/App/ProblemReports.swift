@@ -169,6 +169,8 @@ final class ProblemReports: NSObject, MXMetricManagerSubscriber, NSSharingServic
         return notes
     }
 
+    private nonisolated static let developerIDCategory = 6
+
     // Only the exception's type and signal and offsets into Cicero's own binary: its subtype, the crash message and other images' frames can name a file or a font.
     private nonisolated static func crashNote(_ text: String) -> [String: String]? {
         guard let end = text.firstIndex(of: "\n"),
@@ -176,7 +178,8 @@ final class ProblemReports: NSObject, MXMetricManagerSubscriber, NSSharingServic
               header["bug_type"] as? String == "309",
               let body = try? JSONSerialization.jsonObject(with: Data(text[text.index(after: end)...].utf8)) as? [String: Any],
               body["codeSigningID"] as? String == Bundle.main.bundleIdentifier,
-              let team = body["codeSigningTeamID"] as? String, !team.isEmpty else { return nil }
+              let team = body["codeSigningTeamID"] as? String, !team.isEmpty,
+              body["codeSigningValidationCategory"] as? Int == developerIDCategory else { return nil }
         var note = ["Cicero.problemBuild": header["build_version"] as? String ?? ""]
         let exception = body["exception"] as? [String: Any] ?? [:]
         let kind = [exception["type"], exception["signal"]].compactMap { $0 as? String }.joined(separator: " ")

@@ -92,6 +92,9 @@ enum UsageStatistics {
     }
 
     nonisolated static var isTestBuild: Bool {
+        #if CICERO_DEV
+        return true
+        #else
         var code: SecCode?
         var staticCode: SecStaticCode?
         var information: CFDictionary?
@@ -100,5 +103,6 @@ enum UsageStatistics {
               SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &information) == errSecSuccess
         else { return true }
         return (information as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] == nil
+        #endif
     }
 }
