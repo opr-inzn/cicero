@@ -1129,9 +1129,10 @@ private struct PreviewOptions: View {
                 if showsPreviewPane, model.selection != .problems {
                     Section("Preview Pane") {
                         row(String(localized: "Size"), $preview.paneSize, range: PreviewSettings.sizes, unit: " pt")
-                        row(String(localized: "Leading"), $preview.paneLineSpacing, range: PreviewSettings.lineSpacings, step: 5, unit: "%")
-                            .disabled(!preview.paneMultipleLines)
-                            .help("Line spacing, as a percentage of the font size, when a sample takes more than one line")
+                        if preview.paneMultipleLines {
+                            row(String(localized: "Leading"), $preview.paneLineSpacing, range: PreviewSettings.lineSpacings, step: 5, unit: "%")
+                                .help("Line spacing, as a percentage of the font size, when a sample takes more than one line")
+                        }
                         Toggle("Multiple Lines", isOn: $preview.paneMultipleLines)
                             .help("Show long samples on more lines, or cut them off at the right edge")
                     }
