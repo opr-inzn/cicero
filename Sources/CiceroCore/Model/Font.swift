@@ -260,6 +260,7 @@ public struct FontFace: Hashable, Codable, Sendable, Identifiable {
 
     public func isFormat(_ format: FontFormat) -> Bool {
         if format == .collection, isInCollection { return true }
+        if format == .openTypePostScript2 { return outlines == .postScript2 }
         return (outlines?.format ?? FontFormat.of(path: path)) == format
     }
 
@@ -488,7 +489,7 @@ public enum FontOutlines: UInt8, Codable, Sendable {
     public var title: String {
         switch self {
         case .trueType, .postScript: format.title
-        case .postScript2: "\(format.title) (CFF2)"
+        case .postScript2: FontFormat.openTypePostScript2.title
         case .bitmap: "Bitmap"
         }
     }
@@ -496,6 +497,7 @@ public enum FontOutlines: UInt8, Codable, Sendable {
 
 public enum FontFormat: String, CaseIterable, Codable, Sendable {
     case openTypePostScript = "OpenType PostScript"
+    case openTypePostScript2 = "OpenType PostScript (CFF2)"
     case openTypeTrueType = "OpenType TrueType"
     case collection = "Font Collection"
     case other = "Other"
@@ -503,6 +505,7 @@ public enum FontFormat: String, CaseIterable, Codable, Sendable {
     public var title: String {
         switch self {
         case .openTypePostScript: String(localized: "OpenType PostScript")
+        case .openTypePostScript2: "\(FontFormat.openTypePostScript.title) (CFF2)"
         case .openTypeTrueType: String(localized: "OpenType TrueType")
         case .collection: String(localized: "Font Collection")
         case .other: String(localized: "Other")

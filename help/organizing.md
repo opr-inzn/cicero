@@ -240,7 +240,7 @@ To change it later, right-click it and choose **Edit Smart Folder**. To remove i
 | Weight | is, is not, is lighter than, isn’t lighter than, is heavier than, isn’t heavier than | The weights present in your library, ordered from lightest to heaviest |
 | Width | is, is not, is narrower than, isn’t narrower than, is wider than, isn’t wider than | The widths present in your library, ordered from narrowest to widest, matched from style names, variable width axes, font metadata and family names |
 | Figures | are, aren’t | Tabular, Proportional, Lining or Oldstyle, for a family with a style that has them or can turn them on |
-| Format | is, is not | OpenType PostScript, OpenType TrueType or Font Collection, read from the font, whatever the file’s name ends with |
+| Format | is, is not | OpenType PostScript, OpenType PostScript (CFF2), OpenType TrueType or Font Collection, read from the font, whatever the file’s name ends with. OpenType PostScript also finds the CFF2 fonts |
 | Number of Styles | is, is more than, is less than | A number |
 | OpenType Feature | is supported, isn’t supported | Small Capitals, Old-Style Figures, Tabular Figures, Fractions, Stylistic Sets, Swashes and others, in any of the family’s styles |
 | Embedding | is, is not | Installable, Editable, Preview & Print or Restricted: what the font’s license lets a document do with it, as its files say. A family’s is its most restrictive style’s |
