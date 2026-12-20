@@ -287,7 +287,7 @@ extension FontFace {
             fullName: fullName, weight: weight, isItalic: isItalic, isMonospaced: isMonospaced, familyClass: familyClass,
             panose: panose, letterShape: letterShape, manufacturer: manufacturer, version: version, designer: designer, vendorID: vendorID, weightAxis: weightAxis,
             width: width, axes: axes, isAtOrigin: isAtOrigin, year: year, embedding: embedding, features: features, figures: figures,
-            localizedFamilyNames: localizedFamilyNames
+            localizedFamilyNames: localizedFamilyNames, outlines: outlines, isInCollection: isInCollection
         )
     }
 }

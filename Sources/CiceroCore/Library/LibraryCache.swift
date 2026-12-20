@@ -128,8 +128,8 @@ enum LibraryCache {
                 let savedVersion = try reader.u32()
                 guard savedVersion == version || savedVersion == legacyVersion else { return nil }
                 let facesVersion = try reader.u32()
-                guard facesVersion == FaceCache.version || facesVersion == FaceCache.withoutColorAndFigures
-                    || facesVersion == FaceCache.withoutSymbols || facesVersion == FaceCache.withoutFigures else { return nil }
+                guard FaceCache.readable.contains(facesVersion) else { return nil }
+                reader.faceVersion = facesVersion
                 let fingerprint = Int(try reader.i64())
                 let families: [Family]
                 let anyStateChanged: Bool
@@ -143,6 +143,7 @@ enum LibraryCache {
                     let chunks = try lengths.map { Chunk(bytes: try reader.rawSlice($0)) }
                     let parts = chunks.concurrentMap { chunk in
                         var reader = ByteReader(buffer: chunk.bytes)
+                        reader.faceVersion = facesVersion
                         return try? decodeFamilies(&reader, legacy: false, current: current)
                     }.compactMap { $0 }
                     guard parts.count == chunkCount else { return nil }

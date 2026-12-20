@@ -304,7 +304,7 @@ private struct RuleRow: View {
         case .weight, .width, .figures:
             options(styleOptions(for: rule.field, including: rule.value))
         case .format:
-            options(FontFormat.allCases.filter { $0 != .other }.map { ($0.rawValue, Self.formatTitle($0)) })
+            options(FontFormat.allCases.filter { $0 != .other }.map { ($0.rawValue, $0.title) })
         case .styles:
             number(in: 0...999)
         case .feature:
@@ -333,11 +333,6 @@ private struct RuleRow: View {
             .frame(minWidth: 140, maxWidth: 260)
             .focusedRule(focusedRule, id: rule.id, control: 2)
             .unfocusOnReturnAndEsc(focusedRule)
-    }
-
-    private static func formatTitle(_ format: FontFormat) -> String {
-        let extensions = FontFormat.fileExtensions.filter { FontFormat.of(path: "x.\($0)") == format }.sorted()
-        return "\(format.title) (\(extensions.map { "." + $0 }.joined(separator: ", ")))"
     }
 
     @ViewBuilder

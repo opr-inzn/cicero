@@ -218,13 +218,16 @@ public struct FontFace: Hashable, Codable, Sendable, Identifiable {
     public var features: OpenTypeFeatures
     public var figures: Figures
     public var localizedFamilyNames: [String: String]
+    public var outlines: FontOutlines?
+    public var isInCollection: Bool
 
     public init(
         id: FaceID, postScriptName: String, familyName: String, styleName: String, fullName: String,
         weight: Int, isItalic: Bool, isMonospaced: Bool, isColor: Bool = false, familyClass: Int, panose: Classification? = nil, letterShape: Classification? = nil,
         manufacturer: String?, version: String?, designer: String? = nil, vendorID: String? = nil,
         weightAxis: WeightAxis?, width: Int = 5, axes: [VariationAxis] = [], isAtOrigin: Bool = false, year: Int? = nil,
-        embedding: Embedding? = nil, features: OpenTypeFeatures = [], figures: Figures = [], localizedFamilyNames: [String: String] = [:]
+        embedding: Embedding? = nil, features: OpenTypeFeatures = [], figures: Figures = [], localizedFamilyNames: [String: String] = [:],
+        outlines: FontOutlines? = nil, isInCollection: Bool = false
     ) {
         self.id = id
         self.postScriptName = postScriptName
@@ -251,7 +254,21 @@ public struct FontFace: Hashable, Codable, Sendable, Identifiable {
         self.features = features
         self.figures = figures
         self.localizedFamilyNames = localizedFamilyNames
+        self.outlines = outlines
+        self.isInCollection = isInCollection
     }
+
+    public func isFormat(_ format: FontFormat) -> Bool {
+        guard let outlines else { return FontFormat.of(path: path) == format }
+        return format == .collection ? isInCollection : outlines.format == format
+    }
+
+    public var formatTitle: String {
+        guard let outlines else { return FontFormat.of(path: path).title }
+        return isInCollection ? "\(outlines.title), \(FontFormat.collection.title)" : outlines.title
+    }
+
+    public var kind: String { outlines?.kind ?? FontFormat.fileExtension(of: path).uppercased() }
 
     public var isOrnaments: Bool {
         let name = styleName.lowercased()
@@ -448,6 +465,34 @@ public enum Classification: String, CaseIterable, Codable, Sendable {
 
     public static func localizedName(_ name: String) -> String {
         Classification(rawValue: name)?.title ?? name
+    }
+}
+
+public enum FontOutlines: UInt8, Codable, Sendable {
+    case trueType = 1, postScript, postScript2, bitmap
+
+    public var format: FontFormat {
+        switch self {
+        case .trueType: .openTypeTrueType
+        case .postScript, .postScript2: .openTypePostScript
+        case .bitmap: .other
+        }
+    }
+
+    public var title: String {
+        switch self {
+        case .trueType, .postScript: format.title
+        case .postScript2: "\(format.title) (CFF2)"
+        case .bitmap: "Bitmap"
+        }
+    }
+
+    public var kind: String {
+        switch self {
+        case .trueType: "TrueType"
+        case .postScript, .postScript2: "PostScript"
+        case .bitmap: "Bitmap"
+        }
     }
 }
 
@@ -698,12 +743,7 @@ public struct Family: Identifiable, Hashable, Sendable {
         let classification = Classification.of(name: name, faces: faces)
         let mixesSerifAndSans = Set(Classification.judged(faces).compactMap(\.letterShape)).isSuperset(of: [.serif, .sansSerif])
         var kinds: [String] = []
-        var lastPath: String?
-        for face in faces where face.face.path != lastPath {
-            lastPath = face.face.path
-            let kind = FontFormat.fileExtension(of: face.face.path).uppercased()
-            if !kinds.contains(kind) { kinds.append(kind) }
-        }
+        for face in faces where !kinds.contains(face.face.kind) { kinds.append(face.face.kind) }
         let fileKinds = kinds.sorted().joined(separator: ", ")
         let fields = Fields(
             name: name, faces: faces, state: state, folderIDs: folderIDs, manufacturer: manufacturer,

@@ -228,7 +228,7 @@ public struct FamilyFilters {
             guard let token = SearchToken(rule: SmartRule(field: rule.field, comparison: positive, value: value)) else { return { _ in negate } }
             return compare { $0.matches([token]) }
         case .format:
-            return compare { $0.faces.contains { FontFormat.of(path: $0.face.path).rawValue == value } }
+            return compare { $0.faces.contains { FontFormat(rawValue: value).map($0.face.isFormat) == true } }
         case .styles:
             let number = Int(value) ?? 0
             switch rule.comparison {

@@ -60,7 +60,7 @@ public struct FontInfo: Sendable {
             (String(localized: "Italic"), range("ital")),
             (String(localized: "Optical Size"), range("opsz")),
             (String(localized: "Glyphs"), font.map { CTFontGetGlyphCount($0).plain }),
-            (String(localized: "Format"), format(of: face, font: font)),
+            (String(localized: "Format"), face.formatTitle),
             (String(localized: "Embedding"), face.embedding?.title),
             (label(String(localized: "Copyright"), 0), name(0, kCTFontCopyrightNameKey)),
         ]
@@ -74,19 +74,5 @@ public struct FontInfo: Sendable {
             cache[cacheKey] = info
         }
         return info
-    }
-
-    private static func format(of face: FontFace, font: CTFont?) -> String {
-        let format = FontFormat.of(path: face.path)
-        guard let font, let list = CTFontCopyAvailableTables(font, []) else { return format.title }
-        let tags = Set((0..<CFArrayGetCount(list)).map { index in
-            let tag = UInt32(truncatingIfNeeded: UInt(bitPattern: CFArrayGetValueAtIndex(list, index)))
-            return String(decoding: [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: tag >> $0) }, as: UTF8.self)
-        })
-        var outlines = [("glyf", FontFormat.openTypeTrueType.title), ("CFF ", FontFormat.openTypePostScript.title),
-                        ("CFF2", "\(FontFormat.openTypePostScript.title) (CFF2)")].filter { tags.contains($0.0) }.map(\.1)
-        if outlines.isEmpty, let bitmap = ["sbix", "CBDT", "EBDT", "bdat"].first(where: tags.contains) { outlines = ["Bitmap (\(bitmap))"] }
-        guard !outlines.isEmpty else { return format.title }
-        return (outlines + (format == .collection ? [format.title] : [])).joined(separator: ", ")
     }
 }

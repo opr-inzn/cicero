@@ -33,7 +33,7 @@ One row per family, under column headers:
 | GF Latin, GF Cyrillic, GF Greek | The largest Google Fonts set of that script it has, like “Plus” (hidden at first) |
 | A single character set | Any other set: a Unicode block, GF Latin African or one of your own. A checkmark when the family has all of it, “12 missing” when it lacks a few, nothing when it has none of it (hidden at first) |
 | Date Added | When the font arrived on your Mac (hidden at first) |
-| Format | OpenType PostScript, OpenType TrueType, Font Collection and so on (hidden at first) |
+| Format | how the fonts draw their glyphs: PostScript, TrueType or Bitmap, whatever the file’s name ends with (hidden at first) |
 
 - **Sort:** click a column header. Click it again to reverse the order. A character set column sorts by the largest set a family has, or by how many of the set’s characters it has.
 - **Show or hide columns:** right-click the headers. The character set columns are under **Coverage** in that menu: Latin S–XL, Adobe Latin, the GF sets and the Unicode blocks, then your own sets. Status, Name and Preview always show.
@@ -46,7 +46,7 @@ Cicero remembers the columns you show and their widths. When the window gets nar
 
 ### Grid
 
-One tile per family, with a large sample (“Aa Gg 123”, or your own preview text), the name, with the family’s stars at the right if you’ve [rated](organizing.md#ratings) it and a note symbol if it has a [note](organizing.md#notes), what the family’s styles span, like “9 Weights · 3 Widths” or “8 Weights · 16 Styles”, and, at the bottom right, what kind of files it comes in, like “OTF” or “TTF”. A variable family has a **Variable** tag at the top left (see [Status tags](#status-tags)). Hold the pointer over the caption to read all of it.
+One tile per family, with a large sample (“Aa Gg 123”, or your own preview text), the name, with the family’s stars at the right if you’ve [rated](organizing.md#ratings) it and a note symbol if it has a [note](organizing.md#notes), what the family’s styles span, like “9 Weights · 3 Widths” or “8 Weights · 16 Styles”, and, at the bottom right, how its fonts draw their glyphs, like “PostScript” or “TrueType”. A variable family has a **Variable** tag at the top left (see [Status tags](#status-tags)). Hold the pointer over the caption to read all of it.
 
 The tiles fit the type: **Size** in [Preview Options](#change-the-preview-text-and-size) makes it bigger or smaller, and the tiles grow and shrink around it. Every font is at the size you chose: the tiles are as wide as the fonts in your library need, monospaced and wide fonts included, and they keep that width in every list and search, so the rows don’t change as you click from one to the next. Only the widest few, like fonts with long swashes or very extended ones, are drawn a little smaller, and they still grow and shrink with the rest. With the Info panel open, every sample is a little smaller, all alike, so the tiles keep their places, and **Size** in Preview Options says how big they are then, like 37 pt for 48; closing the panel brings back your size. Small type gives low tiles, up to five in a row; bigger type gives fewer, bigger tiles, down to one in a row, as wide as your preview text needs. The letters sit on one line across all the tiles, centred in them. However many tiles are in a row, they fill the window’s width, and wider tiles are taller. Opening the Info panel makes them narrower, not fewer.
 

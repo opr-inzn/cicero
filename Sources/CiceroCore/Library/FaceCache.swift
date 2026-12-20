@@ -27,10 +27,12 @@ extension Classification {
 
 enum FaceCache {
     private static let magic: UInt32 = 0x4346_5450
-    static let version: UInt32 = 14
+    static let version: UInt32 = 15
+    static let withoutOutlines: UInt32 = 14
     static let withoutColorAndFigures: UInt32 = 13
     static let withoutSymbols: UInt32 = 12
     static let withoutFigures: UInt32 = 11
+    static let readable: Set<UInt32> = [version, withoutOutlines, withoutColorAndFigures, withoutSymbols, withoutFigures]
 
     static func encode(_ files: [String: CachedFile]) -> Data {
         var writer = ByteWriter()
@@ -71,7 +73,8 @@ enum FaceCache {
             do {
                 guard try reader.u32() == magic else { return nil }
                 let saved = try reader.u32()
-                guard saved == version || saved == withoutColorAndFigures || saved == withoutSymbols || saved == withoutFigures else { return nil }
+                guard readable.contains(saved) else { return nil }
+                reader.faceVersion = saved
                 let count = Int(try reader.u32())
                 var files: [String: CachedFile] = [:]
                 files.reserveCapacity(min(count, reader.remaining / 32))
@@ -186,6 +189,7 @@ struct ByteWriter {
             write(language)
             write(name)
         }
+        write(UInt8(face.outlines?.rawValue ?? 0) | (face.isInCollection ? 0x80 : 0))
     }
 }
 
@@ -194,6 +198,7 @@ struct ByteReader {
 
     let buffer: UnsafeRawBufferPointer
     var offset = 0
+    var faceVersion = FaceCache.version
 
     init(buffer: UnsafeRawBufferPointer) {
         self.buffer = buffer
@@ -304,6 +309,8 @@ struct ByteReader {
             let language = try string()
             localizedFamilyNames[language] = try string()
         }
+        let format = faceVersion == FaceCache.version ? try u8() : 0
+        guard format & 0x7F == 0 || FontOutlines(rawValue: format & 0x7F) != nil else { throw Truncated() }
         var axis: WeightAxis?
         if let minimum, let maximum, let defaultValue {
             axis = WeightAxis(minimum: minimum, maximum: maximum, defaultValue: defaultValue)
@@ -314,7 +321,8 @@ struct ByteReader {
             isMonospaced: flags & 2 != 0, isColor: flags & 128 != 0, familyClass: familyClass, panose: panose, letterShape: letterShape, manufacturer: manufacturer,
             version: version, designer: designer, vendorID: vendorID, weightAxis: axis, width: width, axes: axes,
             isAtOrigin: flags & 4 != 0, year: year == 0 ? nil : year, embedding: embedding == 0 ? nil : Embedding.allCases[embedding - 1], features: features,
-            figures: Figures(rawValue: flags >> 3 & 0x0F), localizedFamilyNames: localizedFamilyNames
+            figures: Figures(rawValue: flags >> 3 & 0x0F), localizedFamilyNames: localizedFamilyNames,
+            outlines: FontOutlines(rawValue: format & 0x7F), isInCollection: format & 0x80 != 0
         )
     }
 }

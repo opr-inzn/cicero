@@ -4,10 +4,14 @@ import Foundation
 enum FontFileReader {
     static func faces(atPath path: String) -> [FontFace] {
         let descriptors = FontFiles.descriptors(at: path)
+        let isCollection = isCollection(atPath: path)
         var axes: [Data: [[String: Any]]] = [:]
         var faces: [ReadFace] = []
         for (index, descriptor) in descriptors.enumerated() {
-            if let face = face(from: descriptor, id: FaceID(path: path, index: index), axes: &axes) { faces.append(face) }
+            if var face = face(from: descriptor, id: FaceID(path: path, index: index), axes: &axes) {
+                face.face.isInCollection = isCollection
+                faces.append(face)
+            }
         }
         return withoutAddedDefaults(faces)
     }
@@ -23,6 +27,12 @@ enum FontFileReader {
         faces.filter { read in
             !read.isAddedDefault || !faces.contains { !$0.isAddedDefault && $0.fvar == read.fvar && $0.face.isAtOrigin }
         }.map(\.face)
+    }
+
+    private static func isCollection(atPath path: String) -> Bool {
+        guard let handle = FileHandle(forReadingAtPath: path) else { return false }
+        defer { try? handle.close() }
+        return (try? handle.read(upToCount: 4)) == Data("ttcf".utf8)
     }
 
     static func dateAdded(atPath path: String) -> Date? {
@@ -92,7 +102,8 @@ enum FontFileReader {
             embedding: embedding(os2),
             features: features,
             figures: figures(of: font, features: features),
-            localizedFamilyNames: LocalizedNames.familyNames(nameTable, besides: familyName)
+            localizedFamilyNames: LocalizedNames.familyNames(nameTable, besides: familyName),
+            outlines: outlines(of: font)
         )
         return ReadFace(face: face, fvar: fvar, isAddedDefault: instance.isEmpty && fvar.map(leavesDefaultUnnamed) == true)
     }
@@ -154,6 +165,17 @@ enum FontFileReader {
     }
 
     private static let morxTag: UInt32 = 0x6D6F_7278
+
+    private static let outlineTables: [(CTFontTableTag, FontOutlines)] = [
+        (0x676C_7966, .trueType), (0x4346_4620, .postScript), (0x4346_4632, .postScript2),
+        (0x7362_6978, .bitmap), (0x4342_4454, .bitmap), (0x4542_4454, .bitmap), (0x6264_6174, .bitmap),
+    ]
+
+    private static func outlines(of font: CTFont) -> FontOutlines? {
+        guard let list = CTFontCopyAvailableTables(font, []) else { return nil }
+        let tags = Set((0..<CFArrayGetCount(list)).map { CTFontTableTag(UInt(bitPattern: CFArrayGetValueAtIndex(list, $0))) })
+        return outlineTables.first { tags.contains($0.0) }?.1
+    }
 
     static func embedding(_ table: Data?) -> Embedding? {
         guard let table, table.count >= 10 else { return nil }
