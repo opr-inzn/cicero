@@ -16,28 +16,31 @@ final class ProblemReports: NSObject, MXMetricManagerSubscriber, NSSharingServic
         let since = UserDefaults.standard.object(forKey: Self.checkedKey) as? Date
         let now = Date.now
         Task.detached(priority: .utility) {
-            let builds = since.map { Self.saveCrashes(since: $0, until: now) } ?? []
+            let notes = since.map { Self.saveCrashes(since: $0, until: now) } ?? []
             await MainActor.run {
                 UserDefaults.standard.set(now, forKey: Self.checkedKey)
-                UsageStatistics.sendProblems("Cicero.crash", builds: builds)
+                UsageStatistics.sendProblems("Cicero.crash", notes: notes)
                 self.askSoon()
             }
         }
     }
 
     nonisolated func didReceive(_ payloads: [MXDiagnosticPayload]) {
-        var builds: [String] = []
+        var notes: [[String: String]] = []
         for payload in payloads {
-            for hang in payload.hangDiagnostics ?? [] where hang.hangDuration.converted(to: .seconds).value >= Self.shortestFreeze {
+            for hang in payload.hangDiagnostics ?? [] {
+                let seconds = hang.hangDuration.converted(to: .seconds).value
+                guard seconds >= Self.shortestFreeze else { continue }
+                let json = hang.jsonRepresentation()
                 let name = "Cicero-freeze-\(Self.stamp(payload.timeStampEnd))-\(UUID().uuidString.prefix(8)).json"
-                if Self.save(String(decoding: hang.jsonRepresentation(), as: UTF8.self), named: name) {
-                    builds.append(hang.metaData.applicationBuildVersion)
+                if Self.save(String(decoding: json, as: UTF8.self), named: name) {
+                    notes.append(Self.freezeNote(json, build: hang.metaData.applicationBuildVersion, seconds: seconds))
                 }
             }
         }
-        guard !builds.isEmpty else { return }
+        guard !notes.isEmpty else { return }
         Task { @MainActor in
-            UsageStatistics.sendProblems("Cicero.freeze", builds: builds)
+            UsageStatistics.sendProblems("Cicero.freeze", notes: notes)
             self.askSoon()
         }
     }
@@ -151,29 +154,70 @@ final class ProblemReports: NSObject, MXMetricManagerSubscriber, NSSharingServic
         }
     }
 
-    private nonisolated static func saveCrashes(since: Date, until: Date) -> [String] {
+    private nonisolated static func saveCrashes(since: Date, until: Date) -> [[String: String]] {
         let logs = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/DiagnosticReports", isDirectory: true)
         let files = (try? FileManager.default.contentsOfDirectory(at: logs, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-        var builds: [String] = []
+        var notes: [[String: String]] = []
         for file in files where file.pathExtension == "ips" && file.lastPathComponent.hasPrefix("Cicero-") {
             guard let date = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
                   date > since, date <= until,
                   let text = try? String(contentsOf: file, encoding: .utf8),
-                  let build = crashBuild(text),
+                  let note = crashNote(text),
                   save(text, named: file.lastPathComponent) else { continue }
-            builds.append(build)
+            notes.append(note)
         }
-        return builds
+        return notes
     }
 
-    private nonisolated static func crashBuild(_ text: String) -> String? {
+    // Only the exception's type and signal and offsets into Cicero's own binary: its subtype, the crash message and other images' frames can name a file or a font.
+    private nonisolated static func crashNote(_ text: String) -> [String: String]? {
         guard let end = text.firstIndex(of: "\n"),
               let header = try? JSONSerialization.jsonObject(with: Data(text[..<end].utf8)) as? [String: Any],
               header["bug_type"] as? String == "309",
               let body = try? JSONSerialization.jsonObject(with: Data(text[text.index(after: end)...].utf8)) as? [String: Any],
               body["codeSigningID"] as? String == Bundle.main.bundleIdentifier,
               let team = body["codeSigningTeamID"] as? String, !team.isEmpty else { return nil }
-        return header["build_version"] as? String ?? ""
+        var note = ["Cicero.problemBuild": header["build_version"] as? String ?? ""]
+        let exception = body["exception"] as? [String: Any] ?? [:]
+        let kind = [exception["type"], exception["signal"]].compactMap { $0 as? String }.joined(separator: " ")
+        if !kind.isEmpty { note["Cicero.problemKind"] = kind }
+        let images = body["usedImages"] as? [[String: Any]] ?? []
+        let threads = body["threads"] as? [[String: Any]] ?? []
+        if let index = images.firstIndex(where: { $0["name"] as? String == "Cicero" }),
+           let uuid = images[index]["uuid"] as? String,
+           let thread = threads.first(where: { $0["triggered"] as? Bool == true }) {
+            let offsets = (thread["frames"] as? [[String: Any]] ?? []).filter { $0["imageIndex"] as? Int == index }.compactMap { $0["imageOffset"] as? Int }
+            note["Cicero.problemPlace"] = place(uuid, offsets)
+        }
+        return note
+    }
+
+    private nonisolated static func freezeNote(_ json: Data, build: String, seconds: Double) -> [String: String] {
+        var note = ["Cicero.problemBuild": build, "Cicero.problemKind": "freeze", "Cicero.problemSeconds": String(Int(seconds.rounded()))]
+        guard let report = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
+              let stacks = (report["callStackTree"] as? [String: Any])?["callStacks"] as? [[String: Any]],
+              let stack = stacks.first(where: { $0["threadAttributed"] as? Bool == true }) ?? stacks.first else { return note }
+        var uuid: String?
+        var offsets: [Int] = []
+        let mostSampled = { (frames: Any?) in (frames as? [[String: Any]])?.max { ($0["sampleCount"] as? Int ?? 0) < ($1["sampleCount"] as? Int ?? 0) } }
+        var frame = mostSampled(stack["callStackRootFrames"])
+        while let current = frame, offsets.count < placesSent {
+            if current["binaryName"] as? String == "Cicero", let id = current["binaryUUID"] as? String, uuid == nil || uuid == id,
+               let offset = current["offsetIntoBinaryTextSegment"] as? Int {
+                uuid = id
+                offsets.append(offset)
+            }
+            frame = mostSampled(current["subFrames"])
+        }
+        if let uuid { note["Cicero.problemPlace"] = place(uuid, offsets) }
+        return note
+    }
+
+    private nonisolated static let placesSent = 6
+
+    private nonisolated static func place(_ uuid: String, _ offsets: [Int]) -> String? {
+        guard !offsets.isEmpty else { return nil }
+        return uuid.replacingOccurrences(of: "-", with: "").lowercased() + ":" + offsets.prefix(placesSent).map { String($0, radix: 16) }.joined(separator: ",")
     }
 
     private nonisolated static func save(_ text: String, named name: String) -> Bool {

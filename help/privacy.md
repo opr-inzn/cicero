@@ -8,7 +8,7 @@ The full [privacy policy](https://cicero.maximilianinzinger.com/privacy), for Ci
 
 ## When Cicero goes online
 
-- **Each time it opens**, to count how many people use Cicero, and when it finds that it crashed or froze, to count how often, while **Share usage statistics** is on, under **Updates** in **Preferences → General**. It’s on at first. See [Usage statistics](#usage-statistics).
+- **Each time it opens**, to count how many people use Cicero, and when it finds that it crashed or froze, to count how often and see where in its code, while **Share usage statistics** is on, under **Updates** in **Preferences → General**. It’s on at first. See [Usage statistics](#usage-statistics).
 - **To check GitHub for a new version** of Cicero, and to download it. While **Install updates automatically** is on, Cicero downloads it by itself, else only when you choose to install it. Cicero checks by itself, each time it opens and every 4 hours while it stays open, as long as **Check for updates automatically** is on, under **Updates** in **Preferences → General**. It’s on at first. Turn it off, and Cicero only checks when you choose **Cicero → Check for Updates**
 - **To get a text from Wikipedia**, when you choose **Wikipedia** in the preview text’s **Presets** menu or on a font page, or use `cicero compare --sample wikipedia`. Cicero asks Wikipedia for a random article in the language you chose. Wikipedia receives your IP address and Cicero’s version, but the request doesn’t include your fonts, your library or anything you typed. See the [Wikimedia privacy policy](https://foundation.wikimedia.org/wiki/Policy:Privacy_policy).
 
@@ -29,7 +29,7 @@ Each time Cicero opens, it sends [TelemetryDeck](https://telemetrydeck.com), a G
 
 The first time, it also sends a second note saying your Mac is new, with that day’s date, to count how many people start using Cicero.
 
-When Cicero quit unexpectedly or stopped responding for 2 seconds or more, it sends one more note for each time, with the same information and the build number of the version that had the problem. The note doesn’t say what went wrong. It goes even if you don’t send the [problem report](#problem-reports).
+When Cicero quit unexpectedly or stopped responding for 2 seconds or more, it sends one more note for each time, with the same information, the build number of the version that had the problem, and where in Cicero’s code it went wrong: the type of crash, or for how many seconds Cicero stopped responding, and up to 6 places in Cicero’s own code, as numbers. The note doesn’t include the error message, or anything about your files or fonts. It goes even if you don’t send the [problem report](#problem-reports).
 
 That’s all: not your name, your Mac’s name, where you are or anything about your fonts. TelemetryDeck sees your IP address, as any website does, but doesn’t store it, and hashes the number again before it keeps it. The code that sends the note is in [UsageStatistics.swift](https://github.com/opr-inzn/cicero/blob/main/Sources/Cicero/App/UsageStatistics.swift).
 

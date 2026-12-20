@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # Prints a problem report from Cicero (a crash's .ips file or a freeze's .json file) with the names of Cicero's functions.
 #   scripts/symbolicate.py <report> [<dSYM folder>...]
+# With --places, reads the Cicero.problemPlace values of crash and freeze signals, one a line, from standard input,
+# and prints each different one with how often it came and the names of its functions.
+#   scripts/symbolicate.py --places [<dSYM folder>...] < places.txt
 # It looks for the build's debug symbols in the folders given, else in $DSYM_ARCHIVE (as release.sh keeps them,
 # default ~/Library/Application Support/Cicero Releases/dSYMs) and in build/dSYMs.
 import json
@@ -89,6 +92,23 @@ def freeze(report, dwarfs):
         show(stack.get("callStackRootFrames", []), 1)
 
 
+def places(lines, dwarfs):
+    counts = {}
+    for line in lines:
+        if line.strip():
+            counts[line.strip()] = counts.get(line.strip(), 0) + 1
+    parsed = {}
+    for place in counts:
+        uuid, _, offsets = place.partition(":")
+        parsed[place] = [(uuid.lower(), int(o, 16)) for o in offsets.split(",") if o]
+    found = lookup([f for frames in parsed.values() for f in frames], dwarfs)
+    for place, count in sorted(counts.items(), key=lambda c: -c[1]):
+        uuid = place.partition(":")[0]
+        print(f"\n{count} times{'' if uuid.lower() in dwarfs else ', no symbols for ' + uuid}")
+        for depth, frame in enumerate(parsed[place]):
+            print(f"{depth:3} {found.get(frame, hex(frame[1]))}")
+
+
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__ or "usage: scripts/symbolicate.py <report> [<dSYM folder>...]")
@@ -97,6 +117,9 @@ def main():
         os.path.join(os.path.dirname(__file__), "..", "build", "dSYMs"),
     ]
     dwarfs = dwarf_files([f for f in folders if os.path.isdir(f)])
+    if sys.argv[1] == "--places":
+        places(sys.stdin, dwarfs)
+        return
     with open(sys.argv[1], encoding="utf-8") as file:
         text = file.read()
     if text.lstrip().startswith("{") and "\n" in text.strip() and text.split("\n", 1)[0].strip().endswith("}"):

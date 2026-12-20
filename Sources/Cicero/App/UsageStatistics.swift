@@ -29,9 +29,9 @@ enum UsageStatistics {
         }
     }
 
-    static func sendProblems(_ type: String, builds: [String]) {
-        guard !builds.isEmpty, let (id, version, build) = sender() else { return }
-        let signals = builds.map { Signal(type: type, parameters: ["Cicero.problemBuild": $0]) }
+    static func sendProblems(_ type: String, notes: [[String: String]]) {
+        guard !notes.isEmpty, let (id, version, build) = sender() else { return }
+        let signals = notes.map { Signal(type: type, parameters: $0) }
         DispatchQueue.global(qos: .utility).async { send(signals, id: id, version: version, build: build) {} }
     }
 
