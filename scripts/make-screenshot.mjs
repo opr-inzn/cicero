@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// Draws docs/screenshot.png, the README's picture of Cicero, from the website's showcase: the live
-// window on its warm grey panel, as cicero-website's showcase.js builds it, so it shows whatever the
-// website's window shows. Update that window first when Cicero's look changes, then run this.
+// Draws docs/screenshot.png, the README's picture of Cicero, from the website's hero: the live window
+// on its blue wallpaper, as cicero-website's showcase.js builds it, so it shows whatever the website's
+// window shows. Update that window first when Cicero's look changes, then run this.
 //
 //     scripts/make-screenshot.mjs path/to/cicero-website [out.png]
 //
-// Builds the website into a temporary folder, serves it, and captures the panel at 2x in headless
-// Chrome (CHROME overrides its path), in light mode and with reduced motion so the window stays on the
-// grid it starts with, the page around the panel transparent so its rounded corners are see-through.
-// Then it crops to the rows the panel covers and, if ImageOptim is installed, compresses the PNG with it.
+// Builds the website into a temporary folder, serves it, and captures the window with some wallpaper
+// around it at 2x in headless Chrome (CHROME overrides its path, any Chromium works), in light mode and
+// with reduced motion so the window stays on the grid it starts with. Then it rounds the picture's
+// corners as the hero's are and, if ImageOptim is installed, compresses the PNG with it.
 // Needs Node 22 or newer (its fetch, WebSocket and zlib.crc32) and nothing else.
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -45,8 +45,8 @@ try {
     "--hide-scrollbars", "--no-first-run", "--no-default-browser-check", "about:blank"], { stdio: "ignore" });
   const port = await debuggingPort(profile);
 
-  const raw = await capture(port, `http://127.0.0.1:${server.address().port}/`);
-  const png = cropToPanel(raw);
+  const { shot, radius } = await capture(port, `http://127.0.0.1:${server.address().port}/`);
+  const png = roundCorners(shot, radius * 2);
   writeFileSync(out, png.data);
   console.log(`Wrote ${out}, ${png.width}×${png.height}`);
   await optimize(out);
@@ -123,27 +123,25 @@ async function capture(port, url) {
   await evaluate("document.fonts.ready.then(() => new Promise((r) => setTimeout(r, 2500)))");
   const rect = await evaluate(`(() => {
     const style = document.createElement("style");
-    style.textContent = "html, body { background: transparent !important; }";
+    style.textContent = "[data-tabs] { visibility: hidden !important; }";
     document.head.append(style);
-    const panel = document.querySelector("[data-stage]").parentElement;
-    // The window's shadow runs past the panel's bottom. On the page it's lost in the white, here it would show.
-    panel.style.overflow = "hidden";
-    const r = panel.getBoundingClientRect();
-    return { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height };
+    const r = document.querySelector("[data-stage]").getBoundingClientRect();
+    const radius = parseFloat(getComputedStyle(document.querySelector("[data-hero]")).borderTopLeftRadius);
+    const pad = 48;
+    return { x: Math.round(r.x + scrollX - pad), y: Math.round(r.y + scrollY - pad),
+      width: Math.round(r.width + 2 * pad), height: Math.round(r.height + 2 * pad), radius };
   })()`);
-  await send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
   await wait(500);
   const shot = await send("Page.captureScreenshot", {
     format: "png",
-    clip: { x: rect.x, y: Math.floor(rect.y) - 2, width: rect.width, height: Math.ceil(rect.height) + 4, scale: 1 },
+    clip: { x: rect.x, y: rect.y, width: rect.width, height: rect.height, scale: 1 },
     captureBeyondViewport: true,
   });
   ws.close();
-  return Buffer.from(shot.data, "base64");
+  return { shot: Buffer.from(shot.data, "base64"), radius: rect.radius };
 }
 
-// Keeps the rows that are opaque in the middle, where the panel covers them fully: its top and bottom edges fall between pixels, so the rows they cross are only partly covered.
-function cropToPanel(png) {
+function roundCorners(png, radius) {
   const chunks = [];
   for (let at = 8; at < png.length;) {
     const length = png.readUInt32BE(at);
@@ -152,42 +150,50 @@ function cropToPanel(png) {
   }
   const header = chunks.find((c) => c.type === "IHDR").data;
   const width = header.readUInt32BE(0), height = header.readUInt32BE(4);
-  if (header[8] !== 8 || header[9] !== 6 || header[12] !== 0) throw new Error("Expected an 8-bit RGBA PNG.");
+  const channels = { 2: 3, 6: 4 }[header[9]];
+  if (header[8] !== 8 || !channels || header[12] !== 0) throw new Error("Expected an 8-bit RGB or RGBA PNG.");
   const filtered = inflateSync(Buffer.concat(chunks.filter((c) => c.type === "IDAT").map((c) => c.data)));
-  const stride = width * 4;
+  const stride = width * channels;
 
   const pixels = Buffer.alloc(stride * height);
   for (let y = 0; y < height; y++) {
     const filter = filtered[y * (stride + 1)];
     const row = filtered.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
     for (let i = 0; i < stride; i++) {
-      const a = i >= 4 ? pixels[y * stride + i - 4] : 0;
+      const a = i >= channels ? pixels[y * stride + i - channels] : 0;
       const b = y > 0 ? pixels[(y - 1) * stride + i] : 0;
-      const c = i >= 4 && y > 0 ? pixels[(y - 1) * stride + i - 4] : 0;
+      const c = i >= channels && y > 0 ? pixels[(y - 1) * stride + i - channels] : 0;
       const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
       const predictor = [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][filter];
       pixels[y * stride + i] = (row[i] + predictor) & 0xff;
     }
   }
-  const middle = Math.floor(width / 2) * 4 + 3;
-  const opaque = [...Array(height).keys()].filter((y) => pixels[y * stride + middle] === 255);
-  const top = opaque[0], bottom = opaque.at(-1) + 1;
-  if (opaque.length !== bottom - top) throw new Error("The panel isn't opaque all the way down.");
 
-  // Each row keeps its filtered bytes, as they only refer to the row above, except the first, which has no row above any more and is written unfiltered.
-  const rows = [Buffer.concat([Buffer.from([0]), pixels.subarray(top * stride, (top + 1) * stride)])];
-  rows.push(filtered.subarray((top + 1) * (stride + 1), bottom * (stride + 1)));
-  const croppedHeader = Buffer.from(header);
-  croppedHeader.writeUInt32BE(bottom - top, 4);
+  const rows = [];
+  for (let y = 0; y < height; y++) {
+    const row = Buffer.alloc(1 + width * 4);
+    for (let x = 0; x < width; x++) {
+      const from = y * stride + x * channels, to = 1 + x * 4;
+      pixels.copy(row, to, from, from + 3);
+      let alpha = channels === 4 ? pixels[from + 3] : 255;
+      const dx = Math.max(radius - x - 0.5, x + 0.5 - (width - radius), 0);
+      const dy = Math.max(radius - y - 0.5, y + 0.5 - (height - radius), 0);
+      if (dx > 0 && dy > 0) alpha = Math.round(alpha * Math.min(Math.max(radius - Math.hypot(dx, dy) + 0.5, 0), 1));
+      row[to + 3] = alpha;
+    }
+    rows.push(row);
+  }
+  const roundedHeader = Buffer.from(header);
+  roundedHeader[9] = 6;
   const chunk = (type, data) => {
     const length = Buffer.alloc(4), crc = Buffer.alloc(4);
     length.writeUInt32BE(data.length);
     crc.writeUInt32BE(crc32(data, crc32(type)));
     return Buffer.concat([length, Buffer.from(type, "latin1"), data, crc]);
   };
-  const data = Buffer.concat([png.subarray(0, 8), chunk("IHDR", croppedHeader),
+  const data = Buffer.concat([png.subarray(0, 8), chunk("IHDR", roundedHeader),
     chunk("IDAT", deflateSync(Buffer.concat(rows), { level: 9 })), chunk("IEND", Buffer.alloc(0))]);
-  return { data, width, height: bottom - top };
+  return { data, width, height };
 }
 
 async function optimize(file) {
