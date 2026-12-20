@@ -77,6 +77,7 @@ final class Updates {
     @ObservationIgnored private var sessionChanges = 0
     @ObservationIgnored private var checkWhenReady = false
     @ObservationIgnored private var checkTrackWhenReady = false
+    @ObservationIgnored private var checkOnLaunch = false
     @ObservationIgnored private var installReady: (() -> Void)?
     @ObservationIgnored private var readyBuild: String?
     @ObservationIgnored private var downloadNewestWhenReady = false
@@ -122,11 +123,11 @@ final class Updates {
         #endif
         guard isAvailable else { return }
         controller.startUpdater()
-        if checksAutomatically {
+        if checksAutomatically, controller.updater.canCheckForUpdates {
             status = .checking
-            DispatchQueue.main.async { [weak self] in
-                self?.controller.updater.checkForUpdatesInBackground()
-            }
+            checkOnLaunch = true
+            // Sparkle's own launch cycle runs first and keeps a session open while it probes, so a direct background check here would be refused silently.
+            DispatchQueue.main.async { [weak self] in self?.checkIfWaiting() }
         }
         lookTimer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.lookIfDue() }
@@ -325,6 +326,13 @@ final class Updates {
             checkingNewTrack = true
             status = .checking
             controller.updater.checkForUpdateInformation()
+        } else if checkOnLaunch, !sessionOpen {
+            checkOnLaunch = false
+            if checksAutomatically {
+                controller.updater.checkForUpdatesInBackground()
+            } else if status == .checking {
+                status = .idle
+            }
         }
     }
 
@@ -416,6 +424,7 @@ final class Updates {
     }
 
     fileprivate func finished(error: Error?) {
+        checkOnLaunch = false
         let wasCheckingTrack = checkingNewTrack
         checkingNewTrack = false
         let removedInstaller = self.removedInstaller
@@ -427,7 +436,7 @@ final class Updates {
         }
         guard let error = error as NSError? else {
             if isInstalling { stopInstalling() }
-            if wasCheckingTrack, status == .checking { status = .idle }
+            if status == .checking { status = .idle }
             if installWhenReady, readyVersion == nil, !downloadNewestWhenReady {
                 installWhenReady = false
                 switching = nil
