@@ -180,7 +180,7 @@ Closing every window leaves Cicero running, so app folders and Adobe documents' 
   GF Greek (hidden; largest of each script's Google sets, shown as "Plus"; GF Latin African branches off
   Core, so it isn't in the series) · any set no series covers: a Unicode block, GF Latin African, a custom
   set (hidden; ✓ when the family has all of it, "12 missing" when some) · Date Added (hidden) · Format
-  (hidden; PostScript, TrueType or Bitmap from the fonts' tables, as the Info panel's Format). The headers are a bar under the toolbar (`safeAreaBar`, with the hard scroll edge effect), so
+  (hidden; `FontFace.kind`, as on the grid tiles). The headers are a bar under the toolbar (`safeAreaBar`, with the hard scroll edge effect), so
   the rows go under both together. Click a header to sort by it, again to reverse; right-click the headers to
   show or hide columns, the character set columns (series, then built-in single sets, then the user's own after a separator) under Coverage (Status,
   Name and Preview always show); drag the gap between two headers to resize the column on the side away from
@@ -190,8 +190,8 @@ Closing every window leaves Cicero running, so app folders and Adobe documents' 
   their descenders. Selection as in the other views.
 - **Grid**: tiles — status tag + switch on top, big centered sample ("Aa Gg 123", or the sample
   text when set), name with its tag dot, and what the family's styles span, in Title Case: "9 Weights · 3
-  Widths", "8 Weights · 16 Styles"; at the bottom right, how its fonts draw their glyphs, from their tables
-  ("PostScript", "TrueType", "Bitmap", or the extension in capitals for a font with none of these tables). No axis
+  Widths", "8 Weights · 16 Styles"; at the bottom right, the kinds of font it has, from their tables
+  (`FontFace.kind`: OTF for CFF or CFF2, TTF for glyf, OTC and TTC in a collection, else the extension in capitals). No axis
   ranges: a variable font's styles are its named instances, placed by their axis values; a static
   font's by its names and classes. Weights count the words in style names (Bold, Bd, U Lt) first — many static files leave
   every class at 400 and variable fonts nudge instances off round values — then the axis value or

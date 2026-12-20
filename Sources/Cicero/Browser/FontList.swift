@@ -309,8 +309,7 @@ nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
 
     static let statusWidth: CGFloat = max(52, (titleWidth(String(localized: "Status")) + 8 + sortChevronWidth + 2).rounded(.up))
 
-    static let formatWidth: CGFloat = max(titleWidth(String(localized: "Format")) + 8 + sortChevronWidth + 2,
-                                          ("PostScript" as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: NSFont.systemFontSize)]).width + 30).rounded(.up)
+    static let formatWidth: CGFloat = (titleWidth(String(localized: "Format")) + 8 + sortChevronWidth + 2).rounded(.up)
 
     var defaultWidth: CGFloat {
         switch self {

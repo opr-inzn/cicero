@@ -268,7 +268,13 @@ public struct FontFace: Hashable, Codable, Sendable, Identifiable {
         return isInCollection ? "\(outlines.title), \(FontFormat.collection.title)" : outlines.title
     }
 
-    public var kind: String { outlines?.kind ?? FontFormat.fileExtension(of: path).uppercased() }
+    public var kind: String {
+        switch outlines {
+        case .trueType: isInCollection ? "TTC" : "TTF"
+        case .postScript, .postScript2: isInCollection ? "OTC" : "OTF"
+        case .bitmap, nil: FontFormat.fileExtension(of: path).uppercased()
+        }
+    }
 
     public var isOrnaments: Bool {
         let name = styleName.lowercased()
@@ -483,14 +489,6 @@ public enum FontOutlines: UInt8, Codable, Sendable {
         switch self {
         case .trueType, .postScript: format.title
         case .postScript2: "\(format.title) (CFF2)"
-        case .bitmap: "Bitmap"
-        }
-    }
-
-    public var kind: String {
-        switch self {
-        case .trueType: "TrueType"
-        case .postScript, .postScript2: "PostScript"
         case .bitmap: "Bitmap"
         }
     }
