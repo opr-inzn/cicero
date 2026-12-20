@@ -178,9 +178,9 @@ struct CiceroCommands: Commands {
         }
         CommandGroup(after: .pasteboard) {
             Divider()
-            let search = LibraryFocus.shared.isKey ? focusSearch : nil
+            let search = LibraryFocus.shared.isKey && !model.quickLook.isOpen ? focusSearch : nil
             Button("Find", systemImage: "magnifyingglass") {
-                if LibraryFocus.shared.isKey { MenuTargets.shared.focusSearch?() }
+                if LibraryFocus.shared.isKey, !model.quickLook.isOpen { MenuTargets.shared.focusSearch?() }
             }
                 .keyboardShortcut("f")
                 .disabled(search == nil)
@@ -196,13 +196,13 @@ struct CiceroCommands: Commands {
                 .disabled(model.openFamilyID == nil)
             Divider()
             // The actions read the size now, not tile: a second fast press comes before the menu is made again, while tile is still the size before the first.
-            let tile = model.openFamilyID == nil || !LibraryFocus.shared.isKey ? nil : glyphTileSize?.wrappedValue
+            let tile = model.openFamilyID == nil || !LibraryFocus.shared.isKey || model.quickLook.isOpen ? nil : glyphTileSize?.wrappedValue
             let compare = LibraryFocus.shared.isCompareKey ? compareSize?.wrappedValue : nil
             Button("Zoom In", systemImage: "plus.magnifyingglass") {
                 let targets = MenuTargets.shared
                 if LibraryFocus.shared.isCompareKey, let size = targets.compareSize {
                     size.wrappedValue = CompareWindow.bigger(than: size.wrappedValue)
-                } else if LibraryFocus.shared.isKey, model.openFamilyID != nil, let tile = targets.glyphTileSize, let bigger = GlyphsSection.bigger(than: tile.wrappedValue) {
+                } else if LibraryFocus.shared.isKey, !model.quickLook.isOpen, model.openFamilyID != nil, let tile = targets.glyphTileSize, let bigger = GlyphsSection.bigger(than: tile.wrappedValue) {
                     tile.wrappedValue = bigger
                 }
             }
@@ -212,7 +212,7 @@ struct CiceroCommands: Commands {
                 let targets = MenuTargets.shared
                 if LibraryFocus.shared.isCompareKey, let size = targets.compareSize {
                     size.wrappedValue = CompareWindow.smaller(than: size.wrappedValue)
-                } else if LibraryFocus.shared.isKey, model.openFamilyID != nil, let tile = targets.glyphTileSize, let smaller = GlyphsSection.smaller(than: tile.wrappedValue) {
+                } else if LibraryFocus.shared.isKey, !model.quickLook.isOpen, model.openFamilyID != nil, let tile = targets.glyphTileSize, let smaller = GlyphsSection.smaller(than: tile.wrappedValue) {
                     tile.wrappedValue = smaller
                 }
             }
@@ -227,9 +227,9 @@ struct CiceroCommands: Commands {
                 .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
                 .disabled(expand?.canCollapse != true)
             Divider()
-            let fit = LibraryFocus.shared.isKey ? fitColumnsToWindow : nil
+            let fit = LibraryFocus.shared.isKey && !model.quickLook.isOpen ? fitColumnsToWindow : nil
             Button("Fit Columns to Window", systemImage: "arrow.left.and.right.square") {
-                if LibraryFocus.shared.isKey { MenuTargets.shared.fitColumns?() }
+                if LibraryFocus.shared.isKey, !model.quickLook.isOpen { MenuTargets.shared.fitColumns?() }
             }
             .keyboardShortcut("0", modifiers: .command)
             .disabled(fit == nil)
