@@ -259,13 +259,13 @@ public struct FontFace: Hashable, Codable, Sendable, Identifiable {
     }
 
     public func isFormat(_ format: FontFormat) -> Bool {
-        guard let outlines else { return FontFormat.of(path: path) == format }
-        return format == .collection ? isInCollection : outlines.format == format
+        if format == .collection, isInCollection { return true }
+        return (outlines?.format ?? FontFormat.of(path: path)) == format
     }
 
     public var formatTitle: String {
-        guard let outlines else { return FontFormat.of(path: path).title }
-        return isInCollection ? "\(outlines.title), \(FontFormat.collection.title)" : outlines.title
+        let title = outlines?.title ?? FontFormat.of(path: path).title
+        return isInCollection && title != FontFormat.collection.title ? "\(title), \(FontFormat.collection.title)" : title
     }
 
     public var kind: String {

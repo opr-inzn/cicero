@@ -1279,14 +1279,15 @@ private struct StyleRows: View {
     }
 
     private final class MetricsCache {
-        var key: (id: String, faces: [FaceID], states: [FaceState])?
+        var key: (id: String, faces: [FaceID], states: [FaceState], kinds: [String])?
         var metrics: Metrics?
     }
 
     private func metrics() -> Metrics {
         let ids = family.faces.map(\.id)
         let states = family.faces.map(\.state)
-        if let key = metricsCache.key, key.id == family.id, key.faces == ids, key.states == states, let cached = metricsCache.metrics {
+        let kinds = family.faces.map(\.face.kind)
+        if let key = metricsCache.key, key.id == family.id, key.faces == ids, key.states == states, key.kinds == kinds, let cached = metricsCache.metrics {
             return cached
         }
         let headerFont = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .semibold)
@@ -1305,13 +1306,13 @@ private struct StyleRows: View {
             axes = []
             showsWeight = false
         }
-        let showsFormat = Set(family.faces.map { ($0.face.path as NSString).pathExtension.lowercased() }).count > 1
+        let showsFormat = Set(kinds).count > 1
         let others = [statusWidth, showsWeight ? 56 : 0, showsFormat ? 56 : 0].reduce(0, +) + axes.map(\.width).reduce(0, +)
         let gaps = CGFloat(2 + (showsWeight ? 1 : 0) + (showsFormat ? 1 : 0) + axes.count) * Self.gap
         let styleIdealWidth = Self.width(fitting: family.faces.map(\.face.styleName), in: .preferredFont(forTextStyle: .body), minimum: 140, maximum: .greatestFiniteMagnitude)
         let result = Metrics(axes: axes, statusWidth: statusWidth, showsWeight: showsWeight, showsFormat: showsFormat,
                              styleIdealWidth: styleIdealWidth, others: others, gaps: gaps)
-        metricsCache.key = (family.id, ids, states)
+        metricsCache.key = (family.id, ids, states, kinds)
         metricsCache.metrics = result
         return result
     }
@@ -1358,7 +1359,7 @@ private struct StyleRows: View {
                     } weight: {
                         Text(Int(style.face.styleWeight.rounded()).formatted(.number.grouping(.never))).monospacedDigit().foregroundStyle(.secondary)
                     } format: {
-                        Text((style.face.path as NSString).pathExtension.uppercased()).foregroundStyle(.secondary)
+                        Text(style.face.kind).foregroundStyle(.secondary)
                     } axes: {
                         ForEach(axes, id: \.tag) { axis in
                             Text(style.face.styleValue(on: axis.tag).map(Self.axisValue) ?? "")
