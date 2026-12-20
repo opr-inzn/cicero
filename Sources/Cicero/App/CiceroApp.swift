@@ -99,8 +99,8 @@ struct CiceroCommands: Commands {
     let promptWatcher: PromptWatcher
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
-    @FocusedBinding(\.compareSize) private var compareSize
-    @FocusedBinding(\.glyphTileSize) private var glyphTileSize
+    @FocusedValue(\.compareSize) private var compareSize
+    @FocusedValue(\.glyphTileSize) private var glyphTileSize
     @FocusedValue(\.focusSearch) private var focusSearch
     @FocusedValue(\.fitColumnsToWindow) private var fitColumnsToWindow
     @FocusedValue(\.previewPane) private var previewPane
@@ -112,6 +112,8 @@ struct CiceroCommands: Commands {
         // The menu bar's commands are made at launch and have these even while no window is open.
         let _ = promptWatcher.connect(openWindow: openWindow)
         let _ = updates.connect { openSettings() }
+        // The actions read these, not the focused values of this copy of the menu, because SwiftUI can keep an earlier closure when a menu item's title and disabled state do not change.
+        let _ = MenuTargets.shared.keep(focusSearch: focusSearch, fitColumns: fitColumnsToWindow, previewPane: previewPane, compareSize: compareSize, glyphTileSize: glyphTileSize)
         CommandGroup(replacing: .appInfo) {
             Button("About Cicero", systemImage: "info.circle") {
                 NSApp.orderFrontStandardAboutPanel(options: [.credits: Self.credits])
@@ -177,7 +179,9 @@ struct CiceroCommands: Commands {
         CommandGroup(after: .pasteboard) {
             Divider()
             let search = LibraryFocus.shared.isKey ? focusSearch : nil
-            Button("Find", systemImage: "magnifyingglass") { search?() }
+            Button("Find", systemImage: "magnifyingglass") {
+                if LibraryFocus.shared.isKey { MenuTargets.shared.focusSearch?() }
+            }
                 .keyboardShortcut("f")
                 .disabled(search == nil)
         }
@@ -192,22 +196,24 @@ struct CiceroCommands: Commands {
                 .disabled(model.openFamilyID == nil)
             Divider()
             // The actions read the size now, not tile: a second fast press comes before the menu is made again, while tile is still the size before the first.
-            let tile = model.openFamilyID == nil || !LibraryFocus.shared.isKey ? nil : glyphTileSize
-            let compare = LibraryFocus.shared.isCompareKey ? compareSize : nil
+            let tile = model.openFamilyID == nil || !LibraryFocus.shared.isKey ? nil : glyphTileSize?.wrappedValue
+            let compare = LibraryFocus.shared.isCompareKey ? compareSize?.wrappedValue : nil
             Button("Zoom In", systemImage: "plus.magnifyingglass") {
-                if LibraryFocus.shared.isCompareKey, let size = compareSize {
-                    compareSize = CompareWindow.bigger(than: size)
-                } else if tile != nil, let now = glyphTileSize, let bigger = GlyphsSection.bigger(than: now) {
-                    glyphTileSize = bigger
+                let targets = MenuTargets.shared
+                if LibraryFocus.shared.isCompareKey, let size = targets.compareSize {
+                    size.wrappedValue = CompareWindow.bigger(than: size.wrappedValue)
+                } else if LibraryFocus.shared.isKey, model.openFamilyID != nil, let tile = targets.glyphTileSize, let bigger = GlyphsSection.bigger(than: tile.wrappedValue) {
+                    tile.wrappedValue = bigger
                 }
             }
             .keyboardShortcut("+", modifiers: .command)
             .disabled(compare.map { $0 >= CompareWindow.sizes.upperBound } ?? tile.map { GlyphsSection.bigger(than: $0) == nil } ?? true)
             Button("Zoom Out", systemImage: "minus.magnifyingglass") {
-                if LibraryFocus.shared.isCompareKey, let size = compareSize {
-                    compareSize = CompareWindow.smaller(than: size)
-                } else if tile != nil, let now = glyphTileSize, let smaller = GlyphsSection.smaller(than: now) {
-                    glyphTileSize = smaller
+                let targets = MenuTargets.shared
+                if LibraryFocus.shared.isCompareKey, let size = targets.compareSize {
+                    size.wrappedValue = CompareWindow.smaller(than: size.wrappedValue)
+                } else if LibraryFocus.shared.isKey, model.openFamilyID != nil, let tile = targets.glyphTileSize, let smaller = GlyphsSection.smaller(than: tile.wrappedValue) {
+                    tile.wrappedValue = smaller
                 }
             }
             .keyboardShortcut("-", modifiers: .command)
@@ -223,13 +229,13 @@ struct CiceroCommands: Commands {
             Divider()
             let fit = LibraryFocus.shared.isKey ? fitColumnsToWindow : nil
             Button("Fit Columns to Window", systemImage: "arrow.left.and.right.square") {
-                fit?()
+                if LibraryFocus.shared.isKey { MenuTargets.shared.fitColumns?() }
             }
             .keyboardShortcut("0", modifiers: .command)
             .disabled(fit == nil)
             let pane = LibraryFocus.shared.isKey && !model.quickLook.isOpen ? previewPane : nil
             Button(pane?.isShown == true ? "Hide Preview Pane" : "Show Preview Pane", systemImage: "rectangle.split.1x2") {
-                pane?()
+                if LibraryFocus.shared.isKey, !model.quickLook.isOpen { MenuTargets.shared.previewPane?() }
             }
             .keyboardShortcut("p", modifiers: [.command, .shift])
             .disabled(pane == nil)
@@ -461,6 +467,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // Not while the main window is still appearing: the panel runs a loop of its own.
             DispatchQueue.main.async { model.presentAddFontsPanel(intoSelection: false) }
         }
+    }
+}
+
+@MainActor
+final class MenuTargets {
+    static let shared = MenuTargets()
+    private(set) var focusSearch: FocusSearchAction?
+    private(set) var fitColumns: FitColumnsAction?
+    private(set) var previewPane: PreviewPaneAction?
+    private(set) var compareSize: Binding<Double>?
+    private(set) var glyphTileSize: Binding<Double>?
+
+    func keep(focusSearch: FocusSearchAction?, fitColumns: FitColumnsAction?, previewPane: PreviewPaneAction?, compareSize: Binding<Double>?, glyphTileSize: Binding<Double>?) {
+        self.focusSearch = focusSearch
+        self.fitColumns = fitColumns
+        self.previewPane = previewPane
+        self.compareSize = compareSize
+        self.glyphTileSize = glyphTileSize
     }
 }
 
