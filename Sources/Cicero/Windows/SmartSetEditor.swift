@@ -555,7 +555,7 @@ struct RulePopUp<Value: Hashable>: View {
         }
         // A button drawn here, not a bordered one: a grouped Form draws any menu button as text with a round chevron, whatever its button style.
         .menuStyle(.button)
-        .buttonStyle(.plain)
+        .buttonStyle(StillButtonStyle())
         .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel(Text(label))
