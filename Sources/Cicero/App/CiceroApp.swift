@@ -176,9 +176,10 @@ struct CiceroCommands: Commands {
         }
         CommandGroup(after: .pasteboard) {
             Divider()
-            Button("Find", systemImage: "magnifyingglass") { focusSearch?() }
+            let search = LibraryFocus.shared.isKey ? focusSearch : nil
+            Button("Find", systemImage: "magnifyingglass") { search?() }
                 .keyboardShortcut("f")
-                .disabled(focusSearch == nil)
+                .disabled(search == nil)
         }
         SidebarCommands()
         // The menu bar matches ⌘+ to the keyboard's own keys: ⌘= (or ⇧⌘=) on a US keyboard, the + key on a German one.
@@ -192,24 +193,25 @@ struct CiceroCommands: Commands {
             Divider()
             // The actions read the size now, not tile: a second fast press comes before the menu is made again, while tile is still the size before the first.
             let tile = model.openFamilyID == nil || !LibraryFocus.shared.isKey ? nil : glyphTileSize
+            let compare = LibraryFocus.shared.isCompareKey ? compareSize : nil
             Button("Zoom In", systemImage: "plus.magnifyingglass") {
-                if let size = compareSize {
+                if LibraryFocus.shared.isCompareKey, let size = compareSize {
                     compareSize = CompareWindow.bigger(than: size)
                 } else if tile != nil, let now = glyphTileSize, let bigger = GlyphsSection.bigger(than: now) {
                     glyphTileSize = bigger
                 }
             }
             .keyboardShortcut("+", modifiers: .command)
-            .disabled(compareSize.map { $0 >= CompareWindow.sizes.upperBound } ?? tile.map { GlyphsSection.bigger(than: $0) == nil } ?? true)
+            .disabled(compare.map { $0 >= CompareWindow.sizes.upperBound } ?? tile.map { GlyphsSection.bigger(than: $0) == nil } ?? true)
             Button("Zoom Out", systemImage: "minus.magnifyingglass") {
-                if let size = compareSize {
+                if LibraryFocus.shared.isCompareKey, let size = compareSize {
                     compareSize = CompareWindow.smaller(than: size)
                 } else if tile != nil, let now = glyphTileSize, let smaller = GlyphsSection.smaller(than: now) {
                     glyphTileSize = smaller
                 }
             }
             .keyboardShortcut("-", modifiers: .command)
-            .disabled(compareSize.map { $0 <= CompareWindow.sizes.lowerBound } ?? tile.map { GlyphsSection.smaller(than: $0) == nil } ?? true)
+            .disabled(compare.map { $0 <= CompareWindow.sizes.lowerBound } ?? tile.map { GlyphsSection.smaller(than: $0) == nil } ?? true)
             Divider()
             let expand = LibraryFocus.shared.isKey ? expandFamilies : nil
             Button("Expand All", systemImage: "chevron.down") { expandFamilies?.expand() }
@@ -219,16 +221,18 @@ struct CiceroCommands: Commands {
                 .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
                 .disabled(expand?.canCollapse != true)
             Divider()
+            let fit = LibraryFocus.shared.isKey ? fitColumnsToWindow : nil
             Button("Fit Columns to Window", systemImage: "arrow.left.and.right.square") {
-                fitColumnsToWindow?()
+                fit?()
             }
             .keyboardShortcut("0", modifiers: .command)
-            .disabled(fitColumnsToWindow == nil)
-            Button(previewPane?.isShown == true ? "Hide Preview Pane" : "Show Preview Pane", systemImage: "rectangle.split.1x2") {
-                previewPane?()
+            .disabled(fit == nil)
+            let pane = LibraryFocus.shared.isKey && !model.quickLook.isOpen ? previewPane : nil
+            Button(pane?.isShown == true ? "Hide Preview Pane" : "Show Preview Pane", systemImage: "rectangle.split.1x2") {
+                pane?()
             }
             .keyboardShortcut("p", modifiers: [.command, .shift])
-            .disabled(previewPane == nil)
+            .disabled(pane == nil)
         }
         CommandMenu("Fonts") {
             // Read the selection inside each action, not from the menu's body, because SwiftUI can keep an earlier closure when a menu item's title and disabled state do not change.
@@ -464,6 +468,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 final class LibraryFocus {
     static let shared = LibraryFocus()
     private(set) var isKey = false
+    private(set) var isCompareKey = false
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
     func start() {
@@ -479,6 +484,8 @@ final class LibraryFocus {
     private func update() {
         let isKey = NSApp.keyWindow.map { $0 === TextEditingKeys.mainWindow } ?? false
         if isKey != self.isKey { self.isKey = isKey }
+        let isCompareKey = NSApp.keyWindow?.identifier?.rawValue == WindowID.compare
+        if isCompareKey != self.isCompareKey { self.isCompareKey = isCompareKey }
     }
 }
 
