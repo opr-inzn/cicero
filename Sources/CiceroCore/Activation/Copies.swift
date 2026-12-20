@@ -284,7 +284,7 @@ extension FontFace {
     func at(_ path: String) -> FontFace {
         FontFace(
             id: FaceID(path: path, index: id.index), postScriptName: postScriptName, familyName: familyName, styleName: styleName,
-            fullName: fullName, weight: weight, isItalic: isItalic, isMonospaced: isMonospaced, familyClass: familyClass,
+            fullName: fullName, weight: weight, isItalic: isItalic, isMonospaced: isMonospaced, isColor: isColor, familyClass: familyClass,
             panose: panose, letterShape: letterShape, manufacturer: manufacturer, version: version, designer: designer, vendorID: vendorID, weightAxis: weightAxis,
             width: width, axes: axes, isAtOrigin: isAtOrigin, year: year, embedding: embedding, features: features, figures: figures,
             localizedFamilyNames: localizedFamilyNames, outlines: outlines, isInCollection: isInCollection
