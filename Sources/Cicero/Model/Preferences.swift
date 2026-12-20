@@ -9,12 +9,17 @@ final class PreviewSettings {
     static let tileSample = "Aa Gg 123"
     static let sizes: ClosedRange<Double> = 24...200
     static let lineSpacings: ClosedRange<Double> = 80...200
+    static let listSizes: ClosedRange<Double> = 12...96
 
     var sampleText: String { didSet { SavedSoon.set(sampleText, forKey: Keys.sampleText) } }
     var savedPresets: [String] { didSet { defaults.set(savedPresets, forKey: Keys.savedPresets) } }
     var size: Double { didSet { SavedSoon.set(size, forKey: Keys.size) } }
     var lineSpacing: Double { didSet { SavedSoon.set(lineSpacing, forKey: Keys.lineSpacing) } }
     var gridLineSpacing: Double { didSet { SavedSoon.set(gridLineSpacing, forKey: Keys.gridLineSpacing) } }
+    var listSize: Double { didSet { SavedSoon.set(listSize, forKey: Keys.listSize) } }
+    var paneSize: Double { didSet { SavedSoon.set(paneSize, forKey: Keys.paneSize) } }
+    var paneLineSpacing: Double { didSet { SavedSoon.set(paneLineSpacing, forKey: Keys.paneLineSpacing) } }
+    var paneMultipleLines: Bool { didSet { SavedSoon.set(paneMultipleLines, forKey: Keys.paneMultipleLines) } }
 
     @ObservationIgnored private let defaults = UserDefaults.standard
 
@@ -24,16 +29,29 @@ final class PreviewSettings {
         static let size = "preview.size"
         static let lineSpacing = "preview.lineSpacing"
         static let gridLineSpacing = "preview.gridLineSpacing"
+        static let listSize = "preview.listSize"
+        static let paneSize = "preview.paneSize"
+        static let paneLineSpacing = "preview.paneLineSpacing"
+        static let paneMultipleLines = "preview.paneMultipleLines"
     }
 
     init() {
         sampleText = defaults.string(forKey: Keys.sampleText) ?? ""
         savedPresets = defaults.stringArray(forKey: Keys.savedPresets) ?? []
-        size = min(max(defaults.object(forKey: Keys.size) as? Double ?? 32, Self.sizes.lowerBound), Self.sizes.upperBound)
+        let size = min(max(defaults.object(forKey: Keys.size) as? Double ?? 32, Self.sizes.lowerBound), Self.sizes.upperBound)
+        let gridLineSpacing = min(max(defaults.object(forKey: Keys.gridLineSpacing) as? Double ?? 120, Self.lineSpacings.lowerBound),
+                                  Self.lineSpacings.upperBound)
+        self.size = size
         lineSpacing = min(max(defaults.object(forKey: Keys.lineSpacing) as? Double ?? 120, Self.lineSpacings.lowerBound),
                           Self.lineSpacings.upperBound)
-        gridLineSpacing = min(max(defaults.object(forKey: Keys.gridLineSpacing) as? Double ?? 120, Self.lineSpacings.lowerBound),
+        self.gridLineSpacing = gridLineSpacing
+        listSize = min(max(defaults.object(forKey: Keys.listSize) as? Double ?? 17, Self.listSizes.lowerBound), Self.listSizes.upperBound)
+        paneSize = min(max(defaults.object(forKey: Keys.paneSize) as? Double ?? size, Self.sizes.lowerBound), Self.sizes.upperBound)
+        paneLineSpacing = min(max(defaults.object(forKey: Keys.paneLineSpacing) as? Double ?? gridLineSpacing, Self.lineSpacings.lowerBound),
                               Self.lineSpacings.upperBound)
+        paneMultipleLines = defaults.object(forKey: Keys.paneMultipleLines) as? Bool ?? false
+        if defaults.object(forKey: Keys.paneSize) == nil { defaults.set(paneSize, forKey: Keys.paneSize) }
+        if defaults.object(forKey: Keys.paneLineSpacing) == nil { defaults.set(paneLineSpacing, forKey: Keys.paneLineSpacing) }
     }
 
     func isSavedPreset(_ text: String) -> Bool { savedPresets.contains(text) }

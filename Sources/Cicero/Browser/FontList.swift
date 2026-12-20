@@ -384,8 +384,12 @@ nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
 
 struct FontList: View {
     @Environment(AppModel.self) private var model
+    @Environment(PreviewSettings.self) private var preview
     @Environment(\.isCovered) private var isCovered
-    @AppStorage("fontList.hiddenColumns") private var hiddenColumns = "added,format"
+    static let hiddenColumnsKey = "fontList.hiddenColumns"
+    static let defaultHiddenColumns = "added,format"
+
+    @AppStorage(hiddenColumnsKey) private var hiddenColumns = defaultHiddenColumns
     @AppStorage("fontList.characterSetColumns") private var addedColumns = ""
     @AppStorage("fontList.columnWidths") private var columnWidths = ""
     @AppStorage("fontList.columnOrder") private var columnOrder = ""
@@ -493,6 +497,8 @@ struct FontList: View {
                     }
                 }
                 .scrollTargetLayout()
+                // A new stack for each row height: a lazy stack keeps the old height of every row it hasn't drawn again, so rows above the top would no longer be one height and the scroll place couldn't be kept.
+                .id(FontListRow.height(preview.listSize, columns: columns))
                 .padding(.bottom, 8)
                 .scrollTopAnchor()
                 // Explicit width, not .containerRelativeFrame: in a two-axis ScrollView that scrolls vertically, containerRelativeFrame ignores safeAreaPadding changes until a scroll.
@@ -524,7 +530,7 @@ struct FontList: View {
             }
             .hardTopScrollEdge(!isCovered && !isEmpty)
             .visibleHeight($visibleHeight)
-            .modifier(KeepsTopOnResize(proxy: proxy, order: FamilyOrder(families), reflowsOnResize: false))
+            .modifier(KeepsTopOnResize(proxy: proxy, order: FamilyOrder(families), reflowsOnResize: false, rowHeight: FontListRow.height(preview.listSize, columns: columns)))
             .background(Color.canvas)
             .focusable(!isEmpty || focused)
             .focused($focused)
@@ -1338,15 +1344,20 @@ private struct FontListRow: View {
     var isExpanded = false
     var toggleExpand: () -> Void = {}
 
+    @Environment(PreviewSettings.self) private var preview
+
     static let spacing: CGFloat = 12
-    static let height: CGFloat = 30
     static let inset = ListRowBackground.contentInset
 
+    static func lineHeight(_ size: Double) -> CGFloat { (size * 1.3).rounded() }
+    static func height(_ size: Double, columns: [FontListColumn]) -> CGFloat { columns.contains(.preview) ? max(30, lineHeight(size) + 8) : 30 }
+
     var body: some View {
+        let height = Self.height(preview.listSize, columns: columns)
         HStack(spacing: Self.spacing) {
             ForEach(columns) { column in
                 let isMoving = moving?.column == column
-                ZStack(alignment: .leading) { cell(column) }.frame(width: widths[column] ?? (fillsWidth ? column.defaultWidth : nil), height: Self.height, alignment: .leading).clipped().geometryGroup()
+                ZStack(alignment: .leading) { cell(column) }.frame(width: widths[column] ?? (fillsWidth ? column.defaultWidth : nil), height: height, alignment: .leading).clipped().geometryGroup()
                     .opacity(isMoving ? 0.5 : 1)
                     .offset(x: isMoving ? moving?.offset ?? 0 : 0)
                     .zIndex(isMoving ? 1 : 0)
@@ -1355,7 +1366,7 @@ private struct FontListRow: View {
         .padding(.leading, Self.inset)
         .padding(.trailing, fillsWidth ? Self.spacing : Self.inset)
         .frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .leading)
-        .frame(height: Self.height)
+        .frame(height: height)
         .background {
             RowSelectionBackground(rowID: row.id, isSelected: isSelected, isStriped: isStriped, previous: previous, next: next, model: model)
         }
@@ -1376,7 +1387,7 @@ private struct FontListRow: View {
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(.secondary)
                             .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                            .frame(width: 14, height: Self.height)
+                            .frame(width: 14, height: Self.height(preview.listSize, columns: columns))
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -1474,10 +1485,10 @@ private struct PreviewCell: View {
         let (style, weight) = model.previewStyle(of: family)
         FontLine(
             text: model.scriptSamples.text(preview.text(for: family, face: style.face), for: style.face), face: style.face,
-            size: 17, weight: weight, variations: model.variations(for: family, face: style.id), features: model.searchFeatures,
-            resolvesFigures: true, height: 22, showsPlaceholder: true
+            size: preview.listSize, weight: weight, variations: model.variations(for: family, face: style.id), features: model.searchFeatures,
+            resolvesFigures: true, height: FontListRow.lineHeight(preview.listSize), showsPlaceholder: true
         )
-        .frame(height: FontListRow.height)
+        .frame(height: FontListRow.height(preview.listSize, columns: [.preview]))
         .clipped()
     }
 }
@@ -1491,10 +1502,10 @@ private struct StylePreviewCell: View {
     var body: some View {
         FontLine(
             text: model.scriptSamples.text(preview.text(for: family, face: style.face), for: style.face), face: style.face,
-            size: 17, weight: style.face.styleWeight, variations: model.variations(for: family, face: style.id), features: model.searchFeatures,
-            resolvesFigures: true, height: 22, showsPlaceholder: true
+            size: preview.listSize, weight: style.face.styleWeight, variations: model.variations(for: family, face: style.id), features: model.searchFeatures,
+            resolvesFigures: true, height: FontListRow.lineHeight(preview.listSize), showsPlaceholder: true
         )
-        .frame(height: FontListRow.height)
+        .frame(height: FontListRow.height(preview.listSize, columns: [.preview]))
         .clipped()
     }
 }
@@ -1508,12 +1519,14 @@ private struct FontStyleRow: View {
     let model: AppModel
     let moving: MovingColumn?
     let isSelected: Bool
+    @Environment(PreviewSettings.self) private var preview
 
     var body: some View {
+        let height = FontListRow.height(preview.listSize, columns: columns)
         HStack(spacing: FontListRow.spacing) {
             ForEach(columns) { column in
                 let isMoving = moving?.column == column
-                ZStack(alignment: .leading) { cell(column) }.frame(width: widths[column] ?? column.defaultWidth, height: FontListRow.height, alignment: .leading).clipped().geometryGroup()
+                ZStack(alignment: .leading) { cell(column) }.frame(width: widths[column] ?? column.defaultWidth, height: height, alignment: .leading).clipped().geometryGroup()
                     .opacity(isMoving ? 0.5 : 1)
                     .offset(x: isMoving ? moving?.offset ?? 0 : 0)
                     .zIndex(isMoving ? 1 : 0)
@@ -1522,7 +1535,7 @@ private struct FontStyleRow: View {
         .padding(.leading, FontListRow.inset)
         .padding(.trailing, FontListRow.spacing)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: FontListRow.height)
+        .frame(height: height)
         .background {
             ListRowBackground(isSelected: isSelected, isStriped: isStriped, joinsAbove: false, joinsBelow: false)
         }

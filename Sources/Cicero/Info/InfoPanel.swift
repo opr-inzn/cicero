@@ -108,12 +108,14 @@ struct KeepsTopOnResize: ViewModifier {
     let proxy: ScrollViewProxy
     let order: FamilyOrder
     var reflowsOnResize = true
+    var rowHeight: CGFloat?
     @State private var scroll = ScrollViewRef()
     @State private var tracker = ScrollOrderTracker()
     @State private var topID: String?
     @State private var isAtTop = true
     @State private var width: CGFloat = 0
     @State private var held: Held?
+    @State private var rowHold: RowHold?
     @State private var settling: Task<Void, Never>?
     @State private var hasAppeared = false
     @State private var beforeSearch: SearchSnapshot?
@@ -130,6 +132,11 @@ struct KeepsTopOnResize: ViewModifier {
         var top: CGFloat
     }
 
+    private struct RowHold {
+        var y: CGFloat
+        var token = UUID()
+    }
+
     private struct Held {
         var id: String
         var offset: SavedOffset?
@@ -141,9 +148,11 @@ struct KeepsTopOnResize: ViewModifier {
         var size: Double
         var sampleText: String
         var gridLineSpacing: Double
+        var rowHeight: CGFloat?
 
-        init(_ preview: PreviewSettings) {
+        init(_ preview: PreviewSettings, rowHeight: CGFloat?) {
             size = preview.size
+            self.rowHeight = rowHeight
             sampleText = preview.sampleText
             gridLineSpacing = preview.gridLineSpacing
         }
@@ -224,8 +233,9 @@ struct KeepsTopOnResize: ViewModifier {
                 if SearchState(model).isActive || isRulesPanelOpen, held == nil, let y = scroll.y, y + min(old.top, new.top) < 1 { toTop() }
             }
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { old, new in
-                guard held != nil, abs(new - old) >= 0.5 else { return }
-                applyHeld()
+                guard abs(new - old) >= 0.5 else { return }
+                if rowHold != nil { applyRowHold() }
+                if held != nil { applyHeld() }
             }
             .onScrollPhaseChange { _, phase in
                 let active = phase == .interacting || phase == .decelerating
@@ -233,6 +243,7 @@ struct KeepsTopOnResize: ViewModifier {
                 if active {
                     tracker.lastIdleMove = nil
                     clearHeld()
+                    rowHold = nil
                 }
             }
             .onChange(of: model.selectedItems) {
@@ -252,6 +263,17 @@ struct KeepsTopOnResize: ViewModifier {
             .onChange(of: model.sortsAscending) { clearHeld() }
             .onChange(of: model.scrollsToTop) { clearHeld() }
             .onChange(of: model.jumpTargets) { clearHeld() }
+            .onChange(of: rowHeight) { old, new in
+                clearHeld()
+                guard let old, let new, old > 0, !isAtTop, let view = scroll.view, view.contentView.isFlipped else { return }
+                let top = view.contentView.contentInsets.top
+                let hold = RowHold(y: ((rowHold?.y ?? view.contentView.bounds.origin.y) + top) * new / old - top)
+                rowHold = hold
+                DispatchQueue.main.async { applyRowHold() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    if rowHold?.token == hold.token { rowHold = nil }
+                }
+            }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
                 guard let window = note.object as? NSWindow, window === TextEditingKeys.mainWindow else { return }
                 Self.closedAt = isAtTop ? nil : topID.map { (model.selectedItems, $0) }
@@ -275,7 +297,7 @@ struct KeepsTopOnResize: ViewModifier {
                         items: model.selectedItems, id: id, y: tracker.unfilteredIsAtTop ? nil : tracker.unfilteredY,
                         width: tracker.unfilteredWidth,
                         sort: model.shownSort, ascending: model.sortsAscending, similar: model.similarFamilyID,
-                        preview: PreviewSnapshot(preview), count: base?.families.count, index: index, prefix: prefix
+                        preview: PreviewSnapshot(preview, rowHeight: rowHeight), count: base?.families.count, index: index, prefix: prefix
                     )
                 } else if old.isActive, !new.isActive {
                     syncUnfiltered()
@@ -287,7 +309,7 @@ struct KeepsTopOnResize: ViewModifier {
                                 before.sort == model.shownSort,
                                 before.ascending == model.sortsAscending,
                                 before.similar == model.similarFamilyID,
-                                before.preview == PreviewSnapshot(preview),
+                                before.preview == PreviewSnapshot(preview, rowHeight: rowHeight),
                                 before.count == order.families.count,
                                 let index = tracker.position(of: id, in: order),
                                 before.index == index,
@@ -394,6 +416,11 @@ struct KeepsTopOnResize: ViewModifier {
                 restore(finished.id)
             }
         }
+    }
+
+    private func applyRowHold() {
+        guard let hold = rowHold else { return }
+        scroll.scrollTo(y: hold.y)
     }
 
     private func clearHeld() {
@@ -765,3 +792,4 @@ extension View {
             }
     }
 }
+

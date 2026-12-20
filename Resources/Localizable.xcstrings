@@ -18971,6 +18971,22 @@
         }
       }
     },
+    "Multiple Lines": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehrere Zeilen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plusieurs lignes"
+          }
+        }
+      }
+    },
     "Name": {
       "localizations": {
         "de": {
@@ -21475,6 +21491,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aperçu et impression"
+          }
+        }
+      }
+    },
+    "Preview Column": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschauspalte"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Colonne d’aperçu"
           }
         }
       }
@@ -24005,6 +24037,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Afficher dans le panneau d’aperçu"
+          }
+        }
+      }
+    },
+    "Show long samples on more lines, or cut them off at the right edge": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lange Muster auf mehreren Zeilen anzeigen oder am rechten Rand abschneiden"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher les longs textes d’essai sur plusieurs lignes ou les couper au bord droit"
           }
         }
       }

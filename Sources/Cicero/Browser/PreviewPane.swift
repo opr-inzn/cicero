@@ -183,7 +183,7 @@ private struct PreviewPaneContent: View {
     var body: some View {
         let selected = model.previewPaneStyles(in: families)
         let styles = ordered(selected)
-        let itemHeight = (preview.size * 1.35).rounded(.up) + 44
+        let itemHeight = (preview.paneSize * 1.35).rounded(.up) + 44
         let height = { (id: SelectedStyle) in heights.values[id] ?? itemHeight }
         let from = moving.flatMap { moving in styles.firstIndex { $0.id == moving.id } }
         let target = from.map { place(from: $0, by: moving?.translation ?? 0, in: styles, height: height) }
@@ -294,19 +294,29 @@ private struct PreviewPaneItem: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-            FontText(
-                text: model.scriptSamples.text(preview.text(for: family, face: style.face), for: style.face), face: style.face,
-                size: preview.size, weight: style.face.styleWeight, variations: model.variations(for: family, face: style.id),
-                features: model.searchFeatures, resolvesFigures: true, lineLimit: nil, lineHeight: preview.size * preview.gridLineSpacing / 100,
-                showsPlaceholder: true, keepsDescenders: true
-            )
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            let text = model.scriptSamples.text(preview.text(for: family, face: style.face), for: style.face)
+            let variations = model.variations(for: family, face: style.id)
+            if preview.paneMultipleLines {
+                FontText(
+                    text: text, face: style.face,
+                    size: preview.paneSize, weight: style.face.styleWeight, variations: variations,
+                    features: model.searchFeatures, resolvesFigures: true, lineLimit: nil, lineHeight: preview.paneSize * preview.paneLineSpacing / 100,
+                    showsPlaceholder: true, keepsDescenders: true
+                )
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                FontLine(
+                    text: text, face: style.face, size: preview.paneSize, weight: style.face.styleWeight, variations: variations,
+                    features: model.searchFeatures, resolvesFigures: true, height: (preview.paneSize * 1.35).rounded(.up), showsPlaceholder: true
+                )
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .padding(.leading, ListRowBackground.contentInset)
         .padding(.trailing, ListRowBackground.contentInset + trailingRoom)
-        .padding(.top, (preview.size * 0.05).rounded() + 10)
-        .padding(.bottom, (preview.size * 0.1).rounded() + 14)
+        .padding(.top, (preview.paneSize * 0.05).rounded() + 10)
+        .padding(.bottom, (preview.paneSize * 0.1).rounded() + 14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .bottom) { Divider() }
         .contentShape(.rect)

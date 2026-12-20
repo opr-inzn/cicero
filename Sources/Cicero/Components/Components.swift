@@ -463,6 +463,7 @@ struct ValueSlider: View {
                 let position = min(max((drag.location.x - knob / 2) / travel, 0), 1)
                 value = rounded(range.lowerBound + position * (range.upperBound - range.lowerBound))
             })
+            .allowsHitTesting(isEnabled)
         }
         .frame(height: knob + 4)
     }
@@ -1027,10 +1028,32 @@ struct PreviewOptionsButton: View {
     }
 }
 
+private struct WholePointHeight: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let size = subviews.first?.sizeThatFits(proposal) ?? .zero
+        return CGSize(width: size.width, height: size.height.rounded(.up))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let subview = subviews.first else { return }
+        let size = subview.sizeThatFits(proposal)
+        subview.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(size))
+    }
+}
+
+extension View {
+    func wholePointHeight() -> some View {
+        WholePointHeight { self }
+    }
+}
+
 private struct PreviewOptions: View {
     @Environment(PreviewSettings.self) private var preview
     @Environment(AppModel.self) private var model
     let own: OwnPreviewOptions?
+    @AppStorage("browser.mode") private var mode: BrowserMode = .grid
+    @AppStorage(PreviewPaneSettings.isShownKey) private var showsPreviewPane = false
+    @AppStorage(FontList.hiddenColumnsKey) private var hiddenColumns = FontList.defaultHiddenColumns
     @State private var field = PreviewFieldController()
     @State private var outsideClicks = FieldOutsideClicks()
     private var sources: SampleSources { .shared }
@@ -1093,22 +1116,29 @@ private struct PreviewOptions: View {
                     CaseButtons { choose($0.apply(to: text.wrappedValue), in: text) }
                 }
             }
-            Section {
-                if let own {
+            if let own {
+                Section {
                     row(String(localized: "Size"), own.size, range: own.sizeRange, unit: " pt")
-                } else if let factor = GridScale.shared.factor {
-                    row(String(localized: "Size"), Binding {
-                        GridScale.drawn(preview.size, factor: factor)
-                    } set: {
-                        preview.size = min(max(GridScale.chosen(drawing: $0, factor: factor), PreviewSettings.sizes.lowerBound), PreviewSettings.sizes.upperBound)
-                    }, range: GridScale.drawn(PreviewSettings.sizes.lowerBound, factor: factor)...GridScale.drawn(PreviewSettings.sizes.upperBound, factor: factor), unit: " pt")
-                    .help("The size the grid shows now. With the sidebar shown and the Info panel closed, it’s \(Int(preview.size)) pt.")
-                } else {
-                    row(String(localized: "Size"), $preview.size, range: PreviewSettings.sizes, unit: " pt")
                 }
-                if own == nil {
-                    row(String(localized: "Leading"), $preview.gridLineSpacing, range: PreviewSettings.lineSpacings, step: 5, unit: "%")
-                        .help("Line spacing, as a percentage of the font size, when a sample takes more than one line")
+            } else if mode == .list {
+                if !hiddenColumns.split(separator: ",").contains("preview") {
+                    Section("Preview Column") {
+                        row(String(localized: "Size"), $preview.listSize, range: PreviewSettings.listSizes, unit: " pt")
+                    }
+                }
+                if showsPreviewPane, model.selection != .problems {
+                    Section("Preview Pane") {
+                        row(String(localized: "Size"), $preview.paneSize, range: PreviewSettings.sizes, unit: " pt")
+                        row(String(localized: "Leading"), $preview.paneLineSpacing, range: PreviewSettings.lineSpacings, step: 5, unit: "%")
+                            .disabled(!preview.paneMultipleLines)
+                            .help("Line spacing, as a percentage of the font size, when a sample takes more than one line")
+                        Toggle("Multiple Lines", isOn: $preview.paneMultipleLines)
+                            .help("Show long samples on more lines, or cut them off at the right edge")
+                    }
+                }
+            } else {
+                Section {
+                    gridRows
                 }
             }
         }
@@ -1119,6 +1149,7 @@ private struct PreviewOptions: View {
         .popoverFormMargins()
         .frame(width: 340)
         .fixedSize(horizontal: false, vertical: true)
+        .wholePointHeight()
     }
 
     private func choose(_ sample: String, in text: Binding<String>) {
@@ -1134,6 +1165,22 @@ private struct PreviewOptions: View {
 
     private static func title(of preset: String) -> String {
         preset.count > 48 ? String(preset.prefix(47)) + "…" : preset
+    }
+
+    @ViewBuilder private var gridRows: some View {
+        @Bindable var preview = preview
+        if let factor = GridScale.shared.factor {
+            row(String(localized: "Size"), Binding {
+                GridScale.drawn(preview.size, factor: factor)
+            } set: {
+                preview.size = min(max(GridScale.chosen(drawing: $0, factor: factor), PreviewSettings.sizes.lowerBound), PreviewSettings.sizes.upperBound)
+            }, range: GridScale.drawn(PreviewSettings.sizes.lowerBound, factor: factor)...GridScale.drawn(PreviewSettings.sizes.upperBound, factor: factor), unit: " pt")
+            .help("The size the grid shows now. With the sidebar shown and the Info panel closed, it’s \(Int(preview.size)) pt.")
+        } else {
+            row(String(localized: "Size"), $preview.size, range: PreviewSettings.sizes, unit: " pt")
+        }
+        row(String(localized: "Leading"), $preview.gridLineSpacing, range: PreviewSettings.lineSpacings, step: 5, unit: "%")
+            .help("Line spacing, as a percentage of the font size, when a sample takes more than one line")
     }
 
     private func row(_ title: String, _ value: Binding<Double>, range: ClosedRange<Double>, step: Double = 1, unit: String = "") -> some View {

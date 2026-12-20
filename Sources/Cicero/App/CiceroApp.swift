@@ -63,7 +63,7 @@ struct CiceroApp: App {
         }
         .defaultSize(width: 1440, height: 900)
         .handlesExternalEvents(matching: ["*"])
-        .commands { CiceroCommands(model: model, updates: updates, promptWatcher: promptWatcher) }
+        .commands { CiceroCommands(model: model, preview: preview, updates: updates, promptWatcher: promptWatcher) }
 
         Window("Compare", id: WindowID.compare) {
             CompareWindow()
@@ -95,6 +95,7 @@ struct CiceroApp: App {
 
 struct CiceroCommands: Commands {
     let model: AppModel
+    let preview: PreviewSettings
     let updates: Updates
     let promptWatcher: PromptWatcher
     @Environment(\.openWindow) private var openWindow
@@ -105,6 +106,8 @@ struct CiceroCommands: Commands {
     @FocusedValue(\.fitColumnsToWindow) private var fitColumnsToWindow
     @FocusedValue(\.previewPane) private var previewPane
     @FocusedValue(\.expandFamilies) private var expandFamilies
+    @AppStorage("browser.mode") private var browserMode: BrowserMode = .grid
+    @AppStorage(FontList.hiddenColumnsKey) private var hiddenColumns = FontList.defaultHiddenColumns
 
     private var opensSelection: Bool { LibraryFocus.shared.isKey && model.openFamilyID == nil && (!model.shownSelection.isEmpty || model.selectedStyle != nil) }
 
@@ -198,26 +201,34 @@ struct CiceroCommands: Commands {
             // The actions read the size now, not tile: a second fast press comes before the menu is made again, while tile is still the size before the first.
             let tile = model.openFamilyID == nil || !LibraryFocus.shared.isKey || model.quickLook.isOpen ? nil : glyphTileSize?.wrappedValue
             let compare = LibraryFocus.shared.isCompareKey ? compareSize?.wrappedValue : nil
+            let _ = (browserMode, hiddenColumns)
+            let browser = BrowserZoom.target(model: model).map { (size: preview[keyPath: $0.size], steps: $0.steps) }
             Button("Zoom In", systemImage: "plus.magnifyingglass") {
                 let targets = MenuTargets.shared
                 if LibraryFocus.shared.isCompareKey, let size = targets.compareSize {
                     size.wrappedValue = CompareWindow.bigger(than: size.wrappedValue)
                 } else if LibraryFocus.shared.isKey, !model.quickLook.isOpen, model.openFamilyID != nil, let tile = targets.glyphTileSize, let bigger = GlyphsSection.bigger(than: tile.wrappedValue) {
                     tile.wrappedValue = bigger
+                } else if let target = BrowserZoom.target(model: model), let bigger = BrowserZoom.bigger(than: preview[keyPath: target.size], in: target.steps) {
+                    preview[keyPath: target.size] = bigger
                 }
             }
             .keyboardShortcut("+", modifiers: .command)
-            .disabled(compare.map { $0 >= CompareWindow.sizes.upperBound } ?? tile.map { GlyphsSection.bigger(than: $0) == nil } ?? true)
+            .disabled(compare.map { $0 >= CompareWindow.sizes.upperBound } ?? tile.map { GlyphsSection.bigger(than: $0) == nil }
+                      ?? browser.map { BrowserZoom.bigger(than: $0.size, in: $0.steps) == nil } ?? true)
             Button("Zoom Out", systemImage: "minus.magnifyingglass") {
                 let targets = MenuTargets.shared
                 if LibraryFocus.shared.isCompareKey, let size = targets.compareSize {
                     size.wrappedValue = CompareWindow.smaller(than: size.wrappedValue)
                 } else if LibraryFocus.shared.isKey, !model.quickLook.isOpen, model.openFamilyID != nil, let tile = targets.glyphTileSize, let smaller = GlyphsSection.smaller(than: tile.wrappedValue) {
                     tile.wrappedValue = smaller
+                } else if let target = BrowserZoom.target(model: model), let smaller = BrowserZoom.smaller(than: preview[keyPath: target.size], in: target.steps) {
+                    preview[keyPath: target.size] = smaller
                 }
             }
             .keyboardShortcut("-", modifiers: .command)
-            .disabled(compare.map { $0 <= CompareWindow.sizes.lowerBound } ?? tile.map { GlyphsSection.smaller(than: $0) == nil } ?? true)
+            .disabled(compare.map { $0 <= CompareWindow.sizes.lowerBound } ?? tile.map { GlyphsSection.smaller(than: $0) == nil }
+                      ?? browser.map { BrowserZoom.smaller(than: $0.size, in: $0.steps) == nil } ?? true)
             Divider()
             let expand = LibraryFocus.shared.isKey ? expandFamilies : nil
             Button("Expand All", systemImage: "chevron.down") { expandFamilies?.expand() }
@@ -468,6 +479,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             DispatchQueue.main.async { model.presentAddFontsPanel(intoSelection: false) }
         }
     }
+}
+
+@MainActor
+enum BrowserZoom {
+    static let listSteps: [Double] = [12, 14, 17, 20, 24, 28, 32, 40, 48, 56, 64, 72, 84, 96]
+    static let gridSteps: [Double] = [24, 28, 32, 40, 48, 56, 64, 72, 84, 96, 120, 144, 168, 200]
+
+    static func target(model: AppModel) -> (size: ReferenceWritableKeyPath<PreviewSettings, Double>, steps: [Double])? {
+        guard LibraryFocus.shared.isKey, !model.quickLook.isOpen, model.openFamilyID == nil, model.selection != .problems else { return nil }
+        let defaults = UserDefaults.standard
+        switch defaults.string(forKey: "browser.mode").flatMap(BrowserMode.init) ?? .grid {
+        case .grid:
+            return (\.size, gridSteps)
+        case .list:
+            let hidden = defaults.string(forKey: FontList.hiddenColumnsKey) ?? FontList.defaultHiddenColumns
+            return hidden.split(separator: ",").contains("preview") ? nil : (\.listSize, listSteps)
+        }
+    }
+
+    static func bigger(than size: Double, in steps: [Double]) -> Double? { steps.first { $0 > size + 0.5 } }
+    static func smaller(than size: Double, in steps: [Double]) -> Double? { steps.last { $0 < size - 0.5 } }
 }
 
 @MainActor
