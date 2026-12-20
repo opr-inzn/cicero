@@ -80,7 +80,7 @@ public struct WikipediaArticle: Hashable, Sendable {
             }
         }
         if cut == start { cut = text.index(start, offsetBy: maximum) }
-        return String(text[..<cut]).trimmingCharacters(in: .whitespaces) + "…"
+        return String(text[..<cut]).trimmingCharacters(in: .whitespaces)
     }
 }
 
