@@ -81,6 +81,11 @@ extension FocusedValues {
 }
 
 @Observable
+final class PaneDrag {
+    var height: CGFloat?
+}
+
+@Observable
 final class PaneDropZone {
     static let shared = PaneDropZone()
     var rect: CGRect?
@@ -121,6 +126,7 @@ struct PreviewPane: View {
     @Environment(AppModel.self) private var model
     @AppStorage(PreviewPaneSettings.isShownKey) private var isShown = false
     @AppStorage(PreviewPaneSettings.heightKey) private var savedHeight = PreviewPaneSettings.defaultHeight
+    @Environment(PaneDrag.self) private var paneDrag: PaneDrag?
     @State private var dragHeight: CGFloat?
     let families: [Family]
     let totalHeight: CGFloat
@@ -144,7 +150,9 @@ struct PreviewPane: View {
                     NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
                 }
                 dragHeight = snaps ? middle : proposed
+                paneDrag?.height = min(max(snaps ? middle : proposed, 0), maxHeight)
             } endResize: {
+                paneDrag?.height = nil
                 guard let proposed = dragHeight else { return }
                 dragHeight = nil
                 if proposed < PreviewPaneSettings.closingHeight {
@@ -157,6 +165,7 @@ struct PreviewPane: View {
             }
             .offset(y: -PaneDivider.hitHeight / 2)
         }
+        .onDisappear { paneDrag?.height = nil }
     }
 }
 

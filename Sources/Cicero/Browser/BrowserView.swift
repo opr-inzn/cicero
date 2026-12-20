@@ -16,6 +16,7 @@ struct BrowserView: View {
     @State private var listWidth: CGFloat = 900
     @State private var listHeight: CGFloat = 0
     @State private var browserHeight: CGFloat = 0
+    @State private var paneDrag = PaneDrag()
 
     var body: some View {
         if model.selection == .problems {
@@ -28,8 +29,9 @@ struct BrowserView: View {
     private var browser: some View {
         let families = model.visibleFamilies
         let isEmpty = families.isEmpty && model.hasScanned
+        let paneHeight = (isEmpty ? paneDrag.height : nil) ?? PreviewPaneSettings.shownHeight(previewPaneHeight, total: browserHeight)
         let paneRoom = mode == .list && showsPreviewPane
-            ? PreviewPaneSettings.shownHeight(previewPaneHeight, total: browserHeight) + PreviewPaneSettings.dividerHeight + 4
+            ? paneHeight + PreviewPaneSettings.dividerHeight + 4
             : 0
         // Kept mounted under EmptyBrowser in a ZStack so an empty list, or a mode change while empty, never tears down the focused view and hands the cursor to search.
         return ZStack {
@@ -40,6 +42,7 @@ struct BrowserView: View {
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { browserHeight = $0 }
+            .environment(paneDrag)
             .allowsHitTesting(!isEmpty || paneRoom > 0)
             .environment(\.ignoresStartFocus, isEmpty)
             .environment(\.isRulesPanelOpen, shouldShowRules || isRulesOpen)
