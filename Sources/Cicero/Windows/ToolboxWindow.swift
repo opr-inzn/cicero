@@ -60,12 +60,14 @@ final class ToolboxWindow: NSObject, NSToolbarDelegate, NSWindowDelegate, NSWind
     }
 
     private func build(orders: LanguageOrders? = nil) {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 608),
-                              styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 608),
+                            styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         self.window = window
         window.delegate = self
         window.isReleasedWhenClosed = false
         window.animationBehavior = .none
+        // The other page comes after the window shows, and AppKit would keep the key view loop it made before.
+        window.autorecalculatesKeyViewLoop = true
         window.title = String(localized: "Character Toolbox")
         window.identifier = NSUserInterfaceItemIdentifier(WindowID.toolbox)
         window.restorationClass = Self.self
@@ -89,10 +91,7 @@ final class ToolboxWindow: NSObject, NSToolbarDelegate, NSWindowDelegate, NSWind
             try? await Task.sleep(for: .milliseconds(300))
             guard let window, self.window === window, window.isVisible || orders != nil else { return }
             self.addPage(1 - self.picker.selectedSegment, orders: orders)
-            window.displayIfNeeded()
-            CATransaction.flush()
-            // Hidden only after this first draw: AppKit draws no hidden view, and a page with alpha 0 still takes Tab focus.
-            self.showSelectedPage()
+            if !window.isVisible { window.displayIfNeeded() }
         }
     }
 
@@ -125,17 +124,36 @@ final class ToolboxWindow: NSObject, NSToolbarDelegate, NSWindowDelegate, NSWind
         }
     }
 
+    private final class Window: NSWindow {
+        private var pagesNotShown: [NSView] {
+            contentView?.subviews.filter { $0 is Page && $0.alphaValue == 0 } ?? []
+        }
+
+        // AppKit gives the first focus to a text field in a page with alpha 0 when the window opens.
+        override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+            if let view = responder as? NSView, pagesNotShown.contains(where: { view.isDescendant(of: $0) }) { return false }
+            return super.makeFirstResponder(responder)
+        }
+
+        override func selectNextKeyView(_ sender: Any?) { skippingPagesNotShown { super.selectNextKeyView(sender) } }
+        override func selectPreviousKeyView(_ sender: Any?) { skippingPagesNotShown { super.selectPreviousKeyView(sender) } }
+        override func selectKeyView(following view: NSView) { skippingPagesNotShown { super.selectKeyView(following: view) } }
+        override func selectKeyView(preceding view: NSView) { skippingPagesNotShown { super.selectKeyView(preceding: view) } }
+
+        // Hidden only while AppKit picks the next key view: a page with alpha 0 is still a key view, and a hidden page draws nothing in the background.
+        private func skippingPagesNotShown(_ select: () -> Void) {
+            let pages = pagesNotShown.filter { !$0.isHidden }
+            pages.forEach { $0.isHidden = true }
+            select()
+            pages.forEach { $0.isHidden = false }
+        }
+    }
+
     @objc private func selectTab() {
         window?.makeFirstResponder(nil)
         addPage(picker.selectedSegment)
-        showSelectedPage()
-    }
-
-    private func showSelectedPage() {
         for (index, page) in pages {
-            let shown = index == picker.selectedSegment
-            page.alphaValue = shown ? 1 : 0
-            page.isHidden = !shown
+            page.alphaValue = index == picker.selectedSegment ? 1 : 0
         }
     }
 
