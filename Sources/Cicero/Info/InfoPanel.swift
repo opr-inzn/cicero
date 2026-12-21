@@ -248,7 +248,7 @@ struct KeepsTopOnResize: ViewModifier {
             }
             .onChange(of: model.selectedItems) {
                 beforeSearch = nil
-                clearHeld()
+                endHolds()
                 topID = nil
                 tracker.unfilteredTopID = nil
                 tracker.unfilteredY = nil
@@ -258,11 +258,12 @@ struct KeepsTopOnResize: ViewModifier {
                 tracker.selfMoveTarget = nil
                 DispatchQueue.main.async { syncUnfiltered() }
             }
-            .onChange(of: model.selectedIDs) { clearHeld() }
-            .onChange(of: model.shownSort) { clearHeld() }
-            .onChange(of: model.sortsAscending) { clearHeld() }
-            .onChange(of: model.scrollsToTop) { clearHeld() }
-            .onChange(of: model.jumpTargets) { clearHeld() }
+            .onChange(of: model.selectedIDs) { endHolds() }
+            .onChange(of: model.selectedStyles) { endHolds() }
+            .onChange(of: model.shownSort) { endHolds() }
+            .onChange(of: model.sortsAscending) { endHolds() }
+            .onChange(of: model.scrollsToTop) { endHolds() }
+            .onChange(of: model.jumpTargets) { endHolds() }
             .onChange(of: rowHeight) { old, new in
                 clearHeld()
                 guard let old, let new, old > 0, !isAtTop, let view = scroll.view, view.contentView.isFlipped else { return }
@@ -287,6 +288,7 @@ struct KeepsTopOnResize: ViewModifier {
                 restore(place.id)
             }
             .onChange(of: SearchState(model)) { old, new in
+                rowHold = nil
                 if !old.isActive, new.isActive {
                     // SwiftUI can run layout and report search-result visibility before this onChange fires, so read the last unfiltered scroll state.
                     let id = tracker.unfilteredIsAtTop ? nil : tracker.unfilteredTopID
@@ -393,7 +395,7 @@ struct KeepsTopOnResize: ViewModifier {
 
     private func toTop() {
         guard model.jumpTargets == nil, !FamilyKeys.jumpedRecently else { return }
-        clearHeld()
+        endHolds()
         tracker.lastIdleMove = nil
         tracker.selfMoveTarget = nil
         proxy.scrollTo(ScrollTop.id, anchor: .topLeading)
@@ -427,6 +429,11 @@ struct KeepsTopOnResize: ViewModifier {
         settling?.cancel()
         settling = nil
         held = nil
+    }
+
+    private func endHolds() {
+        clearHeld()
+        rowHold = nil
     }
 
     private static func prefixFingerprint(before index: Int, in families: [Family], sort: FontListColumn?) -> Int {
