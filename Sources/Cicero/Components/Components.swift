@@ -1159,10 +1159,13 @@ private struct PreviewOptions: View {
             }
         }
         .onChange(of: text.wrappedValue) { if own == nil { sources.stop(at: .presets) } }
-        .onAppear { outsideClicks.watch() }
+        .onAppear {
+            outsideClicks.watch()
+            field.open()
+        }
         .onDisappear {
             outsideClicks.stop()
-            field.forgetUndo()
+            field.close()
         }
         .formStyle(.grouped)
         .popoverFormMargins()
@@ -1218,6 +1221,33 @@ private final class PreviewFieldController {
     var lastSelection: NSRange?
     private weak var undoManager: UndoManager?
     var isUpdatingFromSwiftUI = false
+    private var isOpen = false
+    private var closeObserver: Any?
+
+    // The undo manager doesn't keep its targets: an undo step left for a gone controller crashes the app on Cmd-Z.
+    isolated deinit {
+        close()
+    }
+
+    // SwiftUI runs onDisappear some events after the popover closes, too late to drop the undo steps it left on the parent window.
+    func open() {
+        isOpen = true
+        guard closeObserver == nil else { return }
+        closeObserver = NotificationCenter.default.addObserver(forName: NSPopover.willCloseNotification, object: nil, queue: .main) { [weak self] note in
+            nonisolated(unsafe) let popover = note.object as? NSPopover
+            MainActor.assumeIsolated {
+                guard let self, let window = self.field?.window, popover?.contentViewController?.view.window === window else { return }
+                self.close()
+            }
+        }
+    }
+
+    func close() {
+        isOpen = false
+        forgetUndo()
+        if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
+        closeObserver = nil
+    }
 
     func resetCursor() {
         lastSelection = nil
@@ -1228,8 +1258,11 @@ private final class PreviewFieldController {
         let old = text.wrappedValue
         resetCursor()
         text.wrappedValue = sample
-        if let manager = field?.window?.undoManager { undoManager = manager }
-        undoManager?.registerUndo(withTarget: self) { $0.replace(text, with: old) }
+        // A popover window that lost its parent has an undo manager of its own, which would hide the steps left on the parent's.
+        guard isOpen, let window = field?.window, window.parent != nil, let manager = window.undoManager else { return }
+        if manager !== undoManager { forgetUndo() }
+        undoManager = manager
+        manager.registerUndo(withTarget: self) { $0.replace(text, with: old) }
     }
 
     func forgetUndo() {
