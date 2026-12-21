@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds and publishes a stable version of the code the latest nightly shipped, with release.sh and publish.sh, then commits
-# the version to main. The stable workflow (.github/workflows/stable.yml) runs it on the Mac that releases.
+# the version to main. The stable workflow (in the private repository opr-inzn/cicero-release) runs it on the Mac that releases.
 # The version is the one that nightly previewed (0.14.1 for 0.14.1-nightly.20261210.1832), or CICERO_STABLE_VERSION. Its notes are
 # "## Unreleased" of CHANGELOG.md at the nightly's commit. The build changes the version, the notes and help/version-history.md in
 # this copy only, so the version's tag is the nightly's commit. Then the commit "Cicero <version>, build <build>" on main makes those

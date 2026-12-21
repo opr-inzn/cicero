@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds and publishes a nightly of main with release.sh and publish.sh. The nightly workflow (.github/workflows/nightly.yml)
+# Builds and publishes a nightly of main with release.sh and publish.sh. The nightly workflow (in the private repository opr-inzn/cicero-release)
 # runs it every 2 hours on the Mac that releases, and it works by hand too. It does nothing when main has no commits since the last
 # release or nightly, or when the last nightly is newer than CICERO_NIGHTLY_GAP_HOURS.
 # It does nothing either when only the version, the notes or help/version-history.md changed since then (a stable version's commit).
