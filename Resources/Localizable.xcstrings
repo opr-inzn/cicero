@@ -24004,7 +24004,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Afficher les polices installées pour l’épreuvage dans les apps Adobe"
+            "value": "Afficher les polices du dossier Adobe"
           }
         }
       }
@@ -25636,7 +25636,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La sauvegarde contient toute votre configuration dans Cicero : dossiers, dossiers intelligents, tags, évaluations et notes, jeux de caractères, emplacements et polices ajoutées, noms de fonderies, barre latérale, ainsi que les réglages d’activation, des polices système, d’Adobe Fonts et d’Épreuvage."
+            "value": "La sauvegarde contient toute votre configuration dans Cicero : dossiers, dossiers intelligents, tags, évaluations et notes, jeux de caractères, emplacements et polices ajoutées, noms de fonderies, barre latérale, ainsi que les réglages d’activation, des polices système, d’Adobe Fonts et du dossier Adobe."
           }
         }
       }
