@@ -19,7 +19,7 @@ final class PreviewSettings {
     var listSize: Double { didSet { SavedSoon.set(listSize, forKey: Keys.listSize) } }
     var paneSize: Double { didSet { SavedSoon.set(paneSize, forKey: Keys.paneSize) } }
     var paneLineSpacing: Double { didSet { SavedSoon.set(paneLineSpacing, forKey: Keys.paneLineSpacing) } }
-    var paneMultipleLines: Bool { didSet { SavedSoon.set(paneMultipleLines, forKey: Keys.paneMultipleLines) } }
+    var paneSingleLine: Bool { didSet { SavedSoon.set(paneSingleLine, forKey: Keys.paneSingleLine) } }
 
     @ObservationIgnored private let defaults = UserDefaults.standard
 
@@ -32,7 +32,7 @@ final class PreviewSettings {
         static let listSize = "preview.listSize"
         static let paneSize = "preview.paneSize"
         static let paneLineSpacing = "preview.paneLineSpacing"
-        static let paneMultipleLines = "preview.paneMultipleLines"
+        static let paneSingleLine = "preview.paneSingleLine"
     }
 
     init() {
@@ -49,7 +49,7 @@ final class PreviewSettings {
         paneSize = min(max(defaults.object(forKey: Keys.paneSize) as? Double ?? size, Self.sizes.lowerBound), Self.sizes.upperBound)
         paneLineSpacing = min(max(defaults.object(forKey: Keys.paneLineSpacing) as? Double ?? gridLineSpacing, Self.lineSpacings.lowerBound),
                               Self.lineSpacings.upperBound)
-        paneMultipleLines = defaults.object(forKey: Keys.paneMultipleLines) as? Bool ?? false
+        paneSingleLine = defaults.object(forKey: Keys.paneSingleLine) as? Bool ?? true
         if defaults.object(forKey: Keys.paneSize) == nil { defaults.set(paneSize, forKey: Keys.paneSize) }
         if defaults.object(forKey: Keys.paneLineSpacing) == nil { defaults.set(paneLineSpacing, forKey: Keys.paneLineSpacing) }
     }

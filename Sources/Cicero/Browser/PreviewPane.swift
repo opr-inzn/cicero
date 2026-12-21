@@ -294,9 +294,10 @@ private struct PreviewPaneItem: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+                .padding(.trailing, ListRowBackground.contentInset)
             let text = model.scriptSamples.text(preview.text(for: family, face: style.face), for: style.face)
             let variations = model.variations(for: family, face: style.id)
-            if preview.paneMultipleLines {
+            if !preview.paneSingleLine {
                 FontText(
                     text: text, face: style.face,
                     size: preview.paneSize, weight: style.face.styleWeight, variations: variations,
@@ -304,6 +305,7 @@ private struct PreviewPaneItem: View {
                     showsPlaceholder: true, keepsDescenders: true
                 )
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.trailing, ListRowBackground.contentInset)
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 FontLine(
@@ -314,7 +316,7 @@ private struct PreviewPaneItem: View {
             }
         }
         .padding(.leading, ListRowBackground.contentInset)
-        .padding(.trailing, ListRowBackground.contentInset + trailingRoom)
+        .padding(.trailing, trailingRoom)
         .padding(.top, (preview.paneSize * 0.05).rounded() + 10)
         .padding(.bottom, (preview.paneSize * 0.1).rounded() + 14)
         .frame(maxWidth: .infinity, alignment: .leading)
