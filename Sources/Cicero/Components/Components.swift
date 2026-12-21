@@ -594,7 +594,7 @@ struct ValueField: View {
     }
 
     private func leave() {
-        var window = NSApp.currentEvent?.window ?? NSApp.keyWindow
+        var window = (NSApp.currentEvent?.type == .keyDown ? NSApp.currentEvent?.window : nil) ?? NSApp.keyWindow
         // On Return the window a popover hangs from has the popover's window, not its text, as its first responder.
         if let popover = window?.firstResponder as? NSWindow { window = popover }
         guard let window else { return }
@@ -654,8 +654,7 @@ private final class FieldOutsideClicks {
     func watch() {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { event in
-            // The click's own window, not the key window: a popover's window edits text while the main window stays key.
-            guard let window = event.window,
+            guard let window = event.window, Self.isActive(window),
                   let field = (window.firstResponder as? NSTextView)?.delegate as? NSTextField,
                   !field.bounds.contains(field.convert(event.locationInWindow, from: nil)) else { return event }
             window.makeFirstResponder(nil)
@@ -667,11 +666,20 @@ private final class FieldOutsideClicks {
         }
     }
 
+    // The key window or a popover hanging from it: a popover's window edits text while the main window stays key.
+    private static func isActive(_ window: NSWindow) -> Bool {
+        guard let key = NSApp.keyWindow else { return false }
+        let responder = key.firstResponder
+        return window === key || responder === window || (responder as? NSView)?.window === window
+    }
+
     private static func hitsText(_ event: NSEvent, in window: NSWindow) -> Bool {
-        guard let content = window.contentView else { return false }
-        var view = content.hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow)
+        // The frame, not the content view, which leaves out the toolbar and its search field.
+        guard let frame = window.contentView?.superview ?? window.contentView else { return false }
+        var view = frame.hitTest(frame.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow)
         while let current = view {
-            if current is NSText || current is NSTextField { return true }
+            if let text = current as? NSText, text.isEditable { return true }
+            if let field = current as? NSTextField, field.isEditable, field.isEnabled { return true }
             view = current.superview
         }
         return false
