@@ -8,9 +8,10 @@
 # One-time setup on the Mac that releases:
 #   1. A "Developer ID Application" certificate in the login keychain (Xcode → Settings → Accounts →
 #      Manage Certificates, or developer.apple.com). Allow codesign to use its key ("Always Allow").
-#   2. Notarization credentials stored for notarytool, using an app-specific password from
+#   2. Notarization credentials stored for notarytool in the login keychain, using an app-specific password from
 #      account.apple.com (the team ID is in parentheses at the end of the certificate's name):
-#        xcrun notarytool store-credentials cicero-notary --apple-id <Apple ID> --team-id <team ID>
+#        xcrun notarytool store-credentials cicero-notary --apple-id <Apple ID> --team-id <team ID> \
+#          --keychain ~/Library/Keychains/login.keychain-db
 #   3. The EdDSA key that signs updates (SUPublicEDKey is its public half) in the login keychain, under
 #      the account "cicero", for publish.sh. To bring it from a backup after `swift package resolve`:
 #        .build/artifacts/sparkle/Sparkle/bin/generate_keys --account cicero -f <file>
@@ -18,16 +19,18 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 PROFILE="${NOTARY_PROFILE:-cicero-notary}"
+# Without --keychain, notarytool can't read its profile while the screen is locked, so the nightly would fail at night.
+NOTARY_KEYCHAIN="${NOTARY_KEYCHAIN:-$HOME/Library/Keychains/login.keychain-db}"
 IDENTITY="${SIGN_IDENTITY:-$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)}"
 if [[ -z "$IDENTITY" ]]; then
     echo "No \"Developer ID Application\" certificate in the keychain. See the setup notes at the top of this script." >&2
     exit 1
 fi
-if ! xcrun notarytool history --keychain-profile "$PROFILE" >/dev/null 2>&1; then
+if ! xcrun notarytool history --keychain-profile "$PROFILE" --keychain "$NOTARY_KEYCHAIN" >/dev/null 2>&1; then
     TEAM_ID=$(sed -n 's/.*(\([A-Z0-9]\{10\}\))$/\1/p' <<<"$IDENTITY")
-    echo "No notarytool credentials named \"$PROFILE\" (or notarytool couldn't reach Apple). To store them, with an" >&2
+    echo "No notarytool credentials named \"$PROFILE\" in $NOTARY_KEYCHAIN (or notarytool couldn't reach Apple). To store them, with an" >&2
     echo "app-specific password from account.apple.com, run:" >&2
-    echo "  xcrun notarytool store-credentials $PROFILE --apple-id <Apple ID> --team-id ${TEAM_ID:-<team ID>}" >&2
+    echo "  xcrun notarytool store-credentials $PROFILE --apple-id <Apple ID> --team-id ${TEAM_ID:-<team ID>} --keychain $NOTARY_KEYCHAIN" >&2
     exit 1
 fi
 
@@ -48,11 +51,11 @@ echo "Releasing Cicero $VERSION, signed by $IDENTITY"
 
 notarize() {
     local out id
-    out=$(xcrun notarytool submit "$1" --keychain-profile "$PROFILE" --wait 2>&1) || true
+    out=$(xcrun notarytool submit "$1" --keychain-profile "$PROFILE" --keychain "$NOTARY_KEYCHAIN" --wait 2>&1) || true
     echo "$out"
     if ! grep -q "status: Accepted" <<<"$out"; then
         id=$(sed -n 's/^ *id: //p' <<<"$out" | head -1)
-        [[ -n "$id" ]] && xcrun notarytool log "$id" --keychain-profile "$PROFILE"
+        [[ -n "$id" ]] && xcrun notarytool log "$id" --keychain-profile "$PROFILE" --keychain "$NOTARY_KEYCHAIN"
         echo "Notarization of $1 failed." >&2
         exit 1
     fi
