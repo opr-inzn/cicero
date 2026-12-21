@@ -116,7 +116,7 @@ struct CiceroCommands: Commands {
         let _ = promptWatcher.connect(openWindow: openWindow)
         let _ = updates.connect { openSettings() }
         // The actions read these, not the focused values of this copy of the menu, because SwiftUI can keep an earlier closure when a menu item's title and disabled state do not change.
-        let _ = MenuTargets.shared.keep(focusSearch: focusSearch, fitColumns: fitColumnsToWindow, previewPane: previewPane, compareSize: compareSize, glyphTileSize: glyphTileSize)
+        let _ = MenuTargets.shared.keep(focusSearch: focusSearch, fitColumns: fitColumnsToWindow, expandFamilies: expandFamilies, previewPane: previewPane, compareSize: compareSize, glyphTileSize: glyphTileSize)
         CommandGroup(replacing: .appInfo) {
             Button("About Cicero", systemImage: "info.circle") {
                 NSApp.orderFrontStandardAboutPanel(options: [.credits: Self.credits])
@@ -230,11 +230,15 @@ struct CiceroCommands: Commands {
             .disabled(compare.map { $0 <= CompareWindow.sizes.lowerBound } ?? tile.map { GlyphsSection.smaller(than: $0) == nil }
                       ?? browser.map { BrowserZoom.smaller(than: $0.size, in: $0.steps) == nil } ?? true)
             Divider()
-            let expand = LibraryFocus.shared.isKey ? expandFamilies : nil
-            Button("Expand All", systemImage: "chevron.down") { expandFamilies?.expand() }
+            let expand = LibraryFocus.shared.isKey && !model.quickLook.isOpen ? expandFamilies : nil
+            Button("Expand All", systemImage: "chevron.down") {
+                if LibraryFocus.shared.isKey, !model.quickLook.isOpen { MenuTargets.shared.expandFamilies?.expand() }
+            }
                 .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
                 .disabled(expand?.canExpand != true)
-            Button("Collapse All", systemImage: "chevron.right") { expandFamilies?.collapse() }
+            Button("Collapse All", systemImage: "chevron.right") {
+                if LibraryFocus.shared.isKey, !model.quickLook.isOpen { MenuTargets.shared.expandFamilies?.collapse() }
+            }
                 .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
                 .disabled(expand?.canCollapse != true)
             Divider()
@@ -507,13 +511,15 @@ final class MenuTargets {
     static let shared = MenuTargets()
     private(set) var focusSearch: FocusSearchAction?
     private(set) var fitColumns: FitColumnsAction?
+    private(set) var expandFamilies: ExpandFamiliesAction?
     private(set) var previewPane: PreviewPaneAction?
     private(set) var compareSize: Binding<Double>?
     private(set) var glyphTileSize: Binding<Double>?
 
-    func keep(focusSearch: FocusSearchAction?, fitColumns: FitColumnsAction?, previewPane: PreviewPaneAction?, compareSize: Binding<Double>?, glyphTileSize: Binding<Double>?) {
+    func keep(focusSearch: FocusSearchAction?, fitColumns: FitColumnsAction?, expandFamilies: ExpandFamiliesAction?, previewPane: PreviewPaneAction?, compareSize: Binding<Double>?, glyphTileSize: Binding<Double>?) {
         self.focusSearch = focusSearch
         self.fitColumns = fitColumns
+        self.expandFamilies = expandFamilies
         self.previewPane = previewPane
         self.compareSize = compareSize
         self.glyphTileSize = glyphTileSize
