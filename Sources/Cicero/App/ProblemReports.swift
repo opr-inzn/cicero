@@ -200,17 +200,32 @@ final class ProblemReports: NSObject, MXMetricManagerSubscriber, NSSharingServic
         guard let report = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
               let stacks = (report["callStackTree"] as? [String: Any])?["callStacks"] as? [[String: Any]],
               let stack = stacks.first(where: { $0["threadAttributed"] as? Bool == true }) ?? stacks.first else { return note }
+        let mostSampled = { (frames: Any?) in (frames as? [[String: Any]])?.max { ($0["sampleCount"] as? Int ?? 0) < ($1["sampleCount"] as? Int ?? 0) } }
+        var path: [[String: Any]] = []
+        var frame = mostSampled(stack["callStackRootFrames"])
+        while let current = frame {
+            path.append(current)
+            frame = mostSampled(current["subFrames"])
+        }
+        let isOuterEnd = { (frame: [String: Any]?) in
+            guard let frame else { return false }
+            return ["dyld", "libdyld.dylib"].contains(frame["binaryName"] as? String ?? "") || frame["symbol"] as? String == "start"
+        }
+        // Apple doesn't document the order of a call stack tree: hang trees come outermost first, crash trees innermost first, so the end with dyld's start decides, and without one no place is sent rather than the outermost frames.
+        let innermostFirst: [[String: Any]]
+        switch (isOuterEnd(path.first), isOuterEnd(path.last)) {
+        case (true, false): innermostFirst = path.reversed()
+        case (false, true): innermostFirst = path
+        default: return note
+        }
         var uuid: String?
         var offsets: [Int] = []
-        let mostSampled = { (frames: Any?) in (frames as? [[String: Any]])?.max { ($0["sampleCount"] as? Int ?? 0) < ($1["sampleCount"] as? Int ?? 0) } }
-        var frame = mostSampled(stack["callStackRootFrames"])
-        while let current = frame, offsets.count < placesSent {
+        for current in innermostFirst where offsets.count < placesSent {
             if current["binaryName"] as? String == "Cicero", let id = current["binaryUUID"] as? String, uuid == nil || uuid == id,
                let offset = current["offsetIntoBinaryTextSegment"] as? Int {
                 uuid = id
                 offsets.append(offset)
             }
-            frame = mostSampled(current["subFrames"])
         }
         if let uuid { note["Cicero.problemPlace"] = place(uuid, offsets) }
         return note
