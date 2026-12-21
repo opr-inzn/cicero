@@ -594,7 +594,13 @@ struct ValueField: View {
     }
 
     private func leave() {
-        if let window = NSApp.keyWindow, window.firstResponder is NSTextView { window.makeFirstResponder(nil) }
+        var window = NSApp.currentEvent?.window ?? NSApp.keyWindow
+        // On Return the window a popover hangs from has the popover's window, not its text, as its first responder.
+        if let popover = window?.firstResponder as? NSWindow { window = popover }
+        guard let window else { return }
+        if window.firstResponder is NSTextView { window.makeFirstResponder(nil) }
+        // Again once Return is handled: the field takes the cursor back after its submit action.
+        DispatchQueue.main.async { if window.firstResponder is NSTextView { window.makeFirstResponder(nil) } }
     }
 
     private var typed: Double? {
@@ -648,7 +654,8 @@ private final class FieldOutsideClicks {
     func watch() {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { event in
-            guard let window = NSApp.keyWindow, event.window === window,
+            // The click's own window, not the key window: a popover's window edits text while the main window stays key.
+            guard let window = event.window,
                   let field = (window.firstResponder as? NSTextView)?.delegate as? NSTextField,
                   !field.bounds.contains(field.convert(event.locationInWindow, from: nil)) else { return event }
             window.makeFirstResponder(nil)
