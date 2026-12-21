@@ -85,7 +85,7 @@ You can also search for what kind of family it is, whatever it’s called:
 | **display** or **text** | Families made for large or small sizes: their names say so, like Display, Headline or Poster and Text, Caption or Micro, or they’re variable fonts with an optical size axis. **display** finds ornamental families too |
 | **condensed**, **compressed**, **narrow**, **compact** or **slim**, and **extended**, **expanded** or **wide** | Families with styles narrower or wider than normal |
 | A tag | Families with that tag |
-| **otf**, **ttf**, **ttc** | Families with fonts in that format, as the **Format** column shows it |
+| **otf**, **ttf**, **ttc**, **otc** | Families with fonts in that format, as the **Format** column shows it |
 
 Words find the families that match each of them, so **variable sans** shows the variable sans serifs, and **inter variable** shows Inter if it’s variable. A word like these finds a family by what it is, by its name and its styles’ names, and by your note, but not by its foundry, designer or PostScript names: **mono** shows monospaced fonts and fonts with Mono in their names, not every font from Monotype.
 
