@@ -126,7 +126,6 @@ final class Updates {
         if checksAutomatically, controller.updater.canCheckForUpdates {
             status = .checking
             checkOnLaunch = true
-            // Sparkle's own launch cycle runs first and keeps a session open while it probes, so a direct background check here would be refused silently.
             DispatchQueue.main.async { [weak self] in self?.checkIfWaiting() }
         }
         lookTimer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in
