@@ -1159,9 +1159,13 @@ private struct PreviewOptions: View {
             }
         }
         .onChange(of: text.wrappedValue) { if own == nil { sources.stop(at: .presets) } }
-        .onAppear { outsideClicks.watch() }
+        .onAppear {
+            outsideClicks.watch()
+            field.isOpen = true
+        }
         .onDisappear {
             outsideClicks.stop()
+            field.isOpen = false
             field.forgetUndo()
         }
         .formStyle(.grouped)
@@ -1218,6 +1222,12 @@ private final class PreviewFieldController {
     var lastSelection: NSRange?
     private weak var undoManager: UndoManager?
     var isUpdatingFromSwiftUI = false
+    var isOpen = false
+
+    // The undo manager doesn't keep its targets: an undo step left for a gone controller crashes the app on Cmd-Z.
+    isolated deinit {
+        forgetUndo()
+    }
 
     func resetCursor() {
         lastSelection = nil
@@ -1228,6 +1238,7 @@ private final class PreviewFieldController {
         let old = text.wrappedValue
         resetCursor()
         text.wrappedValue = sample
+        guard isOpen else { return }
         if let manager = field?.window?.undoManager { undoManager = manager }
         undoManager?.registerUndo(withTarget: self) { $0.replace(text, with: old) }
     }
