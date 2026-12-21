@@ -259,6 +259,7 @@ struct KeepsTopOnResize: ViewModifier {
                 DispatchQueue.main.async { syncUnfiltered() }
             }
             .onChange(of: model.selectedIDs) { endHolds() }
+            .onChange(of: model.selectedStyles) { endHolds() }
             .onChange(of: model.shownSort) { endHolds() }
             .onChange(of: model.sortsAscending) { endHolds() }
             .onChange(of: model.scrollsToTop) { endHolds() }
