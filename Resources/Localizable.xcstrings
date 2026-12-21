@@ -17207,6 +17207,22 @@
         }
       }
     },
+    "Keep each sample on one line and cut it off at the right edge, or show long samples on more lines": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jedes Muster auf einer Zeile halten und am rechten Rand abschneiden oder lange Muster auf mehreren Zeilen anzeigen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Garder chaque texte d’essai sur une seule ligne et le couper au bord droit, ou afficher les longs textes d’essai sur plusieurs lignes"
+          }
+        }
+      }
+    },
     "Keep these rules as a Smart Folder": {
       "localizations": {
         "de": {
@@ -18967,22 +18983,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Déplace les fichiers dans « %@ », où les apps Adobe les utilisent. Leurs dossiers d’origine restent en place."
-          }
-        }
-      }
-    },
-    "Multiple Lines": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mehrere Zeilen"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Plusieurs lignes"
           }
         }
       }
@@ -24041,22 +24041,6 @@
         }
       }
     },
-    "Show long samples on more lines, or cut them off at the right edge": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lange Muster auf mehreren Zeilen anzeigen oder am rechten Rand abschneiden"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Afficher les longs textes d’essai sur plusieurs lignes ou les couper au bord droit"
-          }
-        }
-      }
-    },
     "Show styles in separate rows or layered on top of each other": {
       "localizations": {
         "de": {
@@ -24261,6 +24245,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Similaires à %@"
+          }
+        }
+      }
+    },
+    "Single Line": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Zeile"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une seule ligne"
           }
         }
       }
