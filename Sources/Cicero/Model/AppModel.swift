@@ -755,11 +755,12 @@ final class AppModel {
     func loadCoverage(for family: Family) {
         let missing = family.faces.map(\.face).filter { !loadingCoverage.contains($0.id) && coverage.coverage(of: $0.id) == nil }
         guard !missing.isEmpty else { return }
-        let index = coverage
+        let index = coverage, clears = coverageClears
         loadingCoverage.formUnion(missing.map(\.id))
         Task {
             for face in missing {
                 _ = await index.coverage(computing: face)
+                guard self.coverageClears == clears else { return }
                 self.loadingCoverage.remove(face.id)
             }
             if missing.contains(where: { index.coverage(of: $0.id) != nil }) { self.coverageRevision &+= 1 }

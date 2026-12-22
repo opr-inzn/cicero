@@ -464,7 +464,7 @@ struct FontList: View {
                                     .id(StyleRowID(familyID: row.id, faceID: style.id))
                                     .contentShape(.rect)
                                     .onAppear { if showsCoverage { model.loadCoverage(for: row.family) } }
-                                    .onChange(of: model.coverageClears) { if showsCoverage { model.loadCoverage(for: row.family) } }
+                                    .onChange(of: showsCoverage ? model.coverageClears : nil) { if showsCoverage { model.loadCoverage(for: row.family) } }
                                     .onTapGesture {
                                         focused = true
                                         clickStyle(SelectedStyle(familyID: row.id, faceID: style.id), in: families)
