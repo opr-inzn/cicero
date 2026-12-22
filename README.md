@@ -52,6 +52,10 @@ Cicero has mostly been tried with Latin fonts, and a lot of it still assumes the
 
 If you work with Arabic, Hebrew, Devanagari, Thai, Chinese, Japanese, Korean or any other script, your help would be very welcome. Try Cicero with your fonts and [open an issue](https://github.com/opr-inzn/cicero/issues/new) for anything that looks wrong or is missing: a preview that shows the wrong script, text that runs the wrong way, glyphs grouped in a way that makes no sense for your script, or a coverage set you’d need. Sample fonts, sample texts and pull requests are welcome too: see [Contributing](CONTRIBUTING.md).
 
+## Help wanted: translations
+
+Do you speak German, French, Spanish or Italian? [Review Cicero’s translations](https://cicero.maximilianinzinger.com/translations/) in your browser: approve the texts that read well, correct the ones that don’t, and click **Submit review**. You don’t need an account, and even one correction helps. To help with another language, [open an issue](https://github.com/opr-inzn/cicero/issues/new).
+
 ## Contributing
 
 Bug reports, sample fonts, sample texts, ideas and pull requests are all welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how: open an issue before a larger change, open pull requests against `main`, and say how you tested.
