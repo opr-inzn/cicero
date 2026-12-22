@@ -23753,18 +23753,18 @@
         }
       }
     },
-    "Send by Email…": {
+    "Send by Email": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Per E-Mail senden…"
+            "value": "Per E-Mail senden"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Envoyer par e-mail…"
+            "value": "Envoyer par e-mail"
           }
         }
       }

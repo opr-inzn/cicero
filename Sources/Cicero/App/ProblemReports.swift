@@ -89,7 +89,7 @@ final class ProblemReports: NSObject, MXMetricManagerSubscriber, NSSharingServic
         let what = crashed && froze ? String(localized: "Cicero quit unexpectedly and stopped responding.")
             : crashed ? String(localized: "Cicero quit unexpectedly.") : String(localized: "Cicero stopped responding for a while.")
         alert.informativeText = what + " " + String(localized: "A report by email helps fix the problem. Your mail app shows the email with the report attached, so you can read it before you send it.")
-        alert.addButton(withTitle: String(localized: "Send by Email…"))
+        alert.addButton(withTitle: String(localized: "Send by Email"))
         alert.addButton(withTitle: String(localized: "Don’t Send"))
         let sends = alert.runModal() == .alertFirstButtonReturn
         guard sends else {

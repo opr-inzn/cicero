@@ -39,7 +39,7 @@ To stop it, open **Preferences → General** and, under **Updates**, turn off **
 
 When Cicero quit unexpectedly or stopped responding for 2 seconds or more, macOS makes a report on it, which stays on your Mac. The next time Cicero opens, it copies the report and asks if you want to send it:
 
-- **Send by Email…** opens a new email in your mail app, with the report attached. Read it if you like, then send it or not. Cicero never sends it by itself.
+- **Send by Email** opens a new email in your mail app, with the report attached. Read it if you like, then send it or not. Cicero never sends it by itself.
 - **Don’t Send** deletes Cicero’s copy.
 
 A report says what Cicero was doing when it crashed or froze: the code it ran, your version of Cicero and macOS, and your Mac’s model. It can also include the name of a file or font Cicero was working with. Cicero replaces your home folder’s path with “~”.

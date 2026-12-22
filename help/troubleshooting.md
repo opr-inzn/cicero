@@ -95,4 +95,4 @@ Choose **Help → Report an Issue on GitHub** to open a new issue on GitHub, wit
 
 ### Cicero quit unexpectedly or stopped responding. What now?
 
-The next time you open Cicero, it asks if you want to send a problem report. Click **Send by Email…**, and your mail app opens a new email with the report attached. Read it if you like, say what you did before the problem, and send it. Cicero sends nothing by itself. Click **Don’t Send**, and Cicero deletes the report. See [Problem reports](privacy.md#problem-reports).
+The next time you open Cicero, it asks if you want to send a problem report. Click **Send by Email**, and your mail app opens a new email with the report attached. Read it if you like, say what you did before the problem, and send it. Cicero sends nothing by itself. Click **Don’t Send**, and Cicero deletes the report. See [Problem reports](privacy.md#problem-reports).
