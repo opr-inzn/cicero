@@ -113,6 +113,7 @@ final class AppModel {
                 return showToast(store.readOnlyMessage)
             }
             store.save(data)
+            keepListSettings()
             // The activation records at once: macOS has the change already, and a Cicero that stopped in that moment (killed, crashed, the Mac switched off) would find fonts on that it didn't know it had turned on, and those on until it quits left on.
             if data.records != oldValue.records { store.flushAsync() }
             if data.sidebar == oldValue.sidebar || data.differs(besidesSidebar: oldValue) { dataRevision &+= 1 }
@@ -136,6 +137,8 @@ final class AppModel {
         }
     }
     private(set) var dataRevision = 0
+    private(set) var listsSystemFonts = true
+    private(set) var listsCreativeCloudFonts = true
     private(set) var groupRevision = 0
     private(set) var locationRevision = 0
     @ObservationIgnored private var revertingData = false
@@ -211,9 +214,7 @@ final class AppModel {
     }
     var openFamilyID: String? {
         didSet {
-            if openFamilyID != oldValue {
-                pageStyleID = nil
-            }
+            if openFamilyID != oldValue, pageStyleID != nil { pageStyleID = nil }
         }
     }
     var pageStyleID: FaceID?
@@ -361,11 +362,14 @@ final class AppModel {
     @ObservationIgnored private var fontdChangedDuringScan = false
     @ObservationIgnored private var loadingCoverage: Set<FaceID> = []
     @ObservationIgnored private var fontsFolderCheck: Task<Void, Never>?
-    @ObservationIgnored var visibleCache: (key: VisibleKey, families: [Family], ids: Set<String>)?
+    @ObservationIgnored var visibleCache: (key: VisibleKey, families: [Family], ids: Set<String>?)?
     @ObservationIgnored var locationOnlyCache: (fingerprint: Int, locationRevision: Int, families: [Set<SidebarItem>: [String: Family]])?
     @ObservationIgnored var visibleCountsCache: (key: VisibleKey, active: Int, appOnly: [String])?
     @ObservationIgnored var styleOptionsCache: (fingerprint: Int, dataRevision: Int, weights: [SearchToken.StyleOption], widths: [SearchToken.StyleOption])?
     @ObservationIgnored var fontRowsCache: (key: FontRowsKey, rows: [FontRow], families: [Family])?
+    @ObservationIgnored var suggestedPlacesCache: (key: SuggestedPlacesKey, lists: [(title: String, rows: [SidebarRow])])?
+    @ObservationIgnored var suggestedFamiliesCache: (key: VisibleKey, families: [Family], names: [String])?
+    @ObservationIgnored var fontRowDetails: (key: FontRow.DetailsKey, details: [String: FontRow.Details])?
     @ObservationIgnored let characterSetLookup = CharacterSetLookup()
     @ObservationIgnored var customSetsCache: (sets: [CustomCharacterSet], definitions: [CharacterSetDefinition])?
     @ObservationIgnored var similarCache: (key: SimilarKey, table: SimilarFonts)?
@@ -418,6 +422,7 @@ final class AppModel {
             store.save(data)
         }
         if guessesClassifications { classificationGuesses = guesser.guesses }
+        keepListSettings()
         refreshTagDots()
         restoreGroups()
         restoreLibrary()
@@ -815,14 +820,13 @@ final class AppModel {
             Task.detached(priority: .utility) { new.prepareSearch() }
             return
         }
-        let previousFaces = first ? [] : library.families.map(\.regular.face.id)
-        let previousFamilies = library.families
-        let known = Set(library.families.lazy.flatMap(\.faces).map(\.face.path))
+        let previous = library
         if !store.isReadOnly { data.recordActivations(from: library, to: new) }
         let away = Set(library.onlineOnlyFiles.values.joined()).union(library.neverOnDisk).union(library.offlinePaths)
         library = new
+        if searchText.isEmpty { suggestedFamiliesCache = nil }
         applyingScan = id
-        if !store.isReadOnly { activateAddedFonts(knowing: known.union(turnOnDownloaded()), away: away) }
+        if !store.isReadOnly { activateAddedFonts(since: previous, turnedOn: turnOnDownloaded(), away: away) }
         applyingScan = nil
         fixGoneSubfolderSelection(in: new)
         endScan(id)
@@ -830,8 +834,8 @@ final class AppModel {
             offerEarlierImportCopy()
             openWaitingFiles()
         }
-        refreshGroups()
-        selectedIDs = selectedIDs.filter { new.family($0) != nil }
+        if first || rebuilding || !hasSameGroups(previous, new) { refreshGroups() }
+        if selectedIDs.contains(where: { new.family($0) == nil }) { selectedIDs = selectedIDs.filter { new.family($0) != nil } }
         let isGone = { (style: SelectedStyle) in
             let faces = self.family(style.familyID)?.faces ?? []
             return faces.count < 2 || !faces.contains { $0.id == style.faceID }
@@ -846,10 +850,11 @@ final class AppModel {
         FeatureSampleStore.shared.forget(paths: new.changedPaths)
         scanner.tookChanges(new.changedPaths)
         FontLoader.shared.prefetch(visibleFamilies.prefix(Self.readAheadFirst).map(\.regular.face))
-        if first || rebuilding || !new.changedPaths.isEmpty || previousFaces != new.families.map(\.regular.face.id) {
+        if first || rebuilding || !new.changedPaths.isEmpty
+            || !previous.families.elementsEqual(new.families, by: { $0.isIdentical(to: $1) || $0.regular.face.id == $1.regular.face.id }) {
             updateCoverage()
         } else {
-            updateMeasurements(from: previousFamilies, to: new.families)
+            updateMeasurements(from: previous.families, to: new.families)
         }
         updateProblems()
         Task.detached(priority: .utility) { new.prepareSearch() }
@@ -888,9 +893,16 @@ final class AppModel {
         }
     }
 
-    private func activateAddedFonts(knowing known: Set<String>, away: Set<String>) {
+    private func activateAddedFonts(since previous: Library, turnedOn: Set<String>, away: Set<String>) {
+        guard job != .restoring, !previous.families.isEmpty || !turnedOn.isEmpty || !away.isEmpty else { return }
+        let changed = library.families.filter { family in previous.family(family.id).map { !$0.isIdentical(to: family) } ?? true }
+        let unseen = changed.flatMap { family in
+            let former = Set(previous.family(family.id)?.faces.map(\.face.path) ?? [])
+            return family.faces.filter { !former.contains($0.face.path) && !turnedOn.contains($0.face.path) }
+        }
+        guard !unseen.isEmpty else { return }
+        let known = Set(previous.families.lazy.flatMap(\.faces).map(\.face.path)).union(turnedOn)
         let ownDownloads = Set(downloadingPaths.values.joined()).union(downloadedBefore.keys)
-        guard job != .restoring, !known.isEmpty || !away.isEmpty else { return }
         let linked = data.folders.filter { $0.appName != nil || !$0.apps.isEmpty }
         let active = data.activatesLocationFonts ? data.folders.filter { !linked.contains($0) && quietLocations[$0.id] == nil } : []
         let quiet = data.folders.filter { quietLocations[$0.id] != nil }.flatMap { FolderPath.prefixes(of: $0) }
@@ -898,12 +910,12 @@ final class AppModel {
         guard !active.isEmpty || !back.isEmpty else { return }
         let isLinked = linkedToApps()
         var seen = Set<FaceID>()
-        var faces = active.isEmpty ? [] : self.faces(in: active).filter { face in
+        var faces = active.isEmpty ? [] : self.faces(in: active, of: unseen).filter { face in
             let path = face.face.path
             return !known.contains(path) && !ownDownloads.contains(path) && (!away.contains(path) || data.records.inPlace.contains(path)) && !isLinked(path)
         }
         if !back.isEmpty {
-            faces += library.families.lazy.flatMap(\.faces).filter { face in
+            faces += unseen.filter { face in
                 let path = face.face.path
                 return back.contains(path) && !locations.isInInactiveFolder(path) && !isLinked(path)
             }
@@ -976,7 +988,10 @@ final class AppModel {
     private func updateMeasurements(from previous: [Family], to families: [Family]) {
         let measurements = measurements, run = measurementRun
         Task.detached(priority: .utility) { [weak self] in
-            guard measurements.measuredFaceIDs(of: previous) != measurements.measuredFaceIDs(of: families) else { return }
+            let isAligned = previous.count == families.count && zip(previous, families).allSatisfy { $0.id == $1.id }
+            let changed = isAligned ? families.indices.filter { !previous[$0].isIdentical(to: families[$0]) } : Array(families.indices)
+            let former = isAligned ? changed.map { previous[$0] } : previous
+            guard measurements.measuredFaceIDs(of: former) != measurements.measuredFaceIDs(of: changed.map { families[$0] }) else { return }
             await MainActor.run {
                 guard let self, self.measurementRun == run else { return }
                 self.updateMeasurements()
@@ -1284,6 +1299,11 @@ final class AppModel {
 
     // MARK: Groups
 
+    private func keepListSettings() {
+        if listsSystemFonts != data.showSystemFonts { listsSystemFonts = data.showSystemFonts }
+        if listsCreativeCloudFonts != data.showCreativeCloudFonts { listsCreativeCloudFonts = data.showCreativeCloudFonts }
+    }
+
     private func refreshTagDots() {
         var dots: [String: [TagDot]] = [:]
         let order = data.orderedTags
@@ -1295,7 +1315,7 @@ final class AppModel {
     }
 
     private func guessClassifications() {
-        guard guessesClassifications else { return }
+        guard guessesClassifications, ClassificationGuesser.availability == .available else { return }
         let open = library.families.filter { $0.classification == .unclassified && !$0.mixesSerifAndSans }
         guesser.guess(open) { [weak self] in self?.guessesChanged() }
     }
@@ -1416,6 +1436,15 @@ final class AppModel {
                 self.refreshGroups()
             }
             if self.letterGuessesPending { self.refreshLetterGuesses() }
+        }
+    }
+
+    private func hasSameGroups(_ old: Library, _ new: Library) -> Bool {
+        let added = WatchedFolder.addedFilesID
+        guard (old.onlineOnlyFiles[added] == nil) == (new.onlineOnlyFiles[added] == nil) else { return false }
+        return old.families.elementsEqual(new.families) { a, b in
+            a.isIdentical(to: b) || a.id == b.id && a.folderIDs == b.folderIDs && a.manufacturer == b.manufacturer
+                && a.classification == b.classification && a.mixesSerifAndSans == b.mixesSerifAndSans && data.lists(a) == data.lists(b)
         }
     }
 

@@ -633,11 +633,11 @@ private struct DetailToolbar: ToolbarContent {
     var body: some ToolbarContent {
         if isPageOpen {
             ToolbarItem(placement: .navigation) { BackButton() }
-            ToolbarCapsule { InfoButton() }
-            ToolbarGap()
         } else {
             BrowserToolbar()
         }
+        ToolbarItem { InfoButton() }
+        ToolbarGap()
     }
 }
 

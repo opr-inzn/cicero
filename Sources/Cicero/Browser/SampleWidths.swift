@@ -131,8 +131,9 @@ final class SampleWidths {
         guard let ratio = measured.ratio else { return ratio(forText: text) ?? listRatio }
         remember(ratio, inputs: inputs, text: text)
         if listRatio != ratio { listRatio = ratio }
-        UserDefaults.standard.set(Double(ratio), forKey: Self.savedKey)
-        UserDefaults.standard.set(text, forKey: Self.savedTextKey)
+        let defaults = UserDefaults.standard
+        if defaults.object(forKey: Self.savedKey) as? Double != Double(ratio) { defaults.set(Double(ratio), forKey: Self.savedKey) }
+        if defaults.string(forKey: Self.savedTextKey) != text { defaults.set(text, forKey: Self.savedTextKey) }
         return ratio
     }
 

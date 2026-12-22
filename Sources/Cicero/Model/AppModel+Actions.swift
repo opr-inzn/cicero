@@ -1189,10 +1189,10 @@ extension AppModel {
         NSWorkspace.shared.open(url)
     }
 
-    func faces(in folders: [WatchedFolder]) -> [LibraryFace] {
+    func faces(in folders: [WatchedFolder], of listed: [LibraryFace]? = nil) -> [LibraryFace] {
         let prefixes = folders.flatMap { FolderPath.prefixes(of: $0) }
         guard !prefixes.isEmpty else { return [] }
-        return library.families.flatMap(\.faces).filter { face in
+        return (listed ?? library.families.flatMap(\.faces)).filter { face in
             prefixes.contains { face.face.path.hasPrefix($0) } && !locations.isInInactiveFolder(face.face.path)
         }
     }

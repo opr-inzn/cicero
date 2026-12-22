@@ -6,9 +6,9 @@ struct FontGrid: View {
     @Environment(PreviewSettings.self) private var preview
     @Environment(\.infoPanelShown) private var infoShown
     @Environment(\.displayScale) private var scale
-    @Environment(\.isCovered) private var isCovered
     @Environment(\.ignoresStartFocus) private var ignoresStartFocus
-    @State private var coveredHidden: CGFloat?
+    @State private var covered = CoveredRoom()
+    @State private var uncoverings = 0
     let families: [Family]
     @State private var anchor = SelectionAnchor()
     @State private var readAhead = ReadAhead()
@@ -133,7 +133,7 @@ struct FontGrid: View {
             .visibleHeight($visibleHeight)
             .task(id: inputs) { await measureSamples(inputs) }
             .onChange(of: factor, initial: true) { GridScale.shared.factor = factor }
-            .onChange(of: isCovered, initial: true) { coveredHidden = isCovered ? SidebarRoom.shared.hiddenWidth : nil }
+            .modifier(HoldsRoomCovered(covered: covered) { uncoverings += 1 })
             .onDisappear { GridScale.shared.factor = nil }
             .modifier(KeepsTopOnResize(proxy: proxy, order: FamilyOrder(families)))
             .background(Color.canvas)
@@ -152,8 +152,8 @@ struct FontGrid: View {
     static func sampleInputs(model: AppModel, preview: PreviewSettings) -> Int {
         var hasher = Hasher()
         hasher.combine(model.library.fingerprint)
-        hasher.combine(model.data.showSystemFonts)
-        hasher.combine(model.data.showCreativeCloudFonts)
+        hasher.combine(model.listsSystemFonts)
+        hasher.combine(model.listsCreativeCloudFonts)
         hasher.combine(preview.sampleText)
         return hasher.finalize()
     }
@@ -205,7 +205,9 @@ struct FontGrid: View {
 
     private func layout(minimum: CGFloat) -> (columns: Int, width: CGFloat, restingWidth: CGFloat) {
         let gridWidth = gridRoom.width
-        let hidden = isCovered ? coveredHidden ?? SidebarRoom.shared.hiddenWidth : SidebarRoom.shared.hiddenWidth
+        _ = uncoverings
+        let current = SidebarRoom.shared.hiddenWidth
+        let hidden = covered.hidden ?? current
         let resting = gridWidth + Self.infoPanelNarrowing(shown: gridRoom.infoShown, scale: scale) - hidden
         guard gridWidth > 0, resting > 0 else { return (1, minimum, minimum) }
         let count = min(Self.mostColumns, max(1, Int((resting + Self.spacing) / (minimum + Self.spacing))))
@@ -221,6 +223,24 @@ struct FontGrid: View {
     struct Shown {
         var text: String
         var ratio: CGFloat?
+    }
+}
+
+private final class CoveredRoom {
+    var hidden: CGFloat?
+}
+
+private struct HoldsRoomCovered: ViewModifier {
+    let covered: CoveredRoom
+    let moved: () -> Void
+    @Environment(\.isCovered) private var isCovered
+
+    func body(content: Content) -> some View {
+        content.onChange(of: isCovered, initial: true) {
+            let held = covered.hidden, now = SidebarRoom.shared.hiddenWidth
+            covered.hidden = isCovered ? now : nil
+            if !isCovered, let held, held != now { moved() }
+        }
     }
 }
 
@@ -410,7 +430,6 @@ private struct Tile: View {
     let model: AppModel
 
     var body: some View {
-        let isSelected = model.selectedIDs.contains(family.id)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
                 StatusTag(family: family)
@@ -443,7 +462,7 @@ private struct Tile: View {
                     .frame(height: sampleHeight)
                     .alignmentGuide(.firstTextBaseline) { $0.height / 2 + baselineBelowCentre }
                     .overlay(alignment: Alignment(horizontal: .center, vertical: .firstTextBaseline)) {
-                        OverflowingLine(rightToLeft: CTLineCreateWithAttributedString(NSAttributedString(string: text)).isRightToLeft) {
+                        OverflowingLine(rightToLeft: !text.utf8.allSatisfy { $0 < 0x80 } && CTLineCreateWithAttributedString(NSAttributedString(string: text)).isRightToLeft) {
                             FontText(
                                 text: text, face: style.face,
                                 size: preview.size, weight: weight, variations: sample.variations, features: sample.features, resolvesFigures: true,
@@ -461,12 +480,7 @@ private struct Tile: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                     TagDots(dots: model.tagDots(of: family))
-                    let note = model.note(of: family), rating = model.rating(of: family)
-                    if note != nil || rating != nil {
-                        Spacer(minLength: 8)
-                        NoteMark(note: note)
-                        RatingStars(rating: rating)
-                    }
+                    TileMarks(family: family, model: model)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     if let online = model.onlineOnlyNote(of: family) {
@@ -495,7 +509,7 @@ private struct Tile: View {
         }
         .padding(.horizontal, FontGrid.padding)
         .padding(.vertical, FontGrid.verticalPadding)
-        .modifier(FamilyCard(isSelected: isSelected))
+        .modifier(SelectableCard(familyID: family.id, model: model))
     }
 
     private static func onlineOnlyText(_ online: OnlineOnlyCardNote) -> String {
@@ -505,6 +519,29 @@ private struct Tile: View {
         case .googleDrive: String(localized: "\(online.count.plain) in Google Drive")
         case .other, nil: String(localized: "\(online.count.plain) online only")
         }
+    }
+}
+
+private struct TileMarks: View {
+    let family: Family
+    let model: AppModel
+
+    var body: some View {
+        let note = model.note(of: family), rating = model.rating(of: family)
+        if note != nil || rating != nil {
+            Spacer(minLength: 8)
+            NoteMark(note: note)
+            RatingStars(rating: rating)
+        }
+    }
+}
+
+private struct SelectableCard: ViewModifier {
+    let familyID: String
+    let model: AppModel
+
+    func body(content: Content) -> some View {
+        content.modifier(FamilyCard(isSelected: model.selectedIDs.contains(familyID)))
     }
 }
 

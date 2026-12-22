@@ -186,7 +186,6 @@ struct BrowserToolbar: ToolbarContent {
         ToolbarCapsule { BrowserModePicker() }
         ToolbarCapsule(spaced: true) { SortButton() }
         ToolbarCapsule(spaced: true) { PreviewOptionsButton() }
-        ToolbarCapsule(spaced: true) { InfoButton() }
         ToolbarGap()
     }
 }

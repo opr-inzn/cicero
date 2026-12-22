@@ -76,6 +76,16 @@ struct VisibleKey: Equatable {
     var measurementRevision: Int
 }
 
+struct SuggestedPlacesKey: Equatable {
+    var fingerprint: Int
+    var dataRevision: Int
+    var guessRevision: Int
+    var sidebar: SidebarPreferences
+    var ownFolders: Set<UUID>
+    var foundries: [String]
+    var classifications: [String]
+}
+
 struct FontRowsKey: Equatable {
     var visible: VisibleKey
     var order: [KeyPathComparator<FontRow>]
@@ -195,7 +205,9 @@ extension AppModel {
     var shownSelection: Set<String> {
         guard !selectedIDs.isEmpty else { return [] }
         _ = visibleFamilies
-        let shown = visibleCache?.ids ?? []
+        guard let cached = visibleCache else { return [] }
+        let shown = cached.ids ?? Set(cached.families.map(\.id))
+        visibleCache?.ids = shown
         return selectedIDs.filter(shown.contains)
     }
 
@@ -262,7 +274,7 @@ extension AppModel {
     }
 
     func previewStyle(of family: Family) -> (face: LibraryFace, weight: Double) {
-        if openFamilyID == family.id, let id = pageStyleID, let chosen = family.face(matching: id) {
+        if let id = pageStyleID, openFamilyID == family.id, let chosen = family.face(matching: id) {
             return (chosen, chosen.face.styleWeight)
         }
         return unchosenStyle(of: family)
@@ -299,9 +311,9 @@ extension AppModel {
         let selected = selectedItems
         var sections: [(section: String, rows: [PlaceSuggestion])] = []
         var count = 0
-        for list in ["library"] + SidebarSection.allCases.map(\.rawValue) {
+        for list in [(title: String(localized: "Library"), rows: libraryRows)] + suggestedPlaces {
             var matches: [PlaceSuggestion] = []
-            for row in rows(inList: list) where !selected.contains(row.item) {
+            for row in list.rows where !selected.contains(row.item) {
                 guard let match = query.placeSuggestion(for: row.title),
                       let rule = data.smartRule(for: row.item, isExcluded: match.isExcluded),
                       !chosen.contains(SearchPlace(field: rule.field, comparison: rule.comparison, value: rule.value)) else { continue }
@@ -309,10 +321,19 @@ extension AppModel {
                 count += 1
                 if count == Self.placeSuggestionLimit { break }
             }
-            if !matches.isEmpty { sections.append((SidebarSection(rawValue: list)?.title ?? String(localized: "Library"), matches)) }
+            if !matches.isEmpty { sections.append((list.title, matches)) }
             if count == Self.placeSuggestionLimit { break }
         }
         return sections
+    }
+
+    private var suggestedPlaces: [(title: String, rows: [SidebarRow])] {
+        let key = SuggestedPlacesKey(fingerprint: library.fingerprint, dataRevision: dataRevision, guessRevision: guessRevision, sidebar: data.sidebar,
+                                     ownFolders: ownFoldersWithFonts, foundries: foundryNames, classifications: presentClassifications)
+        if let cached = suggestedPlacesCache, cached.key == key { return cached.lists }
+        let lists = SidebarSection.allCases.map { (title: $0.title, rows: allRows(for: $0)) }
+        suggestedPlacesCache = (key, lists)
+        return lists
     }
 
     static let placeSuggestionLimit = 8
@@ -437,11 +458,16 @@ extension AppModel {
         let key = visibleKey
         if let cached = visibleCache, cached.key == key { return cached.families }
         #if CICERO_MEASURE
-        let families = Measurements.time("visibleFamilies") { computeVisibleFamilies() }
+        var families = Measurements.time("visibleFamilies") { computeVisibleFamilies() }
         #else
-        let families = computeVisibleFamilies()
+        var families = computeVisibleFamilies()
         #endif
-        visibleCache = (key, families, Set(families.map(\.id)))
+        if let former = visibleCache, Family.areIdentical(former.families, families) {
+            families = former.families
+            visibleCache = (key, families, former.ids)
+            return families
+        }
+        visibleCache = (key, families, nil)
         return families
     }
 
@@ -491,10 +517,15 @@ extension AppModel {
         #endif
         let inputs = FontRow.Inputs(self)
         let listed = visibleFamilies
-        var rows = listed.map { FontRow($0, coverage: sources, inputs: inputs, model: self) }
+        var known = fontRowDetails.flatMap { $0.key == inputs.key && $0.details.count <= max(500, library.families.count * 2) ? $0.details : nil } ?? [:]
+        fontRowDetails = nil
+        var rows = FontRow.Details.all(of: listed, inputs: inputs, known: &known).map { FontRow($0, coverage: sources, inputs: inputs, model: self) }
+        fontRowDetails = (inputs.key, known)
         if !order.isEmpty { rows.sort(using: order) }
         for index in rows.indices { rows[index].position = index }
-        let families = order.isEmpty ? listed : rows.map(\.family)
+        var families = order.isEmpty ? listed : rows.map(\.family)
+        if !order.isEmpty, let former = fontRowsCache?.families, Family.areIdentical(former, families) { families = former }
+        if let former = fontRowsCache?.rows, former == rows { rows = former }
         fontRowsCache = (key, rows, families)
         return (rows, families)
     }
@@ -547,13 +578,21 @@ extension AppModel {
 
     func searchSuggestions(for query: SearchQuery) -> [Family] {
         guard !query.isEmpty else { return [] }
-        let candidates = listedFamilies(where: { _ in true })
+        var key = visibleKey
+        key.search = ""
+        key.rules = []
+        key.matchAll = true
+        if suggestedFamiliesCache?.key != key {
+            let listed = listedFamilies(where: { _ in true })
+            suggestedFamiliesCache = (key, listed, listed.map { $0.name.lowercased() })
+        }
+        guard let (_, candidates, names) = suggestedFamiliesCache else { return [] }
         if listsInLibraryOrder {
             var prefix: [Family] = []
             var word: [Family] = []
             var gapless: [Family] = []
-            for family in candidates {
-                guard let rank = query.suggestionRank(of: family.name.lowercased()) else { continue }
+            for (family, name) in zip(candidates, names) {
+                guard let rank = query.suggestionRank(of: name) else { continue }
                 if rank == 0 {
                     prefix.append(family)
                     if prefix.count >= 8 { return prefix }
@@ -566,8 +605,8 @@ extension AppModel {
             return Array((prefix + word + gapless).prefix(8))
         }
         var found: [(family: Family, rank: Int)] = []
-        for family in candidates {
-            guard let rank = query.suggestionRank(of: family.name.lowercased()) else { continue }
+        for (family, name) in zip(candidates, names) {
+            guard let rank = query.suggestionRank(of: name) else { continue }
             found.append((family, rank))
         }
         found.sort { a, b in

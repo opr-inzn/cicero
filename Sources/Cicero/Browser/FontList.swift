@@ -2,31 +2,31 @@ import CiceroCore
 import SwiftUI
 
 nonisolated struct FontRow: Identifiable, Equatable, Sendable {
-    private let box: FamilyBox
-    var family: Family { box.family }
-    let id: String
-    let name: String
-    let foundry: String
-    let foundries: [String]
-    let location: String
-    let designer: String
-    let designers: [String]
-    let version: String
-    let versionSort: String
-    let styles: Int
-    let classification: String
-    let format: String
-    let activation: Int
+    private let details: Details
     let coverage: [FontListColumn: CoverageCell]
-    let added: Date
-    let hasMultipleAddedDates: Bool
-    let year: Int
-    let yearText: String
     let rating: Int
     let tags: [TagDot]
     var position = 0
     let libraryPosition: Int
 
+    var family: Family { details.family }
+    var id: String { details.family.id }
+    var name: String { details.family.name }
+    var foundry: String { details.foundry }
+    var foundries: [String] { details.foundries }
+    var location: String { details.location }
+    var designer: String { details.designer }
+    var designers: [String] { details.designers }
+    var version: String { details.version }
+    var versionSort: String { details.versionSort }
+    var styles: Int { details.family.faces.count }
+    var classification: String { details.classification }
+    var format: String { details.family.fileKinds }
+    var activation: Int { details.activation }
+    var added: Date { details.added }
+    var hasMultipleAddedDates: Bool { details.hasMultipleAddedDates }
+    var year: Int { details.year }
+    var yearText: String { details.yearText }
 
     subscript(rank column: FontListColumn) -> Int {
         switch coverage[column] {
@@ -36,6 +36,19 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
         }
     }
 
+    struct Location: Equatable {
+        let id: UUID
+        let name: String
+    }
+
+    struct DetailsKey: Equatable {
+        let groupRevision: Int
+        let guessRevision: Int
+        let guesses: Bool
+        let locations: [Location]
+        let calendar: Calendar
+    }
+
     struct Inputs {
         let library: Library
         let foundryName: (Family) -> String?
@@ -43,8 +56,7 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
         let classificationName: (Family) -> String
         let ratings: [String: Int]
         let tagDots: [String: [TagDot]]
-        let locations: [(id: UUID, name: String)]
-        let calendar = Calendar.current
+        let key: DetailsKey
 
         @MainActor init(_ model: AppModel) {
             library = model.library
@@ -53,115 +65,125 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
             classificationName = model.classificationNamer()
             ratings = model.data.familyRatings
             tagDots = model.tagDots
-            locations = model.topLevelLocationRows.compactMap { row in
-                if case .folder(let id) = row.item { (id, row.title) } else { nil }
+            let locations = model.topLevelLocationRows.compactMap { row in
+                if case .folder(let id) = row.item { Location(id: id, name: row.title) } else { nil }
             }
+            key = DetailsKey(groupRevision: model.groupRevision, guessRevision: model.guessRevision, guesses: model.guessesClassifications,
+                             locations: locations, calendar: .current)
         }
     }
 
-    @MainActor init(_ family: Family, coverage sources: [(FontListColumn, CoverageSource)], inputs: Inputs, model: AppModel) {
-        box = FamilyBox(family)
-        id = family.id
-        name = family.name
+    @MainActor init(_ details: Details, coverage sources: [(FontListColumn, CoverageSource)], inputs: Inputs, model: AppModel) {
+        self.details = details
+        let family = details.family
         libraryPosition = inputs.library.position(of: family.id) ?? .max
-        let faces = family.faces
-        let singleFace = faces.count == 1
-        var foundryValues: [String] = []
-        var foundryKeys: Set<String> = []
-        var designerValues: [String] = []
-        var seenDesigners: Set<String> = []
-        var versionValues: [String] = []
-        var firstRawVersion: String?
-        var versionsDiffer = false
-        var minDate: Date?
-        var maxDate: Date?
-        var years: Set<Int> = []
-        for face in faces {
-            let fontFace = face.face
-            if !singleFace, let foundry = inputs.faceFoundry(fontFace, family), foundryKeys.insert(foundry.key).inserted {
-                foundryValues.append(foundry.name)
-            }
-            if let rawDesigner = fontFace.designer {
-                for name in FontRow.names(rawDesigner) where seenDesigners.insert(name).inserted {
-                    designerValues.append(name)
-                }
-            }
-            if let rawVersion = fontFace.version {
-                if firstRawVersion == nil {
-                    firstRawVersion = rawVersion
-                } else if rawVersion != firstRawVersion {
-                    versionsDiffer = true
-                }
-            }
-            if let date = face.dateAdded {
-                if minDate == nil || date < minDate! { minDate = date }
-                if maxDate == nil || date > maxDate! { maxDate = date }
-            }
-            if let faceYear = fontFace.year { years.insert(faceYear) }
-        }
-        if foundryValues.count > 1 {
-            foundries = foundryValues
-        } else {
-            let single = inputs.foundryName(family) ?? foundryValues.first ?? ""
-            foundries = single.isEmpty ? [] : [single]
-        }
-        foundry = foundries.joined(separator: ", ")
-        designers = designerValues
-        designer = designerValues.joined(separator: ", ")
-        if versionsDiffer {
-            var seenVersions: Set<String> = []
-            for face in faces {
-                guard let raw = face.face.version else { continue }
-                let display = FontFace.displayVersion(raw)
-                if !display.isEmpty, seenVersions.insert(display).inserted { versionValues.append(display) }
-            }
-            if versionValues.count > 1 {
-                versionValues.sort { $0.localizedStandardCompare($1) == .orderedAscending }
-                version = versionValues.joined(separator: ", ")
-                versionSort = versionValues[versionValues.count - 1]
-            } else {
-                let single = versionValues.first ?? ""
-                version = single
-                versionSort = single
-            }
-        } else {
-            let single = firstRawVersion.map(FontFace.displayVersion) ?? ""
-            version = single
-            versionSort = single
-        }
-        styles = faces.count
-        location = inputs.locations.isEmpty || family.folderIDs.isEmpty
-            ? ""
-            : inputs.locations.filter { family.folderIDs.contains($0.id) }.map(\.name).joined(separator: ", ")
-        classification = inputs.classificationName(family)
-        format = family.fileKinds
-        activation = switch family.state {
-        case .active, .system: 0
-        case .partial: 1
-        case .appOnly: 2
-        case .inactive: 3
-        }
         var coverage: [FontListColumn: CoverageCell] = [:]
         for (column, source) in sources {
             coverage[column] = Self.cell(source, for: family, model: model)
         }
         self.coverage = coverage
-        added = maxDate ?? family.dateAdded ?? .distantPast
-        hasMultipleAddedDates = if let minDate, let maxDate, minDate != maxDate {
-            !inputs.calendar.isDate(minDate, inSameDayAs: maxDate)
-        } else {
-            false
-        }
-        year = family.year ?? 0
-        yearText = if years.isEmpty {
-            ""
-        } else if years.count == 1, let only = years.first {
-            String(only)
-        } else {
-            years.sorted().map(String.init).joined(separator: ", ")
-        }
         rating = inputs.ratings[family.id] ?? 0
         tags = inputs.tagDots[family.id] ?? []
+    }
+
+    final class Details: Equatable, Sendable {
+        let family: Family
+        let foundry: String
+        let foundries: [String]
+        let location: String
+        let designer: String
+        let designers: [String]
+        let version: String
+        let versionSort: String
+        let classification: String
+        let activation: Int
+        let added: Date
+        let hasMultipleAddedDates: Bool
+        let year: Int
+        let yearText: String
+
+        static func == (a: Details, b: Details) -> Bool {
+            a === b
+        }
+
+        static func all(of families: [Family], inputs: Inputs, known: inout [String: Details]) -> [Details] {
+            let missing = families.filter { family in known[family.id].map { !$0.family.isIdentical(to: family) } ?? true }
+            let calendar = inputs.key.calendar
+            let facts = missing.count < 100 ? missing.map { Facts($0, calendar: calendar) } : missing.concurrentMap { Facts($0, calendar: calendar) }
+            for (family, facts) in zip(missing, facts) { known[family.id] = Details(family, facts: facts, inputs: inputs) }
+            return families.compactMap { known[$0.id] }
+        }
+
+        private init(_ family: Family, facts: Facts, inputs: Inputs) {
+            self.family = family
+            var foundryValues: [String] = []
+            if family.faces.count > 1 {
+                var keys: Set<String> = []
+                for face in family.faces {
+                    if let foundry = inputs.faceFoundry(face.face, family), keys.insert(foundry.key).inserted { foundryValues.append(foundry.name) }
+                }
+            }
+            if foundryValues.count > 1 {
+                foundries = foundryValues
+            } else {
+                let single = inputs.foundryName(family) ?? foundryValues.first ?? ""
+                foundries = single.isEmpty ? [] : [single]
+            }
+            foundry = foundries.joined(separator: ", ")
+            location = inputs.key.locations.isEmpty || family.folderIDs.isEmpty
+                ? ""
+                : inputs.key.locations.filter { family.folderIDs.contains($0.id) }.map(\.name).joined(separator: ", ")
+            classification = inputs.classificationName(family)
+            activation = switch family.state {
+            case .active, .system: 0
+            case .partial: 1
+            case .appOnly: 2
+            case .inactive: 3
+            }
+            designers = facts.designers
+            designer = facts.designers.joined(separator: ", ")
+            version = facts.versions.joined(separator: ", ")
+            versionSort = facts.versions.last ?? ""
+            added = facts.added
+            hasMultipleAddedDates = facts.hasMultipleAddedDates
+            year = facts.years.first ?? 0
+            yearText = facts.years.map(String.init).joined(separator: ", ")
+        }
+    }
+
+    private struct Facts: Sendable {
+        let designers: [String]
+        let versions: [String]
+        let added: Date
+        let hasMultipleAddedDates: Bool
+        let years: [Int]
+
+        init(_ family: Family, calendar: Calendar) {
+            var designers: [String] = [], seenDesigners: Set<String> = []
+            var rawVersions: [String] = [], versions: [String] = []
+            var minDate: Date?, maxDate: Date?
+            var years: [Int] = []
+            for face in family.faces {
+                if let raw = face.face.designer {
+                    for name in FontRow.names(raw) where seenDesigners.insert(name).inserted { designers.append(name) }
+                }
+                if let raw = face.face.version, !rawVersions.contains(raw) {
+                    rawVersions.append(raw)
+                    let version = FontFace.displayVersion(raw)
+                    if !version.isEmpty, !versions.contains(version) { versions.append(version) }
+                }
+                if let date = face.dateAdded {
+                    if minDate == nil || date < minDate! { minDate = date }
+                    if maxDate == nil || date > maxDate! { maxDate = date }
+                }
+                if let year = face.face.year, !years.contains(year) { years.append(year) }
+            }
+            self.designers = designers
+            self.versions = versions.count > 1 ? versions.sorted { $0.localizedStandardCompare($1) == .orderedAscending } : versions
+            added = maxDate ?? family.dateAdded ?? .distantPast
+            hasMultipleAddedDates = if let minDate, let maxDate, minDate != maxDate { !calendar.isDate(minDate, inSameDayAs: maxDate) } else { false }
+            self.years = years.sorted()
+        }
     }
 
     static func names(_ raw: String) -> [String] {
@@ -216,14 +238,6 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
         if series.id == CharacterSetCatalog.adobeSeriesID { return set.name.replacingOccurrences(of: "Adobe Latin", with: "AL") }
         return set.name.hasPrefix(series.name + " ") ? String(set.name.dropFirst(series.name.count + 1)) : set.name
     }
-}
-
-nonisolated final class FamilyBox: Equatable, Sendable {
-    let family: Family
-
-    init(_ family: Family) { self.family = family }
-
-    static func == (lhs: FamilyBox, rhs: FamilyBox) -> Bool { lhs === rhs || lhs.family == rhs.family }
 }
 
 enum CoverageSource {
@@ -383,7 +397,6 @@ nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
 struct FontList: View {
     @Environment(AppModel.self) private var model
     @Environment(PreviewSettings.self) private var preview
-    @Environment(\.isCovered) private var isCovered
     static let hiddenColumnsKey = "fontList.hiddenColumns"
     static let defaultHiddenColumns = "added,format"
 
@@ -524,7 +537,7 @@ struct FontList: View {
             .topBar {
                 if !isEmpty { header(columns: columns, widths: widths, columnsWidth: columnsWidth, availableWidth: availableWidth, sort: sort).topBarTint() }
             }
-            .hardTopScrollEdge(!isCovered && !isEmpty)
+            .modifier(HardTopEdgeUncovered(isOn: !isEmpty))
             .visibleHeight($visibleHeight)
             .modifier(KeepsTopOnResize(proxy: proxy, order: FamilyOrder(families), reflowsOnResize: false, rowHeight: FontListRow.height(preview.listSize, columns: columns)))
             .background(Color.canvas)
@@ -549,9 +562,9 @@ struct FontList: View {
                              isPaneShown: showsPreviewPane)
             }
         }
-        .focusedSceneValue(\.previewPane, isCovered || isEmpty && !showsPreviewPane ? nil : PreviewPaneAction(id: ObjectIdentifier(horizontalScroll), isShown: showsPreviewPane) { showsPreviewPane.toggle() })
         .onDisappear { model.selectedStyle = nil }
         .onChange(of: FamilyOrder(families)) {
+            guard !model.selectedStyles.isEmpty else { return }
             let shown = Set(families.map(\.id))
             if model.selectedStyles.contains(where: { !shown.contains($0.familyID) }) {
                 model.selectedStyles.removeAll { !shown.contains($0.familyID) }
@@ -563,12 +576,7 @@ struct FontList: View {
         .onChange(of: model.shownSort, initial: true) {
             if let column = model.shownSort, column.canHide, allColumns.contains(column), !shownColumns.contains(column) { setShown(true, column) }
         }
-        .focusedSceneValue(\.fitColumnsToWindow, isCovered || isEmpty ? nil : fitColumnsAction(columns))
-        .focusedSceneValue(\.expandFamilies, isCovered || isEmpty ? nil : ExpandFamiliesAction(
-            id: ObjectIdentifier(horizontalScroll),
-            canExpand: rows.contains { $0.family.faces.count > 1 && !expandedIDs.contains($0.id) },
-            canCollapse: rows.contains { $0.family.faces.count > 1 && expandedIDs.contains($0.id) },
-            expand: expandAll, collapse: collapseAll))
+        .modifier(SceneActionsUncovered(actions: sceneActions(columns, rows: rows, isEmpty: isEmpty)))
         .background {
             if !fitting.isEmpty {
                 ZStack {
@@ -591,6 +599,16 @@ struct FontList: View {
                 }
             }
         }
+    }
+
+    private func sceneActions(_ columns: [FontListColumn], rows: [FontRow], isEmpty: Bool) -> SceneActions {
+        let id = ObjectIdentifier(horizontalScroll)
+        let pane = PreviewPaneAction(id: id, isShown: showsPreviewPane) { showsPreviewPane.toggle() }
+        guard !isEmpty else { return SceneActions(previewPane: showsPreviewPane ? pane : nil) }
+        let canExpand = rows.contains { $0.family.faces.count > 1 && !expandedIDs.contains($0.id) }
+        let canCollapse = !expandedIDs.isEmpty && rows.contains { $0.family.faces.count > 1 && expandedIDs.contains($0.id) }
+        let expand = ExpandFamiliesAction(id: id, canExpand: canExpand, canCollapse: canCollapse, expand: expandAll, collapse: collapseAll)
+        return SceneActions(previewPane: pane, fitColumns: fitColumnsAction(columns), expandFamilies: expand)
     }
 
     private func toggleExpand(_ family: Family, all rows: [FontRow]) {
@@ -1294,6 +1312,31 @@ private struct HorizontalScrollOffset: ViewModifier {
     func body(content: Content) -> some View {
         // During a resize, the rows' scroll view pulls its offset in as the columns narrow before the new offset is reported, so the header takes the same limit in this pass.
         content.offset(x: -min(scroll.offset, limit ?? .infinity))
+    }
+}
+
+private struct HardTopEdgeUncovered: ViewModifier {
+    let isOn: Bool
+    @Environment(\.isCovered) private var isCovered
+
+    func body(content: Content) -> some View { content.hardTopScrollEdge(isOn && !isCovered) }
+}
+
+private struct SceneActions {
+    var previewPane: PreviewPaneAction?
+    var fitColumns: FitColumnsAction?
+    var expandFamilies: ExpandFamiliesAction?
+}
+
+private struct SceneActionsUncovered: ViewModifier {
+    let actions: SceneActions
+    @Environment(\.isCovered) private var isCovered
+
+    func body(content: Content) -> some View {
+        content
+            .focusedSceneValue(\.previewPane, isCovered ? nil : actions.previewPane)
+            .focusedSceneValue(\.fitColumnsToWindow, isCovered ? nil : actions.fitColumns)
+            .focusedSceneValue(\.expandFamilies, isCovered ? nil : actions.expandFamilies)
     }
 }
 
