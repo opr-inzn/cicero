@@ -67,6 +67,8 @@ struct VisibleKey: Equatable {
     var rules: [SmartRule]
     var matchAll: Bool
     var dataRevision: Int
+    var groupRevision: Int
+    var locationRevision: Int
     var coverageRevision: Int
     var guessRevision: Int
     var similar: String?
@@ -88,6 +90,7 @@ struct SuggestedPlacesKey: Equatable {
 
 struct FontRowsKey: Equatable {
     var visible: VisibleKey
+    var dataRevision: Int
     var order: [KeyPathComparator<FontRow>]
     var columns: [FontListColumn]
     var coverageRevision: Int
@@ -485,10 +488,22 @@ extension AppModel {
         VisibleKey(
             fingerprint: library.fingerprint, selection: selectedItems, search: appliedSearch,
             rules: searchRules, matchAll: searchMatchAll,
-            dataRevision: dataRevision, coverageRevision: listDependsOnCoverage ? coverageRevision : 0, guessRevision: guessRevision,
+            dataRevision: listDependsOnData ? dataRevision : 0, groupRevision: groupRevision,
+            locationRevision: selectedItems.contains { $0.location != nil } ? locationRevision : 0,
+            coverageRevision: listDependsOnCoverage ? coverageRevision : 0, guessRevision: guessRevision,
             similar: similarFamilyID, similarStyle: similarStyleID, document: documentList, externalSimilar: externalSimilar,
             measurementRevision: similarFamilyID == nil ? 0 : measurementRevision
         )
+    }
+
+    private var listDependsOnData: Bool {
+        guard appliedSearch.isEmpty, searchRules.isEmpty else { return true }
+        return selectedItems.contains { item in
+            switch item {
+            case .all, .active, .inactive, .system, .folder, .subfolder: false
+            default: true
+            }
+        }
     }
 
     var listDependsOnCoverage: Bool {
@@ -507,7 +522,7 @@ extension AppModel {
     }
 
     func fontRows(sortedBy order: [KeyPathComparator<FontRow>], coverageColumns: [FontListColumn]) -> (rows: [FontRow], families: [Family]) {
-        let key = FontRowsKey(visible: visibleKey, order: order, columns: coverageColumns,
+        let key = FontRowsKey(visible: visibleKey, dataRevision: dataRevision, order: order, columns: coverageColumns,
                               coverageRevision: coverageColumns.isEmpty ? 0 : coverageRevision)
         if let cached = fontRowsCache, cached.key == key { return (cached.rows, cached.families) }
         let sources = coverageColumns.compactMap { column in coverageSource(of: column).map { (column, $0) } }
