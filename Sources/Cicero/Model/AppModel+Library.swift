@@ -171,9 +171,9 @@ extension AppModel {
 
     func onlyIn(_ places: Set<SidebarItem>) -> [String: Family] {
         guard !places.isEmpty else { return [:] }
-        if let cached = locationOnlyCache, cached.fingerprint == library.fingerprint, cached.dataRevision == dataRevision, cached.places == places {
-            return cached.families
-        }
+        let fingerprint = library.fingerprint, revision = locationRevision
+        let isCurrent = locationOnlyCache.map { $0.fingerprint == fingerprint && $0.locationRevision == revision } ?? false
+        if isCurrent, let cached = locationOnlyCache?.families[places] { return cached }
         var families: [String: Family] = [:]
         if let matches = copyMatcher(for: places) {
             let tests = places.map(filter(for:))
@@ -185,7 +185,8 @@ extension AppModel {
                 }
             }
         }
-        locationOnlyCache = (library.fingerprint, dataRevision, places, families)
+        if !isCurrent || (locationOnlyCache?.families.count ?? 0) >= 8 { locationOnlyCache = (fingerprint, revision, [:]) }
+        locationOnlyCache?.families[places] = families
         return families
     }
 

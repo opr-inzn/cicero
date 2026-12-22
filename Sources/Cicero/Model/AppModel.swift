@@ -115,10 +115,13 @@ final class AppModel {
             // The activation records at once: macOS has the change already, and a Cicero that stopped in that moment (killed, crashed, the Mac switched off) would find fonts on that it didn't know it had turned on, and those on until it quits left on.
             if data.records != oldValue.records { store.flushAsync() }
             if data.sidebar == oldValue.sidebar || data.differs(besidesSidebar: oldValue) { dataRevision &+= 1 }
+            if data.records != oldValue.records || data.folders != oldValue.folders || data.fontFiles != oldValue.fontFiles
+                || data.fontLibrary != oldValue.fontLibrary { locationRevision &+= 1 }
             if data.foundryOverrides != oldValue.foundryOverrides || data.foundryRenames != oldValue.foundryRenames
                 || data.classifications != oldValue.classifications || data.classificationOverrides != oldValue.classificationOverrides
                 || data.classificationRenames != oldValue.classificationRenames || data.showSystemFonts != oldValue.showSystemFonts
                 || data.showCreativeCloudFonts != oldValue.showCreativeCloudFonts {
+                groupRevision &+= 1
                 refreshGroups()
             }
             if !data.showSystemFonts, oldValue.showSystemFonts { deselect { $0 == .system } }
@@ -132,6 +135,8 @@ final class AppModel {
         }
     }
     private(set) var dataRevision = 0
+    private(set) var groupRevision = 0
+    private(set) var locationRevision = 0
     @ObservationIgnored private var revertingData = false
     var guessesClassifications: Bool {
         didSet {
@@ -353,9 +358,10 @@ final class AppModel {
     @ObservationIgnored private var runningScan: (id: Int, scope: ScanScope, check: Bool)?
     @ObservationIgnored private var changedDuringScan: Set<String> = []
     @ObservationIgnored private var fontdChangedDuringScan = false
+    @ObservationIgnored private var loadingCoverage: Set<FaceID> = []
     @ObservationIgnored private var fontsFolderCheck: Task<Void, Never>?
     @ObservationIgnored var visibleCache: (key: VisibleKey, families: [Family], ids: Set<String>)?
-    @ObservationIgnored var locationOnlyCache: (fingerprint: Int, dataRevision: Int, places: Set<SidebarItem>, families: [String: Family])?
+    @ObservationIgnored var locationOnlyCache: (fingerprint: Int, locationRevision: Int, families: [Set<SidebarItem>: [String: Family]])?
     @ObservationIgnored var visibleCountsCache: (key: VisibleKey, active: Int, appOnly: [String])?
     @ObservationIgnored var styleOptionsCache: (fingerprint: Int, dataRevision: Int, weights: [SearchToken.StyleOption], widths: [SearchToken.StyleOption])?
     @ObservationIgnored var fontRowsCache: (key: FontRowsKey, rows: [FontRow], families: [Family])?
@@ -659,6 +665,8 @@ final class AppModel {
                 case .files(let changes): try await scanner.scan(input, changes: changes, progress: report)
                 case .fontd(let except): try await scanner.scan(input, keepingWalksExcept: except, progress: report)
                 }
+                guard !Task.isCancelled else { return }
+                if await self?.appliedSearch.isEmpty == false { library.prepareSearch() }
                 await MainActor.run {
                     guard !Task.isCancelled else { return }
                     self?.finishScan(id)
@@ -745,14 +753,16 @@ final class AppModel {
     }
 
     func loadCoverage(for family: Family) {
-        let missing = family.faces.map(\.face).filter { coverage.coverage(of: $0.id) == nil }
+        let missing = family.faces.map(\.face).filter { !loadingCoverage.contains($0.id) && coverage.coverage(of: $0.id) == nil }
         guard !missing.isEmpty else { return }
         let index = coverage
+        loadingCoverage.formUnion(missing.map(\.id))
         Task {
             for face in missing {
                 _ = await index.coverage(computing: face)
+                self.loadingCoverage.remove(face.id)
             }
-            self.coverageRevision &+= 1
+            if missing.contains(where: { index.coverage(of: $0.id) != nil }) { self.coverageRevision &+= 1 }
         }
     }
 
@@ -803,7 +813,7 @@ final class AppModel {
             return
         }
         let previousFaces = first ? [] : library.families.map(\.regular.face.id)
-        let previousMeasured = first ? [] : measurements.measuredFaceIDs(of: library.families)
+        let previousFamilies = library.families
         let known = Set(library.families.lazy.flatMap(\.faces).map(\.face.path))
         if !store.isReadOnly { data.recordActivations(from: library, to: new) }
         let away = Set(library.onlineOnlyFiles.values.joined()).union(library.neverOnDisk).union(library.offlinePaths)
@@ -835,8 +845,8 @@ final class AppModel {
         FontLoader.shared.prefetch(visibleFamilies.prefix(Self.readAheadFirst).map(\.regular.face))
         if first || rebuilding || !new.changedPaths.isEmpty || previousFaces != new.families.map(\.regular.face.id) {
             updateCoverage()
-        } else if previousMeasured != measurements.measuredFaceIDs(of: new.families) {
-            updateMeasurements()
+        } else {
+            updateMeasurements(from: previousFamilies, to: new.families)
         }
         updateProblems()
         Task.detached(priority: .utility) { new.prepareSearch() }
@@ -957,6 +967,17 @@ final class AppModel {
             Measurements.record("coverage.done", ms: Measurements.sinceProcessStart, detail: "\(families.count) families")
             #endif
             self.updateMeasurements()
+        }
+    }
+
+    private func updateMeasurements(from previous: [Family], to families: [Family]) {
+        let measurements = measurements, run = measurementRun
+        Task.detached(priority: .utility) { [weak self] in
+            guard measurements.measuredFaceIDs(of: previous) != measurements.measuredFaceIDs(of: families) else { return }
+            await MainActor.run {
+                guard let self, self.measurementRun == run else { return }
+                self.updateMeasurements()
+            }
         }
     }
 

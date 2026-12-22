@@ -4,13 +4,13 @@ import Foundation
 struct SimilarKey: Equatable {
     var fingerprint: Int
     var measurementRevision: Int
-    var dataRevision: Int
+    var groupRevision: Int
     var guessRevision: Int
 }
 
 extension AppModel {
     var similarFonts: SimilarFonts {
-        let key = SimilarKey(fingerprint: library.fingerprint, measurementRevision: measurementRevision, dataRevision: dataRevision,
+        let key = SimilarKey(fingerprint: library.fingerprint, measurementRevision: measurementRevision, groupRevision: groupRevision,
                              guessRevision: guessRevision)
         if let cached = similarCache, cached.key == key { return cached.table }
         let snapshot = measurements.snapshot()
