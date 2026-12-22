@@ -160,6 +160,10 @@ enum MeasureRun {
             model.isInfoPresented = false
             return
         }
+        if only == "actions" {
+            await measureActions(model: model)
+            return
+        }
         if only == "similar" {
             let table = model.similarFonts
             var asked = 0, differing: [String] = []
@@ -275,6 +279,136 @@ enum MeasureRun {
         }
         defaults.set(BrowserMode.grid.rawValue, forKey: "browser.mode")
         _ = await MainSettle.wait()
+    }
+
+    // MARK: Actions
+
+    private static func action(_ name: String, detail: String = "", _ change: () async -> Void) async {
+        let settle = MainSettle.begin()
+        await change()
+        let settled = await settle.wait(quiet: .milliseconds(400), limit: .seconds(30))
+        Measurements.record(name, ms: settled.ms, detail: settled.timedOut ? "\(detail) (limit)" : detail)
+        Measurements.record("\(name).work", ms: settled.workMs, detail: detail)
+        Measurements.record("\(name).longest", ms: settled.longestMs, detail: detail)
+    }
+
+    private static func measureActions(model: AppModel) async {
+        let defaults = UserDefaults.standard
+        guard let location = model.data.folders.first?.id else { return Measurements.count("run.failed", detail: "no location") }
+        let place = SidebarItem.folder(location)
+        let off = model.library.families.filter { $0.folderIDs.contains(location) && $0.position == .off }
+        guard off.count >= 20 else { return Measurements.count("run.failed", detail: "too few families off") }
+        func scanned(_ change: () -> Void) async {
+            let ended = model.endedScans
+            change()
+            await model.enqueued { _ in }
+            _ = await until(seconds: 20) { model.endedScans > ended }
+        }
+
+        for (name, item) in [("all", SidebarItem.all), ("place", place)] {
+            for mode in [BrowserMode.grid, .list] {
+                defaults.set(mode.rawValue, forKey: "browser.mode")
+                model.selection = item
+                _ = await MainSettle.wait(quiet: .milliseconds(500), limit: .seconds(20))
+                for family in off.prefix(6) {
+                    await action("rate.\(name).\(mode.rawValue)") { model.setRating(3, for: [family]) }
+                    await action("rate.\(name).\(mode.rawValue)") { model.setRating(nil, for: [family]) }
+                }
+            }
+        }
+
+        model.selection = .all
+        for mode in [BrowserMode.grid, .list] {
+            defaults.set(mode.rawValue, forKey: "browser.mode")
+            _ = await MainSettle.wait(quiet: .milliseconds(500), limit: .seconds(20))
+            for search in ["", "perf"] {
+                model.searchText = search
+                _ = await until(seconds: 3) { model.appliedSearch == search }
+                _ = await MainSettle.wait(quiet: .milliseconds(500), limit: .seconds(20))
+                let name = "activate.\(mode.rawValue)\(search.isEmpty ? "" : ".search")"
+                for family in off.prefix(4) {
+                    await action(name) { await scanned { model.activate([family]) } }
+                    check(model.library.family(family.id)?.position == .on, "\(name): on")
+                    await action(name) { await scanned { if let family = model.library.family(family.id) { model.deactivate([family]) } } }
+                    check(model.library.family(family.id)?.position == .off, "\(name): off")
+                }
+            }
+        }
+        model.searchText = ""
+        _ = await until(seconds: 3) { model.appliedSearch.isEmpty }
+
+        for pair in 0..<4 {
+            let (a, b) = (off[10 + pair * 2], off[11 + pair * 2])
+            Measurements.count("pair.begin")
+            await action("activate.pair") {
+                model.activate([a])
+                await model.enqueued { _ in }
+                model.activate([b])
+                await model.enqueued { _ in }
+                _ = await until(seconds: 20) { [a, b].allSatisfy { model.library.family($0.id)?.position == .on } }
+            }
+            _ = await MainSettle.wait(quiet: .seconds(1), limit: .seconds(20))
+            Measurements.count("pair.end")
+            check([a, b].allSatisfy { model.library.family($0.id)?.position == .on }, "both of a pair on")
+            await scanned { model.deactivate([a, b].compactMap { model.library.family($0.id) }) }
+            _ = await until(seconds: 20) { [a, b].allSatisfy { model.library.family($0.id)?.position == .off } }
+            check([a, b].allSatisfy { model.library.family($0.id)?.position == .off }, "both of a pair off")
+        }
+
+        defaults.set("", forKey: FontList.hiddenColumnsKey)
+        _ = await MainSettle.wait(quiet: .milliseconds(500), limit: .seconds(20))
+        for family in off.shuffled().lazy.filter({ $0.faces.count == 8 && $0.faces.count { model.coverage.coverage(of: $0.id) == nil } == 7 }).prefix(6) {
+            let before = model.coverageRevision
+            await action("coverage.expand", detail: family.name) {
+                for _ in 0...family.faces.count { model.loadCoverage(for: family) }
+                _ = await until(seconds: 10) { model.coverageRevision > before && family.faces.allSatisfy { model.coverage.coverage(of: $0.id) != nil } }
+            }
+            Measurements.count("coverage.revisions", detail: "\(model.coverageRevision - before)")
+        }
+        defaults.removeObject(forKey: FontList.hiddenColumnsKey)
+
+        if let family = off.first(where: { model.canShowSimilar($0, style: nil) }) {
+            model.showSimilar(to: family, style: nil)
+            _ = await MainSettle.wait(quiet: .milliseconds(500), limit: .seconds(20))
+            for _ in 0..<4 {
+                await action("rate.similar") { model.setRating(3, for: [family]) }
+                await action("rate.similar") { model.setRating(nil, for: [family]) }
+            }
+            model.endSimilar()
+        } else {
+            Measurements.count("run.failed", detail: "no similar fonts")
+        }
+
+        defaults.set(BrowserMode.grid.rawValue, forKey: "browser.mode")
+        model.selection = .all
+        if let family = model.library.families.first(where: { $0.id == "Arial Unicode MS" }) {
+            model.openFamilyID = family.id
+            _ = await MainSettle.wait(quiet: .seconds(2), limit: .seconds(20))
+            if let field = filterField(), field.window?.makeFirstResponder(field) == true, let editor = field.currentEditor() {
+                for _ in 0..<3 {
+                    for letter in "arrow" { await action("filter", detail: "\(letter)") { editor.insertText(String(letter)) } }
+                    Measurements.count("filter.text", detail: field.stringValue)
+                    await action("filter.clear") {
+                        editor.selectAll(nil)
+                        editor.delete(nil)
+                    }
+                }
+            } else {
+                Measurements.count("run.failed", detail: "no filter field")
+            }
+            model.openFamilyID = nil
+        }
+        let left = off.prefix(20).compactMap { model.library.family($0.id) }.filter { $0.position != .off }
+        check(left.isEmpty, "every family is off at the end (\(left.count) on)")
+    }
+
+    private static func filterField() -> NSTextField? {
+        func find(_ view: NSView) -> NSTextField? {
+            if let field = view as? NSTextField, field.isEditable, field.placeholderString?.contains("U+") == true { return field }
+            for child in view.subviews { if let found = find(child) { return found } }
+            return nil
+        }
+        return TextEditingKeys.mainWindow?.contentView.flatMap(find)
     }
 
     // MARK: Warm launch
