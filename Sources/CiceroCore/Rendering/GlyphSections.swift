@@ -750,7 +750,16 @@ public struct GlyphSection: Identifiable, Sendable {
         }
         var used = [Bool](repeating: false, count: glyphs.count)
         func withAlternates(_ scalars: [UInt32]) -> [GlyphCell] {
-            scalars.flatMap { scalar -> [GlyphCell] in
+            guard !byCharacter.isEmpty else {
+                var cells: [GlyphCell] = []
+                cells.reserveCapacity(scalars.count)
+                for scalar in scalars {
+                    cells.append(.character(scalar))
+                    for alternate in alternates(scalar) { cells.append(.alternate(alternate)) }
+                }
+                return cells
+            }
+            return scalars.flatMap { scalar -> [GlyphCell] in
                 let plain = Unicode.Scalar(scalar).map { Array(String(Character($0)).decomposedStringWithCompatibilityMapping.unicodeScalars) } ?? []
                 let base = plain.count == 1 ? plain[0].value : scalar
                 var indices: [Int] = []
@@ -878,6 +887,29 @@ public struct GlyphSection: Identifiable, Sendable {
     public static func name(of scalar: UInt32) -> String? {
         guard let scalar = Unicode.Scalar(scalar) else { return nil }
         return scalar.properties.name ?? scalar.properties.nameAlias
+    }
+
+    public final class Names {
+        private var bytes: [UInt8] = []
+        private var ranges: [UInt32: Range<Int>] = [:]
+
+        public init() {}
+
+        public func contains(_ query: [UInt8], in scalar: UInt32) -> Bool {
+            let range: Range<Int>
+            if let known = ranges[scalar] {
+                range = known
+            } else {
+                let start = bytes.count
+                if let name = GlyphSection.name(of: scalar) { bytes.append(contentsOf: name.utf8) }
+                range = start..<bytes.count
+                ranges[scalar] = range
+            }
+            guard !query.isEmpty, range.count >= query.count else { return false }
+            return bytes.withUnsafeBytes { all in
+                query.withUnsafeBytes { memmem(all.baseAddress! + range.lowerBound, range.count, $0.baseAddress!, $0.count) != nil }
+            }
+        }
     }
 
     public static func shownName(of scalar: UInt32) -> String? {

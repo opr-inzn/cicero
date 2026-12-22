@@ -19,6 +19,7 @@ struct GlyphsSection: View {
     @Binding var query: String
     let open: OpenCell
     let selection: GlyphSelection
+    let names: GlyphSection.Names
     @State private var layoutCache = LayoutCache()
 
     private typealias Cell = GlyphCell
@@ -93,7 +94,7 @@ struct GlyphsSection: View {
     }
 
     private func row(where matches: (Cell) -> Bool) -> RowID? {
-        let filter = Filter(query)
+        let filter = Filter(query, names: names)
         for section in filtered(sections) {
             var row = 0
             for run in section.labeledRuns(alternates: { shownAlternates(of: $0, filter) }) {
@@ -178,7 +179,7 @@ struct GlyphsSection: View {
     }
 
     private func layout() -> PreparedLayout {
-        let filter = Filter(query)
+        let filter = Filter(query, names: names)
         let shown = filtered(sections)
         let shownLigatures = filtered(ligatures)
         var totalRows = shownLigatures.reduce(0) { $0 + ($1.ligatures.count + columns - 1) / columns }
@@ -673,15 +674,17 @@ struct GlyphsSection: View {
     private struct Filter {
         let trimmed: String
         let lower: String
-        let characterName: String?
+        let characterName: [UInt8]?
+        let names: GlyphSection.Names
         let scalars: Set<UInt32>
         let code: UInt32?
 
-        init(_ query: String) {
+        init(_ query: String, names: GlyphSection.Names) {
+            self.names = names
             trimmed = query.trimmingCharacters(in: .whitespaces)
             lower = trimmed.lowercased()
             // Unicode names are ASCII capitals and digits, so only an ASCII query can be in one.
-            characterName = trimmed.count > 1 && lower.utf8.allSatisfy { $0 < 0x80 } ? lower.uppercased() : nil
+            characterName = trimmed.count > 1 && lower.utf8.allSatisfy { $0 < 0x80 } ? Array(lower.uppercased().utf8) : nil
             scalars = Set(trimmed.unicodeScalars.map(\.value))
             code = UInt32(trimmed.uppercased().replacingOccurrences(of: "U+", with: "").replacingOccurrences(of: "0X", with: ""), radix: 16)
         }
@@ -690,7 +693,7 @@ struct GlyphsSection: View {
 
         func matches(_ scalar: UInt32) -> Bool {
             scalars.contains(scalar) || scalar == code
-                || characterName.map { GlyphSection.name(of: scalar)?.contains($0) ?? false } ?? false
+                || characterName.map { names.contains($0, in: scalar) } ?? false
         }
 
         func matches(feature name: String, tag: String) -> Bool {
@@ -705,7 +708,7 @@ struct GlyphsSection: View {
     }
 
     private func filtered(_ sections: [GlyphSection]) -> [GlyphSection] {
-        let filter = Filter(query)
+        let filter = Filter(query, names: names)
         guard !filter.isEmpty else { return sections }
         return sections.compactMap { section in
             let characters = section.scalars.filter { filter.matches($0) || !shownAlternates(of: $0, filter).isEmpty }
@@ -717,7 +720,7 @@ struct GlyphsSection: View {
     }
 
     private func filtered(_ groups: [LigatureGroup]) -> [LigatureGroup] {
-        let filter = Filter(query)
+        let filter = Filter(query, names: names)
         guard !filter.isEmpty else { return groups }
         let trimmed = filter.trimmed
         return groups.compactMap { group in

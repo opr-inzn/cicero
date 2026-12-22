@@ -18,6 +18,7 @@ struct FontPage: View {
     @State private var glyphQuery = ""
     @State private var openCell = OpenCell()
     @State private var glyphSelection = GlyphSelection()
+    @State private var glyphNames = GlyphSection.Names()
     @State private var styleSelection = StyleSelection()
 
     var body: some View {
@@ -227,7 +228,7 @@ struct FontPage: View {
                              glyphCount: content.glyphCount, alternateCount: content.alternateCount, ligatures: content.ligatures,
                              ligatureCharacters: content.ligatureCharacters, alternates: content.alternates,
                              generation: content.generation, query: $glyphQuery, open: openCell,
-                             selection: glyphSelection)
+                             selection: glyphSelection, names: glyphNames)
     }
 
     private struct GlyphScope: Equatable {
