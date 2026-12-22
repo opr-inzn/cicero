@@ -320,6 +320,7 @@ public final class LibraryScanner: Sendable {
         var onlineBeforeRebuild: (seen: Set<String>, neverOnDisk: Set<String>)?
         var offlineKnown: [String: Set<String>] = [:]
         var changedSinceTaken = Set<String>()
+        var readBeforeBuilt = Set<String>()
         var savedFingerprint: Int?
         var onDisk: Library?
         var rereadsAsked = 0
@@ -543,7 +544,7 @@ public final class LibraryScanner: Sendable {
         let allRead = found.allSatisfy { files[$0.key]?.stamp == $0.value.stamp }
         let finalDigest = !allRead ? nil : went ? Self.scanDigest(found: found, input: input, reach: reach) : digest
         let (built, offlineKnown) = signposter.withIntervalSignpost("Build") {
-            build(found: found, files: files, parsed: Set(parsed.keys), input: input, reach: reach)
+            build(found: found, files: files, input: input, reach: reach)
         }
         let newest = state.withLock { state -> Library? in
             guard number > state.lastBuiltScan else { return nil }
@@ -558,6 +559,7 @@ public final class LibraryScanner: Sendable {
             state.exactStamps = Self.coverageStamps(from: found)
             state.restored = nil
             state.restoredDigest = nil
+            state.readBeforeBuilt = []
             state.onlineBeforeRebuild = nil
             state.offlineKnown = offlineKnown
             var library = built
@@ -1420,6 +1422,7 @@ public final class LibraryScanner: Sendable {
         state.withLock { state in
             state.files[path] = file
             state.dirty = true
+            if state.last == nil { state.readBeforeBuilt.insert(path) }
         }
     }
 
@@ -1493,7 +1496,7 @@ public final class LibraryScanner: Sendable {
         var app: String?
     }
 
-    private func build(found: [String: FoundFile], files: [String: CachedFile], parsed: Set<String>, input: ScanInput, reach: OutOfReach) -> (Library, [String: Set<String>]) {
+    private func build(found: [String: FoundFile], files: [String: CachedFile], input: ScanInput, reach: OutOfReach) -> (Library, [String: Set<String>]) {
         var candidates: [FaceKey: [Candidate]] = [:]
         candidates.reserveCapacity(files.values.reduce(0) { $0 + $1.faces.count })
         var unreadable: [String] = []
@@ -1533,9 +1536,9 @@ public final class LibraryScanner: Sendable {
             for (face, _, stamp) in members { stamps[face.id] = stamp }
         }
         let grouped = byFamily, read = stamps
-        let (last, restored, before) = state.withLock { ($0.last?.library, $0.restored, $0.lastStamps) }
+        let (last, restored, before, reread) = state.withLock { ($0.last?.library, $0.restored, $0.lastStamps, $0.readBeforeBuilt) }
         @Sendable func isUntouched(_ faces: [LibraryFace]) -> Bool {
-            faces.allSatisfy { !parsed.contains($0.face.path) && (last == nil || read[$0.id] == before[$0.face.path]) }
+            faces.allSatisfy { last == nil ? !reread.contains($0.face.path) : read[$0.id] == before[$0.face.path] }
         }
         var families = Array(byFamily.keys).concurrentMap { name in
             let members = grouped[name]!
