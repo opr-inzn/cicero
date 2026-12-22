@@ -152,6 +152,40 @@ public struct SimilarFonts: Sendable {
         return words.first ?? ""
     }
 
+    private struct Traits: Sendable {
+        let regularKind: SearchQuery.Style
+        let styles: [(kind: SearchQuery.Style, face: LibraryFace)]
+        let size: OpticalSize?
+        let design: String
+        let root: String
+        let styleDesign: String
+        let namedRounded: Bool
+        let plainDesign: String
+        let namedStencil: Bool
+        let plainStencilDesign: String
+        let namedOutline: Bool
+        let plainOutlineDesign: String
+
+        init(_ family: Family, readsStyles: Bool) {
+            let regularKind = family.kind(of: family.regular)
+            self.regularKind = regularKind
+            styles = !readsStyles ? [] : family.kinds.filter { $0 != regularKind }.compactMap { kind in family.representative(of: kind).map { (kind, $0) } }
+            size = OpticalSize(name: family.id)
+            let design = SimilarFonts.design(of: family.id)
+            self.design = design
+            root = SimilarFonts.familyRoot(of: design)
+            styleDesign = SimilarFonts.styleDesign(of: family.id)
+            let words = StyleName.spaced(family.id).split { !$0.isLetter && !$0.isNumber && $0 != "." }.map(String.init)
+            func without(_ left: Set<String>) -> (isNamed: Bool, design: String) {
+                let plain = words.filter { !left.contains($0.lowercased()) }
+                return (plain.count < words.count, SimilarFonts.design(of: plain.joined(separator: " ")))
+            }
+            (namedRounded, plainDesign) = without(SimilarFonts.roundedWords)
+            (namedStencil, plainStencilDesign) = without(SimilarFonts.stencilWords)
+            (namedOutline, plainOutlineDesign) = without(SimilarFonts.outlineWords)
+        }
+    }
+
     public init(families: [Family], measurements: (Family) -> LetterMeasurements?, embeddings: ((Family) -> [Float]?)? = nil,
                 styleMeasurements: ((LibraryFace) -> LetterMeasurements?)? = nil, styleEmbeddings: ((LibraryFace) -> [Float]?)? = nil,
                 tags: ((Family) -> [Float]?)? = nil, styleTags: ((LibraryFace) -> [Float]?)? = nil, tagNames: [String] = [],
@@ -188,14 +222,14 @@ public struct SimilarFonts: Sendable {
             if detectedDimensions == nil { detectedDimensions = embedded.count }
             return embedded
         }
-        for family in families {
+        let readsStyles = styleMeasurements != nil
+        let traits = families.concurrentMap { Traits($0, readsStyles: readsStyles) }
+        for (family, traits) in zip(families, traits) {
             let measured = measurements(family), embedded = embedding ? embeddings?(family) : nil
             guard usable(measured, embedded) else { continue }
             let familyVector = acceptEmbedding(embedded)
-            let regularKind = family.kind(of: family.regular)
-            var rows = [regularKind: ids.count]
-            for kind in styleMeasurements == nil ? [] : family.kinds where kind != regularKind {
-                guard let face = family.representative(of: kind) else { continue }
+            var rows = [traits.regularKind: ids.count]
+            for (kind, face) in traits.styles {
                 if face.id == family.regular.id {
                     rows[kind] = ids.count
                     continue
@@ -207,7 +241,7 @@ public struct SimilarFonts: Sendable {
                 }
             }
             styleRows.append(rows)
-            regularKinds.append(regularKind)
+            regularKinds.append(traits.regularKind)
             ids.append(family.id)
             values += measured?.values ?? Array(repeating: .nan, count: Self.measures)
             vectors += familyVector
@@ -215,22 +249,17 @@ public struct SimilarFonts: Sendable {
             let familyClass = classification(family)
             classifications.append(familyClass)
             decorative.append(familyClass.map(decorativeClassifications.contains) ?? false)
-            sizes.append(OpticalSize(name: family.id))
-            let designName = Self.design(of: family.id)
-            designs.append(designName)
-            roots.append(Self.familyRoot(of: designName))
-            styleDesigns.append(Self.styleDesign(of: family.id))
+            sizes.append(traits.size)
+            designs.append(traits.design)
+            roots.append(traits.root)
+            styleDesigns.append(traits.styleDesign)
             italicOnly.append(family.regular.face.isItalic)
-            let words = StyleName.spaced(family.id).split { !$0.isLetter && !$0.isNumber && $0 != "." }.map(String.init)
-            let plain = words.filter { !Self.roundedWords.contains($0.lowercased()) }
-            rounded.append(measured?[.rounded] == 1 || plain.count < words.count)
-            plainDesigns.append(Self.design(of: plain.joined(separator: " ")))
-            let plainStencil = words.filter { !Self.stencilWords.contains($0.lowercased()) }
-            stencil.append(measured?[.stencil] == 1 || plainStencil.count < words.count)
-            plainStencilDesigns.append(Self.design(of: plainStencil.joined(separator: " ")))
-            let plainOutline = words.filter { !Self.outlineWords.contains($0.lowercased()) }
-            outline.append(measured?[.outline] == 1 || plainOutline.count < words.count)
-            plainOutlineDesigns.append(Self.design(of: plainOutline.joined(separator: " ")))
+            rounded.append(measured?[.rounded] == 1 || traits.namedRounded)
+            plainDesigns.append(traits.plainDesign)
+            stencil.append(measured?[.stencil] == 1 || traits.namedStencil)
+            plainStencilDesigns.append(traits.plainStencilDesign)
+            outline.append(measured?[.outline] == 1 || traits.namedOutline)
+            plainOutlineDesigns.append(traits.plainOutlineDesign)
             allCaps.append(measured?[.allCaps] == 1)
         }
         for (offset, style) in styles.enumerated() {
