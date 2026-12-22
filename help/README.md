@@ -41,3 +41,11 @@ New to Cicero? Start with [Getting started](getting-started.md). To open this gu
 
 - **Help → What’s New in Cicero** shows what changed in this version, and **Help → Version History** opens [every version and what changed in each](version-history.md).
 - **Help → Report an Issue on GitHub** opens a new issue on GitHub, where you can describe a problem or ask a question. **Help → Report an Issue by Email** opens a new email instead.
+
+## Help translate Cicero
+
+Do you speak German, French, Spanish or Italian? Your help with Cicero’s translations would be very welcome, especially if you know the words type designers and graphic designers use in your language.
+
+**[Review the translations](https://cicero.maximilianinzinger.com/translations/)** in your browser: choose a language, approve the texts that read well and correct the ones that don’t, then click **Submit review**. You don’t need an account, and you don’t have to do them all: even one correction helps. Your progress is saved in your browser, so you can submit some now and more later.
+
+To help with another language, [open an issue on GitHub](https://github.com/opr-inzn/cicero/issues/new) and say which one.
