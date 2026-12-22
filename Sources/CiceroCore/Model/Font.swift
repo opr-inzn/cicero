@@ -704,6 +704,19 @@ public struct Family: Identifiable, Hashable, Sendable {
 
     public func hash(into hasher: inout Hasher) { hasher.combine(storage.fields) }
 
+    public func isIdentical(to other: Family) -> Bool { storage === other.storage }
+
+    public static func areIdentical(_ a: [Family], _ b: [Family]) -> Bool { a.elementsEqual(b) { $0.isIdentical(to: $1) } }
+
+    func with(manufacturer: String?) -> Family {
+        guard manufacturer != self.manufacturer else { return self }
+        return Family(
+            name: id, faces: faces, state: state, folderIDs: folderIDs, manufacturer: manufacturer,
+            regularIndex: regularIndex, classification: classification, mixesSerifAndSans: mixesSerifAndSans,
+            rangeLabel: storedRangeLabel, fileKinds: fileKinds
+        )
+    }
+
     public var stylesLabel: String { faces.count == 1 ? String(localized: "1 Style") : String(localized: "\(faces.count) Styles") }
     public var styleAxes: [(tag: String, name: String)] {
         var names = ["wdth": String(localized: "Width"), "slnt": String(localized: "Slant"), "ital": String(localized: "Italic")]

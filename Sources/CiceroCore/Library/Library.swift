@@ -206,19 +206,43 @@ public struct Library: Sendable {
         }
     }
 
-    private static func buildSearch(for families: [Family]) -> [SearchFields] {
-        families.concurrentMap { family in
-            var names = [family.id], others = [family.manufacturer ?? ""]
-            if family.name != family.id { names.append(family.name) }
-            var styles = Set<String>(), credits = Set<String>()
-            for face in family.faces.map(\.face) {
-                if styles.insert(face.styleName).inserted { names.append(face.styleName) }
-                others.append(face.postScriptName)
-                for word in [face.designer, face.vendorID].compactMap({ $0 }) where credits.insert(word).inserted { others.append(word) }
-            }
-            return SearchFields(names: names.joined(separator: "\n").lowercased(), others: others.joined(separator: "\n").lowercased(),
-                                terms: family.searchTerms)
+    func keepFolderTrees(of old: Library) {
+        func files(_ face: LibraryFace) -> Set<String> { Set([face.face.path] + face.copies.map(\.face.path)) }
+        guard cache.watchedFolders.elementsEqual(old.cache.watchedFolders, by: { $0.id == $1.id && $0.path == $1.path }),
+              onlineOnlyFiles == old.onlineOnlyFiles, onlineOnlyFamilies == old.onlineOnlyFamilies,
+              families.elementsEqual(old.families, by: { a, b in
+                  a.isIdentical(to: b) || a.id == b.id && a.folderIDs == b.folderIDs
+                      && a.faces.elementsEqual(b.faces) { $0.folderIDs == $1.folderIDs && files($0) == files($1) }
+              }) else { return }
+        let (trees, hasSubfolders) = old.cache.state.withLock { ($0.trees, $0.hasSubfolders) }
+        cache.state.withLock {
+            $0.trees = trees
+            $0.hasSubfolders = hasSubfolders
         }
+    }
+
+    func keepSearch(of old: Library) {
+        guard let known = old.cache.state.withLock({ $0.search }) else { return }
+        let kept = families.map { family in
+            guard let position = old.index[family.id], old.families[position].isIdentical(to: family) else { return Self.searchFields(of: family) }
+            return known[position]
+        }
+        cache.state.withLock { $0.search = kept }
+    }
+
+    private static func buildSearch(for families: [Family]) -> [SearchFields] { families.concurrentMap(searchFields) }
+
+    private static func searchFields(of family: Family) -> SearchFields {
+        var names = [family.id], others = [family.manufacturer ?? ""]
+        if family.name != family.id { names.append(family.name) }
+        var styles = Set<String>(), credits = Set<String>()
+        for face in family.faces.map(\.face) {
+            if styles.insert(face.styleName).inserted { names.append(face.styleName) }
+            others.append(face.postScriptName)
+            for word in [face.designer, face.vendorID].compactMap({ $0 }) where credits.insert(word).inserted { others.append(word) }
+        }
+        return SearchFields(names: names.joined(separator: "\n").lowercased(), others: others.joined(separator: "\n").lowercased(),
+                            terms: family.searchTerms)
     }
 
     public func family(_ id: String) -> Family? {
@@ -519,7 +543,7 @@ public final class LibraryScanner: Sendable {
         let allRead = found.allSatisfy { files[$0.key]?.stamp == $0.value.stamp }
         let finalDigest = !allRead ? nil : went ? Self.scanDigest(found: found, input: input, reach: reach) : digest
         let (built, offlineKnown) = signposter.withIntervalSignpost("Build") {
-            build(found: found, files: files, input: input, reach: reach)
+            build(found: found, files: files, parsed: Set(parsed.keys), input: input, reach: reach)
         }
         let newest = state.withLock { state -> Library? in
             guard number > state.lastBuiltScan else { return nil }
@@ -1469,7 +1493,7 @@ public final class LibraryScanner: Sendable {
         var app: String?
     }
 
-    private func build(found: [String: FoundFile], files: [String: CachedFile], input: ScanInput, reach: OutOfReach) -> (Library, [String: Set<String>]) {
+    private func build(found: [String: FoundFile], files: [String: CachedFile], parsed: Set<String>, input: ScanInput, reach: OutOfReach) -> (Library, [String: Set<String>]) {
         var candidates: [FaceKey: [Candidate]] = [:]
         candidates.reserveCapacity(files.values.reduce(0) { $0 + $1.faces.count })
         var unreadable: [String] = []
@@ -1508,18 +1532,30 @@ public final class LibraryScanner: Sendable {
         for members in byFamily.values {
             for (face, _, stamp) in members { stamps[face.id] = stamp }
         }
-        let grouped = byFamily
+        let grouped = byFamily, read = stamps
+        let (last, restored, before) = state.withLock { ($0.last?.library, $0.restored, $0.lastStamps) }
+        @Sendable func isUntouched(_ faces: [LibraryFace]) -> Bool {
+            faces.allSatisfy { !parsed.contains($0.face.path) && (last == nil || read[$0.id] == before[$0.face.path]) }
+        }
         var families = Array(byFamily.keys).concurrentMap { name in
             let members = grouped[name]!
             let order = Self.axisOrder(of: members.map(\.0.face))
             let faces = members.map(\.0).sorted { Self.stylePrecedes($0.face, $1.face, axisOrder: order) }
-            return Family(
-                name: name, faces: faces, state: Self.familyState(of: faces),
-                folderIDs: members.reduce(into: Set<UUID>()) { $0.formUnion($1.1) },
-                manufacturer: faces.lazy.compactMap { Foundry.normalized($0.face.manufacturer) }.first
-            )
+            let state = Self.familyState(of: faces)
+            let folderIDs = members.reduce(into: Set<UUID>()) { $0.formUnion($1.1) }
+            let manufacturer = faces.lazy.compactMap { Foundry.normalized($0.face.manufacturer) }.first
+            if let former = last?.family(name), former.state == state, former.folderIDs == folderIDs, former.faces == faces, isUntouched(faces) {
+                return former.with(manufacturer: manufacturer)
+            }
+            return Family(name: name, faces: faces, state: state, folderIDs: folderIDs, manufacturer: manufacturer)
         }
         families = Self.unifyingManufacturerCase(sorted(families))
+        if let known = last ?? restored {
+            families = families.map { family in
+                guard let former = known.family(family.id), !former.isIdentical(to: family), former == family, isUntouched(family.faces) else { return family }
+                return former
+            }
+        }
         unreadable.sort()
 
         var offline = Set<String>()
@@ -1581,6 +1617,10 @@ public final class LibraryScanner: Sendable {
                               unavailableFolders: reach.folders, onlineOnlyFiles: reach.onlineOnly, offlineFamilies: offline, offlinePaths: offlinePaths,
                               onlineOnlyFamilies: onlineOnlyFamilies.mapValues { $0.sorted() }, neverOnDisk: neverOnDisk, goneFiles: reach.goneFiles,
                               watchedFolders: input.folders)
+        if let last {
+            library.keepSearch(of: last)
+            library.keepFolderTrees(of: last)
+        }
         return (library, offlineKnown)
     }
 
@@ -1706,12 +1746,7 @@ public final class LibraryScanner: Sendable {
             guard let manufacturer = family.manufacturer else { return family }
             let key = String(manufacturer.lowercased().filter { $0.isLetter || $0.isNumber })
             if let spelling = spellings[key] {
-                guard spelling != manufacturer else { return family }
-                return Family(
-                    name: family.id, faces: family.faces, state: family.state, folderIDs: family.folderIDs, manufacturer: spelling,
-                    regularIndex: family.regularIndex, classification: family.classification, mixesSerifAndSans: family.mixesSerifAndSans,
-                    rangeLabel: family.storedRangeLabel, fileKinds: family.fileKinds
-                )
+                return family.with(manufacturer: spelling)
             }
             spellings[key] = manufacturer
             return family
