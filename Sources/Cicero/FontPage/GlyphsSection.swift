@@ -673,12 +673,15 @@ struct GlyphsSection: View {
     private struct Filter {
         let trimmed: String
         let lower: String
+        let characterName: String?
         let scalars: Set<UInt32>
         let code: UInt32?
 
         init(_ query: String) {
             trimmed = query.trimmingCharacters(in: .whitespaces)
             lower = trimmed.lowercased()
+            // Unicode names are ASCII capitals and digits, so only an ASCII query can be in one.
+            characterName = trimmed.count > 1 && lower.utf8.allSatisfy { $0 < 0x80 } ? lower.uppercased() : nil
             scalars = Set(trimmed.unicodeScalars.map(\.value))
             code = UInt32(trimmed.uppercased().replacingOccurrences(of: "U+", with: "").replacingOccurrences(of: "0X", with: ""), radix: 16)
         }
@@ -687,7 +690,7 @@ struct GlyphsSection: View {
 
         func matches(_ scalar: UInt32) -> Bool {
             scalars.contains(scalar) || scalar == code
-                || (trimmed.count > 1 && (GlyphSection.name(of: scalar)?.lowercased().contains(lower) ?? false))
+                || characterName.map { GlyphSection.name(of: scalar)?.contains($0) ?? false } ?? false
         }
 
         func matches(feature name: String, tag: String) -> Bool {
@@ -696,7 +699,7 @@ struct GlyphsSection: View {
     }
 
     private func shownAlternates(of scalar: UInt32, _ filter: Filter) -> [FeatureAlternate] {
-        let all = alternates[scalar] ?? []
+        guard let all = alternates[scalar], !all.isEmpty else { return [] }
         guard !filter.isEmpty, !filter.matches(scalar) else { return all }
         return all.filter { alternate in zip(alternate.allFeatureNames, alternate.allFeatures).contains { filter.matches(feature: $0, tag: $1) } }
     }
