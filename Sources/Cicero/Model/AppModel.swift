@@ -72,6 +72,7 @@ final class AppModel {
     private(set) var scanProgress: ScanProgress?
     private(set) var problems: [Problem] = []
     private(set) var coverageRevision = 0
+    private(set) var coverageClears = 0
     private(set) var classificationGuesses: [String: Classification] = [:]
     private(set) var letterGuesses: [String: Classification] = [:]
     private(set) var guessRevision = 0
@@ -778,6 +779,7 @@ final class AppModel {
         scanner.clearCache()
         coverage.clearCache()
         loadingCoverage = []
+        coverageClears &+= 1
         measurements.clearCache()
         coverageRevision &+= 1
         measurementRevision &+= 1

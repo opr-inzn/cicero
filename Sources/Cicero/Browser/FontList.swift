@@ -415,6 +415,7 @@ struct FontList: View {
 
     var body: some View {
         let columns = shownColumns
+        let showsCoverage = columns.contains { $0.isSeries || $0.isSingleSet }
         let sort = model.shownSort.map { columns.contains($0) ? $0 : .name }
         let sortsByCoverage = sort.map { $0.isSeries || $0.isSingleSet } ?? false
         let (rows, families) = model.fontRows(sortedBy: sort.map(model.sortOrder) ?? [], coverageColumns: sortsByCoverage ? sort.map { [$0] } ?? [] : [])
@@ -462,11 +463,8 @@ struct FontList: View {
                                              isSelected: model.selectedStyles.contains(SelectedStyle(familyID: row.id, faceID: style.id)))
                                     .id(StyleRowID(familyID: row.id, faceID: style.id))
                                     .contentShape(.rect)
-                                    .onAppear {
-                                        if columns.contains(where: { $0.isSeries || $0.isSingleSet }) {
-                                            model.loadCoverage(for: row.family)
-                                        }
-                                    }
+                                    .onAppear { if showsCoverage { model.loadCoverage(for: row.family) } }
+                                    .onChange(of: model.coverageClears) { if showsCoverage { model.loadCoverage(for: row.family) } }
                                     .onTapGesture {
                                         focused = true
                                         clickStyle(SelectedStyle(familyID: row.id, faceID: style.id), in: families)
