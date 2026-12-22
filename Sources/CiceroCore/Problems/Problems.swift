@@ -492,7 +492,7 @@ public enum ProblemDetector {
         let records = context.data.records
         let origins = Set(records.installedCopies.values)
         let fontLibrary = context.data.fontLibrary.map { $0.path + "/" }
-        for family in context.library.families {
+        for family in context.library.families where family.faces.contains(where: { !$0.otherCopies.isEmpty }) {
             var copies: [(style: FaceID, folder: String)] = []
             var copyPaths: [(style: FaceID, path: String)] = []
             for face in family.faces {
