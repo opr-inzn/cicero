@@ -529,7 +529,8 @@ private struct ToastOverlay: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.snappy, value: model.toast)
+        // Only as a toast comes or goes: while one animated into the next, a redraw of the window could wait for the animation to end.
+        .animation(.snappy, value: model.toast != nil)
         .frame(maxWidth: .infinity)
         .padding(.trailing, model.isInfoShown ? InfoPanelOverlay.room(shown: 1, scale: 1) : 0)
         .animation(InfoPanelOverlay.slide, value: model.isInfoShown)
