@@ -665,8 +665,7 @@ final class AppModel {
                 case .files(let changes): try await scanner.scan(input, changes: changes, progress: report)
                 case .fontd(let except): try await scanner.scan(input, keepingWalksExcept: except, progress: report)
                 }
-                guard !Task.isCancelled else { return }
-                if await self?.appliedSearch.isEmpty == false { library.prepareSearch() }
+                if await MainActor.run(body: { !Task.isCancelled && self?.appliedSearch.isEmpty == false }) { library.prepareSearch() }
                 await MainActor.run {
                     guard !Task.isCancelled else { return }
                     self?.finishScan(id)
@@ -778,6 +777,7 @@ final class AppModel {
         measurementProgress = nil
         scanner.clearCache()
         coverage.clearCache()
+        loadingCoverage = []
         measurements.clearCache()
         coverageRevision &+= 1
         measurementRevision &+= 1
