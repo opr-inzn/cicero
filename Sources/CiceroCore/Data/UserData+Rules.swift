@@ -14,12 +14,32 @@ extension UserData {
     }
 
     public func foundryName(of face: FontFace, in family: Family) -> String? {
-        if let override = foundryOverrides[family.id] { return override }
-        guard let raw = Foundry.normalized(face.manufacturer) else { return nil }
-        if let familyRaw = family.manufacturer, Self.foundryKey(raw) == Self.foundryKey(familyRaw) {
-            return foundryRenames[familyRaw] ?? familyRaw
+        faceFoundryNamer()(face, family)?.name
+    }
+
+    public func faceFoundryNamer() -> (FontFace, Family) -> (name: String, key: String)? {
+        let overrides = foundryOverrides, renames = foundryRenames
+        var normalized: [String: String?] = [:]
+        var keys: [String: String] = [:]
+        func key(_ name: String) -> String {
+            if let known = keys[name] { return known }
+            let key = Self.foundryKey(name)
+            keys[name] = key
+            return key
         }
-        return foundryRenames[raw] ?? raw
+        func foundry(_ manufacturer: String) -> String? {
+            if let known = normalized[manufacturer] { return known }
+            let name = Foundry.normalized(manufacturer)
+            normalized[manufacturer] = .some(name)
+            return name
+        }
+        return { face, family in
+            if let override = overrides[family.id] { return (override, key(override)) }
+            guard let raw = face.manufacturer.flatMap(foundry) else { return nil }
+            let own = family.manufacturer.flatMap { key($0) == key(raw) ? $0 : nil } ?? raw
+            let name = renames[own] ?? own
+            return (name, key(name))
+        }
     }
 
     public static func foundryKey(_ name: String) -> String {

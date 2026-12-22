@@ -39,7 +39,7 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
     struct Inputs {
         let library: Library
         let foundryName: (Family) -> String?
-        let faceFoundryName: (FontFace, Family) -> String?
+        let faceFoundry: (FontFace, Family) -> (name: String, key: String)?
         let classificationName: (Family) -> String
         let ratings: [String: Int]
         let tagDots: [String: [TagDot]]
@@ -49,8 +49,7 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
         @MainActor init(_ model: AppModel) {
             library = model.library
             foundryName = model.foundryNamer()
-            let data = model.data
-            faceFoundryName = { face, family in data.foundryName(of: face, in: family) }
+            faceFoundry = model.data.faceFoundryNamer()
             classificationName = model.classificationNamer()
             ratings = model.data.familyRatings
             tagDots = model.tagDots
@@ -79,9 +78,8 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
         var years: Set<Int> = []
         for face in faces {
             let fontFace = face.face
-            if !singleFace, let name = inputs.faceFoundryName(fontFace, family) {
-                let key = UserData.foundryKey(name)
-                if foundryKeys.insert(key).inserted { foundryValues.append(name) }
+            if !singleFace, let foundry = inputs.faceFoundry(fontFace, family), foundryKeys.insert(foundry.key).inserted {
+                foundryValues.append(foundry.name)
             }
             if let rawDesigner = fontFace.designer {
                 for name in FontRow.names(rawDesigner) where seenDesigners.insert(name).inserted {
