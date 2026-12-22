@@ -526,6 +526,7 @@ private struct ToastOverlay: View {
                 .padding(.vertical, 10)
                 .glass(in: .capsule)
                 .padding(.bottom, model.fileDownloads.isEmpty ? 24 : 64)
+                .animation(nil, value: toast)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
