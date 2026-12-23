@@ -46,7 +46,12 @@ extension UserData {
     }
 
     public var status = LibrarySync.Status.off
-    public var question: Question?
+    public var questionsVisible = true {
+        didSet { if !questionsVisible { question = nil } }
+    }
+    public var question: Question? {
+        didSet { if !questionsVisible { question = nil } }
+    }
     public var busy = false
     public private(set) var ready = false
     public private(set) var on = false
@@ -136,9 +141,19 @@ extension UserData {
         }
         var action = request
         var choice: Bool?
-        if case .answer(let own) = request, let q = question {
+        if case .answer(let own) = request {
+            guard let q = question else { return }
             action = q.action
-            if q.revision == revision { choice = own }
+            if q.action == .exchange && !own { choice = false }
+            else if q.revision == revision { choice = own }
+            else if q.action == .exchange {
+                guard let url = host.data.fontLibrary?.url else { return }
+                let removed = await service.removals(in: host.data)
+                guard host.data.fontLibrary?.url == url else { return }
+                deletion = Question(revision: revision, action: .exchange, removed: removed)
+                review()
+                return
+            }
         } else if question != nil { return }
         let current = host.data, version = revision, date = edited ?? Date()
         if action == .exchange && !on {
@@ -150,7 +165,7 @@ extension UserData {
         var result: LibrarySync.Join
         switch action {
         case .exchange where choice == false:
-            result = await service.recover(current, in: url, appPath: appPath)
+            result = await service.recover(current, in: url, at: date, appPath: appPath)
         case .exchange:
             let exchange = await service.exchange(current, in: url, sendsLargeDeletion: choice == true, at: date, appPath: appPath)
             guard ready else { return }

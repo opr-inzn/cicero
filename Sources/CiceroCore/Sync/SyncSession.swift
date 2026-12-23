@@ -70,7 +70,7 @@ public struct SyncSession: Sendable {
     }
 
     @discardableResult
-    public mutating func record(_ data: UserData, at date: Date = Date()) -> Bool {
+    public mutating func record(_ data: UserData, at date: Date = Date(), keepingRemoved: Bool = false) -> Bool {
         let values = SyncState.values(of: data)
         let differences = differences(from: values)
         let renames = renamedTags(in: data, values: values)
@@ -78,6 +78,7 @@ public struct SyncSession: Sendable {
         guard !differences.set.isEmpty || !differences.deleted.isEmpty else { return false }
         var set = Set(differences.set), deleted = Set(differences.deleted)
         addRelated(to: &set, &deleted, values: values)
+        if keepingRemoved { deleted.removeAll() }
         // At most the year 5000, and a new millisecond long before the count runs out: a file someone made can hold any time and count.
         let now = Int64(min(max(0, date.timeIntervalSince1970 * 1_000), Double(SyncFile.latestTime)))
         if now > time {
@@ -155,6 +156,12 @@ public struct SyncSession: Sendable {
                               appPath: (_ bundleID: String, _ name: String) -> String = SyncSession.usualAppPath) -> UserData {
         record(data, at: date)
         guard receive(others) || needsApply else { return data }
+        return apply(to: data, appPath: appPath)
+    }
+
+    mutating func recover(_ data: UserData, from remote: SyncState, at date: Date, appPath: (String, String) -> String) -> UserData {
+        record(data, at: date, keepingRemoved: true)
+        receive([remote])
         return apply(to: data, appPath: appPath)
     }
 

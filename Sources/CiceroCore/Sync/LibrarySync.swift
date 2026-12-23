@@ -77,6 +77,7 @@ public actor LibrarySync {
     private var generation = 0
     private var snapshot: URL?
     public private(set) var removals: [String: Int] = [:]
+    public func removals(in data: UserData) -> [String: Int] { stored?.session.removals(in: data) ?? [:] }
     public var groups: [UUID: [String]] {
         var groups: [UUID: [String]] = [:]
         for (file, item) in seen {
@@ -189,7 +190,7 @@ public actor LibrarySync {
         return .started
     }
 
-    public func recover(_ data: UserData, in library: URL, appPath: @Sendable (String, String) -> String) async -> Join {
+    public func recover(_ data: UserData, in library: URL, at date: Date = Date(), appPath: @Sendable (String, String) -> String) async -> Join {
         guard before == nil, let old = stored, !old.needsJoin else { return .failed(.needsJoin) }
         let token = advance()
         let read = await readFolder(in: library)
@@ -200,10 +201,11 @@ public actor LibrarySync {
         case .success(let result): files = result
         }
         guard files.notHere.isEmpty else { return .failed(.notDownloaded) }
+        if files.isEmpty && old.hasWritten { return .failed(.folderMissing) }
         guard files.library == [old.library] || files.isEmpty && !old.hasWritten else { return .failed(.otherLibrary) }
-        var state = old.session.state
-        state.merge(there)
-        return stage(data, id: old.library, state: state, prefersOwn: false, written: old.hasWritten, date: Date(), appPath: appPath)
+        var recovering = old
+        let restored = recovering.session.recover(data, from: there, at: date, appPath: appPath)
+        return stage(data, joining: recovering, joined: restored, date: date)
     }
 
     // MARK: Turning it on
@@ -297,11 +299,15 @@ public actor LibrarySync {
     }
 
     private func stage(_ data: UserData, id: UUID, state: SyncState, prefersOwn: Bool, written: Bool, date: Date, appPath: @Sendable (String, String) -> String) -> Join {
-        if data.hasSetup, !saveSnapshot(data, at: date) { return .failed(.cantWrite) }
         var joining = StoredSync(library: id, session: stored?.session ?? SyncSession(hardware: hardware))
         joining.hasWritten = written
         joining.chosenLibrary = groups.count > 1 ? id : nil
         let joined = joining.session.join(state, data: data, prefersOwn: prefersOwn, at: date, appPath: appPath)
+        return stage(data, joining: joining, joined: joined, date: date)
+    }
+
+    private func stage(_ data: UserData, joining: StoredSync, joined: UserData, date: Date) -> Join {
+        if data.hasSetup, !saveSnapshot(data, at: date) { return .failed(.cantWrite) }
         guard SyncStore.save(joining, support: support, pending: true) else { removeSnapshot(); return .failed(.cantWrite) }
         before = (stored, status)
         (stored, recorded, isSaved) = (joining, joined, false)
@@ -369,6 +375,7 @@ public actor LibrarySync {
             if folder.stamp(fileName) == seen[fileName]?.stamp, folder.write(file, as: fileName, create: !next.hasWritten) {
                 exchange.wrote = true
                 next.hasWritten = true
+                if before != nil { before?.stored?.hasWritten = true }
                 there = next.session.state
                 seen[fileName] = folder.stamp(fileName).map { Seen(stamp: $0, library: next.library, state: next.session.state) }
             } else {
@@ -408,6 +415,7 @@ public actor LibrarySync {
         status = before.status
         self.before = nil
         removeSnapshot()
+        save()
         SyncStore.removePending(support: support)
         forgetFolder()
     }
