@@ -6,9 +6,11 @@ extension AppModel {
         let service = LibrarySync(support: locations.support, hardware: ThisMac.hardware, name: Host.current().localizedName ?? ProcessInfo.processInfo.hostName)
         syncService = service
         Task { [self, data] in
-            await service.open(data, modified: modified ?? .distantPast, isWhole: whole)
+            await service.open(data, modified: modified ?? .distantPast, isWhole: whole, expectsRecord: UserDefaults.standard.bool(forKey: "sync.hasRecord"))
             syncStatus = await service.status
             syncOn = await service.enabled
+            if await service.hasRecord { UserDefaults.standard.set(true, forKey: "sync.hasRecord") }
+            if syncOn { lastExchange = UserDefaults.standard.object(forKey: "sync.lastExchange") as? Date }
             syncReady = true
             watchSync()
             scheduleSync()
@@ -67,7 +69,10 @@ extension AppModel {
         if let incoming = result.data {
             guard await applySync(incoming, revision: revision, service: service) else { return }
         }
-        if syncStatus == .on { lastExchange = Date() }
+        if syncStatus == .on, lastExchange == nil || result.wrote || result.data != nil {
+            lastExchange = Date()
+            UserDefaults.standard.set(lastExchange, forKey: "sync.lastExchange")
+        }
     }
 
     nonisolated static func localApp(_ id: String, _ name: String) -> String {
@@ -108,9 +113,16 @@ extension AppModel {
             syncStatus = .problem(.cantWrite)
             return false
         }
-        await service.commit()
+        guard await service.commit() else {
+            syncStatus = .problem(.cantWrite)
+            return false
+        }
         syncNeedsSave = false
-        syncOn = await service.enabled
+        if !syncOn {
+            syncOn = await service.enabled
+            watchSync()
+        }
+        UserDefaults.standard.set(true, forKey: "sync.hasRecord")
         return true
     }
 
@@ -130,6 +142,7 @@ extension AppModel {
         syncQuestion = nil
         syncMacs = []
         lastExchange = nil
+        UserDefaults.standard.removeObject(forKey: "sync.lastExchange")
         syncOn = false
         syncStatus = .off
         watchSync()
@@ -141,16 +154,17 @@ struct SyncQuestion: Identifiable {
     let id = UUID()
     let revision: Int
     var removed: Int?
+    var replacingLibrary = false
 }
 
 extension AppModel {
-    func startSync(prefersOwn: Bool? = nil) async {
+    func startSync(prefersOwn: Bool? = nil, replacingLibrary: Bool = false) async {
         guard syncReady, !syncBusy, job == nil, !isWorking, let service = syncService, let url = data.fontLibrary?.url else { return }
         syncBusy = true
         defer { syncBusy = false }
         guard await finishSyncSave(service) else { return }
         let current = data, revision = syncRevision
-        switch await service.start(in: url, data: current) {
+        switch await service.start(in: url, data: current, replacingLibrary: replacingLibrary) {
         case .failed(let problem):
             syncStatus = .problem(problem)
             return
@@ -158,11 +172,11 @@ extension AppModel {
             break
         case .joins(let differences):
             guard revision == syncRevision, job == nil else { return }
-            if differences.any && prefersOwn == nil {
-                syncQuestion = SyncQuestion(revision: revision)
+            if (differences.any || replacingLibrary) && prefersOwn == nil {
+                syncQuestion = SyncQuestion(revision: revision, replacingLibrary: replacingLibrary)
                 return
             }
-            switch await service.join(in: url, data: current, prefersOwn: prefersOwn ?? false, appPath: Self.localApp) {
+            switch await service.join(in: url, data: current, prefersOwn: prefersOwn ?? false, replacingLibrary: replacingLibrary, appPath: Self.localApp) {
             case .failed(let problem):
                 syncStatus = .problem(problem)
                 return
@@ -170,6 +184,7 @@ extension AppModel {
                 guard await applySync(joined, revision: revision, service: service) else { return }
             }
         }
+        UserDefaults.standard.set(true, forKey: "sync.hasRecord")
         syncOn = true
         syncStatus = .on
         watchSync()
@@ -184,7 +199,7 @@ extension AppModel {
             if question.removed != nil && own {
                 await runSync(send: true)
             } else {
-                await startSync(prefersOwn: own)
+                await startSync(prefersOwn: own, replacingLibrary: question.replacingLibrary)
             }
         }
     }

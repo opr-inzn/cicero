@@ -21,7 +21,7 @@ struct SyncSettings: View {
                     Text("Remove \(count.plain) items on all Macs?").font(.headline)
                     Text("Keep the synced version to bring them back on this Mac.")
                 } else {
-                    Text("Which version do you want to keep?").font(.headline)
+                    Text(question.replacingLibrary ? "Join the other library in this folder?" : "Which version do you want to keep?").font(.headline)
                     Text("Only items that differ need a choice. Cicero keeps everything else and saves this Mac’s setup in Backups first.")
                 }
                 HStack {
@@ -43,6 +43,9 @@ struct SyncSettings: View {
                 switch problem {
                 case .folderMissing, .otherLibrary:
                     Button("Choose Folder…") { model.changeFontLibrary(reconnect: model.syncOn) }
+                    if problem == .otherLibrary {
+                        Button("Join Other Library…") { Task { await model.startSync(replacingLibrary: true) } }
+                    }
                 case .needsJoin:
                     Button("Join Again…") { model.retrySync() }
                 case .newerVersion, .largeDeletion:
