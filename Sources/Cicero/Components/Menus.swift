@@ -95,6 +95,7 @@ struct FamilyMenu: View {
         let hasFile = online || families.contains { $0.faces.contains { !$0.isMissingFile } }
         Button("Reveal in Finder", systemImage: "finder") { model.reveal(families, in: places) }
             .disabled(!hasFile)
+        FontMoveCommands(faces: families.flatMap(\.faces))
         Button("Export Fonts", systemImage: "square.and.arrow.up") { model.afterDownloadingOnlineStyles(of: families, in: places, to: .export) { model.exportFonts($0, named: nil) } }
             .disabled(!hasFile)
 
@@ -238,6 +239,7 @@ struct StyleMenu: View {
         }
         Button("Reveal in Finder", systemImage: "finder") { model.reveal(paths: present.map(\.face.face.path)) }
             .disabled(present.isEmpty)
+        FontMoveCommands(faces: present.map(\.face))
         Button(one == nil ? "Export Styles" : "Export Style", systemImage: "square.and.arrow.up") {
             let chosen = Set(styles.map { SelectedStyle(familyID: $0.family.id, faceID: $0.face.id) })
             model.exportFonts(families, named: title, including: { chosen.contains(SelectedStyle(familyID: $0.id, faceID: $1.id)) })
@@ -363,5 +365,25 @@ struct ClassificationMenuItems: View {
         }
         Divider()
         Button("New Classification", systemImage: "plus") { model.newClassification(for: families) }
+    }
+}
+
+struct FontMoveCommands: View {
+    @Environment(AppModel.self) private var model
+    let faces: [LibraryFace]
+
+    var body: some View {
+        if let root = model.data.fontLibrary?.path, !faces.isEmpty {
+            let paths = Set(faces.map(\.face.path))
+            let local = paths.allSatisfy { $0.hasPrefix(model.locations.userFonts.path + "/") }
+            if (local || paths.allSatisfy { $0.hasPrefix(root + "/") }) && paths.isDisjoint(with: model.data.records.temporary.keys) && !faces.contains(where: \.isMissingFile) {
+                Button(local ? "Move to Cicero’s Library…" : "Move to Fonts Folder…", systemImage: "folder") {
+                    let names = Set(faces.map(\.face.familyName))
+                    let title = names.count == 1 ? "“\(names.first ?? "")”" : String(localized: "\(names.count.plain) fonts")
+                    model.requestTransfer(paths, title: title, intoLibrary: local)
+                }
+                .disabled(model.job != nil || model.syncBusy || model.isWorking || !model.syncReady)
+            }
+        }
     }
 }

@@ -1,0 +1,65 @@
+import Foundation
+
+public struct SyncPlace: Hashable, Sendable {
+    public let name: String
+    public let url: URL
+
+    public init(name: String, url: URL) {
+        self.name = name
+        self.url = url
+    }
+
+    private static func directories(_ root: URL) -> [URL] {
+        let children = try? Reachability.listing {
+            try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
+        }
+        return (children ?? []).filter { directory($0) }.map { root.appendingPathComponent($0.lastPathComponent, isDirectory: true) }
+    }
+
+    private static func directory(_ url: URL) -> Bool {
+        var info = stat()
+        return lstat(url.path, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR
+    }
+
+    public static func services(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [Self] {
+        var places: [Self] = []
+        let drive = home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
+        if directory(drive) { places.append(Self(name: "iCloud Drive", url: drive)) }
+        let providers = directories(home.appendingPathComponent("Library/CloudStorage")) + [home.appendingPathComponent("Dropbox")]
+        for url in providers where directory(url) {
+            let folder = url.lastPathComponent
+            let name = ["Dropbox", "Google Drive", "OneDrive", "Box"].first { folder.hasPrefix($0.replacingOccurrences(of: " ", with: "")) } ?? folder
+            places.append(Self(name: places.contains(where: { $0.name == name }) ? folder : name, url: url))
+        }
+        return places
+    }
+
+    public static func libraries(in places: [Self]) -> [Self] {
+        var found: [Self] = []
+        func visit(_ folder: URL, name: String, depth: Int) {
+            guard !Task.isCancelled else { return }
+            if directory(SyncFolder(library: folder).url) {
+                found.append(Self(name: name, url: folder))
+            } else if depth > 0 && !Reachability.isOnlineOnly(folder.path) {
+                for child in directories(folder) { visit(child, name: name, depth: depth - 1) }
+            }
+        }
+        for place in places { visit(place.url, name: place.name, depth: 2) }
+        return found.sorted { $0.url.path < $1.url.path }
+    }
+
+    public func details() async -> (count: Int, macs: [String]) {
+        let folder = SyncFolder(library: url)
+        var macs: [String] = []
+        for name in (try? folder.names()) ?? [] {
+            if case .file(let file) = await folder.read(name) { macs.append(file.name) }
+        }
+        let files = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants])
+        var count = 0
+        while let child = files?.nextObject() as? URL {
+            if child.lastPathComponent == SyncFolder.name { files?.skipDescendants() }
+            else if FontFormat.fileExtensions.contains(child.pathExtension.lowercased()) { count += 1 }
+        }
+        return (count, macs.sorted())
+    }
+}

@@ -1,0 +1,134 @@
+import AppKit
+import CiceroCore
+
+extension AppModel {
+    var personalFonts: Set<String> {
+        let prefix = locations.userFonts.path + "/"
+        let copies = Set(data.records.office.values.map(\.path))
+        return Set(library.families.lazy.flatMap(\.faces).map(\.face.path).filter {
+            $0.hasPrefix(prefix) && !copies.contains($0) && self.data.records.temporary[$0] == nil
+        })
+    }
+
+    var setupOffice: Bool {
+        UserDefaults.standard.object(forKey: "office.enabled") as? Bool ?? Self.officeInstalled
+    }
+
+    func transfer(_ paths: Set<String>, intoLibrary: Bool, destination: URL? = nil, returning: [String: String] = [:]) async -> Bool {
+        guard syncReady, !syncBusy, !isWorking, startJob(.movingFonts) else { return false }
+        let root = data.fontLibraryPath
+        let setting = destination == nil ? officeEnabled : setupOffice
+        var succeeded = false
+        transferProgress = WorkProgress(done: 0, total: 1)
+        transferCancelled = false
+        defer {
+            transferTask = nil
+            transferProgress = nil
+            endJob(.movingFonts)
+        }
+        await enqueued { model in
+            var engine = model.engine
+            var records = model.data.records
+            let active = model.library.activePaths.union(records.inPlace)
+            do {
+                if let destination {
+                    let old = root.isEmpty ? model.locations.defaultFontLibrary : URL(fileURLWithPath: root, isDirectory: true)
+                    engine.fontLibrary = old
+                    if old.path != destination.path {
+                        let moved = await engine.moveFontLibrary(to: destination, records: records)
+                        guard moved.failed.isEmpty else { throw CocoaError(.fileWriteUnknown) }
+                        records = moved.records
+                    }
+                    engine.fontLibrary = destination
+                    try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+                }
+                guard !model.transferCancelled else { throw CancellationError() }
+                var placed: [String: String] = [:]
+                if !paths.isEmpty {
+                    let task = Task { [engine, records] in
+                        try await engine.transferFonts(paths, intoLibrary: intoLibrary, active: active, office: setting, records: records, returning: returning) { done, total in
+                            Task { @MainActor in
+                                if model.transferProgress != nil { model.transferProgress = WorkProgress(done: done, total: total) }
+                            }
+                        }
+                    }
+                    model.transferTask = task
+                    let result = try await task.value
+                    records = result.records
+                    placed = result.placed
+                }
+                guard !model.transferCancelled else { throw CancellationError() }
+                model.transferTask = nil
+                model.transferProgress = nil
+                var changed = model.data
+                if let destination {
+                    if let location = changed.takeBackFontLibrary() { model.deselect { $0 == .folder(location.id) } }
+                    changed.fontLibraryPath = destination.path
+                    changed.installsIntoFontLibrary = true
+                }
+                changed.records = records
+                changed.fontFiles = changed.fontFiles.map { placed[$0] ?? $0 }
+                model.data = changed
+                guard await model.saveSync(), await engine.finishTransfer(records: records) else {
+                    model.showToast(String(localized: "Couldn’t finish saving the move. Check the disk and reopen Cicero."))
+                    return
+                }
+                if destination != nil {
+                    engine.forgetLibraryMove()
+                    model.officeEnabled = setting
+                    UserDefaults.standard.set(setting, forKey: "office.enabled")
+                    await model.reconcileOffice()
+                } else if returning.isEmpty {
+                    let back = Dictionary(uniqueKeysWithValues: placed.map { ($0.value, $0.key) })
+                    model.showToast(intoLibrary ? String(localized: "Moved to Cicero’s Library") : String(localized: "Moved to Fonts Folder")) { [weak model] in
+                        Task { _ = await model?.transfer(Set(back.keys), intoLibrary: !intoLibrary, returning: back) }
+                    }
+                }
+                succeeded = true
+            } catch {
+                if await engine.finishTransfer(records: model.data.records), destination != nil, engine.hasLibraryMove {
+                    _ = await engine.finishLibraryMove(libraryPath: root, records: model.data.records)
+                }
+                if !model.transferCancelled { model.showToast(String(localized: "Couldn’t move the fonts. Check both folders and the free space, then try again.")) }
+            }
+            model.rescanQuietly()
+        }
+        return succeeded
+    }
+
+    func cancelTransfer() {
+        transferCancelled = true
+        transferTask?.cancel()
+    }
+
+    func requestTransfer(_ paths: Set<String>, title: String, intoLibrary: Bool) {
+        let alert = NSAlert()
+        if syncOn {
+            alert.messageText = intoLibrary ? String(localized: "Share \(title) with your other Macs?") : String(localized: "Keep \(title) on this Mac only?")
+            if intoLibrary {
+                alert.informativeText = paths.count == 1 ? String(localized: "It moves to Cicero’s Library and is off on your other Macs at first.") : String(localized: "They move to Cicero’s Library and are off on your other Macs at first.")
+            } else {
+                alert.informativeText = paths.count == 1 ? String(localized: "Your other Macs won’t have it anymore. Nothing changes on this Mac. Its tags and notes stay on all Macs.") : String(localized: "Your other Macs won’t have them anymore. Nothing changes on this Mac. Their tags and notes stay on all Macs.")
+            }
+        } else {
+            alert.messageText = intoLibrary ? String(localized: "Move \(title) to Cicero’s Library?") : String(localized: "Move \(title) to your Fonts folder?")
+        }
+        if intoLibrary && !library.activePaths.isDisjoint(with: paths) {
+            alert.informativeText += officeLine(enabled: officeEnabled, single: paths.count == 1)
+        }
+        let button = intoLibrary ? String(localized: "Share") : String(localized: "Move to Fonts Folder")
+        alert.addButton(withTitle: syncOn ? button : String(localized: "Move"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        if alert.runModal() == .alertFirstButtonReturn {
+            Task { _ = await transfer(paths, intoLibrary: intoLibrary) }
+        }
+    }
+
+    func officeLine(enabled: Bool, single: Bool) -> String {
+        if Self.officeInstalled && enabled {
+            return single ? String(localized: " On this Mac it stays active and keeps working in Microsoft Office.") : String(localized: " Active fonts stay active and keep working in Microsoft Office.")
+        }
+        let active = single ? String(localized: " On this Mac it stays active.") : String(localized: " Active fonts stay active.")
+        return Self.officeInstalled ? active + String(localized: " Microsoft Office on this Mac can’t use them there. Turn on “Use active fonts in Microsoft Office” to keep that.") : active
+    }
+}

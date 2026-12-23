@@ -108,6 +108,9 @@ final class AppModel {
     var syncEditors = Set<UUID>() { didSet { resumeSync() } }
     var officeEnabled = false
     var officeProgress: WorkProgress?
+    var transferProgress: WorkProgress?
+    var transferCancelled = false
+    @ObservationIgnored var transferTask: Task<ActivationResult, Error>?
     @ObservationIgnored var officeTask: Task<ActivationResult, Never>?
     var officeCancelled = false
     var officeAvailable: Bool { appLock != nil && !store.isReadOnly }
