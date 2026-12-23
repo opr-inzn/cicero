@@ -186,14 +186,18 @@ extension AppModel {
         return nil
     }
 
-    func restore(_ contents: BackupContents, settings: Bool, fonts: Bool, progress: @escaping @Sendable (Int, Int) -> Void) async {
+    enum SetupRestore {
+        case merge, replace
+    }
+
+    func restore(_ contents: BackupContents, setup: SetupRestore?, fonts: Bool, progress: @escaping @Sendable (Int, Int) -> Void) async {
         guard startJob(.restoring) else { return }
         defer { endJob(.restoring) }
         let backup = backup
         let current = data
         guard await saveSetupSnapshot(named: "Before Restore", nothingWas: "restored") else { return }
 
-        let fontLibrary = settings && !contents.userData.fontLibraryPath.isEmpty ? nil : current.fontLibraryPath
+        let fontLibrary = setup == .replace && !contents.userData.fontLibraryPath.isEmpty ? nil : current.fontLibraryPath
         var fontResult: FontRestoreResult?
         if fonts { fontResult = await backup.restoreFonts(contents, fontLibrary: fontLibrary, progress: progress) }
         let fallbackFolder = (fontResult?.fallbackPaths.isEmpty ?? true) ? nil : backup.fallbackFolder
@@ -203,14 +207,33 @@ extension AppModel {
             return showToast(String(localized: "Restore canceled"))
         }
 
-        var restored = backup.userData(from: contents, fontLibrary: fontLibrary)
+        var restored = backup.userData(from: contents, fontLibrary: setup == .merge && fontResult == nil ? nil : fontLibrary)
         if let moved = fontResult?.fallbackPaths, !moved.isEmpty {
             restored.fontFiles = restored.fontFiles.map { moved[$0] ?? $0 }
             restored.records.inPlace = Set(restored.records.inPlace.map { moved[$0] ?? $0 })
         }
         let formerLibrary = current.fontLibraryPath
+        let places = setup == .merge ? restored.folders.map(\.path) + restored.fontFiles : []
+        let present = await Task.detached(priority: .userInitiated) { Set(places.filter { FileManager.default.fileExists(atPath: $0) }) }.value
         await enqueued { [restored] model in
-            if settings {
+            var summary = UserData.MergeSummary()
+            switch setup {
+            case .merge:
+                var data = model.data
+                let library = data.fontLibraryPath
+                if !data.installsIntoFontLibrary, !library.isEmpty, fontResult?.restoredPaths.contains(where: { $0.hasPrefix(library + "/") }) == true,
+                   data.keepFontLibraryAsLocation(hasFonts: true) != nil {
+                    data.sidebar.hidden.remove(SidebarSection.folders.key)
+                }
+                summary = data.merge(restored, exists: present.contains)
+                let gone = Set(model.data.folders.map(\.id)).subtracting(data.folders.map(\.id))
+                model.data = data
+                model.deselect { $0.location.map { gone.contains($0.id) } ?? false }
+                guard fontResult != nil else {
+                    model.rescanQuietly()
+                    return model.showToast(Self.mergeSummary(summary, fonts: nil))
+                }
+            case .replace:
                 var data = restored
                 data.records = model.data.records
                 data.updateLicenseTags()
@@ -218,17 +241,29 @@ extension AppModel {
                 model.data = data
                 model.selection = .all
                 model.clearSearch()
+            case nil:
+                break
             }
             if let fallbackFolder { model.addFallbackFolder(fallbackFolder) }
             let off = await model.engine.moveIntoFontsFolderOff(fontResult?.turningOff ?? [:])
             let current = model.data.records
             let written = Set((fontResult?.restoredPaths ?? []).map { off.placed[$0] ?? $0 })
-            let merged = await Task.detached(priority: .userInitiated) {
-                LibraryBackup.mergedRecords(current: current, backup: restored.records, written: written,
+            var backupRecords = restored.records
+            if setup == .merge {
+                backupRecords.inPlace.formIntersection(written.union(fontResult?.newFallbackPaths ?? []))
+                backupRecords.installedCopies = backupRecords.installedCopies.filter { written.contains($0.key) }
+            }
+            let merged = await Task.detached(priority: .userInitiated) { [backupRecords] in
+                LibraryBackup.mergedRecords(current: current, backup: backupRecords, written: written,
                                             exists: { FileManager.default.fileExists(atPath: $0) }, isOnlineOnly: Reachability.isOnlineOnly)
             }.value
             model.data.records = merged.records
-            model.keepFontLibrariesAsLocations(former: formerLibrary)
+            if setup == .merge {
+                // The records of a copy on a disk that isn't connected stay, or Cicero would forget it turned that font on.
+                model.data.records.installedCopies.merge(current.installedCopies) { new, _ in new }
+                model.data.records.appFolderOrigins.merge(current.appFolderOrigins) { new, _ in new }
+            }
+            if setup != .merge { model.keepFontLibrariesAsLocations(former: formerLibrary) }
             if !merged.reactivate.isEmpty {
                 let input = model.scanInput
                 if let library = try? await model.scanner.scan(input, progress: { _ in }) {
@@ -241,7 +276,8 @@ extension AppModel {
                 }
             }
             model.rescanQuietly()
-            model.showToast(Self.restoreSummary(settings: settings, data: restored, fonts: fontResult))
+            model.showToast(setup == .merge ? Self.mergeSummary(summary, fonts: fontResult)
+                : Self.restoreSummary(settings: setup == .replace, data: restored, fonts: fontResult))
         }
     }
 
@@ -287,6 +323,31 @@ extension AppModel {
             let count = fonts.restored + fonts.fallback
             parts.append(count == 1 ? String(localized: "1 font file") : String(localized: "\(count.plain) font files"))
         }
+        return ([String(localized: "Restored \(parts.listed())")] + restoreNotes(fonts)).joined(separator: String(localized: "; "))
+    }
+
+    private static func mergeSummary(_ summary: UserData.MergeSummary, fonts: FontRestoreResult?) -> String {
+        var parts: [String] = []
+        if case let n = summary.sets, n > 0 { parts.append(n == 1 ? String(localized: "1 folder") : String(localized: "\(n.plain) folders")) }
+        if case let n = summary.smartSets, n > 0 { parts.append(n == 1 ? String(localized: "1 smart folder") : String(localized: "\(n.plain) smart folders")) }
+        if case let n = summary.tags, n > 0 { parts.append(n == 1 ? String(localized: "1 tag") : String(localized: "\(n.plain) tags")) }
+        if case let n = summary.locations, n > 0 { parts.append(n == 1 ? String(localized: "1 location") : String(localized: "\(n.plain) locations")) }
+        if case let n = summary.characterSets, n > 0 { parts.append(n == 1 ? String(localized: "1 coverage set") : String(localized: "\(n.plain) coverage sets")) }
+        if case let n = summary.fontFiles, n > 0 { parts.append(n == 1 ? String(localized: "1 added font") : String(localized: "\(n.plain) added fonts")) }
+        if let fonts, case let n = fonts.restored + fonts.fallback, n > 0 {
+            parts.append(n == 1 ? String(localized: "1 font file") : String(localized: "\(n.plain) font files"))
+        }
+        let message = if !parts.isEmpty {
+            String(localized: "Merged the backup and added \(parts.listed())")
+        } else if summary.changed {
+            String(localized: "Merged the backup with this Mac’s setup")
+        } else {
+            String(localized: "Nothing new in the backup")
+        }
+        return ([message] + restoreNotes(fonts)).joined(separator: String(localized: "; "))
+    }
+
+    private static func restoreNotes(_ fonts: FontRestoreResult?) -> [String] {
         var notes: [String] = []
         if let fonts, fonts.skipped > 0 {
             notes.append(fonts.skipped == 1 ? String(localized: "1 was already there") : String(localized: "\(fonts.skipped.plain) were already there"))
@@ -299,7 +360,7 @@ extension AppModel {
         if let fonts, fonts.failed > 0 {
             notes.append(fonts.failed == 1 ? String(localized: "1 couldn’t be written") : String(localized: "\(fonts.failed.plain) couldn’t be written"))
         }
-        return ([String(localized: "Restored \(parts.listed())")] + notes).joined(separator: String(localized: "; "))
+        return notes
     }
 }
 

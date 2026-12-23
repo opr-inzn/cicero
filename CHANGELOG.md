@@ -19,6 +19,7 @@ Each version’s notes here become its release notes on the [releases page](http
 - **Preview Pane:** in the list, choose **View → Show Preview Pane** (⇧⌘P) to see big samples of the selected fonts under the list. You can also drag a font to the bottom of the list to show it there.
 - **Preview sizes for each view:** in the list, the Preview column now has its own size. Set it in **Preview Options** or with ⌘+ and ⌘−, and the rows grow with it. The Preview Pane has its own **Size** and **Leading**. With **Single Line**, which is on at first, each sample keeps to one line, so the pane doesn’t jump while you browse. Turn it off to show long samples on more lines. The grid keeps its own size.
 - **Cicero in French and German:** if French or German is your Mac’s language, Cicero’s menus, windows and messages are in that language. To pick a language for Cicero only, open System Settings → General → Language & Region → Applications.
+- **Merge two Macs:** when you restore a backup, choose **Merge with this Mac’s setup** to add its folders, tags, ratings and notes to what you have. Where both differ, this Mac’s version stays.
 - **Better crash reports:** when Cicero crashes or stops responding, the note it sends now says where in Cicero’s code the problem happened, so it can be fixed faster. It never includes your files or fonts.
 - Performance improvements and bug fixes.
 
