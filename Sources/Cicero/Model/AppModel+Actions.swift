@@ -762,7 +762,7 @@ extension AppModel {
                 if let origin = before.data.records.appFolderOrigins[path] { records.appFolderOrigins[path] = origin }
             }
             model.data.records = records
-            model.restore(families: before.removedFamilies, from: before.data)
+            model.data.restoreTrashed(before.removedFamilies, from: before.data, keeping: before.keeping)
             if !back.isEmpty, let library = try? await model.scanner.scan(model.scanInput, progress: { _ in }) {
                 let faces = library.families.flatMap(\.faces).flatMap { [$0] + $0.copies.map(\.libraryFace) }.filter { back.contains($0.face.path) }
                 let on = faces.filter { before.on.contains($0.face.path) && $0.canActivate }
