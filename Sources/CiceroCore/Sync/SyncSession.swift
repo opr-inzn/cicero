@@ -70,7 +70,7 @@ public struct SyncSession: Sendable {
     }
 
     @discardableResult
-    public mutating func record(_ data: UserData, at date: Date = Date(), keepingRemoved: Bool = false) -> Bool {
+    public mutating func record(_ data: UserData, at date: Date = Date(), keepingRemoved: Set<String> = []) -> Bool {
         let values = SyncState.values(of: data)
         let differences = differences(from: values)
         let renames = renamedTags(in: data, values: values)
@@ -78,7 +78,7 @@ public struct SyncSession: Sendable {
         guard !differences.set.isEmpty || !differences.deleted.isEmpty else { return false }
         var set = Set(differences.set), deleted = Set(differences.deleted)
         addRelated(to: &set, &deleted, values: values)
-        if keepingRemoved { deleted.removeAll() }
+        if !keepingRemoved.isEmpty { deleted = deleted.filter { !keepingRemoved.contains($0.text) } }
         // At most the year 5000, and a new millisecond long before the count runs out: a file someone made can hold any time and count.
         let now = Int64(min(max(0, date.timeIntervalSince1970 * 1_000), Double(SyncFile.latestTime)))
         if now > time {
@@ -159,8 +159,12 @@ public struct SyncSession: Sendable {
         return apply(to: data, appPath: appPath)
     }
 
-    mutating func recover(_ data: UserData, from remote: SyncState, at date: Date, appPath: (String, String) -> String) -> UserData {
-        record(data, at: date, keepingRemoved: true)
+    func removedKeys(in data: UserData) -> Set<String> {
+        Set(differences(from: SyncState.values(of: data)).deleted.map(\.text))
+    }
+
+    mutating func recover(_ data: UserData, keeping: Set<String>, from remote: SyncState, at date: Date, appPath: (String, String) -> String) -> UserData {
+        record(data, at: date, keepingRemoved: keeping)
         receive([remote])
         return apply(to: data, appPath: appPath)
     }

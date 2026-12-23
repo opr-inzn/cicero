@@ -131,7 +131,7 @@ public actor LibrarySync {
             self.stored = stored
             if !stored.needsJoin {
                 let date = min(SyncStore.quitDate(support) ?? modified, now)
-                if stored.recovering == true || stored.session.changes(in: data).isLargeDeletion { heldDate = date }
+                if stored.heldRemovals != nil || stored.session.changes(in: data).isLargeDeletion { heldDate = date }
                 else { recordNow(data, at: date) }
             }
             save()
@@ -151,7 +151,7 @@ public actor LibrarySync {
 
     @discardableResult
     private func recordUnlessLarge(_ data: UserData, at date: Date) -> Bool {
-        guard stored?.recovering != true, recorded != data, stored?.session.changes(in: data).isLargeDeletion == false else { return false }
+        guard stored?.heldRemovals == nil, recorded != data, stored?.session.changes(in: data).isLargeDeletion == false else { return false }
         return recordNow(data, at: date)
     }
 
@@ -179,8 +179,8 @@ public actor LibrarySync {
         guard let old = stored, old.isOn || replacing else { return true }
         if replacing {
             stored?.needsJoin = true
-            stored?.recovering = nil
         }
+        stored?.heldRemovals = nil
         stored?.isOn = false
         stored?.leavingFrom = leavingFrom
         isSaved = false
@@ -229,8 +229,8 @@ public actor LibrarySync {
 
     public func recover(_ data: UserData, in library: URL, at date: Date = Date(), appPath: @Sendable (String, String) -> String) async -> Join {
         guard before == nil, var old = stored, !old.needsJoin else { return .failed(.needsJoin) }
-        if old.recovering != true {
-            old.recovering = true
+        if old.heldRemovals == nil {
+            old.heldRemovals = old.session.removedKeys(in: data)
             stored = old
             isSaved = false
         }
@@ -245,11 +245,12 @@ public actor LibrarySync {
         case .success(let result): files = result
         }
         guard files.notHere.isEmpty else { return .failed(.notDownloaded) }
+        if files.library.isEmpty && !files.damaged.isEmpty { return .failed(.damagedFile) }
         if files.isEmpty && old.hasWritten { return .failed(.folderMissing) }
         guard files.library == [old.library] || files.isEmpty && !old.hasWritten else { return .failed(.otherLibrary) }
         var recovering = old
-        recovering.recovering = nil
-        let restored = recovering.session.recover(data, from: there, at: date, appPath: appPath)
+        recovering.heldRemovals = nil
+        let restored = recovering.session.recover(data, keeping: old.heldRemovals ?? [], from: there, at: date, appPath: appPath)
         return stage(data, joining: recovering, joined: restored, date: date)
     }
 
@@ -304,7 +305,7 @@ public actor LibrarySync {
             status = .on
             return .started
         }
-        if let stored, !stored.needsJoin, read.library == [stored.library], stored.recovering == true || !stored.isOn || !stored.session.changes(in: data).isLargeDeletion {
+        if let stored, !stored.needsJoin, read.library == [stored.library], stored.heldRemovals != nil || !stored.isOn || !stored.session.changes(in: data).isLargeDeletion {
             recordUnlessLarge(data, at: date)
             self.stored?.isOn = true
             isSaved = false
@@ -379,7 +380,7 @@ public actor LibrarySync {
                          appPath: @Sendable (_ bundleID: String, _ name: String) -> String = SyncSession.usualAppPath) async -> Exchange {
         let token = advance()
         guard before == nil, let stored, stored.isOn, !stored.needsJoin else { return Exchange(status: status) }
-        if stored.recovering == true {
+        if stored.heldRemovals != nil {
             switch await recover(data, in: library, at: date, appPath: appPath) {
             case .failed(let issue): return failed(issue)
             case .joined(let joined): return Exchange(status: .on, data: joined, recovered: true)
