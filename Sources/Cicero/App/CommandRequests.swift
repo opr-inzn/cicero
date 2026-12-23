@@ -3,6 +3,8 @@ import CiceroCore
 import Foundation
 
 final class CommandRequests {
+    static let readOnly = CommandError(.failed, "Cicero can’t save changes to its data, so nothing changed. It may be from a newer Cicero, or the disk can’t be read.")
+
     private let support: URL
     private weak var model: AppModel?
     private var source: DispatchSourceFileSystemObject?
@@ -71,7 +73,7 @@ final class CommandRequests {
             let environment = ToolEnvironment(locations: model.locations, defaults: .standard, resources: nil, registrar: CoreTextRegistrar())
             func refuseIfNotWanted() throws {
                 if let sender = request.sender, !sender.isRunning { throw CommandError(.failed, "The command stopped, so nothing changed.") }
-                guard !model.store.isReadOnly || request.command == .rescan else { throw CommandError(.failed, model.store.readOnlyMessage) }
+                guard !model.store.isReadOnly || request.command == .rescan else { throw Self.readOnly }
                 // A restore replaces the setup with the backup's when it ends, and a change made meanwhile would be lost.
                 guard model.job != .restoring || request.command == .rescan else {
                     throw CommandError(.busy, "Cicero is restoring a backup. Nothing changed. Try again when it’s done.")
@@ -127,12 +129,17 @@ final class AppRequestWriter: Writer {
         await waitForScan(model.scanCount)
     }
 
-    func askToTrash(_ families: [String]) throws {
-        let found = families.compactMap(model.library.family)
-        guard !found.isEmpty, model.engine.trashPlan(for: found.flatMap(\.faces).filter { !$0.isMissingFile }, removing: families, in: model.library, title: "") != nil else {
+    func askToTrash(_ families: [Family]) throws {
+        let hidden = families.filter { model.library.family($0.id) == nil }
+        guard hidden.isEmpty else {
+            throw CommandError(.failed, "Cicero’s settings hide \(hidden.map(\.id).joined(separator: ", ")), so nothing was asked. Show those fonts in Cicero’s settings, then try again.")
+        }
+        guard model.engine.trashPlan(for: families.flatMap(\.faces).filter { !$0.isMissingFile }, onlineOnly: model.onlineOnlyStylePaths(of: families, in: []).sorted(),
+                                     removing: families.map(\.id), in: model.library, title: "") != nil else {
             throw CommandError(.failed, "Fonts that come with macOS or an app can’t be moved to the Trash.")
         }
-        model.requestTrash(found, in: [])
+        model.requestTrash(families, in: [])
+        model.showLibraryWindow()
     }
 
     func showConflicts() throws {
@@ -141,12 +148,18 @@ final class AppRequestWriter: Writer {
     }
 
     func startImport(from app: ImportApp) throws {
-        if let job = model.job { throw CommandError(.busy, "\(job.waitMessage). Nothing changed.") }
+        guard model.job == nil else { throw CommandError(.busy, "Cicero is busy with an import, a backup or another long task. Nothing changed. Try again when it’s done.") }
+        guard !model.isShowingPrompt else { throw CommandError(.busy, "Cicero is asking something already. Answer it in Cicero, then try again.") }
         model.showLibraryWindow()
-        switch app {
-        case .fontExplorer: model.importFromFontExplorer()
-        case .fontBase: model.importFromFontBase()
-        case .fontBook: model.importFromFontBook()
+        // From the run loop, after the answer: the panel for choosing a library is modal, and would keep the command and every later one waiting.
+        RunLoop.main.perform { [model] in
+            MainActor.assumeIsolated {
+                switch app {
+                case .fontExplorer: model.importFromFontExplorer()
+                case .fontBase: model.importFromFontBase()
+                case .fontBook: model.importFromFontBook()
+                }
+            }
         }
     }
 
@@ -167,7 +180,7 @@ final class AppRequestWriter: Writer {
                 let scan = model.finish(result, operation: operation, undo: model.undo(restoring: faces, result: result, records: records))
                 continuation.resume(returning: (result, scan))
             }
-            if !queued { continuation.resume(throwing: CommandError(.failed, model.store.readOnlyMessage)) }
+            if !queued { continuation.resume(throwing: CommandRequests.readOnly) }
         }
         await waitForScan(scan)
         return result
@@ -201,7 +214,7 @@ final class AppRequestWriter: Writer {
                 let scan = model.finish(result, operation: operation, undo: model.undo(restoring: changing, result: result, records: records))
                 continuation.resume(returning: (result, scan))
             }
-            if !queued { continuation.resume(throwing: CommandError(.failed, model.store.readOnlyMessage)) }
+            if !queued { continuation.resume(throwing: CommandRequests.readOnly) }
         }
         await waitForScan(scan)
         return result

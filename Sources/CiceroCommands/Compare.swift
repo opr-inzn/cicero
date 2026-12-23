@@ -300,9 +300,9 @@ enum SampleSheet {
         ])
         var note: String?
         if sample.isOnlineOnly {
-            note = "its file is online only, so it isn’t on this Mac: \(sample.style.face.path)"
+            note = "its file is online only, so it isn’t on this Mac: \((sample.style.face.path as NSString).lastPathComponent)"
         } else if sample.font == nil {
-            note = "can’t read its file: \(sample.style.face.path)"
+            note = "can’t read its file: \((sample.style.face.path as NSString).lastPathComponent)"
         } else if !sample.missing.isEmpty {
             let listed = sample.missing.prefix(listedMissing).compactMap(Unicode.Scalar.init).map { String(Character($0)) }
             note = "missing " + listed.joined(separator: " ")

@@ -67,11 +67,16 @@ public enum SmartRules {
         case .status: return try choice(SmartRuleValue.statuses)
         case .kind: return try choice(SmartRuleValue.kinds)
         case .figures: return try choice(SmartRuleValue.figures)
-        case .weight: return SearchToken.weightOption(for: word)?.value ?? typed
-        case .width: return SearchToken.widthOption(for: word)?.value ?? word
+        case .weight: return SearchToken.weightOption(named: word)?.value ?? typed
+        case .width: return ["condensed", "extended"].contains(word) ? word : SearchToken.widthOption(named: word)?.value ?? word
         case .rating: return try number(0...5)
         case .styles: return try number(0...10_000)
-        case .added: return try number(1...36_500, typed.split(separator: " ").first.map(String.init) ?? typed)
+        case .added:
+            let parts = typed.lowercased().split(separator: " ")
+            guard parts.count == 1 || (parts.count == 2 && ["day", "days"].contains(parts[1])) else {
+                throw CommandError.invalid("“\(typed)” must be a number of days, like “added in last 30”.")
+            }
+            return try number(1...36_500, String(parts[0]))
         case .format: return try choice(FontFormat.allCases.map(\.rawValue))
         case .embedding: return try choice(Embedding.allCases.map(\.rawValue))
         case .feature: return try choice(OpenTypeFeature.allCases.map(\.rawValue))

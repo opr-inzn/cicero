@@ -85,7 +85,7 @@ public protocol Writer: AnyObject {
     func deleteSmartFolders(_ ids: Set<UUID>)
     func moveFolder(_ item: SidebarItem, to parent: UUID?)
     func addLocation(_ url: URL) async throws
-    func askToTrash(_ families: [String]) throws
+    func askToTrash(_ families: [Family]) throws
     func showConflicts() throws
     func startImport(from app: ImportApp) throws
 }
@@ -107,7 +107,7 @@ public extension Writer {
         }
     }
 
-    func askToTrash(_ families: [String]) throws { throw WriteRunner.needsApp }
+    func askToTrash(_ families: [Family]) throws { throw WriteRunner.needsApp }
     func showConflicts() throws { throw WriteRunner.needsApp }
     func startImport(from app: ImportApp) throws { throw WriteRunner.needsApp }
 
@@ -246,7 +246,7 @@ public enum WriteRunner {
             return changes(changed: [path], unchanged: [])
         case .trash(let families):
             let ids = try familyIDs(families, in: context)
-            try writer.askToTrash(ids)
+            try writer.askToTrash(ids.compactMap { id in context.listedFamilies.first { $0.id == id } })
             return opened("trash", families: ids)
         case .showConflicts:
             try writer.showConflicts()
@@ -429,7 +429,7 @@ public enum WriteRunner {
                 var object = JSONObject()
                 object.set("family", family)
                 object.set("path", face.face.path)
-                object.set("reason", "Its folder is shared, so it stays on in \(face.app.map(FaceState.appDescription) ?? "its app").")
+                object.set("reason", "Its folder is shared, so it stays on in \(face.app.map { $0 == "Adobe" ? "Adobe apps" : $0 } ?? "its app").")
                 failed.append(object.json)
             }
         }

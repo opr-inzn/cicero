@@ -4,7 +4,7 @@
 
 The Cicero CLI (command-line tool) finds, checks and changes the fonts in Cicero’s library from Terminal, from scripts and from AI agents like Claude Code or Codex. It answers the way Cicero’s window does: the same search, the same classifications, foundries, tags and folders.
 
-It works while Cicero is closed too, and it never opens Cicero. It turns fonts on and off, gives families tags, ratings and notes, and puts them in folders.
+It works while Cicero is closed too. Only `trash`, `import` and `show` open Cicero. It turns fonts on and off, gives families tags, ratings and notes, and puts them in folders.
 
 ## Install the CLI
 
@@ -19,7 +19,7 @@ If you installed the CLI with an earlier version, the tab may show **Install** a
 
 ### Tab completion
 
-In Terminal, press Tab to complete what you type: commands (`cicero fi` becomes `cicero find`), options, and names from your library: families, styles, tags, folders, locations, foundries, classifications and coverage sets. Press Tab twice to see every choice. `cicero status Hel` and Tab shows the families whose names start with “Hel”.
+In Terminal, press Tab to complete what you type: commands (`cicero fi` becomes `cicero find`), options, and names from your library: families, styles, tags, folders, locations, foundries, classifications, coverage sets and languages. Press Tab twice to see every choice. `cicero status Hel` and Tab shows the families whose names start with “Hel”.
 
 Tab completion works in zsh, the shell Terminal uses unless you changed it. macOS has zsh’s completion off. When it’s off on your Mac, click **Turn On** next to **Tab completion in Terminal** in **Preferences → CLI & MCP**, and Cicero adds this line at the end of the file `.zshrc` in your home folder. Then open a new Terminal window.
 
@@ -72,7 +72,7 @@ args = ["mcp"]
 Then ask, for example: “Which of my serif fonts have all of Adobe Latin 3? Show me three of them side by side.”
 
 - **The tools’ inputs** are the command’s options without `--`, in camelCase: `--all-styles` is `allStyles`, `--system-fonts` is `systemFonts` (and `false` for `--no-system-fonts`). The names a command takes are `family`, `families`, `names`, `words`, `tag` or `folder`, as in its help.
-- **Changes.** The tools tell the agent app which ones only read, and which ones turn fonts off or take tags, folders and families away, so it can ask you first. When Cicero asks before a change (more than 100 families, or fonts to download that are online only), the tool answers with the question and changes nothing. The agent then asks you, and does the change only when you say yes.
+- **Changes.** The tools tell the agent app which ones only read, and which ones turn fonts off or take tags, folders and families away, so it can ask you first. When Cicero asks before a change (more than 100 families, fonts to download that are online only, or an export or picture to replace), the tool answers with the question and changes nothing. The agent then asks you, and does the change only when you say yes.
 - **Only find and check:** turn on **Only find and check** before you copy, or use `cicero mcp --read-only` in place of `cicero mcp`. The agent then has no tools that change things. An agent you set up before keeps its tools until you set it up again.
 - **Your font files stay on your Mac.** The agent gets facts about your fonts, the texts in them (like the license), their file names, and the pictures `compare` draws, never the files themselves. `export` copies them straight to the folder you name. Where `--json` gives a font file’s path, the tools give only its name. The agent still sees the paths of your locations, and of what you export. An agent app that can read files on your Mac could still look for font files itself, as for any other file: Cicero asks it not to, but can’t stop it.
 - **Moving fonts to the Trash:** `trash` opens Cicero, and Cicero asks you there. The agent can’t answer for you.
@@ -97,8 +97,8 @@ Then ask, for example: “Which of my serif fonts have all of Adobe Latin 3? Sho
 | `cicero document Poster.indd` | Which fonts a PDF, InDesign, Illustrator or Photoshop file uses, and whether each is on, off or missing |
 | `cicero activate Inter Roboto` | Turns the families on (also `cicero on`) |
 | `cicero deactivate Inter` | Turns them off (also `cicero off`) |
-| `cicero tag add Licensed Inter` | Gives families a tag. Also `tag create`, `tag remove`, `tag rename` and `tag delete` |
-| `cicero folder add "Client A" Inter` | Puts families in a folder. Also `folder create`, `folder remove`, `folder rename` and `folder delete` |
+| `cicero tag add Licensed Inter` | Gives families a tag. Also `tag create`, `tag remove`, `tag color`, `tag rename` and `tag delete` |
+| `cicero folder add "Client A" Inter` | Puts families in a folder. Also `folder create`, `folder remove`, `folder move`, `folder rename` and `folder delete` |
 | `cicero export Inter --to ~/Desktop` | Copies the font files to a folder (see [Export](#export)) |
 | `cicero location add ~/Fonts` | Adds a folder of fonts as a location |
 | `cicero trash Inter` | Opens Cicero, which asks you before it moves the fonts to the Trash |
@@ -206,7 +206,7 @@ A smart folder shows the families its rules match. Each `--rule` is a field, a c
 | `status`, `kind`, `figures`, `format`, `feature`, `embedding` | `is`, `is not` | the command lists them when a value isn’t right |
 | `added` | `in last`, `not in last` | a number of days |
 
-`find --folder`, `export --folder`, `folder rename`, `folder move` and `folder delete` take smart folders too. `activate --folder` doesn’t: name the families `find` lists.
+`find --folder`, `export --folder`, `folder rename`, `folder move` and `folder delete` take smart folders too. `activate --folder` and `deactivate --folder` don’t: name the families `find` lists.
 
 ### Export
 
@@ -309,7 +309,7 @@ A family whose files are all online only isn’t in the library until you downlo
 
 ### Does the command change anything?
 
-Only `activate`, `deactivate`, `tag`, `folder`, `rate` and `note` change things. The other commands only read what Cicero saved. `compare` writes only its picture. `--rescan`, while Cicero is closed, updates Cicero’s saved list of fonts, as Cicero would at its next launch. The options for hidden fonts don’t change Cicero’s settings.
+Only `activate`, `deactivate`, `tag`, `folder`, `location`, `rate` and `note` change things. `trash` and `import` open Cicero, where you decide. The other commands only read what Cicero saved. `compare` writes only its picture, and `export` only its copies. `--rescan`, while Cicero is closed, updates Cicero’s saved list of fonts, as Cicero would at its next launch. The options for hidden fonts don’t change Cicero’s settings.
 
 ### What if the command stops while it turns fonts on or off?
 
@@ -325,6 +325,6 @@ When **Show system fonts** is off in **Preferences → General**, the command le
 
 ### How do I remove the command?
 
-In Terminal, type `sudo rm /usr/local/bin/cicero /usr/local/share/zsh/site-functions/_cicero /usr/local/share/bash-completion/completions/cicero /usr/local/share/fish/vendor_completions.d/cicero.fish`. Cicero itself stays as it is.
+Open **Preferences → CLI & MCP** and click **Remove**. Or in Terminal, type `sudo rm /usr/local/bin/cicero /usr/local/share/zsh/site-functions/_cicero /usr/local/share/bash-completion/completions/cicero /usr/local/share/fish/vendor_completions.d/cicero.fish`. Cicero itself stays as it is.
 
 To take Cicero out of your agent app, type `claude mcp remove --scope user cicero` or `codex mcp remove cicero`, or take `cicero` out of Claude Desktop’s `claude_desktop_config.json`.

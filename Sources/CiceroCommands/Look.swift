@@ -52,7 +52,8 @@ public enum FeaturesCommand {
             var object = JSONObject()
             object.set("name", group.name)
             object.set("features", group.controls.flatMap { control in
-                control.choices.filter { $0.setting != nil }.map { choice -> JSON in
+                let choices = control.isSwitch ? control.choices.suffix(1) : control.choices.filter { $0.setting != nil && !($0.tag == nil && $0.name == "Default") }[...]
+                return choices.map { choice -> JSON in
                     var feature = JSONObject()
                     feature.set("name", control.isSwitch ? control.name : choice.name)
                     feature.set("tag", choice.tag)

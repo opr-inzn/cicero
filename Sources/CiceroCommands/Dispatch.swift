@@ -194,6 +194,7 @@ final class ClosedAppWriter: Writer {
 
     func addLocation(_ url: URL) async throws {
         let folder = WatchedFolder(path: url.standardizedFileURL.path)
+        let known = Set(((try? await LibraryContext.load(environment, savesScan: false))?.library.families ?? []).flatMap(\.faces).flatMap { [$0.face.path] + $0.otherCopies })
         update { data in
             data.folders.append(folder)
             data.absorbNestedFolders()
@@ -202,7 +203,12 @@ final class ClosedAppWriter: Writer {
         }
         guard !saveFailed, let library = await rescan(shown: ShownFonts()), data.activatesLocationFonts else { return }
         let prefixes = FolderPath.prefixes(of: folder)
-        let faces = library.families.flatMap(\.faces).filter { face in face.canActivate && prefixes.contains { face.face.path.hasPrefix($0) } }
+        let linked = data.folders.filter { $0.appName != nil || !$0.apps.isEmpty }.flatMap { FolderPath.prefixes(of: $0) }
+        let faces = library.families.flatMap(\.faces).filter { face in
+            let path = face.face.path
+            return face.canActivate && !known.contains(path) && prefixes.contains(where: path.hasPrefix) && !linked.contains(where: path.hasPrefix)
+                && WatchedFolder.detectAppName(forPath: path) == nil
+        }
         if !faces.isEmpty { _ = try await activate(faces, untilQuit: false) }
     }
 

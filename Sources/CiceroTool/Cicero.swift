@@ -9,7 +9,7 @@ struct Cicero: AsyncParsableCommand {
         commandName: "cicero",
         abstract: "Find, check and change the fonts in Cicero’s library.",
         discussion: """
-            Works while Cicero is closed too, and never opens it. Finding and checking read what Cicero saved. \
+            Works while Cicero is closed too. Only trash, import and show open it. Finding and checking read what Cicero saved. \
             Changes go through Cicero while it’s open, so you see them at once; while it’s closed, the command \
             makes them itself. Add --json for answers that scripts and agents read; their fields are in the help page.
             """,
@@ -574,7 +574,7 @@ struct Activate: Changing {
 
     static let effect = Effect.adds
     func change() throws -> WriteCommand {
-        guard !style.isEmpty || document != nil else { return .activate(families: families, folder: folder, untilQuit: untilQuit, tag: tag) }
+        guard !style.isEmpty || tag != nil || document != nil else { return .activate(families: families, folder: folder, untilQuit: untilQuit) }
         return .turnOn(ActivationTargets(families: families, styles: style, folder: folder, tag: tag, document: try document.map(ActivationTargets.Document.init)), untilQuit: untilQuit)
     }
     var shown: ShownFonts { hidden.shown }
@@ -603,7 +603,7 @@ struct Deactivate: Changing {
 
     static let effect = Effect.removes
     func change() -> WriteCommand {
-        guard !style.isEmpty else { return .deactivate(families: families, folder: folder, tag: tag) }
+        guard !style.isEmpty || tag != nil else { return .deactivate(families: families, folder: folder) }
         return .turnOff(ActivationTargets(families: families, styles: style, folder: folder, tag: tag))
     }
     var shown: ShownFonts { hidden.shown }
@@ -820,7 +820,7 @@ struct Folder: AsyncParsableCommand {
         @OptionGroup var common: CommonOptions
 
         static let effect = Effect.renames
-        func change() -> WriteCommand { .folderRename(folder: folder, name: name) }
+        func change() throws -> WriteCommand { .folderRename(folder: try FolderID.of(folder), name: name) }
     }
 
     struct Delete: Changing {
@@ -835,7 +835,7 @@ struct Folder: AsyncParsableCommand {
         @OptionGroup var common: CommonOptions
 
         static let effect = Effect.removes
-        func change() -> WriteCommand { .folderDelete(folders: folders) }
+        func change() throws -> WriteCommand { .folderDelete(folders: try folders.map(FolderID.of)) }
     }
 }
 

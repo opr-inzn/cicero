@@ -38,7 +38,7 @@ struct ToolsSettings: View {
                         }
                     } label: {
                         Text("Tab completion in Terminal")
-                        if !completion.isOn {
+                        if !completion.isOn, !TabCompletion.hasLine(completion.file) {
                             Text("Cicero adds a line to \((completion.file.path as NSString).abbreviatingWithTildeInPath). It takes effect in new Terminal windows.")
                         }
                     }
