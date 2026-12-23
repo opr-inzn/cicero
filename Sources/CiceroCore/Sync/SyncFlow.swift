@@ -218,11 +218,12 @@ extension UserData {
         case .fresh:
             guard choice == true else { question = Question(revision: version, action: action); return }
             question = nil
-            if case .failed(let issue) = await service.fresh(in: url, data: current) {
+            if case .failed(let issue) = await service.fresh(in: url, data: current, at: date) {
                 await readDetails(service)
                 status = .problem(issue)
                 return
             }
+            if revision == version { edited = nil }
             (on, status, retry) = (true, .on, true)
             return
         case .start, .other:

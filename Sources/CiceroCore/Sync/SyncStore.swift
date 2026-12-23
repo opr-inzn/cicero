@@ -118,8 +118,9 @@ public enum SyncStore {
 
     public static func record(_ data: UserData, before: UserData? = nil, modified: Date? = nil, support: URL, at date: Date = Date()) {
         guard case .session(_, var stored) = load(for: before ?? data, support: support), !stored.needsJoin, stored.heldRemovals == nil else { return }
-        if let before, let edit = quitDate(support) ?? modified, !stored.session.changes(in: before).isLargeDeletion {
-            stored.session.record(before, at: edit)
+        if let before, let edit = quitDate(support) ?? modified {
+            if stored.session.changes(in: before).isLargeDeletion { rememberEdit(edit, support: support) }
+            else { stored.session.record(before, at: edit) }
         }
         guard !stored.session.changes(in: data).isLargeDeletion else { return }
         stored.session.record(data, at: date)

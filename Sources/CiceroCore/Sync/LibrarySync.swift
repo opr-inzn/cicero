@@ -198,7 +198,7 @@ public actor LibrarySync {
         save()
     }
 
-    public func fresh(in library: URL, data: UserData) async -> Start {
+    public func fresh(in library: URL, data: UserData, at date: Date = Date()) async -> Start {
         guard before == nil, status != .problem(.newerVersion) else { return .failed(.newerVersion) }
         let token = advance()
         forgetFolder()
@@ -214,7 +214,7 @@ public actor LibrarySync {
         }
         guard FileManager.default.fileExists(atPath: library.path) else { return .failed(.folderMissing) }
         var fresh = StoredSync(library: UUID(), session: SyncSession(hardware: hardware))
-        fresh.session.record(data)
+        fresh.session.record(data, at: date)
         if !seen.isEmpty {
             guard (try? folder.names()) == seen.keys.sorted(), seen.allSatisfy({ folder.stamp($0.key) == $0.value.stamp }) else { return .failed(.notDownloaded) }
             let file = SyncFile(library: fresh.library, device: fresh.session.device, name: name, state: fresh.session.state)
@@ -223,6 +223,8 @@ public actor LibrarySync {
         }
         guard SyncStore.save(fresh, support: support) else { return .failed(.cantWrite) }
         forgetFolder()
+        heldDate = nil
+        SyncStore.forgetEdit(support)
         (stored, recorded, isSaved, status) = (fresh, data, true, .on)
         return .started
     }
