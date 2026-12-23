@@ -42,17 +42,20 @@ extension AppModel: SyncHost {
             return active.contains(path) && (!new.activePaths.contains(path) || new.replaced(path, since: library))
         }
         guard !paths.isEmpty else { return }
+        let replacements = paths.filter { new.replaced($0, since: library) }
         enqueue { model in
             guard model.syncOn, model.data.fontLibrary?.path == root else { return }
-            let remaining = paths.subtracting(model.downloadingPaths.values.joined())
+            var remaining = paths.subtracting(model.downloadingPaths.values.joined())
+            if model.sharedRecheck != nil && confirmed.isEmpty {
+                remaining = remaining.filter { new.scannedSharedFile($0) }
+            }
             guard !remaining.isEmpty else { return }
-            let result = await model.engine.refreshSharedFiles(remaining, records: model.data.records, scanned: new, confirmed: confirmed)
+            let result = await model.engine.refreshSharedFiles(remaining, records: model.data.records, scanned: new, replacements: replacements, confirmed: confirmed)
             if !result.recheck.isEmpty && model.sharedRecheck == nil {
                 model.sharedRecheck = Task { [weak model] in
                     try? await Task.sleep(for: .seconds(15))
-                    guard let model else { return }
+                    guard !Task.isCancelled, let model, model.data.fontLibrary?.path == root else { return }
                     model.sharedRecheck = nil
-                    guard !Task.isCancelled, model.data.fontLibrary?.path == root else { return }
                     model.refreshSharedFiles(model.library, confirmed: result.recheck)
                 }
             }

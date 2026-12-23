@@ -50,7 +50,7 @@ struct SharedFontStamp: Hashable, Sendable {
 
 extension ActivationEngine {
     @concurrent
-    public func refreshSharedFiles(_ paths: Set<String>, records: ActivationRecords, scanned: Library? = nil, confirmed: Set<String> = []) async -> (records: ActivationRecords, failed: Bool, recheck: Set<String>) {
+    public func refreshSharedFiles(_ paths: Set<String>, records: ActivationRecords, scanned: Library? = nil, replacements: Set<String> = [], confirmed: Set<String> = []) async -> (records: ActivationRecords, failed: Bool, recheck: Set<String>) {
         guard let fontLibrary else { return (records, false, []) }
         let folder = SyncFolder(library: fontLibrary)
         func present() -> Bool {
@@ -66,7 +66,8 @@ extension ActivationEngine {
                 if let scanned {
                     guard let stamp = scanned.sharedStamps[path], SharedFontStamp(path, previous: stamp) == stamp else { continue }
                 }
-                if registrar.isActive(Self.url(path)) { changed.insert(path) } else { inactive.insert(path) }
+                if !registrar.isActive(Self.url(path)) { inactive.insert(path) }
+                else if scanned == nil || replacements.contains(path) { changed.insert(path) }
             }
         }
         guard present() else { return (records, false, []) }
