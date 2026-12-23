@@ -18,6 +18,7 @@ final class AppModel {
     @ObservationIgnored private let appLock: AppLock?
     @ObservationIgnored private var commandRequests: CommandRequests?
     @ObservationIgnored var showLibraryWindow: () -> Void = {}
+    @ObservationIgnored var isStartingImport = false
     @ObservationIgnored private(set) var lastEndedScan = 0
     @ObservationIgnored private let launchEngine: ActivationEngine
     @ObservationIgnored let languages: LanguageCatalog

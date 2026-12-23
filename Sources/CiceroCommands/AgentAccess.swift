@@ -10,7 +10,7 @@ public enum AgentAccess {
     }
 
     @concurrent
-    public static func serverStarts(_ tool: URL?) async -> Bool {
+    public static func serverStarts(_ tool: URL?) async -> Bool? {
         guard let tool else { return false }
         let process = Process()
         process.executableURL = tool
@@ -21,10 +21,11 @@ public enum AgentAccess {
         guard (try? process.run()) != nil else { return false }
         let deadline = ContinuousClock.now + .seconds(10)
         while process.isRunning {
-            guard ContinuousClock.now < deadline, (try? await Task.sleep(for: .milliseconds(20))) != nil else {
+            guard ContinuousClock.now < deadline, !Task.isCancelled else {
                 process.terminate()
-                return false
+                return Task.isCancelled ? nil : false
             }
+            try? await Task.sleep(for: .milliseconds(20))
         }
         return process.terminationStatus == 0
     }

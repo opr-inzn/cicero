@@ -63,7 +63,10 @@ struct ToolsSettings: View {
             }
         }
         .formStyle(.grouped)
-        .task { serverStarts = await AgentAccess.serverStarts(CommandLineTool.tool) }
+        .task {
+            guard let starts = await AgentAccess.serverStarts(CommandLineTool.tool) else { return }
+            serverStarts = starts
+        }
         .task(id: tool.installed) {
             completion = tool.installed ? await TabCompletion.state() : nil
         }

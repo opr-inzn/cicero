@@ -87,7 +87,9 @@ extension AppModel {
     }
 
     private func readImport(_ urls: [URL], source: ImportedLibrary.Source, origin: String) {
+        isStartingImport = true
         Task {
+            defer { isStartingImport = false }
             let files = await Task.detached(priority: .userInitiated) { Self.filesRead(for: urls, source: source) }.value
             guard await downloadFirst(files, files: .files, to: .importing) else { return }
             let read = await Self.read(urls, source: source)

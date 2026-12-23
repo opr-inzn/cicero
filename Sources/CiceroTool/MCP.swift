@@ -36,9 +36,6 @@ struct MCPServer: AsyncParsableCommand {
             guard let tool = tools.first(where: { $0.tool.name == parameters.name }) else {
                 return MCPTools.failure(CommandError(.invalidArgument, "There’s no tool named \(parameters.name)."))
             }
-            guard AgentAccess.isAllowed(.current()) else {
-                return MCPTools.failure(CommandError(.failed, "Cicero doesn’t allow AI agents. The user can turn on “Allow AI agents to use Cicero” in Cicero’s settings, under CLI & MCP."))
-            }
             return await MCPTools.call(tool, parameters.arguments ?? [:])
         }
         try await server.start(transport: StdioTransport(input: .standardInput, output: FileDescriptor(rawValue: output)))
@@ -258,6 +255,10 @@ enum MCPTools {
 
     @MainActor
     private static func run(_ entry: Entry, _ arguments: [String: Value]) async -> CallTool.Result {
+        // Security: asked here, when a call's turn comes, so calls already waiting in line stop with the switch too.
+        guard AgentAccess.isAllowed(.current()) else {
+            return failure(CommandError(.failed, "Cicero doesn’t allow AI agents. The user can turn on “Allow AI agents to use Cicero” in Cicero’s settings, under CLI & MCP."))
+        }
         do {
             let answer = try await result(of: try commandLine(entry, arguments))
             var content: [Tool.Content] = [.text(text: FontPaths.namesOnly(answer).compactText(), annotations: nil, _meta: nil)]
