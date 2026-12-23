@@ -52,8 +52,9 @@ public enum SyncStore {
         let pending = read(pendingName, support: support)
         if case .newer = saved { return saved }
         if case .newer = pending { return pending }
+        if case .none = pending { return saved }
         guard case .session(let session, let stored) = pending, !session.changes(in: data).hasChanges else {
-            if case .none = pending {} else { removePending(support: support) }
+            removePending(support: support)
             return saved
         }
         save(stored, support: support)

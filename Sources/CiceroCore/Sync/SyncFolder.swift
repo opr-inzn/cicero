@@ -32,10 +32,12 @@ struct SyncFolder {
         do {
             return try Reachability.listing { try FileManager.default.contentsOfDirectory(atPath: url.path) }
                 .filter { !$0.hasPrefix(".") && ($0 as NSString).pathExtension == Self.fileExtension }.sorted()
-        } catch CocoaError.fileReadNoPermission {
-            throw .noAccess
-        } catch {
+        } catch CocoaError.fileReadNoSuchFile {
             throw .missing
+        } catch CocoaError.fileNoSuchFile {
+            throw .missing
+        } catch {
+            throw .noAccess
         }
     }
 
@@ -56,9 +58,9 @@ struct SyncFolder {
         }
     }
 
-    func write(_ file: SyncFile, as name: String) -> Bool {
+    func write(_ file: SyncFile, as name: String, create: Bool = true) -> Bool {
         guard let contents = try? file.encoded() else { return false }
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        if create { try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: false) }
         return (try? contents.write(to: URL(fileURLWithPath: path(name)), options: .atomic)) != nil
     }
 }
