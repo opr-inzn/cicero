@@ -106,20 +106,22 @@ final class AppModel {
     @ObservationIgnored var libraryWait: Task<Void, Never>?
     let sync = SyncFlow(appPath: AppModel.localApp)
     var syncEditors = Set<UUID>() { didSet { resumeSync() } }
-    var librarySettingsAvailable: Bool { !store.isReadOnly && (appLock == nil || sync.ready) }
-    var syncReady: Bool { sync.ready }
+    var librarySettingsAvailable: Bool { !store.isReadOnly && (appLock == nil || syncReady) }
+    var syncReady: Bool { appLock != nil && !store.isReadOnly && (sync.ready || syncOpening == nil) }
     var syncOn: Bool { sync.on }
     var syncBusy: Bool { sync.busy }
     var syncStatus: LibrarySync.Status { sync.status }
-    @ObservationIgnored var syncOpening: Task<Void, Never>?
+    var syncOpening: Task<Void, Never>?
     @ObservationIgnored var failedRegistrations = Set<String>()
     @ObservationIgnored var recheckRoot: String?
     @ObservationIgnored var deferredReplacements = Set<String>()
+    @ObservationIgnored var sharedWait = SharedFileWait()
+    @ObservationIgnored var sharedScan = 0
     @ObservationIgnored var sharedRecheck: Task<Void, Never>?
     @ObservationIgnored var syncDelay: Task<Void, Never>?
     @ObservationIgnored var syncTimer: Task<Void, Never>?
     @ObservationIgnored var syncWatcher: FolderWatcher?
-    @ObservationIgnored let network = NWPathMonitor()
+    @ObservationIgnored var network: NWPathMonitor?
 
     // MARK: User data
 
@@ -136,7 +138,7 @@ final class AppModel {
                 return showToast(store.readOnlyMessage)
             }
             store.save(data)
-            if sync.changed(from: oldValue, to: data) { scheduleSync() }
+            if syncOpening != nil, sync.changed(from: oldValue, to: data) { scheduleSync() }
             keepListSettings()
             // The activation records at once: macOS has the change already, and a Cicero that stopped in that moment (killed, crashed, the Mac switched off) would find fonts on that it didn't know it had turned on, and those on until it quits left on.
             if data.records != oldValue.records { store.flushAsync() }
@@ -452,7 +454,9 @@ final class AppModel {
         refreshTagDots()
         restoreGroups()
         restoreLibrary()
-        if appLock != nil, !store.isReadOnly { openSync(modified: modified, whole: whole) }
+        if appLock != nil, !store.isReadOnly, UserDefaults.standard.bool(forKey: "sync.hasRecord") || SyncStore.hasRecord(support: locations.support) {
+            openSync(modified: modified, whole: whole)
+        }
         if appLock != nil, !store.isReadOnly, let path = UserDefaults.standard.string(forKey: "sync.waiting") {
             waitForLibrary(URL(fileURLWithPath: path, isDirectory: true))
         }
@@ -601,7 +605,7 @@ final class AppModel {
     private func prepareToQuit() {
         libraryWait?.cancel()
         sync.quit(support: locations.support)
-        network.cancel()
+        network?.cancel()
         syncDelay?.cancel()
         syncTimer?.cancel()
         sharedRecheck?.cancel()
@@ -855,7 +859,7 @@ final class AppModel {
         defer { guessClassifications() }
         // Looking for gone added files every time touches their folder, which may be one macOS asks about, like Downloads.
         if !store.isReadOnly, !new.goneFiles.isEmpty || !data.missingFontFiles.isEmpty { data.noteGoneFiles(new.goneFiles) }
-        if syncOn && (first || rebuilding || new.fingerprint != library.fingerprint || !deferredReplacements.isEmpty) { refreshSharedFiles(new) }
+        if syncOn { refreshSharedFiles(new) }
         guard first || rebuilding || new.fingerprint != library.fingerprint else { return endScan(id) }
         if first, !rebuilding, new.hasSameSnapshot(as: library) {
             library = new

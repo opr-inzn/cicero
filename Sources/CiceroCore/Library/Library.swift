@@ -743,10 +743,10 @@ public final class LibraryScanner: Sendable {
         return lstat(path, &info) == 0 && info.st_flags & UInt32(UF_HIDDEN) != 0
     }
 
-    public func acceptedSharedFiles(_ library: Library, active: Set<String>) {
+    public func acceptedSharedFiles(_ library: Library, active: Set<String>, pending: Set<String> = []) {
         state.withLock { state in
             var baseline = state.sharedBaseline.filter { active.contains($0.key) }
-            for path in active {
+            for path in active where !pending.contains(path) {
                 if let stamp = library.sharedStamps[path] { baseline[path] = stamp.cacheKey }
             }
             if baseline != state.sharedBaseline {

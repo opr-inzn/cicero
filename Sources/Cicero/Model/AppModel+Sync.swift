@@ -15,10 +15,12 @@ extension AppModel: SyncHost {
             watchSync()
             if syncOn { updateProblems() }
             scheduleSync()
-            network.pathUpdateHandler = { [weak self] path in
+            let monitor = NWPathMonitor()
+            network = monitor
+            monitor.pathUpdateHandler = { [weak self] path in
                 if path.status == .satisfied { Task { @MainActor in self?.scheduleSync() } }
             }
-            network.start(queue: .global(qos: .utility))
+            monitor.start(queue: .global(qos: .utility))
             NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in self?.scheduleSync() }
             }
@@ -31,15 +33,22 @@ extension AppModel: SyncHost {
         }
     }
 
-    func refreshSharedFiles(_ new: Library, confirmed: Set<String> = []) {
-        guard syncOn, let root = data.fontLibrary?.path, new.unavailableFolders[WatchedFolder.fontLibraryID] == nil else { return }
+    func refreshSharedFiles(_ new: Library) {
+        sharedScan &+= 1
+        let scan = sharedScan
+        sharedRecheck?.cancel()
+        sharedRecheck = nil
+        guard syncOn, let root = data.fontLibrary?.path, new.unavailableFolders[WatchedFolder.fontLibraryID] == nil else {
+            sharedWait = SharedFileWait()
+            return
+        }
         let active = data.records.inPlace.union(data.records.temporary.keys)
-        scanner.acceptedSharedFiles(new, active: active)
         deferredReplacements.formIntersection(active)
-        deferredReplacements.formUnion(active.filter { new.replaced($0, since: library) })
+        let changed = active.filter { new.replaced($0, since: library) }
+        deferredReplacements.formUnion(changed)
         failedRegistrations.formIntersection(active)
-        failedRegistrations.subtract(new.activePaths)
-        failedRegistrations.subtract(deferredReplacements)
+        failedRegistrations.subtract(changed)
+        scanner.acceptedSharedFiles(new, active: active, pending: deferredReplacements)
         let recorded = active.union(data.records.installedCopies.keys)
         let downloads = Set(downloadingPaths.values.joined()).union(new.onlineOnlyFiles.values.joined())
         let paths = recorded.filter { path in
@@ -47,36 +56,43 @@ extension AppModel: SyncHost {
             if !new.scannedSharedFile(path) { return !new.unreadableFiles.contains(path) }
             return active.contains(path) && !failedRegistrations.contains(path) && (!new.activePaths.contains(path) || deferredReplacements.contains(path))
         }
-        guard !paths.isEmpty else { return }
-
+        let missing = paths.filter { !new.scannedSharedFile($0) }
+        let confirmed = sharedWait.confirmed(missing)
+        let remaining = paths.subtracting(missing).union(confirmed)
+        if let deadline = sharedWait.next {
+            recheckSharedFiles(missing, root: root, at: confirmed.isEmpty ? deadline : .now + .seconds(15))
+        }
+        guard !remaining.isEmpty else { return }
         enqueue { model in
-            guard model.syncOn, model.data.fontLibrary?.path == root else { return }
-            var remaining = paths.subtracting(model.downloadingPaths.values.joined()).subtracting(model.failedRegistrations.filter { new.scannedSharedFile($0) })
-            if model.sharedRecheck != nil && confirmed.isEmpty {
-                remaining = remaining.filter { new.scannedSharedFile($0) }
-            }
-            guard !remaining.isEmpty else { return }
-            let replacements = remaining.intersection(model.deferredReplacements)
-            model.deferredReplacements.subtract(replacements)
-            let result = await model.engine.refreshSharedFiles(remaining, records: model.data.records, scanned: new, replacements: replacements, confirmed: confirmed)
-            let stale = replacements.intersection(result.recheck)
-            if !stale.isEmpty {
-                model.deferredReplacements.formUnion(stale)
-                if !new.hasSameSnapshot(as: model.library) { model.refreshSharedFiles(model.library) }
-            }
-            let missing = result.recheck.filter { !new.scannedSharedFile($0) }
-            if !result.recheck.isEmpty && model.sharedRecheck == nil {
-                model.sharedRecheck = Task { [weak model] in
-                    try? await Task.sleep(for: .seconds(15))
-                    guard !Task.isCancelled, let model, model.data.fontLibrary?.path == root else { return }
-                    model.sharedRecheck = nil
-                    if !stale.isEmpty { model.rescan(changes: stale) }
-                    if !missing.isEmpty { model.refreshSharedFiles(model.library, confirmed: missing) }
-                }
-            }
-            if result.records != model.data.records { model.data.records = result.records }
+            guard model.sharedScan == scan, model.syncOn, model.data.fontLibrary?.path == root else { return }
+            let records = model.data.records
+            let current = records.inPlace.union(records.temporary.keys).union(records.installedCopies.keys)
+            let pending = remaining.intersection(current).subtracting(model.downloadingPaths.values.joined())
+            let replacements = pending.intersection(model.deferredReplacements)
+            let result = await model.engine.refreshSharedFiles(pending, records: records, scanned: new, replacements: replacements, confirmed: confirmed)
+            guard model.sharedScan == scan, model.syncOn, model.data.fontLibrary?.path == root else { return }
+            if result.records != records { model.data.records = result.records }
+            model.deferredReplacements.subtract(replacements.subtracting(result.recheck).subtracting(result.failed))
+            let stillActive = result.records.inPlace.union(result.records.temporary.keys)
+            model.scanner.acceptedSharedFiles(new, active: stillActive, pending: model.deferredReplacements)
             model.failedRegistrations.formUnion(result.failed)
             if !result.failed.isEmpty { model.showToast(String(localized: "Some fonts couldn’t be reactivated. Turn them on again.")) }
+            let again = result.recheck.union(missing.subtracting(confirmed))
+            if !again.isEmpty { model.recheckSharedFiles(again, root: root, at: .now + .seconds(15)) }
+            else {
+                model.sharedRecheck?.cancel()
+                model.sharedRecheck = nil
+            }
+        }
+    }
+
+    private func recheckSharedFiles(_ paths: Set<String>, root: String, at deadline: ContinuousClock.Instant) {
+        sharedRecheck?.cancel()
+        sharedRecheck = Task { [weak self] in
+            try? await Task.sleep(until: deadline, clock: .continuous)
+            guard !Task.isCancelled, let self, syncOn, data.fontLibrary?.path == root else { return }
+            sharedRecheck = nil
+            rescan(changes: paths)
         }
     }
 
@@ -85,6 +101,8 @@ extension AppModel: SyncHost {
         if recheckRoot != root {
             sharedRecheck?.cancel()
             sharedRecheck = nil
+            sharedScan &+= 1
+            sharedWait = SharedFileWait()
             recheckRoot = root
             failedRegistrations.removeAll()
             deferredReplacements.removeAll()
@@ -100,7 +118,7 @@ extension AppModel: SyncHost {
     }
 
     func scheduleSync() {
-        guard syncReady, syncDelay == nil else { return }
+        guard sync.ready, syncDelay == nil else { return }
         syncDelay = Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
             guard let self, !Task.isCancelled else { return }
@@ -114,6 +132,11 @@ extension AppModel: SyncHost {
     }
 
     func runSync(_ action: SyncFlow.Action) async {
+        if syncOpening == nil {
+            guard action == .start, syncReady else { return }
+            openSync(modified: nil, whole: false)
+            await syncOpening?.value
+        }
         let wasOn = syncOn, previous = syncStatus
         await sync.run(action, on: self)
         if wasOn != syncOn {
