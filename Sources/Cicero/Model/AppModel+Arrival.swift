@@ -21,7 +21,7 @@ extension AppModel {
                 }
                 if arrival == .ambiguous || arrival == .problem(.newerVersion) {
                     stopWaitingForLibrary()
-                    return showToast(arrival == .ambiguous ? String(localized: "Choose one shared library inside this folder.") : syncMessage(for: .newerVersion))
+                    return showToast(arrival == .ambiguous ? String(localized: "Choose one of the libraries inside this folder.") : syncMessage(for: .newerVersion))
                 }
                 if case .ready(let shared) = arrival, syncReady, !syncBusy, !syncOn, job == nil, !isWorking {
                     if joining {
@@ -52,8 +52,8 @@ extension AppModel {
         let alert = NSAlert()
         alert.messageText = String(localized: "Is a library from another Mac still arriving?")
         alert.informativeText = starting
-            ? String(localized: "Wait for It opens the shared library when it arrives. Start Here makes this Mac’s setup the shared version. Cancel leaves sync off.")
-            : String(localized: "Wait for It opens the shared library when it arrives. Move Library Here puts this Mac’s library in the selected folder. Cancel leaves everything where it is.")
+            ? String(localized: "Wait for It opens Cicero’s Library when it arrives. Start Here makes this Mac’s setup the shared version. Cancel leaves sync off.")
+            : String(localized: "Wait for It opens Cicero’s Library when it arrives. Move Library Here puts this Mac’s library in the selected folder. Cancel leaves everything where it is.")
         alert.addButton(withTitle: String(localized: "Wait for It"))
         alert.addButton(withTitle: starting ? String(localized: "Start Here") : String(localized: "Move Library Here"))
         alert.addButton(withTitle: String(localized: "Cancel"))

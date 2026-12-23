@@ -17,7 +17,7 @@ struct SyncSettings: View {
             LabeledContent {
                 Button("Stop Waiting") { model.stopWaitingForLibrary() }
             } label: {
-                Text("Waiting for the shared library in “\(URL(fileURLWithPath: path).lastPathComponent)” to arrive.")
+                Text("Waiting for Cicero’s Library to arrive in “\(URL(fileURLWithPath: path).lastPathComponent)”.")
             }
         }
         Group {
@@ -61,7 +61,7 @@ struct SyncSettings: View {
                 case .needsJoin:
                     Button("Join Again…") { model.retrySync() }
                 case .noAccess:
-                    Button("Files and Folders") { model.openFilesAndFoldersSettings() }
+                    Button("Open System Settings") { model.openFilesAndFoldersSettings() }
                 case .largeDeletion:
                     Button("Review Deletions…") { flow.review() }
                 case .newerVersion:
@@ -90,7 +90,7 @@ struct SyncSettings: View {
                         Button("Dismiss") { dismissed += "\n" + id }
                     } label: {
                         let name = flow.damaged[file, default: ""]
-                        Text(name.isEmpty ? "A sync file is damaged. Open Cicero on the Mac that saved it." : "A sync file from “\(name)” is damaged. Open Cicero on that Mac.")
+                        Text(name.isEmpty ? "A sync file is damaged. Open Cicero on your other Mac to repair it." : "The sync file of “\(name)” is damaged. Open Cicero on that Mac to repair it.")
                     }
                 }
             }
@@ -110,7 +110,7 @@ struct SyncSettings: View {
                     flow.status = .problem(issue)
                     return model.showToast(model.syncMessage(for: issue))
                 case .ambiguous:
-                    return model.showToast(String(localized: "Choose one shared library inside this folder."))
+                    return model.showToast(String(localized: "Choose one of the libraries inside this folder."))
                 case .waiting: return model.waitForLibrary(root, joining: true)
                 case .ready(let child) where child.path != root.path: return await model.runSync(.join(child))
                 case .possible:
@@ -146,8 +146,8 @@ private struct SyncChoice: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if question.fresh {
-                Text("Start a new synced library?").font(.headline)
-                Text("This Mac’s setup becomes the new shared version. Other Macs must join it again.")
+                Text("Start fresh with this Mac?").font(.headline)
+                Text("Your other Macs get this Mac’s fonts, folders and tags. They need to join again.")
             } else if !question.removed.isEmpty {
                 Text("Remove \(amount(question.removed)) on all Macs?").font(.headline)
                 Text("Keep the synced version to bring them back on this Mac.")

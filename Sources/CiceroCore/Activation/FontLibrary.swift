@@ -172,7 +172,7 @@ extension ActivationEngine {
             do { _ = try await copyLibraryFonts(to: destination, stagingID: stagingID) }
             catch {
                 forgetLibraryMove()
-                return ActivationResult(records: records, succeeded: 0, failed: [old], message: String(localized: "Couldn’t copy Cicero’s Library. The shared folder is unchanged."))
+                return ActivationResult(records: records, succeeded: 0, failed: [old], message: String(localized: "Couldn’t copy Cicero’s Library. Nothing was changed."))
             }
         } else if newWasThere && !Self.removeIfEmpty(new) { return await failed() }
         if !persistent.isEmpty { _ = await registrar.unregister(persistent.map(Self.url), scope: .persistent) }

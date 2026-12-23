@@ -227,16 +227,16 @@ extension AppModel {
 
     func syncMessage(for problem: LibrarySync.Problem) -> String {
         switch problem {
-        case .folderMissing: return String(localized: "Cicero can’t find the shared folder. Reconnect its disk or choose the folder.")
+        case .folderMissing: return String(localized: "Can’t find Cicero’s Library. Reconnect its disk or choose its folder.")
         case .otherLibrary:
-            return sync.groups.count > 1 ? String(localized: "This folder contains several libraries. Choose one to join or choose another folder.") : String(localized: "This folder belongs to another library. Choose the original shared folder.")
-        case .noAccess: return String(localized: "Cicero can’t read the shared folder. Allow access in System Settings → Privacy & Security → Files and Folders.")
-        case .cantWrite: return String(localized: "Cicero couldn’t save changes. Check free space and write access, then try again.")
-        case .newerVersion: return String(localized: "A newer Cicero saved this setup. Update Cicero on this Mac.")
-        case .needsJoin: return String(localized: "This Mac needs to join the shared library again.")
-        case .notDownloaded: return String(localized: "Some sync files haven’t downloaded. Download “Cicero Sync” in Finder and try again.")
-        case .damagedFile: return String(localized: "A sync file is damaged. Open Cicero on the Mac that saved it.")
-        case .largeDeletion: return String(localized: "Sync paused. Review the deletions in General settings.")
+            return sync.groups.count > 1 ? String(localized: "This folder contains several libraries. Choose one to join or choose another folder.") : String(localized: "This is another library. Choose the folder of your Cicero’s Library.")
+        case .noAccess: return String(localized: "Can’t read Cicero’s Library. Allow access in System Settings → Privacy & Security → Files and Folders.")
+        case .cantWrite: return String(localized: "Couldn’t save changes to Cicero’s Library. Check the free space and your access, then try again.")
+        case .newerVersion: return String(localized: "Another Mac has a newer Cicero. Update Cicero here to keep syncing.")
+        case .needsJoin: return String(localized: "This Mac needs to join Cicero’s Library again.")
+        case .notDownloaded: return String(localized: "Some files in “Cicero Sync” aren’t on this Mac yet. Download that folder in the Finder, then try again.")
+        case .damagedFile: return String(localized: "A sync file is damaged. Open Cicero on your other Mac to repair it.")
+        case .largeDeletion: return String(localized: "Sync paused. Review the deletions in Preferences → General.")
         }
     }
 

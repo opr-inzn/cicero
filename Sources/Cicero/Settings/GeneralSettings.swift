@@ -62,7 +62,7 @@ struct GeneralSettings: View {
                         Button("Leave Sync on This Mac") { model.changeFontLibrary(copy: true) }
                         Button("Cancel", role: .cancel) {}
                     } message: {
-                        Text("Move for All Macs moves the shared folder, so you’ll need to choose its new location on your other Macs.\n\nLeave Sync on This Mac copies the fonts here and stops syncing without changing your other Macs.")
+                        Text("Move for All Macs moves Cicero’s Library. Choose its new folder on your other Macs.\n\nLeave Sync on This Mac copies the fonts here and stops syncing. Your other Macs stay as they are.")
                     }
                 } label: {
                     Text("Cicero’s Library")

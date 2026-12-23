@@ -646,7 +646,7 @@ extension AppModel {
                 if waiting != nil { stopWaitingForLibrary() }
                 return showToast(syncMessage(for: issue))
             case .ambiguous:
-                return showToast(String(localized: "Choose one shared library inside this folder."))
+                return showToast(String(localized: "Choose one of the libraries inside this folder."))
             case .ready(let root): shared = root
             case .waiting:
                 if sharing { return showToast(String(localized: "Wait for this folder to download, then try again.")) }
@@ -682,7 +682,7 @@ extension AppModel {
                 return showToast(refusal)
             }
             if let shared {
-                if sharedMove || copy { return showToast(String(localized: "Choose a folder without a shared library.")) }
+                if sharedMove || copy { return showToast(String(localized: "This folder has a synced library already. Choose another one.")) }
                 let hasFonts = await Task.detached { current.map { !FileManager.default.fileExists(atPath: $0.path) || ActivationEngine.hasFontFiles(in: $0) } ?? false }.value
                 if reconnect, let problem = await sync.service?.checkFolder(shared) {
                     sync.status = .problem(problem)
@@ -730,7 +730,7 @@ extension AppModel {
                         model.sync.busy = true
                         if model.syncOn {
                             _ = await model.engine.finishLibraryMove(libraryPath: model.data.fontLibraryPath, records: model.data.records)
-                            return model.showToast(String(localized: "Couldn’t stop syncing. Cicero still uses the shared folder."))
+                            return model.showToast(String(localized: "Couldn’t stop syncing. Nothing was changed."))
                         }
                     }
                     model.data.fontLibraryPath = destination.path
