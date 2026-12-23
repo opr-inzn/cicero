@@ -51,12 +51,12 @@ struct GeneralSettings: View {
                     Text("Install fonts into Cicero’s Library")
                     Text("Instead of putting the installed fonts into your Fonts folder, Cicero keeps them in a folder of its own, and macOS uses them from there. Microsoft Office can’t use these fonts.")
                 }
-                .disabled(model.job != nil || (model.syncOn && model.data.installsIntoFontLibrary) || model.syncBusy || !model.librarySettingsAvailable)
+                .disabled(model.waitingForLibrary != nil || model.job != nil || (model.syncOn && model.data.installsIntoFontLibrary) || model.syncBusy || !model.librarySettingsAvailable)
                 LabeledContent {
                     Button("Change") {
                         if model.syncOn { changingLibrary = true } else { model.changeFontLibrary() }
                     }
-                    .disabled(model.job != nil || model.syncBusy || !model.librarySettingsAvailable)
+                    .disabled(model.waitingForLibrary != nil || model.job != nil || model.syncBusy || !model.librarySettingsAvailable)
                     .alert("Change Cicero’s Library?", isPresented: $changingLibrary) {
                         Button("Move for All Macs") { model.changeFontLibrary(sharedMove: true) }
                         Button("Leave Sync on This Mac") { model.changeFontLibrary(copy: true) }

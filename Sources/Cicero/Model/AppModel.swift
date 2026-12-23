@@ -102,6 +102,8 @@ final class AppModel {
     private(set) var expectedFamilyIDs: Set<String> = []
     private(set) var expectedFacePositions: [FaceID: SwitchPosition] = [:]
 
+    var waitingForLibrary: String?
+    @ObservationIgnored var libraryWait: Task<Void, Never>?
     let sync = SyncFlow(appPath: AppModel.localApp)
     var syncEditors = Set<UUID>() { didSet { resumeSync() } }
     var librarySettingsAvailable: Bool { !store.isReadOnly && (appLock == nil || sync.ready) }
@@ -451,6 +453,9 @@ final class AppModel {
         restoreGroups()
         restoreLibrary()
         if appLock != nil, !store.isReadOnly { openSync(modified: modified, whole: whole) }
+        if appLock != nil, !store.isReadOnly, let path = UserDefaults.standard.string(forKey: "sync.waiting") {
+            waitForLibrary(URL(fileURLWithPath: path, isDirectory: true))
+        }
         begin()
         commandRequests = CommandRequests(model: self)
         commandRequests?.start()
@@ -594,6 +599,7 @@ final class AppModel {
     }
 
     private func prepareToQuit() {
+        libraryWait?.cancel()
         sync.quit(support: locations.support)
         network.cancel()
         syncDelay?.cancel()

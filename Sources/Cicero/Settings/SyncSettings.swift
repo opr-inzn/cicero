@@ -10,11 +10,18 @@ struct SyncSettings: View {
 
     var body: some View {
         @Bindable var flow = flow
+        if let path = model.waitingForLibrary {
+            LabeledContent {
+                Button("Stop Waiting") { model.stopWaitingForLibrary() }
+            } label: {
+                Text("Waiting for the shared library in “\(URL(fileURLWithPath: path).lastPathComponent)” to arrive.")
+            }
+        }
         Toggle(isOn: Binding(get: { flow.on }, set: { run($0 ? .start : .stop) })) {
             Text("Sync across Macs")
             Text("Keep Cicero’s Library in a shared folder to sync fonts, tags, ratings, notes, folders, coverage sets and names. Active fonts, locations and settings stay on this Mac.")
         }
-        .disabled(!flow.ready || waiting || (!flow.on && model.data.fontLibrary == nil))
+        .disabled(model.waitingForLibrary != nil || !flow.ready || waiting || (!flow.on && model.data.fontLibrary == nil))
         .onAppear { flow.questionsVisible = true }
         .onDisappear { flow.questionsVisible = false }
         .sheet(item: $flow.question) { question in
@@ -82,7 +89,17 @@ struct SyncSettings: View {
         }
     }
 
-    private func run(_ action: SyncFlow.Action) { Task { await model.runSync(action) } }
+    private func run(_ action: SyncFlow.Action) {
+        Task {
+            if action == .start, !UserDefaults.standard.bool(forKey: "sync.hasRecord"), let root = model.data.fontLibrary?.url {
+                let arrival = await Task.detached { ActivationEngine.libraryArrival(in: root) }.value
+                guard !waiting, model.data.fontLibrary?.url == root else { return }
+                if arrival == .possible && !model.confirmLibraryDestination(root, starting: true) { return }
+                if arrival == .waiting { return model.waitForLibrary(root) }
+            }
+            await model.runSync(action)
+        }
+    }
 }
 
 private struct SyncChoice: View {
