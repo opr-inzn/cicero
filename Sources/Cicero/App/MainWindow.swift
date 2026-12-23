@@ -96,7 +96,7 @@ struct MainWindow: View {
             Button("Move to Trash", role: .destructive) { model.moveToTrash(plan) }
             Button("Cancel", role: .cancel) {}
         } message: { plan in
-            Text(Self.trashMessage(plan, shared: model.syncOn ? model.data.fontLibrary?.path : nil))
+            Text(Self.trashMessage(plan, library: model.library, shared: model.syncOn ? model.data.fontLibrary?.path : nil))
         }
         .alert("Classify Your Fonts Automatically?", isPresented: Binding(get: { model.showsGuessingQuestion }, set: { _ in })) {
             // Side by side only with short titles: a longer one, like Don't Classify, makes the alert stack the buttons.
@@ -163,7 +163,7 @@ struct MainWindow: View {
         Text(item.title)
     }
 
-    static func trashMessage(_ plan: TrashPlan, shared: String? = nil) -> String {
+    static func trashMessage(_ plan: TrashPlan, library: Library, shared: String? = nil) -> String {
         let count = plan.paths.count.plain
         var parts = [plan.paths.count == 1
             ? String(localized: "1 font file will be moved to the Trash and deactivated in every app.")
@@ -171,10 +171,22 @@ struct MainWindow: View {
                 ? String(localized: "\(count) font files, including copies in other folders, will be moved to the Trash and deactivated in every app.")
                 : String(localized: "\(count) font files will be moved to the Trash and deactivated in every app.")]
         if let shared {
-            if plan.paths.contains(where: { $0.hasPrefix(shared + "/") }) {
-                parts.append(String(localized: "Files in Cicero’s Library go to the Trash on all Macs. Removing a family from the library also removes its tags, notes, ratings and places in folders on all Macs."))
+            let everywhere = plan.paths.count { $0.hasPrefix(shared + "/") }
+            let local = plan.paths.count - everywhere
+            parts = []
+            if everywhere > 0 {
+                parts.append(everywhere == 1 ? String(localized: "1 font file moves to the Trash on all your Macs.") : String(localized: "\(everywhere.plain) font files move to the Trash on all your Macs."))
+            }
+            if local > 0 {
+                parts.append(local == 1 ? String(localized: "1 font file moves to the Trash on this Mac.") : String(localized: "\(local.plain) font files move to the Trash on this Mac."))
+            }
+            let removed = plan.sharedRemovals(in: library, root: shared)
+            if removed.isEmpty {
+                parts.append(everywhere == 0 ? String(localized: "Tags, notes, ratings and places in folders stay on your other Macs.") : String(localized: "You’ll keep the tags, notes, ratings and places in folders."))
+            } else if local == 0 && removed.count == 1 && plan.otherFamilies.isEmpty {
+                parts.append(String(localized: "The family’s tags, notes, ratings and places in folders go with it."))
             } else {
-                parts.append(String(localized: "These files are only on this Mac. Their tags, notes, ratings and places in folders stay in sync."))
+                parts.append(String(localized: "Tags, notes, ratings and places in folders go with \(removed.sorted().listed())."))
             }
         }
         if !plan.otherFamilies.isEmpty {

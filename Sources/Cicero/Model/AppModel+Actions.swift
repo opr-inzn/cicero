@@ -824,15 +824,9 @@ extension AppModel {
             var removed = Set(plan.removedFamilies)
             var local = Set<String>()
             if let shared {
-                local = removed
-                for family in library.families {
-                    let files = family.faces.flatMap { [$0.face.path] + $0.otherCopies } + (library.onlineOnlyFamilies[family.id] ?? [])
-                    let synced = files.filter { $0.hasPrefix(shared + "/") }
-                    if !synced.isEmpty && synced.allSatisfy(paths.contains) {
-                        local.remove(family.id)
-                        removed.insert(family.id)
-                    }
-                }
+                let sharedFamilies = plan.sharedRemovals(in: library, root: shared)
+                local = removed.subtracting(sharedFamilies)
+                removed.formUnion(sharedFamilies)
             }
             removedFamilies = Array(removed)
             keeping = local

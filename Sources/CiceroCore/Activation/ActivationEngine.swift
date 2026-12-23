@@ -271,6 +271,17 @@ public struct TrashPlan: Sendable, Identifiable {
     var stamps: [String: SharedFontStamp] = [:]
     public var leavesOnlyAdobeFonts = false
 
+    public func sharedRemovals(in library: Library, root: String) -> Set<String> {
+        let trashed = Set(paths)
+        guard paths.contains(where: { $0.hasPrefix(root + "/") }) else { return [] }
+        var removed = Set<String>()
+        for family in library.families {
+            let files = family.faces.flatMap { [$0.face.path] + $0.otherCopies } + (library.onlineOnlyFamilies[family.id] ?? [])
+            if files.allSatisfy(trashed.contains), files.contains(where: { $0.hasPrefix(root + "/") }) { removed.insert(family.id) }
+        }
+        return removed
+    }
+
     public init(title: String, paths: [String], otherFamilies: [String], protectedCount: Int, removedFamilies: [String],
                 includesCopies: Bool = true, spareCopiesOf: Library? = nil) {
         self.title = title
