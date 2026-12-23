@@ -312,6 +312,7 @@ public final class LibraryScanner: Sendable {
     private let registrar: any FontRegistrar
     private let cacheURL: URL
     private let libraryURL: URL
+    private var sharedURL: URL { locations.caches.appendingPathComponent("shared.cache", isDirectory: false) }
     private let state = Mutex(State())
     private let saving: DispatchQueue
     private let saves: Bool
@@ -324,6 +325,8 @@ public final class LibraryScanner: Sendable {
         var last: (inputs: Int, library: Library)?
         var lastStamps: [String: FaceStamp] = [:]
         var shared: [String: SharedFontStamp] = [:]
+        var loadedShared = false
+        var sharedDirty = false
         var sharedBaseline: [String: Int64] = [:]
         var exactStamps: [String: CoverageStamp] = [:]
         var built = false
@@ -506,18 +509,33 @@ public final class LibraryScanner: Sendable {
         var (found, reach) = (find.found, find.reach)
         var shared: [String: SharedFontStamp] = [:]
         if input.syncing, let root = input.folders.first(where: { $0.id == WatchedFolder.fontLibraryID })?.path {
-            let previous = state.withLock { $0.shared }
+            let previous = state.withLock { state in
+                if !state.loadedShared {
+                    state.loadedShared = true
+                    if let data = try? Data(contentsOf: sharedURL),
+                       let cached = try? PropertyListDecoder().decode([String: SharedFontStamp].self, from: data) {
+                        state.shared = cached
+                    }
+                }
+                return state.shared
+            }
+            var dirty = false
             for path in found.keys where path.hasPrefix(root + "/") {
                 try Task.checkCancellation()
                 let stamp: SharedFontStamp?
                 if let incremental, !incremental.contains(path), let old = previous[path] { stamp = old }
                 else { stamp = SharedFontStamp(path, previous: previous[path]) }
                 guard let stamp else { continue }
+                if previous[path]?.attributes != stamp.attributes { dirty = true }
                 shared[path] = stamp
                 found[path]?.stamp = FaceStamp(modified: stamp.cacheKey, size: stamp.size)
             }
+            state.withLock { state in
+                guard state.lastFindScan == number else { return }
+                state.sharedDirty = state.sharedDirty || dirty || previous.count != shared.count
+                state.shared = shared
+            }
         }
-        state.withLock { if $0.lastFindScan == number { $0.shared = shared } }
         signposter.endInterval("Find", finding)
         try Task.checkCancellation()
 
@@ -1497,6 +1515,15 @@ public final class LibraryScanner: Sendable {
 
     private func saveCacheIfNeeded() {
         guard saves else { return }
+        let shared: [String: SharedFontStamp]? = state.withLock { state in
+            guard state.sharedDirty else { return nil }
+            state.sharedDirty = false
+            return state.shared
+        }
+        if let shared {
+            try? FileManager.default.createDirectory(at: locations.caches, withIntermediateDirectories: true)
+            try? PropertyListEncoder().encode(shared).write(to: sharedURL, options: .atomic)
+        }
         let snapshot: [String: CachedFile]? = state.withLock { state in
             guard state.dirty else { return nil }
             state.dirty = false

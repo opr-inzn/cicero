@@ -1,8 +1,8 @@
 import CryptoKit
 import Foundation
 
-struct SharedFontStamp: Hashable, Sendable {
-    struct Attributes: Equatable {
+struct SharedFontStamp: Hashable, Sendable, Codable {
+    struct Attributes: Equatable, Codable {
         let inode: UInt64
         let changed: Int64
         let size: Int64
@@ -16,14 +16,14 @@ struct SharedFontStamp: Hashable, Sendable {
         }
     }
 
-    private let attributes: Attributes
-    private let digest: SHA256.Digest
+    let attributes: Attributes
+    private let digest: Data
     var size: Int64 { attributes.size }
     var cacheKey: Int64 { digest.withUnsafeBytes { $0.loadUnaligned(as: Int64.self) } | Int64.min }
 
     init?(_ path: String, previous: SharedFontStamp? = nil) {
         guard let current = Attributes(path) else { return nil }
-        if let previous, current == previous.attributes {
+        if let previous, previous.digest.count == SHA256.Digest.byteCount, current == previous.attributes {
             self = previous
             return
         }
@@ -41,7 +41,7 @@ struct SharedFontStamp: Hashable, Sendable {
         } catch { return nil }
         guard bytes == current.size, Attributes(path) == current else { return nil }
         attributes = current
-        digest = hash.finalize()
+        digest = Data(hash.finalize())
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.digest == rhs.digest }

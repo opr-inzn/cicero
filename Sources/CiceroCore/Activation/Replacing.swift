@@ -7,7 +7,7 @@ extension ActivationEngine {
         let fm = FileManager.default
         let olds = replacements.map(\.old)
         guard !syncing || replacements.allSatisfy({ !isInFontLibrary($0.old) || $0.stamp != nil }),
-              replacements.allSatisfy({ $0.stamp == nil || SharedFontStamp($0.old) == $0.stamp }) else {
+              replacements.allSatisfy({ $0.stamp == nil || SharedFontStamp($0.old, previous: $0.stamp) == $0.stamp }) else {
             return ActivationResult(records: records, succeeded: 0, failed: olds, message: String(localized: "A font file changed. Check it before replacing it."))
         }
         let persistent = olds.filter { records.inPlace.contains($0) || isInsideUserFonts($0) && registrar.isActive(Self.url($0)) }
@@ -72,7 +72,7 @@ extension ActivationEngine {
             for replacement in library.done { records.installedCopies[replacement.old] = nil }
         }
         for (replacement, original) in spare {
-            guard done.contains(where: { $0.old == original }), replacement.stamp == nil || SharedFontStamp(replacement.old) == replacement.stamp, didTrash(Self.url(replacement.old)) else {
+            guard done.contains(where: { $0.old == original }), replacement.stamp == nil || SharedFontStamp(replacement.old, previous: replacement.stamp) == replacement.stamp, didTrash(Self.url(replacement.old)) else {
                 failed.append(replacement.old)
                 continue
             }
@@ -206,7 +206,7 @@ extension ActivationEngine {
         }
         let trashed: URL?
         do {
-            if let expected, SharedFontStamp(old.path) != expected { throw POSIXError(.ESTALE) }
+            if let expected, SharedFontStamp(old.path, previous: expected) != expected { throw POSIXError(.ESTALE) }
             trashed = try trash(old)
         } catch {
             try? fm.removeItem(at: staged)
