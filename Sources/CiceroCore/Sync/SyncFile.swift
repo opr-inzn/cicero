@@ -16,12 +16,14 @@ public struct SyncFile: Codable, Equatable, Sendable {
         var dataVersion: Int
     }
 
+    public var library: UUID
     public var dataVersion: Int
     public var device: String
     public var name: String
     public var state: SyncState
 
-    public init(device: String, name: String, state: SyncState, dataVersion: Int = UserData.currentVersion) {
+    public init(library: UUID, device: String, name: String, state: SyncState, dataVersion: Int = UserData.currentVersion) {
+        self.library = library
         self.device = device
         self.name = name
         self.state = state
@@ -50,7 +52,7 @@ public struct SyncFile: Codable, Equatable, Sendable {
         try Data("\(start)\(currentFormat) \(text.count)\n".utf8) + ((text as NSData).compressed(using: .zlib) as Data)
     }
 
-    private static func unpacked(_ file: Data) throws(Failure) -> Data {
+    static func unpacked(_ file: Data) throws(Failure) -> Data {
         guard file.starts(with: Data(start.utf8)) else { throw .damaged }
         let line = file.dropFirst(start.utf8.count).prefix(40).prefix { $0 != UInt8(ascii: "\n") }
         let numbers = String(decoding: line, as: UTF8.self).split(separator: " ", omittingEmptySubsequences: false).map { Int($0) }

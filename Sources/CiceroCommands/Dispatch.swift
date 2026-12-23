@@ -146,7 +146,11 @@ final class ClosedAppWriter: Writer {
             environment.defaults.set(true, forKey: ClassificationGuesses.askingKey)
         }
         store.save(data)
-        if !store.flush(durably: true) { saveFailed = true }
+        if store.flush(durably: true) {
+            SyncStore.record(data, support: environment.locations.support)
+        } else {
+            saveFailed = true
+        }
     }
 
     private var engine: ActivationEngine {

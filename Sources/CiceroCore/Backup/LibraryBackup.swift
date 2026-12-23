@@ -252,9 +252,12 @@ public struct LibraryBackup: Sendable {
     }
 
     public func saveSnapshot(_ data: UserData, named name: String = "Before Restore", date: Date = Date()) throws -> URL {
-        let fm = FileManager.default
-        try fm.createDirectory(at: snapshotsFolder, withIntermediateDirectories: true)
-        let url = snapshotsFolder.appendingPathComponent("\(name) \(Self.stamp(date, "yyyy-MM-dd HH.mm.ss")).json", isDirectory: false)
+        try Self.saveSnapshot(data, named: name, date: date, in: snapshotsFolder)
+    }
+
+    static func saveSnapshot(_ data: UserData, named name: String, date: Date, in folder: URL) throws -> URL {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("\(name) \(Self.stamp(date, "yyyy-MM-dd HH.mm.ss")).json", isDirectory: false)
         try UserDataStore.encoded(data).write(to: url, options: .atomic)
         return url
     }
