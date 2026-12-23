@@ -730,12 +730,16 @@ extension AppModel {
     }
 
     func moveToTrash(_ plan: TrashPlan) {
-        let before = TrashUndo(plan: plan, data: data, library: library)
+        let shared = syncOn ? data.fontLibrary?.path : nil
         enqueue { model in
+            guard shared == (model.syncOn ? model.data.fontLibrary?.path : nil) else { return }
+            let before = TrashUndo(plan: plan, data: model.data, library: model.library, shared: shared)
             let result = await model.engine.moveToTrash(plan, records: model.data.records)
             model.data.records = result.records
             if result.failed.isEmpty {
-                model.forget(families: plan.removedFamilies)
+                model.data.forgetTrashed(before.removedFamilies, keeping: before.keeping)
+                model.selectedIDs.subtract(plan.removedFamilies)
+                if let open = model.openFamilyID, plan.removedFamilies.contains(open) { model.openFamilyID = nil }
             }
             let trashed = result.trashed
             if result.succeeded > 0 { TrashSound.play() }
@@ -774,24 +778,6 @@ extension AppModel {
         }
     }
 
-    private func restore(families names: [String], from before: UserData) {
-        var data = self.data
-        for name in names {
-            for old in before.sets where old.families.contains(name) || old.styles[name] != nil {
-                guard let index = data.sets.firstIndex(where: { $0.id == old.id }) else { continue }
-                if old.families.contains(name), !data.sets[index].families.contains(name) { data.sets[index].families.append(name) }
-                if let styles = old.styles[name], data.sets[index].styles[name] == nil { data.sets[index].styles[name] = styles }
-            }
-            if data.familyTags[name] == nil { data.familyTags[name] = before.familyTags[name] }
-            if data.familyRatings[name] == nil { data.familyRatings[name] = before.familyRatings[name] }
-            if data.familyNotes[name] == nil { data.familyNotes[name] = before.familyNotes[name] }
-            if data.activations[name] == nil { data.activations[name] = before.activations[name] }
-            if data.foundryOverrides[name] == nil { data.foundryOverrides[name] = before.foundryOverrides[name] }
-            if data.classificationOverrides[name] == nil { data.classificationOverrides[name] = before.classificationOverrides[name] }
-        }
-        self.data = data
-    }
-
     static func putBackMessage(back: Int, problems: [String: ActivationEngine.PutBackProblem], unknown: Int = 0) -> String {
         guard !problems.isEmpty || unknown > 0 else {
             return back == 1 ? String(localized: "Put back from the Trash") : String(localized: "Put back \(back.plain) files from the Trash")
@@ -815,14 +801,29 @@ extension AppModel {
     struct TrashUndo {
         let data: UserData
         let removedFamilies: [String]
+        let keeping: Set<String>
         let on: Set<String>
         let onForNow: Set<String>
         let off: Set<String>
 
-        init(plan: TrashPlan, data: UserData, library: Library) {
+        init(plan: TrashPlan, data: UserData, library: Library, shared: String?) {
             self.data = data
-            removedFamilies = plan.removedFamilies
             let paths = Set(plan.paths)
+            var removed = Set(plan.removedFamilies)
+            var local = Set<String>()
+            if let shared {
+                local = removed
+                for family in library.families {
+                    let files = family.faces.flatMap { [$0.face.path] + $0.otherCopies } + (library.onlineOnlyFamilies[family.id] ?? [])
+                    let synced = files.filter { $0.hasPrefix(shared + "/") }
+                    if !synced.isEmpty && synced.allSatisfy(paths.contains) {
+                        local.remove(family.id)
+                        removed.insert(family.id)
+                    }
+                }
+            }
+            removedFamilies = Array(removed)
+            keeping = local
             var on: Set<String> = [], onForNow: Set<String> = [], off: Set<String> = []
             for face in library.families.lazy.flatMap(\.faces) {
                 for copy in [face] + face.copies.map(\.libraryFace) where paths.contains(copy.face.path) {
@@ -836,24 +837,6 @@ extension AppModel {
             }
             (self.on, self.onForNow, self.off) = (on, onForNow, off)
         }
-    }
-
-    private func forget(families names: [String]) {
-        guard !names.isEmpty else { return }
-        let removed = Set(names)
-        var data = data
-        for index in data.sets.indices { data.sets[index].remove(families: removed) }
-        for name in names {
-            data.familyTags[name] = nil
-            data.familyRatings[name] = nil
-            data.familyNotes[name] = nil
-            data.activations[name] = nil
-            data.foundryOverrides[name] = nil
-            data.classificationOverrides[name] = nil
-        }
-        self.data = data
-        selectedIDs.subtract(removed)
-        if let openFamilyID, removed.contains(openFamilyID) { self.openFamilyID = nil }
     }
 
     // MARK: Finder
