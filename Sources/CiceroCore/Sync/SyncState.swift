@@ -228,7 +228,7 @@ extension SyncState: Codable {
             step = try c.decode(Int.self)
             value = try c.decode(String.self)
             isDeleted = try c.isAtEnd ? false : c.decode(Bool.self)
-            renamedTo = try c.isAtEnd ? nil : c.decode(String.self)
+            renamedTo = try c.isAtEnd ? nil : c.decodeIfPresent(String.self)
             guard renamedTo == nil || isDeleted && renamedTo != "" else {
                 throw DecodingError.dataCorruptedError(in: c, debugDescription: "")
             }

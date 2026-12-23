@@ -131,7 +131,7 @@ public actor LibrarySync {
             self.stored = stored
             if !stored.needsJoin {
                 let date = min(SyncStore.quitDate(support) ?? modified, now)
-                if stored.heldRemovals != nil || stored.session.changes(in: data).isLargeDeletion { heldDate = date }
+                if stored.heldRemovals == nil && stored.session.changes(in: data).isLargeDeletion { heldDate = date }
                 else { recordNow(data, at: date) }
             }
             save()
@@ -151,14 +151,15 @@ public actor LibrarySync {
 
     @discardableResult
     private func recordUnlessLarge(_ data: UserData, at date: Date) -> Bool {
-        guard stored?.heldRemovals == nil, recorded != data, stored?.session.changes(in: data).isLargeDeletion == false else { return false }
+        guard recorded != data, stored?.heldRemovals != nil || stored?.session.changes(in: data).isLargeDeletion == false else { return false }
         return recordNow(data, at: date)
     }
 
     @discardableResult
     private func recordNow(_ data: UserData, at date: Date) -> Bool {
         recorded = data
-        guard stored?.session.record(data, at: date) == true else { return false }
+        let held = stored?.heldRemovals ?? []
+        guard stored?.session.record(data, at: date, keepingRemoved: held) == true else { return false }
         (isSaved, isExchanged) = (false, false)
         return true
     }
@@ -180,7 +181,7 @@ public actor LibrarySync {
         if replacing {
             stored?.needsJoin = true
         }
-        stored?.heldRemovals = nil
+        if replacing { stored?.heldRemovals = nil }
         stored?.isOn = false
         stored?.leavingFrom = leavingFrom
         isSaved = false
@@ -236,6 +237,9 @@ public actor LibrarySync {
             stored = old
             isSaved = false
         }
+        recordNow(data, at: date)
+        guard let current = stored else { return .failed(.needsJoin) }
+        old = current
         save()
         guard isSaved else { return .failed(.cantWrite) }
         let token = advance()

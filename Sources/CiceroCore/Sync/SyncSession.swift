@@ -71,14 +71,17 @@ public struct SyncSession: Sendable {
 
     @discardableResult
     public mutating func record(_ data: UserData, at date: Date = Date(), keepingRemoved: Set<String> = []) -> Bool {
-        let values = SyncState.values(of: data)
+        var values = SyncState.values(of: data)
+        for text in keepingRemoved {
+            let key = SyncKey(text: text)
+            if values[key] == nil { values[key] = shown[key] }
+        }
         let differences = differences(from: values)
         let renames = renamedTags(in: data, values: values)
         tags = data.tags
         guard !differences.set.isEmpty || !differences.deleted.isEmpty else { return false }
         var set = Set(differences.set), deleted = Set(differences.deleted)
         addRelated(to: &set, &deleted, values: values)
-        if !keepingRemoved.isEmpty { deleted = deleted.filter { !keepingRemoved.contains($0.text) } }
         // At most the year 5000, and a new millisecond long before the count runs out: a file someone made can hold any time and count.
         let now = Int64(min(max(0, date.timeIntervalSince1970 * 1_000), Double(SyncFile.latestTime)))
         if now > time {

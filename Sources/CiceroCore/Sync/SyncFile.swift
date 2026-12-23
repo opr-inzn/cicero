@@ -4,6 +4,7 @@ import Foundation
 
 public struct SyncFile: Codable, Equatable, Sendable {
     public static let currentFormat = 1
+    public static let currentDataVersion = 5
     private static let start = "Cicero sync "
     private static let largest = 256 << 20
     static let latestTime: Int64 = 95_617_584_000_000
@@ -23,7 +24,7 @@ public struct SyncFile: Codable, Equatable, Sendable {
     public var name: String
     public var state: SyncState
 
-    public init(library: UUID, device: String, name: String, state: SyncState, dataVersion: Int = UserData.currentVersion) {
+    public init(library: UUID, device: String, name: String, state: SyncState, dataVersion: Int = SyncFile.currentDataVersion) {
         self.library = library
         self.device = device
         self.name = name
@@ -34,7 +35,7 @@ public struct SyncFile: Codable, Equatable, Sendable {
     public init(_ file: Data) throws(Failure) {
         let text = try Self.unpacked(file)
         guard let version = try? JSONDecoder().decode(Version.self, from: text) else { throw .damaged }
-        guard version.dataVersion <= UserData.currentVersion else { throw .newer }
+        guard version.dataVersion <= SyncFile.currentDataVersion else { throw .newer }
         guard version.dataVersion > 0, let decoded = try? JSONDecoder().decode(SyncFile.self, from: text),
               decoded.state.latest.map({ $0.time <= Self.latestTime }) ?? true else { throw .damaged }
         self = decoded

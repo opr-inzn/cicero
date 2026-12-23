@@ -52,15 +52,15 @@ public enum SyncStore {
     // A pending one is left when Cicero stopped while it saved what arrived. It counts only when the library has that already.
     static func load(for data: UserData, support: URL) -> Loaded {
         var saved = read(fileName, support: support)
+        let pending = read(pendingName, support: support)
+        if case .newer = saved { return saved }
+        if case .newer = pending { return pending }
         if case .session(let session, var record) = saved, let old = record.leavingFrom {
             record.isOn = data.fontLibrary?.path == old
             record.leavingFrom = nil
             saved = .session(session, record)
             save(record, support: support)
         }
-        let pending = read(pendingName, support: support)
-        if case .newer = saved { return saved }
-        if case .newer = pending { return pending }
         if case .none = pending { return saved }
         guard case .session(let session, let stored) = pending, !session.changes(in: data).hasChanges else {
             removePending(support: support)
@@ -97,9 +97,13 @@ public enum SyncStore {
     }
 
     public static func isOn(support: URL, data: UserData? = nil) -> Bool {
-        if case .session(let session, let pending) = read(pendingName, support: support),
+        let saved = read(fileName, support: support)
+        let next = read(pendingName, support: support)
+        if case .newer = saved { return false }
+        if case .newer = next { return false }
+        if case .session(let session, let pending) = next,
            data.map({ !session.changes(in: $0).hasChanges }) ?? true { return pending.isOn }
-        guard case .session(_, let record) = read(fileName, support: support) else { return false }
+        guard case .session(_, let record) = saved else { return false }
         if let old = record.leavingFrom { return data == nil || data?.fontLibrary?.path == old }
         return record.isOn
     }
@@ -117,13 +121,14 @@ public enum SyncStore {
     }
 
     public static func record(_ data: UserData, before: UserData? = nil, modified: Date? = nil, support: URL, at date: Date = Date()) {
-        guard case .session(_, var stored) = load(for: before ?? data, support: support), !stored.needsJoin, stored.heldRemovals == nil else { return }
+        guard case .session(_, var stored) = load(for: before ?? data, support: support), !stored.needsJoin else { return }
+        let held = stored.heldRemovals ?? []
         if let before, let edit = quitDate(support) ?? modified {
-            if stored.session.changes(in: before).isLargeDeletion { rememberEdit(edit, support: support) }
-            else { stored.session.record(before, at: edit) }
+            if held.isEmpty && stored.session.changes(in: before).isLargeDeletion { rememberEdit(edit, support: support) }
+            else { stored.session.record(before, at: edit, keepingRemoved: held) }
         }
-        guard !stored.session.changes(in: data).isLargeDeletion else { return }
-        stored.session.record(data, at: date)
+        guard !held.isEmpty || !stored.session.changes(in: data).isLargeDeletion else { return }
+        stored.session.record(data, at: date, keepingRemoved: held)
         if save(stored, support: support) { forgetEdit(support) }
     }
 }
