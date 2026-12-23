@@ -6,7 +6,8 @@ extension ActivationEngine {
     public func replace(_ replacements: [FileReplacement], moving: Bool, records: ActivationRecords) async -> ActivationResult {
         let fm = FileManager.default
         let olds = replacements.map(\.old)
-        guard replacements.allSatisfy({ $0.stamp == nil || SharedFontStamp($0.old) == $0.stamp }) else {
+        guard !syncing || replacements.allSatisfy({ !isInFontLibrary($0.old) || $0.stamp != nil }),
+              replacements.allSatisfy({ $0.stamp == nil || SharedFontStamp($0.old) == $0.stamp }) else {
             return ActivationResult(records: records, succeeded: 0, failed: olds, message: String(localized: "A font file changed. Check it before replacing it."))
         }
         let persistent = olds.filter { records.inPlace.contains($0) || isInsideUserFonts($0) && registrar.isActive(Self.url($0)) }

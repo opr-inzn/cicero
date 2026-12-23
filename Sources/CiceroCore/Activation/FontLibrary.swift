@@ -95,24 +95,26 @@ extension ActivationEngine {
         let staging = destination.deletingLastPathComponent().appendingPathComponent(".library-" + UUID().uuidString)
         try fm.createDirectory(at: staging, withIntermediateDirectories: false)
         defer { try? fm.removeItem(at: staging) }
-        var count = 0
+        var originals: [String: SharedFontStamp] = [:]
         let sync = SyncFolder(library: fontLibrary).url.path + "/"
         for name in try fm.subpathsOfDirectory(atPath: fontLibrary.path) {
             let file = fontLibrary.appendingPathComponent(name)
             guard !file.path.hasPrefix(sync), !isInInactiveFolder(file.path), FontFormat.fileExtensions.contains(file.pathExtension.lowercased()),
                   try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
+            guard let original = SharedFontStamp(file.path) else { throw POSIXError(.ESTALE) }
             let copy = staging.appendingPathComponent(name)
             try fm.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
             try fm.copyItem(at: file, to: copy)
-            count += 1
+            originals[file.path] = original
         }
+        guard Self.isFolder(fontLibrary.path), originals.allSatisfy({ SharedFontStamp($0.key) == $0.value }) else { throw POSIXError(.ESTALE) }
         let existed = Self.exists(destination.path)
         if existed && !Self.removeIfEmpty(destination.path) { throw POSIXError(.EEXIST) }
         guard Self.renameExclusively(staging.path, to: destination.path) else {
             if existed { try? fm.createDirectory(at: destination, withIntermediateDirectories: false) }
             throw POSIXError(.EIO)
         }
-        return count
+        return originals.count
     }
 
     @concurrent

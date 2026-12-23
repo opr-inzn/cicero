@@ -6,7 +6,7 @@ struct SyncSettings: View {
     @AppStorage("sync.dismissed") private var dismissed = ""
 
     private var flow: SyncFlow { model.sync }
-    private var waiting: Bool { flow.busy || model.job != nil || model.isWorking }
+    private var waiting: Bool { flow.busy || model.job != nil || model.isWorking || model.trashPlan != nil }
 
     var body: some View {
         @Bindable var flow = flow

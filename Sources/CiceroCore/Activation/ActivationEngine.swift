@@ -289,6 +289,7 @@ public struct ActivationEngine: Sendable {
     public var trash: @Sendable (URL) throws -> URL? = { try Trash.move($0) }
     public var trashAsAdministrator: @Sendable ([URL]) async -> Set<String> = { await AdministratorTrash.move($0) }
     public var fontLibrary: URL?
+    public var syncing = false
     public var installsIntoFontLibrary = false
     public var appFontFolders: [URL] = []
     public var confirmationWait: Duration = .seconds(2)
@@ -794,7 +795,8 @@ public struct ActivationEngine: Sendable {
     @concurrent
     public func moveToTrash(_ plan: TrashPlan, records: ActivationRecords) async -> ActivationResult {
         var records = records
-        guard plan.stamps.allSatisfy({ SharedFontStamp($0.key) == $0.value }) else {
+        guard !syncing || plan.paths.allSatisfy({ !isInFontLibrary($0) || plan.stamps[$0] != nil }),
+              plan.stamps.allSatisfy({ SharedFontStamp($0.key) == $0.value }) else {
             return ActivationResult(records: records, succeeded: 0, failed: plan.paths, message: String(localized: "A font file changed. Check it before moving it to the Trash."))
         }
         // Checked again right before trashing, as a copy may have gone since the plan was made.

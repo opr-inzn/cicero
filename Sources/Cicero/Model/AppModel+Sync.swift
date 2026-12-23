@@ -47,7 +47,7 @@ extension AppModel: SyncHost {
     func watchSync() {
         syncWatcher = nil
         guard syncOn, let url = data.fontLibrary?.url else { return }
-        refreshSharedFiles(library)
+        if hasScanned { refreshSharedFiles(library) }
         syncWatcher = FolderWatcher(syncFiles: true) { [weak self] _ in self?.scheduleSync() }
         syncWatcher?.watch([url.appendingPathComponent("Cicero Sync").path])
     }
@@ -111,7 +111,8 @@ extension AppModel: SyncHost {
     }
 
     func prepareForReplace() async -> Bool {
-        guard sync.service != nil else { return !store.isReadOnly }
+        guard !store.isReadOnly else { return false }
+        if librarySettingsAvailable && sync.service == nil { return true }
         while syncBusy || !syncReady {
             if Task.isCancelled { return false }
             try? await Task.sleep(for: .milliseconds(100))

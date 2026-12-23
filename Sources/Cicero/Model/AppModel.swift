@@ -37,6 +37,7 @@ final class AppModel {
     var engine: ActivationEngine {
         var engine = launchEngine
         engine.fontLibrary = data.fontLibrary?.url
+        engine.syncing = syncOn
         engine.installsIntoFontLibrary = data.installsIntoFontLibrary
         return engine
     }
