@@ -58,20 +58,24 @@ extension ActivationEngine {
         }
         guard present() else { return (records, [], paths) }
         var gone = Set<String>(), changed = Set<String>(), inactive = Set<String>()
+        var recheck = Set<String>()
         for path in paths where isInFontLibrary(path) {
             var info = stat()
             if lstat(path, &info) != 0 {
                 if errno == ENOENT { gone.insert(path) }
             } else if info.st_mode & S_IFMT == S_IFREG && !Reachability.isOnlineOnly(path) {
                 if let scanned {
-                    guard let stamp = scanned.sharedStamps[path], SharedFontStamp(path, previous: stamp) == stamp else { continue }
+                    guard let stamp = scanned.sharedStamps[path], SharedFontStamp(path, previous: stamp) == stamp else {
+                        if replacements.contains(path) { recheck.insert(path) }
+                        continue
+                    }
                 }
                 if !registrar.isActive(Self.url(path)) { inactive.insert(path) }
                 else if scanned == nil || replacements.contains(path) { changed.insert(path) }
             }
         }
         guard present() else { return (records, [], paths) }
-        var recheck = gone.subtracting(confirmed)
+        recheck.formUnion(gone.subtracting(confirmed))
         gone.formIntersection(confirmed)
         if !gone.isEmpty && (try? folder.names().isEmpty) != false {
             recheck.formUnion(gone)

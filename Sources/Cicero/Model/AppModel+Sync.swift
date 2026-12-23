@@ -59,12 +59,19 @@ extension AppModel: SyncHost {
             let replacements = remaining.intersection(model.deferredReplacements)
             model.deferredReplacements.subtract(replacements)
             let result = await model.engine.refreshSharedFiles(remaining, records: model.data.records, scanned: new, replacements: replacements, confirmed: confirmed)
+            let stale = replacements.intersection(result.recheck)
+            if !stale.isEmpty {
+                model.deferredReplacements.formUnion(stale)
+                if !new.hasSameSnapshot(as: model.library) { model.refreshSharedFiles(model.library) }
+            }
+            let missing = result.recheck.filter { !new.scannedSharedFile($0) }
             if !result.recheck.isEmpty && model.sharedRecheck == nil {
                 model.sharedRecheck = Task { [weak model] in
                     try? await Task.sleep(for: .seconds(15))
                     guard !Task.isCancelled, let model, model.data.fontLibrary?.path == root else { return }
                     model.sharedRecheck = nil
-                    model.refreshSharedFiles(model.library, confirmed: result.recheck)
+                    if !stale.isEmpty { model.rescan(changes: stale) }
+                    if !missing.isEmpty { model.refreshSharedFiles(model.library, confirmed: missing) }
                 }
             }
             if result.records != model.data.records { model.data.records = result.records }
