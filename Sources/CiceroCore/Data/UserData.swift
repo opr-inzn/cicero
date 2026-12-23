@@ -726,6 +726,7 @@ public enum InstallMethod: String, Codable, CaseIterable, Sendable {
 public struct ActivationRecords: Codable, Equatable, Sendable {
     public var installedCopies: [String: String] = [:]
     public var office: [String: OfficeCopy] = [:]
+    var transfer: UUID?
     public var inPlace: Set<String> = []
     public var temporary: [String: TemporaryRecord] = [:]
     public var appFolderOrigins: [String: String] = [:]
@@ -736,6 +737,7 @@ public struct ActivationRecords: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         installedCopies = try c.decodeIfPresent([String: String].self, forKey: .installedCopies) ?? [:]
         office = try c.decodeIfPresent([String: OfficeCopy].self, forKey: .office) ?? [:]
+        transfer = try c.decodeIfPresent(UUID.self, forKey: .transfer)
         inPlace = try c.decodeIfPresent(Set<String>.self, forKey: .inPlace) ?? []
         temporary = try c.decodeIfPresent([String: TemporaryRecord].self, forKey: .temporary) ?? [:]
         appFolderOrigins = try c.decodeIfPresent([String: String].self, forKey: .appFolderOrigins) ?? [:]

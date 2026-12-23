@@ -32,7 +32,7 @@ extension ActivationEngine {
         guard UserDataStore.syncToDisk(officeJournal) else { throw CocoaError(.fileWriteUnknown) }
     }
 
-    private func takeOfficeCopy(_ copy: OfficeCopy) async throws {
+    func takeOfficeCopy(_ copy: OfficeCopy) async throws {
         let url = Self.url(copy.path)
         guard url.deletingLastPathComponent().path == locations.userFonts.path, copy.owns(copy.path) else { throw CocoaError(.fileReadUnknown) }
         guard await registrar.unregister([url], scope: .persistent).isEmpty else { throw CocoaError(.fileWriteUnknown) }

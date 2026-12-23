@@ -505,6 +505,11 @@ final class AppModel {
         let renaming = launchEngine.hasFormerInactiveFolders
         let reassembling = launchEngine.hasLibraryMove
         enqueue { model in
+            guard await model.engine.finishTransfer(records: model.data.records) else {
+                model.showToast(String(localized: "Couldn’t finish moving fonts. Check both folders and reopen Cicero."))
+                model.rescan(check: true)
+                return
+            }
             if reassembling { await model.engine.finishLibraryMove(libraryPath: model.data.fontLibraryPath, records: model.data.records) }
             model.data.records = await model.engine.reconcileTemporary(model.data.records)
             if renaming { await model.moveFormerInactiveFolders() }
