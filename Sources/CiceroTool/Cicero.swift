@@ -909,7 +909,7 @@ struct Note: Changing {
 struct Export: Asking {
     static let configuration = CommandConfiguration(
         abstract: "Copy font files to a folder, to send them to someone.",
-        discussion: "Makes a folder in --to, named after the family, folder, tag or document, or with --zip a ZIP archive. When there’s one of that name already, it asks before it replaces it, and the old one goes to the Trash."
+        discussion: "The files go straight to that folder; the answer only says where they are. Makes a folder in --to, named after the family, folder, tag or document, or with --zip a ZIP archive. When there’s one of that name already, it asks before it replaces it, and the old one goes to the Trash."
     )
 
     @Argument(help: "Families’ names.", completion: .families)

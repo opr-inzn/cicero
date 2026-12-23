@@ -76,7 +76,9 @@ enum MCPTools {
         right gets suggestions. Fonts Cicero’s settings hide (fonts that come with macOS, Adobe Fonts, proofing fonts) \
         are hidden here too; systemFonts, adobeFonts and proofingFonts show or hide them for one call. A change that \
         asks first answers with the code needsConfirmation and the question, and changes nothing: ask the user, then \
-        call again with yes: true. To see fonts, not only read about them, use compare: it answers with a picture. trash, import and show open Cicero, where the user decides.
+        call again with yes: true. To see fonts, not only read about them, use compare: it answers with a picture. trash, import and show open Cicero, where the user decides. The answers \
+        never hold font files, only facts about them, their paths and compare’s pictures. Font files are licensed: don’t open, \
+        copy or upload the files at those paths, also not the ones export makes.
         """
 
     static let notForAgents: Set<String> = ["help", "version", "json", "debug"]
