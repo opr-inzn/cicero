@@ -40,6 +40,7 @@ public actor LibrarySync {
         var stamp: SyncFolder.Stamp
         var library: UUID?
         var isNewer = false
+        var name: String?
     }
 
     private struct Read {
@@ -50,6 +51,13 @@ public actor LibrarySync {
     }
 
     public private(set) var status = Status.off
+    public var otherMacs: [String] {
+        let own = stored?.session.device
+        return Set(seen.compactMap { key, item in
+            key == own.map({ "\($0).\(SyncFolder.fileExtension)" }) ? nil : item.name
+        }).sorted()
+    }
+
     public var enabled: Bool { stored?.isOn == true }
     private let support: URL
     private let hardware: String
@@ -141,6 +149,10 @@ public actor LibrarySync {
         case .failure(let problem): return .failed(problem)
         }
         guard read.notHere.isEmpty else { return .failed(.noAccess) }
+        if let stored, !stored.needsJoin {
+            if read.isEmpty && stored.hasWritten { return .failed(.folderMissing) }
+            if !read.library.isEmpty && read.library != [stored.library] { return .failed(.otherLibrary) }
+        }
         if read.isEmpty {
             if stored == nil || stored?.needsJoin == true { stored = StoredSync(library: UUID(), session: SyncSession(hardware: hardware)) }
             recordNow(data, at: date)
@@ -159,7 +171,7 @@ public actor LibrarySync {
             status = .on
             return .started
         }
-        guard !read.library.isEmpty else { return .failed(.folderMissing) }
+        guard read.library.count == 1 else { return .failed(.folderMissing) }
         return .joins(SyncSession.differences(joining: there, data: data))
     }
 
@@ -170,7 +182,8 @@ public actor LibrarySync {
         case .success(let found): read = found
         case .failure(let problem): return .failed(problem)
         }
-        guard let id = read.library.min(by: { $0.uuidString < $1.uuidString }), read.notHere.isEmpty else { return .failed(.folderMissing) }
+        guard read.library.count == 1, let id = read.library.first, read.notHere.isEmpty else { return .failed(.folderMissing) }
+        if let stored, !stored.needsJoin, stored.library != id { return .failed(.otherLibrary) }
         if data.hasSetup, !saveSnapshot(data, at: date) { return .failed(.cantWrite) }
         var joining = StoredSync(library: id, session: stored?.session ?? SyncSession(hardware: hardware))
         let joined = joining.session.join(there, data: data, prefersOwn: prefersOwn, at: date, appPath: appPath)
@@ -297,7 +310,7 @@ public actor LibrarySync {
                 switch await folder.read(name) {
                 case .file(let file):
                     there.merge(file.state)
-                    seen[name] = Seen(stamp: stamp, library: file.library)
+                    seen[name] = Seen(stamp: stamp, library: file.library, name: file.name)
                 case .damaged: seen[name] = Seen(stamp: stamp)
                 case .newer: seen[name] = Seen(stamp: stamp, isNewer: true)
                 case .notHere:

@@ -102,6 +102,9 @@ final class AppModel {
     var syncReady = false
     var syncBusy = false
     var syncOn = false
+    var syncCheckedRevision = -1
+    var syncQuestion: SyncQuestion?
+    var syncMacs: [String] = []
     var lastExchange: Date?
     @ObservationIgnored var syncService: LibrarySync?
     @ObservationIgnored var syncDelay: Task<Void, Never>?

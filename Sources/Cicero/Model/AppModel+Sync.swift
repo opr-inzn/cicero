@@ -44,7 +44,7 @@ extension AppModel {
 
     func runSync(send: Bool = false) async {
         guard syncReady, let service = syncService else { return }
-        guard !syncBusy, job == nil else { return scheduleSync() }
+        guard !syncBusy, syncQuestion == nil, job == nil else { return scheduleSync() }
         syncBusy = true
         defer { syncBusy = false }
         guard await finishSyncSave(service) else { return }
@@ -55,6 +55,8 @@ extension AppModel {
         }
         let result = await service.exchange(current, in: url, sendsLargeDeletion: send, at: date, appPath: Self.localApp)
         guard syncReady else { return }
+        syncMacs = await service.otherMacs
+        syncCheckedRevision = revision
         syncStatus = result.status
         if let incoming = result.data {
             guard await applySync(incoming, revision: revision, service: service) else { return }
@@ -80,6 +82,9 @@ extension AppModel {
                 case .set(let id): !incoming.sets.contains { $0.id == id }
                 case .smartSet(let id): !incoming.smartSets.contains { $0.id == id }
                 case .tag(let name): !incoming.tags.contains(name)
+                case .characterSet(let id): model.characterSet(id) == nil
+                case .foundry(let name): !model.foundryNames.contains(name)
+                case .classification(let name): !model.presentClassifications.contains(name)
                 default: false
                 }
             }
@@ -116,9 +121,65 @@ extension AppModel {
             syncStatus = .problem(.cantWrite)
             return false
         }
+        syncQuestion = nil
+        syncMacs = []
+        lastExchange = nil
         syncOn = false
         syncStatus = .off
         watchSync()
         return true
+    }
+}
+
+struct SyncQuestion: Identifiable {
+    let id = UUID()
+    let revision: Int
+    var removed: Int?
+}
+
+extension AppModel {
+    func startSync(prefersOwn: Bool? = nil) async {
+        guard syncReady, !syncBusy, job == nil, !isWorking, let service = syncService, let url = data.fontLibrary?.url else { return }
+        syncBusy = true
+        defer { syncBusy = false }
+        guard await finishSyncSave(service) else { return }
+        let current = data, revision = syncRevision
+        switch await service.start(in: url, data: current) {
+        case .failed(let problem):
+            syncStatus = .problem(problem)
+            return
+        case .started:
+            break
+        case .joins(let differences):
+            guard revision == syncRevision, job == nil else { return }
+            if differences.any && prefersOwn == nil {
+                syncQuestion = SyncQuestion(revision: revision)
+                return
+            }
+            switch await service.join(in: url, data: current, prefersOwn: prefersOwn ?? false, appPath: Self.localApp) {
+            case .failed(let problem):
+                syncStatus = .problem(problem)
+                return
+            case .joined(let joined):
+                guard await applySync(joined, revision: revision, service: service) else { return }
+            }
+        }
+        syncOn = true
+        syncStatus = .on
+        watchSync()
+        scheduleSync()
+    }
+
+    func answerSync(_ question: SyncQuestion, own: Bool) {
+        guard syncQuestion?.id == question.id else { return }
+        syncQuestion = nil
+        Task {
+            guard question.revision == syncRevision, job == nil, !syncBusy else { return scheduleSync() }
+            if question.removed != nil && own {
+                await runSync(send: true)
+            } else {
+                await startSync(prefersOwn: own)
+            }
+        }
     }
 }

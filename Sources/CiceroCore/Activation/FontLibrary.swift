@@ -388,7 +388,7 @@ extension ActivationEngine {
         }
         if shared(folder) { return folder }
         let children = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles)) ?? []
-        let matches = children.filter { $0.hasDirectoryPath && shared($0) }
+        let matches = children.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true && shared($0) }.map { folder.appendingPathComponent($0.lastPathComponent, isDirectory: true) }
         return matches.count == 1 ? matches.first : nil
     }
 
