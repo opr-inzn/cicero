@@ -98,7 +98,11 @@ final class AppModel {
     private(set) var expectedFamilyIDs: Set<String> = []
     private(set) var expectedFacePositions: [FaceID: SwitchPosition] = [:]
 
-    var syncStatus = LibrarySync.Status.off
+    var syncStatus = LibrarySync.Status.off {
+        didSet {
+            if oldValue != syncStatus, let message = syncMessage { showToast(message) }
+        }
+    }
     var syncReady = false
     var syncBusy = false
     var syncOn = false

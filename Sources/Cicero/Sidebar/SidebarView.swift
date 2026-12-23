@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
     @Environment(Updates.self) private var updates
+    @Environment(\.openSettings) private var openSettings
     @State private var pendingSelection: Set<SidebarItem>?
     @State private var pace = SelectionPace()
     @State private var highlight = SidebarHighlight()
@@ -33,7 +34,20 @@ struct SidebarView: View {
         }
         .softBottomScrollEdge(updates.offeredVersion != nil)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            SidebarUpdateButton()
+            VStack(spacing: 0) {
+                if let message = model.syncMessage {
+                    Button {
+                        updates.showsGeneralSettings = true
+                        openSettings()
+                    } label: {
+                        Label("Check Sync", systemImage: "exclamationmark.triangle")
+                    }
+                    .buttonStyle(.plain)
+                    .padding(8)
+                    .help(message)
+                }
+                SidebarUpdateButton()
+            }
         }
         .background { SidebarSnapReader(fit: fit) }
         .onAppear(perform: takeFolderDrops)

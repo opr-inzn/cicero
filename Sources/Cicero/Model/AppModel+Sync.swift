@@ -57,11 +57,17 @@ extension AppModel {
         guard syncReady else { return }
         syncMacs = await service.otherMacs
         syncCheckedRevision = revision
-        syncStatus = result.status
+        if result.status == .on, !result.notHere.isEmpty {
+            syncStatus = .problem(.notDownloaded)
+        } else if result.status == .on, !result.damaged.isEmpty {
+            syncStatus = .problem(.damagedFile)
+        } else {
+            syncStatus = result.status
+        }
         if let incoming = result.data {
             guard await applySync(incoming, revision: revision, service: service) else { return }
         }
-        if result.status == .on { lastExchange = Date() }
+        if syncStatus == .on { lastExchange = Date() }
     }
 
     nonisolated static func localApp(_ id: String, _ name: String) -> String {
@@ -180,6 +186,30 @@ extension AppModel {
             } else {
                 await startSync(prefersOwn: own)
             }
+        }
+    }
+}
+
+extension AppModel {
+    var syncMessage: String? {
+        guard case .problem(let problem) = syncStatus else { return nil }
+        switch problem {
+        case .folderMissing: return String(localized: "Cicero can’t find the shared folder. Reconnect its disk or choose the folder.")
+        case .otherLibrary: return String(localized: "This folder belongs to another library. Choose the original shared folder.")
+        case .noAccess: return String(localized: "Cicero can’t read the shared folder. Allow access in Finder and try again.")
+        case .cantWrite: return String(localized: "Cicero couldn’t save changes. Check free space and write access, then try again.")
+        case .newerVersion: return String(localized: "A newer Cicero saved this setup. Update Cicero on this Mac.")
+        case .needsJoin: return String(localized: "This Mac’s sync record is missing or damaged. Join the shared library again.")
+        case .notDownloaded: return String(localized: "Some sync files haven’t downloaded. Download “Cicero Sync” in Finder and try again.")
+        case .damagedFile: return String(localized: "A sync file is damaged. Restore it from a backup and try again.")
+        case .largeDeletion: return String(localized: "Sync paused. Review the deletions in General settings.")
+        }
+    }
+
+    func retrySync() {
+        Task {
+            if !syncOn || syncStatus == .problem(.needsJoin) { await startSync() }
+            else { await runSync() }
         }
     }
 }

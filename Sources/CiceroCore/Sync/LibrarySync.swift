@@ -5,6 +5,8 @@ public actor LibrarySync {
         case folderMissing
         case otherLibrary
         case noAccess
+        case notDownloaded
+        case damagedFile
         case cantWrite
         case newerVersion
         case needsJoin
@@ -148,18 +150,22 @@ public actor LibrarySync {
         case .failure(.folderMissing): read = Read()
         case .failure(let problem): return .failed(problem)
         }
-        guard read.notHere.isEmpty else { return .failed(.noAccess) }
+        guard read.notHere.isEmpty else { return .failed(.notDownloaded) }
+        if read.library.isEmpty && !read.damaged.isEmpty { return .failed(.damagedFile) }
+        if read.library.count > 1 { return .failed(.otherLibrary) }
         if let stored, !stored.needsJoin {
             if read.isEmpty && stored.hasWritten { return .failed(.folderMissing) }
             if !read.library.isEmpty && read.library != [stored.library] { return .failed(.otherLibrary) }
         }
         if read.isEmpty {
+            if status == .problem(.needsJoin) || stored?.needsJoin == true { return .failed(.folderMissing) }
             if stored == nil || stored?.needsJoin == true { stored = StoredSync(library: UUID(), session: SyncSession(hardware: hardware)) }
             recordNow(data, at: date)
             stored?.isOn = true
             stored?.hasWritten = false
             isSaved = false
             save()
+            guard isSaved else { self.stored?.isOn = false; return .failed(.cantWrite) }
             status = .on
             return .started
         }
@@ -168,6 +174,7 @@ public actor LibrarySync {
             self.stored?.isOn = true
             isSaved = false
             save()
+            guard isSaved else { self.stored?.isOn = false; return .failed(.cantWrite) }
             status = .on
             return .started
         }
@@ -182,7 +189,8 @@ public actor LibrarySync {
         case .success(let found): read = found
         case .failure(let problem): return .failed(problem)
         }
-        guard read.library.count == 1, let id = read.library.first, read.notHere.isEmpty else { return .failed(.folderMissing) }
+        guard read.notHere.isEmpty else { return .failed(.notDownloaded) }
+        guard read.library.count == 1, let id = read.library.first else { return .failed(.folderMissing) }
         if let stored, !stored.needsJoin, stored.library != id { return .failed(.otherLibrary) }
         if data.hasSetup, !saveSnapshot(data, at: date) { return .failed(.cantWrite) }
         var joining = StoredSync(library: id, session: stored?.session ?? SyncSession(hardware: hardware))
@@ -212,6 +220,7 @@ public actor LibrarySync {
         if changes.hasChanges { recordNow(data, at: date) }
         save()
 
+        guard isSaved else { return failed(.cantWrite) }
         let read: Read
         switch await readFolder(in: library) {
         case .success(let found): read = found
@@ -304,7 +313,7 @@ public actor LibrarySync {
         if !Set(seen.keys).isSubset(of: names) { (seen, there, isExchanged) = ([:], SyncState(), false) }
         var read = Read(isEmpty: names.isEmpty)
         for name in names {
-            guard let stamp = folder.stamp(name) else { continue }
+            guard let stamp = folder.stamp(name) else { return .failure(.noAccess) }
             if seen[name]?.stamp != stamp {
                 isExchanged = false
                 switch await folder.read(name) {

@@ -38,6 +38,27 @@ struct SyncSettings: View {
             .padding(24)
             .frame(width: 520)
         }
+        if let message = model.syncMessage, case .problem(let problem) = model.syncStatus {
+            LabeledContent {
+                switch problem {
+                case .folderMissing, .otherLibrary:
+                    Button("Choose Folder…") { model.changeFontLibrary(reconnect: model.syncOn) }
+                case .needsJoin:
+                    Button("Join Again…") { model.retrySync() }
+                case .newerVersion, .largeDeletion:
+                    EmptyView()
+                default:
+                    Button("Try Again") { model.retrySync() }
+                }
+            } label: {
+                Text(message).fixedSize(horizontal: false, vertical: true)
+            }
+            .disabled(model.syncBusy || model.job != nil || model.isWorking)
+        } else if model.syncOn {
+            Text(model.syncBusy ? "Syncing…" : model.lastExchange == nil ? "Waiting to sync" : "Up to date")
+        } else if model.data.fontLibrary == nil {
+            Text("Turn on Cicero’s Library to sync.")
+        }
         if model.syncOn {
             if case .problem(.largeDeletion(let count)) = model.syncStatus {
                 LabeledContent("Sync paused") {
