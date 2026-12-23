@@ -1,8 +1,21 @@
 import Foundation
 
-private struct SyncedRules: Codable {
+struct SyncedRules: Codable {
     var matchAll: Bool
     var rules: [SmartRule]
+
+    static func renamingTags(in value: String, _ name: (String) -> String) -> String? {
+        guard value.contains("\"tag\""), var rules = decoded(SyncedRules.self, value) else { return nil }
+        var changed = false
+        for index in rules.rules.indices {
+            rules.rules[index].updateLeaves { rule in
+                guard rule.field == .tag, case let new = name(rule.value), new != rule.value else { return }
+                rule.value = new
+                changed = true
+            }
+        }
+        return changed ? json(rules) : nil
+    }
 }
 
 private func json(_ value: some Encodable) -> String {
@@ -59,40 +72,28 @@ extension SyncState {
 
     func applied(to data: UserData, appPath: (_ bundleID: String, _ name: String) -> String) -> UserData {
         var data = data
-        var names: [UUID: String] = [:], formerNames: [UUID: String] = [:], parents: [UUID: UUID] = [:]
+        var names: [UUID: String] = [:], parents: [UUID: UUID] = [:]
         var families: [UUID: Set<String>] = [:], styles: [UUID: [String: Set<String>]] = [:], apps: [UUID: [String: String]] = [:]
-        var smartNames: [UUID: String] = [:], formerSmartNames: [UUID: String] = [:], smartParents: [UUID: UUID] = [:]
-        var smartRules: [UUID: SyncedRules] = [:], formerSmartRules: [UUID: SyncedRules] = [:]
+        var smartNames: [UUID: String] = [:], smartParents: [UUID: UUID] = [:], smartRules: [UUID: SyncedRules] = [:]
         var tags: [String: String] = [:], tagged: [String: Set<String>] = [:]
         var ratings: [String: Int] = [:], notes: [String: String] = [:], foundries: [String: String] = [:], foundryNames: [String: String] = [:]
         var classifications = Set<String>(), classified: [String: String] = [:], classificationNames: [String: String] = [:]
         var characterSets: [UUID: [String]] = [:], order: [String: [String]] = [:]
 
         for (key, entry) in entries {
-            guard let kind = key.kind else { continue }
-            let parts = key.parts
-            guard let first = parts.first else { continue }
-            let id = UUID(uuidString: first)
-            if entry.isDeleted {
-                switch kind {
-                case .setName: if let id { formerNames[id] = entry.value }
-                case .smartName: if let id { formerSmartNames[id] = entry.value }
-                case .smartRules: if let id { formerSmartRules[id] = decoded(SyncedRules.self, entry.value) }
-                default: break
-                }
-                continue
-            }
+            guard !entry.isDeleted, let (kind, parts) = key.parsed else { continue }
+            let first = parts[0], id = kind.hasID ? UUID(uuidString: first) : nil
             switch kind {
             case .setName: if let id { names[id] = entry.value }
             case .setParent: if let id { parents[id] = UUID(uuidString: entry.value) }
-            case .setFamily: if let id, parts.count == 2 { families[id, default: []].insert(parts[1]) }
-            case .setStyle: if let id, parts.count == 3 { styles[id, default: [:]][parts[1], default: []].insert(parts[2]) }
-            case .setApp: if let id, parts.count == 2 { apps[id, default: [:]][parts[1]] = entry.value }
+            case .setFamily: if let id { families[id, default: []].insert(parts[1]) }
+            case .setStyle: if let id { styles[id, default: [:]][parts[1], default: []].insert(parts[2]) }
+            case .setApp: if let id { apps[id, default: [:]][parts[1]] = entry.value }
             case .smartName: if let id { smartNames[id] = entry.value }
             case .smartParent: if let id { smartParents[id] = UUID(uuidString: entry.value) }
             case .smartRules: if let id { smartRules[id] = decoded(SyncedRules.self, entry.value) }
             case .tag: tags[first] = entry.value
-            case .familyTag: if parts.count == 2 { tagged[first, default: []].insert(parts[1]) }
+            case .familyTag: tagged[first, default: []].insert(parts[1])
             case .rating: ratings[first] = Int(entry.value).flatMap { (1...5).contains($0) ? $0 : nil }
             case .note: notes[first] = entry.value.isEmpty ? nil : entry.value
             case .foundry: foundries[first] = entry.value
@@ -105,32 +106,16 @@ extension SyncState {
             }
         }
 
-        func current(_ tag: String) -> String {
-            var tag = tag, seen: Set = [tag]
-            while tags[tag] == nil, let next = entries[SyncKey(.tag, tag)]?.renamedTo, seen.insert(next).inserted { tag = next }
-            return tag
+        tagged = tagged.compactMapValues { names in
+            let known = names.filter { tags[$0] != nil }
+            return known.isEmpty ? nil : known
         }
-        var renamed: [String: String] = [:]
-        for name in Set(tagged.values.joined()) {
-            let now = current(name)
-            renamed[name] = now
-            if tags[now] == nil { tags[now] = entries[SyncKey(.tag, now)]?.value ?? "" }
-        }
-        tagged = tagged.mapValues { Set($0.map { renamed[$0] ?? $0 }) }
 
         // Sorted by ID while the hierarchy is repaired, so every Mac cuts a circle at the same folder.
         var repaired = UserData()
-        let setIDs = Set(names.keys).union(families.keys).union(styles.keys).union(apps.keys)
-        repaired.sets = setIDs.sorted { $0.uuidString < $1.uuidString }.map { id in
-            FontSet(id: id, name: names[id] ?? formerNames[id] ?? "?", parentID: parents[id])
-        }
-        let smartIDs = Set(smartNames.keys).union(smartRules.keys)
-        repaired.smartSets = smartIDs.sorted { $0.uuidString < $1.uuidString }.map { id in
-            let rules = smartRules[id] ?? formerSmartRules[id]
-            var smart = SmartSet(id: id, name: smartNames[id] ?? formerSmartNames[id] ?? "?", parentID: smartParents[id],
-                                 matchAll: rules?.matchAll ?? true, rules: rules?.rules ?? [])
-            smart.updateRules { rule in if rule.field == .tag { rule.value = current(rule.value) } }
-            return smart
+        repaired.sets = names.sorted { $0.key.uuidString < $1.key.uuidString }.map { FontSet(id: $0, name: $1, parentID: parents[$0]) }
+        repaired.smartSets = smartNames.sorted { $0.key.uuidString < $1.key.uuidString }.compactMap { id, name in
+            smartRules[id].map { SmartSet(id: id, name: name, parentID: smartParents[id], matchAll: $0.matchAll, rules: $0.rules) }
         }
         let ownApps = Dictionary(data.sets.flatMap(\.apps).map { ($0.bundleID, $0) }, uniquingKeysWith: { first, _ in first })
         let ownSets = Dictionary(data.sets.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -158,12 +143,13 @@ extension SyncState {
         data.foundryOverrides = foundries
         data.foundryRenames = foundryNames
         // Two Macs can each give a classification the same new name.
-        var used = classifications
-        for classification in Classification.allCases {
-            let raw = classification.rawValue
-            if let name = classificationNames[raw], used.contains(name) { classificationNames[raw] = nil }
-            used.insert(classificationNames[raw] ?? raw)
-        }
+        let builtIn = Classification.allCases.map(\.rawValue)
+        while let raw = builtIn.first(where: { raw in
+            guard let name = classificationNames[raw] else { return false }
+            return classifications.contains(name) || builtIn.contains { $0 != raw && (classificationNames[$0] ?? $0) == name }
+        }) { classificationNames[raw] = nil }
+        classifications.subtract(builtIn.map { classificationNames[$0] ?? $0 })
+        let used = classifications.union(builtIn.map { classificationNames[$0] ?? $0 })
         classified = classified.mapValues { used.contains($0) ? $0 : classificationNames[$0] ?? $0 }
         classifications.formUnion(Set(classified.values).subtracting(used))
         data.classifications = arranged(classifications.sorted(), like: data.classifications, id: \.self) { SyncKey(.classification, $0) }
@@ -192,8 +178,12 @@ extension SyncState {
         let rank = Dictionary(own.enumerated().map { (id($1), $0) }, uniquingKeysWith: min)
         let known = items.filter { rank[id($0)] != nil }.sorted { rank[id($0)]! < rank[id($1)]! }
         let new = items.filter { rank[id($0)] == nil }.map { (item: $0, stamp: entries[key(id($0))]?.stamp) }.enumerated().sorted { a, b in
-            guard let first = a.element.stamp, let second = b.element.stamp, first != second else { return a.offset < b.offset }
-            return first < second
+            switch (a.element.stamp, b.element.stamp) {
+            case (let first?, let second?) where first != second: first < second
+            case (nil, _?): false
+            case (_?, nil): true
+            default: a.offset < b.offset
+            }
         }
         return known + new.map(\.element.item)
     }
