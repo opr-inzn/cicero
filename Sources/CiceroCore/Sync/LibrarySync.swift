@@ -265,6 +265,16 @@ public actor LibrarySync {
         isExchanged = false
     }
 
+    public func checkFolder(_ library: URL) async -> Problem? {
+        defer { forgetFolder() }
+        switch await readFolder(in: library) {
+        case .failure(let problem): return problem
+        case .success(let read):
+            guard let stored, !read.library.isEmpty else { return .folderMissing }
+            return read.library == [stored.library] ? nil : .otherLibrary
+        }
+    }
+
     private func readFolder(in library: URL) async -> Result<Read, Problem> {
         let folder = SyncFolder(library: library)
         if self.folder?.url != folder.url { forgetFolder() }

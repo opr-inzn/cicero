@@ -382,6 +382,35 @@ extension ActivationEngine {
         return .other
     }
 
+    public static func sharedLibrary(in folder: URL) -> URL? {
+        func shared(_ url: URL) -> Bool {
+            (try? FileManager.default.attributesOfItem(atPath: SyncFolder(library: url).url.path)[.type] as? FileAttributeType) == .typeDirectory
+        }
+        if shared(folder) { return folder }
+        let children = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles)) ?? []
+        let matches = children.filter { $0.hasDirectoryPath && shared($0) }
+        return matches.count == 1 ? matches.first : nil
+    }
+
+    @concurrent
+    public func reconnect(to destination: URL, records: ActivationRecords) async -> (records: ActivationRecords, failed: Bool) {
+        guard let old = fontLibrary?.path else { return (records, true) }
+        var records = records
+        func moved(_ path: String) -> String { isInFontLibrary(path) ? destination.path + path.dropFirst(old.count) : path }
+        let persistent = records.inPlace.filter(isInFontLibrary)
+        let session = records.temporary.keys.filter(isInFontLibrary)
+        func present(_ path: String) -> Bool { Self.exists(moved(path)) && !Reachability.isOnlineOnly(moved(path)) }
+        let installed = persistent.filter(present), temporary = session.filter(present)
+        if !installed.isEmpty { _ = await registrar.unregister(installed.map(Self.url), scope: .persistent) }
+        if !temporary.isEmpty { _ = await registrar.unregister(temporary.map(Self.url), scope: .session) }
+        let failed = installed.isEmpty ? [] : await registrar.register(installed.map { Self.url(moved($0)) }, scope: .persistent)
+        let failedTemporary = temporary.isEmpty ? [] : await registrar.register(temporary.map { Self.url(moved($0)) }, scope: .session)
+        records.inPlace = Set(records.inPlace.map(moved))
+        records.temporary = Dictionary(records.temporary.map { (moved($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+        records.installedCopies = Dictionary(records.installedCopies.map { (moved($0.key), moved($0.value)) }, uniquingKeysWith: { first, _ in first })
+        return (records, !failed.isEmpty || !failedTemporary.isEmpty)
+    }
+
     public static func fontLibraryFolder(in folder: URL) -> URL {
         let fm = FileManager.default
         if let items = try? Reachability.listing({ try fm.contentsOfDirectory(atPath: folder.path) }), items.allSatisfy({ $0 == ".DS_Store" }) { return folder }
