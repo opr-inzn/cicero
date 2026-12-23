@@ -1,4 +1,5 @@
 import Compression
+import CryptoKit
 import Foundation
 
 public struct SyncFile: Codable, Equatable, Sendable {
@@ -47,20 +48,23 @@ public struct SyncFile: Codable, Equatable, Sendable {
         return try encoder.encode(self)
     }
 
-    // "Cicero sync <format> <size unpacked>", a line break, then the JSON, compressed.
+    private static func checksum(_ text: Data) -> String {
+        Data(SHA256.hash(data: text)).base64EncodedString()
+    }
+
     static func packed(_ text: Data) throws -> Data {
-        try Data("\(start)\(currentFormat) \(text.count)\n".utf8) + ((text as NSData).compressed(using: .zlib) as Data)
+        try Data("\(start)\(currentFormat) \(text.count) \(checksum(text))\n".utf8) + ((text as NSData).compressed(using: .zlib) as Data)
     }
 
     static func unpacked(_ file: Data) throws(Failure) -> Data {
         guard file.starts(with: Data(start.utf8)) else { throw .damaged }
-        let line = file.dropFirst(start.utf8.count).prefix(40).prefix { $0 != UInt8(ascii: "\n") }
-        let numbers = String(decoding: line, as: UTF8.self).split(separator: " ", omittingEmptySubsequences: false).map { Int($0) }
-        guard let format = numbers.first ?? nil, format > 0 else { throw .damaged }
+        let line = file.dropFirst(start.utf8.count).prefix(96).prefix { $0 != UInt8(ascii: "\n") }
+        let numbers = String(decoding: line, as: UTF8.self).split(separator: " ", omittingEmptySubsequences: false)
+        guard let format = numbers.first.flatMap({ Int($0) }), format > 0 else { throw .damaged }
         guard format <= currentFormat else { throw .newer }
         let packed = Data(file[line.endIndex...].dropFirst())
         // Deflate packs about a thousand to one at most, so a small file can't ask for a lot of memory.
-        guard numbers.count == 2, let size = numbers[1], size > 0, size <= largest, !packed.isEmpty, size / 1_100 <= packed.count else { throw .damaged }
+        guard numbers.count == 3, let size = Int(numbers[1]), size > 0, size <= largest, !packed.isEmpty, size / 1_100 <= packed.count else { throw .damaged }
         // One byte more than it says, so a file that holds more than that shows.
         var text = Data(count: size + 1)
         let count = text.withUnsafeMutableBytes { into in
@@ -69,7 +73,7 @@ public struct SyncFile: Codable, Equatable, Sendable {
                                           from.bindMemory(to: UInt8.self).baseAddress!, packed.count, nil, COMPRESSION_ZLIB)
             }
         }
-        guard count == size else { throw .damaged }
+        guard count == size, checksum(text.prefix(size)) == numbers[2] else { throw .damaged }
         return text.prefix(size)
     }
 }

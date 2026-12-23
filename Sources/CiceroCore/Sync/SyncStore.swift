@@ -24,6 +24,8 @@ public enum SyncStore {
     }
 
     private struct Version: Decodable {
+        struct Session: Decodable { var version: Int }
+        var session: Session?
         var version: Int
     }
 
@@ -36,7 +38,7 @@ public enum SyncStore {
         do {
             let text = try SyncFile.unpacked(contents)
             guard let version = try? JSONDecoder().decode(Version.self, from: text) else { return .damaged }
-            guard version.version <= StoredSync.currentVersion else { return .newer }
+            guard version.version <= StoredSync.currentVersion, (version.session?.version ?? 0) <= SyncSession.version else { return .newer }
             guard let stored = try? JSONDecoder().decode(StoredSync.self, from: text) else { return .damaged }
             return .session(stored.session, stored)
         } catch {
@@ -47,12 +49,15 @@ public enum SyncStore {
     // A pending one is left when Cicero stopped while it saved what arrived. It counts only when the library has that already.
     static func load(for data: UserData, support: URL) -> Loaded {
         let saved = read(fileName, support: support)
-        guard case .session(let session, let stored) = read(pendingName, support: support) else { return saved }
-        switch saved {
-        case .newer: return saved
-        case .session(let earlier, _) where earlier.changes(in: data).changed < session.changes(in: data).changed: return saved
-        default: return .session(session, stored)
+        let pending = read(pendingName, support: support)
+        if case .newer = saved { return saved }
+        if case .newer = pending { return pending }
+        guard case .session(let session, let stored) = pending, !session.changes(in: data).hasChanges else {
+            if case .none = pending {} else { removePending(support: support) }
+            return saved
         }
+        save(stored, support: support)
+        return pending
     }
 
     @discardableResult
@@ -68,8 +73,8 @@ public enum SyncStore {
         try? FileManager.default.removeItem(at: url(pendingName, support))
     }
 
-    public static func record(_ data: UserData, support: URL, at date: Date = Date()) {
-        guard case .session(_, var stored) = load(for: data, support: support), !stored.needsJoin,
+    public static func record(_ data: UserData, before: UserData? = nil, support: URL, at date: Date = Date()) {
+        guard case .session(_, var stored) = load(for: before ?? data, support: support), !stored.needsJoin,
               !stored.session.changes(in: data).isLargeDeletion, stored.session.record(data, at: date) else { return }
         save(stored, support: support)
     }

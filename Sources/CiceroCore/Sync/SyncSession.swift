@@ -153,9 +153,19 @@ public struct SyncSession: Sendable {
         state = SyncState()
         receive([library])
         var joined = apply(to: data, appPath: appPath)
-        joined.merge(data, prefersOther: prefersOwn, exists: { _ in false })
+        Self.mergeForJoin(&joined, data, prefersOwn)
         record(joined, at: date)
         return apply(to: joined, appPath: appPath)
+    }
+
+    private static func mergeForJoin(_ joined: inout UserData, _ local: UserData, _ prefersOwn: Bool) {
+        if prefersOwn {
+            let apps = Dictionary(local.sets.map { ($0.id, $0.apps) }, uniquingKeysWith: { first, _ in first })
+            for i in joined.sets.indices where joined.sets[i].apps.isEmpty {
+                joined.sets[i].apps = apps[joined.sets[i].id] ?? []
+            }
+        }
+        joined.merge(local, prefersOther: prefersOwn, exists: { _ in false })
     }
 
     public static func differences(joining library: SyncState, data: UserData) -> Differences {
@@ -164,7 +174,7 @@ public struct SyncSession: Sendable {
         let there = session.apply(to: data, appPath: usualAppPath), own = SyncState.values(of: data), theirs = session.shown
         func joined(_ prefersOwn: Bool) -> [SyncKey: String] {
             var joined = there
-            joined.merge(data, prefersOther: prefersOwn, exists: { _ in false })
+            Self.mergeForJoin(&joined, data, prefersOwn)
             return SyncState.values(of: joined)
         }
         let first = joined(false), second = joined(true)
@@ -176,8 +186,11 @@ public struct SyncSession: Sendable {
             case .note: differences.notes += 1
             case .setName, .setParent: others.insert(SyncKey(.setName, parts[0]))
             case .smartName, .smartParent, .smartRules: others.insert(SyncKey(.smartName, parts[0]))
-            // Follows from a foundry's or classification's name unless both had one for the family.
-            case .foundry, .familyClassification: if own[key] != nil, theirs[key] != nil { others.insert(key) }
+            case .foundry, .familyClassification:
+                guard let here = own[key], let there = theirs[key] else { continue }
+                let names = kind == .foundry ? data.foundryRenames : data.classificationRenames
+                let field: SyncKey.Kind = kind == .foundry ? .foundryName : .classificationName
+                if !names.contains(where: { $0.value == here && theirs[SyncKey(field, $0.key)] == there }) { others.insert(key) }
             case .order: break
             default: others.insert(key)
             }
@@ -206,7 +219,7 @@ public struct SyncSession: Sendable {
 }
 
 extension SyncSession: Codable {
-    private static let version = 1
+    static let version = 1
 
     private enum CodingKeys: String, CodingKey { case version, device, hardware, state, repairs, tags, time, count, needsApply }
 

@@ -254,7 +254,7 @@ extension SyncState: Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let devices = try c.decode([String].self, forKey: .devices)
         for (key, saved) in try c.decode([String: Saved].self, forKey: .entries) {
-            guard Self.times.contains(saved.time), Self.counts.contains(saved.count), Self.counts.contains(saved.step), devices.indices.contains(saved.device) else {
+            guard Self.times.contains(saved.time), Self.counts.contains(saved.count), (0...(1 << 30)).contains(saved.step), devices.indices.contains(saved.device) else {
                 throw DecodingError.dataCorruptedError(forKey: .entries, in: c, debugDescription: "")
             }
             let stamp = SyncStamp(time: saved.time, count: saved.count, device: devices[saved.device], step: saved.step)
