@@ -969,7 +969,7 @@ public struct ActivationEngine: Sendable {
     @concurrent
     public func registerAgain(_ records: ActivationRecords) async -> ActivationResult {
         func lost(_ path: String) -> Bool { FileManager.default.fileExists(atPath: path) && !registrar.isActive(Self.url(path)) }
-        let persistent = records.inPlace.filter(lost).sorted()
+        let persistent = records.inPlace.subtracting(records.office.keys).filter(lost).sorted()
         let session = records.temporary.keys.filter(lost).sorted()
         let failed = await registerAndConfirm(persistent, scope: .persistent).union(await registerAndConfirm(session, scope: .session))
         return ActivationResult(records: records, succeeded: persistent.count + session.count - failed.count, failed: failed.sorted(), message: "")

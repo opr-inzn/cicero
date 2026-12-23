@@ -49,7 +49,7 @@ struct GeneralSettings: View {
             Section("Installation") {
                 Toggle(isOn: Binding(get: { model.data.installsIntoFontLibrary }, set: { model.setInstallsIntoFontLibrary($0) })) {
                     Text("Install fonts into Cicero’s Library")
-                    Text("Instead of putting the installed fonts into your Fonts folder, Cicero keeps them in a folder of its own, and macOS uses them from there. Microsoft Office can’t use these fonts.")
+                    Text("Instead of putting the installed fonts into your Fonts folder, Cicero keeps them in a folder of its own, and macOS uses them from there.")
                 }
                 .disabled(model.waitingForLibrary != nil || model.job != nil || (model.syncOn && model.data.installsIntoFontLibrary) || model.syncBusy || !model.librarySettingsAvailable)
                 LabeledContent {
@@ -96,6 +96,21 @@ struct GeneralSettings: View {
                     Text("When an added font is already in your library")
                 }
                 .formRowCentered()
+            }
+            Section("Microsoft Office") {
+                Toggle(isOn: Binding(get: { model.officeEnabled }, set: model.setOffice)) {
+                    Text("Use active fonts in Microsoft Office")
+                    Text(model.data.installsIntoFontLibrary
+                        ? "Office only finds fonts in this Mac’s Fonts folder, so Cicero keeps a copy of each active font there. Office shows a new font the second time you open it."
+                        : "Fonts you add go into your Fonts folder, where Office finds them.")
+                }
+                .disabled(!model.data.installsIntoFontLibrary || !model.officeAvailable || model.job != nil || model.syncBusy)
+                if let progress = model.officeProgress {
+                    HStack {
+                        ProgressView(value: Double(progress.done), total: Double(max(1, progress.total)))
+                        Button("Cancel") { model.cancelOffice() }.disabled(model.officeCancelled)
+                    }
+                }
             }
             Section("Activation") {
                 Toggle(isOn: Binding(

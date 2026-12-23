@@ -509,6 +509,12 @@ public final class LibraryScanner: Sendable {
             state.lastFindScan = number
         }
         var (found, reach) = (find.found, find.reach)
+        for (source, copy) in input.records.office where found[source] != nil && found[copy.path] != nil {
+            guard copy.owns(copy.path) else { continue }
+            let active = found[copy.path]?.isActive == true || registrar.isActive(URL(fileURLWithPath: copy.path, isDirectory: false))
+            found[copy.path] = nil
+            if active { found[source]?.isActive = true }
+        }
         var shared: [String: SharedFontStamp] = [:]
         if input.syncing, let root = input.folders.first(where: { $0.id == WatchedFolder.fontLibraryID })?.path {
             let previous = state.withLock { state in

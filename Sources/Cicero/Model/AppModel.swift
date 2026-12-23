@@ -106,6 +106,11 @@ final class AppModel {
     @ObservationIgnored var libraryWait: Task<Void, Never>?
     let sync = SyncFlow(appPath: AppModel.localApp)
     var syncEditors = Set<UUID>() { didSet { resumeSync() } }
+    var officeEnabled = false
+    var officeProgress: WorkProgress?
+    @ObservationIgnored var officeTask: Task<ActivationResult, Never>?
+    var officeCancelled = false
+    var officeAvailable: Bool { appLock != nil && !store.isReadOnly }
     var librarySettingsAvailable: Bool { !store.isReadOnly && (appLock == nil || syncReady) }
     var syncReady: Bool { appLock != nil && !store.isReadOnly && (sync.ready || syncOpening == nil) }
     var syncOn: Bool { sync.on }
@@ -432,6 +437,7 @@ final class AppModel {
         guessesClassifications = !asks && defaults.object(forKey: Self.guessesClassificationsKey) as? Bool ?? true
         let modified = try? locations.support.appendingPathComponent("user-data.json").resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         data = store.load()
+        officeEnabled = UserDefaults.standard.object(forKey: "office.enabled") as? Bool ?? (!data.installsIntoFontLibrary && Self.officeInstalled)
         let whole = store.hasSavedData
         // Only with the lock: without it, the command may still be at work. `data`'s observer doesn't run in init.
         if appLock != nil, !store.isReadOnly, let journal = ActivationJournal.read(support: locations.support) {
@@ -509,6 +515,7 @@ final class AppModel {
             if migrating { await model.migrateFontLibrary() }
             let emptied = await model.engine.emptyInactiveFolder(model.data.records)
             model.data.records = emptied.records
+            await model.reconcileOffice()
             let renames = model.engine.renamesLater
             if !renames.isEmpty { model.renameBackLater(renames) }
             if migrating || renaming || reassembling || tidied.removed > 0 || emptied.moved > 0 { model.rescan(check: true) }
@@ -1194,7 +1201,11 @@ final class AppModel {
         operation = Task { [weak self] in
             await previous?.value
             guard let self else { return }
+            let previousPaths = self.data.records.inPlace
             await work(self)
+            if previousPaths != self.data.records.inPlace, self.officeEnabled || !self.data.records.office.isEmpty {
+                await self.reconcileOffice(only: previousPaths.symmetricDifference(self.data.records.inPlace))
+            }
             self.queuedOperations -= 1
             self.endOperation()
         }
@@ -1552,13 +1563,14 @@ private struct ScannedGroups: Codable, Equatable {
 }
 
 enum LibraryJob: Equatable {
-    case importing, copyingEarlierImport, restoring, backingUp, clearingCaches
+    case importing, copyingEarlierImport, restoring, backingUp, clearingCaches, movingFonts
 
     var waitMessage: String {
         switch self {
         case .importing, .copyingEarlierImport: String(localized: "Wait for the import to finish first")
         case .restoring: String(localized: "Wait for the restore to finish first")
         case .backingUp: String(localized: "Wait for the backup to finish first")
+        case .movingFonts: String(localized: "Wait for Cicero to finish moving fonts")
         case .clearingCaches: String(localized: "Wait for the font caches to be cleared first")
         }
     }

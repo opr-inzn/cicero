@@ -153,7 +153,7 @@ extension ActivationEngine {
         guard held.allSatisfy({ ($0 as NSString).deletingLastPathComponent == old }) else { return failure }
         func isLibrary(_ path: String) -> Bool { path.hasPrefix(old + "/") && !isInInactiveFolder(path) }
         func moved(_ path: String) -> String { isLibrary(path) ? new + path.dropFirst(old.count) : path }
-        let persistent = records.inPlace.filter(isLibrary).sorted()
+        let persistent = records.inPlace.subtracting(records.office.keys).filter(isLibrary).sorted()
         let session = records.temporary.keys.filter(isLibrary).sorted()
         let newWasThere = Self.exists(new)
         if newWasThere {
@@ -193,6 +193,7 @@ extension ActivationEngine {
         }
         records.installedCopies = Dictionary(records.installedCopies.map { (moved($0.key), moved($0.value)) }, uniquingKeysWith: { first, _ in first })
         records.inPlace = Set(records.inPlace.map(moved))
+        records.office = Dictionary(records.office.map { (moved($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
         records.temporary = Dictionary(records.temporary.map { (moved($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
         var failedRegistration: [String] = []
         if !persistent.isEmpty {
@@ -467,7 +468,7 @@ extension ActivationEngine {
         guard let old = fontLibrary?.path else { return (records, true) }
         var records = records
         func moved(_ path: String) -> String { isInFontLibrary(path) ? destination.path + path.dropFirst(old.count) : path }
-        let persistent = records.inPlace.filter(isInFontLibrary)
+        let persistent = records.inPlace.subtracting(records.office.keys).filter(isInFontLibrary)
         let session = records.temporary.keys.filter(isInFontLibrary)
         func present(_ path: String) -> Bool { Self.exists(moved(path)) && !Reachability.isOnlineOnly(moved(path)) }
         let installed = persistent.filter(present), temporary = session.filter(present)
@@ -476,6 +477,7 @@ extension ActivationEngine {
         let failed = installed.isEmpty ? [] : await registrar.register(installed.map { Self.url(moved($0)) }, scope: .persistent)
         let failedTemporary = temporary.isEmpty ? [] : await registrar.register(temporary.map { Self.url(moved($0)) }, scope: .session)
         records.inPlace = Set(records.inPlace.map(moved))
+        records.office = Dictionary(records.office.map { (moved($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
         records.temporary = Dictionary(records.temporary.map { (moved($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
         records.installedCopies = Dictionary(records.installedCopies.map { (moved($0.key), moved($0.value)) }, uniquingKeysWith: { first, _ in first })
         records.inPlace.subtract(failed)

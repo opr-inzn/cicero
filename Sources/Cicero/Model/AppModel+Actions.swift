@@ -592,6 +592,7 @@ extension AppModel {
         }
         changed.installsIntoFontLibrary = on
         data = changed
+        enqueue { await $0.reconcileOffice() }
         rescan()
     }
 

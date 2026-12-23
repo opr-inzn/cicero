@@ -187,15 +187,13 @@ final class ClosedAppWriter: Writer {
     func activate(_ faces: [LibraryFace], untilQuit: Bool) async throws -> ActivationResult {
         try begin(faces, turningOn: true)
         let result = await engine.activate(faces, method: .inPlace, records: data.records)
-        finish(result)
-        return result
+        return await finish(result)
     }
 
     func deactivate(_ faces: [LibraryFace]) async throws -> ActivationResult {
         try begin(faces, turningOn: false)
         let result = await engine.deactivate(faces, records: data.records)
-        finish(result)
-        return result
+        return await finish(result)
     }
 
     func addLocation(_ url: URL) async throws {
@@ -230,7 +228,13 @@ final class ClosedAppWriter: Writer {
         }
     }
 
-    private func finish(_ result: ActivationResult) {
+    private func finish(_ change: ActivationResult) async -> ActivationResult {
+        var result = change
+        let enabled = environment.defaults.bool(forKey: "office.enabled") && data.installsIntoFontLibrary
+        if enabled || !result.records.office.isEmpty {
+            let paths = result.records.inPlace.symmetricDifference(data.records.inPlace)
+            result.records = await engine.updateOffice(enabled, records: result.records, only: paths) { _, _ in }.records
+        }
         activated = true
         let hadMoves = result.records.appFolderOrigins != data.records.appFolderOrigins
         if ProcessInfo.processInfo.environment["CICERO_STOP_BEFORE_RECORDS"] == "1" { exit(9) }
@@ -240,10 +244,12 @@ final class ClosedAppWriter: Writer {
         }
         // Kept when the records couldn't be saved, so the next program to hold the lock repairs them.
         if !saveFailed {
+            engine.finishOffice()
             ActivationJournal.remove(support: environment.locations.support)
             if hadMoves {
                 AppFolderMoves.remove(recorded: Set(data.records.appFolderOrigins.keys), support: environment.locations.support)
             }
         }
+        return result
     }
 }

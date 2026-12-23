@@ -39,7 +39,7 @@ struct SharedFontStamp: Hashable, Sendable {
     }
 
     let attributes: Attributes
-    private let digest: Data
+    let digest: Data
     var size: Int64 { attributes.size }
     var cacheKey: Int64 { digest.withUnsafeBytes { $0.loadUnaligned(as: Int64.self) } }
 
@@ -155,7 +155,7 @@ extension ActivationEngine {
         if !persistent.isEmpty { _ = await registrar.unregister(persistent.map(Self.url), scope: .persistent) }
         if !session.isEmpty { _ = await registrar.unregister(session.map(Self.url), scope: .session) }
         guard present() else { return (records, [], paths) }
-        let restore = changed.union(inactive)
+        let restore = changed.union(inactive).subtracting(records.office.keys)
         let failed = await registerAndConfirm(Array(records.inPlace.intersection(restore)), scope: .persistent)
         let temporary = await registerAndConfirm(Array(restore.intersection(records.temporary.keys)), scope: .session)
         guard present() else { return (records, [], paths) }

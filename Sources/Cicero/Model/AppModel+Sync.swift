@@ -72,6 +72,8 @@ extension AppModel: SyncHost {
             let result = await model.engine.refreshSharedFiles(pending, records: records, scanned: new, replacements: replacements, confirmed: confirmed)
             guard model.sharedScan == scan, model.syncOn, model.data.fontLibrary?.path == root else { return }
             if result.records != records { model.data.records = result.records }
+            let copies = pending.intersection(records.office.keys).subtracting(result.recheck)
+            if !copies.isEmpty { await model.reconcileOffice(only: copies) }
             model.deferredReplacements.subtract(replacements.subtracting(result.recheck).subtracting(result.failed))
             let stillActive = result.records.inPlace.union(result.records.temporary.keys)
             model.scanner.acceptedSharedFiles(new, active: stillActive, pending: model.deferredReplacements)

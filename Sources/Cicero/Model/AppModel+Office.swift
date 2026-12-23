@@ -1,0 +1,63 @@
+import AppKit
+import CiceroCore
+
+extension AppModel {
+    static let officeInstalled = ["Word", "Excel", "Powerpoint", "Outlook"].contains {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.microsoft." + $0) != nil
+    }
+
+    func setOffice(_ enabled: Bool) {
+        guard officeAvailable, data.installsIntoFontLibrary, !syncBusy, enabled != officeEnabled, startJob(.movingFonts) else { return }
+        officeCancelled = false
+        officeProgress = WorkProgress(done: 0, total: 1)
+        enqueue { model in
+            defer {
+                model.officeTask = nil
+                model.officeProgress = nil
+                model.endJob(.movingFonts)
+            }
+            guard !model.officeCancelled else { return }
+            let engine = model.engine, records = model.data.records
+            let task = Task {
+                await engine.updateOffice(enabled, records: records) { done, total in
+                    Task { @MainActor in
+                        if model.officeProgress != nil { model.officeProgress = WorkProgress(done: done, total: total) }
+                    }
+                }
+            }
+            model.officeTask = task
+            var result = await task.value
+            model.officeTask = nil
+            if model.officeCancelled {
+                result = await engine.updateOffice(model.officeEnabled, records: result.records) { _, _ in }
+            } else {
+                model.officeEnabled = enabled
+                UserDefaults.standard.set(enabled, forKey: "office.enabled")
+            }
+            await model.applyOffice(result)
+        }
+    }
+
+    func cancelOffice() {
+        guard officeProgress != nil else { return }
+        officeCancelled = true
+        officeTask?.cancel()
+    }
+
+    func reconcileOffice(only: Set<String>? = nil) async {
+        guard officeAvailable else { return }
+        let result = await engine.updateOffice(officeEnabled && data.installsIntoFontLibrary, records: data.records, only: only) { _, _ in }
+        await applyOffice(result)
+    }
+
+    private func applyOffice(_ result: ActivationResult) async {
+        if result.records.office != data.records.office {
+            data.records.office = result.records.office
+            rescanQuietly()
+        }
+        if !result.failed.isEmpty {
+            showToast(String(localized: "Some fonts couldn’t be updated for Office. Check your Fonts folder and try again."))
+        }
+        if await saveSync() { engine.finishOffice() }
+    }
+}
