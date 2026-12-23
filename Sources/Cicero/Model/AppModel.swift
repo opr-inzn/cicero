@@ -835,7 +835,9 @@ final class AppModel {
         // Looking for gone added files every time touches their folder, which may be one macOS asks about, like Downloads.
         if !store.isReadOnly, !new.goneFiles.isEmpty || !data.missingFontFiles.isEmpty { data.noteGoneFiles(new.goneFiles) }
         guard first || rebuilding || new.fingerprint != library.fingerprint else { return endScan(id) }
+        if syncOn { refreshSharedFiles(new) }
         if first, !rebuilding, new.hasSameSnapshot(as: library) {
+            library = new
             endScan(id)
             offerEarlierImportCopy()
             openWaitingFiles()

@@ -18,6 +18,7 @@ public enum DuplicateVersion: Sendable {
 }
 
 public struct FileReplacement: Hashable, Sendable {
+    var stamp: SharedFontStamp?
     public let old: String
     public let added: String
 
@@ -119,7 +120,8 @@ public enum AddedDuplicates {
         }
         return matched.keys.sorted().map { index in
             let entry = matched[index]!
-            let (replacements, block) = replacements(of: entry.styles, by: entry.paths, added: added, namesIn: namesIn, copyAt: copyAt, isWritable: isWritable)
+            var (replacements, block) = replacements(of: entry.styles, by: entry.paths, added: added, namesIn: namesIn, copyAt: copyAt, isWritable: isWritable)
+            for i in replacements.indices { replacements[i].stamp = library.sharedStamps[replacements[i].old] }
             return AddedDuplicate(familyID: library.families[index].id, family: library.families[index].name, paths: entry.paths, styles: entry.styles, addedFaces: entry.faces,
                                   version: compare(entry.faces, with: entry.styles), replacements: replacements, replaceBlock: block)
         }

@@ -31,9 +31,23 @@ extension AppModel: SyncHost {
         }
     }
 
+    func refreshSharedFiles(_ new: Library) {
+        guard syncOn, let root = data.fontLibrary?.path, new.unavailableFolders[WatchedFolder.fontLibraryID] == nil else { return }
+        let recorded = data.records.inPlace.union(data.records.temporary.keys).union(data.records.installedCopies.keys)
+        let paths = recorded.filter { $0.hasPrefix(root + "/") && (new.changedPaths.contains($0) || !new.activePaths.contains($0) && !new.offlinePaths.contains($0)) }
+        guard !paths.isEmpty else { return }
+        enqueue { model in
+            guard model.syncOn, model.data.fontLibrary?.path == root else { return }
+            let result = await model.engine.refreshSharedFiles(paths, records: model.data.records)
+            if result.records != model.data.records { model.data.records = result.records }
+            if result.failed { model.showToast(String(localized: "Some fonts couldn’t be reactivated. Turn them on again.")) }
+        }
+    }
+
     func watchSync() {
         syncWatcher = nil
         guard syncOn, let url = data.fontLibrary?.url else { return }
+        refreshSharedFiles(library)
         syncWatcher = FolderWatcher(syncFiles: true) { [weak self] _ in self?.scheduleSync() }
         syncWatcher?.watch([url.appendingPathComponent("Cicero Sync").path])
     }

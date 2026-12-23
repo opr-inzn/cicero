@@ -268,6 +268,7 @@ public struct TrashPlan: Sendable, Identifiable {
     public var removedFamilies: [String]
     public var includesCopies: Bool
     public var spareCopiesOf: Library?
+    var stamps: [String: SharedFontStamp] = [:]
     public var leavesOnlyAdobeFonts = false
 
     public init(title: String, paths: [String], otherFamilies: [String], protectedCount: Int, removedFamilies: [String],
@@ -769,7 +770,9 @@ public struct ActivationEngine: Sendable {
             (library.family(name).map { $0.faces.allSatisfy { set.contains($0.face.path) && $0.otherCopies.allSatisfy(set.contains) } } ?? false)
                 && (library.onlineOnlyFamilies[name] ?? []).allSatisfy(set.contains)
         }
-        return TrashPlan(title: title, paths: paths, otherFamilies: otherFamilies, protectedCount: protectedCount, removedFamilies: removed)
+        var plan = TrashPlan(title: title, paths: paths, otherFamilies: otherFamilies, protectedCount: protectedCount, removedFamilies: removed)
+        for path in paths { plan.stamps[path] = library.sharedStamps[path] }
+        return plan
     }
 
     public func spareCopiesTrashPlan(_ paths: [String], families: Set<String>, in library: Library) -> TrashPlan? {
@@ -779,16 +782,21 @@ public struct ActivationEngine: Sendable {
         let otherFamilies = library.families
             .filter { !families.contains($0.id) && $0.faces.contains { set.contains($0.face.path) || $0.otherCopies.contains(where: set.contains) } }
             .map(\.id)
-        return TrashPlan(
+        var plan = TrashPlan(
             title: allowed.count == 1 ? String(localized: "“\((allowed[0] as NSString).lastPathComponent)”") : String(localized: "\(allowed.count) Files"),
             paths: allowed, otherFamilies: otherFamilies, protectedCount: paths.count - allowed.count, removedFamilies: [],
             includesCopies: false, spareCopiesOf: library
         )
+        for path in allowed { plan.stamps[path] = library.sharedStamps[path] }
+        return plan
     }
 
     @concurrent
     public func moveToTrash(_ plan: TrashPlan, records: ActivationRecords) async -> ActivationResult {
         var records = records
+        guard plan.stamps.allSatisfy({ SharedFontStamp($0.key) == $0.value }) else {
+            return ActivationResult(records: records, succeeded: 0, failed: plan.paths, message: String(localized: "A font file changed. Check it before moving it to the Trash."))
+        }
         // Checked again right before trashing, as a copy may have gone since the plan was made.
         if let library = plan.spareCopiesOf {
             var copies = SpareCopies(library, countingAdobeFonts: plan.leavesOnlyAdobeFonts)
@@ -819,11 +827,15 @@ public struct ActivationEngine: Sendable {
         }
         var forbidden: [String] = []
         for path in plan.paths {
+            if let expected = plan.stamps[path], SharedFontStamp(path) != expected {
+                failed.append(path)
+                continue
+            }
             do {
                 if let location = try trash(Self.url(path)) { inTrash[path] = location.path }
                 trashed(path)
             } catch CocoaError.fileWriteNoPermission where !Self.isLocked(path) && !Trash.isCloudItem(Self.url(path)) {
-                forbidden.append(path)
+                if plan.stamps[path] != nil { failed.append(path) } else { forbidden.append(path) }
             } catch {
                 failed.append(path)
             }

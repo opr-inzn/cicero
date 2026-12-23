@@ -6,6 +6,9 @@ extension ActivationEngine {
     public func replace(_ replacements: [FileReplacement], moving: Bool, records: ActivationRecords) async -> ActivationResult {
         let fm = FileManager.default
         let olds = replacements.map(\.old)
+        guard replacements.allSatisfy({ $0.stamp == nil || SharedFontStamp($0.old) == $0.stamp }) else {
+            return ActivationResult(records: records, succeeded: 0, failed: olds, message: String(localized: "A font file changed. Check it before replacing it."))
+        }
         let persistent = olds.filter { records.inPlace.contains($0) || isInsideUserFonts($0) && registrar.isActive(Self.url($0)) }
         let session = olds.filter { records.temporary[$0] != nil }
         let off = Set(olds.filter { isInsideFontsFolder($0) && records.temporary[$0] == nil && !registrar.isActive(Self.url($0)) })
@@ -43,7 +46,7 @@ extension ActivationEngine {
                 if installsIntoFontLibrary, fontLibrary != nil { intoLibrary[staged.path] = replacement } else { goingInOff[staged.path] = replacement }
                 continue
             }
-            if let new = replaceInPlace(old, with: Self.url(replacement.added)) {
+            if let new = replaceInPlace(old, with: Self.url(replacement.added), expected: replacement.stamp) {
                 done.append(replacement)
                 if new != replacement.old { placed[replacement.old] = new }
             } else {
@@ -68,7 +71,7 @@ extension ActivationEngine {
             for replacement in library.done { records.installedCopies[replacement.old] = nil }
         }
         for (replacement, original) in spare {
-            guard done.contains(where: { $0.old == original }), didTrash(Self.url(replacement.old)) else {
+            guard done.contains(where: { $0.old == original }), replacement.stamp == nil || SharedFontStamp(replacement.old) == replacement.stamp, didTrash(Self.url(replacement.old)) else {
                 failed.append(replacement.old)
                 continue
             }
@@ -175,7 +178,7 @@ extension ActivationEngine {
 
     private var replacingNotes: URL { locations.support.appendingPathComponent("Replacing", isDirectory: true) }
 
-    func replaceInPlace(_ old: URL, with added: URL) -> String? {
+    func replaceInPlace(_ old: URL, with added: URL, expected: SharedFontStamp? = nil) -> String? {
         let fm = FileManager.default
         let name = Self.replacementName(of: old, by: added)
         let new = name.compare(old.lastPathComponent, options: .caseInsensitive) == .orderedSame
@@ -202,6 +205,7 @@ extension ActivationEngine {
         }
         let trashed: URL?
         do {
+            if let expected, SharedFontStamp(old.path) != expected { throw POSIXError(.ESTALE) }
             trashed = try trash(old)
         } catch {
             try? fm.removeItem(at: staged)

@@ -92,6 +92,7 @@ public struct Library: Sendable {
     public let unreadableFiles: [String]
     public let activePaths: Set<String>
     public let fingerprint: Int
+    var sharedStamps: [String: SharedFontStamp] = [:]
     public var changedPaths: Set<String>
     public let unavailableFolders: [UUID: FolderAvailability]
     public let onlineOnlyFiles: [UUID: [String]]
@@ -489,6 +490,14 @@ public final class LibraryScanner: Sendable {
             state.lastFindScan = number
         }
         var (found, reach) = (find.found, find.reach)
+        var shared: [String: SharedFontStamp] = [:]
+        if let root = input.folders.first(where: { $0.id == WatchedFolder.fontLibraryID })?.path {
+            for path in found.keys where path.hasPrefix(root + "/") {
+                guard let stamp = SharedFontStamp(path) else { continue }
+                shared[path] = stamp
+                found[path]?.stamp = FaceStamp(modified: stamp.cacheKey, size: stamp.size)
+            }
+        }
         signposter.endInterval("Find", finding)
         try Task.checkCancellation()
 
@@ -500,6 +509,7 @@ public final class LibraryScanner: Sendable {
                 var library = restored.withWatchedFolders(input.folders)
                 // library.cache doesn't hold the gone added files, so without this a warm launch restarts their grace each time.
                 library.goneFiles = reach.goneFiles
+                library.sharedStamps = shared
                 state.built = true
                 state.lastStamps = found.mapValues(\.stamp)
                 state.exactStamps = Self.coverageStamps(from: found)
@@ -549,6 +559,7 @@ public final class LibraryScanner: Sendable {
         let newest = state.withLock { state -> Library? in
             guard number > state.lastBuiltScan else { return nil }
             var changed = Set(state.lastStamps.filter { found[$0.key]?.stamp != $0.value }.keys)
+            if !state.built { changed.formUnion(shared.keys.filter { stale[$0] != nil && known[$0] != nil }) }
             if state.built {
                 for path in found.keys where state.lastStamps[path] == nil && !parsed.keys.contains(path) { changed.insert(path) }
             }
@@ -564,6 +575,7 @@ public final class LibraryScanner: Sendable {
             state.offlineKnown = offlineKnown
             var library = built
             library.changedPaths = changed
+            library.sharedStamps = shared
             state.lastBuiltScan = number
             state.last = (inputs, library)
             return library
@@ -1389,7 +1401,7 @@ public final class LibraryScanner: Sendable {
         let file = open(path, O_RDONLY | O_CLOEXEC)
         guard file >= 0 else { return false }
         close(file)
-        return Self.stamp(ofPath: path) == stamp
+        return Self.stamp(ofPath: path) == stamp || SharedFontStamp(path)?.cacheKey == stamp.modified
     }
 
     private func listsAlready(_ files: [String: FoundFile]) -> Bool {
@@ -1604,12 +1616,14 @@ public final class LibraryScanner: Sendable {
                 hasher.combine(face.id)
                 hasher.combine(face.state)
                 hasher.combine(face.copies)
+                for copy in face.copies { hasher.combine(found[copy.face.path]?.stamp) }
                 hasher.combine(face.app)
                 hasher.combine(face.folderIDs)
                 hasher.combine(face.dateAdded)
                 hasher.combine(stamps[face.id])
             }
         }
+
         hasher.combine(unreadable)
         hasher.combine(reach.folders)
         hasher.combine(reach.onlineOnly)
