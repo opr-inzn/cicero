@@ -126,10 +126,10 @@ public struct Problem: Identifiable, Hashable, Sendable {
 }
 
 public enum ProblemDetector {
-    public static func detect(in library: Library, data: UserData, locations: Locations,
+    public static func detect(in library: Library, data: UserData, locations: Locations, syncing: Bool = false,
                               fileForName: @escaping (String) -> String? = activeFile(named:)) -> [Problem] {
         var context = Context(library: library, data: data, locations: locations, fileForName: fileForName)
-        var problems = installedTwice(&context) + sharedNames(&context) + duplicates(&context) + missing(&context) + unreadable(&context) + external(&context)
+        var problems = installedTwice(&context) + sharedNames(&context) + duplicates(&context) + missing(&context, syncing: syncing) + unreadable(&context) + external(&context)
         context.identical.prune()
         let order = Dictionary(uniqueKeysWithValues: ProblemKind.allCases.enumerated().map { ($1, $0) })
         problems.sort { a, b in
@@ -637,10 +637,11 @@ public enum ProblemDetector {
 
     // MARK: Missing
 
-    private static func missing(_ context: inout Context) -> [Problem] {
+    private static func missing(_ context: inout Context, syncing: Bool) -> [Problem] {
         let fm = FileManager.default
         var problems: [Problem] = []
         for path in context.data.records.inPlace.sorted() where !fm.fileExists(atPath: path) && context.unreachable(path) == nil {
+            if syncing, let root = context.data.fontLibrary?.path, path.hasPrefix(root + "/") { continue }
             problems.append(Problem(
                 id: "missing.inplace.\(path)", kind: .missing, title: (path as NSString).lastPathComponent,
                 summary: String(localized: "Installed from its own folder, now missing."),
@@ -650,6 +651,7 @@ public enum ProblemDetector {
         }
         for path in context.data.records.installedCopies.keys.sorted() where !fm.fileExists(atPath: path) && context.unreachable(path) == nil {
             let inLibrary = context.data.fontLibrary.map { path.hasPrefix($0.path + "/") } ?? false
+            if syncing && inLibrary { continue }
             let place = inLibrary ? String(localized: "Cicero’s Library") : (context.locations.userFonts.path as NSString).abbreviatingWithTildeInPath
             problems.append(Problem(
                 id: "missing.copy.\(path)", kind: .missing, title: (path as NSString).lastPathComponent,
@@ -658,6 +660,7 @@ public enum ProblemDetector {
                 fixes: [.forgetInstalledCopy(path)], fileFixes: [:]
             ))
         }
+        if syncing { return problems }
         for set in context.data.sets {
             for family in set.memberFamilies where context.library.family(family) == nil && !context.library.offlineFamilies.contains(family) {
                 problems.append(Problem(

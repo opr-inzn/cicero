@@ -1063,9 +1063,10 @@ final class AppModel {
         let library = library
         let data = data
         let locations = locations
+        let syncing = syncOn
         problemsTask = Task { [weak self] in
             let found = await Task.detached(priority: .utility) {
-                ProblemDetector.detect(in: library, data: data, locations: locations)
+                ProblemDetector.detect(in: library, data: data, locations: locations, syncing: syncing)
             }.value
             guard !Task.isCancelled, let self, found != self.problems else { return }
             self.problems = found

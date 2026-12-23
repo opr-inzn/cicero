@@ -13,6 +13,7 @@ extension AppModel: SyncHost {
             if syncOn { sync.lastExchange = UserDefaults.standard.object(forKey: "sync.lastExchange") as? Date }
             if let message = syncMessage { showToast(message) }
             watchSync()
+            if syncOn { updateProblems() }
             scheduleSync()
             network.pathUpdateHandler = { [weak self] path in
                 if path.status == .satisfied { Task { @MainActor in self?.scheduleSync() } }
@@ -54,7 +55,10 @@ extension AppModel: SyncHost {
     func runSync(_ action: SyncFlow.Action) async {
         let wasOn = syncOn, previous = syncStatus
         await sync.run(action, on: self)
-        if wasOn != syncOn { watchSync() }
+        if wasOn != syncOn {
+            watchSync()
+            updateProblems()
+        }
         if syncOn { UserDefaults.standard.set(true, forKey: "sync.hasRecord") }
         UserDefaults.standard.set(sync.lastExchange, forKey: "sync.lastExchange")
         if previous != syncStatus, let message = syncMessage { showToast(message) }

@@ -2573,6 +2573,7 @@ extension AppModel {
                 model.updateProblems()
             }
         case .removeFromSet(let id, let family):
+            guard !syncOn else { return }
             if let index = data.sets.firstIndex(where: { $0.id == id }) { data.sets[index].remove(families: [family]) }
             updateProblems()
         case .removeFromAdobeFonts(let paths):
@@ -2586,7 +2587,7 @@ extension AppModel {
             switch fix {
             case .forgetInPlace(let path): inPlace.append(path)
             case .forgetInstalledCopy(let path): copies.append(path)
-            case .removeFromSet(let id, let family): members.append((id, family))
+            case .removeFromSet(let id, let family): if !syncOn { members.append((id, family)) }
             default: break
             }
         }
