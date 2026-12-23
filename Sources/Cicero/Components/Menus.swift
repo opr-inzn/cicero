@@ -350,13 +350,13 @@ struct ClassificationMenuItems: View {
         let overrides = model.data.classificationOverrides
         let automatic = families.allSatisfy { overrides[$0.id] == nil }
         let suggested = families.count == 1 ? model.suggestedClassification(of: families[0]) : nil
-        Toggle(suggested.map { String(localized: "Automatic (\(model.name(of: $0)))") } ?? String(localized: "Automatic"), isOn: Binding(
+        Toggle(suggested.map { String(localized: "Automatic (\(Classification.localizedName(model.name(of: $0))))") } ?? String(localized: "Automatic"), isOn: Binding(
             get: { automatic },
             set: { if $0 { model.setClassification(nil, for: families) } }
         ))
         Divider()
         ForEach(model.classificationNames, id: \.self) { name in
-            Toggle(name, isOn: Binding(
+            Toggle(Classification.localizedName(name), isOn: Binding(
                 get: { families.allSatisfy { overrides[$0.id] == name } },
                 set: { if $0 { model.setClassification(name, for: families) } }
             ))

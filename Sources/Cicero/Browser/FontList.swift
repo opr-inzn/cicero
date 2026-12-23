@@ -133,7 +133,7 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
             location = inputs.key.locations.isEmpty || family.folderIDs.isEmpty
                 ? ""
                 : inputs.key.locations.filter { family.folderIDs.contains($0.id) }.map(\.name).joined(separator: ", ")
-            classification = inputs.classificationName(family)
+            classification = Classification.localizedName(inputs.classificationName(family))
             activation = switch family.state {
             case .active, .system: 0
             case .partial: 1
