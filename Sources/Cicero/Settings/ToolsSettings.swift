@@ -27,12 +27,7 @@ struct ToolsSettings: View {
                 }
                 if allowsAgents, serverStarts != false {
                     LabeledContent {
-                        Menu("Copy Setup") {
-                            ForEach(AgentSetup.allCases) { app in
-                                Button(app.name) { copy(app) }
-                            }
-                        }
-                        .fixedSize()
+                        PullDownButton(title: String(localized: "Copy Setup"), options: AgentSetup.allCases.map(\.name)) { copy(AgentSetup.allCases[$0]) }
                     } label: {
                         Text("Add Cicero to your agent app")
                         if let copied {
