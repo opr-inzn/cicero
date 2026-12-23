@@ -181,7 +181,8 @@ public actor LibrarySync {
         if replacing {
             stored?.needsJoin = true
         }
-        if replacing { stored?.heldRemovals = nil }
+        if old.heldRemovals != nil { recorded = nil }
+        stored?.heldRemovals = nil
         stored?.isOn = false
         stored?.leavingFrom = leavingFrom
         isSaved = false
