@@ -115,6 +115,19 @@ public enum ListCommand {
                 object.set("familyCount", members.count(where: listed.contains))
                 object.set("ownFamilyCount", set.memberFamilies.count(where: listed.contains))
                 object.set("onlineOnlyFamilyCount", members.count(where: onlineOnly))
+                object.set("smart", false)
+                return object.json
+            } + Names.folders(in: context.data).filter(\.isSmart).map { folder -> JSON in
+                let count = context.listedFamilies.count(where: context.filters.filter(for: folder.item))
+                var object = JSONObject()
+                object.set("id", folder.id.uuidString)
+                object.set("name", folder.name)
+                object.set("parent", folder.parentID?.uuidString)
+                object.set("path", folder.path)
+                object.set("familyCount", count)
+                object.set("ownFamilyCount", count)
+                object.set("onlineOnlyFamilyCount", 0)
+                object.set("smart", true)
                 return object.json
             })
         case .locations:

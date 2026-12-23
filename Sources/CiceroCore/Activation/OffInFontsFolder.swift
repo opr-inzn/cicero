@@ -603,7 +603,7 @@ extension ActivationEngine {
         return stat(path, &info) == 0 ? info.st_dev : nil
     }
 
-    static func exists(_ path: String) -> Bool {
+    public static func exists(_ path: String) -> Bool {
         var info = stat()
         return lstat(path, &info) == 0
     }

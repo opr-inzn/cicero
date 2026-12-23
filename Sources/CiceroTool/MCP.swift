@@ -76,11 +76,10 @@ enum MCPTools {
         right gets suggestions. Fonts Cicero’s settings hide (fonts that come with macOS, Adobe Fonts, proofing fonts) \
         are hidden here too; systemFonts, adobeFonts and proofingFonts show or hide them for one call. A change that \
         asks first answers with the code needsConfirmation and the question, and changes nothing: ask the user, then \
-        call again with yes: true. To see fonts, not only read about them, use compare: it answers with a picture.
+        call again with yes: true. To see fonts, not only read about them, use compare: it answers with a picture. trash, import and show open Cicero, where the user decides.
         """
 
-    // Without compare's --png, with which a tool marked as only reading could write over any file: an agent can be told to by text in a font file, like its license.
-    static let notForAgents: Set<String> = ["help", "version", "json", "debug", "png"]
+    static let notForAgents: Set<String> = ["help", "version", "json", "debug"]
 
     static let largestPicture = (side: 8000, bytes: 3_750_000)
 
@@ -89,7 +88,7 @@ enum MCPTools {
         func walk(_ type: any ParsableCommand.Type, words: [String]) {
             let subcommands = type.configuration.subcommands
             if subcommands.isEmpty, let command = type as? any Answering.Type {
-                if !readOnly || command.effect == .reads { entries.append(entry(command, words: words)) }
+                if !readOnly || command.effect == .reads { entries.append(entry(command, words: words, readOnly: readOnly)) }
             }
             for subcommand in subcommands {
                 walk(subcommand, words: words + [subcommand._commandName])
@@ -99,17 +98,20 @@ enum MCPTools {
         return entries
     }
 
-    private static func entry(_ command: any Answering.Type, words: [String]) -> Entry {
+    private static func entry(_ command: any Answering.Type, words: [String], readOnly: Bool) -> Entry {
         let help = try! JSONDecoder().decode(HelpDump.self, from: Data(command._dumpHelp().utf8)).command
         let arguments = (help.arguments ?? []).filter(\.shouldDisplay)
         // ArgumentParser lists a flag's `--no-` form as a flag of its own.
         let longNames = Set(arguments.compactMap { $0.preferredName?.kind == "long" ? $0.preferredName?.name : nil })
-        let isChange = command is any Changing.Type
+        // Security: with --read-only no tool writes a file an agent names: text in a font, like its license, can tell it to.
+        let writesPicture = words == ["compare"] && !readOnly
+        // Security: Cicero asks the user itself, so an agent can't answer for them.
+        let asks = (command is any Asking.Type && !(command is any InCicero.Type)) && (words != ["compare"] || writesPicture)
         var inputs: [Input] = []
         for argument in arguments {
             guard let name = argument.preferredName?.name ?? argument.valueName,
                   !(name.hasPrefix("no-") && longNames.contains(String(name.dropFirst(3)))),
-                  isChange || name != "yes",
+                  asks || name != "yes", name != "png" || writesPicture,
                   let input = input(argument, inverted: longNames.contains("no-" + name)) else { continue }
             precondition(!inputs.contains { $0.property == input.property }, "\(words): two inputs named \(input.property)")
             inputs.append(input)
@@ -128,14 +130,14 @@ enum MCPTools {
         }
         let required = inputs.filter(\.required).map { Value.string($0.property) }
         var description = [help.abstract, help.discussion].compactMap { $0 }.map { described($0, inputs) }.joined(separator: "\n\n")
-        if words == ["compare"] {
+        if words == ["compare"], !writesPicture {
             description = description.replacingOccurrences(of: " Without --png, the picture goes in the temporary folder; the answer says where.", with: "")
             precondition(!description.contains("--png"), "compare's MCP description still mentions --png")
         }
-        if isChange {
+        if asks {
             description += "\n\nA change that asks first answers with the code needsConfirmation and the question, and changes nothing: ask the user, then call again with yes: true."
         }
-        let effect = command.effect
+        let effect = writesPicture ? Effect.replaces : command.effect
         let tool = Tool(
             name: words.joined(separator: "_"),
             description: description,

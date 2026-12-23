@@ -29,7 +29,7 @@ public enum CompareCommand {
         public init() {}
     }
 
-    public static func run(_ options: Options, in context: LibraryContext) async throws -> JSON {
+    public static func run(_ options: Options, confirmed: Bool, in context: LibraryContext) async throws -> JSON {
         guard sizes.contains(options.size) else { throw CommandError.invalid("--size goes from \(sizes.lowerBound) to \(sizes.upperBound).") }
         guard widths.contains(options.width) else { throw CommandError.invalid("--width goes from \(widths.lowerBound) to \(widths.upperBound).") }
         if options.sample != nil, options.text != nil { throw CommandError.invalid("Give --text or --sample, not both.") }
@@ -41,6 +41,7 @@ public enum CompareCommand {
             throw CommandError.invalid("That’s \(chosen.count) styles. Compare at most \(maximumSamples) at a time.")
         }
         let url = try destination(options.png, names: options.names)
+        if options.png != nil { try checkOverwriting(url, confirmed: confirmed) }
         var article: WikipediaArticle?
         let text: String
         switch options.sample {
@@ -142,6 +143,18 @@ public enum CompareCommand {
         guard found.count > 1 else { return found.first }
         throw CommandError(.ambiguous, "More than one family has a style called “\(typed)”. Compare those families with --all-styles.",
                            suggestions: found.map(\.0.id))
+    }
+
+    private static func checkOverwriting(_ url: URL, confirmed: Bool) throws {
+        // Security: text in a font can tell an agent to name any file, so only a picture is ever written over, also after a yes.
+        guard url.pathExtension.lowercased() == "png" else { throw CommandError.invalid("--png needs a file that ends in .png.") }
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else { return }
+        guard info.st_mode & S_IFMT == S_IFREG else { throw CommandError.invalid("\(url.path) isn’t a picture, so it wasn’t replaced.") }
+        guard confirmed else {
+            throw CommandError(.needsConfirmation, "\(url.path) already exists. Add --yes to replace it.",
+                               question: .init(kind: "replace", title: "Replace “\(url.lastPathComponent)”?", message: "The picture there now is lost."))
+        }
     }
 
     static func destination(_ path: String?, names: [String]) throws -> URL {

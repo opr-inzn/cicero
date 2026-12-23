@@ -67,7 +67,8 @@ public enum FeaturesCommand {
 
 public enum DocumentCommand {
     public static func run(path: String, in context: LibraryContext) throws -> JSON {
-        let (url, matches) = try matches(path, in: context.library)
+        let (url, fonts) = try fonts(path)
+        let matches = DocumentFonts.match(fonts, in: context.library)
         let online = DocumentFonts.onlineOnlyPaths(of: matches, in: context.library)
         var answer = JSONObject.answer()
         answer.set("path", url.path)
@@ -84,7 +85,7 @@ public enum DocumentCommand {
         return answer.json
     }
 
-    static func matches(_ path: String, in library: Library) throws -> (url: URL, matches: [DocumentFontMatch]) {
+    static func fonts(_ path: String) throws -> (url: URL, fonts: [DocumentFont]) {
         let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL
         guard FileManager.default.fileExists(atPath: url.path) else { throw CommandError(.notFound, "There’s no file at \(url.path).") }
         guard DocumentFonts.fileExtensions.contains(url.pathExtension.lowercased()) else {
@@ -94,7 +95,7 @@ public enum DocumentCommand {
             throw CommandError(.failed, "“\(url.lastPathComponent)” is online only. Download it in the Finder, then try again.")
         }
         do {
-            return (url, DocumentFonts.match(try DocumentFonts.read(url), in: library))
+            return (url, try DocumentFonts.read(url))
         } catch {
             throw CommandError(.failed, "Cicero can’t read the fonts in “\(url.lastPathComponent)”.")
         }

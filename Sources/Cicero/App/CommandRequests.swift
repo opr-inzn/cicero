@@ -119,6 +119,36 @@ final class AppRequestWriter: Writer {
     func deleteTags(_ names: Set<String>) { model.deleteTags(names) }
     func renameFolder(_ id: UUID, to name: String) { model.renameSet(id, to: name) }
     func deleteFolders(_ ids: Set<UUID>) { model.deleteSets(ids) }
+    func deleteSmartFolders(_ ids: Set<UUID>) { model.deleteSmartSets(ids) }
+    func moveFolder(_ item: SidebarItem, to parent: UUID?) { model.moveFolderItems([item], to: parent) }
+
+    func addLocation(_ url: URL) async throws {
+        model.addFolders([url])
+        await waitForScan(model.scanCount)
+    }
+
+    func askToTrash(_ families: [String]) throws {
+        let found = families.compactMap(model.library.family)
+        guard !found.isEmpty, model.engine.trashPlan(for: found.flatMap(\.faces).filter { !$0.isMissingFile }, removing: families, in: model.library, title: "") != nil else {
+            throw CommandError(.failed, "Fonts that come with macOS or an app can’t be moved to the Trash.")
+        }
+        model.requestTrash(found, in: [])
+    }
+
+    func showConflicts() throws {
+        model.selectSidebarItems([.problems])
+        model.showLibraryWindow()
+    }
+
+    func startImport(from app: ImportApp) throws {
+        if let job = model.job { throw CommandError(.busy, "\(job.waitMessage). Nothing changed.") }
+        model.showLibraryWindow()
+        switch app {
+        case .fontExplorer: model.importFromFontExplorer()
+        case .fontBase: model.importFromFontBase()
+        case .fontBook: model.importFromFontBook()
+        }
+    }
 
     func update(_ change: (inout UserData) -> Void) {
         var data = model.data

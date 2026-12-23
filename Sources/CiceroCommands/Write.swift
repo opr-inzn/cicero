@@ -2,9 +2,18 @@ import CiceroCore
 import Foundation
 
 public enum WriteCommand: Codable, Sendable, Equatable {
-    // tag is only read from requests an older cicero sends, so that WriteRunner refuses them and never turns on or off the whole folder or the families.
     case activate(families: [String], folder: String?, untilQuit: Bool, tag: String? = nil)
     case deactivate(families: [String], folder: String?, tag: String? = nil)
+    // Cases of their own: an open Cicero from before them must refuse the change, as it would leave out the styles and turn the whole family on or off.
+    case turnOn(ActivationTargets, untilQuit: Bool)
+    case turnOff(ActivationTargets)
+    case tagColor(tag: String, color: String)
+    case smartFolderCreate(name: String, parent: String?, matchAll: Bool, rules: [SmartRule])
+    case folderMove(folder: String, parent: String?)
+    case locationAdd(path: String)
+    case trash(families: [String])
+    case showConflicts
+    case importFrom(ImportApp)
     case tagCreate(name: String, color: String?)
     case tagAdd(tag: String, families: [String])
     case tagRemove(tag: String, families: [String])
@@ -21,17 +30,30 @@ public enum WriteCommand: Codable, Sendable, Equatable {
 
     public var activates: Bool {
         switch self {
-        case .activate, .deactivate: true
+        case .activate, .deactivate, .turnOn, .turnOff: true
+        default: false
+        }
+    }
+
+    public var needsApp: Bool {
+        switch self {
+        case .trash, .showConflicts, .importFrom: true
         default: false
         }
     }
 
     public var needsLibrary: Bool {
         switch self {
-        case .tagCreate, .tagRename, .tagDelete, .folderCreate, .folderRename, .folderDelete, .rescan: false
+        case .tagCreate, .tagRename, .tagDelete, .tagColor, .folderCreate, .smartFolderCreate, .folderMove, .folderRename, .folderDelete, .locationAdd, .rescan: false
         default: true
         }
     }
+}
+
+public enum ImportApp: String, Codable, CaseIterable, Sendable {
+    case fontExplorer = "FontExplorer"
+    case fontBase = "FontBase"
+    case fontBook = "FontBook"
 }
 
 public struct WriteRequest: Codable, Sendable, Equatable {
@@ -60,6 +82,12 @@ public protocol Writer: AnyObject {
     func deleteTags(_ names: Set<String>)
     func renameFolder(_ id: UUID, to name: String)
     func deleteFolders(_ ids: Set<UUID>)
+    func deleteSmartFolders(_ ids: Set<UUID>)
+    func moveFolder(_ item: SidebarItem, to parent: UUID?)
+    func addLocation(_ url: URL) async throws
+    func askToTrash(_ families: [String]) throws
+    func showConflicts() throws
+    func startImport(from app: ImportApp) throws
 }
 
 public extension Writer {
@@ -67,6 +95,21 @@ public extension Writer {
     func deleteTags(_ names: Set<String>) { update { $0.deleteTags(names) } }
     func renameFolder(_ id: UUID, to name: String) { update { $0.renameSet(id, to: name) } }
     func deleteFolders(_ ids: Set<UUID>) { update { $0.deleteSets(ids) } }
+    func deleteSmartFolders(_ ids: Set<UUID>) { update { $0.deleteSmartSets(ids) } }
+
+    func moveFolder(_ item: SidebarItem, to parent: UUID?) {
+        update { data in
+            switch item {
+            case .set(let id): data.moveSets([id], to: parent)
+            case .smartSet(let id): data.moveSmartSets([id], to: parent)
+            default: break
+            }
+        }
+    }
+
+    func askToTrash(_ families: [String]) throws { throw WriteRunner.needsApp }
+    func showConflicts() throws { throw WriteRunner.needsApp }
+    func startImport(from app: ImportApp) throws { throw WriteRunner.needsApp }
 
     func download(_ paths: [String]) async throws -> [String] {
         let failed = await Reachability.download(paths, progress: { _ in })
@@ -83,87 +126,17 @@ public enum WriteRunner {
             await writer.rescan(shown: ShownFonts())
             return changes(changed: [], unchanged: [])
         case .activate(let families, let folder, let untilQuit, let tag):
-            if tag != nil { throw tagGone }
-            if untilQuit, !writer.isApp {
-                throw CommandError(.appNotOpen, "--until-quit needs Cicero open: Cicero turns those fonts off when it quits. Open Cicero, or leave out --until-quit.")
-            }
-            guard [!families.isEmpty, folder != nil].count(where: \.self) == 1 else {
-                throw CommandError.invalid("Give families or --folder: one of them.")
-            }
-            var context = context
-            var unlisted: [String] = [], listed: [LibraryFace] = []
-            var turningOn = Set<String>()
-            for name in families {
-                let offMac = Names.onlineOnlyPaths(name, in: context)
-                unlisted += offMac
-                let family: Family?
-                do {
-                    family = try Names.family(name, in: context)
-                } catch let error as CommandError where error.code == .notFound && !offMac.isEmpty {
-                    family = nil
-                }
-                listed += family?.faces ?? []
-                if !offMac.isEmpty || family?.faces.contains(where: { untilQuit ? $0.canActivateTemporarily : $0.canActivate }) == true {
-                    turningOn.insert(family?.id ?? Names.fold(name))
-                }
-            }
-            if families.isEmpty {
-                for (id, paths) in try onlineOnlyMembers(folder: folder, in: context) {
-                    unlisted += paths
-                    turningOn.insert(id)
-                }
-                if !unlisted.isEmpty {
-                    listed = try targets(families: [], folder: folder, in: context).faces
-                    turningOn.formUnion(listed.filter(untilQuit ? \.canActivateTemporarily : \.canActivate).map(\.face.familyName))
-                }
-            }
-            if !unlisted.isEmpty {
-                let cloud = Reachability.onlineOnly(among: unlisted + listed.map(\.face.path))
-                if !request.confirmed, !cloud.paths.isEmpty {
-                    let count = turningOn.count
-                    throw onlineOnlyQuestion(cloud, also: writer.data.asksBeforeActivatingMany && count > UserData.manyFamilies ? manyNote(count) : "")
-                }
-                try await download(cloud.paths, writer: writer)
-                let library = await writer.rescan(shown: request.shown)
-                if Task.isCancelled { throw CommandError(.failed, "The command stopped, so nothing changed.") }
-                if let library { context = LibraryContext(library: library, data: writer.data, shown: request.shown, environment: context.environment) }
-            }
-            let (faces, title) = try targets(families: families, folder: folder, in: context)
-            let wanted = faces.filter(untilQuit ? \.canActivateTemporarily : \.canActivate)
-            let online = Reachability.onlineOnly(among: wanted.map(\.face.path))
-            let many = ActivationQuestions.many(for: wanted, title: title, temporarily: untilQuit, data: writer.data)
-            if !request.confirmed, !online.paths.isEmpty {
-                throw onlineOnlyQuestion(online, also: many.map { manyNote($0.families) } ?? "")
-            }
-            if !request.confirmed, let prompt = many {
-                throw CommandError(.needsConfirmation, "Turning on \(prompt.families.plain) families asks first. Add --yes to turn them on.",
-                                   question: .init(kind: "manyFamilies", title: "Activate \(prompt.families.plain) Families?",
-                                                   message: "Apps load every font that’s on as they open, so this many at once can slow them down."))
-            }
-            try await download(online.paths, writer: writer)
-            if Task.isCancelled { throw CommandError(.failed, "The command stopped, so nothing changed.") }
-            let records = writer.data.records
-            let result = wanted.isEmpty ? nil : try await writer.activate(wanted, untilQuit: untilQuit)
-            return answer(faces: faces, wanted: wanted, result: result, records: records, on: true)
+            return try await turnOn(ActivationTargets(families: families, folder: folder, tag: tag), untilQuit: untilQuit, request, in: context, writer: writer)
         case .deactivate(let families, let folder, let tag):
-            if tag != nil { throw tagGone }
-            let (faces, _) = try targets(families: families, folder: folder, in: context)
-            let wanted = faces.filter(\.canDeactivate)
-            let records = writer.data.records
-            let kept = ActivationEngine.inSharedAppFolders(wanted, records: records)
-            let turning = wanted.filter { !kept.contains($0.face.path) || $0.position != .app }
-            let result = turning.isEmpty ? nil : try await writer.deactivate(turning)
-            return answer(faces: faces, wanted: wanted, result: result, records: records, on: false, kept: kept)
+            return try await turnOff(ActivationTargets(families: families, folder: folder, tag: tag), in: context, writer: writer)
+        case .turnOn(let targets, let untilQuit):
+            return try await turnOn(targets, untilQuit: untilQuit, request, in: context, writer: writer)
+        case .turnOff(let targets):
+            return try await turnOff(targets, in: context, writer: writer)
         case .tagCreate(let name, let color):
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { throw CommandError.invalid("A tag needs a name.") }
-            var tagColor: TagColor?
-            if let color {
-                guard let known = TagColor(rawValue: color.lowercased()) else {
-                    throw CommandError.invalid("“\(color)” isn’t a tag colour. Use one of: \(TagColor.allCases.map(\.rawValue).joined(separator: ", ")).")
-                }
-                tagColor = known
-            }
+            let tagColor = try color.map(Self.color)
             if let existing = writer.data.tags.first(where: { Names.fold($0) == Names.fold(trimmed) }) {
                 return changes(changed: [], unchanged: [existing])
             }
@@ -178,6 +151,12 @@ public enum WriteRunner {
             let changed = ids.filter { has.contains($0) != adding }
             if !changed.isEmpty { writer.update { $0.setTag(tag, adding, for: changed) } }
             return changes(changed: changed, unchanged: ids.filter { has.contains($0) == adding })
+        case .tagColor(let typed, let color):
+            let tag = try Names.tag(typed, in: writer.data)
+            let color = try Self.color(color)
+            if writer.data.tagColors[tag] == color { return changes(changed: [], unchanged: [tag]) }
+            writer.update { $0.tagColors[tag] = color }
+            return changes(changed: [tag], unchanged: [])
         case .tagRename(let typed, let name):
             let tag = try Names.tag(typed, in: writer.data)
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -195,39 +174,89 @@ public enum WriteRunner {
             writer.deleteTags(Set(tags))
             return changes(changed: tags, unchanged: [])
         case .folderCreate(let name, let typedParent):
-            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { throw CommandError.invalid("A folder needs a name.") }
-            let parent = try typedParent.map { try Names.folder($0, in: writer.data) }
-            if let parent, !parent.apps.isEmpty {
-                throw CommandError.invalid("“\(parent.name)” is an app folder, which can’t hold folders. Nothing changed.")
-            }
-            if let parent, !writer.data.canHoldFolders(parent.id) {
-                throw CommandError.invalid("“\(writer.data.path(ofSet: parent.id))” is \(UserData.folderLevels) levels deep, the most there can be. Nothing changed.")
-            }
-            if let existing = writer.data.sets.first(where: { $0.parentID == parent?.id && Names.fold($0.name) == Names.fold(trimmed) }) {
-                return changes(changed: [], unchanged: [writer.data.path(ofSet: existing.id)])
+            let (trimmed, parent) = try newFolder(name, parent: typedParent, in: writer.data)
+            if let existing = clash(trimmed, in: parent?.id, writer.data) {
+                if existing.isSmart { throw CommandError.invalid("There’s already a smart folder called “\(existing.name)”. Nothing changed.") }
+                return changes(changed: [], unchanged: [existing.path])
             }
             writer.update { $0.addSet(named: trimmed, parentID: parent?.id) }
-            return changes(changed: [parent.map { "\(writer.data.path(ofSet: $0.id)) / \(trimmed)" } ?? trimmed], unchanged: [])
+            return changes(changed: [parent.map { "\($0.path) / \(trimmed)" } ?? trimmed], unchanged: [])
+        case .smartFolderCreate(let name, let typedParent, let matchAll, let rules):
+            guard !rules.isEmpty else { throw CommandError.invalid("A smart folder needs at least one --rule.") }
+            let (trimmed, parent) = try newFolder(name, parent: typedParent, in: writer.data)
+            if let existing = clash(trimmed, in: parent?.id, writer.data) {
+                throw CommandError.invalid("There’s already a folder called “\(existing.name)”. Nothing changed.")
+            }
+            writer.update { $0.addSmartSet(SmartSet(name: trimmed, parentID: parent?.id, matchAll: matchAll, rules: rules)) }
+            return changes(changed: [parent.map { "\($0.path) / \(trimmed)" } ?? trimmed], unchanged: [])
+        case .folderMove(let typed, let typedParent):
+            let folder = try Names.folder(typed, in: writer.data)
+            let parent = try typedParent.map { try Names.plainFolder($0, in: writer.data) }
+            if folder.parentID == parent?.id { return changes(changed: [], unchanged: [folder.path]) }
+            if let other = clash(folder.name, in: parent?.id, writer.data) {
+                throw CommandError.invalid("There’s already a folder called “\(other.name)” there. Nothing changed.")
+            }
+            let fits = folder.isSmart ? parent.map { writer.data.canHoldFolders($0.id) } ?? true : writer.data.canMove(set: folder.id, into: parent?.id)
+            guard fits else {
+                throw CommandError.invalid("“\(folder.name)” can’t go there: an app folder can’t hold folders or be in one, a folder can’t be in itself, and folders go \(UserData.folderLevels) levels deep. Nothing changed.")
+            }
+            writer.moveFolder(folder.item, to: parent?.id)
+            return changes(changed: [Names.folders(in: writer.data).first { $0.id == folder.id }?.path ?? folder.name], unchanged: [])
         case .folderRename(let typed, let name):
-            let set = try Names.folder(typed, in: writer.data)
+            let folder = try Names.folder(typed, in: writer.data)
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { throw CommandError.invalid("A folder needs a name.") }
-            if trimmed == set.name { return changes(changed: [], unchanged: [set.name]) }
-            if let other = writer.data.sets.first(where: { $0.id != set.id && $0.parentID == set.parentID && Names.fold($0.name) == Names.fold(trimmed) }) {
+            if trimmed == folder.name { return changes(changed: [], unchanged: [folder.name]) }
+            if let other = clash(trimmed, in: folder.parentID, writer.data, besides: folder.id) {
                 throw CommandError.invalid("There’s already a folder called “\(other.name)”. Nothing changed.")
             }
-            writer.renameFolder(set.id, to: trimmed)
+            if folder.isSmart {
+                writer.update { data in
+                    if let index = data.smartSets.firstIndex(where: { $0.id == folder.id }) { data.smartSets[index].name = trimmed }
+                }
+            } else {
+                writer.renameFolder(folder.id, to: trimmed)
+            }
             return changes(changed: [trimmed], unchanged: [])
         case .folderDelete(let typed):
             guard !typed.isEmpty else { throw CommandError.invalid("Give at least one folder.") }
             var seen = Set<UUID>()
-            let sets = try typed.map { try Names.folder($0, in: writer.data) }.filter { seen.insert($0.id).inserted }
-            writer.deleteFolders(Set(sets.map(\.id)))
-            return changes(changed: sets.map(\.name), unchanged: [])
+            let folders = try typed.map { try Names.folder($0, in: writer.data) }.filter { seen.insert($0.id).inserted }
+            let smart = Set(folders.filter(\.isSmart).map(\.id)), plain = Set(folders.filter { !$0.isSmart }.map(\.id))
+            if !smart.isEmpty { writer.deleteSmartFolders(smart) }
+            if !plain.isEmpty { writer.deleteFolders(plain) }
+            return changes(changed: folders.map(\.name), unchanged: [])
+        case .locationAdd(let path):
+            var isFolder: ObjCBool = false
+            guard path.hasPrefix("/"), FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue else {
+                throw CommandError(.notFound, "There’s no folder at \(path).")
+            }
+            if WatchedFolder.detectAppName(forPath: path) != nil {
+                throw CommandError.invalid("Adobe apps load the fonts in that folder. To see them, turn on “Show fonts installed for proofing in Adobe apps” in Cicero’s settings.")
+            }
+            let url = URL(fileURLWithPath: path, isDirectory: true)
+            let library = writer.data.fontLibraryLocation?.id
+            if let existing = writer.data.folders.first(where: { folder in
+                let relationship = FolderPath.relationship(between: folder.url, and: url)
+                return relationship == .same || (relationship == .contains && folder.id != library)
+            }) {
+                return changes(changed: [], unchanged: [existing.path])
+            }
+            try await writer.addLocation(url)
+            return changes(changed: [path], unchanged: [])
+        case .trash(let families):
+            let ids = try familyIDs(families, in: context)
+            try writer.askToTrash(ids)
+            return opened("trash", families: ids)
+        case .showConflicts:
+            try writer.showConflicts()
+            return opened("conflicts")
+        case .importFrom(let app):
+            try writer.startImport(from: app)
+            return opened("import")
         case .folderAdd(let typed, let families), .folderRemove(let typed, let families):
             let adding = if case .folderAdd = request.command { true } else { false }
-            let set = try Names.folder(typed, in: writer.data)
+            let set = try Names.plainFolder(typed, in: writer.data)
             let ids = try familyIDs(families, in: context)
             let changed = ids.filter { adding ? !set.families.contains($0) : (set.families.contains($0) || set.styles[$0] != nil) }
             if !changed.isEmpty { writer.update { $0.setMembership(adding, for: changed, in: set.id) } }
@@ -285,32 +314,93 @@ public enum WriteRunner {
         return try names.map { try Names.family($0, in: context).id }.filter { seen.insert($0).inserted }
     }
 
-    static let tagGone = CommandError.invalid("activate and deactivate no longer take --tag, so nothing changed. List the tagged families with cicero find --tag, then name them.")
+    static let needsApp = CommandError(.appNotOpen, "Cicero needs to be open for this. Open Cicero, then try again.")
 
-    static func onlineOnlyMembers(folder: String?, in context: LibraryContext) throws -> [String: [String]] {
-        guard let folder else { return [:] }
-        let members = context.data.members(ofSet: try Names.folder(folder, in: context.data).id)
-        return context.library.onlineOnlyPaths(ofMembers: members.families, styles: members.styles)
+    private static func opened(_ what: String, families: [String]? = nil) -> JSON {
+        var answer = JSONObject.answer()
+        answer.set("openedInCicero", what)
+        if let families { answer.set("families", families) }
+        return answer.json
     }
 
-    static func targets(families: [String], folder: String?, in context: LibraryContext) throws -> (faces: [LibraryFace], title: String) {
-        guard [!families.isEmpty, folder != nil].count(where: \.self) == 1 else {
-            throw CommandError.invalid("Give families or --folder: one of them.")
+    private static func color(_ typed: String) throws -> TagColor {
+        guard let known = TagColor(rawValue: typed.lowercased()) else {
+            throw CommandError.invalid("“\(typed)” isn’t a tag colour. Use one of: \(TagColor.allCases.map(\.rawValue).joined(separator: ", ")).")
         }
-        if let folder {
-            let set = try Names.folder(folder, in: context.data)
-            let members = context.data.members(ofSet: set.id).families
-            let families = context.listedFamilies.filter { members.contains($0.id) }
-            let lookup = context.data.lookup(ofSetSubtree: set.id)
-            return (families.flatMap { family in family.faces.filter { lookup.contains(style: $0.face.postScriptName, of: family.id) } }, "“\(set.name)”")
+        return known
+    }
+
+    private static func newFolder(_ name: String, parent typed: String?, in data: UserData) throws -> (name: String, parent: Names.Folder?) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw CommandError.invalid("A folder needs a name.") }
+        guard let typed else { return (trimmed, nil) }
+        let parent = try Names.folder(typed, in: data)
+        guard !parent.isSmart else { throw CommandError.invalid("“\(parent.name)” is a smart folder, which can’t hold folders. Nothing changed.") }
+        guard data.sets.first(where: { $0.id == parent.id })?.apps.isEmpty == true else {
+            throw CommandError.invalid("“\(parent.name)” is an app folder, which can’t hold folders. Nothing changed.")
         }
-        let ids = try familyIDs(families, in: context)
-        let found = ids.compactMap { id in context.listedFamilies.first { $0.id == id } }
-        return (found.flatMap(\.faces), found.count == 1 ? found[0].name : "\(found.count.plain) families")
+        guard data.canHoldFolders(parent.id) else {
+            throw CommandError.invalid("“\(parent.path)” is \(UserData.folderLevels) levels deep, the most there can be. Nothing changed.")
+        }
+        return (trimmed, parent)
+    }
+
+    private static func clash(_ name: String, in parent: UUID?, _ data: UserData, besides id: UUID? = nil) -> Names.Folder? {
+        Names.folders(in: data).first { $0.id != id && $0.parentID == parent && Names.fold($0.name) == Names.fold(name) }
+    }
+
+    // MARK: On and off
+
+    private static func turnOn(_ targets: ActivationTargets, untilQuit: Bool, _ request: WriteRequest, in context: LibraryContext, writer: Writer) async throws -> JSON {
+        if untilQuit, !writer.isApp {
+            throw CommandError(.appNotOpen, "--until-quit needs Cicero open: Cicero turns those fonts off when it quits. Open Cicero, or leave out --until-quit.")
+        }
+        func canTurnOn(_ face: LibraryFace) -> Bool { untilQuit ? face.canActivateTemporarily : face.canActivate }
+        var context = context
+        var found = try targets.find(in: context, allowingOnlineOnly: true)
+        let unlisted = found.onlineOnly.values.flatMap(\.self)
+        if !unlisted.isEmpty {
+            let cloud = Reachability.onlineOnly(among: unlisted + found.faces.map(\.face.path))
+            if !request.confirmed, !cloud.paths.isEmpty {
+                let count = Set(found.faces.filter(canTurnOn).map(\.face.familyName)).union(found.onlineOnly.keys).count
+                throw onlineOnlyQuestion(cloud, also: writer.data.asksBeforeActivatingMany && count > UserData.manyFamilies ? manyNote(count) : "")
+            }
+            try await download(cloud.paths, writer: writer)
+            let library = await writer.rescan(shown: request.shown)
+            if Task.isCancelled { throw CommandError(.failed, "The command stopped, so nothing changed.") }
+            if let library { context = LibraryContext(library: library, data: writer.data, shown: request.shown, environment: context.environment) }
+            found = try targets.find(in: context, allowingOnlineOnly: false)
+        }
+        let wanted = found.faces.filter(canTurnOn)
+        let online = Reachability.onlineOnly(among: wanted.map(\.face.path))
+        let many = ActivationQuestions.many(for: wanted, title: found.title, temporarily: untilQuit, data: writer.data)
+        if !request.confirmed, !online.paths.isEmpty {
+            throw onlineOnlyQuestion(online, also: many.map { manyNote($0.families) } ?? "")
+        }
+        if !request.confirmed, let prompt = many {
+            throw CommandError(.needsConfirmation, "Turning on \(prompt.families.plain) families asks first. Add --yes to turn them on.",
+                               question: .init(kind: "manyFamilies", title: "Activate \(prompt.families.plain) Families?",
+                                               message: "Apps load every font that’s on as they open, so this many at once can slow them down."))
+        }
+        try await download(online.paths, writer: writer)
+        if Task.isCancelled { throw CommandError(.failed, "The command stopped, so nothing changed.") }
+        let records = writer.data.records
+        let result = wanted.isEmpty ? nil : try await writer.activate(wanted, untilQuit: untilQuit)
+        return answer(faces: found.faces, wanted: wanted, result: result, records: records, on: true, missing: found.missing)
+    }
+
+    private static func turnOff(_ targets: ActivationTargets, in context: LibraryContext, writer: Writer) async throws -> JSON {
+        let found = try targets.find(in: context, allowingOnlineOnly: false)
+        let wanted = found.faces.filter(\.canDeactivate)
+        let records = writer.data.records
+        let kept = ActivationEngine.inSharedAppFolders(wanted, records: records)
+        let turning = wanted.filter { !kept.contains($0.face.path) || $0.position != .app }
+        let result = turning.isEmpty ? nil : try await writer.deactivate(turning)
+        return answer(faces: found.faces, wanted: wanted, result: result, records: records, on: false, kept: kept)
     }
 
     static func answer(faces: [LibraryFace], wanted: [LibraryFace], result: ActivationResult?, records: ActivationRecords, on: Bool,
-                       kept: Set<String> = []) -> JSON {
+                       kept: Set<String> = [], missing: [String] = []) -> JSON {
         let failedFiles = result.map { FailedFiles($0, faces: wanted, records: records) }
         var order: [String] = []
         var seen = Set<String>()
@@ -342,6 +432,12 @@ public enum WriteRunner {
                 object.set("reason", "Its folder is shared, so it stays on in \(face.app.map(FaceState.appDescription) ?? "its app").")
                 failed.append(object.json)
             }
+        }
+        for name in missing {
+            var object = JSONObject()
+            object.set("family", name)
+            object.set("reason", "It isn’t in the library.")
+            failed.append(object.json)
         }
         return changes(changed: changed, unchanged: unchanged, failed: failed)
     }

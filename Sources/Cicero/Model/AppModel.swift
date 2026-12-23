@@ -17,6 +17,7 @@ final class AppModel {
     @ObservationIgnored let store: UserDataStore
     @ObservationIgnored private let appLock: AppLock?
     @ObservationIgnored private var commandRequests: CommandRequests?
+    @ObservationIgnored var showLibraryWindow: () -> Void = {}
     @ObservationIgnored private(set) var lastEndedScan = 0
     @ObservationIgnored private let launchEngine: ActivationEngine
     @ObservationIgnored let languages: LanguageCatalog
@@ -343,7 +344,7 @@ final class AppModel {
     // Operations run one at a time, or their changes to the records would overwrite each other.
     @ObservationIgnored private var operation: Task<Void, Never>?
     @ObservationIgnored private var lastScan = Date.distantPast
-    @ObservationIgnored private var scanCount = 0
+    @ObservationIgnored private(set) var scanCount = 0
     @ObservationIgnored private var revealProgress: Task<Void, Never>?
     @ObservationIgnored private var latestProgress: ScanProgress?
     @ObservationIgnored private var progressDue = false

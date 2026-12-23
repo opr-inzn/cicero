@@ -163,7 +163,7 @@ public enum FindCommand {
             tests.append(filters.filter(for: .tag(try Names.tag(tag, in: context.data))))
         }
         if let folder = options.folder {
-            tests.append(filters.filter(for: .set(try Names.folder(folder, in: context.data).id)))
+            tests.append(filters.filter(for: try Names.folder(folder, in: context.data).item))
         }
         if let location = options.location {
             tests.append(filters.filter(for: .folder(try Names.location(location, in: context.data).id)))

@@ -12,7 +12,7 @@ public enum CompletionNames {
         guard let saved = try? LibraryContext.loadUserData(environment) else { return [] }
         switch kind {
         case .tags: return saved.tags
-        case .folders: return saved.sets.map { saved.path(ofSet: $0.id) }
+        case .folders: return Names.folders(in: saved).map(\.path)
         case .locations: return saved.namedFolders.map(\.displayName)
         case .classes: return saved.classificationNames
         case .coverage:
