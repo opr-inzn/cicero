@@ -24,6 +24,9 @@ public enum WriteCommand: Codable, Sendable, Equatable {
     case folderRemove(folder: String, families: [String])
     case folderRename(folder: String, name: String)
     case folderDelete(folders: [String])
+    // Not folderRename and folderDelete: an open Cicero from before smart folders had names here would take another folder of that name and delete it.
+    case anyFolderRename(folder: String, name: String)
+    case anyFolderDelete(folders: [String])
     case rate(families: [String], stars: Int)
     case note(family: String, text: String, append: Bool)
     case rescan
@@ -44,7 +47,7 @@ public enum WriteCommand: Codable, Sendable, Equatable {
 
     public var needsLibrary: Bool {
         switch self {
-        case .tagCreate, .tagRename, .tagDelete, .tagColor, .folderCreate, .smartFolderCreate, .folderMove, .folderRename, .folderDelete, .locationAdd, .rescan: false
+        case .tagCreate, .tagRename, .tagDelete, .tagColor, .folderCreate, .smartFolderCreate, .folderMove, .folderRename, .folderDelete, .anyFolderRename, .anyFolderDelete, .locationAdd, .rescan: false
         default: true
         }
     }
@@ -202,8 +205,9 @@ public enum WriteRunner {
             }
             writer.moveFolder(folder.item, to: parent?.id)
             return changes(changed: [Names.folders(in: writer.data).first { $0.id == folder.id }?.path ?? folder.name], unchanged: [])
-        case .folderRename(let typed, let name):
-            let folder = try Names.folder(typed, in: writer.data)
+        case .folderRename(let typed, let name), .anyFolderRename(let typed, let name):
+            let smartToo = if case .anyFolderRename = request.command { true } else { false }
+            let folder = try Names.folder(typed, in: writer.data, smartToo: smartToo)
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { throw CommandError.invalid("A folder needs a name.") }
             if trimmed == folder.name { return changes(changed: [], unchanged: [folder.name]) }
@@ -218,10 +222,11 @@ public enum WriteRunner {
                 writer.renameFolder(folder.id, to: trimmed)
             }
             return changes(changed: [trimmed], unchanged: [])
-        case .folderDelete(let typed):
+        case .folderDelete(let typed), .anyFolderDelete(let typed):
+            let smartToo = if case .anyFolderDelete = request.command { true } else { false }
             guard !typed.isEmpty else { throw CommandError.invalid("Give at least one folder.") }
             var seen = Set<UUID>()
-            let folders = try typed.map { try Names.folder($0, in: writer.data) }.filter { seen.insert($0.id).inserted }
+            let folders = try typed.map { try Names.folder($0, in: writer.data, smartToo: smartToo) }.filter { seen.insert($0.id).inserted }
             let smart = Set(folders.filter(\.isSmart).map(\.id)), plain = Set(folders.filter { !$0.isSmart }.map(\.id))
             if !smart.isEmpty { writer.deleteSmartFolders(smart) }
             if !plain.isEmpty { writer.deleteFolders(plain) }

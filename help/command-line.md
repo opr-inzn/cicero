@@ -309,7 +309,7 @@ A family whose files are all online only isn’t in the library until you downlo
 
 ### Does the command change anything?
 
-Only `activate`, `deactivate`, `tag`, `folder`, `location`, `rate` and `note` change things. `trash` and `import` open Cicero, where you decide. The other commands only read what Cicero saved. `compare` writes only its picture, and `export` only its copies. `--rescan`, while Cicero is closed, updates Cicero’s saved list of fonts, as Cicero would at its next launch. The options for hidden fonts don’t change Cicero’s settings.
+Only `activate`, `deactivate`, `tag`, `folder`, `location`, `rate` and `note` change things. `trash`, `import` and `show` open Cicero, where you decide. The other commands only read what Cicero saved. `compare` writes only its picture, and `export` only its copies. `--rescan`, while Cicero is closed, updates Cicero’s saved list of fonts, as Cicero would at its next launch. The options for hidden fonts don’t change Cicero’s settings.
 
 ### What if the command stops while it turns fonts on or off?
 

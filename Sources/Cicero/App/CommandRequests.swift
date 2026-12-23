@@ -1,3 +1,4 @@
+import AppKit
 import CiceroCommands
 import CiceroCore
 import Foundation
@@ -130,10 +131,15 @@ final class AppRequestWriter: Writer {
     }
 
     func askToTrash(_ families: [Family]) throws {
-        let hidden = families.filter { model.library.family($0.id) == nil }
-        guard hidden.isEmpty else {
-            throw CommandError(.failed, "Cicero’s settings hide \(hidden.map(\.id).joined(separator: ", ")), so nothing was asked. Show those fonts in Cicero’s settings, then try again.")
+        let shown = Dictionary(families.compactMap { model.library.family($0.id) }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let hidden = families.filter { family in
+            let paths = Set(shown[family.id]?.faces.flatMap { [$0.face.path] + $0.otherCopies } ?? [])
+            return !paths.isSuperset(of: family.faces.map(\.face.path)) || paths.isEmpty
         }
+        guard hidden.isEmpty else {
+            throw CommandError(.failed, "Cicero’s settings hide fonts of \(hidden.map(\.id).joined(separator: ", ")), so nothing was asked. Show those fonts in Cicero’s settings, then try again.")
+        }
+        let families = families.compactMap { shown[$0.id] }
         guard model.engine.trashPlan(for: families.flatMap(\.faces).filter { !$0.isMissingFile }, onlineOnly: model.onlineOnlyStylePaths(of: families, in: []).sorted(),
                                      removing: families.map(\.id), in: model.library, title: "") != nil else {
             throw CommandError(.failed, "Fonts that come with macOS or an app can’t be moved to the Trash.")
@@ -149,11 +155,12 @@ final class AppRequestWriter: Writer {
 
     func startImport(from app: ImportApp) throws {
         guard model.job == nil else { throw CommandError(.busy, "Cicero is busy with an import, a backup or another long task. Nothing changed. Try again when it’s done.") }
-        guard !model.isShowingPrompt else { throw CommandError(.busy, "Cicero is asking something already. Answer it in Cicero, then try again.") }
+        guard !model.isShowingPrompt, NSApp.modalWindow == nil else { throw CommandError(.busy, "Cicero is asking something already. Answer it in Cicero, then try again.") }
         model.showLibraryWindow()
         // From the run loop, after the answer: the panel for choosing a library is modal, and would keep the command and every later one waiting.
         RunLoop.main.perform { [model] in
             MainActor.assumeIsolated {
+                guard model.job == nil, !model.isShowingPrompt, NSApp.modalWindow == nil else { return }
                 switch app {
                 case .fontExplorer: model.importFromFontExplorer()
                 case .fontBase: model.importFromFontBase()

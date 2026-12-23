@@ -820,7 +820,7 @@ struct Folder: AsyncParsableCommand {
         @OptionGroup var common: CommonOptions
 
         static let effect = Effect.renames
-        func change() throws -> WriteCommand { .folderRename(folder: try FolderID.of(folder), name: name) }
+        func change() -> WriteCommand { .anyFolderRename(folder: folder, name: name) }
     }
 
     struct Delete: Changing {
@@ -835,7 +835,7 @@ struct Folder: AsyncParsableCommand {
         @OptionGroup var common: CommonOptions
 
         static let effect = Effect.removes
-        func change() throws -> WriteCommand { .folderDelete(folders: try folders.map(FolderID.of)) }
+        func change() -> WriteCommand { .anyFolderDelete(folders: folders) }
     }
 }
 

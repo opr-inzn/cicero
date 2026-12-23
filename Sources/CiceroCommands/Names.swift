@@ -1,13 +1,6 @@
 import CiceroCore
 import Foundation
 
-public enum FolderID {
-    // The id, not the name: an open Cicero from before smart folders had names here would take another folder of that name and delete it.
-    public static func of(_ typed: String) throws -> String {
-        try Names.folder(typed, in: try LibraryContext.loadUserData(.current())).id.uuidString
-    }
-}
-
 enum Names {
     static let suggestionCount = 5
 
@@ -88,8 +81,8 @@ enum Names {
         return set
     }
 
-    static func folder(_ typed: String, in data: UserData) throws -> Folder {
-        let folders = folders(in: data)
+    static func folder(_ typed: String, in data: UserData, smartToo: Bool = true) throws -> Folder {
+        let folders = folders(in: data).filter { smartToo || !$0.isSmart }
         if let id = UUID(uuidString: typed), let folder = folders.first(where: { $0.id == id }) { return folder }
         func folded(_ path: String) -> String { path.split(separator: "/").map { fold(String($0)) }.joined(separator: "/") }
         let key = fold(typed), path = folded(typed)
