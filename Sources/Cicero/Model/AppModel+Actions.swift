@@ -583,7 +583,7 @@ extension AppModel {
     }
 
     func setInstallsIntoFontLibrary(_ on: Bool) {
-        guard !syncOn, !syncBusy, syncReady, on != data.installsIntoFontLibrary else { return }
+        guard (!syncOn || on), !syncBusy, syncReady, on != data.installsIntoFontLibrary else { return }
         var changed = data
         if on {
             if let location = changed.takeBackFontLibrary() { deselect { $0 == .folder(location.id) } }
@@ -612,24 +612,25 @@ extension AppModel {
         panel.message = String(localized: "Choose Cicero’s Library or the folder where you want to keep it.")
         panel.directoryURL = data.fontLibrary?.url.deletingLastPathComponent()
         let current = data.fontLibrary?.url, folders = data.scannedFolders(), locations = locations
-        let checker = FontLibraryFolderCheck { url in
-            ActivationEngine.refusal(forFontLibraryAt: url, current: current, folders: folders, locations: locations)
-        }
+        let checker = FontLibraryFolderCheck()
         panel.delegate = checker
         let response = panel.runModal()
         withExtendedLifetime(checker) {}
         guard response == .OK, let url = panel.url?.standardizedFileURL else { return }
         guard syncOn == reconnect, !syncBusy, job == nil else { return }
-        syncBusy = true
+        sync.busy = true
         Task {
-            defer { syncBusy = false }
+            defer { sync.busy = false }
             let shared = await Task.detached { ActivationEngine.sharedLibrary(in: url) }.value
+            let refusal = await Task.detached {
+                ActivationEngine.refusal(forFontLibraryAt: shared ?? url, current: current, folders: folders, locations: locations)
+            }.value
+            if let refusal { return showToast(refusal) }
             if let shared {
-                if let reason = ActivationEngine.refusal(forFontLibraryAt: shared, current: current, folders: folders, locations: locations) {
-                    return showToast(reason)
-                }
-                if reconnect, let problem = await syncService?.checkFolder(shared) {
-                    syncStatus = .problem(problem)
+                let hasFonts = await Task.detached { current.map { ActivationEngine.hasFontFiles(in: $0) } ?? false }.value
+                if reconnect, let problem = await sync.service?.checkFolder(shared) {
+                    sync.status = .problem(problem)
+                    if let message = syncMessage { showToast(message) }
                     return
                 }
                 await enqueued { model in
@@ -639,24 +640,26 @@ extension AppModel {
                         model.data.records = result.records
                         if result.failed { model.showToast(String(localized: "Some fonts couldn’t be reactivated. Turn them on again.")) }
                     } else {
-                        model.data.keepFontLibraryAsLocation(hasFonts: current.map(model.fontLibraryHasFonts) ?? false)
+                        model.data.keepFontLibraryAsLocation(hasFonts: hasFonts || current.map { url in model.data.records.inPlace.contains { $0.hasPrefix(url.path + "/") } } == true)
+                        model.sync.status = .off
                     }
                     model.data.installsIntoFontLibrary = true
                     model.data.fontLibraryPath = shared.path
                     model.watchSync()
+                    model.scheduleSync()
                     model.rescanQuietly()
                 }
                 return
             }
             guard !reconnect else { return showToast(String(localized: "Choose the folder that contains “Cicero Sync”.")) }
-            let destination = ActivationEngine.fontLibraryFolder(in: url)
+            let destination = await Task.detached { ActivationEngine.fontLibraryFolder(in: url) }.value
             let files = await Task.detached(priority: .userInitiated) { current.map { ActivationEngine.filesToMove(in: $0, locations: locations) } ?? [] }.value
             guard await downloadFirst(files, files: .files, to: .move) else { return }
             await enqueued { model in
                 guard model.job == nil, model.data.fontLibrary?.url == current else { return }
                 let result = await model.engine.moveFontLibrary(to: destination, records: model.data.records)
                 let moved = result.succeeded > 0 || result.failed.isEmpty
-                if moved { model.data.fontLibraryPath = destination.path }
+                if moved { model.data.fontLibraryPath = destination.path; model.sync.status = .off }
                 model.finish(result)
                 // What the move wrote down goes only once the new path is on the disk, so a stop in between still has it.
                 if moved {
@@ -2609,20 +2612,7 @@ extension AppModel {
 }
 
 private final class FontLibraryFolderCheck: NSObject, NSOpenSavePanelDelegate {
-    let refusal: (URL) -> String?
-
-    init(refusal: @escaping (URL) -> String?) {
-        self.refusal = refusal
-    }
-
     func panel(_ sender: Any, validate url: URL) throws {
-        let url = url.standardizedFileURL
-        if let reason = refusal(url) {
-            throw NSError(domain: "Cicero", code: 1, userInfo: [
-                NSLocalizedDescriptionKey: String(localized: "Cicero’s Library can’t be placed in “\(url.lastPathComponent)”."),
-                NSLocalizedRecoverySuggestionErrorKey: reason,
-            ])
-        }
         guard let service = ActivationEngine.cloudService(syncing: url) else { return }
         let alert = NSAlert()
         alert.alertStyle = .warning

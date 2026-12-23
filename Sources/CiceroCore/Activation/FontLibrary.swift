@@ -387,7 +387,7 @@ extension ActivationEngine {
             (try? FileManager.default.attributesOfItem(atPath: SyncFolder(library: url).url.path)[.type] as? FileAttributeType) == .typeDirectory
         }
         if shared(folder) { return folder }
-        let children = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles)) ?? []
+        let children = (try? Reachability.listing { try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles) }) ?? []
         let matches = children.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true && shared($0) }.map { folder.appendingPathComponent($0.lastPathComponent, isDirectory: true) }
         return matches.count == 1 ? matches.first : nil
     }
@@ -401,13 +401,15 @@ extension ActivationEngine {
         let session = records.temporary.keys.filter(isInFontLibrary)
         func present(_ path: String) -> Bool { Self.exists(moved(path)) && !Reachability.isOnlineOnly(moved(path)) }
         let installed = persistent.filter(present), temporary = session.filter(present)
-        if !installed.isEmpty { _ = await registrar.unregister(installed.map(Self.url), scope: .persistent) }
-        if !temporary.isEmpty { _ = await registrar.unregister(temporary.map(Self.url), scope: .session) }
+        if !persistent.isEmpty { _ = await registrar.unregister(persistent.map(Self.url), scope: .persistent) }
+        if !session.isEmpty { _ = await registrar.unregister(session.map(Self.url), scope: .session) }
         let failed = installed.isEmpty ? [] : await registrar.register(installed.map { Self.url(moved($0)) }, scope: .persistent)
         let failedTemporary = temporary.isEmpty ? [] : await registrar.register(temporary.map { Self.url(moved($0)) }, scope: .session)
         records.inPlace = Set(records.inPlace.map(moved))
         records.temporary = Dictionary(records.temporary.map { (moved($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
         records.installedCopies = Dictionary(records.installedCopies.map { (moved($0.key), moved($0.value)) }, uniquingKeysWith: { first, _ in first })
+        records.inPlace.subtract(failed)
+        for path in failedTemporary { records.temporary[path] = nil }
         return (records, !failed.isEmpty || !failedTemporary.isEmpty)
     }
 

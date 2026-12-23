@@ -717,6 +717,7 @@ private struct NoteRow: View {
     @State private var text = ""
     @State private var loaded = ""
     @State private var editing: String?
+    @State private var editor = UUID()
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -737,8 +738,10 @@ private struct NoteRow: View {
             load()
         }
         .onChange(of: model.note(of: family)) { if editing == family.id, !isFocused || text == loaded { load() } }
-        .onChange(of: isFocused) { if !isFocused { save() } }
-        .onDisappear(perform: save)
+        .onChange(of: isFocused) {
+            if isFocused { model.syncEditors.insert(editor) } else { save(); model.syncEditors.remove(editor) }
+        }
+        .onDisappear { save(); model.syncEditors.remove(editor) }
         .task(id: text) {
             try? await Task.sleep(for: .seconds(1))
             if !Task.isCancelled { save() }

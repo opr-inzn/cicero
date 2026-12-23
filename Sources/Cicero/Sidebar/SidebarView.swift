@@ -1071,6 +1071,7 @@ private struct SidebarRenameField: View {
     let row: SidebarRow
     let highlight: SidebarHighlight
     @State private var name: String
+    @State private var editor = UUID()
 
     init(row: SidebarRow, highlight: SidebarHighlight) {
         self.row = row
@@ -1080,6 +1081,8 @@ private struct SidebarRenameField: View {
 
     var body: some View {
         RenameTextField(text: $name, onCommit: commit, onCancel: { highlight.renaming = nil })
+            .onAppear { model.syncEditors.insert(editor) }
+            .onDisappear { model.syncEditors.remove(editor) }
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 

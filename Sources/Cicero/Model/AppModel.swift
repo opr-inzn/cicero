@@ -1,6 +1,7 @@
 import AppKit
 import CoreText
 import Observation
+import Network
 import CiceroCore
 
 struct SelectedStyle: Hashable {
@@ -100,25 +101,16 @@ final class AppModel {
     private(set) var expectedFamilyIDs: Set<String> = []
     private(set) var expectedFacePositions: [FaceID: SwitchPosition] = [:]
 
-    var syncStatus = LibrarySync.Status.off {
-        didSet {
-            if oldValue != syncStatus, let message = syncMessage { showToast(message) }
-        }
-    }
-    var syncReady = false
-    var syncBusy = false
-    var syncOn = false
-    var syncCheckedRevision = -1
-    var syncQuestion: SyncQuestion?
-    var syncMacs: [String] = []
-    var lastExchange: Date?
-    @ObservationIgnored var syncService: LibrarySync?
+    let sync = SyncFlow(appPath: AppModel.localApp)
+    var syncEditors = Set<UUID>()
+    var syncReady: Bool { sync.ready }
+    var syncOn: Bool { sync.on }
+    var syncBusy: Bool { sync.busy }
+    var syncStatus: LibrarySync.Status { sync.status }
     @ObservationIgnored var syncDelay: Task<Void, Never>?
     @ObservationIgnored var syncTimer: Task<Void, Never>?
     @ObservationIgnored var syncWatcher: FolderWatcher?
-    @ObservationIgnored var syncEdit = Date()
-    @ObservationIgnored var syncNeedsSave = false
-    @ObservationIgnored var syncRevision = 0
+    @ObservationIgnored let network = NWPathMonitor()
 
     // MARK: User data
 
@@ -135,9 +127,7 @@ final class AppModel {
                 return showToast(store.readOnlyMessage)
             }
             store.save(data)
-            syncRevision &+= 1
-            syncEdit = Date()
-            scheduleSync()
+            if sync.changed(from: oldValue, to: data) { scheduleSync() }
             keepListSettings()
             // The activation records at once: macOS has the change already, and a Cicero that stopped in that moment (killed, crashed, the Mac switched off) would find fonts on that it didn't know it had turned on, and those on until it quits left on.
             if data.records != oldValue.records { store.flushAsync() }
@@ -597,7 +587,8 @@ final class AppModel {
     }
 
     private func prepareToQuit() {
-        syncReady = false
+        sync.quit(support: locations.support)
+        network.cancel()
         syncDelay?.cancel()
         syncTimer?.cancel()
         syncWatcher = nil
