@@ -686,7 +686,7 @@ extension AppModel {
                 if moved {
                     if copy {
                         model.sync.busy = false
-                        await model.runSync(.leave)
+                        await model.sync.run(.leave, on: model)
                         model.sync.busy = true
                         if model.syncOn {
                             _ = await model.engine.finishLibraryMove(libraryPath: model.data.fontLibraryPath, records: model.data.records)

@@ -100,16 +100,17 @@ extension ActivationEngine {
         for name in try Reachability.listing({ try fm.subpathsOfDirectory(atPath: fontLibrary.path) }) {
             let file = fontLibrary.appendingPathComponent(name)
             guard !file.path.hasPrefix(sync), !isInInactiveFolder(file.path) else { continue }
+            let font = FontFormat.fileExtensions.contains(file.pathExtension.lowercased())
+            guard font || Self.isFolder(file.path) else { continue }
             if Reachability.isOnlineOnly(file.path) { throw POSIXError(.EAGAIN) }
-            guard FontFormat.fileExtensions.contains(file.pathExtension.lowercased()),
-                  try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
+            guard font, try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
             guard let original = SharedFontStamp(file.path) else { throw POSIXError(.ESTALE) }
             let copy = staging.appendingPathComponent(name)
             try fm.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
             try fm.copyItem(at: file, to: copy)
             originals[file.path] = original
         }
-        guard Self.isFolder(fontLibrary.path), originals.allSatisfy({ SharedFontStamp($0.key) == $0.value }) else { throw POSIXError(.ESTALE) }
+        guard Self.isFolder(fontLibrary.path), originals.allSatisfy({ SharedFontStamp($0.key, previous: $0.value) == $0.value }) else { throw POSIXError(.ESTALE) }
         let existed = Self.exists(destination.path)
         if existed && !Self.removeIfEmpty(destination.path) { throw POSIXError(.EEXIST) }
         guard Self.renameExclusively(staging.path, to: destination.path) else {
@@ -312,6 +313,16 @@ extension ActivationEngine {
             let persistent = move.persistent.map(moved).filter(isOn), session = move.session.map(moved).filter(isOn)
             if !persistent.isEmpty { _ = await registrar.unregister(persistent.map(Self.url), scope: .persistent) }
             if !session.isEmpty { _ = await registrar.unregister(session.map(Self.url), scope: .session) }
+        }
+        if complete, move.copy == true, Self.isFolder(new) {
+            for (file, source) in Self.fileMoves(Self.url(new), to: Self.url(old)) {
+                guard FontFormat.fileExtensions.contains(file.pathExtension.lowercased()),
+                      ActivationEngine.isIdenticalCopy(file.path, of: source.path) else { continue }
+                Self.unlock(file)
+                try? fm.removeItem(at: file)
+            }
+            Self.removeEmptyFolders(new)
+            if move.newWasThere { try? fm.createDirectory(atPath: new, withIntermediateDirectories: false) }
         }
         if complete && move.copy != true {
             Self.removeHalfCopies(in: old, except: Set(move.kept))
