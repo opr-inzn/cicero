@@ -100,6 +100,22 @@ enum Names {
         throw CommandError(.notFound, "No location is called “\(typed)”.", suggestions: suggestions(for: typed, among: folders.map(\.displayName)))
     }
 
+    static func language(_ typed: String, in context: LibraryContext) throws -> Language {
+        let languages = context.languages?.languages ?? []
+        let key = fold(typed)
+        if let language = languages.first(where: { $0.id == key }) { return language }
+        let found = languages.filter { fold($0.name) == key || $0.autonym.map(fold) == key }
+        if found.count == 1 { return found[0] }
+        if found.count > 1 {
+            throw CommandError(.ambiguous, "More than one language is called “\(typed)”. Use its id.", suggestions: found.map(\.id))
+        }
+        for word in ["modern", "standard"] {
+            if let language = languages.first(where: { fold($0.name) == "\(word) \(key)" }) { return language }
+        }
+        throw CommandError(.notFound, "No language is called “\(typed)”. See cicero list languages.",
+                           suggestions: suggestions(for: typed, among: languages.map(\.name)))
+    }
+
     // MARK: Near names
 
     static func suggestions(for typed: String, among names: [String]) -> [String] {

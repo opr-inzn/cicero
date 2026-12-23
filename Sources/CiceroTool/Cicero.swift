@@ -14,7 +14,7 @@ struct Cicero: AsyncParsableCommand {
             makes them itself. Add --json for answers that scripts and agents read; their fields are in the help page.
             """,
         version: Version.text,
-        subcommands: [Status.self, Find.self, CoverageCheck.self, Compare.self, List.self, Activate.self, Deactivate.self, Tag.self, Folder.self,
+        subcommands: [Status.self, Find.self, CoverageCheck.self, Compare.self, Similar.self, Features.self, Document.self, List.self, Activate.self, Deactivate.self, Tag.self, Folder.self,
                       Rate.self, Note.self, MCPServer.self]
     )
 
@@ -217,6 +217,9 @@ struct FindArguments: ParsableArguments {
     @Option(help: ArgumentHelp("With --text or --set: families may lack up to this many characters.", valueName: "n"))
     var missing: Int?
 
+    @Option(help: "Families whose regular style has the characters of this language, by its name or ISO 639-3 code (see cicero list languages).", completion: .names(.languages))
+    var language: String?
+
     @Option(help: "Families with this tag.", completion: .tags)
     var tag: String?
 
@@ -256,6 +259,7 @@ struct FindArguments: ParsableArguments {
         options.text = text
         options.set = set
         options.missing = missing
+        options.language = language
         options.tag = tag
         options.folder = folder
         options.location = location
@@ -393,15 +397,90 @@ struct Compare: Answering {
     }
 }
 
+struct Similar: Answering {
+    static let configuration = CommandConfiguration(
+        abstract: "Find the families that look most like a family.",
+        discussion: "The 12 closest in the library, the closest first, as Show Similar Fonts in Cicero. Compares the shapes of the letters. To see them side by side, give their names to cicero compare."
+    )
+
+    @Argument(help: "A family’s name.", completion: .families)
+    var family: String
+
+    @Option(help: "Compare this style: its name or PostScript name. Without it, the regular style.", completion: .names(.styles))
+    var style: String?
+
+    @OptionGroup(title: "Hidden fonts") var hidden: ShownOptions
+    @OptionGroup var common: CommonOptions
+
+    static let effect = Effect.reads
+
+    func result() async throws -> JSON {
+        try SimilarCommand.run(family: family, style: style, in: try await load(common, hidden))
+    }
+
+    func run() async throws {
+        try await answer(common, text: Text.similar, result)
+    }
+}
+
+struct Features: Answering {
+    static let configuration = CommandConfiguration(
+        abstract: "List a style’s OpenType features.",
+        discussion: "The features you can turn on, in the groups of Cicero’s Features panel, with their names and OpenType tags. A feature of an old Apple font has no tag."
+    )
+
+    @Argument(help: "A family’s name.", completion: .families)
+    var family: String
+
+    @Option(help: "The style: its name or PostScript name. Without it, the regular style.", completion: .names(.styles))
+    var style: String?
+
+    @OptionGroup(title: "Hidden fonts") var hidden: ShownOptions
+    @OptionGroup var common: CommonOptions
+
+    static let effect = Effect.reads
+
+    func result() async throws -> JSON {
+        try FeaturesCommand.run(family: family, style: style, in: try await load(common, hidden))
+    }
+
+    func run() async throws {
+        try await answer(common, text: Text.features, result)
+    }
+}
+
+struct Document: Answering {
+    static let configuration = CommandConfiguration(
+        abstract: "Which fonts a document uses, and whether they’re on.",
+        discussion: "Reads PDF, InDesign (indd, indt, idml), Illustrator and Photoshop files. Each font is active, inactive (in the library, but off), onlineOnly or missing."
+    )
+
+    @Argument(help: "The document’s path.", completion: .file())
+    var file: String
+
+    @OptionGroup(title: "Hidden fonts") var hidden: ShownOptions
+    @OptionGroup var common: CommonOptions
+
+    static let effect = Effect.reads
+
+    func result() async throws -> JSON {
+        try DocumentCommand.run(path: file, in: try await load(common, hidden))
+    }
+
+    func run() async throws {
+        try await answer(common, text: Text.document, result)
+    }
+}
+
 extension ListCommand.What: ExpressibleByArgument {}
 extension CompareCommand.SampleSource: ExpressibleByArgument {}
 
 struct List: Answering {
     static let configuration = CommandConfiguration(
-        abstract: "List families, tags, folders, locations, foundries or coverage sets."
+        abstract: "List families, tags, folders, locations, foundries, coverage sets or languages."
     )
 
-    @Argument(help: ArgumentHelp("families, tags, folders, locations, foundries or coverage.", valueName: "what"))
+    @Argument(help: ArgumentHelp("families, tags, folders, locations, foundries, coverage or languages.", valueName: "what"))
     var what: ListCommand.What
 
     @Option(help: "How many families to show; 0 for all.")

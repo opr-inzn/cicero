@@ -274,6 +274,40 @@ enum Text {
         return lines.joined(separator: "\n")
     }
 
+    // MARK: similar, features, document
+
+    static func similar(_ answer: JSON) -> String {
+        let families = array(answer["families"])
+        let name = "\(string(answer["family"]) ?? "") \(string(answer["style"]) ?? "")"
+        guard !families.isEmpty else { return "No families look like \(name)." }
+        return "Most like \(name), the closest first:\n" + table(families.map {
+            ["  " + (string($0["name"]) ?? ""), string($0["foundry"]) ?? "", string($0["class"]) ?? "", onOff($0)]
+        })
+    }
+
+    static func features(_ answer: JSON) -> String {
+        let groups = array(answer["groups"])
+        let name = "\(string(answer["family"]) ?? "") \(string(answer["style"]) ?? "")"
+        guard !groups.isEmpty else { return "\(name) has no features to turn on." }
+        return groups.map { group in
+            "\(string(group["name"]) ?? ""):\n" + table(array(group["features"]).map { ["  " + (string($0["tag"]) ?? ""), string($0["name"]) ?? ""] })
+        }.joined(separator: "\n\n")
+    }
+
+    static func document(_ answer: JSON) -> String {
+        let fonts = array(answer["fonts"])
+        guard !fonts.isEmpty else { return "The document doesn’t list any fonts." }
+        return table(fonts.map { font in
+            let status = switch string(font["status"]) {
+            case "active": "on"
+            case "inactive": "off"
+            case "onlineOnly": "online only"
+            default: "missing"
+            }
+            return [string(font["name"]) ?? "", status + (bool(font["embedded"]) == true ? ", embedded" : "")]
+        })
+    }
+
     // MARK: list
 
     static func list(_ what: ListCommand.What, _ answer: JSON) -> String {
@@ -296,6 +330,10 @@ enum Text {
             let foundries = array(answer["foundries"])
             if foundries.isEmpty { return "No foundries." }
             return table(foundries.map { [string($0["name"]) ?? "", plural(int($0["familyCount"]) ?? 0, "family", "families")] })
+        case .languages:
+            return table(array(answer["languages"]).map {
+                [string($0["id"]) ?? "", string($0["name"]) ?? "", strings($0["scripts"]).joined(separator: ", ")]
+            })
         case .coverage:
             return table(array(answer["coverage"]).map {
                 [string($0["id"]) ?? "", string($0["name"]) ?? "", string($0["group"]) ?? "", plural(int($0["characterCount"]) ?? 0, "character", "characters")]
