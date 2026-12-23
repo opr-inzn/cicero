@@ -1,15 +1,37 @@
 import CryptoKit
 import Foundation
 
-struct SharedFontStamp: Hashable, Sendable, Codable {
+public struct SharedFileWait {
+    private var since: [String: ContinuousClock.Instant] = [:]
+
+    public init() {}
+
+    public mutating func confirmed(_ missing: Set<String>, at now: ContinuousClock.Instant = .now) -> Set<String> {
+        since = since.filter { missing.contains($0.key) }
+        for path in missing where since[path] == nil { since[path] = now }
+        return missing.filter { now - (since[$0] ?? now) >= .seconds(15) }
+    }
+
+    public var next: ContinuousClock.Instant? { since.values.min().map { $0 + .seconds(15) } }
+}
+
+struct SharedFontStamp: Hashable, Sendable {
     struct Attributes: Equatable, Codable {
+        let volume: Int64
+        let modified: Int64
         let inode: UInt64
         let changed: Int64
         let size: Int64
 
+        init(volume: Int64, modified: Int64, inode: UInt64, changed: Int64, size: Int64) {
+            (self.volume, self.modified, self.inode, self.changed, self.size) = (volume, modified, inode, changed, size)
+        }
+
         init?(_ path: String, online: Bool = false) {
             var info = stat()
             guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, (info.st_flags & UInt32(SF_DATALESS) != 0) == online else { return nil }
+            volume = Int64(info.st_dev)
+            modified = Int64(info.st_mtimespec.tv_sec) &* 1_000_000_000 &+ Int64(info.st_mtimespec.tv_nsec)
             inode = info.st_ino
             changed = Int64(info.st_ctimespec.tv_sec) &* 1_000_000_000 &+ Int64(info.st_ctimespec.tv_nsec)
             size = info.st_size
@@ -19,7 +41,12 @@ struct SharedFontStamp: Hashable, Sendable, Codable {
     let attributes: Attributes
     private let digest: Data
     var size: Int64 { attributes.size }
-    var cacheKey: Int64 { digest.withUnsafeBytes { $0.loadUnaligned(as: Int64.self) } | Int64.min }
+    var cacheKey: Int64 { digest.withUnsafeBytes { $0.loadUnaligned(as: Int64.self) } }
+
+    private init(attributes: Attributes, digest: Data) {
+        self.attributes = attributes
+        self.digest = digest
+    }
 
     init?(_ path: String, previous: SharedFontStamp? = nil) {
         guard let current = Attributes(path) else { return nil }
@@ -46,6 +73,47 @@ struct SharedFontStamp: Hashable, Sendable, Codable {
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.digest == rhs.digest }
     func hash(into hasher: inout Hasher) { hasher.combine(digest) }
+}
+
+extension SharedFontStamp {
+    private static let magic: UInt32 = 0x4353_4643
+    private static let version: UInt32 = 1
+
+    static func encode(_ files: [String: Self]) -> Data {
+        var writer = ByteWriter()
+        writer.write(magic)
+        writer.write(version)
+        writer.write(UInt32(files.count))
+        for (path, file) in files {
+            writer.write(path)
+            writer.write(file.attributes.volume)
+            writer.write(file.attributes.inode)
+            writer.write(file.attributes.modified)
+            writer.write(file.attributes.changed)
+            writer.write(file.attributes.size)
+            writer.data.append(file.digest)
+        }
+        return writer.data
+    }
+
+    static func decode(_ data: Data) -> [String: Self]? {
+        try? data.withUnsafeBytes { bytes in
+            var reader = ByteReader(buffer: bytes)
+            guard try reader.u32() == magic, try reader.u32() == version else { return nil }
+            let count = try reader.u32()
+            var files: [String: Self] = [:]
+            for _ in 0..<count {
+                let path = try reader.string()
+                let volume = try reader.i64(), inode = try reader.u64(), modified = try reader.i64()
+                let attributes = try Attributes(volume: volume, modified: modified, inode: inode, changed: reader.i64(), size: reader.i64())
+                guard reader.remaining >= SHA256.Digest.byteCount, files[path] == nil else { return nil }
+                let end = reader.offset + SHA256.Digest.byteCount
+                files[path] = Self(attributes: attributes, digest: Data(bytes[reader.offset..<end]))
+                reader.offset = end
+            }
+            return reader.remaining == 0 ? files : nil
+        }
+    }
 }
 
 extension ActivationEngine {

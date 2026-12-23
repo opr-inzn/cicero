@@ -96,6 +96,10 @@ public enum SyncStore {
         try? FileManager.default.removeItem(at: url("sync-edit", support))
     }
 
+    public static func hasRecord(support: URL) -> Bool {
+        [fileName, pendingName].contains { FileManager.default.fileExists(atPath: url($0, support).path) }
+    }
+
     public static func isOn(support: URL, data: UserData? = nil) -> Bool {
         let saved = read(fileName, support: support)
         let next = read(pendingName, support: support)

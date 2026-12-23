@@ -312,6 +312,7 @@ public final class LibraryScanner: Sendable {
     private let registrar: any FontRegistrar
     private let cacheURL: URL
     private let libraryURL: URL
+    private var activeURL: URL { locations.support.appendingPathComponent("shared-active.json", isDirectory: false) }
     private var sharedURL: URL { locations.caches.appendingPathComponent("shared.cache", isDirectory: false) }
     private let state = Mutex(State())
     private let saving: DispatchQueue
@@ -327,6 +328,7 @@ public final class LibraryScanner: Sendable {
         var shared: [String: SharedFontStamp] = [:]
         var loadedShared = false
         var sharedDirty = false
+        var baselineDirty = false
         var sharedBaseline: [String: Int64] = [:]
         var exactStamps: [String: CoverageStamp] = [:]
         var built = false
@@ -513,8 +515,11 @@ public final class LibraryScanner: Sendable {
                 if !state.loadedShared {
                     state.loadedShared = true
                     if let data = try? Data(contentsOf: sharedURL),
-                       let cached = try? PropertyListDecoder().decode([String: SharedFontStamp].self, from: data) {
+                       let cached = SharedFontStamp.decode(data) {
                         state.shared = cached
+                    }
+                    if let data = try? Data(contentsOf: activeURL), let baseline = try? JSONDecoder().decode([String: Int64].self, from: data) {
+                        state.sharedBaseline = baseline
                     }
                 }
                 return state.shared
@@ -529,13 +534,30 @@ public final class LibraryScanner: Sendable {
                 if previous[path]?.attributes != stamp.attributes { dirty = true }
                 shared[path] = stamp
                 found[path]?.stamp = FaceStamp(modified: stamp.cacheKey, size: stamp.size)
+                found[path]?.shared = true
             }
             state.withLock { state in
                 guard state.lastFindScan == number else { return }
                 state.sharedDirty = state.sharedDirty || dirty || previous.count != shared.count
                 state.shared = shared
+                let active = input.records.inPlace.union(input.records.temporary.keys)
+                for path in active where state.sharedBaseline[path] == nil {
+                    if let stamp = previous[path] ?? shared[path] {
+                        state.sharedBaseline[path] = stamp.cacheKey
+                        state.baselineDirty = true
+                    }
+                }
             }
+        } else if state.withLock({ $0.loadedShared && $0.lastFindScan == number }) {
+            clearSharedCache()
         }
+        let replacements = state.withLock { state in
+            Set(state.sharedBaseline.compactMap { path, previous in
+                guard let stamp = shared[path], stamp.cacheKey != previous else { return nil as String? }
+                return path
+            })
+        }
+        if input.syncing { saving.async { [self] in saveSharedCache() } }
         signposter.endInterval("Find", finding)
         try Task.checkCancellation()
 
@@ -547,6 +569,7 @@ public final class LibraryScanner: Sendable {
                 var library = restored.withWatchedFolders(input.folders)
                 // library.cache doesn't hold the gone added files, so without this a warm launch restarts their grace each time.
                 library.goneFiles = reach.goneFiles
+                library.changedAtLaunch = replacements
                 library.sharedStamps = shared
                 state.built = true
                 state.lastStamps = found.mapValues(\.stamp)
@@ -582,21 +605,15 @@ public final class LibraryScanner: Sendable {
             state.withLock { state in if state.lastFindScan == number { state.lastFind = nil } }
         }
 
-        if input.syncing {
-            let active = input.records.inPlace.union(input.records.temporary.keys)
-            state.withLock { state in
-                for path in active where state.sharedBaseline[path] == nil {
-                    if let key = known[path]?.stamp.modified, key < 0 { state.sharedBaseline[path] = key }
-                    else { state.sharedBaseline[path] = shared[path]?.cacheKey }
-                }
-            }
-        }
         let files = updateCache(found: found, parsed: parsed, keeping: reach, scan: number)
         if rereadAll { state.withLock { $0.rereadsDone = max($0.rereadsDone, rereads) } }
         let inputs = Self.inputHash(found: found, records: input.records, reach: reach)
         if parsed.isEmpty, let last = state.withLock({ $0.last }), last.inputs == inputs {
             state.withLock { $0.exactStamps = Self.coverageStamps(from: found) }
-            return last.library
+            var library = last.library
+            library.changedAtLaunch = replacements
+            library.sharedStamps = shared
+            return library
         }
         let allRead = found.allSatisfy { files[$0.key]?.stamp == $0.value.stamp }
         let finalDigest = !allRead ? nil : went ? Self.scanDigest(found: found, input: input, reach: reach) : digest
@@ -606,10 +623,7 @@ public final class LibraryScanner: Sendable {
         let newest = state.withLock { state -> Library? in
             guard number > state.lastBuiltScan else { return nil }
             var changed = Set(state.lastStamps.filter { found[$0.key]?.stamp != $0.value }.keys)
-            let launch = Set(state.sharedBaseline.compactMap { path, previous in
-                guard let stamp = shared[path], stamp.cacheKey != previous else { return nil as String? }
-                return path
-            })
+            let launch = replacements
             changed.formUnion(launch)
             if state.built {
                 for path in found.keys where state.lastStamps[path] == nil && !parsed.keys.contains(path) { changed.insert(path) }
@@ -731,11 +745,16 @@ public final class LibraryScanner: Sendable {
 
     public func acceptedSharedFiles(_ library: Library, active: Set<String>) {
         state.withLock { state in
-            state.sharedBaseline = state.sharedBaseline.filter { active.contains($0.key) }
+            var baseline = state.sharedBaseline.filter { active.contains($0.key) }
             for path in active {
-                if let stamp = library.sharedStamps[path] { state.sharedBaseline[path] = stamp.cacheKey }
+                if let stamp = library.sharedStamps[path] { baseline[path] = stamp.cacheKey }
+            }
+            if baseline != state.sharedBaseline {
+                state.sharedBaseline = baseline
+                state.baselineDirty = true
             }
         }
+        saving.async { [self] in saveSharedCache() }
     }
 
     public func tookChanges(_ paths: Set<String>) {
@@ -743,7 +762,17 @@ public final class LibraryScanner: Sendable {
         state.withLock { $0.changedSinceTaken.subtract(paths) }
     }
 
+    private func clearSharedCache() {
+        state.withLock {
+            $0.loadedShared = false
+            $0.shared = [:]
+            $0.sharedDirty = false
+        }
+        if saves { saving.async { [self] in try? FileManager.default.removeItem(at: sharedURL) } }
+    }
+
     public func clearCache() {
+        clearSharedCache()
         state.withLock {
             $0.rereadsAsked += 1
             $0.dirty = true
@@ -952,6 +981,7 @@ public final class LibraryScanner: Sendable {
     // MARK: Finding
 
     struct FoundFile: Sendable {
+        var shared = false
         var stamp: FaceStamp
         var exactModified: Double = 0
         var isActive: Bool
@@ -1426,15 +1456,15 @@ public final class LibraryScanner: Sendable {
         var done = 0
         var saved = ContinuousClock.now
         await withTaskGroup(of: (String, CachedFile?).self) { group in
-            var pending = files.map { ($0.key, $0.value.stamp) }[...]
+            var pending = files.map { ($0.key, $0.value.stamp, $0.value.shared) }[...]
             func addNext() {
-                guard let (path, stamp) = pending.popFirst() else { return }
+                guard let (path, stamp, shared) = pending.popFirst() else { return }
                 group.addTask {
                     // Fonts FontLoader made from this path before are out of date: a file moved away and back would still draw from no file, which macOS answers with its "?" font.
                     let faces = FontFileReader.faces(atPath: path)
                     FontLoader.shared.invalidate(paths: [path])
                     // Nothing read from a file whose disk went away meanwhile, that changed while read or that is online only: kept as unreadable, it would never be read again.
-                    if faces.isEmpty, !Self.isStill(path, stamp: stamp) || Reachability.isOnlineOnly(path) { return (path, nil) }
+                    if faces.isEmpty, !Self.isStill(path, stamp: stamp, shared: shared) || Reachability.isOnlineOnly(path) { return (path, nil) }
                     return (path, CachedFile(stamp: stamp, dateAdded: FontFileReader.dateAdded(atPath: path), faces: faces))
                 }
             }
@@ -1458,11 +1488,11 @@ public final class LibraryScanner: Sendable {
         return results
     }
 
-    private static func isStill(_ path: String, stamp: FaceStamp) -> Bool {
+    private static func isStill(_ path: String, stamp: FaceStamp, shared: Bool) -> Bool {
         let file = open(path, O_RDONLY | O_CLOEXEC)
         guard file >= 0 else { return false }
         close(file)
-        return Self.stamp(ofPath: path) == stamp || stamp.modified < 0 && SharedFontStamp(path)?.cacheKey == stamp.modified
+        return shared ? SharedFontStamp(path)?.cacheKey == stamp.modified : Self.stamp(ofPath: path) == stamp
     }
 
     private func listsAlready(_ files: [String: FoundFile]) -> Bool {
@@ -1513,8 +1543,22 @@ public final class LibraryScanner: Sendable {
         }
     }
 
-    private func saveCacheIfNeeded() {
+    private func saveSharedCache() {
         guard saves else { return }
+        let baseline = state.withLock { state -> [String: Int64]? in
+            guard state.baselineDirty else { return nil }
+            state.baselineDirty = false
+            return state.sharedBaseline
+        }
+        if let baseline {
+            do {
+                try FileManager.default.createDirectory(at: locations.support, withIntermediateDirectories: true)
+                try JSONEncoder().encode(baseline).write(to: activeURL, options: .atomic)
+            } catch {
+                state.withLock { $0.baselineDirty = true }
+                return
+            }
+        }
         let shared: [String: SharedFontStamp]? = state.withLock { state in
             guard state.sharedDirty else { return nil }
             state.sharedDirty = false
@@ -1522,8 +1566,14 @@ public final class LibraryScanner: Sendable {
         }
         if let shared {
             try? FileManager.default.createDirectory(at: locations.caches, withIntermediateDirectories: true)
-            try? PropertyListEncoder().encode(shared).write(to: sharedURL, options: .atomic)
+            do { try SharedFontStamp.encode(shared).write(to: sharedURL, options: .atomic) }
+            catch { state.withLock { $0.sharedDirty = true } }
         }
+    }
+
+    private func saveCacheIfNeeded() {
+        guard saves else { return }
+        saveSharedCache()
         let snapshot: [String: CachedFile]? = state.withLock { state in
             guard state.dirty else { return nil }
             state.dirty = false
