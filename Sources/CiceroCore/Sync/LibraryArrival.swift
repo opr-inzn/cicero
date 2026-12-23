@@ -5,7 +5,7 @@ public enum LibraryArrival: Equatable, Sendable {
 }
 
 extension ActivationEngine {
-    public static func libraryArrival(in folder: URL) -> LibraryArrival {
+    public static func libraryArrival(in folder: URL, fetch: Bool = false) -> LibraryArrival {
         let fm = FileManager.default
         func children(_ url: URL) -> [URL]? {
             guard isFolder(url.path), !Reachability.isOnlineOnly(url.path) else { return nil }
@@ -13,18 +13,28 @@ extension ActivationEngine {
         }
         func ready(_ root: URL) -> LibraryArrival {
             guard let files = children(SyncFolder(library: root).url) else { return .waiting }
+            var valid = false, downloading = false, damaged = false
             for file in files where file.pathExtension == SyncFolder.fileExtension && !file.lastPathComponent.hasPrefix(".") {
+                if Reachability.isOnlineOnly(file.path) {
+                    downloading = true
+                    if fetch { try? fm.startDownloadingUbiquitousItem(at: file) }
+                    continue
+                }
                 var info = stat()
                 guard lstat(file.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
                       !Reachability.isOnlineOnly(file.path), info.st_size <= 256 << 20,
-                      let bytes = try? Data(contentsOf: file) else { continue }
+                      let bytes = try? Data(contentsOf: file) else { return .problem(.noAccess) }
                 do {
                     _ = try SyncFile(bytes)
-                    return .ready(root)
+                    valid = true
                 } catch {
                     if error == .newer { return .problem(.newerVersion) }
+                    damaged = true
                 }
             }
+            if downloading { return .problem(.notDownloaded) }
+            if valid { return .ready(root) }
+            if damaged && fetch { return .problem(.damagedFile) }
             return .waiting
         }
         func hasMarker(_ url: URL) -> Bool { isFolder(SyncFolder(library: url).url.path) }

@@ -135,7 +135,11 @@ extension AppModel: SyncHost {
 
     func runSync(_ action: SyncFlow.Action) async {
         if syncOpening == nil {
-            guard action == .start, syncReady else { return }
+            guard syncReady else { return }
+            switch action {
+            case .start, .join: break
+            default: return
+            }
             openSync(modified: nil, whole: false)
             await syncOpening?.value
         }
@@ -160,7 +164,17 @@ extension AppModel: SyncHost {
         var applied = false
         await enqueued { model in
             guard model.canApplySync, model.sync.revision == revision else { return }
-            model.data.takeSyncedFields(from: incoming)
+            var changed = model.data
+            if let target = model.sync.joining {
+                if changed.fontLibraryPath != target.path {
+                    changed.keepFontLibraryAsLocation(hasFonts: !changed.fontLibraryPath.isEmpty)
+                }
+                changed.fontLibraryPath = target.path
+                changed.takeBackFontLibrary()
+                changed.installsIntoFontLibrary = true
+            }
+            changed.takeSyncedFields(from: incoming)
+            model.data = changed
             model.deselect {
                 switch $0 {
                 case .set(let id): !incoming.sets.contains { $0.id == id }

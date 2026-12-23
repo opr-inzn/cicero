@@ -33,7 +33,7 @@ extension UserData {
 
 @Observable @MainActor public final class SyncFlow {
     public enum Action: Equatable {
-        case exchange, start, stop, leave, replace, fresh, other(UUID?), answer(Bool)
+        case exchange, start, join(URL), stop, leave, replace, fresh, other(UUID?), answer(Bool)
     }
 
     public struct Question: Identifiable {
@@ -52,6 +52,7 @@ extension UserData {
     public var question: Question? {
         didSet { if !questionsVisible, question != nil { question = nil } }
     }
+    public private(set) var joining: URL?
     public var busy = false
     public private(set) var ready = false
     public private(set) var on = false
@@ -184,7 +185,9 @@ extension UserData {
             if await service.record(current, at: date), version == revision { edited = nil }
             return
         }
-        guard let url = current.fontLibrary?.url else { status = .problem(.needsJoin); return }
+        if case .join(let target) = action { joining = target }
+        defer { joining = nil }
+        guard let url = joining ?? current.fontLibrary?.url else { status = .problem(.needsJoin); return }
         guard host.canApplySync else { blocked = true; return }
         var result: LibrarySync.Join
         switch action {
@@ -226,16 +229,16 @@ extension UserData {
             if revision == version { edited = nil }
             (on, status, retry) = (true, .on, true)
             return
-        case .start, .other:
+        case .start, .other, .join:
             let other: Bool
             let id: UUID?
             if case .other(let selected) = action { (other, id) = (true, selected) } else { (other, id) = (false, nil) }
-            var start = await service.start(in: url, data: current, replacingLibrary: other, selected: id, at: date)
+            var start = await service.start(in: url, data: current, replacingLibrary: other || joining != nil, selected: id, at: date)
             let until = ContinuousClock.now + .seconds(10)
             while [.failed(.notDownloaded), .failed(.folderMissing), .failed(.noAccess)].contains(start), ContinuousClock.now < until {
                 try? await Task.sleep(for: .seconds(2))
                 guard ready, !Task.isCancelled, revision == version, host.canApplySync else { blocked = true; return }
-                start = await service.start(in: url, data: current, replacingLibrary: other, selected: id, at: date)
+                start = await service.start(in: url, data: current, replacingLibrary: other || joining != nil, selected: id, at: date)
             }
             await readDetails(service)
             switch start {
@@ -253,7 +256,7 @@ extension UserData {
                     question = Question(revision: version, action: action, differences: differences)
                     return
                 }
-                result = await service.join(in: url, data: current, prefersOwn: choice ?? false, replacingLibrary: other, selected: id, at: date, appPath: appPath)
+                result = await service.join(in: url, data: current, prefersOwn: choice ?? false, replacingLibrary: other || joining != nil, selected: id, at: date, appPath: appPath)
             }
         default: return
         }
