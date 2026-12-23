@@ -11,6 +11,10 @@ extension AppModel {
             while !Task.isCancelled {
                 let arrival = await Task.detached(priority: .utility) { ActivationEngine.libraryArrival(in: url) }.value
                 guard !Task.isCancelled, let self, waitingForLibrary == url.path else { return }
+                if arrival == .ambiguous || arrival == .problem(.newerVersion) {
+                    stopWaitingForLibrary()
+                    return showToast(arrival == .ambiguous ? String(localized: "Choose one shared library inside this folder.") : syncMessage(for: .newerVersion))
+                }
                 if case .ready(let shared) = arrival, syncReady, !syncBusy, !syncOn, job == nil, !isWorking {
                     useLibraryFolder(shared, waiting: url.path)
                     return

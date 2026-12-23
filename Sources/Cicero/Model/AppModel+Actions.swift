@@ -641,6 +641,9 @@ extension AppModel {
             guard waitingForLibrary == waiting, data.fontLibrary?.url == current, job == nil else { return }
             let shared: URL?
             switch arrival {
+            case .problem(let issue):
+                if waiting != nil { stopWaitingForLibrary() }
+                return showToast(syncMessage(for: issue))
             case .ambiguous:
                 return showToast(String(localized: "Choose one shared library inside this folder."))
             case .ready(let root): shared = root

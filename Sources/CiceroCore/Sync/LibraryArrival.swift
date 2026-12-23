@@ -1,7 +1,7 @@
 import Foundation
 
 public enum LibraryArrival: Equatable, Sendable {
-    case ordinary, possible, ambiguous, waiting, ready(URL)
+    case ordinary, possible, ambiguous, waiting, ready(URL), problem(LibrarySync.Problem)
 }
 
 extension ActivationEngine {
@@ -17,8 +17,13 @@ extension ActivationEngine {
                 var info = stat()
                 guard lstat(file.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
                       !Reachability.isOnlineOnly(file.path), info.st_size <= 256 << 20,
-                      let bytes = try? Data(contentsOf: file), (try? SyncFile(bytes)) != nil else { continue }
-                return .ready(root)
+                      let bytes = try? Data(contentsOf: file) else { continue }
+                do {
+                    _ = try SyncFile(bytes)
+                    return .ready(root)
+                } catch {
+                    if error == .newer { return .problem(.newerVersion) }
+                }
             }
             return .waiting
         }
@@ -27,7 +32,10 @@ extension ActivationEngine {
             url.lastPathComponent == "Cicero Library" || url.pathExtension == "icloud" ||
             FontFormat.fileExtensions.contains(url.pathExtension.lowercased()) || Reachability.isOnlineOnly(url.path)
         }
-        guard let items = children(folder) else { return .waiting }
+        var info = stat()
+        guard lstat(folder.path, &info) == 0 else { return .problem(errno == ENOENT ? .folderMissing : .noAccess) }
+        guard !Reachability.isOnlineOnly(folder.path) else { return .waiting }
+        guard let items = children(folder) else { return .problem(.noAccess) }
         if hasMarker(folder) { return ready(folder) }
         let folders = items.filter { !$0.lastPathComponent.hasPrefix(".") && isFolder($0.path) }
         let matches = folders.filter { !Reachability.isOnlineOnly($0.path) && hasMarker($0) }

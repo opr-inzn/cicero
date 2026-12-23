@@ -201,6 +201,10 @@ extension AppModel: SyncHost {
 extension AppModel {
     var syncMessage: String? {
         guard case .problem(let problem) = syncStatus else { return nil }
+        return syncMessage(for: problem)
+    }
+
+    func syncMessage(for problem: LibrarySync.Problem) -> String {
         switch problem {
         case .folderMissing: return String(localized: "Cicero can’t find the shared folder. Reconnect its disk or choose the folder.")
         case .otherLibrary:

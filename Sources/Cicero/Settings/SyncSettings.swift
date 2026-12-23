@@ -94,8 +94,18 @@ struct SyncSettings: View {
             if action == .start, !UserDefaults.standard.bool(forKey: "sync.hasRecord"), let root = model.data.fontLibrary?.url {
                 let arrival = await Task.detached { ActivationEngine.libraryArrival(in: root) }.value
                 guard !waiting, model.data.fontLibrary?.url == root else { return }
-                if arrival == .possible && !model.confirmLibraryDestination(root, starting: true) { return }
-                if arrival == .waiting { return model.waitForLibrary(root) }
+                switch arrival {
+                case .problem(let issue):
+                    flow.status = .problem(issue)
+                    return model.showToast(model.syncMessage(for: issue))
+                case .ambiguous:
+                    return model.showToast(String(localized: "Choose one shared library inside this folder."))
+                case .waiting: return model.waitForLibrary(root)
+                case .ready(let child) where child.path != root.path: return model.useLibraryFolder(child)
+                case .possible:
+                    guard model.confirmLibraryDestination(root, starting: true) else { return }
+                default: break
+                }
             }
             await model.runSync(action)
         }
