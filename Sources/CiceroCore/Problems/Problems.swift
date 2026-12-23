@@ -129,7 +129,7 @@ public enum ProblemDetector {
     public static func detect(in library: Library, data: UserData, locations: Locations, syncing: Bool = false,
                               fileForName: @escaping (String) -> String? = activeFile(named:)) -> [Problem] {
         var context = Context(library: library, data: data, locations: locations, fileForName: fileForName)
-        var problems = installedTwice(&context) + sharedNames(&context) + duplicates(&context) + missing(&context, syncing: syncing) + unreadable(&context) + external(&context)
+        var problems = installedTwice(&context) + sharedNames(&context) + duplicates(&context, syncing: syncing) + missing(&context, syncing: syncing) + unreadable(&context) + external(&context)
         context.identical.prune()
         let order = Dictionary(uniqueKeysWithValues: ProblemKind.allCases.enumerated().map { ($1, $0) })
         problems.sort { a, b in
@@ -485,7 +485,7 @@ public enum ProblemDetector {
 
     // MARK: Duplicates
 
-    private static func duplicates(_ context: inout Context) -> [Problem] {
+    private static func duplicates(_ context: inout Context, syncing: Bool) -> [Problem] {
         var problems: [Problem] = []
         var removed = Set<String>()
         var removedIDs = Set<SpareCopies.FileID>()
@@ -534,7 +534,11 @@ public enum ProblemDetector {
                 let outsidePaths = locationPaths.isEmpty ? [] : allPaths.filter { out in
                     context.isOutsideLocation(out) && (records.installedCopies[out].map { !locationPaths.contains($0) } ?? true)
                 }
-                let crossGroup = outsidePaths.isEmpty ? [] : (locationPaths + outsidePaths)
+                var crossGroup = outsidePaths.isEmpty ? [] : (locationPaths + outsidePaths)
+                if syncing, let fontLibrary {
+                    let shared = allPaths.filter { $0.hasPrefix(fontLibrary) }
+                    if shared.count > 1 { crossGroup = Array(Set(crossGroup).union(shared)).sorted() }
+                }
 
                 guard !spares.isEmpty || !crossGroup.isEmpty else { continue }
                 styles += 1
