@@ -14,12 +14,39 @@ public struct SyncStamp: Comparable, Hashable, Sendable {
     var next: SyncStamp { SyncStamp(time: time, count: count, device: device, step: min(step + 1, 1 << 30)) }
 }
 
+enum SyncField: Codable, Equatable, Sendable {
+    case null, boolean(Bool), number(Decimal), string(String), array([Self]), object([String: Self])
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if c.decodeNil() { self = .null }
+        else if let value = try? c.decode(Bool.self) { self = .boolean(value) }
+        else if let value = try? c.decode(String.self) { self = .string(value) }
+        else if let value = try? c.decode(Decimal.self) { self = .number(value) }
+        else if let value = try? c.decode([Self].self) { self = .array(value) }
+        else { self = .object(try c.decode([String: Self].self)) }
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .null: try c.encodeNil()
+        case .boolean(let value): try c.encode(value)
+        case .number(let value): try c.encode(value)
+        case .string(let value): try c.encode(value)
+        case .array(let value): try c.encode(value)
+        case .object(let value): try c.encode(value)
+        }
+    }
+}
+
 public struct SyncEntry: Equatable, Sendable {
     // Kept when deleted: a folder that comes back because another Mac added a font to it needs its name.
     public var value: String
     public var isDeleted = false
     public var renamedTo: String?
     public var stamp: SyncStamp
+    var extra: [SyncField] = []
 
     var rank: (SyncStamp, Int, String, String) { (stamp, isDeleted ? 1 : 0, value, renamedTo ?? "") }
 
@@ -215,7 +242,10 @@ extension SyncState: Codable {
         var isDeleted = false
         var renamedTo: String?
 
+        var extra: [SyncField] = []
+
         init(_ entry: SyncEntry, device: Int) {
+            extra = entry.extra
             (time, count, self.device, step) = (entry.stamp.time, entry.stamp.count, device, entry.stamp.step)
             (value, isDeleted, renamedTo) = (entry.value, entry.isDeleted, entry.renamedTo)
         }
@@ -229,6 +259,7 @@ extension SyncState: Codable {
             value = try c.decode(String.self)
             isDeleted = try c.isAtEnd ? false : c.decode(Bool.self)
             renamedTo = try c.isAtEnd ? nil : c.decodeIfPresent(String.self)
+            while !c.isAtEnd { extra.append(try c.decode(SyncField.self)) }
             guard renamedTo == nil || isDeleted && renamedTo != "" else {
                 throw DecodingError.dataCorruptedError(in: c, debugDescription: "")
             }
@@ -241,9 +272,10 @@ extension SyncState: Codable {
             try c.encode(device)
             try c.encode(step)
             try c.encode(value)
-            guard isDeleted else { return }
+            guard isDeleted || !extra.isEmpty else { return }
             try c.encode(isDeleted)
-            if let renamedTo { try c.encode(renamedTo) }
+            if renamedTo != nil || !extra.isEmpty { try c.encode(renamedTo) }
+            for field in extra { try c.encode(field) }
         }
     }
 
@@ -258,7 +290,7 @@ extension SyncState: Codable {
                 throw DecodingError.dataCorruptedError(forKey: .entries, in: c, debugDescription: "")
             }
             let stamp = SyncStamp(time: saved.time, count: saved.count, device: devices[saved.device], step: saved.step)
-            entries[SyncKey(text: key)] = SyncEntry(value: saved.value, isDeleted: saved.isDeleted, renamedTo: saved.renamedTo, stamp: stamp)
+            entries[SyncKey(text: key)] = SyncEntry(value: saved.value, isDeleted: saved.isDeleted, renamedTo: saved.renamedTo, stamp: stamp, extra: saved.extra)
         }
     }
 

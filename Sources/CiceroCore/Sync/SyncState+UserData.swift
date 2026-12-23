@@ -1,5 +1,10 @@
 import Foundation
 
+private struct SyncedCoverage: Codable {
+    let name: String
+    let characters: String
+}
+
 struct SyncedRules: Codable {
     var matchAll: Bool
     var rules: [SmartRule]
@@ -59,7 +64,7 @@ extension SyncState {
         for name in data.classifications { values[SyncKey(.classification, name)] = "" }
         for (family, name) in data.classificationOverrides { values[SyncKey(.familyClassification, family)] = name }
         for (raw, name) in data.classificationRenames { values[SyncKey(.classificationName, raw)] = name }
-        for set in data.customCharacterSets { values[SyncKey(.characterSet, set.id.uuidString)] = json([set.name, set.characters]) }
+        for set in data.customCharacterSets { values[SyncKey(.characterSet, set.id.uuidString)] = json(SyncedCoverage(name: set.name, characters: set.characters)) }
         for (list, keys) in data.sidebar.order where syncs(order: list) && !keys.isEmpty { values[SyncKey(.order, list)] = json(keys) }
         return values
     }
@@ -105,7 +110,11 @@ extension SyncState {
             case .classification: classifications.insert(first)
             case .familyClassification: classified[first] = entry.value
             case .classificationName: classificationNames[first] = entry.value
-            case .characterSet: if let id { characterSets[id] = decoded([String].self, entry.value).flatMap { $0.count == 2 ? $0 : nil } }
+            case .characterSet:
+                if let id {
+                    characterSets[id] = decoded(SyncedCoverage.self, entry.value).map { [$0.name, $0.characters] }
+                        ?? decoded([String].self, entry.value).flatMap { $0.count == 2 ? $0 : nil }
+                }
             case .order: if Self.syncs(order: first) { order[first] = decoded([String].self, entry.value) }
             }
         }

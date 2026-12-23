@@ -318,7 +318,13 @@ public final class LibraryScanner: Sendable {
     private let saving: DispatchQueue
     private let saves: Bool
 
+    private struct ActiveFiles: Codable {
+        var version = 1
+        let paths: [String: Int64]
+    }
+
     private struct State {
+        var clearedShared = false
         var files: [String: CachedFile] = [:]
         var loaded = false
         var dirty = false
@@ -520,13 +526,14 @@ public final class LibraryScanner: Sendable {
             let previous = state.withLock { state in
                 if !state.loadedShared {
                     state.loadedShared = true
-                    if let data = try? Data(contentsOf: sharedURL),
+                    if !state.clearedShared, let data = try? Data(contentsOf: sharedURL),
                        let cached = SharedFontStamp.decode(data) {
                         state.shared = cached
                     }
-                    if let data = try? Data(contentsOf: activeURL), let baseline = try? JSONDecoder().decode([String: Int64].self, from: data) {
-                        state.sharedBaseline = baseline
+                    if !state.clearedShared, let data = try? Data(contentsOf: activeURL), let baseline = try? JSONDecoder().decode(ActiveFiles.self, from: data), baseline.version == 1 {
+                        state.sharedBaseline = baseline.paths
                     }
+                    state.clearedShared = false
                 }
                 return state.shared
             }
@@ -554,7 +561,7 @@ public final class LibraryScanner: Sendable {
                     }
                 }
             }
-        } else if state.withLock({ $0.loadedShared && $0.lastFindScan == number }) {
+        } else if state.withLock({ !$0.clearedShared && $0.lastFindScan == number }) {
             clearSharedCache()
         }
         let replacements = state.withLock { state in
@@ -771,10 +778,18 @@ public final class LibraryScanner: Sendable {
     private func clearSharedCache() {
         state.withLock {
             $0.loadedShared = false
+            $0.clearedShared = true
+            $0.sharedBaseline = [:]
+            $0.baselineDirty = false
             $0.shared = [:]
             $0.sharedDirty = false
         }
-        if saves { saving.async { [self] in try? FileManager.default.removeItem(at: sharedURL) } }
+        if saves {
+            saving.async { [self] in
+                try? FileManager.default.removeItem(at: sharedURL)
+                try? FileManager.default.removeItem(at: activeURL)
+            }
+        }
     }
 
     public func clearCache() {
@@ -1559,7 +1574,7 @@ public final class LibraryScanner: Sendable {
         if let baseline {
             do {
                 try FileManager.default.createDirectory(at: locations.support, withIntermediateDirectories: true)
-                try JSONEncoder().encode(baseline).write(to: activeURL, options: .atomic)
+                try JSONEncoder().encode(ActiveFiles(paths: baseline)).write(to: activeURL, options: .atomic)
             } catch {
                 state.withLock { $0.baselineDirty = true }
                 return

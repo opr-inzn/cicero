@@ -24,12 +24,26 @@ public struct SyncFile: Codable, Equatable, Sendable {
     public var name: String
     public var state: SyncState
 
-    public init(library: UUID, device: String, name: String, state: SyncState, dataVersion: Int = SyncFile.currentDataVersion) {
+    public init(library: UUID, device: String, name: String, state: SyncState, dataVersion: Int? = nil) {
         self.library = library
         self.device = device
         self.name = name
         self.state = state
-        self.dataVersion = dataVersion
+        self.dataVersion = dataVersion ?? Self.minimumVersion(state)
+    }
+
+    private static func minimumVersion(_ state: SyncState) -> Int {
+        for (key, entry) in state.entries {
+            if key.kind == .characterSet && entry.value.first == "{" { return 5 }
+            guard key.kind == .smartRules else { continue }
+            guard let rules = try? JSONDecoder().decode(SyncedRules.self, from: Data(entry.value.utf8)) else { return currentDataVersion }
+            for rule in rules.rules {
+                if [.group, .weight, .width, .figures].contains(rule.field)
+                    || rule.field == .kind && ["color", "opticalSize"].contains(rule.value)
+                    || rule.field == .format && rule.value == FontFormat.openTypePostScript2.rawValue { return 5 }
+            }
+        }
+        return 4
     }
 
     public init(_ file: Data) throws(Failure) {
