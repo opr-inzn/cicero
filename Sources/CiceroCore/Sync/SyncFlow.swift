@@ -33,7 +33,7 @@ extension UserData {
 
 @Observable @MainActor public final class SyncFlow {
     public enum Action: Equatable {
-        case exchange, start, stop, replace, fresh, other(UUID?), answer(Bool)
+        case exchange, start, stop, leave, replace, fresh, other(UUID?), answer(Bool)
     }
 
     public struct Question: Identifiable {
@@ -156,8 +156,8 @@ extension UserData {
         blocked = false
         defer { busy = false }
         guard await finish(host, service) else { return }
-        if request == .stop || request == .replace {
-            guard await service.stop(replacing: request == .replace) else { status = .problem(.cantWrite); return }
+        if request == .stop || request == .leave || request == .replace {
+            guard await service.stop(replacing: request == .replace, leavingFrom: request == .leave ? host.data.fontLibrary?.path : nil) else { status = .problem(.cantWrite); return }
             (on, status, question, macs, damaged, lastExchange) = (false, .off, nil, [], [:], nil)
             return
         }

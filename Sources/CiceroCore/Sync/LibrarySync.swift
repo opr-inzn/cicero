@@ -172,18 +172,26 @@ public actor LibrarySync {
     }
 
     @discardableResult
-    public func stop(replacing: Bool = false) -> Bool {
+    public func stop(replacing: Bool = false, leavingFrom: String? = nil) -> Bool {
         generation &+= 1
         guard before == nil else { return false }
         guard let old = stored, old.isOn || replacing else { return true }
         if replacing { stored?.needsJoin = true }
         stored?.isOn = false
+        stored?.leavingFrom = leavingFrom
         isSaved = false
         save()
         guard isSaved else { stored = old; return false }
         status = .off
         forgetFolder()
         return true
+    }
+
+    public func finishLeaving() {
+        guard stored?.leavingFrom != nil else { return }
+        stored?.leavingFrom = nil
+        isSaved = false
+        save()
     }
 
     public func fresh(in library: URL, data: UserData) async -> Start {

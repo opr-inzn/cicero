@@ -89,17 +89,19 @@ extension ActivationEngine {
     }
 
     @concurrent
-    public func copyLibraryFonts(to destination: URL) async throws -> Int {
+    public func copyLibraryFonts(to destination: URL, stagingID: UUID = UUID()) async throws -> Int {
         let fm = FileManager.default
         guard let fontLibrary, Self.isFolder(fontLibrary.path), !destination.path.hasPrefix(fontLibrary.path + "/") else { throw POSIXError(.EINVAL) }
-        let staging = destination.deletingLastPathComponent().appendingPathComponent(".library-" + UUID().uuidString)
+        let staging = destination.deletingLastPathComponent().appendingPathComponent(".library-" + stagingID.uuidString)
         try fm.createDirectory(at: staging, withIntermediateDirectories: false)
-        defer { try? fm.removeItem(at: staging) }
+        defer { Self.clearStaging(staging) }
         var originals: [String: SharedFontStamp] = [:]
         let sync = SyncFolder(library: fontLibrary).url.path + "/"
-        for name in try fm.subpathsOfDirectory(atPath: fontLibrary.path) {
+        for name in try Reachability.listing({ try fm.subpathsOfDirectory(atPath: fontLibrary.path) }) {
             let file = fontLibrary.appendingPathComponent(name)
-            guard !file.path.hasPrefix(sync), !isInInactiveFolder(file.path), FontFormat.fileExtensions.contains(file.pathExtension.lowercased()),
+            guard !file.path.hasPrefix(sync), !isInInactiveFolder(file.path) else { continue }
+            if Reachability.isOnlineOnly(file.path) { throw POSIXError(.EAGAIN) }
+            guard FontFormat.fileExtensions.contains(file.pathExtension.lowercased()),
                   try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
             guard let original = SharedFontStamp(file.path) else { throw POSIXError(.ESTALE) }
             let copy = staging.appendingPathComponent(name)
@@ -115,6 +117,15 @@ extension ActivationEngine {
             throw POSIXError(.EIO)
         }
         return originals.count
+    }
+
+    private static func clearStaging(_ folder: URL) {
+        let fm = FileManager.default
+        guard Self.isFolder(folder.path) else { return }
+        if let files = fm.enumerator(at: folder, includingPropertiesForKeys: [.isSymbolicLinkKey]) {
+            for case let file as URL in files where (try? file.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false { unlock(file) }
+        }
+        try? fm.removeItem(at: folder)
     }
 
     @concurrent
@@ -147,15 +158,17 @@ extension ActivationEngine {
         if newWasThere {
             guard let items = try? Reachability.listing({ try fm.contentsOfDirectory(atPath: new) }), items.allSatisfy({ $0 == ".DS_Store" }) else { return failure }
         }
+        let original = records
+        let stagingID = UUID()
         let move = LibraryMove(old: old, new: new, kept: held.map { ($0 as NSString).lastPathComponent }.sorted(),
-                               newWasThere: newWasThere, persistent: persistent, session: session, copy: copy)
+                               newWasThere: newWasThere, persistent: persistent, session: session, copy: copy, staging: copy ? stagingID : nil)
         guard (try? noteLibraryMove(move)) != nil else { return failure }
         func failed() async -> ActivationResult {
-            _ = await finishLibraryMove(libraryPath: old, records: records)
+            _ = await finishLibraryMove(libraryPath: old, records: original)
             return failure
         }
         if copy {
-            do { _ = try await copyLibraryFonts(to: destination) }
+            do { _ = try await copyLibraryFonts(to: destination, stagingID: stagingID) }
             catch {
                 forgetLibraryMove()
                 return ActivationResult(records: records, succeeded: 0, failed: [old], message: String(localized: "Couldn’t copy Cicero’s Library. The shared folder is unchanged."))
@@ -270,6 +283,10 @@ extension ActivationEngine {
             return true
         }
         func standard(_ path: String) -> String { URL(fileURLWithPath: path).standardizedFileURL.path }
+        if let id = move.staging {
+            let folder = Self.url(move.new).deletingLastPathComponent().appendingPathComponent(".library-" + id.uuidString)
+            Self.clearStaging(folder)
+        }
         let saved = standard(libraryPath)
         let done: Bool
         if saved == standard(move.new) {
@@ -475,4 +492,5 @@ struct LibraryMove: Codable, Equatable, Sendable {
     var persistent: [String]
     var session: [String]
     var copy: Bool?
+    var staging: UUID?
 }

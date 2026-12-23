@@ -671,11 +671,12 @@ extension AppModel {
             guard !reconnect else { return showToast(String(localized: "Choose the folder that contains “Cicero Sync”.")) }
             let destination = await Task.detached { ActivationEngine.fontLibraryFolder(in: url) }.value
             let files = await Task.detached(priority: .userInitiated) { current.map { ActivationEngine.filesToMove(in: $0, locations: locations) } ?? [] }.value
-            guard await downloadFirst(files, files: .files, to: .move) else { return }
+            let needed = copy ? files.filter { FontFormat.fileExtensions.contains(($0 as NSString).pathExtension.lowercased()) } : files
+            guard await downloadFirst(needed, files: .files, to: .move) else { return }
             await enqueued { model in
                 guard model.job == nil, model.data.fontLibrary?.url == current else { return }
                 guard model.syncOn == sharing else { return }
-                if sharing, let current, let problem = await model.sync.service?.checkFolder(current) {
+                if sharedMove, let current, let problem = await model.sync.service?.checkFolder(current) {
                     model.sync.status = .problem(problem)
                     if let message = model.syncMessage { model.showToast(message) }
                     return
@@ -685,7 +686,7 @@ extension AppModel {
                 if moved {
                     if copy {
                         model.sync.busy = false
-                        await model.runSync(.stop)
+                        await model.runSync(.leave)
                         model.sync.busy = true
                         if model.syncOn {
                             _ = await model.engine.finishLibraryMove(libraryPath: model.data.fontLibraryPath, records: model.data.records)
@@ -702,6 +703,7 @@ extension AppModel {
                 if moved {
                     let store = model.store
                     if await Task.detached(priority: .utility, operation: { store.flush(durably: true) }).value {
+                        if copy { await model.sync.service?.finishLeaving() }
                         model.engine.forgetLibraryMove()
                     }
                 }

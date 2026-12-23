@@ -10,6 +10,7 @@ public struct StoredSync: Codable, Sendable {
     var needsJoin = false
     var hasWritten = false
     var chosenLibrary: UUID?
+    var leavingFrom: String?
     var session: SyncSession
 }
 
@@ -49,7 +50,13 @@ public enum SyncStore {
 
     // A pending one is left when Cicero stopped while it saved what arrived. It counts only when the library has that already.
     static func load(for data: UserData, support: URL) -> Loaded {
-        let saved = read(fileName, support: support)
+        var saved = read(fileName, support: support)
+        if case .session(let session, var record) = saved, let old = record.leavingFrom {
+            record.isOn = data.fontLibrary?.path == old
+            record.leavingFrom = nil
+            saved = .session(session, record)
+            save(record, support: support)
+        }
         let pending = read(pendingName, support: support)
         if case .newer = saved { return saved }
         if case .newer = pending { return pending }
