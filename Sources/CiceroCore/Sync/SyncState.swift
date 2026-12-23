@@ -11,7 +11,7 @@ public struct SyncStamp: Comparable, Hashable, Sendable {
         (a.time, a.count, a.device, a.step) < (b.time, b.count, b.device, b.step)
     }
 
-    var next: SyncStamp { SyncStamp(time: time, count: count, device: device, step: step + 1) }
+    var next: SyncStamp { SyncStamp(time: time, count: count, device: device, step: min(step + 1, 1 << 30)) }
 }
 
 public struct SyncEntry: Equatable, Sendable {

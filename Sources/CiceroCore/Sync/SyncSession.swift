@@ -52,6 +52,16 @@ public struct SyncSession: Sendable {
         (values.filter { shown[$0.key] != $0.value }.map(\.key), shown.keys.filter { values[$0] == nil })
     }
 
+    func removals(in data: UserData) -> [String: Int] {
+        let deleted = differences(from: SyncState.values(of: data)).deleted
+        var counts: [String: Int] = [:]
+        for key in deleted {
+            guard let kind = key.kind, kind.isItem || [.setFamily, .setStyle, .familyTag].contains(kind) else { continue }
+            counts[kind.rawValue, default: 0] += 1
+        }
+        return counts
+    }
+
     public func changes(in data: UserData) -> Changes {
         let (set, deleted) = differences(from: SyncState.values(of: data))
         func isMember(_ key: SyncKey) -> Bool { [.setFamily, .setStyle, .familyTag].contains(key.kind) }

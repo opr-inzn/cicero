@@ -1,0 +1,203 @@
+import Foundation
+import Observation
+
+@MainActor public protocol SyncHost: AnyObject {
+    var data: UserData { get }
+    var canApplySync: Bool { get }
+    func receiveSync(_ incoming: UserData, revision: Int) async -> Bool
+    func saveSync() async -> Bool
+}
+
+extension UserData {
+    public mutating func takeSyncedFields(from source: UserData) {
+        sets = source.sets
+        smartSets = source.smartSets
+        tags = source.tags
+        familyTags = source.familyTags
+        tagColors = source.tagColors
+        familyRatings = source.familyRatings
+        familyNotes = source.familyNotes
+        foundryOverrides = source.foundryOverrides
+        foundryRenames = source.foundryRenames
+        classifications = source.classifications
+        classificationOverrides = source.classificationOverrides
+        classificationRenames = source.classificationRenames
+        customCharacterSets = source.customCharacterSets
+        if sidebar.order != source.sidebar.order {
+            for list in Set(sidebar.order.keys).union(source.sidebar.order.keys) where SyncState.syncs(order: list) {
+                sidebar.order[list] = source.sidebar.order[list]
+            }
+        }
+    }
+}
+
+@Observable @MainActor public final class SyncFlow {
+    public enum Action: Equatable {
+        case exchange, start, stop, replace, fresh, other(UUID?), answer(Bool)
+    }
+
+    public struct Question: Identifiable {
+        public let id = UUID()
+        let revision: Int
+        let action: Action
+        public var differences = SyncSession.Differences()
+        public var removed: [String: Int] = [:]
+        public var fresh: Bool { action == .fresh }
+        public var replacing: Bool { if case .other = action { true } else { false } }
+    }
+
+    public var status = LibrarySync.Status.off
+    public var question: Question?
+    public var busy = false
+    public private(set) var ready = false
+    public private(set) var on = false
+    public private(set) var revision = 0
+    public private(set) var macs: [String] = []
+    public private(set) var groups: [UUID: [String]] = [:]
+    public private(set) var damaged: [String: String] = [:]
+    public private(set) var retry = false
+    public private(set) var blocked = false
+    public var lastExchange: Date?
+    @ObservationIgnored public private(set) var service: LibrarySync?
+    @ObservationIgnored private var edited: Date?
+    @ObservationIgnored private var pending = false
+    @ObservationIgnored private var deletion: Question?
+    @ObservationIgnored private var firstFailure: Date?
+    @ObservationIgnored private var appPath: @Sendable (String, String) -> String
+
+    public init(appPath: @escaping @Sendable (String, String) -> String = SyncSession.usualAppPath) {
+        self.appPath = appPath
+    }
+
+    public func open(_ service: LibrarySync, data: UserData, modified: Date, whole: Bool, expectsRecord: Bool = false) async {
+        self.service = service
+        await service.open(data, modified: modified, isWhole: whole, expectsRecord: expectsRecord)
+        status = await service.status
+        on = await service.enabled
+        ready = true
+    }
+
+    @discardableResult
+    public func changed(from old: UserData, to data: UserData, at date: Date = Date()) -> Bool {
+        var synced = old
+        synced.takeSyncedFields(from: data)
+        guard synced != old else { return false }
+        revision &+= 1
+        edited = date
+        return true
+    }
+
+    public func quit(support: URL) {
+        ready = false
+        if let edited { SyncStore.rememberEdit(edited, support: support) }
+    }
+
+    public func review() { question = deletion }
+
+    private func finish(_ host: any SyncHost, _ service: LibrarySync) async -> Bool {
+        guard pending else { return true }
+        guard await host.saveSync(), await service.commit() else {
+            status = .problem(.cantWrite)
+            return false
+        }
+        pending = false
+        on = await service.enabled
+        return true
+    }
+
+    private func apply(_ data: UserData, to host: any SyncHost, revision: Int, service: LibrarySync) async -> Bool {
+        guard ready, await host.receiveSync(data, revision: revision) else {
+            await service.discard()
+            retry = true
+            return false
+        }
+        pending = true
+        return await finish(host, service)
+    }
+
+    public func run(_ request: Action, on host: any SyncHost) async {
+        guard ready, let service, !busy else { retry = true; return }
+        busy = true
+        retry = false
+        blocked = false
+        defer { busy = false }
+        guard await finish(host, service) else { return }
+        if request == .stop || request == .replace {
+            guard await service.stop(replacing: request == .replace) else { status = .problem(.cantWrite); return }
+            (on, status, question, macs, damaged, lastExchange) = (false, .off, nil, [], [:], nil)
+            return
+        }
+        var action = request
+        var choice: Bool?
+        if case .answer(let own) = request, let q = question {
+            action = q.action
+            if q.revision == revision { choice = own }
+        } else if question != nil { return }
+        let current = host.data, version = revision, date = edited ?? Date()
+        if action == .exchange && !on {
+            await service.record(current, at: date)
+            return
+        }
+        guard let url = current.fontLibrary?.url else { status = .problem(.needsJoin); return }
+        guard host.canApplySync else { blocked = true; retry = true; return }
+        var result: LibrarySync.Join
+        switch action {
+        case .exchange where choice == false:
+            result = await service.recover(current, in: url, appPath: appPath)
+        case .exchange:
+            let exchange = await service.exchange(current, in: url, sendsLargeDeletion: choice == true, at: date, appPath: appPath)
+            guard ready else { return }
+            macs = await service.otherMacs
+            groups = await service.groups
+            var notes: [String: String] = [:]
+            for file in exchange.damaged { notes[file] = await service.damagedName(file) ?? "" }
+            damaged = notes
+            let next = exchange.status == .on && !exchange.notHere.isEmpty ? LibrarySync.Status.problem(.notDownloaded) : exchange.status
+            if case .problem(.largeDeletion) = next {
+                deletion = Question(revision: version, action: .exchange, removed: await service.removals)
+                if question != nil { review() }
+            } else { question = nil }
+            if let data = exchange.data, !(await apply(data, to: host, revision: version, service: service)) { return }
+            if [.problem(.folderMissing), .problem(.notDownloaded), .problem(.noAccess), .problem(.otherLibrary)].contains(next), next != status {
+                if firstFailure == nil { firstFailure = Date() }
+                if Date().timeIntervalSince(firstFailure!) < 10 { retry = true; return }
+            }
+            firstFailure = nil
+            status = next
+            if next == .on { lastExchange = Date() }
+            return
+        case .fresh:
+            guard choice == true else { question = Question(revision: version, action: action); return }
+            question = nil
+            if case .failed(let issue) = await service.fresh(in: url, data: current) { status = .problem(issue); return }
+            (on, status, retry) = (true, .on, true)
+            return
+        case .start, .other:
+            let other: Bool
+            let id: UUID?
+            if case .other(let selected) = action { (other, id) = (true, selected) } else { (other, id) = (false, nil) }
+            let start = await service.start(in: url, data: current, replacingLibrary: other, selected: id)
+            groups = await service.groups
+            switch start {
+            case .failed(let issue): question = nil; status = .problem(issue); return
+            case .started: (on, status, question, retry) = (true, .on, nil, true); return
+            case .joins(let differences):
+                if version != revision || (differences.any || other) && (choice == nil || question?.differences != differences) {
+                    question = Question(revision: version, action: action, differences: differences)
+                    return
+                }
+                result = await service.join(in: url, data: current, prefersOwn: choice ?? false, replacingLibrary: other, selected: id, appPath: appPath)
+            }
+        default: return
+        }
+        switch result {
+        case .failed(let issue): question = nil; status = .problem(issue)
+        case .joined(let joined):
+            guard await apply(joined, to: host, revision: version, service: service) else {
+                blocked = !pending
+                return
+            }
+            (on, status, question, retry) = (true, .on, nil, true)
+        }
+    }
+}

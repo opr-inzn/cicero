@@ -9,6 +9,7 @@ public struct StoredSync: Codable, Sendable {
     var isOn = true
     var needsJoin = false
     var hasWritten = false
+    var chosenLibrary: UUID?
     var session: SyncSession
 }
 
@@ -74,10 +75,27 @@ public enum SyncStore {
         try? FileManager.default.removeItem(at: url(pendingName, support))
     }
 
+    static func quitDate(_ support: URL) -> Date? {
+        guard let data = try? Data(contentsOf: url("sync-edit", support)) else { return nil }
+        return try? JSONDecoder().decode(Date.self, from: data)
+    }
+
+    static func rememberEdit(_ date: Date, support: URL) {
+        try? JSONEncoder().encode(date).write(to: url("sync-edit", support), options: .atomic)
+    }
+
+    static func forgetEdit(_ support: URL) {
+        try? FileManager.default.removeItem(at: url("sync-edit", support))
+    }
+
     public static func record(_ data: UserData, before: UserData? = nil, support: URL, at date: Date = Date()) {
-        guard case .session(_, var stored) = load(for: before ?? data, support: support), !stored.needsJoin,
-              !stored.session.changes(in: data).isLargeDeletion, stored.session.record(data, at: date) else { return }
-        save(stored, support: support)
+        guard case .session(_, var stored) = load(for: before ?? data, support: support), !stored.needsJoin else { return }
+        if let before, let edit = quitDate(support), !stored.session.changes(in: before).isLargeDeletion {
+            stored.session.record(before, at: edit)
+        }
+        guard !stored.session.changes(in: data).isLargeDeletion else { return }
+        stored.session.record(data, at: date)
+        if save(stored, support: support) { forgetEdit(support) }
     }
 }
 
