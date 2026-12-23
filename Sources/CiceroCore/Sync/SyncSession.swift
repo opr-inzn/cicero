@@ -9,14 +9,28 @@ public struct SyncSession: Sendable {
     private var tags: [String] = []
     private var time: Int64 = 0
     private var count = 0
+    // A change here can end a repair, and what it hid has to show here too.
+    private var needsApply = false
 
     public struct Changes: Equatable, Sendable {
         public var changed = 0
         public var removed = 0
         public var total = 0
+        public var removedMembers = 0
+        public var totalMembers = 0
 
         public var hasChanges: Bool { changed > 0 }
-        public var isLargeDeletion: Bool { removed >= 10 && removed * 4 >= total }
+        public var isLargeDeletion: Bool {
+            removed >= 10 && removed * 4 >= total || removedMembers >= 100 && removedMembers * 4 >= totalMembers
+        }
+    }
+
+    public struct Differences: Equatable, Sendable {
+        public var ratings = 0
+        public var notes = 0
+        public var others = 0
+
+        public var any: Bool { ratings + notes + others > 0 }
     }
 
     public init(device: String = UUID().uuidString, hardware: String = "") {
@@ -40,7 +54,9 @@ public struct SyncSession: Sendable {
 
     public func changes(in data: UserData) -> Changes {
         let (set, deleted) = differences(from: SyncState.values(of: data))
-        return Changes(changed: set.count + deleted.count, removed: deleted.count { $0.kind?.isItem == true }, total: shown.keys.count { $0.kind?.isItem == true })
+        func isMember(_ key: SyncKey) -> Bool { [.setFamily, .setStyle, .familyTag].contains(key.kind) }
+        return Changes(changed: set.count + deleted.count, removed: deleted.count { $0.kind?.isItem == true }, total: shown.keys.count { $0.kind?.isItem == true },
+                       removedMembers: deleted.count(where: isMember), totalMembers: shown.keys.count(where: isMember))
     }
 
     @discardableResult
@@ -52,8 +68,15 @@ public struct SyncSession: Sendable {
         guard !differences.set.isEmpty || !differences.deleted.isEmpty else { return false }
         var set = Set(differences.set), deleted = Set(differences.deleted)
         addRelated(to: &set, &deleted, values: values)
-        let now = Int64(max(0, date.timeIntervalSince1970 * 1_000))
-        if now > time { (time, count) = (now, 0) } else { count += 1 }
+        // At most the year 5000, and a new millisecond long before the count runs out: a file someone made can hold any time and count.
+        let now = Int64(min(max(0, date.timeIntervalSince1970 * 1_000), Double(SyncFile.latestTime)))
+        if now > time {
+            (time, count) = (now, 0)
+        } else if count < 1 << 30 {
+            count += 1
+        } else {
+            (time, count) = (time + 1, 0)
+        }
         let stamp = SyncStamp(time: time, count: count, device: device)
         for key in set { state.entries[key] = SyncEntry(value: values[key]!, stamp: stamp) }
         for key in SyncState.itemKeys(of: data) where set.contains(key) {
@@ -62,9 +85,11 @@ public struct SyncSession: Sendable {
         }
         for key in deleted {
             let renamedTo = key.kind == .tag ? key.parsed.flatMap { renames[$0.parts[0]] } : nil
-            state.entries[key] = SyncEntry(value: state.entries[key]?.value ?? shown[key] ?? "", isDeleted: true, renamedTo: renamedTo, stamp: stamp)
+            let value = key.kind?.keepsValue == true ? state.entries[key]?.value ?? shown[key] ?? "" : ""
+            state.entries[key] = SyncEntry(value: value, isDeleted: true, renamedTo: renamedTo, stamp: stamp)
         }
         shown = values
+        needsApply = true
         return true
     }
 
@@ -119,20 +144,46 @@ public struct SyncSession: Sendable {
     public mutating func sync(_ data: UserData, with others: [SyncState], at date: Date = Date(),
                               appPath: (_ bundleID: String, _ name: String) -> String = SyncSession.usualAppPath) -> UserData {
         record(data, at: date)
-        guard receive(others) else { return data }
+        guard receive(others) || needsApply else { return data }
         return apply(to: data, appPath: appPath)
     }
 
-    public mutating func join(_ library: SyncState, data: UserData, keepingOwn: Bool, at date: Date = Date(),
+    public mutating func join(_ library: SyncState, data: UserData, prefersOwn: Bool, at date: Date = Date(),
                               appPath: (_ bundleID: String, _ name: String) -> String = SyncSession.usualAppPath) -> UserData {
         state = SyncState()
         receive([library])
         var joined = apply(to: data, appPath: appPath)
-        if keepingOwn {
-            joined.merge(data, exists: { _ in false })
-            record(joined, at: date)
+        joined.merge(data, prefersOther: prefersOwn, exists: { _ in false })
+        record(joined, at: date)
+        return apply(to: joined, appPath: appPath)
+    }
+
+    public static func differences(joining library: SyncState, data: UserData) -> Differences {
+        var session = SyncSession(device: "")
+        session.receive([library])
+        let there = session.apply(to: data, appPath: usualAppPath), own = SyncState.values(of: data), theirs = session.shown
+        func joined(_ prefersOwn: Bool) -> [SyncKey: String] {
+            var joined = there
+            joined.merge(data, prefersOther: prefersOwn, exists: { _ in false })
+            return SyncState.values(of: joined)
         }
-        return joined
+        let first = joined(false), second = joined(true)
+        var differences = Differences(), others = Set<SyncKey>()
+        for key in Set(first.keys).union(second.keys) where first[key] != second[key] {
+            guard let (kind, parts) = key.parsed else { continue }
+            switch kind {
+            case .rating: differences.ratings += 1
+            case .note: differences.notes += 1
+            case .setName, .setParent: others.insert(SyncKey(.setName, parts[0]))
+            case .smartName, .smartParent, .smartRules: others.insert(SyncKey(.smartName, parts[0]))
+            // Follows from a foundry's or classification's name unless both had one for the family.
+            case .foundry, .familyClassification: if own[key] != nil, theirs[key] != nil { others.insert(key) }
+            case .order: break
+            default: others.insert(key)
+            }
+        }
+        differences.others = others.count
+        return differences
     }
 
     @discardableResult
@@ -149,32 +200,47 @@ public struct SyncSession: Sendable {
         let applied = state.applied(to: data, appPath: appPath)
         shown = SyncState.values(of: applied)
         tags = applied.tags
+        needsApply = false
         return applied
     }
 }
 
 extension SyncSession: Codable {
-    private enum CodingKeys: String, CodingKey { case version, device, hardware, state, tags, time, count }
+    private static let version = 1
+
+    private enum CodingKeys: String, CodingKey { case version, device, hardware, state, repairs, tags, time, count, needsApply }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        guard try c.decode(Int.self, forKey: .version) <= Self.version else {
+            throw DecodingError.dataCorruptedError(forKey: .version, in: c, debugDescription: "")
+        }
         device = try c.decode(String.self, forKey: .device)
-        hardware = try c.decodeIfPresent(String.self, forKey: .hardware) ?? ""
+        hardware = try c.decode(String.self, forKey: .hardware)
         state = try c.decode(SyncState.self, forKey: .state)
-        tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
-        time = try c.decodeIfPresent(Int64.self, forKey: .time) ?? 0
-        count = try c.decodeIfPresent(Int.self, forKey: .count) ?? 0
-        shown = SyncState.values(of: state.applied(to: UserData(), appPath: Self.usualAppPath))
+        tags = try c.decode([String].self, forKey: .tags)
+        time = try c.decode(Int64.self, forKey: .time)
+        count = try c.decode(Int.self, forKey: .count)
+        needsApply = try c.decode(Bool.self, forKey: .needsApply)
+        shown = state.shown
+        // Saved, not worked out again: a later version may repair differently, and its repairs would look like edits.
+        for (key, value) in try c.decode([String: String?].self, forKey: .repairs) { shown[SyncKey(text: key)] = value }
     }
 
     public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(1, forKey: .version)
+        try c.encode(Self.version, forKey: .version)
         try c.encode(device, forKey: .device)
         try c.encode(hardware, forKey: .hardware)
         try c.encode(state, forKey: .state)
+        let plain = state.shown
+        var repairs: [String: String?] = [:]
+        for (key, value) in shown where plain[key] != value { repairs[key.text] = value }
+        for key in plain.keys where shown[key] == nil { repairs.updateValue(nil, forKey: key.text) }
+        try c.encode(repairs, forKey: .repairs)
         try c.encode(tags, forKey: .tags)
         try c.encode(time, forKey: .time)
         try c.encode(count, forKey: .count)
+        try c.encode(needsApply, forKey: .needsApply)
     }
 }

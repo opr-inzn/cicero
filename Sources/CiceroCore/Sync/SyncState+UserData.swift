@@ -91,7 +91,11 @@ extension SyncState {
             case .setApp: if let id { apps[id, default: [:]][parts[1]] = entry.value }
             case .smartName: if let id { smartNames[id] = entry.value }
             case .smartParent: if let id { smartParents[id] = UUID(uuidString: entry.value) }
-            case .smartRules: if let id { smartRules[id] = decoded(SyncedRules.self, entry.value) }
+            case .smartRules:
+                if let id, var rules = decoded(SyncedRules.self, entry.value) {
+                    rules.rules.removeAll { $0.field == .group && $0.rules.isEmpty }
+                    smartRules[id] = rules
+                }
             case .tag: tags[first] = entry.value
             case .familyTag: tagged[first, default: []].insert(parts[1])
             case .rating: ratings[first] = Int(entry.value).flatMap { (1...5).contains($0) ? $0 : nil }

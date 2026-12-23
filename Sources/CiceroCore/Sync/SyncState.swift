@@ -4,12 +4,14 @@ public struct SyncStamp: Comparable, Hashable, Sendable {
     public var time: Int64
     public var count: Int
     public var device: String
+    // Raised by what follows from this change on any Mac, like a tag renamed in a rule. Never enough to beat the device's next change.
+    public var step = 0
 
     public static func < (a: SyncStamp, b: SyncStamp) -> Bool {
-        (a.time, a.count, a.device) < (b.time, b.count, b.device)
+        (a.time, a.count, a.device, a.step) < (b.time, b.count, b.device, b.step)
     }
 
-    var next: SyncStamp { SyncStamp(time: time, count: count + 1, device: device) }
+    var next: SyncStamp { SyncStamp(time: time, count: count, device: device, step: step + 1) }
 }
 
 public struct SyncEntry: Equatable, Sendable {
@@ -36,6 +38,14 @@ public struct SyncKey: Hashable, Sendable {
         var isItem: Bool {
             switch self {
             case .setName, .smartName, .tag, .rating, .note, .classification, .characterSet: true
+            default: false
+            }
+        }
+
+        // Nothing else is needed to bring a thing back, so a deleted note's text doesn't stay in the files.
+        var keepsValue: Bool {
+            switch self {
+            case .setName, .smartName, .smartRules, .tag: true
             default: false
             }
         }
@@ -83,7 +93,8 @@ public struct SyncKey: Hashable, Sendable {
         let pieces = text.utf8.split(separator: Self.slash, omittingEmptySubsequences: false)
         guard let kind = Kind.named[String(decoding: pieces[0], as: UTF8.self)], pieces.count == kind.partCount + 1 else { return nil }
         let parts = pieces.dropFirst().map(Self.unescaped)
-        guard !parts[0].isEmpty, !kind.hasID || UUID(uuidString: parts[0])?.uuidString == parts[0] else { return nil }
+        guard parts.allSatisfy({ !$0.isEmpty }), ([kind.rawValue] + parts.map(Self.escaped)).joined(separator: "/") == text,
+              !kind.hasID || UUID(uuidString: parts[0])?.uuidString == parts[0] else { return nil }
         return (kind, parts)
     }
 
@@ -122,6 +133,7 @@ public struct SyncState: Equatable, Sendable {
     public init() {}
 
     public var isEmpty: Bool { entries.isEmpty }
+    var shown: [SyncKey: String] { entries.filter { !$0.value.isDeleted && $0.key.parsed != nil }.mapValues(\.value) }
     var latest: SyncStamp? { entries.values.lazy.map(\.stamp).max() }
 
     @discardableResult
@@ -139,39 +151,42 @@ public struct SyncState: Equatable, Sendable {
 
     // Every Mac does the same to the same entries and stamps it right after what it follows from, so it never beats an edit made later.
     mutating func settle() {
-        var alive = Set<SyncKey>(), tagged: [(key: SyncKey, family: String, tag: String)] = [], rules: [(key: SyncKey, id: String)] = []
+        var needed = Set<SyncKey>(), tagged: [(key: SyncKey, family: String, tag: String)] = []
         for (key, entry) in entries where !entry.isDeleted {
             guard let (kind, parts) = key.parsed else { continue }
             switch kind {
-            case .setFamily, .setStyle, .setApp: alive.insert(SyncKey(.setName, parts[0]))
-            case .smartName: alive.insert(SyncKey(.smartRules, parts[0]))
-            case .smartRules:
-                alive.insert(SyncKey(.smartName, parts[0]))
-                rules.append((key, parts[0]))
+            case .setFamily, .setStyle, .setApp: needed.insert(SyncKey(.setName, parts[0]))
+            case .smartName: needed.insert(SyncKey(.smartRules, parts[0]))
+            case .smartRules: needed.insert(SyncKey(.smartName, parts[0]))
+            case .familyClassification: if !entry.value.isEmpty { needed.insert(SyncKey(.classification, entry.value)) }
             case .familyTag: tagged.append((key, parts[0], parts[1]))
             default: break
             }
         }
-        var moved: [(key: SyncKey, to: SyncKey)] = []
+        bringBack(needed)
+
         var targets: [String: String] = [:]
-        for (key, family, tag) in tagged {
-            let target = targets[tag] ?? current(tag)
-            targets[tag] = target
-            alive.insert(SyncKey(.tag, target))
-            if target != tag { moved.append((key, SyncKey(.familyTag, family, target))) }
-        }
-        for (key, _) in rules {
-            if let value = entries[key]!.shown, let renamed = SyncedRules.renamingTags(in: value, current) {
-                entries[key] = SyncEntry(value: renamed, stamp: entries[key]!.stamp.next)
+        for tag in Set(tagged.map(\.tag)) { targets[tag] = current(tag) }
+        var used = Set<SyncKey>()
+        for (key, family, tag) in tagged.sorted(by: { $0.key.text < $1.key.text }) {
+            let target = targets[tag]!, to = SyncKey(.familyTag, family, target)
+            if target != tag {
+                let old = entries[key]!
+                entries[key] = SyncEntry(value: "", isDeleted: true, stamp: old.stamp.next)
+                let new = SyncEntry(value: old.value, stamp: old.stamp)
+                if entries[to].map({ $0.rank < new.rank }) ?? true { entries[to] = new }
             }
+            if entries[to]?.isDeleted == false { used.insert(SyncKey(.tag, target)) }
         }
-        for (key, to) in moved.sorted(by: { $0.key.text < $1.key.text }) {
-            let old = entries[key]!
-            entries[key] = SyncEntry(value: old.value, isDeleted: true, stamp: old.stamp.next)
-            let new = SyncEntry(value: old.value, stamp: old.stamp)
-            if entries[to].map({ $0.rank < new.rank }) ?? true { entries[to] = new }
+        bringBack(used)
+
+        for (key, entry) in entries where !entry.isDeleted && key.kind == .smartRules && key.parsed != nil {
+            if let renamed = SyncedRules.renamingTags(in: entry.value, current) { entries[key] = SyncEntry(value: renamed, stamp: entry.stamp.next) }
         }
-        for key in alive {
+    }
+
+    private mutating func bringBack(_ keys: Set<SyncKey>) {
+        for key in keys {
             if let entry = entries[key], entry.isDeleted { entries[key] = SyncEntry(value: entry.value, stamp: entry.stamp.next) }
         }
     }
@@ -195,12 +210,13 @@ extension SyncState: Codable {
         var time: Int64
         var count: Int
         var device: Int
+        var step: Int
         var value: String
         var isDeleted = false
         var renamedTo: String?
 
         init(_ entry: SyncEntry, device: Int) {
-            (time, count, self.device) = (entry.stamp.time, entry.stamp.count, device)
+            (time, count, self.device, step) = (entry.stamp.time, entry.stamp.count, device, entry.stamp.step)
             (value, isDeleted, renamedTo) = (entry.value, entry.isDeleted, entry.renamedTo)
         }
 
@@ -209,9 +225,13 @@ extension SyncState: Codable {
             time = try c.decode(Int64.self)
             count = try c.decode(Int.self)
             device = try c.decode(Int.self)
+            step = try c.decode(Int.self)
             value = try c.decode(String.self)
             isDeleted = try c.isAtEnd ? false : c.decode(Bool.self)
             renamedTo = try c.isAtEnd ? nil : c.decode(String.self)
+            guard renamedTo == nil || isDeleted && renamedTo != "" else {
+                throw DecodingError.dataCorruptedError(in: c, debugDescription: "")
+            }
         }
 
         func encode(to encoder: any Encoder) throws {
@@ -219,6 +239,7 @@ extension SyncState: Codable {
             try c.encode(time)
             try c.encode(count)
             try c.encode(device)
+            try c.encode(step)
             try c.encode(value)
             guard isDeleted else { return }
             try c.encode(isDeleted)
@@ -226,18 +247,17 @@ extension SyncState: Codable {
         }
     }
 
-    // Up to the year 9999: a later time in a file would leave no room for the next edit's stamp.
-    private static let times: ClosedRange<Int64> = 0...253_402_300_799_999
+    static let times: ClosedRange<Int64> = 0...253_402_300_799_999
     private static let counts = 0...Int(Int32.max)
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let devices = try c.decode([String].self, forKey: .devices)
         for (key, saved) in try c.decode([String: Saved].self, forKey: .entries) {
-            guard Self.times.contains(saved.time), Self.counts.contains(saved.count), devices.indices.contains(saved.device) else {
+            guard Self.times.contains(saved.time), Self.counts.contains(saved.count), Self.counts.contains(saved.step), devices.indices.contains(saved.device) else {
                 throw DecodingError.dataCorruptedError(forKey: .entries, in: c, debugDescription: "")
             }
-            let stamp = SyncStamp(time: saved.time, count: saved.count, device: devices[saved.device])
+            let stamp = SyncStamp(time: saved.time, count: saved.count, device: devices[saved.device], step: saved.step)
             entries[SyncKey(text: key)] = SyncEntry(value: saved.value, isDeleted: saved.isDeleted, renamedTo: saved.renamedTo, stamp: stamp)
         }
     }

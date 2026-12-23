@@ -5,6 +5,7 @@ public struct SyncFile: Codable, Equatable, Sendable {
     public static let currentFormat = 1
     private static let start = "Cicero sync "
     private static let largest = 256 << 20
+    static let latestTime: Int64 = 95_617_584_000_000
 
     public enum Failure: Error, Equatable, Sendable {
         case damaged
@@ -31,7 +32,8 @@ public struct SyncFile: Codable, Equatable, Sendable {
         let text = try Self.unpacked(file)
         guard let version = try? JSONDecoder().decode(Version.self, from: text) else { throw .damaged }
         guard version.dataVersion <= UserData.currentVersion else { throw .newer }
-        guard let decoded = try? JSONDecoder().decode(SyncFile.self, from: text) else { throw .damaged }
+        guard version.dataVersion > 0, let decoded = try? JSONDecoder().decode(SyncFile.self, from: text),
+              decoded.state.latest.map({ $0.time <= Self.latestTime }) ?? true else { throw .damaged }
         self = decoded
     }
 
@@ -50,14 +52,13 @@ public struct SyncFile: Codable, Equatable, Sendable {
 
     private static func unpacked(_ file: Data) throws(Failure) -> Data {
         guard file.starts(with: Data(start.utf8)) else { throw .damaged }
-        let rest = file.dropFirst(start.utf8.count)
-        guard let format = Int(String(decoding: rest.prefix(12).prefix { $0 != UInt8(ascii: " ") }, as: UTF8.self)), format > 0 else { throw .damaged }
+        let line = file.dropFirst(start.utf8.count).prefix(40).prefix { $0 != UInt8(ascii: "\n") }
+        let numbers = String(decoding: line, as: UTF8.self).split(separator: " ", omittingEmptySubsequences: false).map { Int($0) }
+        guard let format = numbers.first ?? nil, format > 0 else { throw .damaged }
         guard format <= currentFormat else { throw .newer }
-        guard let end = rest.prefix(40).firstIndex(of: UInt8(ascii: "\n")),
-              let size = String(decoding: rest[..<end], as: UTF8.self).split(separator: " ").last.flatMap({ Int($0) }), (1...largest).contains(size)
-        else { throw .damaged }
-        let packed = Data(rest[(end + 1)...])
-        guard !packed.isEmpty else { throw .damaged }
+        let packed = Data(file[line.endIndex...].dropFirst())
+        // Deflate packs about a thousand to one at most, so a small file can't ask for a lot of memory.
+        guard numbers.count == 2, let size = numbers[1], size > 0, size <= largest, !packed.isEmpty, size / 1_100 <= packed.count else { throw .damaged }
         // One byte more than it says, so a file that holds more than that shows.
         var text = Data(count: size + 1)
         let count = text.withUnsafeMutableBytes { into in
