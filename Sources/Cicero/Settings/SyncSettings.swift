@@ -28,6 +28,11 @@ struct SyncSettings: View {
                 case .folderMissing, .otherLibrary:
                     Button("Choose Folder…") { model.changeFontLibrary(reconnect: flow.on) }
                     if problem == .folderMissing { Button("Start Fresh…") { run(.fresh) } }
+                case .damagedFile:
+                    if let file = flow.damaged.keys.sorted().first, let root = model.data.fontLibrary?.url {
+                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([root.appendingPathComponent("Cicero Sync").appendingPathComponent(file)]) }
+                    }
+                    Button("Start Fresh…") { run(.fresh) }
                 case .needsJoin:
                     Button("Join Again…") { model.retrySync() }
                 case .noAccess:
@@ -63,7 +68,7 @@ struct SyncSettings: View {
                     if !flow.macs.isEmpty { Text("Other Macs: \(flow.macs.listed())") }
                 }
             }
-            ForEach(flow.damaged.keys.sorted(), id: \.self) { file in
+            ForEach(flow.status == .problem(.damagedFile) ? [] : flow.damaged.keys.sorted(), id: \.self) { file in
                 if let id = flow.damageIDs[file], !dismissed.components(separatedBy: "\n").contains(id), let url = model.data.fontLibrary?.url {
                     LabeledContent {
                         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url.appendingPathComponent("Cicero Sync").appendingPathComponent(file)]) }

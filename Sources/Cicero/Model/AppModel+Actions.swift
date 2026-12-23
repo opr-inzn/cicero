@@ -614,11 +614,16 @@ extension AppModel {
         panel.directoryURL = data.fontLibrary?.url.deletingLastPathComponent()
         let current = data.fontLibrary?.url, folders = data.scannedFolders(), locations = locations
         let checker = FontLibraryFolderCheck { url in
-            if (sharedMove || copy), ActivationEngine.sharedLibrary(in: url) != nil { return String(localized: "Choose a folder without a shared library.") }
-            return ActivationEngine.refusal(forFontLibraryAt: url, current: current, folders: folders, locations: locations)
+            let candidate = ActivationEngine.sharedLibrary(in: url)
+            if let candidate, candidate.resolvingSymlinksInPath().path == current?.resolvingSymlinksInPath().path, !sharedMove && !copy { return nil }
+            if (sharedMove || copy), candidate != nil { return String(localized: "Choose a folder without a shared library.") }
+            return ActivationEngine.refusal(forFontLibraryAt: candidate ?? url, current: current, folders: folders, locations: locations)
         }
         panel.delegate = checker
+        sync.busy = true
         let response = panel.runModal()
+        sync.busy = false
+        if sync.retry { scheduleSync() }
         withExtendedLifetime(checker) {}
         guard response == .OK, let url = panel.url?.standardizedFileURL else { return }
         guard syncOn == sharing, !syncBusy, job == nil else { return }
@@ -626,6 +631,13 @@ extension AppModel {
         Task {
             defer { sync.busy = false }
             let shared = await Task.detached { ActivationEngine.sharedLibrary(in: url) }.value
+            let same = await Task.detached { shared != nil && shared?.resolvingSymlinksInPath().path == current?.resolvingSymlinksInPath().path }.value
+            if same && !sharedMove && !copy {
+                watchSync()
+                scheduleSync()
+                rescanQuietly()
+                return
+            }
             let refusal = await Task.detached {
                 ActivationEngine.refusal(forFontLibraryAt: shared ?? url, current: current, folders: folders, locations: locations)
             }.value

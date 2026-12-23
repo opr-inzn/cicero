@@ -94,6 +94,8 @@ public actor LibrarySync {
         return "\(file):\(stamp.file):\(stamp.modified):\(stamp.size)"
     }
 
+    public var damagedFiles: [String] { seen.filter { $0.value.library == nil }.keys.sorted() }
+
     public func damagedName(_ file: String) -> String? { seen[file]?.name }
 
 
@@ -184,18 +186,29 @@ public actor LibrarySync {
         return true
     }
 
-    public func fresh(in library: URL, data: UserData) -> Start {
+    public func fresh(in library: URL, data: UserData) async -> Start {
         guard before == nil, status != .problem(.newerVersion) else { return .failed(.newerVersion) }
-        generation &+= 1
+        let token = advance()
+        forgetFolder()
+        let result = await readFolder(in: library)
+        guard generation == token else { return .failed(.noAccess) }
         let folder = SyncFolder(library: library)
-        do {
-            guard try folder.names().isEmpty else { return .failed(.otherLibrary) }
-        } catch {
-            guard error == .missing else { return .failed(.noAccess) }
+        switch result {
+        case .success(let read):
+            guard read.notHere.isEmpty else { return .failed(.notDownloaded) }
+            guard read.library.isEmpty else { return .failed(.otherLibrary) }
+        case .failure(.folderMissing): break
+        case .failure(let issue): return .failed(issue)
         }
         guard FileManager.default.fileExists(atPath: library.path) else { return .failed(.folderMissing) }
         var fresh = StoredSync(library: UUID(), session: SyncSession(hardware: hardware))
         fresh.session.record(data)
+        if !seen.isEmpty {
+            guard (try? folder.names()) == seen.keys.sorted(), seen.allSatisfy({ folder.stamp($0.key) == $0.value.stamp }) else { return .failed(.notDownloaded) }
+            let file = SyncFile(library: fresh.library, device: fresh.session.device, name: name, state: fresh.session.state)
+            guard folder.write(file, as: fresh.session.device + ".cicerosync", create: false) else { return .failed(.cantWrite) }
+            fresh.hasWritten = true
+        }
         guard SyncStore.save(fresh, support: support) else { return .failed(.cantWrite) }
         forgetFolder()
         (stored, recorded, isSaved, status) = (fresh, data, true, .on)
@@ -448,7 +461,7 @@ public actor LibrarySync {
         case .failure(let problem): return problem
         case .success(let read):
             if !read.notHere.isEmpty { return .notDownloaded }
-            if !read.damaged.isEmpty { return .damagedFile }
+            if read.library.isEmpty && !read.damaged.isEmpty { return .damagedFile }
             guard let stored, !read.library.isEmpty else { return .folderMissing }
             return read.library == [stored.library] ? nil : .otherLibrary
         }
