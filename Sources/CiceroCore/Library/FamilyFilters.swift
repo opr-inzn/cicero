@@ -172,6 +172,8 @@ public struct FamilyFilters {
         case .folder:
             let parts = value.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
             guard let first = parts.first, let id = UUID(uuidString: String(first)) else { return { _ in negate } }
+            // A location only another Mac has, in a smart folder from its backup: "is not" would match every font.
+            guard WatchedFolder.builtInIDs.contains(id) || data.folders.contains(where: { $0.id == id }) else { return { _ in false } }
             return compare(filter(for: parts.count == 1 ? .folder(id) : .subfolder(id, String(parts[1]))))
         case .foundry, .classification, .tag, .set:
             guard let item = rule.sidebarItem else { return { _ in negate } }
