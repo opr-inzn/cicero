@@ -1,5 +1,13 @@
+import Foundation
+
 extension UserData {
     public mutating func putBack(from before: UserData, removedIn after: UserData) {
+        var before = before
+        for folder in before.folders where !after.folders.contains(where: { $0.id == folder.id }) {
+            let path = folder.url.standardizedFileURL.path
+            guard let again = folders.first(where: { $0.id != folder.id && $0.url.standardizedFileURL.path == path }) else { continue }
+            before.replace(folder, with: again.id)
+        }
         Self.putBack(&sets, from: before.sets, removedIn: after.sets, id: \.id)
         Self.putBack(&smartSets, from: before.smartSets, removedIn: after.smartSets, id: \.id)
         for index in smartSets.indices {
@@ -21,13 +29,25 @@ extension UserData {
         let added = Set(after.folders.map(\.id)).subtracting(before.folders.map(\.id))
         folders.removeAll { added.contains($0.id) }
         for id in added { folderNames[id.uuidString] = nil }
-        let paths = Set(folders.map(\.url.standardizedFileURL.path))
-        Self.putBack(&folders, from: before.folders.filter { !paths.contains($0.url.standardizedFileURL.path) || after.folders.contains($0) }, removedIn: after.folders, id: \.id)
+        Self.putBack(&folders, from: before.folders, removedIn: after.folders, id: \.id)
         for (id, name) in before.folderNames where after.folderNames[id] == nil && folderNames[id] == nil { folderNames[id] = name }
 
         sidebar.putBack(from: before.sidebar, removedIn: after.sidebar)
         for id in added { sidebar.forget("folder.\(id)") }
         repairHierarchy()
+        absorbNestedFolders()
+    }
+
+    private mutating func replace(_ folder: WatchedFolder, with id: UUID) {
+        folders.removeAll { $0.id == folder.id }
+        folderNames[folder.id.uuidString] = nil
+        sidebar.forget("folder.\(folder.id)")
+        for index in smartSets.indices {
+            smartSets[index].updateRules { rule in
+                guard rule.field == .folder, rule.value == folder.id.uuidString || rule.value.hasPrefix(folder.id.uuidString + "/") else { return }
+                rule.value = id.uuidString + rule.value.dropFirst(folder.id.uuidString.count)
+            }
+        }
     }
 
     static func putBack<Item, ID: Hashable>(_ items: inout [Item], from before: [Item], removedIn after: [Item], id: (Item) -> ID) {
