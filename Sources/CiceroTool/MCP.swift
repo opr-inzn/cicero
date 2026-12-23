@@ -77,8 +77,8 @@ enum MCPTools {
         are hidden here too; systemFonts, adobeFonts and proofingFonts show or hide them for one call. A change that \
         asks first answers with the code needsConfirmation and the question, and changes nothing: ask the user, then \
         call again with yes: true. To see fonts, not only read about them, use compare: it answers with a picture. trash, import and show open Cicero, where the user decides. The answers \
-        never hold font files, only facts about them, their paths and compare’s pictures. Font files are licensed: don’t open, \
-        copy or upload the files at those paths, also not the ones export makes.
+        never hold font files, only facts about them, their file names and compare’s pictures. Font files are licensed: don’t \
+        look for them, open, copy or upload them, also not the ones export makes.
         """
 
     static let notForAgents: Set<String> = ["help", "version", "json", "debug"]
@@ -257,7 +257,7 @@ enum MCPTools {
     private static func run(_ entry: Entry, _ arguments: [String: Value]) async -> CallTool.Result {
         do {
             let answer = try await result(of: try commandLine(entry, arguments))
-            var content: [Tool.Content] = [.text(text: answer.compactText(), annotations: nil, _meta: nil)]
+            var content: [Tool.Content] = [.text(text: FontPaths.namesOnly(answer).compactText(), annotations: nil, _meta: nil)]
             if entry.words == ["compare"] { content += picture(answer) }
             return CallTool.Result(content: content, isError: false)
         } catch let error as CommandError {
