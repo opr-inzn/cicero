@@ -7,6 +7,7 @@ enum CommandLineTool {
     final class State {
         static let shared = State()
         private(set) var installed = false
+        private(set) var isFromOtherCopy = false
         var isWorking = false
 
         private init() {
@@ -19,6 +20,8 @@ enum CommandLineTool {
         func refresh() {
             let installed = links?.allSatisfy(\.isMade) ?? false
             if installed != self.installed { self.installed = installed }
+            let isFromOtherCopy = CommandLineTool.isFromOtherCopy
+            if isFromOtherCopy != self.isFromOtherCopy { self.isFromOtherCopy = isFromOtherCopy }
         }
     }
 
@@ -52,6 +55,11 @@ enum CommandLineTool {
 
     nonisolated static var linked: String? {
         try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)
+    }
+
+    static var isFromOtherCopy: Bool {
+        guard let linked, linked != tool?.path, linked.hasSuffix(".app/Contents/Helpers/cicero") else { return false }
+        return FileManager.default.isExecutableFile(atPath: linked)
     }
 
     static func install(model: AppModel) {

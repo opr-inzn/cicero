@@ -838,6 +838,7 @@ struct PullDownButton: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSPopUpButton {
         let button = NSPopUpButton(frame: .zero, pullsDown: true)
+        button.cell = SteadyPopUpCell(textCell: "", pullsDown: true)
         button.bezelStyle = .flexiblePush
         button.target = context.coordinator
         button.action = #selector(PopUpTarget.choose(_:))
@@ -865,6 +866,13 @@ struct PullDownButton: NSViewRepresentable {
     }
 
     func makeCoordinator() -> PopUpTarget { PopUpTarget() }
+}
+
+private final class SteadyPopUpCell: NSPopUpButtonCell {
+    override var isHighlighted: Bool {
+        get { false }
+        set {}
+    }
 }
 
 final class PopUpTarget: NSObject {

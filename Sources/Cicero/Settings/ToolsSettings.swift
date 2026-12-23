@@ -44,12 +44,12 @@ struct ToolsSettings: View {
                         Button("Remove") { CommandLineTool.remove() }
                             .disabled(tool.isWorking)
                     } else {
-                        Button("Install") { CommandLineTool.install(model: model) }
+                        Button(tool.isFromOtherCopy ? "Use This Copy" : "Install") { CommandLineTool.install(model: model) }
                             .disabled(tool.isWorking)
                     }
                 } label: {
                     Text("Cicero in Terminal")
-                    Text(tool.installed ? "Installed. Type cicero --help to start." : "Not installed")
+                    Text(tool.installed ? "Installed. Type cicero --help to start." : tool.isFromOtherCopy ? "Installed from another copy of Cicero" : "Not installed")
                 }
                 if tool.installed, let completion, !completion.isOn, !TabCompletion.hasLine(completion.file) {
                     LabeledContent {
