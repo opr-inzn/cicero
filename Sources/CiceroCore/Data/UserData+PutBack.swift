@@ -2,10 +2,11 @@ extension UserData {
     public mutating func putBack(from before: UserData, removedIn after: UserData) {
         Self.putBack(&sets, from: before.sets, removedIn: after.sets, id: \.id)
         Self.putBack(&smartSets, from: before.smartSets, removedIn: after.smartSets, id: \.id)
-        let old = Dictionary(before.smartSets.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let changed = Dictionary(after.smartSets.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for index in smartSets.indices where smartSets[index] == changed[smartSets[index].id] {
-            if let old = old[smartSets[index].id] { smartSets[index] = old }
+        for index in smartSets.indices {
+            guard let old = before.smartSets.first(where: { $0.id == smartSets[index].id }),
+                  let changed = after.smartSets.first(where: { $0.id == old.id }) else { continue }
+            if smartSets[index].rules == changed.rules { smartSets[index].rules = old.rules }
+            if smartSets[index].parentID == changed.parentID { smartSets[index].parentID = old.parentID }
         }
 
         let removedTags = Set(before.tags).subtracting(after.tags)
@@ -19,10 +20,13 @@ extension UserData {
 
         let added = Set(after.folders.map(\.id)).subtracting(before.folders.map(\.id))
         folders.removeAll { added.contains($0.id) }
-        Self.putBack(&folders, from: before.folders, removedIn: after.folders, id: \.id)
+        for id in added { folderNames[id.uuidString] = nil }
+        let paths = Set(folders.map(\.url.standardizedFileURL.path))
+        Self.putBack(&folders, from: before.folders.filter { !paths.contains($0.url.standardizedFileURL.path) || after.folders.contains($0) }, removedIn: after.folders, id: \.id)
         for (id, name) in before.folderNames where after.folderNames[id] == nil && folderNames[id] == nil { folderNames[id] = name }
 
         sidebar.putBack(from: before.sidebar, removedIn: after.sidebar)
+        for id in added { sidebar.forget("folder.\(id)") }
         repairHierarchy()
     }
 
