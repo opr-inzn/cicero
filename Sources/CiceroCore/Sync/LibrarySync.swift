@@ -79,7 +79,7 @@ public actor LibrarySync {
     private var generation = 0
     private var snapshot: URL?
     public private(set) var removals: [String: Int] = [:]
-    public func removals(in data: UserData) -> [String: Int] { stored?.session.removals(in: data) ?? [:] }
+    public func removals(in data: UserData) -> [String: Int] { stored?.session.removals(in: data, excluding: stored?.heldRemovals ?? []) ?? [:] }
     public var groups: [UUID: [String]] {
         var groups: [UUID: [String]] = [:]
         for (file, item) in seen {
@@ -131,7 +131,7 @@ public actor LibrarySync {
             self.stored = stored
             if !stored.needsJoin {
                 let date = min(SyncStore.quitDate(support) ?? modified, now)
-                if stored.heldRemovals == nil && stored.session.changes(in: data).isLargeDeletion { heldDate = date }
+                if stored.session.changes(in: data, excluding: stored.heldRemovals ?? []).isLargeDeletion { heldDate = date }
                 else { recordNow(data, at: date) }
             }
             save()
@@ -151,7 +151,7 @@ public actor LibrarySync {
 
     @discardableResult
     private func recordUnlessLarge(_ data: UserData, at date: Date) -> Bool {
-        guard recorded != data, stored?.heldRemovals != nil || stored?.session.changes(in: data).isLargeDeletion == false else { return false }
+        guard recorded != data, stored?.session.changes(in: data, excluding: stored?.heldRemovals ?? []).isLargeDeletion == false else { return false }
         return recordNow(data, at: date)
     }
 
@@ -231,9 +231,9 @@ public actor LibrarySync {
         return .started
     }
 
-    public func recover(_ data: UserData, in library: URL, at date: Date = Date(), appPath: @Sendable (String, String) -> String) async -> Join {
+    public func recover(_ data: UserData, in library: URL, reviewing: Bool = true, at date: Date = Date(), appPath: @Sendable (String, String) -> String) async -> Join {
         guard before == nil, var old = stored, !old.needsJoin else { return .failed(.needsJoin) }
-        if old.heldRemovals == nil {
+        if reviewing || old.heldRemovals == nil {
             old.heldRemovals = old.session.removedKeys(in: data)
             stored = old
             isSaved = false
@@ -387,17 +387,17 @@ public actor LibrarySync {
                          appPath: @Sendable (_ bundleID: String, _ name: String) -> String = SyncSession.usualAppPath) async -> Exchange {
         let token = advance()
         guard before == nil, let stored, stored.isOn, !stored.needsJoin else { return Exchange(status: status) }
+        let changes = recorded == data ? SyncSession.Changes() : stored.session.changes(in: data, excluding: stored.heldRemovals ?? [])
+        if changes.isLargeDeletion, !sendsLargeDeletion {
+            removals = stored.session.removals(in: data, excluding: stored.heldRemovals ?? [])
+            status = .problem(.largeDeletion(max(changes.removed, changes.removedMembers)))
+            return Exchange(status: status)
+        }
         if stored.heldRemovals != nil {
-            switch await recover(data, in: library, at: date, appPath: appPath) {
+            switch await recover(data, in: library, reviewing: false, at: date, appPath: appPath) {
             case .failed(let issue): return failed(issue)
             case .joined(let joined): return Exchange(status: .on, data: joined, recovered: true)
             }
-        }
-        let changes = recorded == data ? SyncSession.Changes() : stored.session.changes(in: data)
-        if changes.isLargeDeletion, !sendsLargeDeletion {
-            removals = stored.session.removals(in: data)
-            status = .problem(.largeDeletion(max(changes.removed, changes.removedMembers)))
-            return Exchange(status: status)
         }
         if changes.hasChanges { recordNow(data, at: date) }
         save()

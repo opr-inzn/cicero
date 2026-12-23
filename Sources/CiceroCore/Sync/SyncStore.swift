@@ -128,10 +128,10 @@ public enum SyncStore {
         guard case .session(_, var stored) = load(for: before ?? data, support: support), !stored.needsJoin else { return }
         let held = stored.heldRemovals ?? []
         if let before, let edit = quitDate(support) ?? modified {
-            if held.isEmpty && stored.session.changes(in: before).isLargeDeletion { rememberEdit(edit, support: support) }
+            if stored.session.changes(in: before, excluding: held).isLargeDeletion { rememberEdit(edit, support: support) }
             else { stored.session.record(before, at: edit, keepingRemoved: held) }
         }
-        guard !held.isEmpty || !stored.session.changes(in: data).isLargeDeletion else { return }
+        guard !stored.session.changes(in: data, excluding: held).isLargeDeletion else { return }
         stored.session.record(data, at: date, keepingRemoved: held)
         if save(stored, support: support) { forgetEdit(support) }
     }

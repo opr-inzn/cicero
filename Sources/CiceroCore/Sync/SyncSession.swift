@@ -52,21 +52,23 @@ public struct SyncSession: Sendable {
         (values.filter { shown[$0.key] != $0.value }.map(\.key), shown.keys.filter { values[$0] == nil })
     }
 
-    func removals(in data: UserData) -> [String: Int] {
+    func removals(in data: UserData, excluding held: Set<String> = []) -> [String: Int] {
         let deleted = differences(from: SyncState.values(of: data)).deleted
         var counts: [String: Int] = [:]
-        for key in deleted {
+        for key in deleted where !held.contains(key.text) {
             guard let kind = key.kind, kind.isItem || [.setFamily, .setStyle, .familyTag].contains(kind) else { continue }
             counts[kind.rawValue, default: 0] += 1
         }
         return counts
     }
 
-    public func changes(in data: UserData) -> Changes {
-        let (set, deleted) = differences(from: SyncState.values(of: data))
+    public func changes(in data: UserData, excluding held: Set<String> = []) -> Changes {
+        let (set, missing) = differences(from: SyncState.values(of: data))
+        let deleted = held.isEmpty ? missing : missing.filter { !held.contains($0.text) }
+        let total = held.isEmpty ? Array(shown.keys) : shown.keys.filter { !held.contains($0.text) }
         func isMember(_ key: SyncKey) -> Bool { [.setFamily, .setStyle, .familyTag].contains(key.kind) }
-        return Changes(changed: set.count + deleted.count, removed: deleted.count { $0.kind?.isItem == true }, total: shown.keys.count { $0.kind?.isItem == true },
-                       removedMembers: deleted.count(where: isMember), totalMembers: shown.keys.count(where: isMember))
+        return Changes(changed: set.count + deleted.count, removed: deleted.count { $0.kind?.isItem == true }, total: total.count { $0.kind?.isItem == true },
+                       removedMembers: deleted.count(where: isMember), totalMembers: total.count(where: isMember))
     }
 
     @discardableResult
