@@ -908,14 +908,9 @@ extension AppModel {
                 } else {
                     String(localized: "\(absorbedNames.map { String(localized: "“\($0)”") }.listed()) are now inside “\(outerName)”")
                 }
-                showToast(message) { [weak self] in
+                showToast(message) { [weak self, after = data] in
                     guard let self else { return }
-                    var restored = self.data
-                    restored.folders = before.folders
-                    restored.folderNames = before.folderNames
-                    restored.smartSets = before.smartSets
-                    restored.sidebar = before.sidebar
-                    self.data = restored
+                    data.putBack(from: before, removedIn: after)
                     self.rescan()
                 }
             } else if added.count == 1 {
@@ -958,14 +953,9 @@ extension AppModel {
         let keptOn = removingFolders(ids)
         let message = removed.count > 3 ? String(localized: "\(removed.count.plain) locations removed from the library")
             : String(localized: "\(removed.map { data.named($0).localizedDisplayName }.listed()) removed from the library")
-        showToast(message) { [weak self] in
+        showToast(message) { [weak self, after = data] in
             guard let self else { return }
-            var data = self.data
-            data.folders = before.folders
-            data.folderNames = before.folderNames
-            data.smartSets = before.smartSets
-            data.sidebar = before.sidebar
-            self.data = data
+            data.putBack(from: before, removedIn: after)
             self.rescanQuietly(removed.map(\.id))
             self.turnOnAgain(keptOn)
         }
@@ -1309,13 +1299,8 @@ extension AppModel {
         }
         guard undoable else { return }
         let message = removed.count > 3 ? String(localized: "\(removed.count.plain) folders deleted") : String(localized: "\(removed.map(\.name).listed()) deleted")
-        showToast(message) { [weak self] in
-            guard let self else { return }
-            var restored = self.data
-            restored.sets = before.sets
-            restored.smartSets = before.smartSets
-            restored.sidebar = before.sidebar
-            self.data = restored
+        showToast(message) { [weak self, after = data] in
+            self?.data.putBack(from: before, removedIn: after)
         }
     }
 
@@ -2261,19 +2246,9 @@ extension AppModel {
         case (true, true, true): String(localized: "\(removedNames) removed from the library and \(deletedNames) deleted and \(hiddenNames) hidden from the sidebar")
         case (false, false, false): ""
         }
-        showToast(message) { [weak self] in
+        showToast(message) { [weak self, after = data] in
             guard let self else { return }
-            var data = self.data
-            // The lists as they were before the drag, so what was changed in them since is lost.
-            data.folders = before.folders
-            data.folderNames = before.folderNames
-            data.sets = before.sets
-            data.smartSets = before.smartSets
-            data.tags = before.tags
-            data.familyTags = before.familyTags
-            data.tagColors = before.tagColors
-            data.sidebar = before.sidebar
-            self.data = data
+            data.putBack(from: before, removedIn: after)
             if !locations.isEmpty {
                 self.rescanQuietly(locations.compactMap { if case .folder(let id) = $0.item { id } else { nil } })
                 self.turnOnAgain(keptOn)
