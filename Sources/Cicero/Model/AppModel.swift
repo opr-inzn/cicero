@@ -98,6 +98,19 @@ final class AppModel {
     private(set) var expectedFamilyIDs: Set<String> = []
     private(set) var expectedFacePositions: [FaceID: SwitchPosition] = [:]
 
+    var syncStatus = LibrarySync.Status.off
+    var syncReady = false
+    var syncBusy = false
+    var syncOn = false
+    var lastExchange: Date?
+    @ObservationIgnored var syncService: LibrarySync?
+    @ObservationIgnored var syncDelay: Task<Void, Never>?
+    @ObservationIgnored var syncTimer: Task<Void, Never>?
+    @ObservationIgnored var syncWatcher: FolderWatcher?
+    @ObservationIgnored var syncEdit = Date()
+    @ObservationIgnored var syncNeedsSave = false
+    @ObservationIgnored var syncRevision = 0
+
     // MARK: User data
 
     var data: UserData {
@@ -113,6 +126,9 @@ final class AppModel {
                 return showToast(store.readOnlyMessage)
             }
             store.save(data)
+            syncRevision &+= 1
+            syncEdit = Date()
+            scheduleSync()
             keepListSettings()
             // The activation records at once: macOS has the change already, and a Cicero that stopped in that moment (killed, crashed, the Mac switched off) would find fonts on that it didn't know it had turned on, and those on until it quits left on.
             if data.records != oldValue.records { store.flushAsync() }
@@ -404,7 +420,9 @@ final class AppModel {
         let asks = defaults.bool(forKey: Self.asksAboutGuessingKey)
         asksAboutGuessing = asks
         guessesClassifications = !asks && defaults.object(forKey: Self.guessesClassificationsKey) as? Bool ?? true
+        let modified = try? locations.support.appendingPathComponent("user-data.json").resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         data = store.load()
+        let whole = store.hasSavedData
         // Only with the lock: without it, the command may still be at work. `data`'s observer doesn't run in init.
         if appLock != nil, !store.isReadOnly, let journal = ActivationJournal.read(support: locations.support) {
             data.records = journal.repair(data.records, registrar: CoreTextRegistrar(), locations: locations)
@@ -426,6 +444,7 @@ final class AppModel {
         refreshTagDots()
         restoreGroups()
         restoreLibrary()
+        if appLock != nil, !store.isReadOnly { openSync(modified: modified, whole: whole) }
         begin()
         commandRequests = CommandRequests(model: self)
         commandRequests?.start()
@@ -440,6 +459,7 @@ final class AppModel {
         let center = NotificationCenter.default
         center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
+                self?.scheduleSync()
                 guard let self, self.runningOperations == 0, Date().timeIntervalSince(self.lastScan) > 60,
                       self.runningScan.map({ $0.scope != .everything }) ?? true
                 else { return }
@@ -568,6 +588,10 @@ final class AppModel {
     }
 
     private func prepareToQuit() {
+        syncReady = false
+        syncDelay?.cancel()
+        syncTimer?.cancel()
+        syncWatcher = nil
         commandRequests?.stop()
         #if CICERO_MEASURE
         let measuring = Measurements.begin("quit.endUntilQuit")

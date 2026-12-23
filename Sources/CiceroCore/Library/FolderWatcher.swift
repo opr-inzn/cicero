@@ -3,6 +3,7 @@ import Foundation
 
 @MainActor
 public final class FolderWatcher {
+    private let syncFiles: Bool
     private let onChange: (Set<String>?) -> Void
     private var stream: FSEventStreamRef?
     private var watched: [String] = []
@@ -16,7 +17,8 @@ public final class FolderWatcher {
     private var generation = 0
     private static let creating = DispatchQueue(label: "Cicero folder watching")
 
-    public init(onChange: @escaping (Set<String>?) -> Void) {
+    public init(syncFiles: Bool = false, onChange: @escaping (Set<String>?) -> Void) {
+        self.syncFiles = syncFiles
         self.onChange = onChange
     }
 
@@ -111,7 +113,7 @@ public final class FolderWatcher {
         let name = (path as NSString).lastPathComponent
         guard !name.hasPrefix(".") || hiddenFolders.contains(where: isIn) else { return false }
         if flags & FSEventStreamEventFlags(kFSEventStreamEventFlagItemIsDir) != 0 { return true }
-        return FontFormat.isFontFile(name)
+        return syncFiles ? (name as NSString).pathExtension == SyncFolder.fileExtension : FontFormat.isFontFile(name)
     }
 
     private func followed(_ path: String, _ flags: FSEventStreamEventFlags) -> String? {

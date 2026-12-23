@@ -50,11 +50,12 @@ public actor LibrarySync {
     }
 
     public private(set) var status = Status.off
+    public var enabled: Bool { stored?.isOn == true }
     private let support: URL
     private let hardware: String
     private let name: String
     private var stored: StoredSync?
-    private var before: StoredSync?
+    private var before: (stored: StoredSync?, status: Status)?
     private var recorded: UserData?
     private var isSaved = true
 
@@ -115,13 +116,16 @@ public actor LibrarySync {
         isSaved = SyncStore.save(stored, support: support)
     }
 
-    public func stop() {
-        guard stored != nil else { return }
+    @discardableResult
+    public func stop() -> Bool {
+        guard stored != nil else { return true }
         stored?.isOn = false
         isSaved = false
         save()
+        guard isSaved else { stored?.isOn = true; return false }
         status = .off
         forgetFolder()
+        return true
     }
 
     // MARK: Turning it on
@@ -171,7 +175,7 @@ public actor LibrarySync {
         var joining = StoredSync(library: id, session: stored?.session ?? SyncSession(hardware: hardware))
         let joined = joining.session.join(there, data: data, prefersOwn: prefersOwn, at: date, appPath: appPath)
         guard SyncStore.save(joining, support: support, pending: true) else { return .failed(.cantWrite) }
-        before = before ?? stored
+        before = (stored, status)
         (stored, recorded, isSaved) = (joining, joined, false)
         status = .on
         return .joined(joined)
@@ -214,7 +218,7 @@ public actor LibrarySync {
         if arrived != data {
             if self.stored!.session.changes(in: arrived).isLargeDeletion, !saveSnapshot(data, at: date) { return failed(.cantWrite) }
             guard SyncStore.save(next, support: support, pending: true) else { return failed(.cantWrite) }
-            before = self.stored
+            before = (self.stored, status)
             exchange.data = arrived
         }
         if there != next.session.state || seen[fileName]?.library == nil, let folder {
@@ -247,7 +251,8 @@ public actor LibrarySync {
 
     public func discard() {
         guard let before else { return }
-        (stored, recorded, isSaved) = (before, nil, false)
+        (stored, recorded, isSaved) = (before.stored, nil, false)
+        status = before.status
         self.before = nil
         SyncStore.removePending(support: support)
         forgetFolder()
