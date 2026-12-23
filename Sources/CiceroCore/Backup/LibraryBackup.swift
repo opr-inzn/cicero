@@ -80,6 +80,7 @@ public struct FontRestoreResult: Sendable, Equatable {
     public var restoredPaths: Set<String> = []
     public var turningOff: [String: String] = [:]
     public var fallbackPaths: [String: String] = [:]
+    public var newFallbackPaths: Set<String> = []
     public var cancelled = false
 
     public init() {}
@@ -361,6 +362,7 @@ public struct LibraryBackup: Sendable {
                 result.fallbackPaths[target] = fallback
             } else if (try? Self.place(source, at: fallback)) != nil {
                 result.fallback += 1
+                result.newFallbackPaths.insert(fallback)
                 result.fallbackPaths[target] = fallback
             } else {
                 result.failed += 1

@@ -12,12 +12,14 @@ struct RestoreSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var settings = true
+    @State private var chosen: AppModel.SetupRestore?
     @State private var fonts = true
     @State private var isRestoring = false
     @State private var isStopping = false
     @State private var progress: (done: Int, total: Int)?
     @State private var task: Task<Void, Never>?
 
+    private var setup: AppModel.SetupRestore { chosen ?? (model.data.hasSetup ? .merge : .replace) }
     private var includesFonts: Bool { contents.manifest.includesFonts && contents.fontCount > 0 }
 
     var body: some View {
@@ -29,6 +31,17 @@ struct RestoreSheet: View {
             }
             VStack(alignment: .leading, spacing: 10) {
                 DetailToggle(String(localized: "Folders, locations and settings"), detail: settingsDetail, isOn: $settings)
+                VStack(alignment: .leading, spacing: 6) {
+                    Picker("Folders, locations and settings", selection: Binding { setup } set: { chosen = $0 }) {
+                        Text("Merge with this Mac’s setup").tag(AppModel.SetupRestore.merge)
+                        Text("Replace this Mac’s setup").tag(AppModel.SetupRestore.replace)
+                    }
+                    .pickerStyle(.radioGroup)
+                    .labelsHidden()
+                    Text(setupDetail).font(.callout).foregroundStyle(.secondary)
+                }
+                .padding(.leading, 20)
+                .disabled(!settings)
                 if includesFonts {
                     DetailToggle(String(localized: "Font files"), detail: fontsDetail, isOn: $fonts)
                 }
@@ -64,7 +77,7 @@ struct RestoreSheet: View {
                     }
                 }
                 .disabled(isStopping)
-                Button("Restore") { restore() }
+                Button(settings && setup == .merge ? "Merge" : "Restore") { restore() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(isRestoring || (!settings && !(fonts && includesFonts)))
             }
@@ -84,8 +97,15 @@ struct RestoreSheet: View {
         if case let n = data.folders.count, n > 0 { parts.append(n == 1 ? String(localized: "1 location") : String(localized: "\(n.plain) locations")) }
         if case let n = data.fontFiles.count, n > 0 { parts.append(n == 1 ? String(localized: "1 added font") : String(localized: "\(n.plain) added fonts")) }
         if case let n = data.customCharacterSets.count, n > 0 { parts.append(n == 1 ? String(localized: "1 coverage set") : String(localized: "\(n.plain) coverage sets")) }
-        let inside = parts.isEmpty ? String(localized: "No folders or locations, just settings.") : parts.listed() + "."
-        return inside + " " + String(localized: "Replaces what’s set up now; the current setup is saved first, in ~/Library/Application Support/Cicero/Backups.")
+        return parts.isEmpty ? String(localized: "No folders or locations, just settings.") : parts.listed() + "."
+    }
+
+    private var setupDetail: String {
+        let effect = switch setup {
+        case .merge: String(localized: "Adds what this Mac doesn’t have, also things you deleted here. Where both differ, this Mac’s version stays, and so do its settings.")
+        case .replace: String(localized: "This Mac gets the backup’s folders, locations and settings instead of its own.")
+        }
+        return effect + " " + String(localized: "Your current setup is saved first, in ~/Library/Application Support/Cicero/Backups.")
     }
 
     private var fontsDetail: String {
@@ -94,11 +114,12 @@ struct RestoreSheet: View {
     }
 
     private func restore() {
-        let includeFonts = fonts && includesFonts
+        let includeFonts = fonts && includesFonts, setup = setup
+        chosen = setup
         isRestoring = true
         progress = includeFonts ? (0, contents.fontCount) : nil
         task = Task {
-            await model.restore(contents, settings: settings, fonts: includeFonts) { done, total in
+            await model.restore(contents, setup: settings ? setup : nil, fonts: includeFonts) { done, total in
                 Task { @MainActor in progress = (done, total) }
             }
             contents.discard()

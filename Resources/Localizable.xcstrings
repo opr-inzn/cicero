@@ -5961,6 +5961,22 @@
         }
       }
     },
+    "Adds what this Mac doesn’t have, also things you deleted here. Where both differ, this Mac’s version stays, and so do its settings.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fügt hinzu, was auf diesem Mac fehlt, auch was Sie hier gelöscht haben. Bei Unterschieden bleibt die Version dieses Mac erhalten, ebenso dessen Einstellungen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajoute ce qui manque sur ce Mac, y compris ce que vous avez supprimé ici. En cas de différence, la version de ce Mac est conservée, ainsi que ses réglages."
+          }
+        }
+      }
+    },
     "Adobe Fonts": {
       "localizations": {
         "de": {
@@ -18221,6 +18237,70 @@
         }
       }
     },
+    "Merge": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zusammenführen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fusionner"
+          }
+        }
+      }
+    },
+    "Merge with this Mac’s setup": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit der Konfiguration dieses Mac zusammenführen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fusionner avec la configuration de ce Mac"
+          }
+        }
+      }
+    },
+    "Merged the backup and added %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sicherung zusammengeführt und %@ hinzugefügt"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sauvegarde fusionnée, avec %@ en plus"
+          }
+        }
+      }
+    },
+    "Merged the backup with this Mac’s setup": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sicherung mit der Konfiguration dieses Mac zusammengeführt"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sauvegarde fusionnée avec la configuration de ce Mac"
+          }
+        }
+      }
+    },
     "Microsoft Office": {
       "localizations": {
         "de": {
@@ -20445,6 +20525,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rien ne se trouve actuellement à %@. S’il s’agit d’un disque ou d’un serveur, connectez-le. S’il a été déplacé, retirez-le de la bibliothèque et ajoutez-le de nouveau."
+          }
+        }
+      }
+    },
+    "Nothing new in the backup": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts Neues in der Sicherung"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien de nouveau dans la sauvegarde"
           }
         }
       }
@@ -22725,6 +22821,22 @@
         }
       }
     },
+    "Replace this Mac’s setup": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konfiguration dieses Mac ersetzen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remplacer la configuration de ce Mac"
+          }
+        }
+      }
+    },
     "Replaced": {
       "localizations": {
         "de": {
@@ -22889,22 +23001,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remplace le fichier %@, et la copie de Cicero %@ est placée dans la corbeille"
-          }
-        }
-      }
-    },
-    "Replaces what’s set up now; the current setup is saved first, in ~/Library/Application Support/Cicero/Backups.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ersetzt die aktuellen Einstellungen; diese werden zuerst unter „~/Library/Application Support/Cicero/Backups“ gesichert."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remplace la configuration actuelle ; celle-ci est d’abord enregistrée dans ~/Library/Application Support/Cicero/Backups."
           }
         }
       }
@@ -26857,6 +26953,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Thin"
+          }
+        }
+      }
+    },
+    "This Mac gets the backup’s folders, locations and settings instead of its own.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Mac übernimmt die Ordner, Speicherorte und Einstellungen der Sicherung anstelle der eigenen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce Mac reprend les dossiers, emplacements et réglages de la sauvegarde à la place des siens."
           }
         }
       }
