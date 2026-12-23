@@ -110,6 +110,8 @@ final class AppModel {
     var syncBusy: Bool { sync.busy }
     var syncStatus: LibrarySync.Status { sync.status }
     @ObservationIgnored var syncOpening: Task<Void, Never>?
+    @ObservationIgnored var failedRegistrations = Set<String>()
+    @ObservationIgnored var recheckRoot: String?
     @ObservationIgnored var deferredReplacements = Set<String>()
     @ObservationIgnored var sharedRecheck: Task<Void, Never>?
     @ObservationIgnored var syncDelay: Task<Void, Never>?

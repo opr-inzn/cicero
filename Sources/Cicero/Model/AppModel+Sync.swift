@@ -37,18 +37,21 @@ extension AppModel: SyncHost {
         scanner.acceptedSharedFiles(new, active: active)
         deferredReplacements.formIntersection(active)
         deferredReplacements.formUnion(active.filter { new.replaced($0, since: library) })
+        failedRegistrations.formIntersection(active)
+        failedRegistrations.subtract(new.activePaths)
+        failedRegistrations.subtract(deferredReplacements)
         let recorded = active.union(data.records.installedCopies.keys)
         let downloads = Set(downloadingPaths.values.joined()).union(new.onlineOnlyFiles.values.joined())
         let paths = recorded.filter { path in
             guard path.hasPrefix(root + "/"), !downloads.contains(path), !new.offlinePaths.contains(path) else { return false }
             if !new.scannedSharedFile(path) { return !new.unreadableFiles.contains(path) }
-            return active.contains(path) && (!new.activePaths.contains(path) || deferredReplacements.contains(path))
+            return active.contains(path) && !failedRegistrations.contains(path) && (!new.activePaths.contains(path) || deferredReplacements.contains(path))
         }
         guard !paths.isEmpty else { return }
 
         enqueue { model in
             guard model.syncOn, model.data.fontLibrary?.path == root else { return }
-            var remaining = paths.subtracting(model.downloadingPaths.values.joined())
+            var remaining = paths.subtracting(model.downloadingPaths.values.joined()).subtracting(model.failedRegistrations.filter { new.scannedSharedFile($0) })
             if model.sharedRecheck != nil && confirmed.isEmpty {
                 remaining = remaining.filter { new.scannedSharedFile($0) }
             }
@@ -65,13 +68,20 @@ extension AppModel: SyncHost {
                 }
             }
             if result.records != model.data.records { model.data.records = result.records }
-            if result.failed { model.showToast(String(localized: "Some fonts couldn’t be reactivated. Turn them on again.")) }
+            model.failedRegistrations.formUnion(result.failed)
+            if !result.failed.isEmpty { model.showToast(String(localized: "Some fonts couldn’t be reactivated. Turn them on again.")) }
         }
     }
 
     func watchSync() {
-        sharedRecheck?.cancel()
-        sharedRecheck = nil
+        let root = syncOn ? data.fontLibrary?.path : nil
+        if recheckRoot != root {
+            sharedRecheck?.cancel()
+            sharedRecheck = nil
+            recheckRoot = root
+            failedRegistrations.removeAll()
+            deferredReplacements.removeAll()
+        }
         syncWatcher = nil
         guard syncOn, let url = data.fontLibrary?.url else { return }
         syncWatcher = FolderWatcher(syncFiles: true) { [weak self] _ in self?.scheduleSync() }
