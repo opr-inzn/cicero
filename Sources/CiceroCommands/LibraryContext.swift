@@ -40,7 +40,7 @@ public final class LibraryContext: @unchecked Sendable {
         let proofingDiffers = proofingDiffers(data, from: saved, environment: environment)
         let scans = rescan || proofingDiffers
         // Never while Cicero is open: it writes its caches itself, and would write over the tool's or keep showing its own.
-        let saves = savesScan && scans && !proofingDiffers && WriteDispatcher.runningApp(environment) == nil
+        let saves = savesScan && scans && !proofingDiffers && WriteDispatcher.runningApp(environment) == nil && !SyncStore.isOn(support: environment.locations.support)
         let scanner = LibraryScanner(locations: environment.locations, registrar: environment.registrar, saves: saves)
         let languages = environment.resources.map { LanguageCatalog(contentsOf: $0.appendingPathComponent("Languages.json")) }
         let coverage = languages.map { CoverageIndex(caches: environment.locations.caches, languages: $0) }

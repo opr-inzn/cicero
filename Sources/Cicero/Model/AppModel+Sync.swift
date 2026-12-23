@@ -7,13 +7,13 @@ extension AppModel: SyncHost {
     func openSync(modified: Date?, whole: Bool) {
         let name = SCDynamicStoreCopyComputerName(nil, nil) as String? ?? ProcessInfo.processInfo.hostName
         let service = LibrarySync(support: locations.support, hardware: ThisMac.hardware, name: name)
-        Task { [self, data] in
+        syncOpening = Task { [self, data] in
             await sync.open(service, data: data, modified: modified ?? .distantPast, whole: whole, expectsRecord: UserDefaults.standard.bool(forKey: "sync.hasRecord"))
             if await service.hasRecord { UserDefaults.standard.set(true, forKey: "sync.hasRecord") }
             if syncOn { sync.lastExchange = UserDefaults.standard.object(forKey: "sync.lastExchange") as? Date }
             if let message = syncMessage { showToast(message) }
             watchSync()
-            if syncOn { rescanQuietly(); updateProblems() }
+            if syncOn { updateProblems() }
             scheduleSync()
             network.pathUpdateHandler = { [weak self] path in
                 if path.status == .satisfied { Task { @MainActor in self?.scheduleSync() } }
@@ -31,25 +31,39 @@ extension AppModel: SyncHost {
         }
     }
 
-    func refreshSharedFiles(_ new: Library) {
+    func refreshSharedFiles(_ new: Library, confirmed: Set<String> = []) {
         guard syncOn, let root = data.fontLibrary?.path, new.unavailableFolders[WatchedFolder.fontLibraryID] == nil else { return }
-        let recorded = data.records.inPlace.union(data.records.temporary.keys).union(data.records.installedCopies.keys)
+        let active = data.records.inPlace.union(data.records.temporary.keys)
+        let recorded = active.union(data.records.installedCopies.keys)
         let downloads = Set(downloadingPaths.values.joined()).union(new.onlineOnlyFiles.values.joined())
         let paths = recorded.filter { path in
             guard path.hasPrefix(root + "/"), !downloads.contains(path), !new.offlinePaths.contains(path) else { return false }
-            return !new.scannedSharedFile(path) || new.replaced(path, since: library)
+            if !new.scannedSharedFile(path) { return !new.unreadableFiles.contains(path) }
+            return active.contains(path) && (!new.activePaths.contains(path) || new.replaced(path, since: library))
         }
         guard !paths.isEmpty else { return }
         enqueue { model in
             guard model.syncOn, model.data.fontLibrary?.path == root else { return }
             let remaining = paths.subtracting(model.downloadingPaths.values.joined())
-            let result = await model.engine.refreshSharedFiles(remaining, records: model.data.records, scanned: new)
+            guard !remaining.isEmpty else { return }
+            let result = await model.engine.refreshSharedFiles(remaining, records: model.data.records, scanned: new, confirmed: confirmed)
+            if !result.recheck.isEmpty && model.sharedRecheck == nil {
+                model.sharedRecheck = Task { [weak model] in
+                    try? await Task.sleep(for: .seconds(15))
+                    guard let model else { return }
+                    model.sharedRecheck = nil
+                    guard !Task.isCancelled, model.data.fontLibrary?.path == root else { return }
+                    model.refreshSharedFiles(model.library, confirmed: result.recheck)
+                }
+            }
             if result.records != model.data.records { model.data.records = result.records }
             if result.failed { model.showToast(String(localized: "Some fonts couldn’t be reactivated. Turn them on again.")) }
         }
     }
 
     func watchSync() {
+        sharedRecheck?.cancel()
+        sharedRecheck = nil
         syncWatcher = nil
         guard syncOn, let url = data.fontLibrary?.url else { return }
         syncWatcher = FolderWatcher(syncFiles: true) { [weak self] _ in self?.scheduleSync() }

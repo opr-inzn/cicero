@@ -88,6 +88,11 @@ public enum SyncStore {
         try? FileManager.default.removeItem(at: url("sync-edit", support))
     }
 
+    public static func isOn(support: URL) -> Bool {
+        guard case .session(_, let record) = read(fileName, support: support) else { return false }
+        return record.isOn
+    }
+
     public static func prepareForReplace(_ data: UserData, support: URL) -> Bool {
         switch load(for: data, support: support) {
         case .none, .damaged: return true

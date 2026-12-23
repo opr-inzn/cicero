@@ -109,6 +109,8 @@ final class AppModel {
     var syncOn: Bool { sync.on }
     var syncBusy: Bool { sync.busy }
     var syncStatus: LibrarySync.Status { sync.status }
+    @ObservationIgnored var syncOpening: Task<Void, Never>?
+    @ObservationIgnored var sharedRecheck: Task<Void, Never>?
     @ObservationIgnored var syncDelay: Task<Void, Never>?
     @ObservationIgnored var syncTimer: Task<Void, Never>?
     @ObservationIgnored var syncWatcher: FolderWatcher?
@@ -593,6 +595,7 @@ final class AppModel {
         network.cancel()
         syncDelay?.cancel()
         syncTimer?.cancel()
+        sharedRecheck?.cancel()
         syncWatcher = nil
         commandRequests?.stop()
         #if CICERO_MEASURE
@@ -689,10 +692,16 @@ final class AppModel {
             }
         }
         let restoring = restoring
+        let opening = syncReady ? nil : syncOpening
         let priority: TaskPriority = check && !hasScanned && scanner.hasSavedLibrary ? .utility : .userInitiated
         // Detached: a task of the main actor starts only once the main thread is free, which at launch is after the window is made.
         scanTask = Task.detached(priority: priority) { [weak self] in
             await restoring?.finished()
+            var input = input
+            if let opening {
+                await opening.value
+                input.syncing = await self?.syncOn == true
+            }
             do {
                 let library = switch scope {
                 case .everything: try await scanner.scan(input, progress: report)

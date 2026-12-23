@@ -92,11 +92,12 @@ public struct Library: Sendable {
     public let unreadableFiles: [String]
     public let activePaths: Set<String>
     public let fingerprint: Int
+    fileprivate(set) var changedAtLaunch: Set<String> = []
     var sharedStamps: [String: SharedFontStamp] = [:]
     public func replaced(_ path: String, since previous: Library) -> Bool {
         guard let current = sharedStamps[path], !unreadableFiles.contains(path) else { return false }
         if let old = previous.sharedStamps[path] { return current != old }
-        return previous.sharedStamps.isEmpty && changedPaths.contains(path) && previous.fingerprint == 0
+        return changedAtLaunch.contains(path)
     }
 
     public func scannedSharedFile(_ path: String) -> Bool { sharedStamps[path] != nil }
@@ -475,7 +476,9 @@ public final class LibraryScanner: Sendable {
         }
         let finding = signposter.beginInterval("Find")
         let find: Find
+        var incremental: Set<String>?
         if let changes, !rereadAll, let last, last.input == input, let refound = refind(last, changes: changes) {
+            incremental = changes
             find = refound
         } else {
             let registrar = registrar
@@ -505,7 +508,10 @@ public final class LibraryScanner: Sendable {
             let previous = state.withLock { $0.shared }
             for path in found.keys where path.hasPrefix(root + "/") {
                 try Task.checkCancellation()
-                guard let stamp = SharedFontStamp(path, previous: previous[path]) else { continue }
+                let stamp: SharedFontStamp?
+                if let incremental, !incremental.contains(path), let old = previous[path] { stamp = old }
+                else { stamp = SharedFontStamp(path, previous: previous[path]) }
+                guard let stamp else { continue }
                 shared[path] = stamp
                 found[path]?.stamp = FaceStamp(modified: stamp.cacheKey, size: stamp.size)
             }
@@ -572,7 +578,8 @@ public final class LibraryScanner: Sendable {
         let newest = state.withLock { state -> Library? in
             guard number > state.lastBuiltScan else { return nil }
             var changed = Set(state.lastStamps.filter { found[$0.key]?.stamp != $0.value }.keys)
-            if !state.built { changed.formUnion(shared.keys.filter { stale[$0] != nil && (known[$0]?.stamp.modified ?? 0) < 0 }) }
+            let launch = state.built ? [] : Set(shared.keys.filter { stale[$0] != nil && (known[$0]?.stamp.modified ?? 0) < 0 })
+            changed.formUnion(launch)
             if state.built {
                 for path in found.keys where state.lastStamps[path] == nil && !parsed.keys.contains(path) { changed.insert(path) }
             }
@@ -587,6 +594,7 @@ public final class LibraryScanner: Sendable {
             state.onlineBeforeRebuild = nil
             state.offlineKnown = offlineKnown
             var library = built
+            library.changedAtLaunch = launch
             library.changedPaths = changed
             library.sharedStamps = shared
             state.lastBuiltScan = number

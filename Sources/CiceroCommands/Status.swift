@@ -12,7 +12,7 @@ public enum StatusCommand {
         answer.set("lastScan", context.lastScan)
         answer.set("hidden", context.hidden)
         answer.set("locations", ListCommand.locations(context))
-        let problems = ProblemDetector.detect(in: context.library, data: context.data, locations: context.environment.locations)
+        let problems = ProblemDetector.detect(in: context.library, data: context.data, locations: context.environment.locations, syncing: SyncStore.isOn(support: context.environment.locations.support))
         answer.set("problems", problems.map { problem -> JSON in
             var object = JSONObject()
             object.set("kind", problem.kind.rawValue)

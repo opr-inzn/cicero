@@ -50,10 +50,14 @@ struct SharedFontStamp: Hashable, Sendable {
 
 extension ActivationEngine {
     @concurrent
-    public func refreshSharedFiles(_ paths: Set<String>, records: ActivationRecords, scanned: Library? = nil) async -> (records: ActivationRecords, failed: Bool) {
-        guard let fontLibrary, Self.isFolder(fontLibrary.path), Self.isFolder(SyncFolder(library: fontLibrary).url.path) else { return (records, false) }
-        var records = records
-        var gone = Set<String>(), changed = Set<String>()
+    public func refreshSharedFiles(_ paths: Set<String>, records: ActivationRecords, scanned: Library? = nil, confirmed: Set<String> = []) async -> (records: ActivationRecords, failed: Bool, recheck: Set<String>) {
+        guard let fontLibrary else { return (records, false, []) }
+        let folder = SyncFolder(library: fontLibrary)
+        func present() -> Bool {
+            Self.diskIsThere(fontLibrary.path) && Self.isFolder(fontLibrary.path) && Self.isFolder(folder.url.path)
+        }
+        guard present() else { return (records, false, []) }
+        var gone = Set<String>(), changed = Set<String>(), inactive = Set<String>()
         for path in paths where isInFontLibrary(path) {
             var info = stat()
             if lstat(path, &info) != 0 {
@@ -62,20 +66,33 @@ extension ActivationEngine {
                 if let scanned {
                     guard let stamp = scanned.sharedStamps[path], SharedFontStamp(path, previous: stamp) == stamp else { continue }
                 }
-                changed.insert(path)
+                if registrar.isActive(Self.url(path)) { changed.insert(path) } else { inactive.insert(path) }
             }
         }
-        guard Self.isFolder(fontLibrary.path) else { return (records, false) }
+        guard present() else { return (records, false, []) }
+        let active = records.inPlace.union(records.temporary.keys)
+        var recheck = Set<String>()
+        if gone.intersection(active).count >= 5 || !confirmed.isEmpty {
+            recheck = gone.subtracting(confirmed)
+            gone.formIntersection(confirmed)
+            if (try? folder.names().isEmpty) != false { gone.removeAll() }
+        }
         let affected = gone.union(changed)
         let persistent = records.inPlace.intersection(affected)
         let session = affected.intersection(records.temporary.keys)
         if !persistent.isEmpty { _ = await registrar.unregister(persistent.map(Self.url), scope: .persistent) }
         if !session.isEmpty { _ = await registrar.unregister(session.map(Self.url), scope: .session) }
-        let failed = await registerAndConfirm(Array(persistent.intersection(changed)), scope: .persistent)
-        let temporary = await registerAndConfirm(Array(session.intersection(changed)), scope: .session)
-        records.inPlace.subtract(gone.union(failed))
-        for path in gone.union(temporary) { records.temporary[path] = nil }
-        for path in gone { records.installedCopies[path] = nil }
-        return (records, !failed.isEmpty || !temporary.isEmpty)
+        guard present() else { return (records, false, []) }
+        let restore = changed.union(inactive)
+        let failed = await registerAndConfirm(Array(records.inPlace.intersection(restore)), scope: .persistent)
+        let temporary = await registerAndConfirm(Array(restore.intersection(records.temporary.keys)), scope: .session)
+        guard present() else { return (records, false, []) }
+        var updated = records
+        for path in gone where !Self.exists(path) {
+            updated.inPlace.remove(path)
+            updated.temporary[path] = nil
+            updated.installedCopies[path] = nil
+        }
+        return (updated, !failed.isEmpty || !temporary.isEmpty, recheck)
     }
 }
