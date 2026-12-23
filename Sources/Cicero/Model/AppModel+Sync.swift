@@ -34,15 +34,18 @@ extension AppModel: SyncHost {
     func refreshSharedFiles(_ new: Library, confirmed: Set<String> = []) {
         guard syncOn, let root = data.fontLibrary?.path, new.unavailableFolders[WatchedFolder.fontLibraryID] == nil else { return }
         let active = data.records.inPlace.union(data.records.temporary.keys)
+        scanner.acceptedSharedFiles(new, active: active)
+        deferredReplacements.formIntersection(active)
+        deferredReplacements.formUnion(active.filter { new.replaced($0, since: library) })
         let recorded = active.union(data.records.installedCopies.keys)
         let downloads = Set(downloadingPaths.values.joined()).union(new.onlineOnlyFiles.values.joined())
         let paths = recorded.filter { path in
             guard path.hasPrefix(root + "/"), !downloads.contains(path), !new.offlinePaths.contains(path) else { return false }
             if !new.scannedSharedFile(path) { return !new.unreadableFiles.contains(path) }
-            return active.contains(path) && (!new.activePaths.contains(path) || new.replaced(path, since: library))
+            return active.contains(path) && (!new.activePaths.contains(path) || deferredReplacements.contains(path))
         }
         guard !paths.isEmpty else { return }
-        let replacements = paths.filter { new.replaced($0, since: library) }
+
         enqueue { model in
             guard model.syncOn, model.data.fontLibrary?.path == root else { return }
             var remaining = paths.subtracting(model.downloadingPaths.values.joined())
@@ -50,6 +53,8 @@ extension AppModel: SyncHost {
                 remaining = remaining.filter { new.scannedSharedFile($0) }
             }
             guard !remaining.isEmpty else { return }
+            let replacements = remaining.intersection(model.deferredReplacements)
+            model.deferredReplacements.subtract(replacements)
             let result = await model.engine.refreshSharedFiles(remaining, records: model.data.records, scanned: new, replacements: replacements, confirmed: confirmed)
             if !result.recheck.isEmpty && model.sharedRecheck == nil {
                 model.sharedRecheck = Task { [weak model] in

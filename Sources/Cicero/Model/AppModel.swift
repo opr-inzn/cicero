@@ -110,6 +110,7 @@ final class AppModel {
     var syncBusy: Bool { sync.busy }
     var syncStatus: LibrarySync.Status { sync.status }
     @ObservationIgnored var syncOpening: Task<Void, Never>?
+    @ObservationIgnored var deferredReplacements = Set<String>()
     @ObservationIgnored var sharedRecheck: Task<Void, Never>?
     @ObservationIgnored var syncDelay: Task<Void, Never>?
     @ObservationIgnored var syncTimer: Task<Void, Never>?
@@ -846,8 +847,8 @@ final class AppModel {
         defer { guessClassifications() }
         // Looking for gone added files every time touches their folder, which may be one macOS asks about, like Downloads.
         if !store.isReadOnly, !new.goneFiles.isEmpty || !data.missingFontFiles.isEmpty { data.noteGoneFiles(new.goneFiles) }
+        if syncOn && (first || rebuilding || new.fingerprint != library.fingerprint || !deferredReplacements.isEmpty) { refreshSharedFiles(new) }
         guard first || rebuilding || new.fingerprint != library.fingerprint else { return endScan(id) }
-        if syncOn { refreshSharedFiles(new) }
         if first, !rebuilding, new.hasSameSnapshot(as: library) {
             library = new
             endScan(id)

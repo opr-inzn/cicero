@@ -324,6 +324,7 @@ public final class LibraryScanner: Sendable {
         var last: (inputs: Int, library: Library)?
         var lastStamps: [String: FaceStamp] = [:]
         var shared: [String: SharedFontStamp] = [:]
+        var sharedBaseline: [String: Int64] = [:]
         var exactStamps: [String: CoverageStamp] = [:]
         var built = false
         var restored: Library?
@@ -563,6 +564,15 @@ public final class LibraryScanner: Sendable {
             state.withLock { state in if state.lastFindScan == number { state.lastFind = nil } }
         }
 
+        if input.syncing {
+            let active = input.records.inPlace.union(input.records.temporary.keys)
+            state.withLock { state in
+                for path in active where state.sharedBaseline[path] == nil {
+                    if let key = known[path]?.stamp.modified, key < 0 { state.sharedBaseline[path] = key }
+                    else { state.sharedBaseline[path] = shared[path]?.cacheKey }
+                }
+            }
+        }
         let files = updateCache(found: found, parsed: parsed, keeping: reach, scan: number)
         if rereadAll { state.withLock { $0.rereadsDone = max($0.rereadsDone, rereads) } }
         let inputs = Self.inputHash(found: found, records: input.records, reach: reach)
@@ -578,7 +588,10 @@ public final class LibraryScanner: Sendable {
         let newest = state.withLock { state -> Library? in
             guard number > state.lastBuiltScan else { return nil }
             var changed = Set(state.lastStamps.filter { found[$0.key]?.stamp != $0.value }.keys)
-            let launch = state.built ? [] : Set(shared.keys.filter { stale[$0] != nil && (known[$0]?.stamp.modified ?? 0) < 0 })
+            let launch = Set(state.sharedBaseline.compactMap { path, previous in
+                guard let stamp = shared[path], stamp.cacheKey != previous else { return nil as String? }
+                return path
+            })
             changed.formUnion(launch)
             if state.built {
                 for path in found.keys where state.lastStamps[path] == nil && !parsed.keys.contains(path) { changed.insert(path) }
@@ -696,6 +709,15 @@ public final class LibraryScanner: Sendable {
     private static func isHiddenFlagged(_ path: String) -> Bool {
         var info = stat()
         return lstat(path, &info) == 0 && info.st_flags & UInt32(UF_HIDDEN) != 0
+    }
+
+    public func acceptedSharedFiles(_ library: Library, active: Set<String>) {
+        state.withLock { state in
+            state.sharedBaseline = state.sharedBaseline.filter { active.contains($0.key) }
+            for path in active {
+                if let stamp = library.sharedStamps[path] { state.sharedBaseline[path] = stamp.cacheKey }
+            }
+        }
     }
 
     public func tookChanges(_ paths: Set<String>) {
