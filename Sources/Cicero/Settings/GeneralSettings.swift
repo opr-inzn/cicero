@@ -68,7 +68,6 @@ struct GeneralSettings: View {
                     Text("Cicero’s Library")
                     Text((model.data.fontLibraryPath as NSString).abbreviatingWithTildeInPath)
                 }
-                SyncSettings()
                 if case let count = model.onlineOnlyCount(inFolder: WatchedFolder.fontLibraryID), count > 0 {
                     let scope = DownloadScope(folder: WatchedFolder.fontLibraryID)
                     LabeledContent {
@@ -97,6 +96,7 @@ struct GeneralSettings: View {
                 }
                 .formRowCentered()
             }
+            Section("Sync") { SyncSettings() }
             Section("Microsoft Office") {
                 Toggle(isOn: Binding(get: { model.officeEnabled }, set: model.setOffice)) {
                     Text("Use active fonts in Microsoft Office")

@@ -145,6 +145,11 @@ extension AppModel: SyncHost {
         }
         let wasOn = syncOn, previous = syncStatus
         await sync.run(action, on: self)
+        if !wasOn && syncOn && UserDefaults.standard.object(forKey: "office.enabled") == nil {
+            officeEnabled = Self.officeInstalled
+            UserDefaults.standard.set(officeEnabled, forKey: "office.enabled")
+            enqueue { await $0.reconcileOffice() }
+        }
         if wasOn != syncOn {
             watchSync()
             rescanQuietly()

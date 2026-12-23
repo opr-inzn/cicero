@@ -197,6 +197,7 @@ extension AppModel {
         let current = data
         guard await saveSetupSnapshot(named: "Before Restore", nothingWas: "restored") else { return }
 
+        stopWaitingForLibrary()
         if setup == .replace, !(await prepareForReplace()) { return }
         let fontLibrary = setup == .replace && !contents.userData.fontLibraryPath.isEmpty ? nil : current.fontLibraryPath
         var fontResult: FontRestoreResult?

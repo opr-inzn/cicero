@@ -467,7 +467,7 @@ final class AppModel {
             openSync(modified: modified, whole: whole)
         }
         if appLock != nil, !store.isReadOnly, let path = UserDefaults.standard.string(forKey: "sync.waiting") {
-            waitForLibrary(URL(fileURLWithPath: path, isDirectory: true))
+            waitForLibrary(URL(fileURLWithPath: path, isDirectory: true), joining: defaults.bool(forKey: "sync.joinWaiting"))
         }
         begin()
         commandRequests = CommandRequests(model: self)

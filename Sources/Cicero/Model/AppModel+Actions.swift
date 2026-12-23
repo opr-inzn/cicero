@@ -654,7 +654,16 @@ extension AppModel {
                 return
             case .possible, .ordinary:
                 if waiting != nil { return }
-                if arrival == .possible && !sharing && !confirmLibraryDestination(url) { return }
+                if arrival == .possible {
+                    if sharing {
+                        let alert = NSAlert()
+                        alert.messageText = String(localized: "Is a library from another Mac still arriving?")
+                        alert.informativeText = String(localized: "If it is, wait for it to arrive before changing folders.")
+                        alert.addButton(withTitle: String(localized: "Cancel"))
+                        alert.addButton(withTitle: String(localized: "Continue"))
+                        guard alert.runModal() == .alertSecondButtonReturn else { return }
+                    } else if !confirmLibraryDestination(url) { return }
+                }
                 shared = nil
             }
             let same = await Task.detached { shared != nil && shared?.resolvingSymlinksInPath().path == current?.resolvingSymlinksInPath().path }.value
@@ -674,7 +683,7 @@ extension AppModel {
             }
             if let shared {
                 if sharedMove || copy { return showToast(String(localized: "Choose a folder without a shared library.")) }
-                let hasFonts = await Task.detached { current.map { ActivationEngine.hasFontFiles(in: $0) } ?? false }.value
+                let hasFonts = await Task.detached { current.map { !FileManager.default.fileExists(atPath: $0.path) || ActivationEngine.hasFontFiles(in: $0) } ?? false }.value
                 if reconnect, let problem = await sync.service?.checkFolder(shared) {
                     sync.status = .problem(problem)
                     if let message = syncMessage { showToast(message) }
@@ -688,7 +697,7 @@ extension AppModel {
                         model.data.records = result.records
                         if result.failed { model.showToast(String(localized: "Some fonts couldn’t be reactivated. Turn them on again.")) }
                     } else {
-                        model.data.keepFontLibraryAsLocation(hasFonts: hasFonts || current.map { url in model.data.records.inPlace.contains { $0.hasPrefix(url.path + "/") } } == true)
+                        model.data.keepFontLibraryAsLocation(hasFonts: hasFonts || current.map { url in model.data.records.inPlace.union(model.data.records.temporary.keys).contains { $0.hasPrefix(url.path + "/") } } == true)
                         model.sync.status = .off
                     }
                     model.data.installsIntoFontLibrary = true

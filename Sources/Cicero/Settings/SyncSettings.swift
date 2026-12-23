@@ -5,8 +5,11 @@ struct SyncSettings: View {
     @Environment(AppModel.self) private var model
     @AppStorage("sync.dismissed") private var dismissed = ""
 
+    @State private var setup = false
+    @State private var checking = false
+
     private var flow: SyncFlow { model.sync }
-    private var waiting: Bool { flow.busy || model.job != nil || model.isWorking || model.trashPlan != nil }
+    private var waiting: Bool { checking || flow.busy || model.job != nil || model.isWorking || model.trashPlan != nil }
 
     var body: some View {
         @Bindable var flow = flow
@@ -17,19 +20,34 @@ struct SyncSettings: View {
                 Text("Waiting for the shared library in “\(URL(fileURLWithPath: path).lastPathComponent)” to arrive.")
             }
         }
-        Toggle(isOn: Binding(get: { flow.on }, set: { run($0 ? .start : .stop) })) {
-            Text("Sync across Macs")
-            Text("Keep Cicero’s Library in a shared folder to sync fonts, tags, ratings, notes, folders, coverage sets and names. Active fonts, locations and settings stay on this Mac.")
+        Group {
+            if flow.on || UserDefaults.standard.bool(forKey: "sync.hasRecord") && model.data.fontLibrary != nil {
+                Toggle(isOn: Binding(get: { flow.on }, set: { run($0 ? .start : .stop) })) {
+                    Text("Sync across Macs")
+                    if flow.on && model.syncMessage == nil {
+                        let state = flow.busy ? String(localized: "Syncing…") : flow.lastExchange == nil ? String(localized: "Waiting to sync") : String(localized: "Up to date")
+                        let time = flow.lastExchange.map { $0.formatted(.relative(presentation: .named)) }
+                        let macs = flow.macs.isEmpty ? nil : String(localized: "with \(flow.macs.listed())")
+                        Text([state, time, macs].compactMap { $0 }.joined(separator: " · "))
+                    }
+                }
+            } else {
+                LabeledContent {
+                    Button("Set Up Sync…") { setup = true }
+                } label: {
+                    Text("Sync across Macs")
+                    Text("Same fonts, folders, tags, ratings and notes on all your Macs. Each Mac keeps its own active fonts.")
+                }
+            }
         }
-        .disabled(model.waitingForLibrary != nil || !model.syncReady || waiting || (!flow.on && model.data.fontLibrary == nil))
+        .disabled(model.waitingForLibrary != nil || !model.syncReady || waiting)
+        .sheet(isPresented: $setup) { SyncSetup() }
         .onAppear { flow.questionsVisible = true }
         .onDisappear { flow.questionsVisible = false }
         .sheet(item: $flow.question) { question in
             SyncChoice(question: question)
         }
-        if model.data.fontLibrary == nil {
-            Text("Turn on Cicero’s Library to sync.")
-        } else if let message = model.syncMessage, case .problem(let problem) = flow.status {
+        if let message = model.syncMessage, case .problem(let problem) = flow.status {
             LabeledContent {
                 switch problem {
                 case .folderMissing, .otherLibrary:
@@ -65,16 +83,6 @@ struct SyncSettings: View {
         }
         if flow.blocked { Text("Finish editing or wait for the current task, then try again.") }
         if flow.on {
-            if model.syncMessage == nil {
-                LabeledContent {
-                    if let date = flow.lastExchange {
-                        Text(date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
-                    }
-                } label: {
-                    Text(flow.busy ? "Syncing…" : flow.lastExchange == nil ? "Waiting to sync" : "Last sync")
-                    if !flow.macs.isEmpty { Text("Other Macs: \(flow.macs.listed())") }
-                }
-            }
             ForEach(flow.status == .problem(.damagedFile) ? [] : flow.damaged.keys.sorted(), id: \.self) { file in
                 if let id = flow.damageIDs[file], !dismissed.components(separatedBy: "\n").contains(id), let url = model.data.fontLibrary?.url {
                     LabeledContent {
@@ -90,18 +98,21 @@ struct SyncSettings: View {
     }
 
     private func run(_ action: SyncFlow.Action) {
+        guard !waiting else { return }
+        checking = true
         Task {
-            if action == .start, !UserDefaults.standard.bool(forKey: "sync.hasRecord"), let root = model.data.fontLibrary?.url {
+            defer { checking = false }
+            if action == .start, let root = model.data.fontLibrary?.url {
                 let arrival = await Task.detached { ActivationEngine.libraryArrival(in: root) }.value
-                guard !waiting, model.data.fontLibrary?.url == root else { return }
+                guard !flow.busy, model.job == nil, model.data.fontLibrary?.url == root else { return }
                 switch arrival {
                 case .problem(let issue):
                     flow.status = .problem(issue)
                     return model.showToast(model.syncMessage(for: issue))
                 case .ambiguous:
                     return model.showToast(String(localized: "Choose one shared library inside this folder."))
-                case .waiting: return model.waitForLibrary(root)
-                case .ready(let child) where child.path != root.path: return model.useLibraryFolder(child)
+                case .waiting: return model.waitForLibrary(root, joining: true)
+                case .ready(let child) where child.path != root.path: return await model.runSync(.join(child))
                 case .possible:
                     guard model.confirmLibraryDestination(root, starting: true) else { return }
                 default: break
