@@ -16887,6 +16887,22 @@
         }
       }
     },
+    "Installed from another copy of Cicero": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von einer anderen Kopie von Cicero installiert"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installé depuis une autre copie de Cicero"
+          }
+        }
+      }
+    },
     "Installed from its own folder, now missing": {
       "localizations": {
         "de": {
@@ -28297,6 +28313,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Utiliser la copie de"
+          }
+        }
+      }
+    },
+    "Use This Copy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Kopie verwenden"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser cette copie"
           }
         }
       }

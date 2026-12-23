@@ -10,7 +10,7 @@ It works while Cicero is closed too. Only `trash`, `import` and `show` open Cice
 
 1. Open **Preferences → CLI & MCP** and click **Install**. Cicero needs to be in your Applications folder.
 2. Enter your administrator password if macOS asks for it. Cicero puts a link to the CLI in `/usr/local/bin`, and links to its Tab completion for zsh, bash and fish in `/usr/local/share`.
-3. The tab then says **Installed**. To take it away again, click **Remove**.
+3. The tab then says **Installed**. To take it away again, click **Remove**. When it says **Installed from another copy of Cicero**, the CLI works, but belongs to another Cicero on your Mac: click **Use This Copy** to switch.
 4. Open Terminal and type `cicero --help`.
 
 The CLI is inside Cicero (`Cicero.app/Contents/Helpers/cicero`), so it updates with Cicero.
