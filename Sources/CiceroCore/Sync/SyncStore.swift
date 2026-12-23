@@ -96,8 +96,11 @@ public enum SyncStore {
         try? FileManager.default.removeItem(at: url("sync-edit", support))
     }
 
-    public static func isOn(support: URL) -> Bool {
+    public static func isOn(support: URL, data: UserData? = nil) -> Bool {
+        if case .session(let session, let pending) = read(pendingName, support: support),
+           data.map({ !session.changes(in: $0).hasChanges }) ?? true { return pending.isOn }
         guard case .session(_, let record) = read(fileName, support: support) else { return false }
+        if let old = record.leavingFrom { return data == nil || data?.fontLibrary?.path == old }
         return record.isOn
     }
 
