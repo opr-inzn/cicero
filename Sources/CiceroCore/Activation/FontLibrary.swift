@@ -89,7 +89,34 @@ extension ActivationEngine {
     }
 
     @concurrent
-    public func moveFontLibrary(to destination: URL, records: ActivationRecords) async -> ActivationResult {
+    public func copyLibraryFonts(to destination: URL) async throws -> Int {
+        let fm = FileManager.default
+        guard let fontLibrary, Self.isFolder(fontLibrary.path), !destination.path.hasPrefix(fontLibrary.path + "/") else { throw POSIXError(.EINVAL) }
+        let staging = destination.deletingLastPathComponent().appendingPathComponent(".library-" + UUID().uuidString)
+        try fm.createDirectory(at: staging, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: staging) }
+        var count = 0
+        let sync = SyncFolder(library: fontLibrary).url.path + "/"
+        for name in try fm.subpathsOfDirectory(atPath: fontLibrary.path) {
+            let file = fontLibrary.appendingPathComponent(name)
+            guard !file.path.hasPrefix(sync), !isInInactiveFolder(file.path), FontFormat.fileExtensions.contains(file.pathExtension.lowercased()),
+                  try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
+            let copy = staging.appendingPathComponent(name)
+            try fm.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fm.copyItem(at: file, to: copy)
+            count += 1
+        }
+        let existed = Self.exists(destination.path)
+        if existed && !Self.removeIfEmpty(destination.path) { throw POSIXError(.EEXIST) }
+        guard Self.renameExclusively(staging.path, to: destination.path) else {
+            if existed { try? fm.createDirectory(at: destination, withIntermediateDirectories: false) }
+            throw POSIXError(.EIO)
+        }
+        return count
+    }
+
+    @concurrent
+    public func moveFontLibrary(to destination: URL, records: ActivationRecords, copy: Bool = false, shared: Bool = false) async -> ActivationResult {
         let fm = FileManager.default
         var records = records
         let place = (destination.path as NSString).abbreviatingWithTildeInPath
@@ -103,6 +130,7 @@ extension ActivationEngine {
                                     message: String(localized: "Couldn’t move Cicero’s Library: its disk isn’t connected"))
         }
         guard let fontLibrary, fm.fileExists(atPath: fontLibrary.path) else {
+            if shared { return ActivationResult(records: records, succeeded: 0, failed: [destination.path], message: String(localized: "Cicero’s Library is missing. Find it and try again.")) }
             return ActivationResult(records: records, succeeded: 0, failed: [], message: String(localized: "Cicero’s Library moved to \(place)"))
         }
         let old = fontLibrary.path, new = destination.path
@@ -118,17 +146,23 @@ extension ActivationEngine {
             guard let items = try? Reachability.listing({ try fm.contentsOfDirectory(atPath: new) }), items.allSatisfy({ $0 == ".DS_Store" }) else { return failure }
         }
         let move = LibraryMove(old: old, new: new, kept: held.map { ($0 as NSString).lastPathComponent }.sorted(),
-                               newWasThere: newWasThere, persistent: persistent, session: session)
+                               newWasThere: newWasThere, persistent: persistent, session: session, copy: copy)
         guard (try? noteLibraryMove(move)) != nil else { return failure }
         func failed() async -> ActivationResult {
             _ = await finishLibraryMove(libraryPath: old, records: records)
             return failure
         }
-        guard !newWasThere || Self.removeIfEmpty(new) else { return await failed() }
+        if copy {
+            do { _ = try await copyLibraryFonts(to: destination) }
+            catch {
+                forgetLibraryMove()
+                return ActivationResult(records: records, succeeded: 0, failed: [old], message: String(localized: "Couldn’t copy Cicero’s Library. The shared folder is unchanged."))
+            }
+        } else if newWasThere && !Self.removeIfEmpty(new) { return await failed() }
         if !persistent.isEmpty { _ = await registrar.unregister(persistent.map(Self.url), scope: .persistent) }
         if !session.isEmpty { _ = await registrar.unregister(session.map(Self.url), scope: .session) }
-        var whole = false
-        if held.isEmpty {
+        var whole = copy
+        if !copy && held.isEmpty {
             do {
                 try Self.moveItem(Self.url(old), to: Self.url(new))
                 whole = true
@@ -160,8 +194,12 @@ extension ActivationEngine {
             }
         }
         let firstPlaces = [locations.defaultFontLibrary, locations.formerDefaultFontLibrary].map(\.standardizedFileURL.path)
-        if firstPlaces.contains(fontLibrary.standardizedFileURL.path) {
+        if !copy && firstPlaces.contains(fontLibrary.standardizedFileURL.path) {
             _ = Self.removeIfEmpty(fontLibrary.deletingLastPathComponent().path)
+        }
+        if copy {
+            if !failedRegistration.isEmpty { return await failed() }
+            return ActivationResult(records: records, succeeded: 1, failed: [], message: String(localized: "Copied Cicero’s Library to \(place)"))
         }
         let message = failedRegistration.isEmpty
             ? String(localized: "Cicero’s Library moved to \(place)")
@@ -255,6 +293,8 @@ extension ActivationEngine {
             let persistent = move.persistent.map(moved).filter(isOn), session = move.session.map(moved).filter(isOn)
             if !persistent.isEmpty { _ = await registrar.unregister(persistent.map(Self.url), scope: .persistent) }
             if !session.isEmpty { _ = await registrar.unregister(session.map(Self.url), scope: .session) }
+        }
+        if complete && move.copy != true {
             Self.removeHalfCopies(in: old, except: Set(move.kept))
             Self.removeHalfCopies(in: new, except: [])
             if Self.isFolder(new) {
@@ -432,4 +472,5 @@ struct LibraryMove: Codable, Equatable, Sendable {
     var newWasThere: Bool
     var persistent: [String]
     var session: [String]
+    var copy: Bool?
 }

@@ -600,8 +600,9 @@ extension AppModel {
         return ActivationEngine.hasFontFiles(in: folder) || data.records.inPlace.contains { $0.hasPrefix(prefix) }
     }
 
-    func changeFontLibrary(reconnect: Bool = false) {
-        guard librarySettingsAvailable, !syncBusy, syncOn == reconnect, job == nil else { return }
+    func changeFontLibrary(reconnect: Bool = false, sharedMove: Bool = false, copy: Bool = false) {
+        let sharing = reconnect || sharedMove || copy
+        guard librarySettingsAvailable, !syncBusy, syncOn == sharing, job == nil else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
@@ -613,13 +614,14 @@ extension AppModel {
         panel.directoryURL = data.fontLibrary?.url.deletingLastPathComponent()
         let current = data.fontLibrary?.url, folders = data.scannedFolders(), locations = locations
         let checker = FontLibraryFolderCheck { url in
-            ActivationEngine.refusal(forFontLibraryAt: url, current: current, folders: folders, locations: locations)
+            if (sharedMove || copy), ActivationEngine.sharedLibrary(in: url) != nil { return String(localized: "Choose a folder without a shared library.") }
+            return ActivationEngine.refusal(forFontLibraryAt: url, current: current, folders: folders, locations: locations)
         }
         panel.delegate = checker
         let response = panel.runModal()
         withExtendedLifetime(checker) {}
         guard response == .OK, let url = panel.url?.standardizedFileURL else { return }
-        guard syncOn == reconnect, !syncBusy, job == nil else { return }
+        guard syncOn == sharing, !syncBusy, job == nil else { return }
         sync.busy = true
         Task {
             defer { sync.busy = false }
@@ -629,6 +631,7 @@ extension AppModel {
             }.value
             if let refusal { return showToast(refusal) }
             if let shared {
+                if sharedMove || copy { return showToast(String(localized: "Choose a folder without a shared library.")) }
                 let hasFonts = await Task.detached { current.map { ActivationEngine.hasFontFiles(in: $0) } ?? false }.value
                 if reconnect, let problem = await sync.service?.checkFolder(shared) {
                     sync.status = .problem(problem)
@@ -659,9 +662,29 @@ extension AppModel {
             guard await downloadFirst(files, files: .files, to: .move) else { return }
             await enqueued { model in
                 guard model.job == nil, model.data.fontLibrary?.url == current else { return }
-                let result = await model.engine.moveFontLibrary(to: destination, records: model.data.records)
+                guard model.syncOn == sharing else { return }
+                if sharing, let current, let problem = await model.sync.service?.checkFolder(current) {
+                    model.sync.status = .problem(problem)
+                    if let message = model.syncMessage { model.showToast(message) }
+                    return
+                }
+                let result = await model.engine.moveFontLibrary(to: destination, records: model.data.records, copy: copy, shared: sharing)
                 let moved = result.succeeded > 0 || result.failed.isEmpty
-                if moved { model.data.fontLibraryPath = destination.path; model.sync.status = .off }
+                if moved {
+                    if copy {
+                        model.sync.busy = false
+                        await model.runSync(.stop)
+                        model.sync.busy = true
+                        if model.syncOn {
+                            _ = await model.engine.finishLibraryMove(libraryPath: model.data.fontLibraryPath, records: model.data.records)
+                            return model.showToast(String(localized: "Couldn’t stop syncing. Cicero still uses the shared folder."))
+                        }
+                    }
+                    model.data.fontLibraryPath = destination.path
+                    if !sharedMove { model.sync.status = .off }
+                    model.watchSync()
+                    model.scheduleSync()
+                }
                 model.finish(result)
                 // What the move wrote down goes only once the new path is on the disk, so a stop in between still has it.
                 if moved {

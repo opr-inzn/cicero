@@ -9,6 +9,7 @@ struct GeneralSettings: View {
     @AppStorage(UsageStatistics.defaultsKey) private var sharesUsageStatistics = true
     @AppStorage(DockIcon.showsKey) private var showsDockIcon = true
     @AppStorage(DockIcon.showsMenuBarKey) private var showsMenuBarIcon = false
+    @State private var changingLibrary = false
     @State private var isClearingCaches = false
     @State private var loginItem = LoginItem.status
     @State private var isBackingUp = false
@@ -52,11 +53,19 @@ struct GeneralSettings: View {
                 }
                 .disabled(model.job != nil || (model.syncOn && model.data.installsIntoFontLibrary) || model.syncBusy || !model.librarySettingsAvailable)
                 LabeledContent {
-                    Button("Change") { model.changeFontLibrary() }
-                        .disabled(model.job != nil || model.syncOn || model.syncBusy || !model.librarySettingsAvailable)
+                    Button("Change") {
+                        if model.syncOn { changingLibrary = true } else { model.changeFontLibrary() }
+                    }
+                    .disabled(model.job != nil || model.syncBusy || !model.librarySettingsAvailable)
+                    .alert("Change Cicero’s Library?", isPresented: $changingLibrary) {
+                        Button("Move for All Macs") { model.changeFontLibrary(sharedMove: true) }
+                        Button("Leave Sync on This Mac") { model.changeFontLibrary(copy: true) }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("Move the shared folder and choose its new location on your other Macs. Or copy the fonts and stop syncing on this Mac, leaving the other Macs unchanged.")
+                    }
                 } label: {
                     Text("Cicero’s Library")
-                    if model.syncOn { Text("Turn off sync before changing this folder.") }
                     Text((model.data.fontLibraryPath as NSString).abbreviatingWithTildeInPath)
                 }
                 SyncSettings()
