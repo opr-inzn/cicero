@@ -614,7 +614,9 @@ final class AppModel {
     // MARK: Scanning
 
     var scanInput: ScanInput {
-        ScanInput(folders: data.scannedFolders(), files: data.fontFiles, records: data.records)
+        var input = ScanInput(folders: data.scannedFolders(), files: data.fontFiles, records: data.records)
+        input.syncing = syncOn
+        return input
     }
 
     @discardableResult

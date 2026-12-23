@@ -93,6 +93,14 @@ public struct Library: Sendable {
     public let activePaths: Set<String>
     public let fingerprint: Int
     var sharedStamps: [String: SharedFontStamp] = [:]
+    public func replaced(_ path: String, since previous: Library) -> Bool {
+        guard let current = sharedStamps[path], !unreadableFiles.contains(path) else { return false }
+        if let old = previous.sharedStamps[path] { return current != old }
+        return previous.sharedStamps.isEmpty && changedPaths.contains(path) && previous.fingerprint == 0
+    }
+
+    public func scannedSharedFile(_ path: String) -> Bool { sharedStamps[path] != nil }
+
     public var changedPaths: Set<String>
     public let unavailableFolders: [UUID: FolderAvailability]
     public let onlineOnlyFiles: [UUID: [String]]
@@ -289,6 +297,7 @@ public struct ScanInput: Equatable, Sendable {
     public var folders: [WatchedFolder]
     public var files: [String]
     public var records: ActivationRecords
+    public var syncing = false
 
     public init(folders: [WatchedFolder], files: [String] = [], records: ActivationRecords) {
         self.folders = folders
@@ -313,6 +322,7 @@ public final class LibraryScanner: Sendable {
         var ranks: [String: Int] = [:]
         var last: (inputs: Int, library: Library)?
         var lastStamps: [String: FaceStamp] = [:]
+        var shared: [String: SharedFontStamp] = [:]
         var exactStamps: [String: CoverageStamp] = [:]
         var built = false
         var restored: Library?
@@ -491,13 +501,16 @@ public final class LibraryScanner: Sendable {
         }
         var (found, reach) = (find.found, find.reach)
         var shared: [String: SharedFontStamp] = [:]
-        if let root = input.folders.first(where: { $0.id == WatchedFolder.fontLibraryID })?.path {
+        if input.syncing, let root = input.folders.first(where: { $0.id == WatchedFolder.fontLibraryID })?.path {
+            let previous = state.withLock { $0.shared }
             for path in found.keys where path.hasPrefix(root + "/") {
-                guard let stamp = SharedFontStamp(path) else { continue }
+                try Task.checkCancellation()
+                guard let stamp = SharedFontStamp(path, previous: previous[path]) else { continue }
                 shared[path] = stamp
                 found[path]?.stamp = FaceStamp(modified: stamp.cacheKey, size: stamp.size)
             }
         }
+        state.withLock { if $0.lastFindScan == number { $0.shared = shared } }
         signposter.endInterval("Find", finding)
         try Task.checkCancellation()
 
@@ -559,7 +572,7 @@ public final class LibraryScanner: Sendable {
         let newest = state.withLock { state -> Library? in
             guard number > state.lastBuiltScan else { return nil }
             var changed = Set(state.lastStamps.filter { found[$0.key]?.stamp != $0.value }.keys)
-            if !state.built { changed.formUnion(shared.keys.filter { stale[$0] != nil && known[$0] != nil }) }
+            if !state.built { changed.formUnion(shared.keys.filter { stale[$0] != nil && (known[$0]?.stamp.modified ?? 0) < 0 }) }
             if state.built {
                 for path in found.keys where state.lastStamps[path] == nil && !parsed.keys.contains(path) { changed.insert(path) }
             }
@@ -1401,7 +1414,7 @@ public final class LibraryScanner: Sendable {
         let file = open(path, O_RDONLY | O_CLOEXEC)
         guard file >= 0 else { return false }
         close(file)
-        return Self.stamp(ofPath: path) == stamp || SharedFontStamp(path)?.cacheKey == stamp.modified
+        return Self.stamp(ofPath: path) == stamp || stamp.modified < 0 && SharedFontStamp(path)?.cacheKey == stamp.modified
     }
 
     private func listsAlready(_ files: [String: FoundFile]) -> Bool {
@@ -1616,7 +1629,7 @@ public final class LibraryScanner: Sendable {
                 hasher.combine(face.id)
                 hasher.combine(face.state)
                 hasher.combine(face.copies)
-                for copy in face.copies { hasher.combine(found[copy.face.path]?.stamp) }
+                if input.syncing { for copy in face.copies { hasher.combine(found[copy.face.path]?.stamp) } }
                 hasher.combine(face.app)
                 hasher.combine(face.folderIDs)
                 hasher.combine(face.dateAdded)

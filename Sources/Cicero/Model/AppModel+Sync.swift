@@ -13,7 +13,7 @@ extension AppModel: SyncHost {
             if syncOn { sync.lastExchange = UserDefaults.standard.object(forKey: "sync.lastExchange") as? Date }
             if let message = syncMessage { showToast(message) }
             watchSync()
-            if syncOn { updateProblems() }
+            if syncOn { rescanQuietly(); updateProblems() }
             scheduleSync()
             network.pathUpdateHandler = { [weak self] path in
                 if path.status == .satisfied { Task { @MainActor in self?.scheduleSync() } }
@@ -34,11 +34,16 @@ extension AppModel: SyncHost {
     func refreshSharedFiles(_ new: Library) {
         guard syncOn, let root = data.fontLibrary?.path, new.unavailableFolders[WatchedFolder.fontLibraryID] == nil else { return }
         let recorded = data.records.inPlace.union(data.records.temporary.keys).union(data.records.installedCopies.keys)
-        let paths = recorded.filter { $0.hasPrefix(root + "/") && (new.changedPaths.contains($0) || !new.activePaths.contains($0) && !new.offlinePaths.contains($0)) }
+        let downloads = Set(downloadingPaths.values.joined()).union(new.onlineOnlyFiles.values.joined())
+        let paths = recorded.filter { path in
+            guard path.hasPrefix(root + "/"), !downloads.contains(path), !new.offlinePaths.contains(path) else { return false }
+            return !new.scannedSharedFile(path) || new.replaced(path, since: library)
+        }
         guard !paths.isEmpty else { return }
         enqueue { model in
             guard model.syncOn, model.data.fontLibrary?.path == root else { return }
-            let result = await model.engine.refreshSharedFiles(paths, records: model.data.records)
+            let remaining = paths.subtracting(model.downloadingPaths.values.joined())
+            let result = await model.engine.refreshSharedFiles(remaining, records: model.data.records, scanned: new)
             if result.records != model.data.records { model.data.records = result.records }
             if result.failed { model.showToast(String(localized: "Some fonts couldn’t be reactivated. Turn them on again.")) }
         }
@@ -47,7 +52,6 @@ extension AppModel: SyncHost {
     func watchSync() {
         syncWatcher = nil
         guard syncOn, let url = data.fontLibrary?.url else { return }
-        if hasScanned { refreshSharedFiles(library) }
         syncWatcher = FolderWatcher(syncFiles: true) { [weak self] _ in self?.scheduleSync() }
         syncWatcher?.watch([url.appendingPathComponent("Cicero Sync").path])
     }
@@ -75,6 +79,7 @@ extension AppModel: SyncHost {
         await sync.run(action, on: self)
         if wasOn != syncOn {
             watchSync()
+            rescanQuietly()
             updateProblems()
         }
         if syncOn { UserDefaults.standard.set(true, forKey: "sync.hasRecord") }
