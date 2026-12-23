@@ -831,6 +831,42 @@ struct PopUpPicker<Value: Hashable>: NSViewRepresentable {
     func makeCoordinator() -> PopUpTarget { PopUpTarget() }
 }
 
+struct PullDownButton: NSViewRepresentable {
+    let title: String
+    let options: [String]
+    let action: (Int) -> Void
+
+    func makeNSView(context: Context) -> NSPopUpButton {
+        let button = NSPopUpButton(frame: .zero, pullsDown: true)
+        button.bezelStyle = .flexiblePush
+        button.target = context.coordinator
+        button.action = #selector(PopUpTarget.choose(_:))
+        return button
+    }
+
+    func updateNSView(_ button: NSPopUpButton, context: Context) {
+        // A pull-down button shows its first item as its title and leaves it out of the menu.
+        let titles = [title] + options
+        if button.itemTitles != titles {
+            button.removeAllItems()
+            for title in titles {
+                button.menu?.addItem(NSMenuItem(title: title, action: nil, keyEquivalent: ""))
+            }
+        }
+        button.isEnabled = context.environment.isEnabled
+        context.coordinator.onChoose = { index in
+            guard options.indices.contains(index - 1) else { return }
+            action(index - 1)
+        }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSPopUpButton, context: Context) -> CGSize? {
+        nsView.intrinsicContentSize
+    }
+
+    func makeCoordinator() -> PopUpTarget { PopUpTarget() }
+}
+
 final class PopUpTarget: NSObject {
     var onChoose: (Int) -> Void = { _ in }
 

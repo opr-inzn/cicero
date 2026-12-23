@@ -18,7 +18,7 @@ extension ActivationEngine {
         return fontLibrary.appendingPathComponent(Self.folderName(forFamily: family, fallback: fallback), isDirectory: true)
     }
 
-    static func folderName(forFamily family: String, fallback: String = "") -> String {
+    public static func folderName(forFamily family: String, fallback: String = "") -> String {
         // ":" too, which the Finder shows as "/".
         var name = String(family.map { $0 == "/" || $0 == ":" ? "-" : $0 }
             .filter { !$0.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) })

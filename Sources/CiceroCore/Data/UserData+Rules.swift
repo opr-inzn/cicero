@@ -273,6 +273,17 @@ extension UserData {
         if let parentID { sidebar.collapsed.remove("set.\(parentID)") }
     }
 
+    public mutating func addSmartSet(_ smartSet: SmartSet) {
+        smartSets.append(smartSet)
+        sidebar.hidden.remove(SidebarPreferences.setsSectionKey)
+        if let parent = smartSet.parentID { sidebar.collapsed.remove("set.\(parent)") }
+    }
+
+    public mutating func deleteSmartSets(_ ids: Set<UUID>) {
+        smartSets.removeAll { ids.contains($0.id) }
+        for id in ids { sidebar.forget("smartset.\(id)") }
+    }
+
     public mutating func deleteSets(_ ids: Set<UUID>) {
         var allSets = ids
         var allSmartSets = Set<UUID>()

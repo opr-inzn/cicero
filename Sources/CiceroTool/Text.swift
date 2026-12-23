@@ -274,6 +274,52 @@ enum Text {
         return lines.joined(separator: "\n")
     }
 
+    // MARK: similar, features, document
+
+    static func similar(_ answer: JSON) -> String {
+        let families = array(answer["families"])
+        let name = "\(string(answer["family"]) ?? "") \(string(answer["style"]) ?? "")"
+        guard !families.isEmpty else { return "No families look like \(name)." }
+        return "Most like \(name), the closest first:\n" + table(families.map {
+            ["  " + (string($0["name"]) ?? ""), string($0["foundry"]) ?? "", string($0["class"]) ?? "", onOff($0)]
+        })
+    }
+
+    static func features(_ answer: JSON) -> String {
+        let groups = array(answer["groups"])
+        let name = "\(string(answer["family"]) ?? "") \(string(answer["style"]) ?? "")"
+        guard !groups.isEmpty else { return "\(name) has no features to turn on." }
+        return groups.map { group in
+            "\(string(group["name"]) ?? ""):\n" + table(array(group["features"]).map { ["  " + (string($0["tag"]) ?? ""), string($0["name"]) ?? ""] })
+        }.joined(separator: "\n\n")
+    }
+
+    static func document(_ answer: JSON) -> String {
+        let fonts = array(answer["fonts"])
+        guard !fonts.isEmpty else { return "The document doesn’t list any fonts." }
+        return table(fonts.map { font in
+            let status = switch string(font["status"]) {
+            case "active": "on"
+            case "inactive": "off"
+            case "onlineOnly": "online only"
+            default: "missing"
+            }
+            return [string(font["name"]) ?? "", status + (bool(font["embedded"]) == true ? ", embedded" : "")]
+        })
+    }
+
+    // MARK: export
+
+    static func export(_ answer: JSON) -> String {
+        var lines = ["Exported \(plural(int(answer["fileCount"]) ?? 0, "font file", "font files")) of \(plural(strings(answer["families"]).count, "family", "families")) to \(string(answer["path"]) ?? "")."]
+        let failed = array(answer["failed"])
+        if !failed.isEmpty {
+            lines.append("Not exported:")
+            lines += failed.map { "  " + [string($0["family"]), string($0["reason"])].compactMap(\.self).joined(separator: ": ") }
+        }
+        return lines.joined(separator: "\n")
+    }
+
     // MARK: list
 
     static func list(_ what: ListCommand.What, _ answer: JSON) -> String {
@@ -287,7 +333,7 @@ enum Text {
         case .folders:
             let folders = array(answer["folders"])
             if folders.isEmpty { return "No folders." }
-            return table(folders.map { [string($0["name"]) ?? "", familyCount($0), string($0["id"]) ?? ""] })
+            return table(folders.map { [string($0["name"]) ?? "", familyCount($0) + (bool($0["smart"]) == true ? ", smart" : ""), string($0["id"]) ?? ""] })
         case .locations:
             let locations = array(answer["locations"])
             if locations.isEmpty { return "No locations." }
@@ -296,6 +342,10 @@ enum Text {
             let foundries = array(answer["foundries"])
             if foundries.isEmpty { return "No foundries." }
             return table(foundries.map { [string($0["name"]) ?? "", plural(int($0["familyCount"]) ?? 0, "family", "families")] })
+        case .languages:
+            return table(array(answer["languages"]).map {
+                [string($0["id"]) ?? "", string($0["name"]) ?? "", strings($0["scripts"]).joined(separator: ", ")]
+            })
         case .coverage:
             return table(array(answer["coverage"]).map {
                 [string($0["id"]) ?? "", string($0["name"]) ?? "", string($0["group"]) ?? "", plural(int($0["characterCount"]) ?? 0, "character", "characters")]
@@ -318,19 +368,29 @@ extension Text {
     }
 
     static func changes(_ command: WriteCommand, _ answer: JSON) -> String {
+        switch command {
+        case .trash: return "Cicero is asking whether to move \(strings(answer["families"]).joined(separator: ", ")) to the Trash."
+        case .importFrom: return "Choose what to import in Cicero."
+        case .showConflicts: return "Cicero shows the conflicts."
+        default: break
+        }
         let (done, notDone): (String, String) = switch command {
-        case .activate: ("Turned on", "Nothing to turn on")
-        case .deactivate: ("Turned off", "Nothing to turn off")
+        case .activate, .turnOn: ("Turned on", "Nothing to turn on")
+        case .deactivate, .turnOff: ("Turned off", "Nothing to turn off")
         case .tagCreate: ("Made the tag", "There’s a tag called")
         case .tagAdd: ("Gave the tag to", "Had the tag already")
         case .tagRemove: ("Took the tag off", "Didn’t have the tag")
+        case .tagColor: ("Changed the colour of", "The colour is that already")
         case .tagRename: ("Renamed the tag to", "The tag is called that already")
         case .tagDelete: ("Deleted", "")
-        case .folderCreate: ("Made the folder", "There’s a folder called")
+        case .folderCreate, .smartFolderCreate: ("Made the folder", "There’s a folder called")
         case .folderAdd: ("Put in the folder", "In the folder already")
         case .folderRemove: ("Took out of the folder", "Not in the folder")
-        case .folderRename: ("Renamed the folder to", "The folder is called that already")
-        case .folderDelete: ("Deleted", "")
+        case .folderMove: ("Moved the folder", "The folder is there already")
+        case .locationAdd: ("Added the location", "It’s in a location already")
+        case .trash, .importFrom, .showConflicts: ("", "")
+        case .folderRename, .anyFolderRename: ("Renamed the folder to", "The folder is called that already")
+        case .folderDelete, .anyFolderDelete: ("Deleted", "")
         case .rescan: ("Scanned", "")
         case .rate(_, 0): ("Took the rating off", "Had no rating")
         case .rate(_, let stars): ("Rated \(Text.stars(stars))", "Had \(Text.stars(stars)) already")
@@ -345,7 +405,9 @@ extension Text {
         let failed = array(answer["failed"])
         if !failed.isEmpty {
             lines.append("Failed:")
-            lines += failed.map { "  \(string($0["family"]) ?? "")  \(string($0["path"]) ?? ""): \(string($0["reason"]) ?? "")" }
+            lines += failed.map { failure in
+                "  " + [string(failure["family"]), string(failure["path"])].compactMap(\.self).joined(separator: "  ") + ": \(string(failure["reason"]) ?? "")"
+            }
         }
         return lines.isEmpty ? "Nothing to change." : lines.joined(separator: "\n")
     }

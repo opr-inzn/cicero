@@ -29,6 +29,8 @@ public final class LibraryContext: @unchecked Sendable {
     public let lastScan: Date?
     public let characterSets: CharacterSetCatalog?
     public let coverage: CoverageIndex?
+    public let languages: LanguageCatalog?
+    public let measurements: MeasurementIndex?
     public let classificationGuess: (Family) -> Classification?
 
     public static func load(_ environment: ToolEnvironment, rescan: Bool = false, shown: ShownFonts = ShownFonts(),
@@ -74,7 +76,8 @@ public final class LibraryContext: @unchecked Sendable {
             guessing: ClassificationGuesses.isGuessing(environment.defaults)
         )
         return LibraryContext(environment: environment, data: data, savedData: saved, library: library, lastScan: lastScan,
-                              characterSets: characterSets, coverage: coverage, classificationGuess: { rule($0)?.classification })
+                              characterSets: characterSets, coverage: coverage, languages: languages, measurements: measurements,
+                              classificationGuess: { rule($0)?.classification })
     }
 
     static func proofingDiffers(_ data: UserData, from saved: UserData, environment: ToolEnvironment) -> Bool {
@@ -94,7 +97,8 @@ public final class LibraryContext: @unchecked Sendable {
     }
 
     init(environment: ToolEnvironment, data: UserData, savedData: UserData, library: Library, lastScan: Date?,
-         characterSets: CharacterSetCatalog?, coverage: CoverageIndex?, classificationGuess: @escaping (Family) -> Classification?) {
+         characterSets: CharacterSetCatalog?, coverage: CoverageIndex?, languages: LanguageCatalog? = nil, measurements: MeasurementIndex? = nil,
+         classificationGuess: @escaping (Family) -> Classification?) {
         self.environment = environment
         self.data = data
         self.savedData = savedData
@@ -102,6 +106,8 @@ public final class LibraryContext: @unchecked Sendable {
         self.lastScan = lastScan
         self.characterSets = characterSets
         self.coverage = coverage
+        self.languages = languages
+        self.measurements = measurements
         self.classificationGuess = classificationGuess
     }
 

@@ -17,6 +17,7 @@ public struct FindOptions: Sendable {
     public var text: String?
     public var set: String?
     public var missing: Int?
+    public var language: String?
     public var tag: String?
     public var folder: String?
     public var location: String?
@@ -153,11 +154,16 @@ public enum FindCommand {
             let set = try characterSet(id, in: context)
             tests.append { family in (context.missingCount(set, family.regular.face) ?? .max) <= missing }
         }
+        if let typed = options.language {
+            try needsCoverage(context)
+            let language = try Names.language(typed, in: context).id
+            tests.append { family in context.faceCoverage(family.regular.face)?.support(for: language) != nil }
+        }
         if let tag = options.tag {
             tests.append(filters.filter(for: .tag(try Names.tag(tag, in: context.data))))
         }
         if let folder = options.folder {
-            tests.append(filters.filter(for: .set(try Names.folder(folder, in: context.data).id)))
+            tests.append(filters.filter(for: try Names.folder(folder, in: context.data).item))
         }
         if let location = options.location {
             tests.append(filters.filter(for: .folder(try Names.location(location, in: context.data).id)))

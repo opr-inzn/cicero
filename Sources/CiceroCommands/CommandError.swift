@@ -62,5 +62,5 @@ public struct CommandError: Error, Sendable {
         return answer.json
     }
 
-    static func invalid(_ message: String) -> CommandError { CommandError(.invalidArgument, message) }
+    public static func invalid(_ message: String) -> CommandError { CommandError(.invalidArgument, message) }
 }

@@ -122,6 +122,13 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
         + canonicalWidths.map { .width($0.rank) }
         + [.tabularFigures, .proportionalFigures, .liningFigures, .oldStyleFigures, .variable, .opticalSize, .color]
 
+    public static func weightOption(named word: String) -> StyleOption? { weightValueByStyleWord[word].flatMap { weightByValue[$0] } }
+
+    public static func widthOption(named word: String) -> StyleOption? {
+        if word == "normal" { return widthByValue["5"] }
+        return widthValueByStyleWord[word].flatMap { widthByValue[$0] }
+    }
+
     public static func weightOption(for value: String) -> StyleOption? { weightByValue[value] }
     public static func widthOption(for value: String) -> StyleOption? { widthByValue[value] }
 

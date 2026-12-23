@@ -9,13 +9,13 @@ struct Cicero: AsyncParsableCommand {
         commandName: "cicero",
         abstract: "Find, check and change the fonts in Cicero’s library.",
         discussion: """
-            Works while Cicero is closed too, and never opens it. Finding and checking read what Cicero saved. \
+            Works while Cicero is closed too. Only trash, import and show open it. Finding and checking read what Cicero saved. \
             Changes go through Cicero while it’s open, so you see them at once; while it’s closed, the command \
             makes them itself. Add --json for answers that scripts and agents read; their fields are in the help page.
             """,
         version: Version.text,
-        subcommands: [Status.self, Find.self, CoverageCheck.self, Compare.self, List.self, Activate.self, Deactivate.self, Tag.self, Folder.self,
-                      Rate.self, Note.self, MCPServer.self]
+        subcommands: [Status.self, Find.self, CoverageCheck.self, Compare.self, Similar.self, Features.self, Document.self, List.self, Activate.self, Deactivate.self, Tag.self, Folder.self, Location.self,
+                      Rate.self, Note.self, Export.self, Trash.self, Import.self, Show.self, MCPServer.self]
     )
 
     static func main() async {
@@ -92,20 +92,27 @@ enum Effect {
     case removes
 }
 
-protocol Changing: Answering {
-    var change: WriteCommand { get }
+protocol Asking: Answering {}
+
+protocol Changing: Asking {
     var shown: ShownFonts { get }
+    func change() async throws -> WriteCommand
 }
 
 extension Changing {
     var shown: ShownFonts { ShownFonts() }
 
     func result() async throws -> JSON {
-        try await WriteDispatcher.perform(WriteRequest(change, confirmed: common.yes, shown: shown), environment: .current())
+        try await WriteDispatcher.perform(WriteRequest(try await change(), confirmed: common.yes, shown: shown), environment: .current())
     }
 
     func run() async throws {
-        try await write(change, common, shown)
+        var command: WriteCommand?
+        try await ask(common, text: { answer in command.map { Text.changes($0, answer) } ?? "" }, exitCode: { Text.array($0["failed"]).isEmpty ? 0 : 6 }) { confirmed in
+            let change = if let command { command } else { try await change() }
+            command = change
+            return try await WriteDispatcher.perform(WriteRequest(change, confirmed: confirmed, shown: shown), environment: .current())
+        }
     }
 }
 
@@ -134,18 +141,22 @@ func answer(_ common: CommonOptions, text: (JSON) -> String, exitCode: (JSON) ->
     if code != 0 { throw ExitCode(code) }
 }
 
-func load(_ common: CommonOptions, _ shown: ShownOptions, rescan: Bool = false) async throws -> LibraryContext {
+func load(_ common: CommonOptions, _ hidden: ShownOptions, rescan: Bool = false) async throws -> LibraryContext {
+    try await load(common, hidden.shown, rescan: rescan)
+}
+
+func load(_ common: CommonOptions, _ shown: ShownFonts, rescan: Bool = false) async throws -> LibraryContext {
     let start = ContinuousClock.now
     let environment = ToolEnvironment.current()
     let context: LibraryContext
     if rescan {
         do {
-            context = try await WriteDispatcher.loadRescanned(environment: environment, shown: shown.shown)
+            context = try await WriteDispatcher.loadRescanned(environment: environment, shown: shown)
         } catch let error as CommandError where error.code != .unreadableUserData {
-            context = try await LibraryContext.load(environment, rescan: true, shown: shown.shown, savesScan: false)
+            context = try await LibraryContext.load(environment, rescan: true, shown: shown, savesScan: false)
         }
     } else {
-        context = try await LibraryContext.load(environment, rescan: false, shown: shown.shown, savesScan: false)
+        context = try await LibraryContext.load(environment, rescan: false, shown: shown, savesScan: false)
     }
     if common.debug {
         FileHandle.standardError.write(Data("Read the library (\(context.library.families.count) families) in \(ContinuousClock.now - start).\n".utf8))
@@ -217,6 +228,9 @@ struct FindArguments: ParsableArguments {
     @Option(help: ArgumentHelp("With --text or --set: families may lack up to this many characters.", valueName: "n"))
     var missing: Int?
 
+    @Option(help: "Families whose regular style has the characters of this language, by its name or ISO 639-3 code (see cicero list languages).", completion: .names(.languages))
+    var language: String?
+
     @Option(help: "Families with this tag.", completion: .tags)
     var tag: String?
 
@@ -256,6 +270,7 @@ struct FindArguments: ParsableArguments {
         options.text = text
         options.set = set
         options.missing = missing
+        options.language = language
         options.tag = tag
         options.folder = folder
         options.location = location
@@ -334,7 +349,7 @@ struct CoverageCheck: Answering {
     }
 }
 
-struct Compare: Answering {
+struct Compare: Asking {
     static let configuration = CommandConfiguration(
         abstract: "Draw families or styles in one picture, the same text in each, to look at them side by side.",
         discussion: """
@@ -367,7 +382,7 @@ struct Compare: Answering {
     @Option(help: ArgumentHelp("The picture’s width in pixels (\(CompareCommand.widths.lowerBound)–\(CompareCommand.widths.upperBound)). The text wraps to it.", valueName: "pixels"))
     var width = 1200
 
-    @Option(help: ArgumentHelp("Where to write the picture.", valueName: "file"), completion: .file(extensions: ["png"]))
+    @Option(help: ArgumentHelp("Where to write the picture, a .png file. Asks before it replaces one.", valueName: "file"), completion: .file(extensions: ["png"]))
     var png: String?
 
     @OptionGroup(title: "Hidden fonts") var hidden: ShownOptions
@@ -375,7 +390,9 @@ struct Compare: Answering {
 
     static let effect = Effect.reads
 
-    func result() async throws -> JSON {
+    func result() async throws -> JSON { try await result(confirmed: common.yes) }
+
+    private func result(confirmed: Bool) async throws -> JSON {
         var options = CompareCommand.Options()
         options.names = names
         options.allStyles = allStyles
@@ -385,11 +402,86 @@ struct Compare: Answering {
         options.size = size
         options.width = width
         options.png = png
-        return try await CompareCommand.run(options, in: try await load(common, hidden))
+        return try await CompareCommand.run(options, confirmed: confirmed, in: try await load(common, hidden))
     }
 
     func run() async throws {
-        try await answer(common, text: Text.compare, result)
+        try await ask(common, text: Text.compare) { try await result(confirmed: $0) }
+    }
+}
+
+struct Similar: Answering {
+    static let configuration = CommandConfiguration(
+        abstract: "Find the families that look most like a family.",
+        discussion: "The 12 closest in the library, the closest first, as Show Similar Fonts in Cicero. Compares the shapes of the letters. To see them side by side, give their names to cicero compare."
+    )
+
+    @Argument(help: "A family’s name.", completion: .families)
+    var family: String
+
+    @Option(help: "Compare this style: its name or PostScript name. Without it, the regular style.", completion: .names(.styles))
+    var style: String?
+
+    @OptionGroup(title: "Hidden fonts") var hidden: ShownOptions
+    @OptionGroup var common: CommonOptions
+
+    static let effect = Effect.reads
+
+    func result() async throws -> JSON {
+        try SimilarCommand.run(family: family, style: style, in: try await load(common, hidden))
+    }
+
+    func run() async throws {
+        try await answer(common, text: Text.similar, result)
+    }
+}
+
+struct Features: Answering {
+    static let configuration = CommandConfiguration(
+        abstract: "List a style’s OpenType features.",
+        discussion: "The features you can turn on, in the groups of Cicero’s Features panel, with their names and OpenType tags. A feature of an old Apple font has no tag."
+    )
+
+    @Argument(help: "A family’s name.", completion: .families)
+    var family: String
+
+    @Option(help: "The style: its name or PostScript name. Without it, the regular style.", completion: .names(.styles))
+    var style: String?
+
+    @OptionGroup(title: "Hidden fonts") var hidden: ShownOptions
+    @OptionGroup var common: CommonOptions
+
+    static let effect = Effect.reads
+
+    func result() async throws -> JSON {
+        try FeaturesCommand.run(family: family, style: style, in: try await load(common, hidden))
+    }
+
+    func run() async throws {
+        try await answer(common, text: Text.features, result)
+    }
+}
+
+struct Document: Answering {
+    static let configuration = CommandConfiguration(
+        abstract: "Which fonts a document uses, and whether they’re on.",
+        discussion: "Reads PDF, InDesign (indd, indt, idml), Illustrator and Photoshop files. Each font is active, inactive (in the library, but off), onlineOnly or missing."
+    )
+
+    @Argument(help: "The document’s path.", completion: .file())
+    var file: String
+
+    @OptionGroup(title: "Hidden fonts") var hidden: ShownOptions
+    @OptionGroup var common: CommonOptions
+
+    static let effect = Effect.reads
+
+    func result() async throws -> JSON {
+        try DocumentCommand.run(path: file, in: try await load(common, hidden))
+    }
+
+    func run() async throws {
+        try await answer(common, text: Text.document, result)
     }
 }
 
@@ -398,10 +490,10 @@ extension CompareCommand.SampleSource: ExpressibleByArgument {}
 
 struct List: Answering {
     static let configuration = CommandConfiguration(
-        abstract: "List families, tags, folders, locations, foundries or coverage sets."
+        abstract: "List families, tags, folders, locations, foundries, coverage sets or languages."
     )
 
-    @Argument(help: ArgumentHelp("families, tags, folders, locations, foundries or coverage.", valueName: "what"))
+    @Argument(help: ArgumentHelp("families, tags, folders, locations, foundries, coverage or languages.", valueName: "what"))
     var what: ListCommand.What
 
     @Option(help: "How many families to show; 0 for all.")
@@ -429,37 +521,50 @@ struct List: Answering {
 
 // MARK: Changes
 
-func write(_ command: WriteCommand, _ common: CommonOptions, _ shown: ShownFonts) async throws {
-    try await answer(common, text: { Text.changes(command, $0) }, exitCode: { Text.array($0["failed"]).isEmpty ? 0 : 6 }) {
-        var request = WriteRequest(command, confirmed: common.yes, shown: shown)
+func ask(_ common: CommonOptions, text: (JSON) -> String, exitCode: (JSON) -> Int32 = { _ in 0 }, _ work: (_ confirmed: Bool) async throws -> JSON) async throws {
+    try await answer(common, text: text, exitCode: exitCode) {
+        var confirmed = common.yes
         while true {
             do {
-                return try await WriteDispatcher.perform(request, environment: .current())
-            } catch let error as CommandError where error.code == .needsConfirmation && !request.confirmed && !common.json
+                return try await work(confirmed)
+            } catch let error as CommandError where error.code == .needsConfirmation && !confirmed && !common.json
                 && isatty(STDIN_FILENO) == 1 && isatty(STDERR_FILENO) == 1 {
                 let question = Text.clean(error.question.map { "\($0.title)\n\($0.message)\n" } ?? error.message + "\n", lines: true)
                 FileHandle.standardError.write(Data((question + "Go on? [y/N] ").utf8))
                 guard let reply = readLine()?.trimmingCharacters(in: .whitespaces).lowercased(), ["y", "yes"].contains(reply) else {
                     throw CommandError(.needsConfirmation, "Nothing changed.")
                 }
-                request.confirmed = true
+                confirmed = true
             }
         }
     }
 }
 
+func absolutePath(_ path: String) -> String {
+    URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL.path
+}
+
 struct Activate: Changing {
     static let configuration = CommandConfiguration(
-        abstract: "Turn on families or a folder’s fonts.",
-        discussion: "Fonts go on where they are, as when you turn them on in Cicero.",
+        abstract: "Turn on families, styles, or the fonts of a folder, a tag or a document.",
+        discussion: "Fonts go on where they are, as when you turn them on in Cicero. With --document, only the styles the document uses; the fonts it needs that aren’t in the library are listed under failed.",
         aliases: ["on"]
     )
 
     @Argument(help: "Families’ names.", completion: .families)
     var families: [String] = []
 
+    @Option(help: "Only this style of the family: its name or PostScript name. Give it more than once for more.", completion: .names(.styles))
+    var style: [String] = []
+
     @Option(help: "Every font in this folder.", completion: .folders)
     var folder: String?
+
+    @Option(help: "Every family with this tag.", completion: .tags)
+    var tag: String?
+
+    @Option(help: "The fonts this document uses: a PDF, InDesign, Illustrator or Photoshop file.", completion: .file())
+    var document: String?
 
     @Flag(help: "Until Cicero quits. Only while Cicero is open.")
     var untilQuit = false
@@ -468,35 +573,62 @@ struct Activate: Changing {
     @OptionGroup var common: CommonOptions
 
     static let effect = Effect.adds
-    var change: WriteCommand { .activate(families: families, folder: folder, untilQuit: untilQuit) }
+    func change() throws -> WriteCommand {
+        guard !style.isEmpty || tag != nil || document != nil else { return .activate(families: families, folder: folder, untilQuit: untilQuit) }
+        return .turnOn(ActivationTargets(families: families, styles: style, folder: folder, tag: tag, document: try document.map(ActivationTargets.Document.init)), untilQuit: untilQuit)
+    }
     var shown: ShownFonts { hidden.shown }
 }
 
 struct Deactivate: Changing {
     static let configuration = CommandConfiguration(
-        abstract: "Turn off families or a folder’s fonts.",
+        abstract: "Turn off families, styles, or the fonts of a folder or a tag.",
         aliases: ["off"]
     )
 
     @Argument(help: "Families’ names.", completion: .families)
     var families: [String] = []
 
+    @Option(help: "Only this style of the family: its name or PostScript name. Give it more than once for more.", completion: .names(.styles))
+    var style: [String] = []
+
     @Option(help: "Every font in this folder.", completion: .folders)
     var folder: String?
+
+    @Option(help: "Every family with this tag.", completion: .tags)
+    var tag: String?
 
     @OptionGroup(title: "Hidden fonts") var hidden: ShownOptions
     @OptionGroup var common: CommonOptions
 
     static let effect = Effect.removes
-    var change: WriteCommand { .deactivate(families: families, folder: folder) }
+    func change() -> WriteCommand {
+        guard !style.isEmpty || tag != nil else { return .deactivate(families: families, folder: folder) }
+        return .turnOff(ActivationTargets(families: families, styles: style, folder: folder, tag: tag))
+    }
     var shown: ShownFonts { hidden.shown }
 }
 
 struct Tag: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Make, rename or delete a tag, or give one to families or take it off them.",
-        subcommands: [Create.self, Add.self, Remove.self, Rename.self, Delete.self]
+        subcommands: [Create.self, Add.self, Remove.self, Color.self, Rename.self, Delete.self]
     )
+
+    struct Color: Changing {
+        static let configuration = CommandConfiguration(abstract: "Change a tag’s colour.")
+
+        @Argument(help: "The tag.", completion: .tags)
+        var tag: String
+
+        @Argument(help: "red, orange, yellow, green, blue, purple, gray or sand.", completion: .colors)
+        var color: String
+
+        @OptionGroup var common: CommonOptions
+
+        static let effect = Effect.replaces
+        func change() -> WriteCommand { .tagColor(tag: tag, color: color) }
+    }
 
     struct Create: Changing {
         static let configuration = CommandConfiguration(abstract: "Make a tag. Nothing changes when there’s one of that name.")
@@ -510,7 +642,7 @@ struct Tag: AsyncParsableCommand {
         @OptionGroup var common: CommonOptions
 
         static let effect = Effect.adds
-        var change: WriteCommand { .tagCreate(name: name, color: color) }
+        func change() -> WriteCommand { .tagCreate(name: name, color: color) }
     }
 
     struct Add: Changing {
@@ -526,7 +658,7 @@ struct Tag: AsyncParsableCommand {
         @OptionGroup var common: CommonOptions
 
         static let effect = Effect.adds
-        var change: WriteCommand { .tagAdd(tag: tag, families: families) }
+        func change() -> WriteCommand { .tagAdd(tag: tag, families: families) }
         var shown: ShownFonts { hidden.shown }
     }
 
@@ -543,7 +675,7 @@ struct Tag: AsyncParsableCommand {
         @OptionGroup var common: CommonOptions
 
         static let effect = Effect.removes
-        var change: WriteCommand { .tagRemove(tag: tag, families: families) }
+        func change() -> WriteCommand { .tagRemove(tag: tag, families: families) }
         var shown: ShownFonts { hidden.shown }
     }
 
@@ -562,7 +694,7 @@ struct Tag: AsyncParsableCommand {
         @OptionGroup var common: CommonOptions
 
         static let effect = Effect.renames
-        var change: WriteCommand { .tagRename(tag: tag, name: name) }
+        func change() -> WriteCommand { .tagRename(tag: tag, name: name) }
     }
 
     struct Delete: Changing {
@@ -577,18 +709,25 @@ struct Tag: AsyncParsableCommand {
         @OptionGroup var common: CommonOptions
 
         static let effect = Effect.removes
-        var change: WriteCommand { .tagDelete(tags: tags) }
+        func change() -> WriteCommand { .tagDelete(tags: tags) }
     }
 }
 
 struct Folder: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Make, rename or delete a folder, or put families in one or take them out.",
-        subcommands: [Create.self, Add.self, Remove.self, Rename.self, Delete.self]
+        abstract: "Make, move, rename or delete a folder, or put families in one or take them out.",
+        subcommands: [Create.self, Add.self, Remove.self, Move.self, Rename.self, Delete.self]
     )
 
     struct Create: Changing {
-        static let configuration = CommandConfiguration(abstract: "Make a folder. Nothing changes when there’s one of that name.")
+        static let configuration = CommandConfiguration(
+            abstract: "Make a folder, or a smart folder with --rule.",
+            discussion: """
+                Nothing changes when there’s a folder of that name. A smart folder shows the families its rules match. A rule is a \
+                field, a comparison and a value: "language is Greek", "class is not Script", "name contains Mono", "weight at least 700", \
+                "added in last 30". The fields: \(SmartRules.fieldWords). A family has to match every rule, or with --any one of them.
+                """
+        )
 
         @Argument(help: "The folder’s name.")
         var name: String
@@ -596,10 +735,22 @@ struct Folder: AsyncParsableCommand {
         @Option(help: "The folder to make it in: its name, path or id.", completion: .folders)
         var parent: String?
 
+        @Option(help: "A smart folder’s rule. Give it more than once for more.")
+        var rule: [String] = []
+
+        @Flag(help: "With --rule: families that match any rule, not all of them.")
+        var any = false
+
         @OptionGroup var common: CommonOptions
 
         static let effect = Effect.adds
-        var change: WriteCommand { .folderCreate(name: name, parent: parent) }
+        func change() async throws -> WriteCommand {
+            guard !rule.isEmpty else {
+                if any { throw CommandError.invalid("--any goes with --rule.") }
+                return .folderCreate(name: name, parent: parent)
+            }
+            return .smartFolderCreate(name: name, parent: parent, matchAll: !any, rules: try SmartRules.parse(rule, in: try await load(common, ShownFonts())))
+        }
     }
 
     struct Add: Changing {
@@ -615,7 +766,7 @@ struct Folder: AsyncParsableCommand {
         @OptionGroup var common: CommonOptions
 
         static let effect = Effect.adds
-        var change: WriteCommand { .folderAdd(folder: folder, families: families) }
+        func change() -> WriteCommand { .folderAdd(folder: folder, families: families) }
         var shown: ShownFonts { hidden.shown }
     }
 
@@ -632,8 +783,29 @@ struct Folder: AsyncParsableCommand {
         @OptionGroup var common: CommonOptions
 
         static let effect = Effect.removes
-        var change: WriteCommand { .folderRemove(folder: folder, families: families) }
+        func change() -> WriteCommand { .folderRemove(folder: folder, families: families) }
         var shown: ShownFonts { hidden.shown }
+    }
+
+    struct Move: Changing {
+        static let configuration = CommandConfiguration(abstract: "Move a folder into another, or to the top level. Its fonts and folders go with it.")
+
+        @Argument(help: "The folder: its name, path or id.", completion: .folders)
+        var folder: String
+
+        @Option(help: "The folder to move it into: its name, path or id.", completion: .folders)
+        var parent: String?
+
+        @Flag(help: "Move it out of every folder.")
+        var topLevel = false
+
+        @OptionGroup var common: CommonOptions
+
+        static let effect = Effect.renames
+        func change() throws -> WriteCommand {
+            guard topLevel != (parent != nil) else { throw CommandError.invalid("Give --parent or --top-level, one of them.") }
+            return .folderMove(folder: folder, parent: parent)
+        }
     }
 
     struct Rename: Changing {
@@ -648,7 +820,7 @@ struct Folder: AsyncParsableCommand {
         @OptionGroup var common: CommonOptions
 
         static let effect = Effect.renames
-        var change: WriteCommand { .folderRename(folder: folder, name: name) }
+        func change() -> WriteCommand { .anyFolderRename(folder: folder, name: name) }
     }
 
     struct Delete: Changing {
@@ -663,7 +835,26 @@ struct Folder: AsyncParsableCommand {
         @OptionGroup var common: CommonOptions
 
         static let effect = Effect.removes
-        var change: WriteCommand { .folderDelete(folders: folders) }
+        func change() -> WriteCommand { .anyFolderDelete(folders: folders) }
+    }
+}
+
+struct Location: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(abstract: "Add a location.", subcommands: [Add.self])
+
+    struct Add: Changing {
+        static let configuration = CommandConfiguration(
+            abstract: "Add a folder of fonts as a location.",
+            discussion: "Its fonts stay where they are. They go on only when Cicero’s settings activate the fonts of new locations."
+        )
+
+        @Argument(help: "The folder’s path.", completion: .directory)
+        var path: String
+
+        @OptionGroup var common: CommonOptions
+
+        static let effect = Effect.adds
+        func change() -> WriteCommand { .locationAdd(path: absolutePath(path)) }
     }
 }
 
@@ -683,7 +874,7 @@ struct Rate: Changing {
     @OptionGroup var common: CommonOptions
 
     static let effect = Effect.replaces
-    var change: WriteCommand { .rate(families: families, stars: stars) }
+    func change() -> WriteCommand { .rate(families: families, stars: stars) }
     var shown: ShownFonts { hidden.shown }
 }
 
@@ -709,6 +900,112 @@ struct Note: Changing {
     @OptionGroup var common: CommonOptions
 
     static let effect = Effect.replaces
-    var change: WriteCommand { .note(family: family, text: text, append: append) }
+    func change() -> WriteCommand { .note(family: family, text: text, append: append) }
     var shown: ShownFonts { hidden.shown }
+}
+
+// MARK: Export
+
+struct Export: Asking {
+    static let configuration = CommandConfiguration(
+        abstract: "Copy font files to a folder, to send them to someone.",
+        discussion: "The files go straight to that folder; the answer only says where they are. Makes a folder in --to, named after the family, folder, tag or document, or with --zip a ZIP archive. When there’s one of that name already, it asks before it replaces it, and the old one goes to the Trash."
+    )
+
+    @Argument(help: "Families’ names.", completion: .families)
+    var families: [String] = []
+
+    @Option(help: "Only this style of the family: its name or PostScript name. Give it more than once for more.", completion: .names(.styles))
+    var style: [String] = []
+
+    @Option(help: "The fonts of this folder or smart folder.", completion: .folders)
+    var folder: String?
+
+    @Option(help: "The families with this tag.", completion: .tags)
+    var tag: String?
+
+    @Option(help: "The fonts this document uses: a PDF, InDesign, Illustrator or Photoshop file.", completion: .file())
+    var document: String?
+
+    @Option(help: "The folder to put them in.", completion: .directory)
+    var to: String
+
+    @Flag(help: "Make a ZIP archive.")
+    var zip = false
+
+    @OptionGroup(title: "Hidden fonts") var hidden: ShownOptions
+    @OptionGroup var common: CommonOptions
+
+    static let effect = Effect.replaces
+
+    func result() async throws -> JSON { try await result(confirmed: common.yes) }
+
+    private func result(confirmed: Bool) async throws -> JSON {
+        let targets = ActivationTargets(families: families, styles: style, folder: folder, tag: tag, document: try document.map(ActivationTargets.Document.init))
+        return try await ExportCommand.run(.init(targets: targets, to: to, zip: zip), confirmed: confirmed, in: try await load(common, hidden))
+    }
+
+    func run() async throws {
+        try await ask(common, text: Text.export, exitCode: { Text.array($0["failed"]).isEmpty ? 0 : 6 }) { try await result(confirmed: $0) }
+    }
+}
+
+// MARK: In Cicero
+
+protocol InCicero: Changing {}
+
+struct Trash: InCicero {
+    static let configuration = CommandConfiguration(
+        abstract: "Move families’ font files to the Trash. Cicero asks you first.",
+        discussion: "Opens Cicero, which asks before anything goes to the Trash; --yes doesn’t answer that question. The answer comes before you do: check with cicero find."
+    )
+
+    @Argument(help: "Families’ names.", completion: .families)
+    var families: [String] = []
+
+    @OptionGroup(title: "Hidden fonts") var hidden: ShownOptions
+    @OptionGroup var common: CommonOptions
+
+    static let effect = Effect.removes
+    func change() -> WriteCommand { .trash(families: families) }
+    var shown: ShownFonts { hidden.shown }
+}
+
+struct Import: InCicero {
+    static let configuration = CommandConfiguration(
+        abstract: "Import the fonts, folders and tags of another font manager on this Mac.",
+        discussion: "Opens Cicero’s import window, where you choose what to import."
+    )
+
+    @Argument(help: ArgumentHelp("FontExplorer, FontBase or FontBook.", valueName: "app"))
+    var app: ImportApp
+
+    @OptionGroup var common: CommonOptions
+
+    static let effect = Effect.adds
+    func change() -> WriteCommand { .importFrom(app) }
+}
+
+struct Show: InCicero {
+    enum Place: String, ExpressibleByArgument, CaseIterable { case conflicts }
+
+    static let configuration = CommandConfiguration(
+        abstract: "Open Cicero’s Conflicts page, to clean up extra copies.",
+        discussion: "Shows extra copies, shared names, missing files and damaged fonts. You choose there what goes."
+    )
+
+    @Argument(help: ArgumentHelp("conflicts.", valueName: "what"))
+    var what: Place
+
+    @OptionGroup var common: CommonOptions
+
+    static let effect = Effect.adds
+    func change() -> WriteCommand { .showConflicts }
+}
+
+extension ImportApp: ExpressibleByArgument {
+    public init?(argument: String) {
+        guard let app = Self.allCases.first(where: { $0.rawValue.lowercased() == argument.lowercased() }) else { return nil }
+        self = app
+    }
 }

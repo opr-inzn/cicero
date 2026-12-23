@@ -5,7 +5,7 @@ struct SettingsWindow: View {
     @Environment(Updates.self) private var updates
     @State private var tab = SettingsTab.general
 
-    private enum SettingsTab { case general, locations, sidebar, coverage }
+    private enum SettingsTab { case general, locations, sidebar, coverage, tools }
 
     var body: some View {
         TabView(selection: $tab) {
@@ -13,6 +13,7 @@ struct SettingsWindow: View {
             Tab("Locations", systemImage: "folder", value: .locations) { FoldersSettings() }
             Tab("Sidebar", systemImage: "sidebar.leading", value: .sidebar) { SidebarSettings() }
             Tab("Coverage", systemImage: "character.textbox", value: .coverage) { CharacterSetsSettings() }
+            Tab("CLI & MCP", systemImage: "terminal", value: .tools) { ToolsSettings() }
         }
         .frame(width: 600, height: 580)
         .onAppear(perform: showGeneralIfAsked)
