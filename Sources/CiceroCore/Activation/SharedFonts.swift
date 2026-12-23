@@ -2,14 +2,14 @@ import CryptoKit
 import Foundation
 
 struct SharedFontStamp: Hashable, Sendable {
-    private struct Attributes: Equatable {
+    struct Attributes: Equatable {
         let inode: UInt64
         let changed: Int64
         let size: Int64
 
-        init?(_ path: String) {
+        init?(_ path: String, online: Bool = false) {
             var info = stat()
-            guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_flags & UInt32(SF_DATALESS) == 0 else { return nil }
+            guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, (info.st_flags & UInt32(SF_DATALESS) != 0) == online else { return nil }
             inode = info.st_ino
             changed = Int64(info.st_ctimespec.tv_sec) &* 1_000_000_000 &+ Int64(info.st_ctimespec.tv_nsec)
             size = info.st_size

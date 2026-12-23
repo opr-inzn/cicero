@@ -593,6 +593,9 @@ private struct ConflictRowView: View {
         guard row.problem.kind.trashesFromTable, let path = row.path, !row.problem.trashable.contains(path) else { return nil }
         if ActiveSource.isAdobeFonts(path) { return String(localized: "Managed by Creative Cloud. Deactivate this font in Adobe Fonts or Creative Cloud.") }
         if ActivationEngine.isProtected(path) { return String(localized: "macOS or an app needs this file.") }
+        if model.syncOn, let root = model.data.fontLibrary?.path, path.hasPrefix(root + "/") {
+            return String(localized: "This is the only copy of a font in the shared library. Your other Macs need it.")
+        }
         return String(localized: "This file contains the only copy of a font.")
     }
 

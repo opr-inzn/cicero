@@ -269,6 +269,13 @@ public struct TrashPlan: Sendable, Identifiable {
     public var includesCopies: Bool
     public var spareCopiesOf: Library?
     var stamps: [String: SharedFontStamp] = [:]
+    var placeholders: [String: SharedFontStamp.Attributes] = [:]
+
+    func unchanged(_ path: String) -> Bool {
+        if let placeholder = placeholders[path] { return SharedFontStamp.Attributes(path, online: true) == placeholder }
+        if let stamp = stamps[path] { return SharedFontStamp(path, previous: stamp) == stamp }
+        return false
+    }
     public var leavesOnlyAdobeFonts = false
 
     public func sharedRemovals(in library: Library, root: String) -> Set<String> {
@@ -784,6 +791,7 @@ public struct ActivationEngine: Sendable {
         }
         var plan = TrashPlan(title: title, paths: paths, otherFamilies: otherFamilies, protectedCount: protectedCount, removedFamilies: removed)
         for path in paths { plan.stamps[path] = library.sharedStamps[path] }
+        for path in onlineOnly where syncing && isInFontLibrary(path) { plan.placeholders[path] = SharedFontStamp.Attributes(path, online: true) }
         return plan
     }
 
@@ -806,13 +814,13 @@ public struct ActivationEngine: Sendable {
     @concurrent
     public func moveToTrash(_ plan: TrashPlan, records: ActivationRecords) async -> ActivationResult {
         var records = records
-        guard !syncing || plan.paths.allSatisfy({ !isInFontLibrary($0) || plan.stamps[$0] != nil }),
-              plan.stamps.allSatisfy({ SharedFontStamp($0.key) == $0.value }) else {
+        guard !syncing || plan.paths.allSatisfy({ !isInFontLibrary($0) || plan.unchanged($0) }),
+              plan.stamps.keys.allSatisfy(plan.unchanged) else {
             return ActivationResult(records: records, succeeded: 0, failed: plan.paths, message: String(localized: "A font file changed. Check it before moving it to the Trash."))
         }
         // Checked again right before trashing, as a copy may have gone since the plan was made.
         if let library = plan.spareCopiesOf {
-            var copies = SpareCopies(library, countingAdobeFonts: plan.leavesOnlyAdobeFonts)
+            var copies = SpareCopies(library, countingAdobeFonts: plan.leavesOnlyAdobeFonts, shared: syncing ? fontLibrary?.path : nil)
             guard copies.areSpare(Set(plan.paths)) else {
                 let message = plan.paths.count == 1 ? String(localized: "Kept the file: it holds the only copy of a font") : String(localized: "Kept the files: some hold the only copy of a font")
                 return ActivationResult(records: records, succeeded: 0, failed: plan.paths, message: message)
@@ -840,7 +848,7 @@ public struct ActivationEngine: Sendable {
         }
         var forbidden: [String] = []
         for path in plan.paths {
-            if let expected = plan.stamps[path], SharedFontStamp(path) != expected {
+            if (plan.stamps[path] != nil || plan.placeholders[path] != nil) && !plan.unchanged(path) {
                 failed.append(path)
                 continue
             }
@@ -848,7 +856,7 @@ public struct ActivationEngine: Sendable {
                 if let location = try trash(Self.url(path)) { inTrash[path] = location.path }
                 trashed(path)
             } catch CocoaError.fileWriteNoPermission where !Self.isLocked(path) && !Trash.isCloudItem(Self.url(path)) {
-                if plan.stamps[path] != nil { failed.append(path) } else { forbidden.append(path) }
+                if syncing && isInFontLibrary(path) { failed.append(path) } else { forbidden.append(path) }
             } catch {
                 failed.append(path)
             }
@@ -891,6 +899,11 @@ public struct ActivationEngine: Sendable {
         var offInFontsFolder: [String: String] = [:]
         for (path, location) in trashed.sorted(by: { $0.key < $1.key }) {
             guard Self.exists(location) else { problems[path] = .notInTrash; continue }
+            guard Self.diskIsThere(path) else { problems[path] = .failed; continue }
+            if isInFontLibrary(path), let fontLibrary, !Self.isFolder(fontLibrary.path) || syncing && !Self.isFolder(SyncFolder(library: fontLibrary).url.path) {
+                problems[path] = .failed
+                continue
+            }
             guard !Self.exists(path) else { problems[path] = .pathTaken; continue }
             // macOS turns on whatever arrives in a Fonts folder, and turning a file off before macOS has it doesn't stick.
             if off.contains(path), isInsideFontsFolder(path) {

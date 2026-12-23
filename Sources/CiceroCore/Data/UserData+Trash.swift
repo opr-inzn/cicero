@@ -8,9 +8,15 @@ extension UserData {
             for old in before.sets where old.families.contains(name) || old.styles[name] != nil {
                 guard let index = sets.firstIndex(where: { $0.id == old.id }) else { continue }
                 if old.families.contains(name), !sets[index].families.contains(name) { sets[index].families.append(name) }
-                if let styles = old.styles[name], sets[index].styles[name] == nil { sets[index].styles[name] = styles }
+                if let styles = old.styles[name] {
+                    let present = sets[index].styles[name] ?? []
+                    sets[index].styles[name] = present + styles.filter { !present.contains($0) }
+                }
             }
-            if familyTags[name] == nil { familyTags[name] = before.familyTags[name] }
+            if let tags = before.familyTags[name] {
+                let present = familyTags[name] ?? []
+                familyTags[name] = present + tags.filter { !present.contains($0) }
+            }
             if familyRatings[name] == nil { familyRatings[name] = before.familyRatings[name] }
             if familyNotes[name] == nil { familyNotes[name] = before.familyNotes[name] }
             if foundryOverrides[name] == nil { foundryOverrides[name] = before.foundryOverrides[name] }

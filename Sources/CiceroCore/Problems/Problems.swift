@@ -129,6 +129,7 @@ public enum ProblemDetector {
     public static func detect(in library: Library, data: UserData, locations: Locations, syncing: Bool = false,
                               fileForName: @escaping (String) -> String? = activeFile(named:)) -> [Problem] {
         var context = Context(library: library, data: data, locations: locations, fileForName: fileForName)
+        if syncing { context.copies.shared = data.fontLibrary?.path }
         var problems = installedTwice(&context) + sharedNames(&context) + duplicates(&context, syncing: syncing) + missing(&context, syncing: syncing) + unreadable(&context) + external(&context)
         context.identical.prune()
         let order = Dictionary(uniqueKeysWithValues: ProblemKind.allCases.enumerated().map { ($1, $0) })
@@ -343,7 +344,7 @@ public enum ProblemDetector {
             if remaining.isEmpty {
                 leavesAdobeFonts = []
             } else {
-                if withAdobeFonts == nil { withAdobeFonts = SpareCopies(context.library, countingAdobeFonts: true) }
+                if withAdobeFonts == nil { withAdobeFonts = SpareCopies(context.library, countingAdobeFonts: true, shared: context.copies.shared) }
                 leavesAdobeFonts = remaining.filter { withAdobeFonts!.areSpare([$0]) }
             }
             problems.append(Problem(
@@ -535,7 +536,7 @@ public enum ProblemDetector {
                     context.isOutsideLocation(out) && (records.installedCopies[out].map { !locationPaths.contains($0) } ?? true)
                 }
                 var crossGroup = outsidePaths.isEmpty ? [] : (locationPaths + outsidePaths)
-                if syncing, let fontLibrary {
+                if syncing, activeCount < 2, let fontLibrary {
                     let shared = allPaths.filter { $0.hasPrefix(fontLibrary) }
                     if shared.count > 1 { crossGroup = Array(Set(crossGroup).union(shared)).sorted() }
                 }
@@ -776,7 +777,10 @@ struct SpareCopies: Sendable {
     private var faceCounts: [String: Int] = [:]
     private var fileIDs: [String: FileID?] = [:]
 
-    init(_ library: Library, countingAdobeFonts: Bool = false) {
+    var shared: String?
+
+    init(_ library: Library, countingAdobeFonts: Bool = false, shared: String? = nil) {
+        self.shared = shared
         unreadable = Set(library.unreadableFiles)
         for family in library.families {
             for face in family.faces {
@@ -838,7 +842,10 @@ struct SpareCopies: Sendable {
     }
 
     private mutating func hasCopy(of key: FaceKey, outside paths: Set<String>, removed: Set<FileID>) -> Bool {
+        let prefix = shared.map { $0 + "/" }
+        let needsShared = prefix.map { root in (files[key] ?? []).contains { paths.contains($0) && $0.hasPrefix(root) } } ?? false
         for other in files[key] ?? [] where !paths.contains(other) {
+            if needsShared, let prefix, !other.hasPrefix(prefix) { continue }
             // The other copy must still be there, and be another file rather than the same one by another path.
             if !Reachability.isOnlineOnly(other), let id = fileID(of: other), !removed.contains(id) { return true }
         }

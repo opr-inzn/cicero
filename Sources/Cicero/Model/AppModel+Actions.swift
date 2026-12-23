@@ -761,13 +761,16 @@ extension AppModel {
             #if CICERO_MEASURE
             model.lastTrashed = trashed
             #endif
-            model.showToast(result.message, undo: trashed.isEmpty ? nil : { [weak model] in model?.putBack(trashed, unknown: unknown, as: before) })
+            model.showToast(result.message, undo: trashed.isEmpty ? nil : { [weak model] in model?.putBack(trashed, unknown: unknown, as: before, forgotten: result.failed.isEmpty) })
             model.rescan()
         }
     }
 
-    func putBack(_ trashed: [String: String], unknown: Int, as before: TrashUndo) {
+    func putBack(_ trashed: [String: String], unknown: Int, as before: TrashUndo, forgotten: Bool) {
         enqueue { model in
+            if let root = before.data.fontLibrary?.path, root != model.data.fontLibrary?.path, trashed.keys.contains(where: { $0.hasPrefix(root + "/") }) {
+                return model.showToast(String(localized: "Cicero’s Library moved. Put the files back from the Trash in Finder."))
+            }
             let outcome = await model.engine.putBack(trashed, off: before.off)
             let back = Set(outcome.back)
             var records = model.data.records
@@ -776,7 +779,10 @@ extension AppModel {
                 if let origin = before.data.records.appFolderOrigins[path] { records.appFolderOrigins[path] = origin }
             }
             model.data.records = records
-            model.data.restoreTrashed(before.removedFamilies, from: before.data, keeping: before.keeping)
+            if forgotten && !back.isEmpty {
+                let returned = before.removedFamilies.filter { !(before.files[$0] ?? []).isDisjoint(with: back) }
+                model.data.restoreTrashed(returned, from: before.data, keeping: before.keeping)
+            }
             if !back.isEmpty, let library = try? await model.scanner.scan(model.scanInput, progress: { _ in }) {
                 let faces = library.families.flatMap(\.faces).flatMap { [$0] + $0.copies.map(\.libraryFace) }.filter { back.contains($0.face.path) }
                 let on = faces.filter { before.on.contains($0.face.path) && $0.canActivate }
@@ -816,6 +822,7 @@ extension AppModel {
         let data: UserData
         let removedFamilies: [String]
         let keeping: Set<String>
+        let files: [String: Set<String>]
         let on: Set<String>
         let onForNow: Set<String>
         let off: Set<String>
@@ -832,6 +839,10 @@ extension AppModel {
             }
             removedFamilies = Array(removed)
             keeping = local
+            files = Dictionary(uniqueKeysWithValues: removed.map { name in
+                let visible = library.family(name)?.faces.flatMap { [$0.face.path] + $0.otherCopies } ?? []
+                return (name, Set(visible + (library.onlineOnlyFamilies[name] ?? [])))
+            })
             var on: Set<String> = [], onForNow: Set<String> = [], off: Set<String> = []
             for face in library.families.lazy.flatMap(\.faces) {
                 for copy in [face] + face.copies.map(\.libraryFace) where paths.contains(copy.face.path) {
