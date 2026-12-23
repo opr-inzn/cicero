@@ -76,7 +76,7 @@ public enum CoverageCommand {
 
 public enum ListCommand {
     public enum What: String, CaseIterable, Sendable {
-        case families, tags, folders, locations, foundries, coverage
+        case families, tags, folders, locations, foundries, coverage, languages
     }
 
     public static func run(_ what: What, options: FindOptions = FindOptions(), in context: LibraryContext) throws -> JSON {
@@ -115,6 +115,19 @@ public enum ListCommand {
                 object.set("familyCount", members.count(where: listed.contains))
                 object.set("ownFamilyCount", set.memberFamilies.count(where: listed.contains))
                 object.set("onlineOnlyFamilyCount", members.count(where: onlineOnly))
+                object.set("smart", false)
+                return object.json
+            } + Names.folders(in: context.data).filter(\.isSmart).map { folder -> JSON in
+                let count = context.listedFamilies.count(where: context.filters.filter(for: folder.item))
+                var object = JSONObject()
+                object.set("id", folder.id.uuidString)
+                object.set("name", folder.name)
+                object.set("parent", folder.parentID?.uuidString)
+                object.set("path", folder.path)
+                object.set("familyCount", count)
+                object.set("ownFamilyCount", count)
+                object.set("onlineOnlyFamilyCount", 0)
+                object.set("smart", true)
                 return object.json
             })
         case .locations:
@@ -135,6 +148,18 @@ public enum ListCommand {
                 object.set("name", set.name)
                 object.set("group", group(of: set))
                 object.set("characterCount", set.scalars.count)
+                return object.json
+            })
+        case .languages:
+            try FindCommand.needsCoverage(context)
+            let languages = (context.languages?.languages ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            answer.set("languages", languages.map { language -> JSON in
+                var object = JSONObject()
+                object.set("id", language.id)
+                object.set("name", language.name)
+                object.set("autonym", language.autonym)
+                object.set("scripts", language.scripts)
+                object.set("speakers", language.speakers)
                 return object.json
             })
         }

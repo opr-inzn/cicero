@@ -18,6 +18,7 @@ final class PromptWatcher {
     func start() {
         guard !isStarted else { return }
         isStarted = true
+        model.showLibraryWindow = { [weak self] in NSApp.bringForward { self?.openWindow?(id: WindowID.main) } }
         watchPrompts()
     }
 

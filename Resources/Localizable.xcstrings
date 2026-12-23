@@ -5481,6 +5481,22 @@
         }
       }
     },
+    "Add Cicero to your agent app": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero zu Ihrer Agent-App hinzufügen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter Cicero à votre app d’agent"
+          }
+        }
+      }
+    },
     "Add Families": {
       "localizations": {
         "de": {
@@ -5961,6 +5977,22 @@
         }
       }
     },
+    "Adds a line to %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fügt eine Zeile zu %@ hinzu."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajoute une ligne à %@."
+          }
+        }
+      }
+    },
     "Adds what this Mac doesn’t have, also things you deleted here. Where both differ, this Mac’s version stays, and so do its settings.": {
       "localizations": {
         "de": {
@@ -6107,6 +6139,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Autoriser"
+          }
+        }
+      }
+    },
+    "Allow AI agents to use Cicero": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KI-Agenten erlauben, Cicero zu nutzen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autoriser les agents IA à utiliser Cicero"
           }
         }
       }
@@ -7023,6 +7071,38 @@
         }
       }
     },
+    "CLI": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CLI"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CLI"
+          }
+        }
+      }
+    },
+    "CLI & MCP": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CLI & MCP"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CLI et MCP"
+          }
+        }
+      }
+    },
     "Cancel": {
       "localizations": {
         "de": {
@@ -7447,6 +7527,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vérifiez l’orthographe ou essayez une nouvelle recherche."
+          }
+        }
+      }
+    },
+    "Checking": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird geprüft"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérification"
           }
         }
       }
@@ -8225,22 +8321,6 @@
         }
       }
     },
-    "Cicero CLI Installed": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero-Befehlszeile installiert"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Outil CLI de Cicero installé"
-          }
-        }
-      }
-    },
     "Cicero Can’t Read “%@”": {
       "localizations": {
         "de": {
@@ -8679,6 +8759,22 @@
         }
       }
     },
+    "Cicero couldn’t remove its links in %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero konnte seine Verknüpfungen in %@ nicht entfernen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero n’a pas pu retirer ses liens dans %@."
+          }
+        }
+      }
+    },
     "Cicero couldn’t save the last change. Check that the disk has space and can be written to.": {
       "localizations": {
         "de": {
@@ -8739,6 +8835,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cicero n’a pas de règle pour %@."
+          }
+        }
+      }
+    },
+    "Cicero in Terminal": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero im Terminal"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero dans Terminal"
           }
         }
       }
@@ -8943,6 +9055,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cicero souhaite placer « %@ » dans la corbeille."
+          }
+        }
+      }
+    },
+    "Cicero wants to remove its CLI from %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero möchte seine Befehlszeile aus %@ entfernen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero souhaite retirer son outil CLI de %@."
           }
         }
       }
@@ -9765,6 +9893,38 @@
         }
       }
     },
+    "Copied. In Claude Desktop, paste it in Settings → Developer → Edit Config.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiert. Fügen Sie es in Claude Desktop unter Settings → Developer → Edit Config ein."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copié. Dans Claude Desktop, collez-le dans Settings → Developer → Edit Config."
+          }
+        }
+      }
+    },
+    "Copied. Paste it in Terminal.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiert. Fügen Sie es im Terminal ein."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copié. Collez-le dans Terminal."
+          }
+        }
+      }
+    },
     "Copies the file into Cicero’s Library and activates it. The original stays where it is.": {
       "localizations": {
         "de": {
@@ -10213,6 +10373,22 @@
         }
       }
     },
+    "Copy Setup": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einrichtung kopieren"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copier la configuration"
+          }
+        }
+      }
+    },
     "Copy Unicode": {
       "localizations": {
         "de": {
@@ -10577,6 +10753,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Impossible de déplacer Cicero vers le dossier Applications"
+          }
+        }
+      }
+    },
+    "Couldn’t Remove the Cicero CLI": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero-Befehlszeile konnte nicht entfernt werden"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de retirer l’outil CLI de Cicero"
           }
         }
       }
@@ -11701,6 +11893,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Impossible d’enregistrer d’abord la configuration actuelle, rien n’a donc été restauré"
+          }
+        }
+      }
+    },
+    "Couldn’t start. Reinstall Cicero.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start fehlgeschlagen. Installieren Sie Cicero neu."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de démarrer. Réinstallez Cicero."
           }
         }
       }
@@ -16343,22 +16551,6 @@
         }
       }
     },
-    "In Terminal, type cicero --help.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geben Sie im Terminal „cicero --help“ ein."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dans Terminal, tapez « cicero --help »."
-          }
-        }
-      }
-    },
     "In your library: %@, %@": {
       "localizations": {
         "de": {
@@ -16531,22 +16723,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Installer"
-          }
-        }
-      }
-    },
-    "Install Cicero CLI": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero-Befehlszeile installieren"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Installer l’outil CLI de Cicero"
           }
         }
       }
@@ -16771,6 +16947,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Installée avec macOS, elle ne peut donc pas être désactivée"
+          }
+        }
+      }
+    },
+    "Installed. Type cicero --help to start.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installiert. Geben Sie zum Starten „cicero --help“ ein."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installé. Tapez « cicero --help » pour commencer."
           }
         }
       }
@@ -17993,6 +18185,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Minuscules accentuées"
+          }
+        }
+      }
+    },
+    "MCP": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP"
           }
         }
       }
@@ -20433,6 +20641,22 @@
         }
       }
     },
+    "Not installed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht installiert"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non installé"
+          }
+        }
+      }
+    },
     "Not on this Mac, so their app folders are without them: %@.": {
       "localizations": {
         "de": {
@@ -22085,6 +22309,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lecture des polices, %@ sur %@…"
+          }
+        }
+      }
+    },
+    "Ready": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereit"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prêt"
           }
         }
       }
@@ -25305,18 +25545,18 @@
         }
       }
     },
-    "Tab completion is off in Terminal. To turn it on, Cicero will add a line to %@. It will take effect in new Terminal windows.": {
+    "Tab completion": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Tab-Vervollständigung ist im Terminal deaktiviert. Zum Aktivieren fügt Cicero eine Zeile zu %@ hinzu. Sie wird in neuen Terminal-Fenstern wirksam."
+            "value": "Tab-Vervollständigung"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La complétion par tabulation est désactivée dans Terminal. Pour l’activer, Cicero ajoutera une ligne à %@. Cela prendra effet dans les nouvelles fenêtres de Terminal."
+            "value": "Complétion par tabulation"
           }
         }
       }
@@ -25669,22 +25909,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Le style actuellement actif reste actif. Les autres sont ajoutés comme inactifs."
-          }
-        }
-      }
-    },
-    "The Cicero CLI Is Installed": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Cicero-Befehlszeile ist installiert"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "L’outil CLI de Cicero est installé"
           }
         }
       }
@@ -27309,18 +27533,18 @@
         }
       }
     },
-    "Turn On Tab Completion": {
+    "Turn On": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tab-Vervollständigung aktivieren"
+            "value": "Aktivieren"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activer la complétion par tabulation"
+            "value": "Activer"
           }
         }
       }
@@ -29033,6 +29257,22 @@
         }
       }
     },
+    "[How it works](https://github.com/opr-inzn/cicero/blob/main/help/command-line.md#use-it-in-claude-and-codex)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[So funktioniert es](https://github.com/opr-inzn/cicero/blob/main/help/command-line.md#use-it-in-claude-and-codex)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Comment cela fonctionne](https://github.com/opr-inzn/cicero/blob/main/help/command-line.md#use-it-in-claude-and-codex)"
+          }
+        }
+      }
+    },
     "[Privacy Policy](https://cicero.maximilianinzinger.com/privacy)": {
       "localizations": {
         "de": {
@@ -30471,22 +30711,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "le fichier %@, que Cicero ne peut pas lire"
-          }
-        }
-      }
-    },
-    "the file .zshrc in your home folder": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "die Datei „.zshrc“ in Ihrem Benutzerordner"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "le fichier « .zshrc » dans votre dossier de départ"
           }
         }
       }

@@ -2,7 +2,7 @@ import CoreGraphics
 import CoreText
 import Foundation
 
-public struct DocumentFont: Hashable, Sendable {
+public struct DocumentFont: Hashable, Codable, Sendable {
     public var postScriptName: String?
     public var family: String?
     public var style: String?

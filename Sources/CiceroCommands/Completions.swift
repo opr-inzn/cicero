@@ -3,7 +3,7 @@ import Foundation
 
 public enum CompletionNames {
     public enum Kind: Sendable {
-        case families, tags, folders, locations, foundries, classes, coverage
+        case families, tags, folders, locations, foundries, classes, coverage, languages
         case styles
     }
 
@@ -12,13 +12,15 @@ public enum CompletionNames {
         guard let saved = try? LibraryContext.loadUserData(environment) else { return [] }
         switch kind {
         case .tags: return saved.tags
-        case .folders: return saved.sets.map { saved.path(ofSet: $0.id) }
+        case .folders: return Names.folders(in: saved).map(\.path)
         case .locations: return saved.namedFolders.map(\.displayName)
         case .classes: return saved.classificationNames
         case .coverage:
             let catalog = environment.resources.map { CharacterSetCatalog(contentsOf: $0.appendingPathComponent("CharacterSets.json")) }
             let custom = saved.customCharacterSets.enumerated().map { CharacterSetCatalog.definition(for: $1, level: $0) }
             return ((catalog?.builtIn ?? []) + custom).map(\.id)
+        case .languages:
+            return environment.resources.map { LanguageCatalog(contentsOf: $0.appendingPathComponent("Languages.json")).languages.map(\.name) } ?? []
         case .families, .foundries, .styles:
             let shown = ShownFonts(systemFonts: flag("system-fonts", in: words), adobeFonts: flag("adobe-fonts", in: words))
             let data = shown.applied(to: saved)

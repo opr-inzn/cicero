@@ -8,9 +8,13 @@ public enum WriteDispatcher {
     static let otherCommand: Duration = .seconds(60)
 
     public static func perform(_ request: WriteRequest, environment: ToolEnvironment) async throws -> JSON {
-        try await coordinate(
+        if request.command.needsApp { try await openCicero(environment) }
+        return try await coordinate(
             request: request, environment: environment,
-            closed: { try await closed(request, environment: environment) },
+            closed: {
+                if request.command.needsApp { throw WriteRunner.needsApp }
+                return try await closed(request, environment: environment)
+            },
             app: { $0 }
         )
     }
@@ -30,6 +34,24 @@ public enum WriteDispatcher {
             },
             app: { _ in try await LibraryContext.load(environment, rescan: false, shown: shown, savesScan: false) }
         )
+    }
+
+    private static func openCicero(_ environment: ToolEnvironment) async throws {
+        guard runningApp(environment) == nil else { return }
+        // Never with a library of its own from the environment: the app this opens would use the real one.
+        let variables = ProcessInfo.processInfo.environment
+        guard !["CICERO_SUPPORT_DIR", "CICERO_CACHES_DIR", "CICERO_DEFAULTS_DOMAIN"].contains(where: { variables[$0]?.isEmpty == false }) else { throw WriteRunner.needsApp }
+        let around = Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let own = around.flatMap { $0.pathExtension == "app" && Bundle(url: $0)?.bundleIdentifier == environment.appBundleID ? $0 : nil }
+        guard let app = own ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: environment.appBundleID),
+              (try? await NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())) != nil else {
+            throw CommandError(.appNotOpen, "Cicero couldn’t be opened. Open it, then try again.")
+        }
+        let deadline = ContinuousClock.now + .seconds(30)
+        while runningApp(environment) == nil {
+            guard ContinuousClock.now < deadline else { throw WriteRunner.needsApp }
+            try await Task.sleep(for: .milliseconds(100))
+        }
     }
 
     private static func coordinate<T>(request: WriteRequest, environment: ToolEnvironment,
@@ -168,6 +190,26 @@ final class ClosedAppWriter: Writer {
         let result = await engine.deactivate(faces, records: data.records)
         finish(result)
         return result
+    }
+
+    func addLocation(_ url: URL) async throws {
+        let folder = WatchedFolder(path: url.standardizedFileURL.path)
+        let known = Set(((try? await LibraryContext.load(environment, savesScan: false))?.library.families ?? []).flatMap(\.faces).flatMap { [$0.face.path] + $0.otherCopies })
+        update { data in
+            data.folders.append(folder)
+            data.absorbNestedFolders()
+            data.sidebar.hidden.remove("section.folders")
+            data.sidebar.expanded.insert("folder.\(folder.id)")
+        }
+        guard !saveFailed, let library = await rescan(shown: ShownFonts()), data.activatesLocationFonts else { return }
+        let prefixes = FolderPath.prefixes(of: folder)
+        let linked = data.folders.filter { $0.appName != nil || !$0.apps.isEmpty }.flatMap { FolderPath.prefixes(of: $0) }
+        let faces = library.families.flatMap(\.faces).filter { face in
+            let path = face.face.path
+            return face.canActivate && !known.contains(path) && prefixes.contains(where: path.hasPrefix) && !linked.contains(where: path.hasPrefix)
+                && WatchedFolder.detectAppName(forPath: path) == nil
+        }
+        if !faces.isEmpty { _ = try await activate(faces, untilQuit: false) }
     }
 
     @discardableResult func rescan(shown: ShownFonts) async -> Library? {

@@ -55,33 +55,57 @@ enum Names {
         throw CommandError(.notFound, "No tag is called “\(typed)”.", suggestions: suggestions(for: typed, among: data.tags))
     }
 
-    static func folder(_ typed: String, in data: UserData) throws -> FontSet {
-        if let id = UUID(uuidString: typed), let set = data.sets.first(where: { $0.id == id }) { return set }
-        let key = fold(typed)
-        let exactName = data.sets.filter { fold($0.name) == key }
-        let normalizedPath = typed.split(separator: "/").map { fold(String($0)) }.joined(separator: "/")
-        let byPath = data.sets.filter { set in
-            data.path(ofSet: set.id).split(separator: "/").map { fold(String($0)) }.joined(separator: "/") == normalizedPath
+    struct Folder {
+        var id: UUID
+        var name: String
+        var parentID: UUID?
+        var path: String
+        var isSmart: Bool
+
+        var item: SidebarItem { isSmart ? .smartSet(id) : .set(id) }
+    }
+
+    static func folders(in data: UserData) -> [Folder] {
+        data.sets.map { Folder(id: $0.id, name: $0.name, parentID: $0.parentID, path: data.path(ofSet: $0.id), isSmart: false) }
+            + data.smartSets.map { smart in
+                Folder(id: smart.id, name: smart.name, parentID: smart.parentID,
+                       path: (smart.parentID.map { [data.path(ofSet: $0)] } ?? []).joined() + (smart.parentID == nil ? "" : " / ") + smart.name, isSmart: true)
+            }
+    }
+
+    static func plainFolder(_ typed: String, in data: UserData) throws -> FontSet {
+        let folder = try folder(typed, in: data)
+        guard let set = data.sets.first(where: { $0.id == folder.id }) else {
+            throw CommandError.invalid("“\(folder.name)” is a smart folder: its rules choose its fonts. List them with cicero find --folder, then name them.")
         }
+        return set
+    }
+
+    static func folder(_ typed: String, in data: UserData, smartToo: Bool = true) throws -> Folder {
+        let folders = folders(in: data).filter { smartToo || !$0.isSmart }
+        if let id = UUID(uuidString: typed), let folder = folders.first(where: { $0.id == id }) { return folder }
+        func folded(_ path: String) -> String { path.split(separator: "/").map { fold(String($0)) }.joined(separator: "/") }
+        let key = fold(typed), path = folded(typed)
+        let byPath = folders.filter { folded($0.path) == path }
         if byPath.count == 1 { return byPath[0] }
         if byPath.count > 1 {
-            let exact = byPath.filter { data.path(ofSet: $0.id) == typed }
+            let exact = byPath.filter { $0.path == typed }
             if exact.count == 1 { return exact[0] }
         }
-        if byPath.isEmpty, exactName.count == 1 { return exactName[0] }
-        if byPath.isEmpty, exactName.count > 1 {
-            let exact = exactName.filter { $0.name == typed }
+        let byName = folders.filter { fold($0.name) == key }
+        if byPath.isEmpty, byName.count == 1 { return byName[0] }
+        if byPath.isEmpty, byName.count > 1 {
+            let exact = byName.filter { $0.name == typed }
             if exact.count == 1 { return exact[0] }
         }
-        let ambiguous = !byPath.isEmpty ? byPath : exactName
+        let ambiguous = !byPath.isEmpty ? byPath : byName
         if ambiguous.count > 1 {
-            let paths = ambiguous.map { data.path(ofSet: $0.id) }
-            let normalized = paths.map { $0.split(separator: "/").map { fold(String($0)) }.joined(separator: "/") }
-            let unique = Set(normalized).count == normalized.count
+            let paths = ambiguous.map(\.path)
+            let unique = Set(paths.map(folded)).count == paths.count
             throw CommandError(.ambiguous, unique ? "More than one folder is called “\(typed)”. Use its full path." : "More than one folder is called “\(typed)”. Use its id.",
                                suggestions: unique ? paths : ambiguous.map { $0.id.uuidString })
         }
-        throw CommandError(.notFound, "No folder is called “\(typed)”.", suggestions: suggestions(for: typed, among: data.sets.map { data.path(ofSet: $0.id) }))
+        throw CommandError(.notFound, "No folder is called “\(typed)”.", suggestions: suggestions(for: typed, among: folders.map(\.path)))
     }
 
     static func location(_ typed: String, in data: UserData) throws -> WatchedFolder {
@@ -98,6 +122,22 @@ enum Names {
             throw CommandError(.ambiguous, "More than one location is called “\(typed)”. Use its path.", suggestions: found.map(\.path))
         }
         throw CommandError(.notFound, "No location is called “\(typed)”.", suggestions: suggestions(for: typed, among: folders.map(\.displayName)))
+    }
+
+    static func language(_ typed: String, in context: LibraryContext) throws -> Language {
+        let languages = context.languages?.languages ?? []
+        let key = fold(typed)
+        if let language = languages.first(where: { $0.id == key }) { return language }
+        let found = languages.filter { fold($0.name) == key || $0.autonym.map(fold) == key }
+        if found.count == 1 { return found[0] }
+        if found.count > 1 {
+            throw CommandError(.ambiguous, "More than one language is called “\(typed)”. Use its id.", suggestions: found.map(\.id))
+        }
+        for word in ["modern", "standard"] {
+            if let language = languages.first(where: { fold($0.name) == "\(word) \(key)" }) { return language }
+        }
+        throw CommandError(.notFound, "No language is called “\(typed)”. See cicero list languages.",
+                           suggestions: suggestions(for: typed, among: languages.map(\.name)))
     }
 
     // MARK: Near names
