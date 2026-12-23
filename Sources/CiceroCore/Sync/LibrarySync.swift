@@ -68,6 +68,7 @@ public actor LibrarySync {
     private var stored: StoredSync?
     private var before: (stored: StoredSync?, status: Status)?
     private var recorded: UserData?
+    public private(set) var heldDate: Date?
     private var isSaved = true
 
     private var folder: SyncFolder?
@@ -113,6 +114,7 @@ public actor LibrarySync {
         forgetFolder()
         generation &+= 1
         (before, recorded, isSaved) = (nil, nil, true)
+        heldDate = nil
         switch SyncStore.load(for: data, support: support) {
         case .none:
             (stored, status) = (nil, expectsRecord ? .problem(.needsJoin) : .off)
@@ -124,18 +126,24 @@ public actor LibrarySync {
             if stored.session.checkHardware(hardware) { isSaved = false }
             if !isWhole { (stored.needsJoin, isSaved) = (true, false) }
             self.stored = stored
-            if !stored.needsJoin { recordUnlessLarge(data, at: min(SyncStore.quitDate(support) ?? modified, now)) }
+            if !stored.needsJoin {
+                let date = min(SyncStore.quitDate(support) ?? modified, now)
+                if stored.session.changes(in: data).isLargeDeletion { heldDate = date }
+                else { recordNow(data, at: date) }
+            }
             save()
-            if isSaved { SyncStore.forgetEdit(support) }
+            if isSaved && heldDate == nil { SyncStore.forgetEdit(support) }
             status = !stored.isOn ? .off : stored.needsJoin ? .problem(.needsJoin) : .on
         }
     }
 
-    public func record(_ data: UserData, at date: Date = Date()) {
+    @discardableResult
+    public func record(_ data: UserData, at date: Date = Date()) -> Bool {
         generation &+= 1
-        guard before == nil, stored?.needsJoin == false else { return }
+        guard before == nil, stored?.needsJoin == false else { return false }
         recordUnlessLarge(data, at: date)
         save()
+        return isSaved && recorded == data
     }
 
     @discardableResult
@@ -155,6 +163,10 @@ public actor LibrarySync {
     private func save() {
         guard !isSaved, let stored else { return }
         isSaved = SyncStore.save(stored, support: support)
+        if isSaved, heldDate != nil, recorded != nil {
+            heldDate = nil
+            SyncStore.forgetEdit(support)
+        }
     }
 
     @discardableResult

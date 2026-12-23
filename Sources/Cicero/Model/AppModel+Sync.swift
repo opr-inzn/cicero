@@ -52,6 +52,10 @@ extension AppModel: SyncHost {
         syncWatcher?.watch([url.appendingPathComponent("Cicero Sync").path])
     }
 
+    func resumeSync() {
+        if sync.blocked && canApplySync { scheduleSync() }
+    }
+
     func scheduleSync() {
         guard syncReady, syncDelay == nil else { return }
         syncDelay = Task { [weak self] in
@@ -112,7 +116,12 @@ extension AppModel: SyncHost {
 
     func prepareForReplace() async -> Bool {
         guard !store.isReadOnly else { return false }
-        if librarySettingsAvailable && sync.service == nil { return true }
+        if librarySettingsAvailable && sync.service == nil {
+            let current = data, support = locations.support
+            let saved = await Task.detached { SyncStore.prepareForReplace(current, support: support) }.value
+            if !saved { showToast(String(localized: "Couldn’t turn off sync. Nothing was restored.")) }
+            return saved
+        }
         while syncBusy || !syncReady {
             if Task.isCancelled { return false }
             try? await Task.sleep(for: .milliseconds(100))

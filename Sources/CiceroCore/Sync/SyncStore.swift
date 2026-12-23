@@ -88,9 +88,20 @@ public enum SyncStore {
         try? FileManager.default.removeItem(at: url("sync-edit", support))
     }
 
-    public static func record(_ data: UserData, before: UserData? = nil, support: URL, at date: Date = Date()) {
+    public static func prepareForReplace(_ data: UserData, support: URL) -> Bool {
+        switch load(for: data, support: support) {
+        case .none, .damaged: return true
+        case .newer: return false
+        case .session(_, var record):
+            record.needsJoin = true
+            record.isOn = false
+            return save(record, support: support)
+        }
+    }
+
+    public static func record(_ data: UserData, before: UserData? = nil, modified: Date? = nil, support: URL, at date: Date = Date()) {
         guard case .session(_, var stored) = load(for: before ?? data, support: support), !stored.needsJoin else { return }
-        if let before, let edit = quitDate(support), !stored.session.changes(in: before).isLargeDeletion {
+        if let before, let edit = quitDate(support) ?? modified, !stored.session.changes(in: before).isLargeDeletion {
             stored.session.record(before, at: edit)
         }
         guard !stored.session.changes(in: data).isLargeDeletion else { return }

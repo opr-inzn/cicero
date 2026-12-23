@@ -47,10 +47,10 @@ extension UserData {
 
     public var status = LibrarySync.Status.off
     public var questionsVisible = true {
-        didSet { if !questionsVisible { question = nil } }
+        didSet { if !questionsVisible, question != nil { question = nil } }
     }
     public var question: Question? {
-        didSet { if !questionsVisible { question = nil } }
+        didSet { if !questionsVisible, question != nil { question = nil } }
     }
     public var busy = false
     public private(set) var ready = false
@@ -65,6 +65,7 @@ extension UserData {
     public var lastExchange: Date?
     @ObservationIgnored public private(set) var service: LibrarySync?
     @ObservationIgnored private var edited: Date?
+    @ObservationIgnored private var incoming: UserData?
     @ObservationIgnored private var pending = false
     @ObservationIgnored private var deletion: Question?
     @ObservationIgnored private var firstFailure: (LibrarySync.Status, Date)?
@@ -77,6 +78,7 @@ extension UserData {
     public func open(_ service: LibrarySync, data: UserData, modified: Date, whole: Bool, expectsRecord: Bool = false) async {
         self.service = service
         await service.open(data, modified: modified, isWhole: whole, expectsRecord: expectsRecord)
+        if edited == nil { edited = await service.heldDate }
         status = await service.status
         on = await service.enabled
         if on, data.fontLibrary == nil, await service.stop() {
@@ -91,6 +93,11 @@ extension UserData {
         var synced = old
         synced.takeSyncedFields(from: data)
         guard synced != old else { return false }
+        if let incoming {
+            var expected = old
+            expected.takeSyncedFields(from: incoming)
+            if synced == expected { return false }
+        }
         revision &+= 1
         edited = date
         return true
@@ -116,11 +123,14 @@ extension UserData {
     }
 
     private func apply(_ data: UserData, to host: any SyncHost, revision: Int, service: LibrarySync) async -> Bool {
+        incoming = data
+        defer { incoming = nil }
         guard ready, await host.receiveSync(data, revision: revision) else {
             await service.discard()
             retry = true
             return false
         }
+        if self.revision == revision { edited = nil }
         pending = true
         return await finish(host, service)
     }
@@ -148,20 +158,22 @@ extension UserData {
             else if q.revision == revision { choice = own }
             else if q.action == .exchange {
                 guard let url = host.data.fontLibrary?.url else { return }
+                let version = revision
                 let removed = await service.removals(in: host.data)
                 guard host.data.fontLibrary?.url == url else { return }
-                deletion = Question(revision: revision, action: .exchange, removed: removed)
+                if removed.isEmpty { question = nil; retry = true; return }
+                deletion = Question(revision: version, action: .exchange, removed: removed)
                 review()
                 return
             }
         } else if question != nil { return }
         let current = host.data, version = revision, date = edited ?? Date()
         if action == .exchange && !on {
-            await service.record(current, at: date)
+            if await service.record(current, at: date), version == revision { edited = nil }
             return
         }
         guard let url = current.fontLibrary?.url else { status = .problem(.needsJoin); return }
-        guard host.canApplySync else { blocked = true; retry = question == nil; return }
+        guard host.canApplySync else { blocked = true; return }
         var result: LibrarySync.Join
         switch action {
         case .exchange where choice == false:
@@ -191,7 +203,11 @@ extension UserData {
             }
             firstFailure = nil
             status = next
-            if next == .on { lastExchange = Date() }
+            if next == .on {
+                lastExchange = Date()
+                if revision == version { edited = nil }
+                deletion = nil
+            }
             return
         case .fresh:
             guard choice == true else { question = Question(revision: version, action: action); return }
@@ -203,12 +219,12 @@ extension UserData {
             let other: Bool
             let id: UUID?
             if case .other(let selected) = action { (other, id) = (true, selected) } else { (other, id) = (false, nil) }
-            var start = await service.start(in: url, data: current, replacingLibrary: other, selected: id)
+            var start = await service.start(in: url, data: current, replacingLibrary: other, selected: id, at: date)
             let until = ContinuousClock.now + .seconds(10)
             while [.failed(.notDownloaded), .failed(.folderMissing), .failed(.noAccess)].contains(start), ContinuousClock.now < until {
                 try? await Task.sleep(for: .seconds(2))
                 guard ready, !Task.isCancelled, revision == version, host.canApplySync else { blocked = true; return }
-                start = await service.start(in: url, data: current, replacingLibrary: other, selected: id)
+                start = await service.start(in: url, data: current, replacingLibrary: other, selected: id, at: date)
             }
             groups = await service.groups
             switch start {
@@ -219,7 +235,7 @@ extension UserData {
                     question = Question(revision: version, action: action, differences: differences)
                     return
                 }
-                result = await service.join(in: url, data: current, prefersOwn: choice ?? false, replacingLibrary: other, selected: id, appPath: appPath)
+                result = await service.join(in: url, data: current, prefersOwn: choice ?? false, replacingLibrary: other, selected: id, at: date, appPath: appPath)
             }
         default: return
         }

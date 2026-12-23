@@ -103,7 +103,7 @@ final class AppModel {
     private(set) var expectedFacePositions: [FaceID: SwitchPosition] = [:]
 
     let sync = SyncFlow(appPath: AppModel.localApp)
-    var syncEditors = Set<UUID>()
+    var syncEditors = Set<UUID>() { didSet { resumeSync() } }
     var librarySettingsAvailable: Bool { !store.isReadOnly && (appLock == nil || sync.ready) }
     var syncReady: Bool { sync.ready }
     var syncOn: Bool { sync.on }
@@ -306,11 +306,11 @@ final class AppModel {
     var replacePrompt: DuplicatePrompt?
     var openAppsReplacePrompt: OpenAppsReplacePrompt?
     var trashPlan: TrashPlan?
-    var textPrompt: TextPrompt?
+    var textPrompt: TextPrompt? { didSet { resumeSync() } }
     var newTagRequest: NewTagRequest?
-    var editingSmartSet: SmartSet?
-    var editingApps: UUID?
-    var editingCharacterSet: CustomCharacterSet?
+    var editingSmartSet: SmartSet? { didSet { resumeSync() } }
+    var editingApps: UUID? { didSet { resumeSync() } }
+    var editingCharacterSet: CustomCharacterSet? { didSet { resumeSync() } }
     var deletingCharacterSets: [CustomCharacterSet] = []
     var isClearingCaches = false
     var documentFonts: DocumentFontsReport?
@@ -322,7 +322,7 @@ final class AppModel {
     }
     var showsBackupSheet = false
     var restorePrompt: BackupContents?
-    private(set) var job: LibraryJob?
+    private(set) var job: LibraryJob? { didSet { resumeSync() } }
     var earlierImportPrompt: EarlierImportPrompt? {
         didSet { showHeldToast() }
     }

@@ -15,6 +15,8 @@ struct SyncSettings: View {
             Text("Keep Cicero’s Library in a shared folder to sync fonts, tags, ratings, notes, folders, coverage sets and names. Active fonts, locations and settings stay on this Mac.")
         }
         .disabled(!flow.ready || waiting || (!flow.on && model.data.fontLibrary == nil))
+        .onAppear { flow.questionsVisible = true }
+        .onDisappear { flow.questionsVisible = false }
         .sheet(item: $flow.question) { question in
             SyncChoice(question: question)
         }

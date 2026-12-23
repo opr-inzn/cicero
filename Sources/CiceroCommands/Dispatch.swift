@@ -164,13 +164,14 @@ final class ClosedAppWriter: Writer {
 
     func update(_ change: (inout UserData) -> Void) {
         let before = data
+        let modified = try? environment.locations.support.appendingPathComponent("user-data.json").resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         change(&data)
         if !store.hasSavedData, environment.defaults.object(forKey: ClassificationGuesses.guessingKey) == nil {
             environment.defaults.set(true, forKey: ClassificationGuesses.askingKey)
         }
         store.save(data)
         if store.flush(durably: true) {
-            SyncStore.record(data, before: before, support: environment.locations.support)
+            SyncStore.record(data, before: before, modified: modified, support: environment.locations.support)
         } else {
             saveFailed = true
         }
