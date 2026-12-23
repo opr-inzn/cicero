@@ -103,6 +103,7 @@ final class AppModel {
 
     let sync = SyncFlow(appPath: AppModel.localApp)
     var syncEditors = Set<UUID>()
+    var librarySettingsAvailable: Bool { !store.isReadOnly && (appLock == nil || sync.ready) }
     var syncReady: Bool { sync.ready }
     var syncOn: Bool { sync.on }
     var syncBusy: Bool { sync.busy }

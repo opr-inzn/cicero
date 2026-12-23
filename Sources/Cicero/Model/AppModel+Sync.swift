@@ -93,7 +93,8 @@ extension AppModel: SyncHost {
     }
 
     func prepareForReplace() async -> Bool {
-        while !syncReady || syncBusy {
+        guard sync.service != nil else { return !store.isReadOnly }
+        while syncBusy || !syncReady {
             if Task.isCancelled { return false }
             try? await Task.sleep(for: .milliseconds(100))
         }

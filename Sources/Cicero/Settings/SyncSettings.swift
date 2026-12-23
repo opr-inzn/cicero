@@ -48,20 +48,24 @@ struct SyncSettings: View {
                     }
                 }
             }
-        } else if flow.on && !flow.damaged.keys.contains(where: { !dismissed.components(separatedBy: "\n").contains($0) }) {
-            Text(flow.busy ? "Syncing…" : flow.lastExchange == nil ? "Waiting to sync" : "Up to date")
         }
         if flow.blocked { Text("Finish editing or wait for the current task, then try again.") }
         if flow.on {
-            if let date = flow.lastExchange {
-                LabeledContent("Last sync", value: date.formatted(date: .abbreviated, time: .standard))
+            if model.syncMessage == nil {
+                LabeledContent {
+                    if let date = flow.lastExchange {
+                        Text(date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
+                    }
+                } label: {
+                    Text(flow.busy ? "Syncing…" : flow.lastExchange == nil ? "Waiting to sync" : "Last sync")
+                    if !flow.macs.isEmpty { Text("Other Macs: \(flow.macs.listed())") }
+                }
             }
-            if flow.status != .problem(.otherLibrary), !flow.macs.isEmpty { LabeledContent("Other Macs", value: flow.macs.listed()) }
             ForEach(flow.damaged.keys.sorted(), id: \.self) { file in
-                if !dismissed.components(separatedBy: "\n").contains(file), let url = model.data.fontLibrary?.url {
+                if let id = flow.damageIDs[file], !dismissed.components(separatedBy: "\n").contains(id), let url = model.data.fontLibrary?.url {
                     LabeledContent {
                         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url.appendingPathComponent("Cicero Sync").appendingPathComponent(file)]) }
-                        Button("Dismiss") { dismissed += "\n" + file }
+                        Button("Dismiss") { dismissed += "\n" + id }
                     } label: {
                         let name = flow.damaged[file, default: ""]
                         Text(name.isEmpty ? "A sync file is damaged. Open Cicero on the Mac that saved it." : "A sync file from “\(name)” is damaged. Open Cicero on that Mac.")
@@ -79,13 +83,19 @@ private struct SyncChoice: View {
     let question: SyncFlow.Question
 
     private func amount(_ counts: [String: Int]) -> String {
-        let names = [("setName", "folder"), ("smartName", "smart folder"), ("tag", "tag"), ("rating", "rating"), ("note", "note"),
-                     ("classification", "classification"), ("characterSet", "coverage set"), ("setFamily", "folder membership"),
-                     ("setStyle", "style membership"), ("familyTag", "tag assignment"), ("other", "other item")]
-        return names.compactMap { key, name -> String? in
-            guard let count = counts[key], count > 0 else { return nil }
-            return count == 1 ? "1 " + name : "\(count.plain) " + name + "s"
-        }.listed()
+        var parts: [String] = []
+        if let n = counts["setName"], n > 0 { parts.append(n == 1 ? String(localized: "1 folder") : String(localized: "\(n.plain) folders")) }
+        if let n = counts["smartName"], n > 0 { parts.append(n == 1 ? String(localized: "1 smart folder") : String(localized: "\(n.plain) smart folders")) }
+        if let n = counts["tag"], n > 0 { parts.append(n == 1 ? String(localized: "1 tag") : String(localized: "\(n.plain) tags")) }
+        if let n = counts["rating"], n > 0 { parts.append(n == 1 ? String(localized: "1 rating") : String(localized: "\(n.plain) ratings")) }
+        if let n = counts["note"], n > 0 { parts.append(n == 1 ? String(localized: "1 note") : String(localized: "\(n.plain) notes")) }
+        if let n = counts["classification"], n > 0 { parts.append(n == 1 ? String(localized: "1 classification") : String(localized: "\(n.plain) classifications")) }
+        if let n = counts["characterSet"], n > 0 { parts.append(n == 1 ? String(localized: "1 coverage set") : String(localized: "\(n.plain) coverage sets")) }
+        if let n = counts["setFamily"], n > 0 { parts.append(n == 1 ? String(localized: "1 font in a folder") : String(localized: "\(n.plain) fonts in folders")) }
+        if let n = counts["setStyle"], n > 0 { parts.append(n == 1 ? String(localized: "1 style in a folder") : String(localized: "\(n.plain) styles in folders")) }
+        if let n = counts["familyTag"], n > 0 { parts.append(n == 1 ? String(localized: "1 tag on a font") : String(localized: "\(n.plain) tags on fonts")) }
+        if let n = counts["other"], n > 0 { parts.append(n == 1 ? String(localized: "1 other item") : String(localized: "\(n.plain) other items")) }
+        return parts.listed()
     }
 
     var body: some View {

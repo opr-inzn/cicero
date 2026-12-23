@@ -53,6 +53,7 @@ extension UserData {
     public private(set) var revision = 0
     public private(set) var macs: [String] = []
     public private(set) var groups: [UUID: [String]] = [:]
+    public private(set) var damageIDs: [String: String] = [:]
     public private(set) var damaged: [String: String] = [:]
     public private(set) var retry = false
     public private(set) var blocked = false
@@ -156,7 +157,12 @@ extension UserData {
             macs = await service.otherMacs
             groups = await service.groups
             var notes: [String: String] = [:]
-            for file in exchange.damaged { notes[file] = await service.damagedName(file) ?? "" }
+            var ids: [String: String] = [:]
+            for file in exchange.damaged {
+                notes[file] = await service.damagedName(file) ?? ""
+                ids[file] = await service.damageID(file)
+            }
+            damageIDs = ids
             damaged = notes
             let next = exchange.status == .on && !exchange.notHere.isEmpty ? LibrarySync.Status.problem(.notDownloaded) : exchange.status
             if case .problem(.largeDeletion) = next {

@@ -583,7 +583,7 @@ extension AppModel {
     }
 
     func setInstallsIntoFontLibrary(_ on: Bool) {
-        guard (!syncOn || on), !syncBusy, syncReady, on != data.installsIntoFontLibrary else { return }
+        guard (!syncOn || on), !syncBusy, librarySettingsAvailable, on != data.installsIntoFontLibrary else { return }
         var changed = data
         if on {
             if let location = changed.takeBackFontLibrary() { deselect { $0 == .folder(location.id) } }
@@ -601,7 +601,7 @@ extension AppModel {
     }
 
     func changeFontLibrary(reconnect: Bool = false) {
-        guard syncReady, !syncBusy, syncOn == reconnect, job == nil else { return }
+        guard librarySettingsAvailable, !syncBusy, syncOn == reconnect, job == nil else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
@@ -609,10 +609,12 @@ extension AppModel {
         panel.allowsMultipleSelection = false
         panel.prompt = String(localized: "Choose")
         // One line: the panel cuts off a longer message.
-        panel.message = String(localized: "Choose Cicero’s Library or the folder where you want to keep it.")
+        panel.message = String(localized: "Choose where Cicero’s Library goes. In a folder with other files, it goes into a new “Cicero Library” folder.")
         panel.directoryURL = data.fontLibrary?.url.deletingLastPathComponent()
         let current = data.fontLibrary?.url, folders = data.scannedFolders(), locations = locations
-        let checker = FontLibraryFolderCheck()
+        let checker = FontLibraryFolderCheck { url in
+            ActivationEngine.refusal(forFontLibraryAt: url, current: current, folders: folders, locations: locations)
+        }
         panel.delegate = checker
         let response = panel.runModal()
         withExtendedLifetime(checker) {}
@@ -2612,7 +2614,14 @@ extension AppModel {
 }
 
 private final class FontLibraryFolderCheck: NSObject, NSOpenSavePanelDelegate {
+    let refusal: (URL) -> String?
+
+    init(refusal: @escaping (URL) -> String?) { self.refusal = refusal }
+
     func panel(_ sender: Any, validate url: URL) throws {
+        if let reason = refusal(url.standardizedFileURL) {
+            throw NSError(domain: "Cicero", code: 1, userInfo: [NSLocalizedDescriptionKey: reason])
+        }
         guard let service = ActivationEngine.cloudService(syncing: url) else { return }
         let alert = NSAlert()
         alert.alertStyle = .warning

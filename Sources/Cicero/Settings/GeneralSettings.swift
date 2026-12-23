@@ -50,10 +50,10 @@ struct GeneralSettings: View {
                     Text("Install fonts into Cicero’s Library")
                     Text("Instead of putting the installed fonts into your Fonts folder, Cicero keeps them in a folder of its own, and macOS uses them from there. Microsoft Office can’t use these fonts.")
                 }
-                .disabled(model.job != nil || (model.syncOn && model.data.installsIntoFontLibrary) || model.syncBusy || !model.syncReady)
+                .disabled(model.job != nil || (model.syncOn && model.data.installsIntoFontLibrary) || model.syncBusy || !model.librarySettingsAvailable)
                 LabeledContent {
                     Button("Change") { model.changeFontLibrary() }
-                        .disabled(model.job != nil || model.syncOn || model.syncBusy || !model.syncReady)
+                        .disabled(model.job != nil || model.syncOn || model.syncBusy || !model.librarySettingsAvailable)
                 } label: {
                     Text("Cicero’s Library")
                     if model.syncOn { Text("Turn off sync before changing this folder.") }

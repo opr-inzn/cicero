@@ -87,6 +87,11 @@ public actor LibrarySync {
         return groups
     }
 
+    public func damageID(_ file: String) -> String? {
+        guard let stamp = seen[file]?.stamp else { return nil }
+        return "\(file):\(stamp.file):\(stamp.modified):\(stamp.size)"
+    }
+
     public func damagedName(_ file: String) -> String? { seen[file]?.name }
 
 
