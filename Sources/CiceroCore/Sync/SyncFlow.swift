@@ -150,7 +150,7 @@ extension UserData {
     public func run(_ request: Action, on host: any SyncHost) async {
         guard ready, let service, !busy else { retry = true; return }
         if request == .exchange && !on && status == .problem(.needsJoin) { return }
-        if request == .exchange && question != nil && !pending { return }
+        if request == .exchange && question != nil && !pending { retry = false; return }
         busy = true
         retry = false
         blocked = false
@@ -189,6 +189,7 @@ extension UserData {
         var result: LibrarySync.Join
         switch action {
         case .exchange where choice == false:
+            question = nil
             result = await service.recover(current, in: url, at: date, appPath: appPath)
         case .exchange:
             let exchange = await service.exchange(current, in: url, sendsLargeDeletion: choice == true, at: date, appPath: appPath)
@@ -208,7 +209,8 @@ extension UserData {
             firstFailure = nil
             status = next
             if next == .on {
-                lastExchange = Date()
+                if exchange.recovered { retry = true }
+                else { lastExchange = Date() }
                 if revision == version { edited = nil }
                 deletion = nil
             }
@@ -258,7 +260,7 @@ extension UserData {
         case .failed(let issue): question = nil; status = .problem(issue)
         case .joined(let joined):
             guard await apply(joined, to: host, revision: version, service: service) else {
-                blocked = !pending
+                blocked = !pending && !host.canApplySync
                 return
             }
             (on, status, question, retry) = (true, .on, nil, true)

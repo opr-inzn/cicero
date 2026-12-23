@@ -149,5 +149,10 @@ private struct SyncChoice: View {
         .frame(width: 520)
     }
 
-    private func answer(_ own: Bool) { Task { await model.runSync(.answer(own)) } }
+    private func answer(_ own: Bool) {
+        Task {
+            guard model.sync.question?.id == question.id, !model.sync.busy else { return }
+            await model.runSync(.answer(own))
+        }
+    }
 }
