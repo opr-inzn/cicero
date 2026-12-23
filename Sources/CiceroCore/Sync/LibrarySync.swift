@@ -54,9 +54,9 @@ public actor LibrarySync {
 
     public private(set) var status = Status.off
     public var otherMacs: [String] {
-        let own = stored?.session.device
+        let own = stored.map { "\($0.session.device).\(SyncFolder.fileExtension)" }
         return Set(seen.compactMap { key, item in
-            key == own.map({ "\($0).\(SyncFolder.fileExtension)" }) ? nil : item.name
+            key == own || item.library != stored?.library ? nil : item.name
         }).sorted()
     }
 
@@ -189,7 +189,11 @@ public actor LibrarySync {
         let token = advance()
         let read = await readFolder(in: library)
         guard token == generation else { return .failed(.notDownloaded) }
-        guard case .success(let files) = read else { return .failed(.folderMissing) }
+        let files: Read
+        switch read {
+        case .failure(let problem): return .failed(problem)
+        case .success(let result): files = result
+        }
         guard files.notHere.isEmpty else { return .failed(.notDownloaded) }
         guard files.library == [old.library] || files.isEmpty && !old.hasWritten else { return .failed(.otherLibrary) }
         var state = old.session.state
@@ -223,7 +227,8 @@ public actor LibrarySync {
         }
         guard read.notHere.isEmpty else { return .failed(.notDownloaded) }
         if read.library.isEmpty && !read.damaged.isEmpty { return .failed(.damagedFile) }
-        if let selected, replacingLibrary, read.library.contains(selected) {
+        if let selected, replacingLibrary {
+            guard read.library.contains(selected) else { return .failed(.otherLibrary) }
             return .joins(SyncSession.differences(joining: combined(selected), data: data))
         }
         if read.library.count > 1 { return .failed(.otherLibrary) }
@@ -238,7 +243,7 @@ public actor LibrarySync {
         if read.isEmpty {
             if status == .problem(.needsJoin) || stored?.needsJoin == true { return .failed(.folderMissing) }
             if stored == nil { stored = StoredSync(library: UUID(), session: SyncSession(hardware: hardware)) }
-            recordNow(data, at: date)
+            recordUnlessLarge(data, at: date)
             stored?.isOn = true
             stored?.hasWritten = false
             isSaved = false
@@ -292,12 +297,17 @@ public actor LibrarySync {
         joining.hasWritten = written
         joining.chosenLibrary = groups.count > 1 ? id : nil
         let joined = joining.session.join(state, data: data, prefersOwn: prefersOwn, at: date, appPath: appPath)
-        guard SyncStore.save(joining, support: support, pending: true) else { return .failed(.cantWrite) }
+        guard SyncStore.save(joining, support: support, pending: true) else { removeSnapshot(); return .failed(.cantWrite) }
         before = (stored, status)
         (stored, recorded, isSaved) = (joining, joined, false)
         forgetFolder()
         status = .on
         return .joined(joined)
+    }
+
+    private func removeSnapshot() {
+        if let snapshot { try? FileManager.default.removeItem(at: snapshot) }
+        snapshot = nil
     }
 
     private func saveSnapshot(_ data: UserData, at date: Date) -> Bool {
@@ -336,7 +346,7 @@ public actor LibrarySync {
 
         let fileName = "\(next.session.device).\(SyncFolder.fileExtension)"
         if read.notHere.contains(fileName) || read.library.isEmpty && !read.notHere.isEmpty { return failed(.notDownloaded) }
-        if read.library.isEmpty && !read.damaged.isEmpty { return failed(.damagedFile) }
+        if read.library.isEmpty && read.damaged.contains(where: { $0 != fileName }) { return failed(.damagedFile) }
         if isExchanged, seen[fileName]?.library == next.library {
             status = .on
             return Exchange(status: .on, damaged: read.damaged, notHere: read.notHere)
@@ -345,7 +355,7 @@ public actor LibrarySync {
         var exchange = Exchange(status: .on, damaged: read.damaged, notHere: read.notHere)
         if arrived != data {
             if self.stored!.session.changes(in: arrived).isLargeDeletion, !saveSnapshot(data, at: date) { return failed(.cantWrite) }
-            guard SyncStore.save(next, support: support, pending: true) else { return failed(.cantWrite) }
+            guard SyncStore.save(next, support: support, pending: true) else { removeSnapshot(); return failed(.cantWrite) }
             before = (self.stored, status)
             exchange.data = arrived
         }
@@ -392,7 +402,7 @@ public actor LibrarySync {
         (stored, recorded, isSaved) = (before.stored, nil, false)
         status = before.status
         self.before = nil
-        if let snapshot { try? FileManager.default.removeItem(at: snapshot); self.snapshot = nil }
+        removeSnapshot()
         SyncStore.removePending(support: support)
         forgetFolder()
     }
@@ -413,7 +423,7 @@ public actor LibrarySync {
         case .failure(let problem): return problem
         case .success(let read):
             if !read.notHere.isEmpty { return .notDownloaded }
-            if !read.damaged.isEmpty && read.library.isEmpty { return .damagedFile }
+            if !read.damaged.isEmpty { return .damagedFile }
             guard let stored, !read.library.isEmpty else { return .folderMissing }
             return read.library == [stored.library] ? nil : .otherLibrary
         }

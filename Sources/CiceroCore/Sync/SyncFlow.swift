@@ -43,7 +43,6 @@ extension UserData {
         public var differences = SyncSession.Differences()
         public var removed: [String: Int] = [:]
         public var fresh: Bool { action == .fresh }
-        public var replacing: Bool { if case .other = action { true } else { false } }
     }
 
     public var status = LibrarySync.Status.off
@@ -62,7 +61,7 @@ extension UserData {
     @ObservationIgnored private var edited: Date?
     @ObservationIgnored private var pending = false
     @ObservationIgnored private var deletion: Question?
-    @ObservationIgnored private var firstFailure: Date?
+    @ObservationIgnored private var firstFailure: (LibrarySync.Status, Date)?
     @ObservationIgnored private var appPath: @Sendable (String, String) -> String
 
     public init(appPath: @escaping @Sendable (String, String) -> String = SyncSession.usualAppPath) {
@@ -74,6 +73,10 @@ extension UserData {
         await service.open(data, modified: modified, isWhole: whole, expectsRecord: expectsRecord)
         status = await service.status
         on = await service.enabled
+        if on, data.fontLibrary == nil, await service.stop() {
+            on = false
+            status = .problem(.needsJoin)
+        }
         ready = true
     }
 
@@ -89,7 +92,7 @@ extension UserData {
 
     public func quit(support: URL) {
         ready = false
-        if let edited { SyncStore.rememberEdit(edited, support: support) }
+        if service != nil, let edited { SyncStore.rememberEdit(edited, support: support) }
     }
 
     public func review() { question = deletion }
@@ -101,6 +104,7 @@ extension UserData {
             return false
         }
         pending = false
+        question = nil
         on = await service.enabled
         return true
     }
@@ -117,6 +121,8 @@ extension UserData {
 
     public func run(_ request: Action, on host: any SyncHost) async {
         guard ready, let service, !busy else { retry = true; return }
+        if request == .exchange && !on && status == .problem(.needsJoin) { return }
+        if request == .exchange && question != nil && !pending { return }
         busy = true
         retry = false
         blocked = false
@@ -139,7 +145,7 @@ extension UserData {
             return
         }
         guard let url = current.fontLibrary?.url else { status = .problem(.needsJoin); return }
-        guard host.canApplySync else { blocked = true; retry = true; return }
+        guard host.canApplySync else { blocked = true; retry = question == nil; return }
         var result: LibrarySync.Join
         switch action {
         case .exchange where choice == false:
@@ -159,8 +165,8 @@ extension UserData {
             } else { question = nil }
             if let data = exchange.data, !(await apply(data, to: host, revision: version, service: service)) { return }
             if [.problem(.folderMissing), .problem(.notDownloaded), .problem(.noAccess), .problem(.otherLibrary)].contains(next), next != status {
-                if firstFailure == nil { firstFailure = Date() }
-                if Date().timeIntervalSince(firstFailure!) < 10 { retry = true; return }
+                if firstFailure?.0 != next { firstFailure = (next, Date()) }
+                if let firstFailure, Date().timeIntervalSince(firstFailure.1) < 10 { retry = true; return }
             }
             firstFailure = nil
             status = next
@@ -176,7 +182,13 @@ extension UserData {
             let other: Bool
             let id: UUID?
             if case .other(let selected) = action { (other, id) = (true, selected) } else { (other, id) = (false, nil) }
-            let start = await service.start(in: url, data: current, replacingLibrary: other, selected: id)
+            var start = await service.start(in: url, data: current, replacingLibrary: other, selected: id)
+            let until = ContinuousClock.now + .seconds(10)
+            while [.failed(.notDownloaded), .failed(.folderMissing), .failed(.noAccess)].contains(start), ContinuousClock.now < until {
+                try? await Task.sleep(for: .seconds(2))
+                guard ready, !Task.isCancelled, revision == version, host.canApplySync else { blocked = true; return }
+                start = await service.start(in: url, data: current, replacingLibrary: other, selected: id)
+            }
             groups = await service.groups
             switch start {
             case .failed(let issue): question = nil; status = .problem(issue); return

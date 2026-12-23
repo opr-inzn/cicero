@@ -48,7 +48,7 @@ struct SyncSettings: View {
                     }
                 }
             }
-        } else if flow.on {
+        } else if flow.on && !flow.damaged.keys.contains(where: { !dismissed.components(separatedBy: "\n").contains($0) }) {
             Text(flow.busy ? "Syncing…" : flow.lastExchange == nil ? "Waiting to sync" : "Up to date")
         }
         if flow.blocked { Text("Finish editing or wait for the current task, then try again.") }
@@ -56,7 +56,7 @@ struct SyncSettings: View {
             if let date = flow.lastExchange {
                 LabeledContent("Last sync", value: date.formatted(date: .abbreviated, time: .standard))
             }
-            if !flow.macs.isEmpty { LabeledContent("Other Macs", value: flow.macs.listed()) }
+            if flow.status != .problem(.otherLibrary), !flow.macs.isEmpty { LabeledContent("Other Macs", value: flow.macs.listed()) }
             ForEach(flow.damaged.keys.sorted(), id: \.self) { file in
                 if !dismissed.components(separatedBy: "\n").contains(file), let url = model.data.fontLibrary?.url {
                     LabeledContent {
@@ -100,7 +100,11 @@ private struct SyncChoice: View {
                 let d = question.differences
                 let changes = amount(["rating": d.ratings, "note": d.notes, "other": d.others])
                 Text("Some items differ between this Mac and the synced library").font(.headline)
-                Text("Everything only one Mac has is kept. For \(changes) that differ, choose which version to keep. After this, the latest change always wins. Cicero saves a backup of this Mac’s setup first.")
+                if d.notes + d.ratings + d.others == 1 {
+                    Text("Everything only one Mac has is kept. For \(changes) that differs, choose which version to keep. After this, the latest change always wins. Cicero saves a backup of this Mac’s setup first.")
+                } else {
+                    Text("Everything only one Mac has is kept. For \(changes) that differ, choose which version to keep. After this, the latest change always wins. Cicero saves a backup of this Mac’s setup first.")
+                }
             } else {
                 Text("Join the other library in this folder?").font(.headline)
                 Text("Everything only one Mac has is kept. Cicero saves a backup of this Mac’s setup first.")

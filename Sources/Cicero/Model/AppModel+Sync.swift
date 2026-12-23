@@ -107,7 +107,8 @@ extension AppModel {
         guard case .problem(let problem) = syncStatus else { return nil }
         switch problem {
         case .folderMissing: return String(localized: "Cicero can’t find the shared folder. Reconnect its disk or choose the folder.")
-        case .otherLibrary: return String(localized: "This folder belongs to another library. Choose the original shared folder.")
+        case .otherLibrary:
+            return sync.groups.count > 1 ? String(localized: "This folder contains several libraries. Choose one to join or choose another folder.") : String(localized: "This folder belongs to another library. Choose the original shared folder.")
         case .noAccess: return String(localized: "Cicero can’t read the shared folder. Allow access in System Settings → Privacy & Security → Files and Folders.")
         case .cantWrite: return String(localized: "Cicero couldn’t save changes. Check free space and write access, then try again.")
         case .newerVersion: return String(localized: "A newer Cicero saved this setup. Update Cicero on this Mac.")
