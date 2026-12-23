@@ -15,20 +15,13 @@ enum AgentSetup: CaseIterable, Identifiable {
 
     var explanation: String {
         switch self {
-        case .claudeCode, .codex: String(localized: "Paste the command in Terminal.")
-        case .claudeDesktop: String(localized: "In Claude Desktop, choose Settings → Developer → Edit Config, paste the text in the file, and open Claude Desktop again.")
+        case .claudeCode, .codex: String(localized: "Copied. Paste it in Terminal.")
+        case .claudeDesktop: String(localized: "Copied. In Claude Desktop, paste it in Settings → Developer → Edit Config.")
         }
     }
 
-    var copyTitle: String {
-        switch self {
-        case .claudeCode, .codex: String(localized: "Copy Command")
-        case .claudeDesktop: String(localized: "Copy Configuration")
-        }
-    }
-
-    func text(tool: URL, readOnly: Bool) -> String {
-        let arguments = ["mcp"] + (readOnly ? ["--read-only"] : [])
+    func text(tool: URL) -> String {
+        let arguments = ["mcp"]
         switch self {
         case .claudeCode: return "claude mcp add --scope user cicero -- " + Self.commandLine(tool, arguments)
         case .codex: return "codex mcp add cicero -- " + Self.commandLine(tool, arguments)

@@ -10,7 +10,7 @@ It works while Cicero is closed too. Only `trash`, `import` and `show` open Cice
 
 1. Open **Preferences → CLI & MCP** and click **Install**. Cicero needs to be in your Applications folder.
 2. Enter your administrator password if macOS asks for it. Cicero puts a link to the CLI in `/usr/local/bin`, and links to its Tab completion for zsh, bash and fish in `/usr/local/share`.
-3. The tab then says **The Cicero CLI is installed**. To take it away again, click **Remove**.
+3. The tab then says **Installed**. To take it away again, click **Remove**.
 4. Open Terminal and type `cicero --help`.
 
 The CLI is inside Cicero (`Cicero.app/Contents/Helpers/cicero`), so it updates with Cicero.
@@ -21,7 +21,7 @@ If you installed the CLI with an earlier version, the tab may show **Install** a
 
 In Terminal, press Tab to complete what you type: commands (`cicero fi` becomes `cicero find`), options, and names from your library: families, styles, tags, folders, locations, foundries, classifications, coverage sets and languages. Press Tab twice to see every choice. `cicero status Hel` and Tab shows the families whose names start with “Hel”.
 
-Tab completion works in zsh, the shell Terminal uses unless you changed it. macOS has zsh’s completion off. When it’s off on your Mac, click **Turn On** next to **Tab completion in Terminal** in **Preferences → CLI & MCP**, and Cicero adds this line at the end of the file `.zshrc` in your home folder. Then open a new Terminal window.
+Tab completion works in zsh, the shell Terminal uses unless you changed it. macOS has zsh’s completion off. When it’s off on your Mac, click **Turn On** next to **Tab completion** in **Preferences → CLI & MCP**, and Cicero adds this line at the end of the file `.zshrc` in your home folder. Then open a new Terminal window.
 
 ```
 autoload -Uz compinit && compinit -i
@@ -37,7 +37,11 @@ In bash, Tab completion needs bash-completion, which the bash that comes with ma
 
 AI agents can use Cicero through the CLI’s MCP server (Model Context Protocol), `cicero mcp`. The agent then has each command as a tool: `find`, `status`, `coverage`, `compare`, `list`, `activate`, `deactivate`, `rate`, `note`, and `similar`, `features`, `document`, `export`, `location_add`, `trash`, `import`, `show`, and `tag_create`, `tag_add`, `folder_add` and the other `tag` and `folder` commands. It gets the same answers as `--json` gives, and it sees the pictures `compare` draws. Apps without a terminal, like Claude Desktop, can use Cicero this way too.
 
-Open **Preferences → CLI & MCP** and click the button next to your agent app: Cicero copies what to paste. It works without the CLI installed. To add Cicero by hand, use these, with `/usr/local/bin/cicero` when you installed the CLI, or `/Applications/Cicero.app/Contents/Helpers/cicero`:
+Open **Preferences → CLI & MCP**, click **Copy Setup** and choose your agent app. Then paste it: for Claude Code and Codex in Terminal, for Claude Desktop in the file that **Settings → Developer → Edit Config** opens. It works without the CLI installed.
+
+**Allow AI agents to use Cicero** in the same tab is on at first. Turn it off, and Cicero’s tools refuse every call, also from agents that are running. The dot under it is green when the server is ready, gray when it’s off, and red when it can’t start. An agent that can type in Terminal can still use the `cicero` command when the CLI is installed.
+
+To add Cicero by hand, use these, with `/usr/local/bin/cicero` when you installed the CLI, or `/Applications/Cicero.app/Contents/Helpers/cicero`:
 
 **Claude Code:** in Terminal, type
 
@@ -73,7 +77,7 @@ Then ask, for example: “Which of my serif fonts have all of Adobe Latin 3? Sho
 
 - **The tools’ inputs** are the command’s options without `--`, in camelCase: `--all-styles` is `allStyles`, `--system-fonts` is `systemFonts` (and `false` for `--no-system-fonts`). The names a command takes are `family`, `families`, `names`, `words`, `tag` or `folder`, as in its help.
 - **Changes.** The tools tell the agent app which ones only read, and which ones turn fonts off or take tags, folders and families away, so it can ask you first. When Cicero asks before a change (more than 100 families, fonts to download that are online only, or an export or picture to replace), the tool answers with the question and changes nothing. The agent then asks you, and does the change only when you say yes.
-- **Only find and check:** turn on **Only find and check** before you copy, or use `cicero mcp --read-only` in place of `cicero mcp`. The agent then has no tools that change things. An agent you set up before keeps its tools until you set it up again.
+- **Only find and check:** use `cicero mcp --read-only` in place of `cicero mcp`. The agent then has no tools that change things.
 - **Your font files stay on your Mac.** The agent gets facts about your fonts, the texts in them (like the license), their file names, and the pictures `compare` draws, never the files themselves. `export` copies them straight to the folder you name. Where `--json` gives a font file’s path, the tools give only its name. The agent still sees the paths of your locations, and of what you export. An agent app that can read files on your Mac could still look for font files itself, as for any other file: Cicero asks it not to, but can’t stop it.
 - **Moving fonts to the Trash:** `trash` opens Cicero, and Cicero asks you there. The agent can’t answer for you.
 - **Pictures** from `compare` go in the temporary folder, or where `png` says (not with `--read-only`), and to the agent up to 8000 pixels high and wide. For a larger picture, the agent gets only its path.

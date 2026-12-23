@@ -1,9 +1,11 @@
 import AppKit
+import CiceroCommands
 import SwiftUI
 
 struct ToolsSettings: View {
     @Environment(AppModel.self) private var model
-    @AppStorage("mcp.copiesReadOnly") private var readOnly = false
+    @AppStorage(AgentAccess.defaultsKey) private var allowsAgents = true
+    @State private var serverStarts: Bool?
     @State private var completion: TabCompletion.State?
     @State private var isTurningOnCompletion = false
     @State private var completionFailure: String?
@@ -13,6 +15,34 @@ struct ToolsSettings: View {
 
     var body: some View {
         Form {
+            Section("MCP") {
+                Toggle(isOn: $allowsAgents) {
+                    Text("Allow AI agents to use Cicero")
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(status.color)
+                            .frame(width: 8, height: 8)
+                        Text(status.text)
+                    }
+                }
+                if allowsAgents, serverStarts != false {
+                    LabeledContent {
+                        Menu("Copy Setup") {
+                            ForEach(AgentSetup.allCases) { app in
+                                Button(app.name) { copy(app) }
+                            }
+                        }
+                        .fixedSize()
+                    } label: {
+                        Text("Add Cicero to your agent app")
+                        if let copied {
+                            Text(copied.explanation)
+                        } else {
+                            Text("[How it works](https://github.com/opr-inzn/cicero/blob/main/help/command-line.md#use-it-in-claude-and-codex)")
+                        }
+                    }
+                }
+            }
             Section("CLI") {
                 LabeledContent {
                     if tool.installed {
@@ -23,59 +53,39 @@ struct ToolsSettings: View {
                             .disabled(tool.isWorking)
                     }
                 } label: {
-                    Text(tool.installed ? "The Cicero CLI is installed" : "Cicero CLI")
-                    Text(tool.installed ? "In Terminal, type cicero --help." : "Find, check and change your fonts from Terminal and scripts.")
+                    Text("Cicero in Terminal")
+                    Text(tool.installed ? "Installed. Type cicero --help to start." : "Not installed")
                 }
-                if tool.installed, let completion {
+                if tool.installed, let completion, !completion.isOn, !TabCompletion.hasLine(completion.file) {
                     LabeledContent {
-                        if completion.isOn {
-                            Text("On")
-                        } else if TabCompletion.hasLine(completion.file) {
-                            Text("Off")
-                        } else {
-                            Button("Turn On") { turnOnCompletion(completion.file) }
-                                .disabled(isTurningOnCompletion)
-                        }
+                        Button("Turn On") { turnOnCompletion(completion.file) }
+                            .disabled(isTurningOnCompletion)
                     } label: {
-                        Text("Tab completion in Terminal")
-                        if !completion.isOn, !TabCompletion.hasLine(completion.file) {
-                            Text("Cicero adds a line to \((completion.file.path as NSString).abbreviatingWithTildeInPath). It takes effect in new Terminal windows.")
-                        }
+                        Text("Tab completion")
+                        Text("Adds a line to \((completion.file.path as NSString).abbreviatingWithTildeInPath).")
                     }
                 }
-            }
-            Section {
-                ForEach(AgentSetup.allCases) { app in
-                    LabeledContent {
-                        Button(copied == app ? String(localized: "Copied") : app.copyTitle) { copy(app) }
-                    } label: {
-                        Text(app.name)
-                        Text(app.explanation)
-                    }
-                }
-                Toggle(isOn: $readOnly) {
-                    Text("Only find and check")
-                    Text("Agents get no tools that change your library. This applies to what you copy from now on, not to agents you already set up.")
-                }
-            } header: {
-                Text("MCP")
-                Text("AI agents can find, compare and organize your fonts with Cicero’s MCP server. It works without the CLI installed.")
             }
         }
         .formStyle(.grouped)
+        .task { serverStarts = await AgentAccess.serverStarts(CommandLineTool.tool) }
         .task(id: tool.installed) {
             completion = tool.installed ? await TabCompletion.state() : nil
         }
-        .task(id: copied) {
-            guard copied != nil, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
-            copied = nil
-        }
-        .onChange(of: readOnly) { copied = nil }
         .alert("Couldn’t Turn On Tab Completion", isPresented: Binding(get: { completionFailure != nil }, set: { if !$0 { completionFailure = nil } }),
                presenting: completionFailure) { _ in
             Button("OK", role: .cancel) {}
         } message: { place in
             Text("Add this line to \(place):\n\n\(TabCompletion.line)")
+        }
+    }
+
+    private var status: (color: Color, text: String) {
+        if !allowsAgents { return (.gray, String(localized: "Off")) }
+        switch serverStarts {
+        case nil: return (.gray, String(localized: "Checking"))
+        case true?: return (.green, String(localized: "Ready"))
+        case false?: return (.red, String(localized: "Couldn’t start. Reinstall Cicero."))
         }
     }
 
@@ -90,10 +100,10 @@ struct ToolsSettings: View {
     }
 
     private func copy(_ app: AgentSetup) {
-        guard let tool = CommandLineTool.tool else { return model.showToast(String(localized: "This build of Cicero doesn’t include the CLI")) }
+        guard let tool = CommandLineTool.tool else { return }
         guard ApplicationsFolder.isInApplicationsFolder else { return ApplicationsFolder.offerToMove(forOpenAtLogin: false) }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(app.text(tool: tool, readOnly: readOnly), forType: .string)
+        NSPasteboard.general.setString(app.text(tool: tool), forType: .string)
         copied = app
     }
 }

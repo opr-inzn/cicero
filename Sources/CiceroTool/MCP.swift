@@ -36,6 +36,9 @@ struct MCPServer: AsyncParsableCommand {
             guard let tool = tools.first(where: { $0.tool.name == parameters.name }) else {
                 return MCPTools.failure(CommandError(.invalidArgument, "There’s no tool named \(parameters.name)."))
             }
+            guard AgentAccess.isAllowed(.current()) else {
+                return MCPTools.failure(CommandError(.failed, "Cicero doesn’t allow AI agents. The user can turn on “Allow AI agents to use Cicero” in Cicero’s settings, under CLI & MCP."))
+            }
             return await MCPTools.call(tool, parameters.arguments ?? [:])
         }
         try await server.start(transport: StdioTransport(input: .standardInput, output: FileDescriptor(rawValue: output)))
