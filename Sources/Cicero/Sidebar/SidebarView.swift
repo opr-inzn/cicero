@@ -749,7 +749,10 @@ private struct SidebarRowMenu: View {
             }
         case .classification(let name):
             Button("Rename", systemImage: "pencil") {
-                model.prompt(String(localized: "Rename Classification"), text: name, confirm: String(localized: "Rename")) { model.renameClassification(name, to: $0) }
+                let shown = Classification.localizedName(name)
+                model.prompt(String(localized: "Rename Classification"), text: shown, confirm: String(localized: "Rename")) { new in
+                    if new.trimmingCharacters(in: .whitespacesAndNewlines) != shown { model.renameClassification(name, to: new) }
+                }
             }
         case .characterSet:
             if let set = customSets(rows).first {
