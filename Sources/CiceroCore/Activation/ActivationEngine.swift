@@ -22,31 +22,36 @@ extension FontRegistrar {
 }
 
 public struct CoreTextRegistrar: FontRegistrar {
-    public init() {}
+    private let onLateCompletion: (@Sendable (Set<String>) -> Void)?
+
+    public init(onLateCompletion: (@Sendable (Set<String>) -> Void)? = nil) {
+        self.onLateCompletion = onLateCompletion
+    }
 
     private static func fontdTimeout(for count: Int) -> TimeInterval { 15 + 0.05 * Double(count) }
 
+    private static func deduplicated(_ urls: [URL]) -> [URL] {
+        var seen = Set<String>()
+        seen.reserveCapacity(urls.count)
+        return urls.filter { seen.insert($0.path(percentEncoded: false)).inserted }
+    }
+
     public func register(_ urls: [URL], scope: CTFontManagerScope) async -> Set<String> {
+        let unique = Self.deduplicated(urls)
         // fontd isn't held back by Cicero's stop on downloads: given a file a cloud service took off the Mac, it would download it.
-        let online = Set(urls.lazy.map { $0.path(percentEncoded: false) }.filter(Reachability.isOnlineOnly))
-        let urls = online.isEmpty ? urls : urls.filter { !online.contains($0.path(percentEncoded: false)) }
+        let online = Set(unique.lazy.map { $0.path(percentEncoded: false) }.filter(Reachability.isOnlineOnly))
+        let urls = online.isEmpty ? unique : unique.filter { !online.contains($0.path(percentEncoded: false)) }
         guard !urls.isEmpty else { return online }
-        let result = await Self.perform(urls, ignoring: .alreadyRegistered, undone: { !Self.isActive($0) }) { handler in
+        let late = onLateCompletion
+        let result = await Self.perform(urls, ignoring: .alreadyRegistered, undone: { !Self.isActive($0, scope: scope) }, onLate: late) { handler in
             CTFontManagerRegisterFontURLs(urls as CFArray, scope, true, handler)
-        }
-        if result.timedOut, !result.failed.isEmpty {
-            // fontd may still turn on the files it hadn't by then. They're taken back without waiting, as fontd may not be answering.
-            let late = urls.filter { result.failed.contains($0.path(percentEncoded: false)) }
-            DispatchQueue.global(qos: .utility).async {
-                CTFontManagerUnregisterFontURLs(late as CFArray, scope) { _, _ in true }
-            }
         }
         let ignored = Self.given(result.ignored, among: urls)
         let failed = Self.given(result.failed, among: urls)
         // A file turned off in macOS stays off when registered again, and so does a new one registered for good where a file turned off was a moment ago, until fontd notices the old one went.
         let candidates = urls.filter { url in
             let path = url.path(percentEncoded: false)
-            return !failed.contains(path) && (ignored.contains(path) || scope == .persistent) && !isActive(url)
+            return !failed.contains(path) && (ignored.contains(path) || scope == .persistent) && !isActive(url, scope: scope)
         }
         if !candidates.isEmpty {
             let off = Self.offListPaths()
@@ -60,14 +65,16 @@ public struct CoreTextRegistrar: FontRegistrar {
     }
 
     public func unregister(_ urls: [URL], scope: CTFontManagerScope) async -> Set<String> {
+        let urls = Self.deduplicated(urls)
         guard !urls.isEmpty else { return [] }
-        let failed = await Self.perform(urls, ignoring: .notRegistered, undone: { Self.isActive($0) }) { handler in
+        let failed = await Self.perform(urls, ignoring: .notRegistered, undone: { Self.isActive($0, scope: scope) }, onLate: onLateCompletion) { handler in
             CTFontManagerUnregisterFontURLs(urls as CFArray, scope, handler)
         }.failed
         return Self.given(failed, among: urls)
     }
 
     public func unregisterNow(_ urls: [URL], scope: CTFontManagerScope) {
+        let urls = Self.deduplicated(urls)
         guard !urls.isEmpty else { return }
         let finished = DispatchSemaphore(value: 0)
         CTFontManagerUnregisterFontURLs(urls as CFArray, scope) { _, done in
@@ -78,19 +85,28 @@ public struct CoreTextRegistrar: FontRegistrar {
     }
 
     public func setEnabled(_ urls: [URL], _ enabled: Bool) async -> Set<String> {
+        let urls = Self.deduplicated(urls)
         guard !urls.isEmpty else { return [] }
+        let allPaths = Set(urls.map { $0.path(percentEncoded: false) })
+        let late = onLateCompletion
         let timedOut = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
-            let resumed = OSAllocatedUnfairLock(initialState: false)
-            let resume: @Sendable (Bool) -> Void = { timedOut in
-                guard resumed.withLock({ let first = !$0; $0 = true; return first }) else { return }
-                continuation.resume(returning: timedOut)
+            let state = OSAllocatedUnfairLock(initialState: (resumed: false, timedOut: false))
+            let resume: @Sendable (Bool) -> Bool = { timedOut in
+                let shouldResume = state.withLock { s -> Bool in
+                    if s.resumed { return false }
+                    s.resumed = true
+                    s.timedOut = timedOut
+                    return true
+                }
+                if shouldResume { continuation.resume(returning: timedOut) }
+                return shouldResume
             }
             DispatchQueue.global(qos: .userInitiated).async {
                 Self.setEnabledNow(urls, enabled)
-                resume(false)
+                if !resume(false), state.withLock(\.timedOut) { late?(allPaths) }
             }
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.fontdTimeout(for: urls.count)) {
-                resume(true)
+                _ = resume(true)
             }
         }
         if timedOut {
@@ -99,15 +115,11 @@ public struct CoreTextRegistrar: FontRegistrar {
         let parentLinks = Self.parentLinkedPrefixes(for: urls)
         var pending = urls.filter { Self.isActive($0, parentLinks: parentLinks) != enabled }
         let deadline = ContinuousClock.now + .seconds(1)
-        var cancelled = false
         while !pending.isEmpty, ContinuousClock.now < deadline {
-            do { try await Task.sleep(for: .milliseconds(50)) } catch {
-                cancelled = true
-                break
-            }
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { break }
             pending = pending.filter { Self.isActive($0, parentLinks: parentLinks) != enabled }
         }
-        return cancelled ? [] : Set(pending.map { $0.path(percentEncoded: false) })
+        return Set(pending.map { $0.path(percentEncoded: false) })
     }
 
     private static func boundedPending(_ urls: [URL], enabled: Bool, timeout: TimeInterval) async -> Set<String> {
@@ -230,11 +242,22 @@ public struct CoreTextRegistrar: FontRegistrar {
         Self.isActive(url)
     }
 
+    public func isActive(_ url: URL, scope: CTFontManagerScope) -> Bool {
+        Self.isActive(url, scope: scope)
+    }
+
     private static func isActive(_ url: URL) -> Bool {
         if CTFontManagerGetScopeForURL(url as CFURL) != .none { return true }
         // CoreText knows a file registered through a symlink only by its path with the symlink resolved.
         return LibraryScanner.linkedPaths(url.path(percentEncoded: false)).contains { path in
             CTFontManagerGetScopeForURL(URL(fileURLWithPath: path, isDirectory: false) as CFURL) != .none
+        }
+    }
+
+    private static func isActive(_ url: URL, scope: CTFontManagerScope) -> Bool {
+        if CTFontManagerGetScopeForURL(url as CFURL) == scope { return true }
+        return LibraryScanner.linkedPaths(url.path(percentEncoded: false)).contains { path in
+            CTFontManagerGetScopeForURL(URL(fileURLWithPath: path, isDirectory: false) as CFURL) == scope
         }
     }
 
@@ -255,10 +278,12 @@ public struct CoreTextRegistrar: FontRegistrar {
 
     private static func perform(
         _ urls: [URL], ignoring ignored: CTFontManagerError, undone: @escaping @Sendable (URL) -> Bool,
+        onLate: (@Sendable (Set<String>) -> Void)? = nil,
         _ start: @escaping @Sendable (@escaping (CFArray, Bool) -> Bool) -> Void
     ) async -> FailureCollector.Result {
-        await withCheckedContinuation { continuation in
-            let collector = FailureCollector(ignoring: ignored, continuation: continuation)
+        let allPaths = Set(urls.map { $0.path(percentEncoded: false) })
+        return await withCheckedContinuation { continuation in
+            let collector = FailureCollector(ignoring: ignored, allPaths: allPaths, onLate: onLate, continuation: continuation)
             DispatchQueue.global(qos: .userInitiated).async {
                 guard collector.isWaiting else { return }
                 start { errors, done in
@@ -272,8 +297,7 @@ public struct CoreTextRegistrar: FontRegistrar {
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout) {
                 guard collector.isWaiting else { return }
                 // Asking about each file takes fontd too, which may not answer either.
-                let all = Set(urls.map { $0.path(percentEncoded: false) })
-                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 5) { collector.finish(failing: all, timedOut: true) }
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 5) { collector.finish(failing: allPaths, timedOut: true) }
                 collector.finish(failing: Set(urls.filter(undone).map { $0.path(percentEncoded: false) }), timedOut: true)
             }
         }
@@ -284,12 +308,17 @@ public struct CoreTextRegistrar: FontRegistrar {
 
         private let lock = NSLock()
         private let ignoredCode: CTFontManagerError
+        private let allPaths: Set<String>
+        private let onLate: (@Sendable (Set<String>) -> Void)?
         private var continuation: CheckedContinuation<Result, Never>?
+        private var didTimeOut = false
         private var failed = Set<String>()
         private var ignored = Set<String>()
 
-        init(ignoring: CTFontManagerError, continuation: CheckedContinuation<Result, Never>) {
+        init(ignoring: CTFontManagerError, allPaths: Set<String>, onLate: (@Sendable (Set<String>) -> Void)?, continuation: CheckedContinuation<Result, Never>) {
             ignoredCode = ignoring
+            self.allPaths = allPaths
+            self.onLate = onLate
             self.continuation = continuation
         }
 
@@ -312,13 +341,34 @@ public struct CoreTextRegistrar: FontRegistrar {
         }
 
         func finish(failing extra: Set<String> = [], timedOut: Bool = false) {
-            let resume = lock.withLock { () -> (CheckedContinuation<Result, Never>, Result)? in
-                guard let continuation else { return nil }
-                self.continuation = nil
-                return (continuation, (failed.union(extra), ignored, timedOut))
+            enum Action {
+                case resume(CheckedContinuation<Result, Never>, Result)
+                case notifyLate
+                case ignore
             }
-            guard let (continuation, result) = resume else { return }
-            continuation.resume(returning: result)
+            let action: Action = lock.withLock {
+                if let continuation {
+                    self.continuation = nil
+                    if timedOut { didTimeOut = true }
+                    return .resume(continuation, (failed.union(extra), ignored, timedOut))
+                }
+                if !timedOut && didTimeOut {
+                    didTimeOut = false
+                    return .notifyLate
+                }
+                return .ignore
+            }
+            switch action {
+            case .resume(let continuation, let result):
+                continuation.resume(returning: result)
+            case .notifyLate:
+                if let onLate {
+                    let paths = allPaths
+                    DispatchQueue.global(qos: .utility).async { onLate(paths) }
+                }
+            case .ignore:
+                break
+            }
         }
     }
 }
@@ -1228,18 +1278,14 @@ public struct ActivationEngine: Sendable {
         var stuck = await registrar.register(paths.map(Self.url), scope: scope)
         Signposts.activation.endInterval("Register", signpost)
         let confirming = Signposts.activation.beginInterval("Confirm")
-        var pending = paths.filter { !stuck.contains($0) && !registrar.isActive(Self.url($0)) }
+        var pending = paths.filter { !stuck.contains($0) && !registrar.isActive(Self.url($0), scope: scope) }
         // A file CoreText took without an error can show as on only a moment later.
         let deadline = ContinuousClock.now + confirmationWait
-        var cancelled = false
         while !pending.isEmpty, ContinuousClock.now < deadline {
-            do { try await Task.sleep(for: .milliseconds(50)) } catch {
-                cancelled = true
-                break
-            }
-            pending = pending.filter { !registrar.isActive(Self.url($0)) }
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { break }
+            pending = pending.filter { !registrar.isActive(Self.url($0), scope: scope) }
         }
-        if !cancelled { stuck.formUnion(pending) }
+        stuck.formUnion(pending)
         Signposts.activation.endInterval("Confirm", confirming)
         return stuck
     }
