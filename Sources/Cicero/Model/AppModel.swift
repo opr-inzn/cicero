@@ -670,7 +670,14 @@ final class AppModel {
             }
         }
         let show: @Sendable (Library) async -> Void = { [weak self] part in
-            if await MainActor.run(body: { self?.appliedSearch.isEmpty == false }) { part.prepareSearch() }
+            let prep = await MainActor.run { [weak self] () -> (search: Bool, folders: [WatchedFolder], expanded: Set<UUID>)? in
+                guard let self, self.runningScan?.id == id else { return nil }
+                let trees = self.folderTreePreparation()
+                return (!self.appliedSearch.isEmpty, trees.folders, trees.expanded)
+            }
+            guard let prep else { return }
+            if prep.search { part.prepareSearch() }
+            Self.prepareFolderTrees(in: part, folders: prep.folders, expanded: prep.expanded)
             await MainActor.run { self?.showPart(part, scan: id) }
         }
         let restoring = restoring
@@ -684,7 +691,15 @@ final class AppModel {
                 case .files(let changes): try await scanner.scan(input, changes: changes, progress: report, showingParts: show)
                 case .fontd(let except): try await scanner.scan(input, keepingWalksExcept: except, progress: report, showingParts: show)
                 }
-                if await MainActor.run(body: { !Task.isCancelled && self?.appliedSearch.isEmpty == false }) { library.prepareSearch() }
+                let prep = await MainActor.run { [weak self] () -> (search: Bool, folders: [WatchedFolder], expanded: Set<UUID>)? in
+                    guard !Task.isCancelled, let self else { return nil }
+                    let trees = self.folderTreePreparation()
+                    return (!self.appliedSearch.isEmpty, trees.folders, trees.expanded)
+                }
+                if let prep {
+                    if prep.search { library.prepareSearch() }
+                    Self.prepareFolderTrees(in: library, folders: prep.folders, expanded: prep.expanded)
+                }
                 await MainActor.run {
                     guard !Task.isCancelled else { return }
                     self?.finishScan(id)
@@ -701,6 +716,25 @@ final class AppModel {
             }
         }
         return id
+    }
+
+    private func folderTreePreparation() -> (folders: [WatchedFolder], expanded: Set<UUID>) {
+        let folders = data.folders.filter { data.showsSubfolders(for: $0) }
+        var expanded = Set(folders.filter { isLocationExpanded($0.id) }.map(\.id))
+        for item in selectedItems {
+            if case .subfolder(let id, _) = item { expanded.insert(id) }
+        }
+        return (folders, expanded)
+    }
+
+    private nonisolated static func prepareFolderTrees(in library: Library, folders: [WatchedFolder], expanded: Set<UUID>) {
+        for folder in folders {
+            if expanded.contains(folder.id) {
+                _ = library.folderTree(for: folder.id)
+            } else {
+                _ = library.hasSubfolders(in: folder)
+            }
+        }
     }
 
     private func showProgress(check: Bool) {
@@ -870,7 +904,11 @@ final class AppModel {
             refreshGroups()
             updateCoverage()
             updateProblems()
-            Task.detached(priority: .utility) { new.prepareSearch() }
+            let treeFolders = data.folders.filter { data.showsSubfolders(for: $0) }
+            Task.detached(priority: .utility) {
+                new.prepareSearch()
+                for folder in treeFolders { _ = new.folderTree(for: folder.id) }
+            }
             return
         }
         // Not the part shown while reading: fonts already in it would count neither as added nor as turned on.
@@ -912,7 +950,11 @@ final class AppModel {
             updateMeasurements(from: previous.families, to: new.families)
         }
         updateProblems()
-        Task.detached(priority: .utility) { new.prepareSearch() }
+        let treeFolders = data.folders.filter { data.showsSubfolders(for: $0) }
+        Task.detached(priority: .utility) {
+            new.prepareSearch()
+            for folder in treeFolders { _ = new.folderTree(for: folder.id) }
+        }
     }
 
     private func fixGoneSubfolderSelection(in library: Library) {
