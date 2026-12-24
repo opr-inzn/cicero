@@ -77,10 +77,12 @@ public struct FontExporter: Sendable {
     public init() {}
 
     @concurrent
-    public func export(_ plan: FontExportPlan, to destination: URL, format: FontExportFormat, keeping kept: [String] = []) async throws -> URL {
+    public func export(_ plan: FontExportPlan, to destination: URL, format: FontExportFormat, keeping kept: [String] = [],
+                       appFolders: [WatchedFolder]? = nil) async throws -> URL {
         let fm = FileManager.default
         // The exported files are kept too: replacing a folder that holds them would move the library's own fonts to the Trash.
-        let replacement = try ItemReplacement(for: destination, keeping: kept + plan.items.flatMap(\.paths))
+        let replacement = try ItemReplacement(for: destination, keeping: kept + plan.items.flatMap(\.paths),
+                                              appFolders: appFolders ?? WatchedFolder.appFontFolders())
         defer { replacement.discard() }
         switch format {
         case .folder:
@@ -98,9 +100,9 @@ public struct FontExporter: Sendable {
     }
 
     // An export or backup must never move any of these to the Trash to make room.
-    public static func keptPaths(in library: Library, data: UserData, locations: Locations,
-                                 appFolders: [WatchedFolder] = WatchedFolder.appFontFolders()) -> [String] {
-        var paths = keptFolders(data: data, locations: locations, appFolders: appFolders)
+    public static func keptPaths(in library: Library, data: UserData, locations: Locations) -> [String] {
+        var paths = [locations.userFonts.path, locations.allUsersFonts.path, locations.support.path, locations.inactiveFolder.path]
+            + data.scannedFolders(appFolders: []).map(\.path)
         for family in library.families {
             for face in family.faces { paths += [face.face.path] + face.otherCopies }
         }
@@ -111,12 +113,6 @@ public struct FontExporter: Sendable {
         paths += records.installedCopies.flatMap { [$0.key, $0.value] }
         paths += records.appFolderOrigins.flatMap { [$0.key, $0.value] }
         return paths
-    }
-
-    static func keptFolders(data: UserData, locations: Locations, appFolders: [WatchedFolder] = WatchedFolder.appFontFolders()) -> [String] {
-        [locations.userFonts.path, locations.allUsersFonts.path, locations.support.path, locations.inactiveFolder.path]
-            // Adobe's proofing folders and their fonts are kept even while hidden, or replacing a folder could move them to the Trash.
-            + (data.scannedFolders(appFolders: []) + appFolders).map(\.path) + appFolders.flatMap { LibraryScanner.fontFiles(in: $0.url) }
     }
 
     private static func copy(_ plan: FontExportPlan, into folder: URL) throws {

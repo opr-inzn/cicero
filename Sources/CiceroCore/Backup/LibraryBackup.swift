@@ -199,8 +199,9 @@ public struct LibraryBackup: Sendable {
     ) async throws {
         let fm = FileManager.default
         // Never replace an item that is or holds a font in the backup, a Fonts folder, Cicero's folder or a watched folder: it would go to the Trash.
-        let kept = FontExporter.keptFolders(data: userData, locations: locations) + fonts.map { expand($0.path) } + kept
-        let replacement = try ItemReplacement(for: destination, keeping: kept)
+        let kept = [locations.userFonts.path, locations.allUsersFonts.path, locations.support.path, locations.inactiveFolder.path]
+            + userData.scannedFolders(appFolders: []).map(\.path) + fonts.map { expand($0.path) } + kept
+        let replacement = try ItemReplacement(for: destination, keeping: kept, appFolders: WatchedFolder.appFontFolders(home: home))
         defer { replacement.discard() }
         let bytes = includeFonts ? fonts.reduce(Int64(0)) { $0 + max(0, $1.size) } : 0
         try Self.checkSpace([(fm.temporaryDirectory, bytes), (replacement.staged.deletingLastPathComponent(), bytes)])
