@@ -802,12 +802,14 @@ final class AppModel {
                 try Task.checkCancellation()
                 let sharedRoot = input.syncing ? input.folders.first { $0.id == WatchedFolder.fontLibraryID }?.path : nil
                 let rows = await self?.prepare(library)
+                guard !Task.isCancelled, let previous = await self?.library else { return }
+                let changes = library.activationChanges(since: previous)
                 await MainActor.run {
-                    guard !Task.isCancelled else { return }
+                    guard !Task.isCancelled, self?.scanCount == id, self?.library.hasSameSnapshot(as: previous) == true else { return }
                     self?.adoptFontRowDetails(rows)
                     self?.finishScan(id)
                     if let self, self.syncOn, let sharedRoot, sharedRoot == self.data.fontLibrary?.path { self.scannedShared = true }
-                    self?.apply(library, scan: id)
+                    self?.apply(library, scan: id, changes: changes)
                 }
             } catch is CancellationError {
             } catch {
@@ -1035,7 +1037,7 @@ final class AppModel {
         rebuildScanID = rescan()
     }
 
-    private func apply(_ new: Library, scan id: Int) {
+    private func apply(_ new: Library, scan id: Int, changes: Library.ActivationChanges) {
         let signpost = Signposts.library.beginInterval("Apply")
         defer { Signposts.library.endInterval("Apply", signpost) }
         #if CICERO_MEASURE
@@ -1079,12 +1081,11 @@ final class AppModel {
             return
         }
         let previous = library
-        if !store.isReadOnly { data.recordActivations(from: library, to: new) }
-        let away = Set(library.onlineOnlyFiles.values.joined()).union(library.neverOnDisk).union(library.offlinePaths)
+        if !store.isReadOnly, !changes.activated.isEmpty { data.recordActivations(changes.activated) }
         library = new
         if searchText.isEmpty { suggestedFamiliesCache = nil }
         applyingScan = id
-        if !store.isReadOnly { activateAddedFonts(since: previous, turnedOn: turnOnDownloaded(), away: away) }
+        if !store.isReadOnly { activateAddedFonts(changes, since: previous, turnedOn: turnOnDownloaded()) }
         applyingScan = nil
         fixGoneSubfolderSelection(in: new)
         endScan(id)
@@ -1153,28 +1154,23 @@ final class AppModel {
         }
     }
 
-    private func activateAddedFonts(since previous: Library, turnedOn: Set<String>, away: Set<String>) {
-        guard job != .restoring, !previous.families.isEmpty || !turnedOn.isEmpty || !away.isEmpty else { return }
+    private func activateAddedFonts(_ changes: Library.ActivationChanges, since previous: Library, turnedOn: Set<String>) {
+        let away = changes.away
+        guard job != .restoring, !changes.added.isEmpty, !previous.families.isEmpty || !turnedOn.isEmpty || !away.isEmpty else { return }
         guard (data.activatesLocationFonts && !data.folders.isEmpty) ||
                 (quietEverywhere == nil && !away.isDisjoint(with: data.records.inPlace)) else { return }
-        let changed = library.families.filter { family in previous.family(family.id).map { !$0.isIdentical(to: family) } ?? true }
-        let unseen = changed.flatMap { family in
-            let former = Set(previous.family(family.id)?.faces.map(\.face.path) ?? [])
-            return family.faces.filter { !former.contains($0.face.path) && !turnedOn.contains($0.face.path) }
-        }
-        guard !unseen.isEmpty else { return }
-        let known = Set(previous.families.lazy.flatMap(\.faces).map(\.face.path)).union(turnedOn)
+        let unseen = changes.added
         let ownDownloads = Set(downloadingPaths.values.joined()).union(downloadedBefore.keys)
         let linked = data.folders.filter { $0.appName != nil || !$0.apps.isEmpty }
         let active = data.activatesLocationFonts ? data.folders.filter { !linked.contains($0) && quietLocations[$0.id] == nil } : []
         let quiet = data.folders.filter { quietLocations[$0.id] != nil }.flatMap { FolderPath.prefixes(of: $0) }
-        let back = quietEverywhere != nil ? [] : away.intersection(data.records.inPlace).subtracting(known).subtracting(ownDownloads).filter { path in !quiet.contains(where: path.hasPrefix) }
+        let back = quietEverywhere != nil ? [] : away.intersection(data.records.inPlace).subtracting(turnedOn).subtracting(ownDownloads).filter { path in !quiet.contains(where: path.hasPrefix) }
         guard !active.isEmpty || !back.isEmpty else { return }
         let isLinked = linkedToApps()
         var seen = Set<FaceID>()
         var faces = active.isEmpty ? [] : self.faces(in: active, of: unseen).filter { face in
             let path = face.face.path
-            return !known.contains(path) && !ownDownloads.contains(path) && (!away.contains(path) || data.records.inPlace.contains(path)) && !isLinked(path)
+            return !turnedOn.contains(path) && !ownDownloads.contains(path) && (!away.contains(path) || data.records.inPlace.contains(path)) && !isLinked(path)
         }
         if !back.isEmpty {
             faces += unseen.filter { face in

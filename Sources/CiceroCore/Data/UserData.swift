@@ -228,14 +228,12 @@ public struct UserData: Codable, Equatable, Sendable {
 
     public var namedFolders: [WatchedFolder] { folders.map(named) }
 
-    public mutating func recordActivations(from old: Library, to new: Library, at date: Date = Date()) {
-        guard !old.families.isEmpty else { return }
-        for family in new.families where family.hasActive && family.state != .system && !old.offlineFamilies.contains(family.id) {
-            if old.family(family.id)?.hasActive == true { continue }
-            var history = activations[family.id] ?? ActivationHistory()
+    public mutating func recordActivations(_ names: [String], at date: Date = Date()) {
+        for name in names {
+            var history = activations[name] ?? ActivationHistory()
             history.count += 1
             history.last = date
-            activations[family.id] = history
+            activations[name] = history
         }
     }
 
@@ -250,6 +248,36 @@ public struct UserData: Codable, Equatable, Sendable {
     public func tags(of family: String, in order: [String]) -> [String] {
         guard let names = familyTags[family], !names.isEmpty else { return [] }
         return order.filter(names.contains)
+    }
+}
+
+extension Library {
+    public struct ActivationChanges: Sendable {
+        public let activated: [String]
+        public let added: [LibraryFace]
+        public let away: Set<String>
+    }
+
+    public func activationChanges(since old: Library) -> ActivationChanges {
+        guard !hasSameSnapshot(as: old) else { return ActivationChanges(activated: [], added: [], away: []) }
+        let away = Set(old.onlineOnlyFiles.values.joined()).union(old.neverOnDisk).union(old.offlinePaths)
+        var activated: [String] = []
+        var added: [LibraryFace] = []
+        for family in families {
+            let previous = old.family(family.id)
+            if let previous, previous.isIdentical(to: family) { continue }
+            if !old.families.isEmpty, family.hasActive, family.state != .system,
+               !old.offlineFamilies.contains(family.id), previous?.hasActive != true {
+                activated.append(family.id)
+            }
+            let former = Set(previous?.faces.map(\.face.path) ?? [])
+            added.append(contentsOf: family.faces.filter { !former.contains($0.face.path) })
+        }
+        if !added.isEmpty {
+            let known = Set(old.families.lazy.flatMap(\.faces).map(\.face.path))
+            added.removeAll { known.contains($0.face.path) }
+        }
+        return ActivationChanges(activated: activated, added: added, away: away)
     }
 }
 
