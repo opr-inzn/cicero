@@ -2,6 +2,7 @@ import Foundation
 import Synchronization
 
 public final class UserDataStore: Sendable {
+    private let supportURL: URL
     private let fileURL: URL
     private let queue = DispatchQueue(label: "Cicero.UserDataStore", qos: .utility)
     private let pending = Mutex<Pending>(Pending())
@@ -16,6 +17,7 @@ public final class UserDataStore: Sendable {
     static let coalescingDelay: TimeInterval = 0.25
 
     public init(locations: Locations) {
+        supportURL = locations.support
         fileURL = locations.support.appendingPathComponent("user-data.json", isDirectory: false)
     }
 
@@ -60,7 +62,7 @@ public final class UserDataStore: Sendable {
         let fm = FileManager.default
         for number in 1...1000 {
             let name = number == 1 ? "user-data.unreadable.json" : "user-data.unreadable \(number).json"
-            let destination = fileURL.deletingLastPathComponent().appendingPathComponent(name, isDirectory: false)
+            let destination = supportURL.appendingPathComponent(name, isDirectory: false)
             guard !fm.fileExists(atPath: destination.path) else { continue }
             return (try? fm.moveItem(at: fileURL, to: destination)) != nil
         }
@@ -73,7 +75,7 @@ public final class UserDataStore: Sendable {
             pending.generation += 1
             return pending.generation
         }
-        queue.asyncAfter(deadline: .now() + Self.coalescingDelay) { [self] in writePending(for: generation) }
+        queue.asyncAfter(deadline: .now() + Self.coalescingDelay) { [self] in writePending(for: generation, durably: false) }
     }
 
     public func onFailedWrite(_ handler: @escaping @Sendable () -> Void) {
@@ -82,14 +84,32 @@ public final class UserDataStore: Sendable {
 
     @discardableResult
     public func flush(durably: Bool = false) -> Bool {
-        queue.sync { writePending(for: nil) && (!durably || Self.syncToDisk(fileURL)) }
+        queue.sync { flushOnQueue(durably: durably) }
     }
 
     public func flushAsync(durably: Bool = false, completion: (@Sendable (Bool) -> Void)? = nil) {
         queue.async { [self] in
-            let saved = writePending(for: nil) && (!durably || Self.syncToDisk(fileURL))
+            let saved = flushOnQueue(durably: durably)
             completion?(saved)
         }
+    }
+
+    public func flushDurably() async -> Bool {
+        await withCheckedContinuation { continuation in
+            flushAsync(durably: true) { continuation.resume(returning: $0) }
+        }
+    }
+
+    private func flushOnQueue(durably: Bool) -> Bool {
+        let hadPending = pending.withLock { $0.data != nil }
+        guard writePending(for: nil, durably: durably) else { return false }
+        if durably && !hadPending {
+            var info = stat()
+            if lstat(fileURL.path, &info) == 0 {
+                return Self.syncToDisk(fileURL) && Self.syncDirectory(supportURL)
+            }
+        }
+        return true
     }
 
     public static func syncToDisk(_ url: URL) -> Bool {
@@ -99,16 +119,67 @@ public final class UserDataStore: Sendable {
         return fcntl(file, F_FULLFSYNC) == 0 || fsync(file) == 0
     }
 
+    public static func syncDirectory(_ url: URL) -> Bool {
+        let dir = open(url.path, O_RDONLY)
+        guard dir >= 0 else { return false }
+        defer { close(dir) }
+        return fcntl(dir, F_FULLFSYNC) == 0 || fsync(dir) == 0
+    }
+
+    static func writeAll(_ data: Data, to fd: Int32) -> Bool {
+        data.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress else { return true }
+            var written = 0
+            while written < raw.count {
+                let n = Darwin.write(fd, base.advanced(by: written), raw.count - written)
+                if n > 0 {
+                    written += n
+                } else if n < 0 && errno == EINTR {
+                    continue
+                } else {
+                    return false
+                }
+            }
+            return true
+        }
+    }
+
+    static func syncDescriptor(_ fd: Int32) -> Bool {
+        fcntl(fd, F_FULLFSYNC) == 0 || fsync(fd) == 0
+    }
+
+    static func writeAtomically(_ data: Data, to destination: URL, in dir: URL, syncDirectory: Bool) -> Bool {
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        } catch {
+            return false
+        }
+        let temp = dir.appendingPathComponent(".\(destination.lastPathComponent)-\(UUID().uuidString).tmp", isDirectory: false)
+        let fd = open(temp.path, O_CREAT | O_EXCL | O_WRONLY, 0o644)
+        guard fd >= 0 else { return false }
+        let wrote = writeAll(data, to: fd) && syncDescriptor(fd)
+        let closed = close(fd) == 0
+        guard wrote, closed else {
+            unlink(temp.path)
+            return false
+        }
+        guard rename(temp.path, destination.path) == 0 else {
+            unlink(temp.path)
+            return false
+        }
+        return !syncDirectory || Self.syncDirectory(dir)
+    }
+
     @discardableResult
-    private func writePending(for generation: Int?) -> Bool {
+    private func writePending(for generation: Int?, durably: Bool) -> Bool {
         let taken = pending.withLock { pending -> (data: UserData, generation: Int)? in
             if let generation, generation != pending.generation { return nil }
             return pending.data.map { ($0, pending.generation) }
         }
         guard let taken else { return true }
         guard !isReadOnly else { return false }
-        // Cleared only once written: a write that fails keeps the data for the next one, and flush says so, so no caller drops a journal the file doesn't yet cover.
-        guard write(taken.data) else {
+        // Cleared only once written: a write that fails keeps the data for the next one, and flush says so, so no caller drops pending state the file doesn't yet cover.
+        guard write(taken.data, durably: durably) else {
             failureHandler.withLock { $0 }?()
             return false
         }
@@ -119,13 +190,67 @@ public final class UserDataStore: Sendable {
     }
 
     @discardableResult
-    private func write(_ data: UserData) -> Bool {
+    private func write(_ data: UserData, durably: Bool) -> Bool {
         guard !isReadOnly else { return false }
         var data = data
-        data.version = data.savedVersion
+        let nextVersion = data.savedVersion
+        guard backUpBeforeFormatUpgradeIfNeeded(nextVersion: nextVersion) else { return false }
+        data.version = nextVersion
         guard let encoded = try? Self.encoded(data) else { return false }
-        try? FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        return (try? encoded.write(to: fileURL, options: .atomic)) != nil
+        return Self.writeAtomically(encoded, to: fileURL, in: supportURL, syncDirectory: durably)
+    }
+
+    private func backUpBeforeFormatUpgradeIfNeeded(nextVersion: Int) -> Bool {
+        guard nextVersion >= UserData.currentVersion else { return true }
+        let backups = supportURL.appendingPathComponent("Backups", isDirectory: true)
+        let marker = supportURL.appendingPathComponent("upgraded-v6.backup", isDirectory: false)
+        if let savedName = try? String(contentsOf: marker, encoding: .utf8),
+           !savedName.isEmpty,
+           !savedName.contains("/"),
+           FileManager.default.fileExists(atPath: backups.appendingPathComponent(savedName, isDirectory: false).path) {
+            return true
+        }
+        var info = stat()
+        if lstat(fileURL.path, &info) != 0 { return errno == ENOENT }
+        guard let raw = try? Data(contentsOf: fileURL) else { return false }
+        struct SavedVersion: Decodable { var version: Int? }
+        let existingVersion = (try? JSONDecoder().decode(SavedVersion.self, from: raw))?.version ?? 0
+        guard existingVersion < UserData.currentVersion else { return true }
+        do {
+            try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
+        } catch {
+            return false
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        let stamp = formatter.string(from: Date())
+        var chosenName = ""
+        var chosenURL = backups
+        var fd: Int32 = -1
+        for number in 1...1000 {
+            let name = number == 1 ? "Before Update \(stamp).json" : "Before Update \(stamp) \(number).json"
+            let candidate = backups.appendingPathComponent(name, isDirectory: false)
+            let opened = open(candidate.path, O_CREAT | O_EXCL | O_WRONLY, 0o644)
+            if opened >= 0 {
+                fd = opened
+                chosenName = name
+                chosenURL = candidate
+                break
+            }
+            if errno != EEXIST { return false }
+        }
+        guard fd >= 0 else { return false }
+        let wrote = Self.writeAll(raw, to: fd) && Self.syncDescriptor(fd)
+        let closed = close(fd) == 0
+        guard wrote, closed, Self.syncDirectory(backups) else {
+            unlink(chosenURL.path)
+            return false
+        }
+        guard Self.writeAtomically(Data(chosenName.utf8), to: marker, in: supportURL, syncDirectory: true) else {
+            return false
+        }
+        return true
     }
 
     public static func encoded(_ data: UserData) throws -> Data {
