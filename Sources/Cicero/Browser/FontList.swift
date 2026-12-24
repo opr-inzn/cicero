@@ -36,12 +36,12 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
         }
     }
 
-    struct Location: Equatable {
+    struct Location: Equatable, Sendable {
         let id: UUID
         let name: String
     }
 
-    struct DetailsKey: Equatable {
+    struct DetailsKey: Equatable, Sendable {
         let groupRevision: Int
         let guessRevision: Int
         let guesses: Bool
@@ -49,41 +49,61 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
         let calendar: Calendar
     }
 
+    struct DetailsBuilder: Sendable {
+        let data: UserData
+        let classificationGuess: @Sendable (Family) -> (classification: Classification, source: ClassificationGuessSource)?
+        let key: DetailsKey
+    }
+
     struct Inputs {
         let library: Library
-        let foundryName: (Family) -> String?
-        let faceFoundry: (FontFace, Family) -> (name: String, key: String)?
-        let classificationName: (Family) -> String
         let ratings: [String: Int]
         let tagDots: [String: [TagDot]]
-        let key: DetailsKey
+        let builder: DetailsBuilder
+        var key: DetailsKey { builder.key }
 
         @MainActor init(_ model: AppModel) {
             library = model.library
-            foundryName = model.foundryNamer()
-            faceFoundry = model.data.faceFoundryNamer()
-            classificationName = model.classificationNamer()
             ratings = model.data.familyRatings
             tagDots = model.tagDots
-            let locations = model.topLevelLocationRows.compactMap { row in
-                if case .folder(let id) = row.item { Location(id: id, name: row.title) } else { nil }
+            builder = model.fontRowDetailsBuilder()
+        }
+
+        @MainActor static func locations(of model: AppModel) -> [Location] {
+            var folders = model.data.folders
+            if model.ownFoldersWithFonts.contains(WatchedFolder.adobeAppsID) {
+                folders.append(WatchedFolder(id: WatchedFolder.adobeAppsID, path: "", appName: "Adobe"))
             }
-            key = DetailsKey(groupRevision: model.groupRevision, guessRevision: model.guessRevision, guesses: model.guessesClassifications,
-                             locations: locations, calendar: .current)
+            if model.ownFoldersWithFonts.contains(WatchedFolder.adobeFontsID) {
+                folders.append(WatchedFolder(id: WatchedFolder.adobeFontsID, path: ""))
+            }
+            if model.ownFoldersWithFonts.contains(WatchedFolder.addedFilesID) {
+                folders.append(WatchedFolder(id: WatchedFolder.addedFilesID, path: ""))
+            }
+            let items = folders.map { folder in
+                (key: "folder.\(folder.id)", location: Location(id: folder.id, name: model.data.named(folder).localizedDisplayName))
+            }
+            return model.data.sidebar.ordered(items, in: SidebarSection.folders.rawValue, key: \.key).map(\.location)
         }
     }
 
-    @MainActor init(_ details: Details, coverage sources: [(FontListColumn, CoverageSource)], inputs: Inputs, model: AppModel) {
+    @MainActor init(_ details: Details, coverage sources: [(FontListColumn, CoverageSource)], inputs: Inputs,
+                    needsLibraryPosition: Bool, model: AppModel) {
         self.details = details
         let family = details.family
-        libraryPosition = inputs.library.position(of: family.id) ?? .max
-        var coverage: [FontListColumn: CoverageCell] = [:]
-        for (column, source) in sources {
-            coverage[column] = Self.cell(source, for: family, model: model)
+        libraryPosition = needsLibraryPosition ? (inputs.library.position(of: family.id) ?? .max) : 0
+        if sources.isEmpty {
+            coverage = [:]
+        } else {
+            var coverage: [FontListColumn: CoverageCell] = [:]
+            coverage.reserveCapacity(sources.count)
+            for (column, source) in sources {
+                coverage[column] = Self.cell(source, for: family, model: model)
+            }
+            self.coverage = coverage
         }
-        self.coverage = coverage
-        rating = inputs.ratings[family.id] ?? 0
-        tags = inputs.tagDots[family.id] ?? []
+        rating = inputs.ratings.isEmpty ? 0 : (inputs.ratings[family.id] ?? 0)
+        tags = inputs.tagDots.isEmpty ? [] : (inputs.tagDots[family.id] ?? [])
     }
 
     final class Details: Equatable, Sendable {
@@ -106,34 +126,97 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
             a === b
         }
 
-        static func all(of families: [Family], inputs: Inputs, known: inout [String: Details]) -> [Details] {
-            let missing = families.filter { family in known[family.id].map { !$0.family.isIdentical(to: family) } ?? true }
-            let calendar = inputs.key.calendar
-            let facts = missing.count < 100 ? missing.map { Facts($0, calendar: calendar) } : missing.concurrentMap { Facts($0, calendar: calendar) }
-            for (family, facts) in zip(missing, facts) { known[family.id] = Details(family, facts: facts, inputs: inputs) }
-            return families.compactMap { known[$0.id] }
+        static func prepare(for families: [Family], builder: DetailsBuilder, known: [String: Details]) -> [String: Details] {
+            var updated = known
+            let missing = families.filter { family in updated[family.id].map { !$0.family.isIdentical(to: family) } ?? true }
+            guard !missing.isEmpty else { return updated }
+            let built = buildAll(missing, builder: builder)
+            updated.reserveCapacity(updated.count + missing.count)
+            for (family, details) in zip(missing, built) { updated[family.id] = details }
+            return updated
         }
 
-        private init(_ family: Family, facts: Facts, inputs: Inputs) {
+        static func all(of families: [Family], builder: DetailsBuilder, known: inout [String: Details]) -> [Details] {
+            var result = [Details?](repeating: nil, count: families.count)
+            var missingIndices: [Int] = []
+            var missingFamilies: [Family] = []
+            for (index, family) in families.enumerated() {
+                if let existing = known[family.id], existing.family.isIdentical(to: family) {
+                    result[index] = existing
+                } else {
+                    missingIndices.append(index)
+                    missingFamilies.append(family)
+                }
+            }
+            if !missingFamilies.isEmpty {
+                let built = buildAll(missingFamilies, builder: builder)
+                known.reserveCapacity(known.count + missingFamilies.count)
+                for (offset, index) in missingIndices.enumerated() {
+                    let details = built[offset]
+                    known[missingFamilies[offset].id] = details
+                    result[index] = details
+                }
+            }
+            return result.map { $0! }
+        }
+
+        private static func buildAll(_ families: [Family], builder: DetailsBuilder) -> [Details] {
+            let chunkSize = 256
+            if families.count < chunkSize { return buildChunk(families[...], builder: builder) }
+            let ranges = stride(from: 0, to: families.count, by: chunkSize).map { $0..<min($0 + chunkSize, families.count) }
+            let chunks = ranges.concurrentMap { buildChunk(families[$0], builder: builder) }
+            var result: [Details] = []
+            result.reserveCapacity(families.count)
+            for chunk in chunks { result.append(contentsOf: chunk) }
+            return result
+        }
+
+        private static func buildChunk(_ families: ArraySlice<Family>, builder: DetailsBuilder) -> [Details] {
+            let foundryName = builder.data.foundryNamer()
+            let faceFoundry = builder.data.faceFoundryNamer()
+            let guess = builder.classificationGuess
+            let classificationName = builder.data.classificationNamer(guess: { guess($0)?.classification })
+            let locations = builder.key.locations
+            let locationByID = Dictionary(uniqueKeysWithValues: locations.map { ($0.id, $0.name) })
+            let calendar = builder.key.calendar
+            var result: [Details] = []
+            result.reserveCapacity(families.count)
+            for family in families {
+                let facts = Facts(family, calendar: calendar)
+                result.append(Details(
+                    family, facts: facts, foundryName: foundryName, faceFoundry: faceFoundry,
+                    classificationName: classificationName, locations: locations, locationByID: locationByID
+                ))
+            }
+            return result
+        }
+
+        private init(_ family: Family, facts: Facts, foundryName: (Family) -> String?,
+                     faceFoundry: (FontFace, Family) -> (name: String, key: String)?,
+                     classificationName: (Family) -> String, locations: [Location], locationByID: [UUID: String]) {
             self.family = family
             var foundryValues: [String] = []
             if family.faces.count > 1 {
                 var keys: Set<String> = []
                 for face in family.faces {
-                    if let foundry = inputs.faceFoundry(face.face, family), keys.insert(foundry.key).inserted { foundryValues.append(foundry.name) }
+                    if let foundry = faceFoundry(face.face, family), keys.insert(foundry.key).inserted { foundryValues.append(foundry.name) }
                 }
             }
             if foundryValues.count > 1 {
                 foundries = foundryValues
             } else {
-                let single = inputs.foundryName(family) ?? foundryValues.first ?? ""
+                let single = foundryName(family) ?? foundryValues.first ?? ""
                 foundries = single.isEmpty ? [] : [single]
             }
             foundry = foundries.joined(separator: ", ")
-            location = inputs.key.locations.isEmpty || family.folderIDs.isEmpty
-                ? ""
-                : inputs.key.locations.filter { family.folderIDs.contains($0.id) }.map(\.name).joined(separator: ", ")
-            classification = Classification.localizedName(inputs.classificationName(family))
+            if locations.isEmpty || family.folderIDs.isEmpty {
+                location = ""
+            } else if family.folderIDs.count == 1, let only = family.folderIDs.first {
+                location = locationByID[only] ?? ""
+            } else {
+                location = locations.filter { family.folderIDs.contains($0.id) }.map(\.name).joined(separator: ", ")
+            }
+            classification = Classification.localizedName(classificationName(family))
             activation = switch family.state {
             case .active, .system: 0
             case .partial: 1

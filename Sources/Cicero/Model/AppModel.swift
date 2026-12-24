@@ -65,9 +65,11 @@ final class AppModel {
         }
     }
     @ObservationIgnored private var libraryBeforeReading: Library?
+    private(set) var wholeLibraryRevision = 0
     var wholeLibrary: Library {
-        let shown = library
-        return libraryBeforeReading ?? shown
+        access(keyPath: \.wholeLibraryRevision)
+        if restoring != nil { finishRestoring() }
+        return libraryBeforeReading ?? storedLibrary
     }
     var isShowingPart: Bool { libraryBeforeReading != nil }
     @ObservationIgnored var onlineOnlyNotes: OnlineOnlyNotes?
@@ -371,10 +373,14 @@ final class AppModel {
     @ObservationIgnored private var loadingCoverage: Set<FaceID> = []
     @ObservationIgnored private var fontsFolderCheck: Task<Void, Never>?
     @ObservationIgnored var visibleCache: (key: VisibleKey, families: [Family], ids: Set<String>?)?
+    @ObservationIgnored var unfilteredVisibleCache: (key: VisibleKey, families: [Family], ids: Set<String>?)?
+    @ObservationIgnored var baseListedCache: (key: VisibleKey, families: [Family])?
+    @ObservationIgnored private var loweredNameCache: (fingerprint: Int, map: [String: [String]])?
     @ObservationIgnored var locationOnlyCache: (fingerprint: Int, locationRevision: Int, families: [Set<SidebarItem>: [String: Family]])?
     @ObservationIgnored var visibleCountsCache: (key: VisibleKey, active: Int, appOnly: [String])?
     @ObservationIgnored var styleOptionsCache: (fingerprint: Int, dataRevision: Int, weights: [SearchToken.StyleOption], widths: [SearchToken.StyleOption])?
     @ObservationIgnored var fontRowsCache: (key: FontRowsKey, rows: [FontRow], families: [Family])?
+    @ObservationIgnored var unfilteredFontRowsCache: (key: FontRowsKey, rows: [FontRow], families: [Family])?
     @ObservationIgnored var suggestedPlacesCache: (key: SuggestedPlacesKey, lists: [(title: String, rows: [SidebarRow])])?
     @ObservationIgnored var suggestedFamiliesCache: (key: VisibleKey, families: [Family], names: [String])?
     @ObservationIgnored var fontRowDetails: (key: FontRow.DetailsKey, details: [String: FontRow.Details])?
@@ -389,6 +395,7 @@ final class AppModel {
     @ObservationIgnored var searchApplies: (() -> Void)?
     @ObservationIgnored private(set) var endedScans = 0
     @ObservationIgnored var lastTrashed: [String: String] = [:]
+    @ObservationIgnored private var showPartSettleTask: Task<Void, Never>?
     #endif
 
     init() {
@@ -565,6 +572,7 @@ final class AppModel {
         #endif
         guard let saved else { return }
         storedLibrary = saved
+        wholeLibraryRevision &+= 1
         Task { @MainActor [weak self] in
             guard let self else { return }
             FontLoader.shared.prefetch(self.visibleFamilies.prefix(Self.readAheadFirst).map(\.regular.face))
@@ -669,8 +677,19 @@ final class AppModel {
             }
         }
         let show: @Sendable (Library) async -> Void = { [weak self] part in
-            if await MainActor.run(body: { self?.appliedSearch.isEmpty == false }) { part.prepareSearch() }
-            await MainActor.run { self?.showPart(part, scan: id) }
+            let prep = await MainActor.run { [weak self] () -> (search: Bool, folders: [WatchedFolder], expanded: Set<UUID>, rows: (builder: FontRow.DetailsBuilder, known: [String: FontRow.Details])?)? in
+                guard let self, self.runningScan?.id == id else { return nil }
+                let trees = self.folderTreePreparation()
+                return (!self.appliedSearch.isEmpty, trees.folders, trees.expanded, self.fontRowPreparation(for: part.families.count))
+            }
+            guard let prep else { return }
+            if prep.search { part.prepareSearch() }
+            Self.prepareFolderTrees(in: part, folders: prep.folders, expanded: prep.expanded)
+            let preparedRows = prep.rows.map { ($0.builder.key, FontRow.Details.prepare(for: part.families, builder: $0.builder, known: $0.known)) }
+            await MainActor.run {
+                if let preparedRows { self?.adoptFontRowDetails(preparedRows) }
+                self?.showPart(part, scan: id)
+            }
         }
         let restoring = restoring
         let priority: TaskPriority = check && !hasScanned && scanner.hasSavedLibrary ? .utility : .userInitiated
@@ -683,9 +702,20 @@ final class AppModel {
                 case .files(let changes): try await scanner.scan(input, changes: changes, progress: report, showingParts: show)
                 case .fontd(let except): try await scanner.scan(input, keepingWalksExcept: except, progress: report, showingParts: show)
                 }
-                if await MainActor.run(body: { !Task.isCancelled && self?.appliedSearch.isEmpty == false }) { library.prepareSearch() }
+                let prep = await MainActor.run { [weak self] () -> (search: Bool, folders: [WatchedFolder], expanded: Set<UUID>, rows: (builder: FontRow.DetailsBuilder, known: [String: FontRow.Details])?)? in
+                    guard !Task.isCancelled, let self else { return nil }
+                    let trees = self.folderTreePreparation()
+                    return (!self.appliedSearch.isEmpty, trees.folders, trees.expanded, self.fontRowPreparation(for: library.families.count))
+                }
+                var preparedRows: (FontRow.DetailsKey, [String: FontRow.Details])?
+                if let prep {
+                    if prep.search { library.prepareSearch() }
+                    Self.prepareFolderTrees(in: library, folders: prep.folders, expanded: prep.expanded)
+                    preparedRows = prep.rows.map { ($0.builder.key, FontRow.Details.prepare(for: library.families, builder: $0.builder, known: $0.known)) }
+                }
                 await MainActor.run {
                     guard !Task.isCancelled else { return }
+                    if let preparedRows { self?.adoptFontRowDetails(preparedRows) }
                     self?.finishScan(id)
                     self?.apply(library, scan: id)
                 }
@@ -702,6 +732,45 @@ final class AppModel {
         return id
     }
 
+    func fontRowDetailsBuilder() -> FontRow.DetailsBuilder {
+        let key = FontRow.DetailsKey(
+            groupRevision: groupRevision, guessRevision: guessRevision, guesses: guessesClassifications,
+            locations: FontRow.Inputs.locations(of: self), calendar: .current
+        )
+        return FontRow.DetailsBuilder(data: data, classificationGuess: classificationGuess(), key: key)
+    }
+
+    private func fontRowPreparation(for count: Int) -> (builder: FontRow.DetailsBuilder, known: [String: FontRow.Details])? {
+        guard UserDefaults.standard.string(forKey: "browser.mode") == BrowserMode.list.rawValue else { return nil }
+        let builder = fontRowDetailsBuilder()
+        let known = fontRowDetails.flatMap { $0.key == builder.key && $0.details.count <= max(500, count * 2) ? $0.details : nil } ?? [:]
+        return (builder, known)
+    }
+
+    private func adoptFontRowDetails(_ prepared: (key: FontRow.DetailsKey, details: [String: FontRow.Details])) {
+        guard fontRowDetailsBuilder().key == prepared.key else { return }
+        fontRowDetails = prepared
+    }
+
+    private func folderTreePreparation() -> (folders: [WatchedFolder], expanded: Set<UUID>) {
+        let folders = data.folders.filter { data.showsSubfolders(for: $0) }
+        var expanded = Set(folders.filter { isLocationExpanded($0.id) }.map(\.id))
+        for item in selectedItems {
+            if case .subfolder(let id, _) = item { expanded.insert(id) }
+        }
+        return (folders, expanded)
+    }
+
+    private nonisolated static func prepareFolderTrees(in library: Library, folders: [WatchedFolder], expanded: Set<UUID>) {
+        for folder in folders {
+            if expanded.contains(folder.id) {
+                _ = library.folderTree(for: folder.id)
+            } else {
+                _ = library.hasSubfolders(in: folder)
+            }
+        }
+    }
+
     private func showProgress(check: Bool) {
         guard progressDue || scanProgress != nil, let progress = latestProgress else { return }
         if check, progress == .finding, !library.families.isEmpty { return }
@@ -710,14 +779,31 @@ final class AppModel {
 
     private func showPart(_ part: Library, scan id: Int) {
         guard runningScan?.id == id, part.fingerprint != library.fingerprint else { return }
+        #if CICERO_MEASURE
+        let count = part.families.count
+        showPartSettleTask?.cancel()
+        let settle = MainSettle.begin()
+        let measuring = Measurements.begin("showPart")
+        #endif
         if libraryBeforeReading == nil { libraryBeforeReading = library }
         library = part
+        #if CICERO_MEASURE
+        measuring.end(detail: "\(count) families")
+        showPartSettleTask = Task { @MainActor in
+            let settled = await settle.wait(quiet: .milliseconds(50), limit: .seconds(2))
+            guard !Task.isCancelled else { return }
+            Measurements.record("showPart.work", ms: settled.workMs, detail: "\(count) families")
+            Measurements.record("showPart.longest", ms: settled.longestMs, detail: "\(count) families")
+            Measurements.record("showPart.settle", ms: settled.ms, detail: "\(count) families")
+        }
+        #endif
     }
 
     private func stopShowingPart() {
         guard let before = libraryBeforeReading else { return }
         libraryBeforeReading = nil
         library = before
+        wholeLibraryRevision &+= 1
     }
 
     func refusesWhileReading() -> Bool {
@@ -856,7 +942,13 @@ final class AppModel {
             refreshGroups()
             updateCoverage()
             updateProblems()
-            Task.detached(priority: .utility) { new.prepareSearch() }
+            let treeFolders = data.folders.filter { data.showsSubfolders(for: $0) }
+            Task.detached(priority: .utility) { [weak self] in
+                new.prepareSearch()
+                let names = Self.buildLoweredNames(for: new)
+                await MainActor.run { self?.loweredNameCache = names }
+                for folder in treeFolders { _ = new.folderTree(for: folder.id) }
+            }
             return
         }
         // Not the part shown while reading: fonts already in it would count neither as added nor as turned on.
@@ -865,6 +957,7 @@ final class AppModel {
         let away = Set(previous.onlineOnlyFiles.values.joined()).union(previous.neverOnDisk).union(previous.offlinePaths)
         libraryBeforeReading = nil
         library = new
+        wholeLibraryRevision &+= 1
         if searchText.isEmpty { suggestedFamiliesCache = nil }
         applyingScan = id
         if !store.isReadOnly { activateAddedFonts(since: previous, turnedOn: turnOnDownloaded(), away: away) }
@@ -898,7 +991,13 @@ final class AppModel {
             updateMeasurements(from: previous.families, to: new.families)
         }
         updateProblems()
-        Task.detached(priority: .utility) { new.prepareSearch() }
+        let treeFolders = data.folders.filter { data.showsSubfolders(for: $0) }
+        Task.detached(priority: .utility) { [weak self] in
+            new.prepareSearch()
+            let names = Self.buildLoweredNames(for: new)
+            await MainActor.run { self?.loweredNameCache = names }
+            for folder in treeFolders { _ = new.folderTree(for: folder.id) }
+        }
     }
 
     private func fixGoneSubfolderSelection(in library: Library) {
@@ -1161,11 +1260,34 @@ final class AppModel {
             self.searchApplies?()
             #endif
             self.appliedQuery = SearchQuery(self.searchText)
+            let families = self.visibleFamilies
             let name = self.appliedQuery.text
-            if let family = self.visibleFamilies.first(where: { $0.name.lowercased() == name }) {
-                self.jumpTargets = [family.id]
+            #if CICERO_MEASURE
+            let exact = Measurements.begin("search.exactMatch")
+            #endif
+            if !name.isEmpty {
+                let match: Family? = if let cached = self.loweredNameCache, cached.fingerprint == self.library.fingerprint {
+                    cached.map[name].flatMap { ids in
+                        ids.count == 1 ? families.first { $0.id == ids[0] } : families.first { ids.contains($0.id) }
+                    }
+                } else {
+                    families.first { $0.name.lowercased() == name }
+                }
+                if let match { self.jumpTargets = [match.id] }
             }
+            #if CICERO_MEASURE
+            exact.end(detail: "\(families.count) families")
+            #endif
         }
+    }
+
+    private nonisolated static func buildLoweredNames(for library: Library) -> (fingerprint: Int, map: [String: [String]]) {
+        var map: [String: [String]] = [:]
+        map.reserveCapacity(library.families.count)
+        for family in library.families {
+            map[family.name.lowercased(), default: []].append(family.id)
+        }
+        return (library.fingerprint, map)
     }
 
     // MARK: Operations

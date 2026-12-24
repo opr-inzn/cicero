@@ -2060,6 +2060,10 @@ extension AppModel {
     }
 
     private func locationRows(expandedOnly: Bool) -> [SidebarRow] {
+        #if CICERO_MEASURE
+        let measuring = Measurements.begin("sidebar.locationRows")
+        defer { measuring.end(detail: expandedOnly ? "expanded" : "all") }
+        #endif
         var result: [SidebarRow] = []
         for row in topLevelLocationRows {
             result.append(row)
