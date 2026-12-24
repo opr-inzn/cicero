@@ -138,7 +138,7 @@ public enum ProblemDetector {
             let files = [local, source].map { ProblemFile(path: $0, version: nil, modified: nil, detail: ($0 as NSString).abbreviatingWithTildeInPath) }
             problems.append(Problem(id: "office:" + source, kind: .office, title: (source as NSString).lastPathComponent,
                                     summary: String(localized: "Cicero couldn’t copy this font for Microsoft Office."), files: files,
-                                    fixes: [.reveal([source, local])], fileFixes: [:]))
+                                    fixes: [], fileFixes: [source: [.reveal([source])], local: [.reveal([local])]]))
         }
         context.identical.prune()
         let order = Dictionary(uniqueKeysWithValues: ProblemKind.allCases.enumerated().map { ($1, $0) })

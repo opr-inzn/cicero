@@ -300,7 +300,7 @@ private extension ProblemKind {
 
     var trashesFromTable: Bool { self == .installedTwice || self == .duplicates || self == .unreadable }
 
-    var listsFilesUnderTitle: Bool { self == .installedTwice || self == .duplicates || self == .sharedNames }
+    var listsFilesUnderTitle: Bool { self == .installedTwice || self == .duplicates || self == .sharedNames || self == .office }
 }
 
 private extension ProblemFix {

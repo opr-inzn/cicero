@@ -24,6 +24,7 @@ public struct SyncPlace: Hashable, Sendable {
     public static func displayPath(_ path: String, home: String = NSHomeDirectory()) -> String {
         let drive = home + "/Library/Mobile Documents/com~apple~CloudDocs/"
         let storage = home + "/Library/CloudStorage/"
+        if path == drive.dropLast() || path == drive { return String(localized: "iCloud Drive") }
         if path.hasPrefix(drive) { return String(localized: "iCloud Drive") + "/" + path.dropFirst(drive.count) }
         if path.hasPrefix(storage) { return String(path.dropFirst(storage.count)) }
         if path.hasPrefix(home + "/Dropbox/") { return String(path.dropFirst(home.count + 1)) }
@@ -77,7 +78,10 @@ public struct SyncPlace: Hashable, Sendable {
     }
 
     public func startFolder(current: URL, service: Bool) -> URL {
-        if service && current.path.hasPrefix(url.path + "/") { return current }
+        guard service else { return url }
+        let root = url.resolvingSymlinksInPath().path
+        let parent = current.deletingLastPathComponent().resolvingSymlinksInPath().path
+        if parent == root || parent.hasPrefix(root + "/") || current.resolvingSymlinksInPath().path.hasPrefix(root + "/") { return current }
         return url
     }
 

@@ -16,7 +16,7 @@ struct SyncSettings: View {
             LabeledContent {
                 Button(String(localized: "Stop Waiting")) { model.stopWaitingForLibrary() }
             } label: {
-                Text(String(localized: "Waiting for Cicero’s Library to arrive in “\(URL(fileURLWithPath: path).lastPathComponent)”."))
+                Text(String(localized: "Waiting for Cicero’s Library to arrive in “\((SyncPlace.displayPath(path) as NSString).lastPathComponent)”."))
             }
         }
         Group {
