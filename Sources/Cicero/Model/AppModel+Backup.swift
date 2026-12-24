@@ -91,6 +91,7 @@ extension AppModel {
     }
 
     func exportFonts(_ families: [Family], named name: String?, including: (Family, LibraryFace) -> Bool = { _, _ in true }, folders: (Family, LibraryFace) -> [[String]] = { _, _ in [[]] }) {
+        guard !isStillReading(families.map(\.id)) else { return showToast(String(localized: "Wait a moment and try again")) }
         let plan = FontExportPlan(families: families, including: including, folders: folders)
         guard !plan.isEmpty else {
             let missing = families.filter { family in family.faces.contains { $0.isMissingFile && including(family, $0) } }

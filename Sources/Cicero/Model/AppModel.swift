@@ -64,6 +64,13 @@ final class AppModel {
             if storedLibrary.onlineOnlyFiles != oldValue.onlineOnlyFiles || storedLibrary.onlineOnlyFamilies != oldValue.onlineOnlyFamilies { onlineOnlyNotes = nil }
         }
     }
+    @ObservationIgnored private var libraryBeforeReading: Library?
+    var wholeLibrary: Library {
+        let shown = library
+        return libraryBeforeReading ?? shown
+    }
+    var isShowingPart: Bool { libraryBeforeReading != nil }
+    @ObservationIgnored private var waitingForReading: [(operation: Int, work: () -> Void)] = []
     @ObservationIgnored var onlineOnlyNotes: OnlineOnlyNotes?
     @ObservationIgnored private var restoring: SavedLibraryRead?
     @ObservationIgnored private var rebuildScanID: Int?
@@ -662,6 +669,10 @@ final class AppModel {
                 self.showProgress(check: check)
             }
         }
+        let show: @Sendable (Library) async -> Void = { [weak self] part in
+            if await MainActor.run(body: { self?.appliedSearch.isEmpty == false }) { part.prepareSearch() }
+            await MainActor.run { self?.showPart(part, scan: id) }
+        }
         let restoring = restoring
         let priority: TaskPriority = check && !hasScanned && scanner.hasSavedLibrary ? .utility : .userInitiated
         // Detached: a task of the main actor starts only once the main thread is free, which at launch is after the window is made.
@@ -669,9 +680,9 @@ final class AppModel {
             await restoring?.finished()
             do {
                 let library = switch scope {
-                case .everything: try await scanner.scan(input, progress: report)
-                case .files(let changes): try await scanner.scan(input, changes: changes, progress: report)
-                case .fontd(let except): try await scanner.scan(input, keepingWalksExcept: except, progress: report)
+                case .everything: try await scanner.scan(input, progress: report, showingParts: show)
+                case .files(let changes): try await scanner.scan(input, changes: changes, progress: report, showingParts: show)
+                case .fontd(let except): try await scanner.scan(input, keepingWalksExcept: except, progress: report, showingParts: show)
                 }
                 if await MainActor.run(body: { !Task.isCancelled && self?.appliedSearch.isEmpty == false }) { library.prepareSearch() }
                 await MainActor.run {
@@ -684,6 +695,7 @@ final class AppModel {
                 await MainActor.run {
                     guard !Task.isCancelled else { return }
                     self?.finishScan(id)
+                    self?.stopShowingPart()
                     self?.endScan(id, applied: false)
                 }
             }
@@ -695,6 +707,47 @@ final class AppModel {
         guard progressDue || scanProgress != nil, let progress = latestProgress else { return }
         if check, progress == .finding, !library.families.isEmpty { return }
         scanProgress = progress
+    }
+
+    private func showPart(_ part: Library, scan id: Int) {
+        guard runningScan?.id == id, part.fingerprint != library.fingerprint else { return }
+        if libraryBeforeReading == nil { libraryBeforeReading = library }
+        library = part
+    }
+
+    func isStillReading(_ families: some Sequence<String>) -> Bool {
+        guard let before = libraryBeforeReading else { return false }
+        return families.contains { library.family($0) != before.family($0) }
+    }
+
+    func afterReading(_ families: [Family], in places: Set<SidebarItem>, at position: SwitchPosition, then work: @escaping ([Family]) -> Void) -> Bool {
+        let ids = families.map(\.id)
+        guard !store.isReadOnly, isStillReading(ids) else { return false }
+        let operation = expect(families.flatMap(\.faces), at: position)
+        waitingForReading.append((operation, { [weak self] in
+            guard let self else { return }
+            let only = onlyIn(places)
+            let found = ids.compactMap { id in self.library.family(id).map { only[id] ?? $0 } }
+            if !found.isEmpty { work(found) }
+        }))
+        return true
+    }
+
+    private func stopShowingPart() {
+        guard let before = libraryBeforeReading else { return }
+        libraryBeforeReading = nil
+        library = before
+        finishReading()
+    }
+
+    private func finishReading() {
+        guard !waitingForReading.isEmpty else { return }
+        let waiting = waitingForReading
+        waitingForReading = []
+        let operations = Set(waiting.map(\.operation))
+        expectations.removeAll { operations.contains($0.operation) }
+        mergeExpectations()
+        for entry in waiting { entry.work() }
     }
 
     private func finishScan(_ id: Int) {
@@ -811,7 +864,7 @@ final class AppModel {
         defer { guessClassifications() }
         // Looking for gone added files every time touches their folder, which may be one macOS asks about, like Downloads.
         if !store.isReadOnly, !new.goneFiles.isEmpty || !data.missingFontFiles.isEmpty { data.noteGoneFiles(new.goneFiles) }
-        guard first || rebuilding || new.fingerprint != library.fingerprint else { return endScan(id) }
+        guard first || rebuilding || isShowingPart || new.fingerprint != library.fingerprint else { return endScan(id) }
         if first, !rebuilding, new.hasSameSnapshot(as: library) {
             endScan(id)
             offerEarlierImportCopy()
@@ -822,9 +875,11 @@ final class AppModel {
             Task.detached(priority: .utility) { new.prepareSearch() }
             return
         }
-        let previous = library
-        if !store.isReadOnly { data.recordActivations(from: library, to: new) }
-        let away = Set(library.onlineOnlyFiles.values.joined()).union(library.neverOnDisk).union(library.offlinePaths)
+        // Not the part shown while reading: fonts already in it would count neither as added nor as turned on.
+        let previous = wholeLibrary
+        if !store.isReadOnly { data.recordActivations(from: previous, to: new) }
+        let away = Set(previous.onlineOnlyFiles.values.joined()).union(previous.neverOnDisk).union(previous.offlinePaths)
+        libraryBeforeReading = nil
         library = new
         if searchText.isEmpty { suggestedFamiliesCache = nil }
         applyingScan = id
@@ -860,6 +915,7 @@ final class AppModel {
         }
         updateProblems()
         Task.detached(priority: .utility) { new.prepareSearch() }
+        finishReading()
     }
 
     private func fixGoneSubfolderSelection(in library: Library) {
@@ -1037,7 +1093,7 @@ final class AppModel {
 
     func updateProblems() {
         problemsTask?.cancel()
-        let library = library
+        let library = wholeLibrary
         let data = data
         let locations = locations
         problemsTask = Task { [weak self] in

@@ -155,7 +155,7 @@ public enum ClassificationGuesses {
     }
 
     public static func rule(names: [String: Classification], letters: [String: Classification], guessing: Bool)
-        -> (Family) -> (classification: Classification, source: Source)? {
+        -> @Sendable (Family) -> (classification: Classification, source: Source)? {
         { family in
             guard guessing, family.classification == .unclassified, !family.mixesSerifAndSans else { return nil }
             let name = names[family.id].flatMap { $0 == .unclassified ? nil : $0 }

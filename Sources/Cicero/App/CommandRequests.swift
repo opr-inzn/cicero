@@ -87,7 +87,7 @@ final class CommandRequests {
             do {
                 try refuseIfNotWanted()
                 let proofing = request.command.needsLibrary ? try await LibraryContext.scanForProofing(model.data, shown: request.shown, environment: environment) : nil
-                let context = LibraryContext(library: proofing ?? model.library, data: model.data, shown: request.shown, environment: environment)
+                let context = LibraryContext(library: proofing ?? model.wholeLibrary, data: model.data, shown: request.shown, environment: environment)
                 // Asked again after the proofing scan: a change the user cancelled meanwhile must never be made.
                 try refuseIfNotWanted()
                 answer = try await WriteRunner.run(request, in: context, writer: AppRequestWriter(model: model, environment: environment))
@@ -131,6 +131,7 @@ final class AppRequestWriter: Writer {
     }
 
     func askToTrash(_ families: [Family]) throws {
+        guard !model.isStillReading(families.map(\.id)) else { throw CommandError(.busy, "Cicero is still reading the library. Nothing changed. Try again in a moment.") }
         let shown = Dictionary(families.compactMap { model.library.family($0.id) }.filter(model.data.lists).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let hidden = families.filter { family in
             let paths = Set(shown[family.id]?.faces.flatMap { [$0.face.path] + $0.otherCopies } ?? [])
@@ -210,7 +211,7 @@ final class AppRequestWriter: Writer {
         let scanner = model.scanner
         await Task.detached(priority: .utility) { scanner.flush() }.value
         if Task.isCancelled { return nil }
-        guard let proofing = try? await LibraryContext.scanForProofing(model.data, shown: shown, environment: environment) else { return model.library }
+        guard let proofing = try? await LibraryContext.scanForProofing(model.data, shown: shown, environment: environment) else { return model.wholeLibrary }
         return Task.isCancelled ? nil : proofing
     }
 

@@ -224,7 +224,7 @@ extension AppModel {
     }
 
     func openWaitingFiles() {
-        guard started, !openQueue.batches.isEmpty, hasScanned || !library.families.isEmpty else { return }
+        guard started, !openQueue.batches.isEmpty, hasScanned || !wholeLibrary.families.isEmpty else { return }
         let batches = openQueue.batches
         openQueue.batches = []
         for batch in batches { open(batch.urls, target: batch.target) }

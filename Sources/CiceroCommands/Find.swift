@@ -57,7 +57,7 @@ public enum FindCommand {
         let queries = options.any ? words.map(SearchQuery.init).filter { !$0.isEmpty } : [SearchQuery(words.joined(separator: " "))]
         let hasWords = queries.contains { !$0.isEmpty }
         let texts = hasWords ? fileTexts(base) : [:]
-        func found(_ queries: [SearchQuery], moreTexts: @escaping (Family) -> [String]) -> [Family] {
+        func found(_ queries: [SearchQuery], moreTexts: @escaping @Sendable (Family) -> [String]) -> [Family] {
             let matchers = queries.map { context.filters.searchMatcher($0, tokens: tokens, moreTexts: moreTexts) }
             return base.filter { family in matchers.contains { $0(family) } }
         }

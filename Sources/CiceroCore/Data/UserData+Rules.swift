@@ -3,7 +3,7 @@ import Foundation
 extension UserData {
     // MARK: Foundries
 
-    public func foundryNamer() -> (Family) -> String? {
+    public func foundryNamer() -> @Sendable (Family) -> String? {
         let overrides = foundryOverrides
         let renames = foundryRenames
         return { family in
@@ -56,7 +56,7 @@ extension UserData {
         Classification.allCases.map(name(of:)) + classifications
     }
 
-    public func classificationNamer(guess: @escaping (Family) -> Classification? = { _ in nil }) -> (Family) -> String {
+    public func classificationNamer(guess: @escaping @Sendable (Family) -> Classification? = { _ in nil }) -> @Sendable (Family) -> String {
         let overrides = classificationOverrides
         let renames = classificationRenames
         return { family in

@@ -548,13 +548,8 @@ extension AppModel {
     private func computeVisibleFamilies() -> [Family] {
         let query = appliedQuery
         let rules = searchRules.isEmpty ? nil : matcher(for: SmartSet(name: "", matchAll: searchMatchAll, rules: searchRules))
-        func matching(_ query: SearchQuery) -> (Family) -> Bool {
-            let search = searchMatcher(query)
-            guard let rules else { return search }
-            return { search($0) && rules($0) }
-        }
-        var found = listedFamilies(where: matching(query))
-        if found.isEmpty, !query.isEmpty { found = listedFamilies(where: matching(query.anywhereInNames)) }
+        var found = listedFamilies(matching: query, rules: rules)
+        if found.isEmpty, !query.isEmpty { found = listedFamilies(matching: query.anywhereInNames, rules: rules) }
         FontLoader.shared.prefetch(found.prefix(Self.readAheadNewList).map(\.regular.face))
         return found
     }
@@ -562,24 +557,29 @@ extension AppModel {
     static let readAheadFirst = 200
     static let readAheadNewList = 60
 
-    private func listedFamilies(where matches: (Family) -> Bool) -> [Family] {
+    private func listedFamilies(matching query: SearchQuery = SearchQuery(""), rules: ((Family) -> Bool)? = nil) -> [Family] {
+        let search = query.isEmpty ? nil : searchMatcher(query)
+        func matching(_ families: [Family]) -> [Family] {
+            let found = search.map { families.concurrentFilter($0) } ?? families
+            return rules.map { found.filter($0) } ?? found
+        }
         if let list = documentList {
-            return list.families.compactMap { library.family($0) }.filter { data.lists($0) && matches($0) }
+            return matching(list.families.compactMap { library.family($0) }.filter(data.lists))
         }
         if let list = externalSimilar {
-            return list.families.compactMap { library.family($0) }.filter { data.lists($0) && matches($0) }
+            return matching(list.families.compactMap { library.family($0) }.filter(data.lists))
         }
         if let id = similarFamilyID {
             guard let family = library.family(id), data.lists(family) else { return [] }
             let kind = similarStyle.map(family.kind(of:))
-            return ([family] + similarFamilies(to: family, kind: kind, limit: SimilarFonts.longestList)).filter(matches)
+            return matching([family] + similarFamilies(to: family, kind: kind, limit: SimilarFonts.longestList))
         }
         let tests = (selectedItems.isEmpty ? [.all] : selectedItems).map(filter(for:))
         let data = data, families = library.families
-        func keeps(_ family: Family) -> Bool { data.lists(family) && tests.contains { $0(family) } && matches(family) }
+        func keeps(_ family: Family) -> Bool { data.lists(family) && tests.contains { $0(family) } }
         var kept: [Int] = []
         for index in families.indices where keeps(families[index]) { kept.append(index) }
-        let listed = kept.count == families.count ? families : kept.map { families[$0] }
+        let listed = matching(kept.count == families.count ? families : kept.map { families[$0] })
         let places = shownPlaces
         if !places.isEmpty {
             let only = onlyIn(places)
@@ -598,7 +598,7 @@ extension AppModel {
         key.rules = []
         key.matchAll = true
         if suggestedFamiliesCache?.key != key {
-            let listed = listedFamilies(where: { _ in true })
+            let listed = listedFamilies()
             suggestedFamiliesCache = (key, listed, listed.map { $0.name.lowercased() })
         }
         guard let (_, candidates, names) = suggestedFamiliesCache else { return [] }
@@ -634,8 +634,8 @@ extension AppModel {
         let query = SearchQuery(typed)
         let listed = library.families.filter(data.lists)
         guard !query.isEmpty else { return listed }
-        var found = listed.filter(searchMatcher(query))
-        if found.isEmpty { found = listed.filter(searchMatcher(query.anywhereInNames)) }
+        var found = listed.concurrentFilter(searchMatcher(query))
+        if found.isEmpty { found = listed.concurrentFilter(searchMatcher(query.anywhereInNames)) }
         let ranks = found.map { query.suggestionRank(of: $0.name.lowercased()) ?? 3 }
         return (0...3).flatMap { rank in zip(found, ranks).filter { $0.1 == rank }.map(\.0) }
     }
@@ -660,7 +660,7 @@ extension AppModel {
         )
     }
 
-    private func searchMatcher(_ search: SearchQuery) -> (Family) -> Bool {
+    private func searchMatcher(_ search: SearchQuery) -> @Sendable (Family) -> Bool {
         familyFilters.searchMatcher(search)
     }
 
