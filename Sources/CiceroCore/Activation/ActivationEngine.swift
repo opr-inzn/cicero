@@ -244,7 +244,6 @@ public struct ActivationResult: Sendable {
     public var succeeded: Int
     public var failed: [String]
     public var message: String
-    public var usingLocalFonts: Set<String> = []
     public var officeConflicts: [String: String] = [:]
     public var placed: [String: String] = [:]
     public var renameLater: [String: String] = [:]
@@ -347,9 +346,15 @@ public struct ActivationEngine: Sendable {
         let stuckInSession = sessionOnly.isEmpty ? [] : await registrar.unregister(sessionOnly.map(Self.url), scope: .session)
         for path in sessionOnly where !stuckInSession.contains(path) { records.temporary[path] = nil }
         failed.append(contentsOf: stuckInSession.sorted())
+        var succeeded = 0
         for face in targets where !stuckInSession.contains(face.face.path) {
             let path = face.face.path
-            if needsCopy(face, method: method, records: records) {
+            if let copy = records.office[path], copy.owns(copy.path), SharedFontStamp(path) == nil {
+                if await registrar.setEnabled([Self.url(copy.path)], true).isEmpty {
+                    records.inPlace.insert(path)
+                    succeeded += 1
+                } else { failed.append(path) }
+            } else if needsCopy(face, method: method, records: records) {
                 toCopy.append((path, face.face.familyName))
             } else if records.appFolderOrigins[path] != nil {
                 do {
@@ -395,7 +400,6 @@ public struct ActivationEngine: Sendable {
         for path in temporary where isInsideFontsFolder(path) && !stuck.contains(path) {
             records.temporary[path] = nil
         }
-        var succeeded = 0
         for (path, original, record) in toRegister {
             if stuck.contains(path) {
                 failed.append(original)
@@ -687,7 +691,8 @@ public struct ActivationEngine: Sendable {
             }
         }
         if !persistent.isEmpty {
-            let stuck = await unregisterPersistent(persistent)
+            let originals = persistent.filter { records.office[$0] == nil || registrar.isActive(Self.url($0)) }
+            let stuck = originals.isEmpty ? [] : await unregisterPersistent(originals)
             for path in persistent {
                 if stuck.contains(path) {
                     failed.append(path)

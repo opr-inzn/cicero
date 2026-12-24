@@ -114,6 +114,7 @@ public struct Library: Sendable {
     public func scannedSharedFile(_ path: String) -> Bool { sharedStamps[path] != nil }
 
     public var invalidOfficeCopies: Set<String> = []
+    public var missingOfficeSources: Set<String> = []
     public var changedPaths: Set<String>
     public let unavailableFolders: [UUID: FolderAvailability]
     public let onlineOnlyFiles: [UUID: [String]]
@@ -450,7 +451,7 @@ public final class LibraryScanner: Sendable {
                 listed.insert(folder.chosen + path.dropFirst(folder.real.count))
             }
         }
-        let pending = (try? ActivationEngine(locations: locations, registrar: registrar).officeEntries()) ?? [:]
+        let pending = ActivationEngine(locations: locations, registrar: registrar).officeEntries(excluding: records)
         let copies = records.office.merging(pending) { saved, next in next.owns(next.path) ? next : saved }
         for (source, copy) in copies where copy.owns(copy.path) {
             if listed.contains(copy.path) || registrar.isActive(URL(fileURLWithPath: copy.path, isDirectory: false)) { listed.insert(source) }
@@ -533,21 +534,24 @@ public final class LibraryScanner: Sendable {
         }
         var (found, reach) = (find.found, find.reach)
         var invalidOfficeCopies = Set<String>()
+        var missingOfficeSources = Set<String>()
         for (source, copy) in input.records.office {
             guard copy.owns(copy.path) else {
                 invalidOfficeCopies.insert(source)
                 continue
             }
-            let active = found[copy.path]?.isActive == true || registrar.isActive(URL(fileURLWithPath: copy.path, isDirectory: false))
-            if active && input.records.inPlace.contains(source) {
-                if found[source] == nil, var local = found[copy.path] {
-                    local.officePath = copy.path
-                    local.folderIDs = [WatchedFolder.fontLibraryID]
-                    local.inFontsFolder = false
-                    found[source] = local
-                }
-                found[source]?.isActive = true
+            var info = stat()
+            if lstat(source, &info) != 0 && errno == ENOENT { missingOfficeSources.insert(source) }
+            let active = registrar.isActive(URL(fileURLWithPath: copy.path, isDirectory: false))
+            if (found[source] == nil || !FileManager.default.isReadableFile(atPath: source) || Reachability.isOnlineOnly(source)),
+               var local = found[copy.path] {
+                local.officePath = copy.path
+                local.isActive = active
+                local.folderIDs = [WatchedFolder.fontLibraryID]
+                local.inFontsFolder = false
+                found[source] = local
             }
+            if active { found[source]?.isActive = true }
             if found[source] != nil { found[copy.path] = nil }
         }
         var shared: [String: SharedFontStamp] = [:]
@@ -570,6 +574,7 @@ public final class LibraryScanner: Sendable {
             for path in found.keys where path.hasPrefix(root + "/") {
                 try Task.checkCancellation()
                 let stamp: SharedFontStamp?
+                if found[path]?.officePath != nil { continue }
                 if let incremental, !incremental.contains(path), let old = previous[path] { stamp = old }
                 else { stamp = SharedFontStamp(path, previous: previous[path]) }
                 guard let stamp else { continue }
@@ -613,6 +618,7 @@ public final class LibraryScanner: Sendable {
                 library.goneFiles = reach.goneFiles
                 library.changedAtLaunch = replacements
                 library.invalidOfficeCopies = invalidOfficeCopies
+                library.missingOfficeSources = missingOfficeSources
                 library.sharedStamps = shared
                 state.built = true
                 state.lastStamps = found.mapValues(\.stamp)
@@ -656,6 +662,7 @@ public final class LibraryScanner: Sendable {
             var library = last.library
             library.changedAtLaunch = replacements
             library.invalidOfficeCopies = invalidOfficeCopies
+            library.missingOfficeSources = missingOfficeSources
             library.sharedStamps = shared
             return library
         }
@@ -686,6 +693,7 @@ public final class LibraryScanner: Sendable {
             library.changedAtLaunch = launch
             library.changedPaths = changed
             library.invalidOfficeCopies = invalidOfficeCopies
+            library.missingOfficeSources = missingOfficeSources
             library.sharedStamps = shared
             state.lastBuiltScan = number
             state.last = (inputs, library)

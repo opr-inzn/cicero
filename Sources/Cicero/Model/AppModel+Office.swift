@@ -47,9 +47,7 @@ extension AppModel {
             var result = await task.value
             model.officeTask = nil
             if model.officeCancelled {
-                let local = result.usingLocalFonts
                 result = await engine.updateOffice(model.officeEnabled, records: result.records) { _, _ in }
-                result.usingLocalFonts.formUnion(local)
             } else {
                 model.officeEnabled = enabled
                 UserDefaults.standard.set(enabled, forKey: "office.enabled")
@@ -89,7 +87,7 @@ extension AppModel {
 
     private func applyOffice(_ result: ActivationResult, only: Set<String>? = nil) async {
         updateOfficeConflicts(result, only: only)
-        if !result.usingLocalFonts.isEmpty { data.records.inPlace.subtract(result.usingLocalFonts) }
+        if data.records.inPlace != result.records.inPlace { data.records.inPlace = result.records.inPlace }
         if result.records.office != data.records.office {
             data.records.office = result.records.office
             rescanQuietly()
@@ -97,6 +95,6 @@ extension AppModel {
         if !result.failed.isEmpty {
             showToast(String(localized: "Some fonts couldn’t be updated for Office. Check your Fonts folder and try again."))
         }
-        if result.failed.isEmpty, await saveSync() { engine.settleSavedOffice(data.records) }
+        _ = await saveSync()
     }
 }

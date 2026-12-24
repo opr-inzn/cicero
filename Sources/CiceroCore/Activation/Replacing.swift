@@ -106,7 +106,7 @@ extension ActivationEngine {
             var seen = Set<String>()
             return paths.map { placed[$0] ?? $0 }.filter { fm.fileExists(atPath: $0) && seen.insert($0).inserted }
         }
-        let persistentBack = back(persistent + copied.filter { records.office[$0] == nil })
+        let persistentBack = back(persistent + copied.filter { records.office[$0] == nil && records.inPlace.contains(placed[$0] ?? $0) })
         let sessionBack = back(session)
         var notReactivated: [String] = []
         if !persistentBack.isEmpty {

@@ -886,9 +886,11 @@ final class AppModel {
         defer { guessClassifications() }
         // Looking for gone added files every time touches their folder, which may be one macOS asks about, like Downloads.
         if !store.isReadOnly, !new.goneFiles.isEmpty || !data.missingFontFiles.isEmpty { data.noteGoneFiles(new.goneFiles) }
-        if syncOn { refreshSharedFiles(new) }
-        if officeEnabled && !data.records.office.isEmpty {
+        if syncOn || !data.records.office.isEmpty { refreshSharedFiles(new) }
+        if !data.records.office.isEmpty {
             var changed = new.invalidOfficeCopies
+            if !officeEnabled { changed.formUnion(data.records.office.keys) }
+            else { changed.formUnion(Set(data.records.office.keys).subtracting(data.records.inPlace)) }
             if !syncOn { changed.formUnion(new.changedPaths.intersection(data.records.office.keys)) }
             if !changed.isEmpty { enqueue { await $0.reconcileOffice(only: changed) } }
         }
@@ -1228,10 +1230,6 @@ final class AppModel {
             await previous?.value
             guard let self else { return }
             await work(self)
-            if self.engine.hasOfficeJournal, await self.saveSync() {
-                let engine = self.engine, records = self.data.records
-                await Task.detached(priority: .utility) { engine.settleSavedOffice(records) }.value
-            }
             if UserDefaults.standard.bool(forKey: "office.paused") { self.officeEnabled = false }
             self.queuedOperations -= 1
             self.endOperation()

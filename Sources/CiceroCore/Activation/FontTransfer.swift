@@ -33,7 +33,8 @@ extension ActivationEngine {
                               records: ActivationRecords, returning: [String: String] = [:],
                               progress: @escaping @Sendable (Int, Int) -> Void) async throws -> ActivationResult {
         guard let fontLibrary, await finishTransfer(records: records) else { throw CocoaError(.fileWriteUnknown) }
-        try settleOffice(records)
+        try? FileManager.default.removeItem(at: locations.support.appendingPathComponent("office.json"))
+        let owner = try OfficeCopy.identity(locations.support)
         let fm = FileManager.default
         let folder = intoLibrary ? fontLibrary : locations.userFonts
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -66,7 +67,7 @@ extension ActivationEngine {
                   records.temporary[path] == nil, !records.office.values.contains(where: { $0.path == path }),
                   let original = SharedFontStamp(path) else { throw CocoaError(.fileReadUnknown) }
             let source = Self.url(path)
-            let holding = source.deletingLastPathComponent().appendingPathComponent(".cicero-\(UUID()).tmp").path
+            let holding = source.deletingLastPathComponent().appendingPathComponent(".cicero-\(owner)-\(UUID()).\(source.pathExtension).tmp").path
             let on = active.contains(path)
             let target: OfficeCopy
             var staged: String?
@@ -79,7 +80,7 @@ extension ActivationEngine {
                 let destination = returning[path].map(Self.url) ?? Self.uniqueURL(for: source.lastPathComponent, in: parent, taken: taken)
                 guard destination.standardizedFileURL.path.hasPrefix(folder.path + "/"), !Self.exists(destination.path) else { throw CocoaError(.fileWriteFileExists) }
                 try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-                let temp = destination.deletingLastPathComponent().appendingPathComponent(".cicero-\(UUID()).tmp")
+                let temp = destination.deletingLastPathComponent().appendingPathComponent(".cicero-\(owner)-\(UUID()).\(source.pathExtension).tmp")
                 do {
                     try fm.copyItem(at: source, to: temp)
                     Self.unlock(temp)
@@ -92,7 +93,7 @@ extension ActivationEngine {
                         try fm.copyItem(atPath: path, toPath: holding + ".copy")
                         Self.unlock(Self.url(holding + ".copy"))
                         guard let made = SharedFontStamp(holding + ".copy"), made == original else { throw CocoaError(.fileWriteUnknown) }
-                        copy = try OfficeCopy.marked(holding + ".copy", path: local.path, stamp: made, support: locations.support)
+                        copy = try OfficeCopy.marked(holding + ".copy", path: local.path, stamp: made, support: locations.support, source: target.path, sourceInode: target.inode)
                     }
                 } catch {
                     try? fm.removeItem(at: temp)
@@ -159,20 +160,24 @@ extension ActivationEngine {
 
     private func recoverTransfer() throws {
         let fm = FileManager.default
-        for root in [locations.userFonts, fontLibrary].compactMap({ $0 }) {
-            guard let files = fm.enumerator(at: root, includingPropertiesForKeys: nil) else { continue }
-            for case let file as URL in files {
-                let name = file.lastPathComponent
-                let base = name.hasSuffix(".tmp.copy") ? String(name.dropLast(5)) : name
-                guard base.hasSuffix(".tmp"), base.hasPrefix(".") else { continue }
-                let tagged = base.hasPrefix(".cicero-")
-                guard UUID(uuidString: String(base.dropFirst(tagged ? 8 : 1).dropLast(4))) != nil else { continue }
+        guard let fontLibrary else { throw CocoaError(.fileReadUnknown) }
+        let roots = [locations.userFonts, fontLibrary]
+        let prefix = ".cicero-\(try OfficeCopy.identity(locations.support))-"
+        guard roots.allSatisfy({ Self.isFolder($0.path) && fm.isReadableFile(atPath: $0.path) }) else { throw CocoaError(.fileReadUnknown) }
+        for root in roots {
+            let names = try fm.subpathsOfDirectory(atPath: root.path)
+            for name in names {
+                let file = root.appendingPathComponent(name, isDirectory: false)
+                guard file.lastPathComponent.hasPrefix(prefix) else { continue }
+                let base = file.pathExtension == "copy" ? file.deletingPathExtension() : file
+                let original = base.deletingPathExtension()
+                guard base.pathExtension == "tmp", FontFormat.isFontFile(original.path),
+                      UUID(uuidString: String(original.deletingPathExtension().lastPathComponent.dropFirst(prefix.count))) != nil else { continue }
                 var info = stat()
                 guard lstat(file.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { continue }
-                let face = FontFileReader.faces(atPath: file.path).first
-                guard tagged || face != nil else { continue }
+                let face = Reachability.isOnlineOnly(file.path) ? nil : FontFileReader.faces(atPath: file.path).first
                 let title = (face?.postScriptName ?? "Font").replacingOccurrences(of: "/", with: "-")
-                try recoverFont(file.path, named: title + ".ttf")
+                try recoverFont(file.path, named: title + "." + original.pathExtension)
             }
         }
         try fm.moveItem(at: transferNote, to: Self.uniqueURL(for: "Damaged font-transfer.json", in: locations.support))
@@ -217,8 +222,9 @@ extension ActivationEngine {
                     removeEmptyFolders(around: path)
                     continue
                 }
-                if let copy = file.office, copy.owns(copy.path), file.source.matchesContents(file.holding) {
-                    try await takeOfficeCopy(copy, original: file.holding)
+                if let copy = file.office, copy.owns(copy.path) {
+                    if file.source.matchesContents(file.holding) { try await takeOfficeCopy(copy, original: file.holding) }
+                    else { try copy.release() }
                 }
                 if Self.exists(file.holding) {
                     if Self.exists(path) {
