@@ -38,7 +38,7 @@ extension AppModel: SyncHost {
         let scan = sharedScan
         sharedRecheck?.cancel()
         sharedRecheck = nil
-        guard syncOn, let root = data.fontLibrary?.path, new.unavailableFolders[WatchedFolder.fontLibraryID] == nil else {
+        guard let root = data.fontLibrary?.path, new.unavailableFolders[WatchedFolder.fontLibraryID] == nil else {
             sharedWait = SharedFileWait()
             return
         }
@@ -49,10 +49,13 @@ extension AppModel: SyncHost {
         failedRegistrations.formIntersection(active)
         failedRegistrations.subtract(changed)
         scanner.acceptedSharedFiles(new, active: active, pending: deferredReplacements)
-        let recorded = active.union(data.records.installedCopies.keys)
+        let shared = syncOn
+        let recorded = shared ? active.union(data.records.installedCopies.keys).union(data.records.office.keys) : Set(data.records.office.keys)
         let downloads = Set(downloadingPaths.values.joined()).union(new.onlineOnlyFiles.values.joined())
         let paths = recorded.filter { path in
             guard path.hasPrefix(root + "/"), !downloads.contains(path), !new.offlinePaths.contains(path) else { return false }
+            if new.missingOfficeSources.contains(path) { return true }
+            guard shared else { return false }
             if !new.scannedSharedFile(path) { return !new.unreadableFiles.contains(path) }
             return active.contains(path) && !failedRegistrations.contains(path) && (!new.activePaths.contains(path) || deferredReplacements.contains(path))
         }
@@ -64,17 +67,17 @@ extension AppModel: SyncHost {
         }
         guard !remaining.isEmpty else { return }
         enqueue { model in
-            guard model.sharedScan == scan, model.syncOn, model.data.fontLibrary?.path == root else { return }
+            guard model.sharedScan == scan, model.syncOn == shared, model.data.fontLibrary?.path == root else { return }
             let records = model.data.records
             let current = records.inPlace.union(records.temporary.keys).union(records.installedCopies.keys)
-            let pending = remaining.intersection(current).subtracting(model.downloadingPaths.values.joined())
+            let pending = remaining.intersection(current.union(records.office.keys)).subtracting(model.downloadingPaths.values.joined())
             let replacements = pending.intersection(model.deferredReplacements)
             let result = await model.engine.refreshSharedFiles(pending, records: records, scanned: new, replacements: replacements, confirmed: confirmed)
             if result.records != records, model.data.records == records {
                 model.data.records = result.records
                 if result.records.office != records.office { model.rescanQuietly() }
             }
-            guard model.sharedScan == scan, model.syncOn, model.data.fontLibrary?.path == root else { return }
+            guard model.sharedScan == scan, model.syncOn == shared, model.data.fontLibrary?.path == root else { return }
             let copies = pending.intersection(records.office.keys).subtracting(result.recheck)
             let failedCopies = copies.isEmpty ? [] : await model.reconcileOffice(only: copies)
             model.deferredReplacements.subtract(replacements.subtracting(result.recheck).subtracting(result.failed).subtracting(failedCopies))
@@ -95,7 +98,7 @@ extension AppModel: SyncHost {
         sharedRecheck?.cancel()
         sharedRecheck = Task { [weak self] in
             try? await Task.sleep(until: deadline, clock: .continuous)
-            guard !Task.isCancelled, let self, syncOn, data.fontLibrary?.path == root else { return }
+            guard !Task.isCancelled, let self, data.fontLibrary?.path == root else { return }
             sharedRecheck = nil
             rescan(changes: paths)
         }

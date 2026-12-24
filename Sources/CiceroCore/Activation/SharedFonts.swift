@@ -123,8 +123,9 @@ extension ActivationEngine {
     public func refreshSharedFiles(_ paths: Set<String>, records: ActivationRecords, scanned: Library? = nil, replacements: Set<String> = [], confirmed: Set<String> = []) async -> (records: ActivationRecords, failed: Set<String>, recheck: Set<String>) {
         guard let fontLibrary else { return (records, [], []) }
         let folder = SyncFolder(library: fontLibrary)
+        let shared = syncing || Self.isFolder(folder.url.path)
         func present() -> Bool {
-            Self.diskIsThere(fontLibrary.path) && Self.isFolder(fontLibrary.path) && Self.isFolder(folder.url.path)
+            Self.diskIsThere(fontLibrary.path) && Self.isFolder(fontLibrary.path) && (!shared || Self.isFolder(folder.url.path))
         }
         guard present() else { return (records, [], paths) }
         var gone = Set<String>(), changed = Set<String>(), inactive = Set<String>()
@@ -147,9 +148,23 @@ extension ActivationEngine {
         guard present() else { return (records, [], paths) }
         recheck.formUnion(gone.subtracting(confirmed))
         gone.formIntersection(confirmed)
-        if !gone.isEmpty && (try? folder.names().isEmpty) != false {
+        if shared && !gone.isEmpty && (try? folder.names().isEmpty) != false {
             recheck.formUnion(gone)
             gone.removeAll()
+        }
+        var updated = records
+        let absent = gone.intersection(records.office.keys)
+        if !absent.isEmpty {
+            let byInode = Dictionary(grouping: absent, by: { records.office[$0]?.origin?.inode })
+            for file in Self.filesToMove(in: fontLibrary, locations: locations) where FontFormat.isFontFile(file) && updated.office[file] == nil {
+                var info = stat()
+                guard lstat(file, &info) == 0, let paths = byInode[info.st_ino],
+                      let path = paths.first(where: { updated.office[$0]?.matchesContents(file) == true }) else { continue }
+                updated.office[file] = updated.office.removeValue(forKey: path)
+                if updated.inPlace.remove(path) != nil { updated.inPlace.insert(file) }
+                updated.installedCopies[file] = updated.installedCopies.removeValue(forKey: path)
+                gone.remove(path)
+            }
         }
         let affected = gone.union(changed)
         let persistent = records.inPlace.intersection(affected)
@@ -161,7 +176,6 @@ extension ActivationEngine {
         let failed = await registerAndConfirm(Array(records.inPlace.intersection(restore)), scope: .persistent)
         let temporary = await registerAndConfirm(Array(restore.intersection(records.temporary.keys)), scope: .session)
         guard present() else { return (records, [], paths) }
-        var updated = records
         for path in gone where !Self.exists(path) {
             if let copy = updated.office[path], copy.owns(copy.path) {
                 let url = Self.url(copy.path)
@@ -173,9 +187,9 @@ extension ActivationEngine {
                 do {
                     var info = stat()
                     guard present(), lstat(path, &info) != 0, errno == ENOENT, copy.owns(copy.path) else { throw CocoaError(.fileReadUnknown) }
-                    _ = try trash(url)
+                    if let moved = try trash(url) { OfficeCopy.unmark(moved.path) }
                 } catch {
-                    if copy.owns(copy.path) { _ = await registerAndConfirm([copy.path], scope: .persistent) }
+                    if copy.owns(copy.path) { _ = await registrar.setEnabled([url], records.inPlace.contains(path)) }
                     recheck.insert(path)
                     continue
                 }
