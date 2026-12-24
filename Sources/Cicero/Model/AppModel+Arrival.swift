@@ -14,7 +14,7 @@ extension AppModel {
                 attempts += 1
                 let arrival = await Task.detached(priority: .utility) { ActivationEngine.libraryArrival(in: url, fetch: true) }.value
                 guard !Task.isCancelled, let self, waitingForLibrary == url.path else { return }
-                if case .problem(let issue) = arrival, attempts >= 3, issue != .notDownloaded {
+                if case .problem(let issue) = arrival, attempts >= 3 {
                     stopWaitingForLibrary()
                     sync.status = .problem(issue)
                     return showToast(syncMessage(for: issue))
@@ -58,7 +58,7 @@ extension AppModel {
         alert.addButton(withTitle: starting ? String(localized: "Start Here") : String(localized: "Move Library Here"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         switch alert.runModal() {
-        case .alertFirstButtonReturn: waitForLibrary(url)
+        case .alertFirstButtonReturn: waitForLibrary(url, joining: starting)
         case .alertSecondButtonReturn: return true
         default: break
         }

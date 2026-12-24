@@ -48,8 +48,15 @@ public struct SyncPlace: Hashable, Sendable {
         return found.sorted { $0.url.path < $1.url.path }
     }
 
+    public func destination(service: Bool) -> URL {
+        let folder = ActivationEngine.fontLibraryFolder(in: url)
+        if service && folder.path == url.path { return url.appendingPathComponent("Cicero Library", isDirectory: true) }
+        return folder
+    }
+
     public func details() async -> (count: Int, macs: [String]) {
         let folder = SyncFolder(library: url)
+        guard Self.directory(folder.url) else { return (0, []) }
         var macs: [String] = []
         for name in (try? folder.names()) ?? [] {
             if case .file(let file) = await folder.read(name) { macs.append(file.name) }

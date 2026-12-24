@@ -24,7 +24,9 @@ struct SyncSettings: View {
             if flow.on || UserDefaults.standard.bool(forKey: "sync.hasRecord") && model.data.fontLibrary != nil {
                 Toggle(isOn: Binding(get: { flow.on }, set: { run($0 ? .start : .stop) })) {
                     Text("Sync across Macs")
-                    if flow.on && model.syncMessage == nil {
+                    if flow.on && flow.status == .problem(.folderMissing) {
+                        Text("Can’t find Cicero’s Library. Your changes are kept and sync once it’s back.")
+                    } else if flow.on && model.syncMessage == nil {
                         let state = flow.busy ? String(localized: "Syncing…") : flow.lastExchange == nil ? String(localized: "Waiting to sync") : String(localized: "Up to date")
                         let time = flow.lastExchange.map { $0.formatted(.relative(presentation: .named)) }
                         let macs = flow.macs.isEmpty ? nil : String(localized: "with \(flow.macs.listed())")
@@ -70,7 +72,13 @@ struct SyncSettings: View {
                     Button("Try Again") { model.retrySync() }
                 }
             } label: {
-                Text(message).fixedSize(horizontal: false, vertical: true)
+                if problem == .folderMissing && flow.on {
+                    Text("Cicero’s Library")
+                    let path = (model.data.fontLibraryPath as NSString).abbreviatingWithTildeInPath
+                    Text("It was in \(path). If it moved, choose its new folder.")
+                } else {
+                    Text(message).fixedSize(horizontal: false, vertical: true)
+                }
             }
             .disabled(waiting)
             if problem == .otherLibrary {

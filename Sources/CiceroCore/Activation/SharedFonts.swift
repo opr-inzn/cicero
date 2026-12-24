@@ -12,7 +12,9 @@ public struct SharedFileWait {
         return missing.filter { now - (since[$0] ?? now) >= .seconds(15) }
     }
 
-    public var next: ContinuousClock.Instant? { since.values.min().map { $0 + .seconds(15) } }
+    public func nextCheck(excluding confirmed: Set<String>) -> ContinuousClock.Instant? {
+        since.compactMap { confirmed.contains($0.key) ? nil : $0.value }.min().map { $0 + .seconds(15) }
+    }
 }
 
 struct SharedFontStamp: Hashable, Sendable {

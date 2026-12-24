@@ -15,6 +15,25 @@ struct GeneralSettings: View {
     @State private var isBackingUp = false
     @AppStorage("settings.hidesStarBanner") private var hidesStarBanner = false
 
+    private var libraryRow: some View {
+        LabeledContent {
+            Button(model.syncOn ? "Change…" : "Change") {
+                if model.syncOn { changingLibrary = true } else { model.changeFontLibrary() }
+            }
+            .disabled(model.waitingForLibrary != nil || model.job != nil || model.syncBusy || !model.librarySettingsAvailable)
+            .alert("Change Cicero’s Library?", isPresented: $changingLibrary) {
+                Button("Move for All Macs") { model.changeFontLibrary(sharedMove: true) }
+                Button("Leave Sync on This Mac") { model.changeFontLibrary(copy: true) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Move for All Macs moves Cicero’s Library. Choose its new folder on your other Macs.\n\nLeave Sync on This Mac copies the fonts here and stops syncing. Your other Macs stay as they are.")
+            }
+        } label: {
+            Text("Cicero’s Library")
+            Text((model.data.fontLibraryPath as NSString).abbreviatingWithTildeInPath)
+        }
+    }
+
     var body: some View {
         @Bindable var model = model
         @Bindable var updates = updates
@@ -52,22 +71,7 @@ struct GeneralSettings: View {
                     Text("Instead of putting the installed fonts into your Fonts folder, Cicero keeps them in a folder of its own, and macOS uses them from there.")
                 }
                 .disabled(model.waitingForLibrary != nil || model.job != nil || (model.syncOn && model.data.installsIntoFontLibrary) || model.syncBusy || !model.librarySettingsAvailable)
-                LabeledContent {
-                    Button("Change") {
-                        if model.syncOn { changingLibrary = true } else { model.changeFontLibrary() }
-                    }
-                    .disabled(model.waitingForLibrary != nil || model.job != nil || model.syncBusy || !model.librarySettingsAvailable)
-                    .alert("Change Cicero’s Library?", isPresented: $changingLibrary) {
-                        Button("Move for All Macs") { model.changeFontLibrary(sharedMove: true) }
-                        Button("Leave Sync on This Mac") { model.changeFontLibrary(copy: true) }
-                        Button("Cancel", role: .cancel) {}
-                    } message: {
-                        Text("Move for All Macs moves Cicero’s Library. Choose its new folder on your other Macs.\n\nLeave Sync on This Mac copies the fonts here and stops syncing. Your other Macs stay as they are.")
-                    }
-                } label: {
-                    Text("Cicero’s Library")
-                    Text((model.data.fontLibraryPath as NSString).abbreviatingWithTildeInPath)
-                }
+                if !model.syncOn { libraryRow }
                 if case let count = model.onlineOnlyCount(inFolder: WatchedFolder.fontLibraryID), count > 0 {
                     let scope = DownloadScope(folder: WatchedFolder.fontLibraryID)
                     LabeledContent {
@@ -96,7 +100,10 @@ struct GeneralSettings: View {
                 }
                 .formRowCentered()
             }
-            Section("Sync") { SyncSettings() }
+            Section("Sync") {
+                SyncSettings()
+                if model.syncOn && model.syncStatus != .problem(.folderMissing) { libraryRow }
+            }
             Section("Microsoft Office") {
                 Toggle(isOn: Binding(get: { model.officeEnabled }, set: model.setOffice)) {
                     Text("Use active fonts in Microsoft Office")

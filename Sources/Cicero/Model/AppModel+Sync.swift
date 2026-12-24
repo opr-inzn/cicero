@@ -59,8 +59,8 @@ extension AppModel: SyncHost {
         let missing = paths.filter { !new.scannedSharedFile($0) }
         let confirmed = sharedWait.confirmed(missing)
         let remaining = paths.subtracting(missing).union(confirmed)
-        if let deadline = sharedWait.next {
-            recheckSharedFiles(missing, root: root, at: confirmed.isEmpty ? deadline : .now + .seconds(15))
+        if let deadline = sharedWait.nextCheck(excluding: confirmed) {
+            recheckSharedFiles(missing, root: root, at: deadline)
         }
         guard !remaining.isEmpty else { return }
         enqueue { model in
@@ -80,7 +80,7 @@ extension AppModel: SyncHost {
             model.failedRegistrations.formUnion(result.failed)
             if !result.failed.isEmpty { model.showToast(String(localized: "Some fonts couldn’t be reactivated. Turn them on again.")) }
             let again = result.recheck.union(missing.subtracting(confirmed))
-            if !again.isEmpty { model.recheckSharedFiles(again, root: root, at: .now + .seconds(15)) }
+            if !again.isEmpty { model.recheckSharedFiles(again, root: root, at: model.sharedWait.nextCheck(excluding: confirmed) ?? .now + .seconds(15)) }
             else {
                 model.sharedRecheck?.cancel()
                 model.sharedRecheck = nil

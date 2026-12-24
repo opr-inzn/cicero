@@ -209,7 +209,9 @@ struct SyncSetup: View {
                     return
                 }
             }
-            let root = same ? url : await Task.detached { ActivationEngine.fontLibraryFolder(in: url) }.value
+            let root = same ? url : await Task.detached {
+                place.destination(service: SyncPlace.services().contains { $0.url.path == url.path })
+            }.value
             let files = await Task.detached { ActivationEngine.filesToMove(in: old, locations: locations) }.value
             guard await model.downloadFirst(files, to: .move) else { return }
             guard await model.transfer(sharing ? fonts : [], intoLibrary: true, destination: root) else {
