@@ -27,7 +27,7 @@ struct SyncSettings: View {
                     if let state = model.syncIndicator, model.waitingForLibrary == nil {
                         if state == .problem {
                             Text(state.title)
-                            if flow.status == .problem(.folderMissing), let message = model.syncMessage { Text(message) }
+                            if flow.on, flow.status == .problem(.folderMissing), let message = model.syncMessage { Text(message) }
                         } else {
                             Text([state.title, model.syncDetail].compactMap { $0 }.joined(separator: " · "))
                         }

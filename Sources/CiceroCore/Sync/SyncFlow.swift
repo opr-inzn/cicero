@@ -63,7 +63,10 @@ extension UserData {
     public private(set) var damaged: [String: String] = [:]
     public private(set) var retry = false
     public private(set) var blocked = false
-    public var lastExchange: Date?
+    private var hasExchanged = false
+    public var lastExchange: Date? {
+        didSet { if (lastExchange == nil) != (oldValue == nil) { hasExchanged = lastExchange != nil } }
+    }
     private var showingProgress = false
     private var waitingForUpload = false
     @ObservationIgnored private var progressTask: Task<Void, Never>?
@@ -88,11 +91,11 @@ extension UserData {
 
     public func indicator(waiting: Bool) -> Indicator? {
         if waiting { return .syncing }
-        guard on else { return nil }
         if case .problem = status { return .problem }
+        guard on else { return nil }
         if showingProgress { return .syncing }
         if waitingForUpload { return .upload }
-        return lastExchange == nil ? .waiting : .synced
+        return hasExchanged ? .synced : .waiting
     }
 
     func beginProgress() {
@@ -108,6 +111,7 @@ extension UserData {
 
     func endProgress() {
         progressTask?.cancel()
+        guard showingProgress else { return }
         guard let hideAfter, hideAfter > .now else { showingProgress = false; return }
         progressTask = Task { [weak self] in
             try? await Task.sleep(until: hideAfter, clock: .continuous)
@@ -117,9 +121,9 @@ extension UserData {
 
     struct UploadWait {
         private var file: URL?
-        private(set) var deadline: ContinuousClock.Instant?
+        private(set) var deadline: SuspendingClock.Instant?
 
-        mutating func observe(_ url: URL, uploaded: Bool?, at now: ContinuousClock.Instant) -> Bool {
+        mutating func observe(_ url: URL, uploaded: Bool?, at now: SuspendingClock.Instant) -> Bool {
             guard uploaded == false else { self = UploadWait(); return false }
             if file != url {
                 file = url
@@ -129,21 +133,24 @@ extension UserData {
         }
     }
 
-    @concurrent private static func uploaded(_ file: URL) async -> Bool? {
-        guard let values = try? URL(fileURLWithPath: file.path, isDirectory: false).resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemIsUploadedKey]),
-              values.isUbiquitousItem == true else { return nil }
-        return values.ubiquitousItemIsUploaded
+    public func resetDetails() {
+        uploadTask?.cancel()
+        upload = UploadWait()
+        if waitingForUpload { waitingForUpload = false }
+        if !macs.isEmpty { macs = [] }
+        if lastExchange != nil { lastExchange = nil }
     }
 
     private func checkUpload(_ file: URL, host: any SyncHost, library: URL) {
         uploadTask?.cancel()
         uploadTask = Task { [weak self, weak host] in
             for pass in 0...1 {
-                let uploaded = await Self.uploaded(file)
+                let uploaded = await Task.detached { SyncFolder.uploaded(file.path) }.value
                 guard !Task.isCancelled, let self, ready, on, host?.data.fontLibrary?.url == library else { return }
-                waitingForUpload = upload.observe(file, uploaded: uploaded, at: .now)
+                let waiting = upload.observe(file, uploaded: uploaded, at: .now)
+                if waiting != waitingForUpload { waitingForUpload = waiting }
                 guard pass == 0, !waitingForUpload, let deadline = upload.deadline else { return }
-                do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+                do { try await Task.sleep(until: deadline, clock: .suspending) } catch { return }
             }
         }
     }
@@ -233,12 +240,10 @@ extension UserData {
         guard await finish(host, service) else { return }
         if request == .stop || request == .leave || request == .replace {
             guard await service.stop(replacing: request == .replace, leavingFrom: request == .leave ? host.data.fontLibrary?.path : nil) else { status = .problem(.cantWrite); return }
-            uploadTask?.cancel()
-            upload = UploadWait()
-            waitingForUpload = false
+            resetDetails()
             progressTask?.cancel()
-            showingProgress = false
-            (on, status, question, macs, damaged, lastExchange) = (false, .off, nil, [], [:], nil)
+            if showingProgress { showingProgress = false }
+            (on, status, question, damaged) = (false, .off, nil, [:])
             return
         }
         var action = request
@@ -278,7 +283,8 @@ extension UserData {
             defer { endProgress() }
             let exchange = await service.exchange(current, in: url, sendsLargeDeletion: choice == true, at: date, appPath: appPath)
             guard ready else { return }
-            macs = await service.otherMacs
+            let others = await service.otherMacs
+            if others != macs { macs = others }
             await readDetails(service)
             let next = exchange.status == .on && !exchange.notHere.isEmpty ? LibrarySync.Status.problem(.notDownloaded) : exchange.status
             if case .problem(.largeDeletion) = next {
@@ -291,11 +297,12 @@ extension UserData {
                 if let firstFailure, Date().timeIntervalSince(firstFailure.1) < 10 { retry = true; return }
             }
             firstFailure = nil
-            status = next
+            if status != next { status = next }
             if next == .on {
                 if exchange.recovered { retry = true }
                 else {
                     lastExchange = Date()
+                    if exchange.previousUploaded { upload = UploadWait() }
                     if let file = await service.uploadFile(in: url) { checkUpload(file, host: host, library: url) }
                 }
                 if revision == version { edited = nil }
@@ -311,6 +318,7 @@ extension UserData {
                 return
             }
             if revision == version { edited = nil }
+            resetDetails()
             (on, status, retry) = (true, .on, true)
             return
         case .start, .other, .join:
@@ -327,7 +335,7 @@ extension UserData {
             await readDetails(service)
             switch start {
             case .failed(let issue): question = nil; status = .problem(issue); return
-            case .started: (on, status, question, retry) = (true, .on, nil, true); return
+            case .started: resetDetails(); (on, status, question, retry) = (true, .on, nil, true); return
             case .joins(let differences):
                 if version != revision {
                     question = nil
@@ -351,6 +359,7 @@ extension UserData {
                 blocked = !pending && !host.canApplySync
                 return
             }
+            if action != .exchange { resetDetails() }
             (on, status, question, retry) = (true, .on, nil, true)
         }
     }

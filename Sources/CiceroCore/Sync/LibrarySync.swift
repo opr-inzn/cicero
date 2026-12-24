@@ -34,6 +34,7 @@ public actor LibrarySync {
         public var status: Status
         public var data: UserData?
         public var wrote = false
+        var previousUploaded = false
         var recovered = false
         public var damaged: [String] = []
         public var notHere: [String] = []
@@ -436,6 +437,7 @@ public actor LibrarySync {
         }
         if there != next.session.state || seen[fileName]?.library != next.library, let folder {
             let file = SyncFile(library: next.library, device: next.session.device, name: name, state: next.session.state)
+            exchange.previousUploaded = SyncFolder.uploaded(folder.path(fileName)) == true
             if folder.stamp(fileName) == seen[fileName]?.stamp, folder.write(file, as: fileName, create: !next.hasWritten) {
                 exchange.wrote = true
                 next.hasWritten = true

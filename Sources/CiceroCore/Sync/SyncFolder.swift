@@ -28,6 +28,12 @@ struct SyncFolder {
 
     func path(_ name: String) -> String { url.appendingPathComponent(name, isDirectory: false).path }
 
+    static func uploaded(_ path: String) -> Bool? {
+        guard let values = try? URL(fileURLWithPath: path, isDirectory: false).resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemIsUploadedKey]),
+              values.isUbiquitousItem == true else { return nil }
+        return values.ubiquitousItemIsUploaded
+    }
+
     func names() throws(Problem) -> [String] {
         do {
             let files = try Reachability.listing { try FileManager.default.contentsOfDirectory(atPath: url.path) }

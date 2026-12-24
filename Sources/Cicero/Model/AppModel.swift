@@ -154,6 +154,10 @@ final class AppModel {
                 return showToast(store.readOnlyMessage)
             }
             store.save(data)
+            if syncOn, data.fontLibrary?.path != oldValue.fontLibrary?.path {
+                sync.resetDetails()
+                UserDefaults.standard.removeObject(forKey: "sync.lastExchange")
+            }
             if syncOpening != nil, sync.changed(from: oldValue, to: data) { scheduleSync() }
             keepListSettings()
             // The activation records at once: macOS has the change already, and a Cicero that stopped in that moment (killed, crashed, the Mac switched off) would find fonts on that it didn't know it had turned on, and those on until it quits left on.
