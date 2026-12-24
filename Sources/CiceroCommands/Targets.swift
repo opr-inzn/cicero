@@ -67,9 +67,24 @@ public struct ActivationTargets: Codable, Sendable, Equatable {
             found.missing = matches.filter { $0.face == nil && !$0.isInstalled && found.onlineOnly[$0.id] == nil }.map(\.font.displayName)
             found.title = "the fonts in “\(document.name)”"
         } else if !styles.isEmpty {
-            let family = try Names.family(families[0], in: context)
+            let name = families[0]
+            let offMac = allowingOnlineOnly ? Names.onlineOnlyPaths(name, in: context) : []
+            let family: Family
+            do {
+                family = try Names.family(name, in: context)
+            } catch let error as CommandError where error.code == .notFound && !offMac.isEmpty {
+                found.onlineOnly[Names.fold(name)] = offMac
+                return found
+            }
             var seen = Set<FaceID>()
-            found.faces = try styles.map { try Names.style($0, of: family) }.filter { seen.insert($0.id).inserted }
+            for style in styles {
+                do {
+                    let face = try Names.style(style, of: family)
+                    if seen.insert(face.id).inserted { found.faces.append(face) }
+                } catch let error as CommandError where error.code == .notFound && !offMac.isEmpty {
+                    found.onlineOnly[family.id] = offMac
+                }
+            }
             found.title = found.faces.count == 1 ? "\(family.name) \(found.faces[0].face.styleName)" : "\(found.faces.count.plain) styles of \(family.name)"
         } else {
             var seen = Set<String>()
