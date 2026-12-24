@@ -11,11 +11,6 @@ extension AppModel {
     }
 
     private func activate(_ families: [Family], confirmed: Bool, inShownLocation inLocation: Bool, places: Set<SidebarItem>) {
-        if afterReading(families, in: places, at: .on, then: { [weak self] in
-            self?.activate($0, confirmed: confirmed, inShownLocation: inLocation, places: places)
-        }) {
-            return
-        }
         let title = Self.title(for: families), source = locationName(of: places)
         if !confirmed, askFirstAboutMany(families, in: places, title: title, temporarily: false, then: { [weak self] in
             self?.activate(families, confirmed: true, inShownLocation: inLocation, places: places)
@@ -88,6 +83,7 @@ extension AppModel {
     }
 
     func activate(_ faces: [LibraryFace], title: String, confirmed: Bool = false, inShownLocation: Bool = false, source: String? = nil) {
+        guard !refusesWhileReading(faces) else { return }
         let targets = faces.filter(\.canActivate)
         guard !targets.isEmpty else { return showToast(String(localized: "Already active")) }
         let source = inShownLocation ? source ?? shownLocationName() : ""
@@ -124,11 +120,6 @@ extension AppModel {
     }
 
     private func activateTemporarily(_ families: [Family], confirmed: Bool, inShownLocation inLocation: Bool, places: Set<SidebarItem>) {
-        if afterReading(families, in: places, at: .on, then: { [weak self] in
-            self?.activateTemporarily($0, confirmed: confirmed, inShownLocation: inLocation, places: places)
-        }) {
-            return
-        }
         if !confirmed, askFirstAboutMany(families, in: places, title: "", temporarily: true, then: { [weak self] in
             self?.activateTemporarily(families, confirmed: true, inShownLocation: inLocation, places: places)
         }) {
@@ -140,6 +131,7 @@ extension AppModel {
     }
 
     func activateTemporarily(_ faces: [LibraryFace], confirmed: Bool = false, inShownLocation: Bool = false) {
+        guard !refusesWhileReading(faces) else { return }
         let targets = faces.filter(\.canActivateTemporarily)
         guard !targets.isEmpty else { return showToast(String(localized: "Already active")) }
         if !confirmed, let prompt = manyActivationPrompt(for: targets, title: "", temporarily: true) {
@@ -236,6 +228,7 @@ extension AppModel {
     }
 
     func deactivate(_ faces: [LibraryFace], inShownLocation: Bool = false) {
+        guard !refusesWhileReading(faces) else { return }
         let expanded: [LibraryFace]
         if inShownLocation, let matches = copyMatcher(for: shownPlaces) {
             var seen = Set<FaceID>()
@@ -282,8 +275,6 @@ extension AppModel {
     }
 
     func useInAppOnly(_ families: [Family], in places: Set<SidebarItem>? = nil) {
-        let places = places ?? shownPlaces
-        if afterReading(families, in: places, at: .app, then: { [weak self] in self?.useInAppOnly($0, in: places) }) { return }
         afterDownloadingOnlineStyles(of: families, in: places, to: .turnOn) { [self] families in
             useInAppOnly(families.flatMap(\.faces))
         }
@@ -300,6 +291,7 @@ extension AppModel {
     }
 
     func useInAppOnly(_ faces: [LibraryFace]) {
+        guard !refusesWhileReading(faces) else { return }
         afterDownloading(faces.map(\.face.path), to: .turnOn) { [self] in
             let operation = expect(faces, at: .app)
             enqueue { model in
@@ -676,8 +668,8 @@ extension AppModel {
     }
 
     func requestTrash(_ faces: [LibraryFace], onlineOnly: [String] = [], removing families: [String], title: String) {
-        // Its other files may not be read yet: forgetting the family would lose the tags and notes of a font that stays.
-        guard !isStillReading(families + faces.map(\.face.familyName)) else { return showToast(String(localized: "Wait a moment and try again")) }
+        // Any listed family may have files not read yet: forgetting it would lose the tags and notes of a font that stays.
+        guard !refusesWhileReading() else { return }
         guard let plan = engine.trashPlan(for: faces, onlineOnly: onlineOnly, removing: families, in: library, title: title) else {
             return showToast(String(localized: "Fonts that come with macOS or an app can’t be moved to the Trash"))
         }
@@ -1543,7 +1535,7 @@ extension AppModel {
 
     func activateFonts(in rows: [SidebarRow], confirmed: Bool = false, known: Set<String>? = nil) {
         let names = rows.map { String(localized: "“\($0.title)”") }.listed(), items = rows.map(\.item)
-        guard !isStillReading(items) else { return showToast(String(localized: "Wait a moment and try again")) }
+        guard !refusesWhileReading() else { return }
         if !confirmed, known == nil, readsKnownFirst(items, then: { [weak self] in self?.activateFonts(in: rows, known: $0) }) { return }
         if !confirmed, askFirstAboutMany(in: items, also: known ?? [], title: names, temporarily: false, then: { [weak self] in
             self?.activateFonts(in: rows, confirmed: true, known: known)
@@ -1557,12 +1549,8 @@ extension AppModel {
         }
     }
 
-    private func isStillReading(_ items: [SidebarItem]) -> Bool {
-        isShowingPart && isStillReading(items.lazy.flatMap { self.families(in: $0) }.map(\.id))
-    }
-
     func activateFontsTemporarily(in items: [SidebarItem], confirmed: Bool = false, known: Set<String>? = nil) {
-        guard !isStillReading(items) else { return showToast(String(localized: "Wait a moment and try again")) }
+        guard !refusesWhileReading() else { return }
         if !confirmed, known == nil, readsKnownFirst(items, then: { [weak self] in self?.activateFontsTemporarily(in: items, known: $0) }) { return }
         if !confirmed, askFirstAboutMany(in: items, also: known ?? [], title: "", temporarily: true, then: { [weak self] in
             self?.activateFontsTemporarily(in: items, confirmed: true, known: known)
@@ -1886,6 +1874,7 @@ extension AppModel {
     }
 
     func deactivateFonts(in items: [SidebarItem]) {
+        guard !refusesWhileReading() else { return }
         let faces = faces(in: items, turningOn: false)
         guard !faces.isEmpty else { return showToast(String(localized: "Nothing to deactivate")) }
         deactivate(faces)

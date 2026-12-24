@@ -70,7 +70,6 @@ final class AppModel {
         return libraryBeforeReading ?? shown
     }
     var isShowingPart: Bool { libraryBeforeReading != nil }
-    @ObservationIgnored private var waitingForReading: [(operation: Int, work: () -> Void)] = []
     @ObservationIgnored var onlineOnlyNotes: OnlineOnlyNotes?
     @ObservationIgnored private var restoring: SavedLibraryRead?
     @ObservationIgnored private var rebuildScanID: Int?
@@ -732,39 +731,21 @@ final class AppModel {
         #endif
     }
 
-    func isStillReading(_ families: some Sequence<String>) -> Bool {
-        guard let before = libraryBeforeReading else { return false }
-        return families.contains { library.family($0) != before.family($0) }
-    }
-
-    func afterReading(_ families: [Family], in places: Set<SidebarItem>, at position: SwitchPosition, then work: @escaping ([Family]) -> Void) -> Bool {
-        let ids = families.map(\.id)
-        guard !store.isReadOnly, isStillReading(ids) else { return false }
-        let operation = expect(families.flatMap(\.faces), at: position)
-        waitingForReading.append((operation, { [weak self] in
-            guard let self else { return }
-            let only = onlyIn(places)
-            let found = ids.compactMap { id in self.library.family(id).map { only[id] ?? $0 } }
-            if !found.isEmpty { work(found) }
-        }))
-        return true
-    }
-
     private func stopShowingPart() {
         guard let before = libraryBeforeReading else { return }
         libraryBeforeReading = nil
         library = before
-        finishReading()
     }
 
-    private func finishReading() {
-        guard !waitingForReading.isEmpty else { return }
-        let waiting = waitingForReading
-        waitingForReading = []
-        let operations = Set(waiting.map(\.operation))
-        expectations.removeAll { operations.contains($0.operation) }
-        mergeExpectations()
-        for entry in waiting { entry.work() }
+    func refusesWhileReading() -> Bool {
+        guard isShowingPart else { return false }
+        showToast(String(localized: "Wait a moment and try again"))
+        return true
+    }
+
+    func refusesWhileReading(_ faces: [LibraryFace]) -> Bool {
+        guard let before = libraryBeforeReading, Set(faces.map(\.face.familyName)).contains(where: { library.family($0) != before.family($0) }) else { return false }
+        return refusesWhileReading()
     }
 
     private func finishScan(_ id: Int) {
@@ -932,7 +913,6 @@ final class AppModel {
         }
         updateProblems()
         Task.detached(priority: .utility) { new.prepareSearch() }
-        finishReading()
     }
 
     private func fixGoneSubfolderSelection(in library: Library) {

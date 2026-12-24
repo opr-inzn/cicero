@@ -148,8 +148,8 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   that scan (or one right after the operation, when it starts none). It's made before the window, and restores
   the library the last scan saved and starts the first scan then, so the window opens with the fonts in it; `apply`
   always takes that first scan's library, whatever its fingerprint. A part shown while a scan reads (`showPart`) is only
-  for the windows: `wholeLibrary` stays the last complete one, which `apply` compares with, and turning on a family still being read
-  waits for the scan (`afterReading`). Lists it hands to views (`visibleFamilies`, sidebar rows,
+  for the windows: `wholeLibrary` stays the last complete one, which `apply` compares with, and nothing
+  acts on a part (`refusesWhileReading`; `AppSetWatcher` waits for the whole library). Lists it hands to views (`visibleFamilies`, sidebar rows,
   character set lookups, custom character sets) are cached and keyed on the inputs they depend on. The
   sidebar's choices (open sections, order, hidden items) are user data that no list depends on, so changing
   them leaves `dataRevision`, and the browser's list, as they are.

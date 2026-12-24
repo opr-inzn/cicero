@@ -78,7 +78,7 @@ final class DocumentFontWatcher {
         }
         guard !Task.isCancelled, answer != lastFonts[app], let model, model.hasScanned else { return true }
         lastFonts[app] = answer
-        let library = model.library
+        let library = model.wholeLibrary
         let activeMatcher: FontMatcher
         if let cached = matcher, cached.fingerprint == library.fingerprint {
             activeMatcher = cached.matcher

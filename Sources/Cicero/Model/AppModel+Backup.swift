@@ -91,7 +91,7 @@ extension AppModel {
     }
 
     func exportFonts(_ families: [Family], named name: String?, including: (Family, LibraryFace) -> Bool = { _, _ in true }, folders: (Family, LibraryFace) -> [[String]] = { _, _ in [[]] }) {
-        guard !isStillReading(families.map(\.id)) else { return showToast(String(localized: "Wait a moment and try again")) }
+        guard !refusesWhileReading() else { return }
         let plan = FontExportPlan(families: families, including: including, folders: folders)
         guard !plan.isEmpty else {
             let missing = families.filter { family in family.faces.contains { $0.isMissingFile && including(family, $0) } }
@@ -147,7 +147,8 @@ extension AppModel {
     }
 
     func backupInventory() async -> [BackupFont] {
-        await backup.inventory(of: library, records: data.records)
+        while isShowingPart, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
+        return await backup.inventory(of: library, records: data.records)
     }
 
     func backUp(to destination: URL, fonts: [BackupFont], includeFonts: Bool, downloading: @escaping @MainActor (DownloadProgress) -> Void,
