@@ -103,6 +103,14 @@ extension AppModel {
         performActivation(targets)
     }
 
+    func prepareActivation() async -> Bool {
+        guard await store.prepareForActivation() else {
+            showToast(String(localized: "Couldn’t back up the setup. Check disk space and permissions."))
+            return false
+        }
+        return true
+    }
+
     func applyWanted(_ wishes: [String: UnsettledEntry], office: Bool? = nil, cleanup: [ActivationCleanup] = [],
                      progress: (@Sendable (Int, Int) -> Void)? = nil) async -> ActivationOutcome? {
         let outcome = await ActivationRunner.run(wishes, store: store, engine: engine, current: { self.data },
@@ -342,8 +350,6 @@ extension AppModel {
     func finish(_ result: ActivationResult, operation: Int? = nil, operations: [Int] = [], undo: (() -> Void)? = nil) -> Int {
         var data = data
         let hadMoves = result.records.appFolderOrigins != data.records.appFolderOrigins
-        let changed = result.records.inPlace.symmetricDifference(data.records.inPlace)
-        updateOfficeConflicts(result, only: changed)
         data.records = result.records
         data.forgetInstalledAddedFiles()
         self.data = data
@@ -898,7 +904,6 @@ extension AppModel {
             let before = TrashUndo(plan: plan, data: model.data, library: model.library, shared: shared)
             let result = await model.engine.moveToTrash(plan, records: model.data.records)
             model.data.records = result.records
-            model.updateOfficeConflicts(result, only: Set(plan.paths).subtracting(result.failed))
             if result.failed.isEmpty {
                 model.data.forgetTrashed(before.removedFamilies, keeping: before.keeping)
                 model.selectedIDs.subtract(plan.removedFamilies)
@@ -940,8 +945,9 @@ extension AppModel {
                     var wishes: [String: UnsettledEntry] = [:]
                     for face in on { wishes[face.face.path] = UnsettledEntry.capture(face.face.path, wantOn: true) }
                     for face in off { wishes[face.face.path] = UnsettledEntry.capture(face.face.path, wantOn: false) }
-                    if let outcome = await model.applyWanted(wishes) {
-                        model.updateOfficeConflicts(outcome.result.officeConflicts, records: model.data.records, only: Set(back))
+                    guard let change = await model.applyWanted(wishes), change.result.failed.isEmpty else {
+                        model.rescan()
+                        return model.showToast(String(localized: "Files were put back, but some font states couldn’t be restored."))
                     }
                 }
                 let forNow = faces.filter { before.onForNow.contains($0.face.path) && $0.canActivateTemporarily }

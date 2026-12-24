@@ -132,12 +132,10 @@ final class AppModel {
     var syncEditors = Set<UUID>() { didSet { resumeSync() } }
     var officeEnabled = false
     private var unavailableOfficeSources = Set<String>()
-    var officeConflicts: [String: String] = [:]
     var officeProgress: WorkProgress?
     var transferProgress: WorkProgress?
     var transferCancelled = false
     @ObservationIgnored var transferTask: Task<ActivationResult, Error>?
-    @ObservationIgnored var officeTask: Task<ActivationResult, Never>?
     var officeCancelled = false
     var officeAvailable: Bool { appLock != nil && !store.isReadOnly }
     var librarySettingsAvailable: Bool { !store.isReadOnly && (appLock == nil || syncReady) }
@@ -1440,14 +1438,13 @@ final class AppModel {
 
     func updateProblems() {
         problemsTask?.cancel()
-        let conflicts = officeConflicts
         let library = library
         let data = data
         let locations = locations
         let syncing = syncOn
         problemsTask = Task { [weak self] in
             let found = await Task.detached(priority: .utility) {
-                ProblemDetector.detect(in: library, data: data, locations: locations, syncing: syncing, officeConflicts: conflicts)
+                ProblemDetector.detect(in: library, data: data, locations: locations, syncing: syncing)
             }.value
             guard !Task.isCancelled, let self, found != self.problems else { return }
             self.problems = found

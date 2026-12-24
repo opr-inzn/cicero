@@ -48,7 +48,8 @@ public enum ActivationRunner {
             data.records.unsettled.merge(wishes) { _, latest in latest }
             if let office { data.records.pendingOffice = office }
             for path in wishes.keys where data.records.unsettled[path]?.wantOn == true {
-                data.records.unsettled[path]?.useCopy = office ?? (engine.officeEnabled && engine.installsIntoFontLibrary)
+                let useCopy = office ?? wishes[path]?.useCopy ?? (engine.officeEnabled && engine.installsIntoFontLibrary)
+                data.records.unsettled[path]?.useCopy = useCopy
             }
             guard await save(data) else { return failure() }
         }
@@ -56,7 +57,11 @@ public enum ActivationRunner {
         guard !pending.isEmpty || data.records.pendingOffice != nil else {
             return ActivationOutcome(result: SettleResult(records: data.records), saved: true)
         }
-        var result = await engine.settle(records: data.records, progress: progress)
+        var settling = data.records
+        for (path, entry) in pending where entry.refresh == true && wishes[path] == nil {
+            settling.unsettled[path]?.retry = true
+        }
+        var result = await engine.settle(records: settling, progress: progress)
         var merged = current()
         for (path, entry) in pending where merged.records.unsettled[path] == entry {
             if result.records.inPlace.contains(path) { merged.records.inPlace.insert(path) }
@@ -103,7 +108,10 @@ extension ActivationEngine {
                 guard result.confirmedOn.contains(destination), Self.removeVerifiedDuplicate(source, keeping: destination) else { continue }
             case let .handoff(path, origin, destination):
                 guard result.confirmedOff.contains(origin), result.confirmedOn.contains(destination),
-                      pending[origin]?.handoff == true, pending[origin]?.volumeUUID != nil, pending[destination]?.volumeUUID != nil,
+                      let from = pending[origin], from.handoff, from.after.contains(destination), from.volumeUUID != nil,
+                      let to = pending[destination], to.volumeUUID != nil,
+                      Self.matchesUnsettledSource(origin, entry: from), Self.matchesUnsettledSource(destination, entry: to),
+                      registrar.isActive(Self.url(result.records.office[destination]?.path ?? destination), scope: .persistent),
                       !registrar.isActive(Self.url(origin)), !registrar.isActive(Self.url(path)),
                       Self.isIdenticalCopy(origin, of: destination),
                       Self.trashVerifiedDuplicate(path, keeping: destination, trash: didTrash) else { continue }
@@ -225,5 +233,46 @@ extension ActivationRunner {
                                       message: outcome.saved ? message : outcome.result.message)
         result.placed = placed
         return result
+    }
+}
+
+extension ActivationRunner {
+    @concurrent
+    public static func importPlan(targets: Set<String>, outgoing: Set<String>, placed: [String: String], leftovers: [String: String] = [:]) async
+        -> (wishes: [String: UnsettledEntry], cleanup: [ActivationCleanup], skipped: Set<String>) {
+        var wishes = await UnsettledEntry.capture(targets, wantOn: true)
+        var cleanup: [ActivationCleanup] = [], skipped = Set<String>()
+        let origins = outgoing.union(leftovers.values).subtracting(targets)
+        for (path, var entry) in await UnsettledEntry.capture(origins, wantOn: false) {
+            guard let target = placed[path], targets.contains(target), path != target else {
+                skipped.insert(path)
+                continue
+            }
+            entry.handoff = true
+            entry.after = [target]
+            wishes[path] = entry
+        }
+        for (path, origin) in leftovers where FontFormat.isFontFile(path) {
+            guard let target = wishes[origin]?.after.first, !targets.contains(path) else { continue }
+            cleanup.append(.handoff(path: path, origin: origin, destination: target))
+        }
+        return (wishes, cleanup, skipped)
+    }
+}
+
+extension ActivationEngine {
+    @concurrent
+    public func verifiedImport(_ placed: [String: String], active: Set<String>, outcome: ActivationOutcome?) async -> Bool {
+        guard let outcome, outcome.saved, outcome.result.failed.isEmpty else { return false }
+        let result = outcome.result
+        for (origin, destination) in placed {
+            guard origin != destination, OfficeCopy.volumeUUID(for: origin) != nil, OfficeCopy.volumeUUID(for: destination) != nil,
+                  Self.isIdenticalCopy(origin, of: destination), !registrar.isActive(Self.url(origin)) else { return false }
+            if active.contains(origin) {
+                guard result.confirmedOff.contains(origin), result.confirmedOn.contains(destination),
+                      registrar.isActive(Self.url(result.records.office[destination]?.path ?? destination), scope: .persistent) else { return false }
+            }
+        }
+        return active.isSubset(of: placed.keys)
     }
 }

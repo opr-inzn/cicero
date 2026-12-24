@@ -344,6 +344,7 @@ extension AppModel {
             stage(.downloading)
         }), !Task.isCancelled else { return nil }
         guard await saveSetupSnapshot(named: "Before Import", nothingWas: "imported") else { return nil }
+        guard await prepareActivation() else { return nil }
         if prepared.showAdobe { data.showAdobeAppFolders = true }
         // Copied outside the queue, so only after what's in it: the launch's tidying trashes what it finds in Staging, where the copies wait.
         stage(.waiting)
@@ -367,7 +368,7 @@ extension AppModel {
         #if CICERO_MEASURE
         let copyMeasure = Measurements.begin("import.copy")
         #endif
-        let installed = await engine.installOff(prepared.sources, on: on, keepOnWhenCancelled: keepOn, plan: planToUse) { done, total in
+        let installed = await engine.installOff(prepared.sources, plan: planToUse) { done, total in
             stage(.copying(done: done, total: total))
         }
         #if CICERO_MEASURE
@@ -406,6 +407,7 @@ extension AppModel {
             let found = scanned ?? model.library
             let previousLibrary = model.library
             let baseData = model.data
+            let revision = model.dataRevision
             let locations = model.locations
             let placed = installed.placed
             let newPaths = installed.new
@@ -431,8 +433,6 @@ extension AppModel {
                 if result.classifiedFamilies > 0 { updated.sidebar.hidden.remove(classificationsKey) }
                 let copies = Set(placed.values)
                 let faces = rawFaces.map { $0.copy(among: copies) }
-                let copiedInOnNow = copiedInOn.intersection(newPaths)
-                let turnedOn = faces.filter { $0.canActivate || copiedInOnNow.contains($0.face.path) }
                 let takingOver = Set(stale.compactMap { placed[$0] }).subtracting(faces.map(\.face.path))
                 let more = takingOver.isEmpty ? []
                     : found.families.flatMap(\.faces).filter { takingOver.contains($0.face.path) && $0.canActivate }
@@ -445,7 +445,7 @@ extension AppModel {
                     || updated.showCreativeCloudFonts != baseData.showCreativeCloudFonts
                 let tagDots = AppModel.computeTagDots(for: updated)
                 let changes = scanned.map { $0.activationChanges(since: previousLibrary, locations: locations) }
-                return (updated: updated, result: result, faces: faces, turnedOn: turnedOn, more: more,
+                return (updated: updated, result: result, faces: faces, more: more,
                         hasGroupChange: hasGroupChange, tagDots: tagDots, changes: changes)
             }.value
             #if CICERO_MEASURE
@@ -458,33 +458,25 @@ extension AppModel {
                 nil as AppModel.PreparedScan?
             }
             var result = applied.result
-            let faces = applied.faces, turnedOn = applied.turnedOn, more = applied.more
+            let faces = applied.faces, more = applied.more
             #if CICERO_MEASURE
             let publishMeasure = Measurements.begin("import.publish")
             #endif
+            guard model.dataRevision == revision, model.data == baseData else {
+                model.showToast(String(localized: "The setup changed during import. The copies were kept. Import again to finish."))
+                return
+            }
             model.applyImported(data: applied.updated, scanned: scanned, prepared: preparedScan,
                                 changes: applied.changes, tagDots: applied.tagDots, hasGroupChange: applied.hasGroupChange)
-            var wishes: [String: UnsettledEntry] = [:]
-            var incomingForOrigin: [String: String] = [:]
-            for (origin, dest) in placed { incomingForOrigin[origin] = dest }
-            for face in faces + more {
-                wishes[face.face.path] = UnsettledEntry.capture(face.face.path, wantOn: true)
+            let targets = Set((faces + more).map(\.face.path))
+            let leftovers = choices.removeCopies && scanned != nil ? imported.leftoverCopyOrigins : [:]
+            let plan = await ActivationRunner.importPlan(targets: targets, outgoing: activeOutgoing, placed: placed, leftovers: leftovers)
+            let outcome = await model.applyWanted(plan.wishes, cleanup: plan.cleanup)
+            guard let outcome else { return }
+            if !outcome.result.failed.isEmpty || !plan.skipped.isEmpty {
+                model.showToast(String(localized: "Some fonts couldn’t be switched to the new copies. Their originals were kept."))
             }
-            for outgoing in activeOutgoing where wishes[outgoing]?.wantOn != true {
-                if let dest = incomingForOrigin[outgoing], dest != outgoing, wishes[dest] != nil {
-                    wishes[outgoing] = UnsettledEntry.capture(outgoing, wantOn: false, after: [dest])
-                } else if stale.contains(outgoing) {
-                    wishes[outgoing] = UnsettledEntry.capture(outgoing, wantOn: false)
-                }
-            }
-            let settledOutcome = wishes.isEmpty ? nil : await model.applyWanted(wishes)
-            if let outcome = settledOutcome {
-                model.updateOfficeConflicts(outcome.result.officeConflicts, records: model.data.records, only: Set(wishes.keys))
-                if !outcome.result.failed.isEmpty, !outcome.result.message.isEmpty {
-                    model.showToast(outcome.result.message)
-                }
-                model.rescanQuietly()
-            }
+            if !plan.wishes.isEmpty { model.rescanQuietly() }
             #if CICERO_MEASURE
             publishMeasure.end(detail: "\(found.families.count) families")
             let publishFrame = Measurements.begin("import.publish.frame")
@@ -493,37 +485,8 @@ extension AppModel {
                 Measurements.flush()
             }
             #endif
-            result.activated = settledOutcome?.result.confirmedOn.count ?? turnedOn.count
-            let persisted: Bool
-            if wishes.isEmpty { persisted = await model.store.flushDurably() }
-            else { persisted = settledOutcome?.saved == true }
-            if scanned != nil, persisted, choices.removeCopies, !imported.leftoverCopies.isEmpty {
-                let confirmedOn = settledOutcome?.result.confirmedOn ?? []
-                let confirmedOff = settledOutcome?.result.confirmedOff ?? []
-                let requiredOn = Set(wishes.filter { $0.value.wantOn }.keys)
-                let requiredOff = Set(wishes.filter { !$0.value.wantOn }.keys)
-                let sessionActive = Set(model.data.records.temporary.keys)
-                result.removedCopies = await Task.detached(priority: .userInitiated) {
-                    var knownPaths = Set<String>()
-                    for family in found.families {
-                        for face in family.faces {
-                            knownPaths.insert(face.face.path)
-                            knownPaths.formUnion(face.otherCopies)
-                        }
-                    }
-                    return LibraryImport.removeCopies(imported) { origin in
-                        if requiredOff.contains(origin), !confirmedOff.contains(origin) { return [] }
-                        if sessionActive.contains(origin) { return [] }
-                        var kept: [String] = []
-                        if let dest = placed[origin] {
-                            if requiredOn.contains(dest), !confirmedOn.contains(dest) { return [] }
-                            kept.append(dest)
-                        }
-                        if knownPaths.contains(origin) { kept.append(origin) }
-                        return kept
-                    }
-                }.value
-            }
+            result.activated = outcome.result.confirmedOn.count
+            result.removedCopies = outcome.cleaned.count
             summary = result
         }
         return summary

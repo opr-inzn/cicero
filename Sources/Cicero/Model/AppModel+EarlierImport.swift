@@ -88,11 +88,10 @@ extension AppModel {
                 return nil
             }
         }
-        var onFiles = Set<String>()
+        guard await prepareActivation() else { return nil }
         await enqueued { model in
             files = await model.earlierImportFiles(in: prompt.folder)
             unlisted = model.library.onlineOnlyFiles[prompt.folder.id] ?? []
-            onFiles = Set(model.library.faces(inFiles: Set(files)).filter { model.isOnWhereItIs($0) }.map(\.face.path))
         }
         if Task.isCancelled { return nil }
         // Forgetting the location while a file of it is online only would drop that font from the library.
@@ -104,7 +103,7 @@ extension AppModel {
         }
         holdScans()
         defer { releaseScans() }
-        let installed = await importEngine.installOff(files, on: onFiles) { done, total in stage(.copying(done: done, total: total)) }
+        let installed = await importEngine.installOff(files) { done, total in stage(.copying(done: done, total: total)) }
         if Task.isCancelled {
             if !installed.new.isEmpty { showToast(Self.stoppedCopying(installed.new.count, again: String(localized: "Cicero will offer the rest on the next launch"))) }
             return nil
@@ -137,40 +136,17 @@ extension AppModel {
                 model.showToast(String(localized: "Couldn’t read the copied font files, so the earlier location was kept"))
                 return
             }
-            let wantedOn = Set(on.compactMap { installed.placed[$0.face.path] })
+            let outgoing = Set(on.map(\.face.path)).union(copied.intersection(model.data.records.inPlace))
+            let wantedOn = Set(outgoing.compactMap { installed.placed[$0] })
             let foundPaths = Set(scanned.families.flatMap(\.faces).flatMap { [$0.face.path] + $0.otherCopies })
-            guard wantedOn.isSubset(of: foundPaths) else {
+            guard Set(installed.placed.values).isSubset(of: foundPaths) else {
                 model.showToast(String(localized: "Some copied fonts couldn’t be verified, so the earlier location was kept"))
                 return
             }
-            var wishes: [String: UnsettledEntry] = [:]
-            var requiredOn = Set<String>()
-            var requiredOff = Set<String>()
-            for face in on {
-                let origin = face.face.path
-                guard let dest = installed.placed[origin] else { continue }
-                wishes[dest] = UnsettledEntry.capture(dest, wantOn: true)
-                requiredOn.insert(dest)
-                if dest != origin {
-                    wishes[origin] = UnsettledEntry.capture(origin, wantOn: false, after: [dest])
-                    requiredOff.insert(origin)
-                }
-            }
-            var allVerified = true
-            if !wishes.isEmpty {
-                if let outcome = await model.applyWanted(wishes) {
-                    allVerified = outcome.saved
-                        && requiredOn.isSubset(of: outcome.result.confirmedOn)
-                        && requiredOff.isSubset(of: outcome.result.confirmedOff)
-                        && outcome.result.failed.isEmpty
-                    if !outcome.result.failed.isEmpty, !outcome.result.message.isEmpty { model.showToast(outcome.result.message) }
-                } else {
-                    allVerified = false
-                }
-            } else {
-                allVerified = await model.store.flushDurably()
-            }
-            if allVerified {
+            let plan = await ActivationRunner.importPlan(targets: wantedOn, outgoing: outgoing, placed: installed.placed)
+            let outcome = await model.applyWanted(plan.wishes)
+            let allVerified = await model.engine.verifiedImport(installed.placed, active: outgoing, outcome: outcome)
+            if plan.skipped.isEmpty && allVerified {
                 model.forgetFolders([folder.id])
             } else {
                 model.showToast(String(localized: "Some fonts couldn’t switch to the new copies, so the earlier location was kept"))

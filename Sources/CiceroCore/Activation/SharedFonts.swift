@@ -130,6 +130,21 @@ extension SharedFontStamp {
 
 extension ActivationEngine {
     @concurrent
+    public func sharedUpdates(_ paths: Set<String>, replacements: Set<String>, scanned: Library) async -> [String: UnsettledEntry] {
+        var wishes: [String: UnsettledEntry] = [:]
+        for path in paths {
+            guard let stamp = scanned.sharedStamps[path], SharedFontStamp(path, previous: stamp) == stamp,
+                  !FontFileReader.faces(atPath: path).isEmpty else { continue }
+            var entry = UnsettledEntry.capture(path, wantOn: true)
+            guard entry.inode == stamp.attributes.inode, entry.modified == stamp.attributes.modified else { continue }
+            entry.useCopy = false
+            entry.refresh = replacements.contains(path)
+            wishes[path] = entry
+        }
+        return wishes
+    }
+
+    @concurrent
     public func refreshSharedFiles(_ paths: Set<String>, records: ActivationRecords, scanned: Library? = nil, replacements: Set<String> = [], confirmed: Set<String> = []) async -> (records: ActivationRecords, failed: Set<String>, recheck: Set<String>) {
         guard let fontLibrary else { return (records, [], []) }
         let folder = SyncFolder(library: fontLibrary)

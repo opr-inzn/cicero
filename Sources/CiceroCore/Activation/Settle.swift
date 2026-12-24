@@ -17,16 +17,14 @@ public struct SettleResult: Equatable, Sendable {
     public var confirmedOn: Set<String>
     public var confirmedOff: Set<String>
     public var failed: Set<String>
-    public var officeConflicts: [String: String]
     public var message: String
 
     public init(records: ActivationRecords, confirmedOn: Set<String> = [], confirmedOff: Set<String> = [],
-                failed: Set<String> = [], officeConflicts: [String: String] = [:], message: String = "") {
+                failed: Set<String> = [], message: String = "") {
         self.records = records
         self.confirmedOn = confirmedOn
         self.confirmedOff = confirmedOff
         self.failed = failed
-        self.officeConflicts = officeConflicts
         self.message = message
     }
 }
@@ -59,7 +57,7 @@ extension ActivationEngine {
         var done = 0
         progress?(0, total)
         var updated = records, confirmedOn = Set<String>(), confirmedOff = Set<String>(), failed = Set<String>()
-        var conflicts: [String: String] = [:], newlyActivated = Set<String>(), aborted = false
+        var newlyActivated = Set<String>(), aborted = false
 
         do {
             while !remaining.isEmpty {
@@ -94,7 +92,7 @@ extension ActivationEngine {
                         return registrar.isActive(Self.url(path), scope: .persistent) ? item.path : nil
                     })
                     let beforeOn = confirmedOn
-                    try await settleOn(waveOn, records: &updated, confirmedOn: &confirmedOn, failed: &failed, conflicts: &conflicts)
+                    try await settleOn(waveOn, records: &updated, confirmedOn: &confirmedOn, failed: &failed)
                     let promoted = waveOn.map(\.path).filter { confirmedOn.contains($0) && updated.temporary[$0] != nil }
                     let stuck = await endSessionRegistrations(for: promoted, records: &updated, failed: &failed)
                     confirmedOn.subtract(stuck)
@@ -136,7 +134,10 @@ extension ActivationEngine {
         if !aborted {
             for key in processedKeys {
                 guard var entry = records.unsettled[key] else { continue }
-                if failed.contains(key), !entry.wantOn, !entry.retry, entry.after.isEmpty, isInsideFontsFolder(key),
+                if failed.contains(key), entry.refresh == true, !entry.retry {
+                    entry.retry = true
+                    updated.unsettled[key] = entry
+                } else if failed.contains(key), !entry.wantOn, !entry.retry, entry.after.isEmpty, isInsideFontsFolder(key),
                    records.temporary[key] == nil, !registrar.isActive(Self.url(key), scope: .session),
                    !registrar.isActive(Self.url(key), scope: .persistent), Self.matchesUnsettledSource(key, entry: entry) {
                     entry.retry = true
@@ -155,7 +156,7 @@ extension ActivationEngine {
             message = ""
         }
         return SettleResult(records: updated, confirmedOn: confirmedOn, confirmedOff: confirmedOff,
-                            failed: failed, officeConflicts: conflicts, message: message)
+                            failed: failed, message: message)
     }
 
     @concurrent
@@ -181,7 +182,7 @@ extension ActivationEngine {
         return failed
     }
 
-    private static func matchesUnsettledSource(_ path: String, entry: UnsettledEntry) -> Bool {
+    static func matchesUnsettledSource(_ path: String, entry: UnsettledEntry) -> Bool {
         var info = stat()
         guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_flags & UInt32(SF_DATALESS) == 0 else { return false }
         guard entry.inode == UInt64(info.st_ino), entry.size != nil, entry.modified != nil else { return false }
@@ -206,7 +207,7 @@ extension ActivationEngine {
     }
 
     private func settleOn(_ items: [(path: String, entry: UnsettledEntry)], records: inout ActivationRecords,
-                          confirmedOn: inout Set<String>, failed: inout Set<String>, conflicts: inout [String: String]) async throws {
+                          confirmedOn: inout Set<String>, failed: inout Set<String>) async throws {
         var fontsFolder: [(path: String, entry: UnsettledEntry)] = [], wantOffice: [(path: String, entry: UnsettledEntry)] = [], wantInPlace: [(path: String, entry: UnsettledEntry)] = []
         for item in items {
             guard Self.matchesUnsettledSource(item.path, entry: item.entry) else { failed.insert(item.path); continue }
@@ -218,7 +219,7 @@ extension ActivationEngine {
             let paths = fontsFolder.map(\.path)
             if !cancelTurningOff(paths) {
                 failed.formUnion(paths)
-                try await settleOn(wantInPlace + wantOffice, records: &records, confirmedOn: &confirmedOn, failed: &failed, conflicts: &conflicts)
+                try await settleOn(wantInPlace + wantOffice, records: &records, confirmedOn: &confirmedOn, failed: &failed)
                 return
             }
             let needEnable = paths.filter { !registrar.isActive(Self.url($0), scope: .persistent) }
@@ -234,7 +235,19 @@ extension ActivationEngine {
             }
         }
         if !wantInPlace.isEmpty {
-            let ready = wantInPlace
+            let validated = wantInPlace.filter {
+                if Self.matchesUnsettledSource($0.path, entry: $0.entry) { return true }
+                failed.insert($0.path)
+                return false
+            }
+            let refresh = validated.filter {
+                $0.entry.refresh == true && !$0.entry.retry && registrar.isActive(Self.url($0.path), scope: .persistent)
+            }
+            if !refresh.isEmpty {
+                _ = await registrar.unregister(refresh.map { Self.url($0.path) }, scope: .persistent)
+                failed.formUnion(refresh.map(\.path).filter { registrar.isActive(Self.url($0), scope: .persistent) })
+            }
+            let ready = validated.filter { !failed.contains($0.path) }
             let toRegister = ready.map(\.path).filter { !registrar.isActive(Self.url($0), scope: .persistent) }
             let stuck = toRegister.isEmpty ? Set<String>() : await registerAndConfirm(toRegister, scope: .persistent)
             for item in ready {
@@ -255,7 +268,6 @@ extension ActivationEngine {
             }
             let officeResult = try await updateOfficeThrowing(useCopy, records: stagedRecords, only: Set(ready.map(\.path)), anyLocation: true) { _, _ in }
             let officeFailed = Set(officeResult.failed), userFonts = locations.userFonts
-            conflicts.merge(officeResult.officeConflicts) { _, new in new }
             for item in ready {
                 let path = item.path, newCopy = officeResult.records.office[path]
                 if useCopy && WatchedFolder.detectAppName(forPath: path) == nil {
@@ -287,7 +299,11 @@ extension ActivationEngine {
         for item in items {
             if item.entry.handoff {
                 guard Self.matchesUnsettledSource(item.path, entry: item.entry),
-                      !item.entry.after.isEmpty, item.entry.after.allSatisfy({ Self.isIdenticalCopy(item.path, of: $0) }) else {
+                      !item.entry.after.isEmpty, item.entry.after.allSatisfy({ target in
+                          guard let entry = records.unsettled[target], Self.matchesUnsettledSource(target, entry: entry),
+                                registrar.isActive(Self.url(records.office[target]?.path ?? target), scope: .persistent) else { return false }
+                          return Self.isIdenticalCopy(item.path, of: target)
+                      }) else {
                     failed.insert(item.path)
                     continue
                 }

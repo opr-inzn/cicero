@@ -197,7 +197,6 @@ extension ActivationEngine {
         let updated = await updateOffice(officeEnabled, records: change.records, only: only) { _, _ in }
         var result = change
         result.records = updated.records
-        result.officeConflicts = updated.officeConflicts
         result.failed += updated.failed
         if !deferred.isEmpty, !updated.failed.isEmpty {
             for path in updated.failed where deferred.contains(path) {
@@ -386,7 +385,6 @@ extension ActivationEngine {
             return ActivationResult(records: result, succeeded: 0, failed: [], message: "")
         }
 
-        let conflicts: [String: String] = [:]
         var failedSet = Set<String>()
         var done = 0
         var processed = 0
@@ -410,8 +408,7 @@ extension ActivationEngine {
                                          originalActive: originalActive, copyActive: copyActive)
         }
         guard !Task.isCancelled else {
-            var outcome = ActivationResult(records: result, succeeded: 0, failed: [], message: "")
-            outcome.officeConflicts = conflicts
+            let outcome = ActivationResult(records: result, succeeded: 0, failed: [], message: "")
             return outcome
         }
 
@@ -727,8 +724,7 @@ extension ActivationEngine {
         }
 
         progress(total, total)
-        var outcome = ActivationResult(records: result, succeeded: done, failed: paths.filter(failedSet.contains), message: "")
-        outcome.officeConflicts = conflicts
+        let outcome = ActivationResult(records: result, succeeded: done, failed: paths.filter(failedSet.contains), message: "")
         return outcome
     }
 }

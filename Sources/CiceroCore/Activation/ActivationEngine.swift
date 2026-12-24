@@ -356,7 +356,6 @@ public struct ActivationResult: Sendable {
     public var succeeded: Int
     public var failed: [String]
     public var message: String
-    public var officeConflicts: [String: String] = [:]
     public var placed: [String: String] = [:]
     public var renameLater: [String: String] = [:]
     public var trashed: [String: String] = [:]

@@ -17,7 +17,6 @@ extension AppModel {
         officeProgress = WorkProgress(done: 0, total: 1)
         enqueue { model in
             defer {
-                model.officeTask = nil
                 model.officeProgress = nil
                 model.endJob(.movingFonts)
             }
@@ -41,7 +40,6 @@ extension AppModel {
                 model.officeEnabled = previous
                 _ = await model.applyWanted(wishes, office: previous)
             } else if let outcome {
-                model.updateOfficeConflicts(outcome.result.officeConflicts, records: model.data.records, only: nil)
                 if !outcome.result.failed.isEmpty {
                     model.showToast(String(localized: "Some fonts couldn’t be updated for Office. Check your Fonts folder and try again."))
                 }
@@ -55,7 +53,6 @@ extension AppModel {
     func cancelOffice() {
         guard officeProgress != nil else { return }
         officeCancelled = true
-        officeTask?.cancel()
     }
 
     @discardableResult func reconcileOffice(only: Set<String>? = nil) async -> Set<String> {
@@ -70,7 +67,6 @@ extension AppModel {
         }
         guard !wishes.isEmpty else { return [] }
         guard let outcome = await applyWanted(wishes) else { return candidates }
-        updateOfficeConflicts(outcome.result.officeConflicts, records: data.records, only: only)
         if !outcome.result.failed.isEmpty {
             showToast(String(localized: "Some fonts couldn’t be updated for Office. Check your Fonts folder and try again."))
         }
@@ -84,18 +80,5 @@ extension AppModel {
         if let preference { officeEnabled = preference }
         if !outcome.result.message.isEmpty { showToast(outcome.result.message) }
         return true
-    }
-
-    func updateOfficeConflicts(_ result: ActivationResult, only: Set<String>?) {
-        updateOfficeConflicts(result.officeConflicts, records: result.records, only: only)
-    }
-
-    func updateOfficeConflicts(_ incoming: [String: String], records: ActivationRecords, only: Set<String>?) {
-        var conflicts = officeConflicts.filter { only?.contains($0.key) == false && records.inPlace.contains($0.key) }
-        conflicts.merge(incoming) { _, new in new }
-        if conflicts != officeConflicts {
-            officeConflicts = conflicts
-            updateProblems()
-        }
     }
 }
