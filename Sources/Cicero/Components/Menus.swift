@@ -95,7 +95,7 @@ struct FamilyMenu: View {
         let hasFile = online || families.contains { $0.faces.contains { !$0.isMissingFile } }
         Button("Reveal in Finder", systemImage: "finder") { model.reveal(families, in: places) }
             .disabled(!hasFile)
-        FontMoveCommands(faces: families.flatMap(\.faces))
+        FontMoveCommands(model: model, faces: families.flatMap(\.faces))
         Button("Export Fonts", systemImage: "square.and.arrow.up") { model.afterDownloadingOnlineStyles(of: families, in: places, to: .export) { model.exportFonts($0, named: nil) } }
             .disabled(!hasFile)
 
@@ -239,7 +239,7 @@ struct StyleMenu: View {
         }
         Button("Reveal in Finder", systemImage: "finder") { model.reveal(paths: present.map(\.face.face.path)) }
             .disabled(present.isEmpty)
-        FontMoveCommands(faces: present.map(\.face))
+        FontMoveCommands(model: model, faces: present.map(\.face))
         Button(one == nil ? "Export Styles" : "Export Style", systemImage: "square.and.arrow.up") {
             let chosen = Set(styles.map { SelectedStyle(familyID: $0.family.id, faceID: $0.face.id) })
             model.exportFonts(families, named: title, including: { chosen.contains(SelectedStyle(familyID: $0.id, faceID: $1.id)) })
@@ -369,7 +369,7 @@ struct ClassificationMenuItems: View {
 }
 
 struct FontMoveCommands: View {
-    @Environment(AppModel.self) private var model
+    let model: AppModel
     let faces: [LibraryFace]
 
     var body: some View {
