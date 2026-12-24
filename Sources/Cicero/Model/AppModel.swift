@@ -371,6 +371,9 @@ final class AppModel {
     @ObservationIgnored private var loadingCoverage: Set<FaceID> = []
     @ObservationIgnored private var fontsFolderCheck: Task<Void, Never>?
     @ObservationIgnored var visibleCache: (key: VisibleKey, families: [Family], ids: Set<String>?)?
+    @ObservationIgnored var unfilteredVisibleCache: (key: VisibleKey, families: [Family], ids: Set<String>?)?
+    @ObservationIgnored var baseListedCache: (key: VisibleKey, families: [Family])?
+    @ObservationIgnored private var loweredNameCache: (fingerprint: Int, map: [String: [String]])?
     @ObservationIgnored var locationOnlyCache: (fingerprint: Int, locationRevision: Int, families: [Set<SidebarItem>: [String: Family]])?
     @ObservationIgnored var visibleCountsCache: (key: VisibleKey, active: Int, appOnly: [String])?
     @ObservationIgnored var styleOptionsCache: (fingerprint: Int, dataRevision: Int, weights: [SearchToken.StyleOption], widths: [SearchToken.StyleOption])?
@@ -933,8 +936,10 @@ final class AppModel {
             updateCoverage()
             updateProblems()
             let treeFolders = data.folders.filter { data.showsSubfolders(for: $0) }
-            Task.detached(priority: .utility) {
+            Task.detached(priority: .utility) { [weak self] in
                 new.prepareSearch()
+                let names = Self.buildLoweredNames(for: new)
+                await MainActor.run { self?.loweredNameCache = names }
                 for folder in treeFolders { _ = new.folderTree(for: folder.id) }
             }
             return
@@ -979,8 +984,10 @@ final class AppModel {
         }
         updateProblems()
         let treeFolders = data.folders.filter { data.showsSubfolders(for: $0) }
-        Task.detached(priority: .utility) {
+        Task.detached(priority: .utility) { [weak self] in
             new.prepareSearch()
+            let names = Self.buildLoweredNames(for: new)
+            await MainActor.run { self?.loweredNameCache = names }
             for folder in treeFolders { _ = new.folderTree(for: folder.id) }
         }
     }
@@ -1250,13 +1257,29 @@ final class AppModel {
             #if CICERO_MEASURE
             let exact = Measurements.begin("search.exactMatch")
             #endif
-            if let family = families.first(where: { $0.name.lowercased() == name }) {
-                self.jumpTargets = [family.id]
+            if !name.isEmpty {
+                let match: Family? = if let cached = self.loweredNameCache, cached.fingerprint == self.library.fingerprint {
+                    cached.map[name].flatMap { ids in
+                        ids.count == 1 ? families.first { $0.id == ids[0] } : families.first { ids.contains($0.id) }
+                    }
+                } else {
+                    families.first { $0.name.lowercased() == name }
+                }
+                if let match { self.jumpTargets = [match.id] }
             }
             #if CICERO_MEASURE
             exact.end(detail: "\(families.count) families")
             #endif
         }
+    }
+
+    private nonisolated static func buildLoweredNames(for library: Library) -> (fingerprint: Int, map: [String: [String]]) {
+        var map: [String: [String]] = [:]
+        map.reserveCapacity(library.families.count)
+        for family in library.families {
+            map[family.name.lowercased(), default: []].append(family.id)
+        }
+        return (library.fingerprint, map)
     }
 
     // MARK: Operations
