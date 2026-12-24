@@ -1476,12 +1476,12 @@ extension AppModel {
     }
 
     func setMembership(_ member: Bool, for face: LibraryFace, of family: Family, in setID: UUID) {
-        guard !refusesWhileReading([face]) else { return }
+        guard member || !refusesWhileReading([face]) else { return }
         guard let index = data.sets.firstIndex(where: { $0.id == setID }) else { return }
         if member {
             data.sets[index].add(style: face.face.postScriptName, of: family.id)
         } else {
-            data.sets[index].remove(style: face.face.postScriptName, of: family.id, all: family.faces.map(\.face.postScriptName))
+            data.sets[index].remove(style: face.face.postScriptName, of: family.id, all: (library.family(family.id) ?? family).faces.map(\.face.postScriptName))
         }
     }
 

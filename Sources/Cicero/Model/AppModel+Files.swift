@@ -712,6 +712,7 @@ extension AppModel {
 
     func removeFromLibrary(_ families: [Family]) {
         guard !refusesWhileReading(families.flatMap(\.faces)) else { return }
+        let families = families.map { library.family($0.id) ?? $0 }
         let paths = Set(families.flatMap(\.faces).flatMap { [$0.face.path] + $0.otherCopies })
             .union(families.flatMap { library.onlineOnlyFamilies[$0.id] ?? [] })
         data.fontFiles.removeAll(where: paths.contains)

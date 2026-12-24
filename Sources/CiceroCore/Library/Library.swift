@@ -118,7 +118,16 @@ public struct Library: Sendable {
         var hasher = Hasher()
         hasher.combine(fingerprint)
         hasher.combine(part.fingerprint)
-        let shown = Library(families: part.families.map { family($0.id) ?? $0 }, unreadableFiles: part.unreadableFiles, activePaths: part.activePaths,
+        var gone: [String?: [Family]] = [:], previous: String?
+        for family in families {
+            if part.index[family.id] == nil { gone[previous, default: []].append(family) } else { previous = family.id }
+        }
+        var listed = gone[nil] ?? []
+        for family in part.families {
+            listed.append(self.family(family.id) ?? family)
+            if let after = gone[family.id] { listed += after }
+        }
+        let shown = Library(families: listed, unreadableFiles: part.unreadableFiles, activePaths: part.activePaths,
                             fingerprint: hasher.finalize(), unavailableFolders: part.unavailableFolders, onlineOnlyFiles: part.onlineOnlyFiles,
                             offlineFamilies: part.offlineFamilies, offlinePaths: part.offlinePaths, onlineOnlyFamilies: part.onlineOnlyFamilies,
                             neverOnDisk: part.neverOnDisk, goneFiles: part.goneFiles, watchedFolders: part.cache.watchedFolders)

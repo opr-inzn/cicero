@@ -370,7 +370,7 @@ extension AppModel {
         var result: [(id: String, title: String)] = []
         for folder in data.namedFolders {
             result.append((folder.id.uuidString, folder.localizedDisplayName))
-            if data.showsSubfolders(for: folder), let tree = library.folderTree(for: folder.id) {
+            if data.showsSubfolders(for: folder), let tree = shownLibrary.folderTree(for: folder.id) {
                 func appendNodes(_ paths: [String], depth: Int) {
                     for rel in paths {
                         guard let node = tree.nodes[rel] else { continue }
