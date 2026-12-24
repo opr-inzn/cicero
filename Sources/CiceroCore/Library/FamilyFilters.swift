@@ -76,11 +76,19 @@ public struct FamilyFilters {
             let shown = data.name(of: classification)
             classificationTerms[shown] = [shown.lowercased()] + classification.searchTerms
         }
+        let classificationMatches = search.isSingleWord ? classificationTerms.mapValues { terms in
+            terms.contains { $0.hasPrefix(search.text) }
+        } : [:]
         return { [classificationTerms] family in
             guard tokens.isEmpty || family.matches(tokens) else { return false }
             let foundry = foundryName(family).flatMap { $0 == family.manufacturer ? nil : $0.lowercased() }
             let classification = classificationName(family)
-            var terms = classificationTerms[classification] ?? [classification.lowercased()]
+            var terms: [String] = []
+            if let matches = classificationMatches[classification] {
+                if matches { return true }
+            } else {
+                terms = classificationTerms[classification] ?? [classification.lowercased()]
+            }
             if let tags = data.familyTags[family.id] {
                 for tag in tags {
                     if let term = tagTerms[tag] { terms.append(term) }
