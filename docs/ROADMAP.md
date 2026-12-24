@@ -70,6 +70,19 @@ text tries only single characters and a short list of pairs. Contextual Alternat
 - Whether vertical features stay hidden while the sample is horizontal, or appear disabled with a note to switch to vertical text.
 - How TextKit 2 handles vertical `NSTextView` editing, input methods (IME), and accent marks for changed glyphs, or whether vertical mode needs a dedicated CoreText view or TextKit 1 fallback.
 
+### Sync: choose row by row when joining
+
+**What.** When a Mac joins a synced library and ratings, notes or other items differ, Cicero lists the differences and
+asks once which version wins for all of them. Choosing for each row would let you keep one Mac's rating and the other
+Mac's note.
+
+**How.** Each row of the list gets its own choice between This Mac and Synced. The two buttons that decide for all rows
+stay, so a long list needs no extra clicks.
+
+**Open.**
+- Which version is chosen for each row at first.
+- Whether it is worth it: the question normally comes once per Mac, and single ratings and notes can be changed later.
+
 ## Not planned
 
 Buying fonts inside Cicero, font subscription and rental services, and team servers with accounts: Cicero has no
