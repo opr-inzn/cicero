@@ -274,7 +274,7 @@ public struct Library: Sendable {
     func matches(_ family: Family, search query: SearchQuery, fields allFields: [SearchFields], note: String? = nil, texts: [String] = [], terms: [String] = []) -> Bool {
         guard !query.isEmpty, let position = index[family.id] else { return true }
         let fields = allFields[position]
-        return query.matches(names: note.map { [fields.names, $0] } ?? [fields.names], texts: [fields.others] + texts, terms: fields.terms + terms)
+        return query.matches(fields: fields, note: note, texts: texts, terms: terms)
     }
 }
 
@@ -523,7 +523,8 @@ public final class LibraryScanner: Sendable {
             }
             report(0)
             let unread = Set(stale.keys.filter { known[$0] == nil })
-            let showing = rereadAll || unread.isEmpty ? nil : show.map { show in Task { await showParts(of: find, unread: unread, show: show) } }
+            let delay: Duration = unread.count == stale.count ? .milliseconds(150) : .milliseconds(500)
+            let showing = rereadAll || unread.isEmpty ? nil : show.map { show in Task { await showParts(of: find, unread: unread, delay: delay, show: show) } }
             defer { showing?.cancel() }
             let parsing = signposter.beginInterval("Parse", "\(stale.count) files")
             parsed = await parse(stale, progress: report)
@@ -582,9 +583,9 @@ public final class LibraryScanner: Sendable {
         return library
     }
 
-    private func showParts(of find: Find, unread: Set<String>, show: @Sendable (Library) async -> Void) async {
+    private func showParts(of find: Find, unread: Set<String>, delay: Duration, show: @Sendable (Library) async -> Void) async {
         let start = ContinuousClock.now
-        try? await Task.sleep(for: .milliseconds(500))
+        try? await Task.sleep(for: delay)
         // A family listed already must not go from the list while its files wait to be read again, as after an update that reads every font anew.
         guard !Task.isCancelled, unread.isDisjoint(with: listedPaths()) else { return }
         while !Task.isCancelled {
@@ -593,7 +594,7 @@ public final class LibraryScanner: Sendable {
             guard !Task.isCancelled else { return }
             await show(library)
             let now = ContinuousClock.now
-            try? await Task.sleep(for: min(now - start, max(.seconds(10), (now - building) * 10)))
+            try? await Task.sleep(for: min(max(.milliseconds(500), now - start), max(.seconds(10), (now - building) * 10)))
         }
     }
 
