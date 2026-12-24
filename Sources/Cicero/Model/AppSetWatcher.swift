@@ -105,7 +105,7 @@ final class AppSetWatcher {
     // MARK: Syncing
 
     private func sync() {
-        guard let model, model.hasScanned else { return }
+        guard let model, model.hasScanned, !model.isShowingPart else { return }
         guard !queued else { return syncsAgain = true }
         if !restoredRequests { restoreRequests() }
         let current = Self.onForAppSets(model.data.records)
@@ -145,6 +145,10 @@ final class AppSetWatcher {
                     self.syncsAgain = false
                     self.scheduleSync(after: .zero)
                 }
+            }
+            guard !model.isShowingPart else {
+                for operation in operations { model.settle(operation, after: model.lastEndedScan) }
+                return
             }
             let (wanted, faces) = self.plan()
             let before = Self.onForAppSets(model.data.records)
