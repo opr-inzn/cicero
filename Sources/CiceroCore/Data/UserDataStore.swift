@@ -16,7 +16,10 @@ public final class UserDataStore: Sendable {
 
     static let coalescingDelay: TimeInterval = 0.25
 
-    public init(locations: Locations) {
+    private let saveHook: (@Sendable (UserData, Bool) throws -> Void)?
+
+    public init(locations: Locations, saveHook: (@Sendable (UserData, Bool) throws -> Void)? = nil) {
+        self.saveHook = saveHook
         supportURL = locations.support
         fileURL = locations.support.appendingPathComponent("user-data.json", isDirectory: false)
     }
@@ -51,22 +54,33 @@ public final class UserDataStore: Sendable {
                 // Never a newer Cicero's file, which only holds what this one can't read: it stays, untouched, for that Cicero.
                 return UserData()
             }
-            // Keep a damaged file for the user instead of silently writing over it.
-            if !setAside() { readOnly.withLock { $0 = UserData.unreadableMessage } }
+            if !isReadOnly {
+                for index in 1...1000 {
+                    let name = index == 1 ? "user-data.unreadable.json" : "user-data.unreadable \(index).json"
+                    let target = supportURL.appendingPathComponent(name)
+                    if FileManager.default.fileExists(atPath: target.path) {
+                        if (try? Data(contentsOf: target)) == data { break }
+                    } else {
+                        try? data.write(to: target, options: .withoutOverwriting)
+                        break
+                    }
+                }
+            }
+            readOnly.withLock { $0 = UserData.unreadableMessage }
             return UserData()
         }
+        if errno != ENOENT { markReadOnly(UserData.unreadableMessage) }
         return UserData()
     }
 
-    private func setAside() -> Bool {
-        let fm = FileManager.default
-        for number in 1...1000 {
-            let name = number == 1 ? "user-data.unreadable.json" : "user-data.unreadable \(number).json"
-            let destination = supportURL.appendingPathComponent(name, isDirectory: false)
-            guard !fm.fileExists(atPath: destination.path) else { continue }
-            return (try? fm.moveItem(at: fileURL, to: destination)) != nil
+    public func prepareForActivation() async -> Bool {
+        await withCheckedContinuation { continuation in
+            queue.async { [self] in
+                let ready = !isReadOnly && writePending(for: nil, durably: true)
+                    && backUpBeforeFormatUpgradeIfNeeded(nextVersion: UserData.currentVersion)
+                continuation.resume(returning: ready)
+            }
         }
-        return false
     }
 
     public func save(_ data: UserData) {
@@ -173,7 +187,12 @@ public final class UserDataStore: Sendable {
         guard backUpBeforeFormatUpgradeIfNeeded(nextVersion: nextVersion) else { return false }
         data.version = nextVersion
         guard let encoded = try? Self.encoded(data) else { return false }
-        return Self.writeAtomically(encoded, to: fileURL, in: supportURL, syncDirectory: durably)
+        do {
+            try saveHook?(data, false)
+            guard Self.writeAtomically(encoded, to: fileURL, in: supportURL, syncDirectory: durably) else { return false }
+            try saveHook?(data, true)
+            return true
+        } catch { return false }
     }
 
     private func backUpBeforeFormatUpgradeIfNeeded(nextVersion: Int) -> Bool {

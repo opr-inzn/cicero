@@ -1,0 +1,100 @@
+import Foundation
+
+public enum ActivationCleanup: Hashable, Sendable {
+    case installed(path: String, origin: String)
+    case move(source: String, destination: String)
+    case handoff(path: String, origin: String, destination: String)
+}
+
+public struct ActivationOutcome: Sendable {
+    public var result: SettleResult
+    public var saved: Bool
+    public var cleaned: Set<ActivationCleanup> = []
+}
+
+public enum ActivationRunner {
+    @MainActor
+    public static func run(_ wishes: [String: UnsettledEntry], store: UserDataStore, engine: ActivationEngine,
+                           current: () -> UserData, publish: (UserData) -> Void,
+                           office: Bool? = nil, cleanup: [ActivationCleanup] = [],
+                           progress: (@Sendable (Int, Int) -> Void)? = nil) async -> ActivationOutcome {
+        var data = current()
+        func failure() -> ActivationOutcome {
+            let paths = Set(wishes.keys).union(data.records.unsettled.keys)
+            let message = store.isReadOnly ? store.readOnlyMessage : String(localized: "Couldn’t back up the setup. Check disk space and permissions.")
+            return ActivationOutcome(result: SettleResult(records: data.records, failed: paths, message: message), saved: false)
+        }
+        func save(_ snapshot: UserData) async -> Bool {
+            publish(snapshot)
+            store.save(snapshot)
+            guard await store.flushDurably() else {
+                store.markReadOnly(String(localized: "Cicero couldn’t confirm the save. Check the disk and reopen Cicero before making more changes."))
+                return false
+            }
+            return true
+        }
+        guard !store.isReadOnly else { return failure() }
+        if !wishes.isEmpty || office != nil {
+            guard await store.prepareForActivation() else { return failure() }
+            data = current()
+            data.records.unsettled.merge(wishes) { _, latest in latest }
+            if let office { data.records.pendingOffice = office }
+            for path in wishes.keys where data.records.unsettled[path]?.wantOn == true {
+                data.records.unsettled[path]?.useCopy = office ?? (engine.officeEnabled && engine.installsIntoFontLibrary)
+            }
+            guard await save(data) else { return failure() }
+        }
+        let pending = data.records.unsettled
+        guard !pending.isEmpty || data.records.pendingOffice != nil else {
+            return ActivationOutcome(result: SettleResult(records: data.records), saved: true)
+        }
+        var result = await engine.settle(records: data.records, progress: progress)
+        var merged = current()
+        for (path, entry) in pending where merged.records.unsettled[path] == entry {
+            if result.records.inPlace.contains(path) { merged.records.inPlace.insert(path) }
+            else { merged.records.inPlace.remove(path) }
+            merged.records.office[path] = result.records.office[path]
+            merged.records.temporary[path] = result.records.temporary[path]
+            merged.records.unsettled[path] = result.records.unsettled[path]
+        }
+        if let office = data.records.pendingOffice {
+            merged.records.officePreference = office
+            merged.records.pendingOffice = nil
+        }
+        merged.forgetInstalledAddedFiles()
+        result.records = merged.records
+        guard await save(merged) else { return failure() }
+        let cleaned = await engine.cleanConfirmed(cleanup, result: result, pending: pending)
+        var latest = current()
+        for case let .installed(path, origin) in cleaned where latest.records.installedCopies[path] == origin {
+            latest.records.installedCopies[path] = nil
+        }
+        if latest.records != current().records, !(await save(latest)) { return failure() }
+        result.records = latest.records
+        return ActivationOutcome(result: result, saved: true, cleaned: cleaned)
+    }
+}
+
+extension ActivationEngine {
+    @concurrent
+    func cleanConfirmed(_ cleanup: [ActivationCleanup], result: SettleResult, pending: [String: UnsettledEntry]) async -> Set<ActivationCleanup> {
+        var done = Set<ActivationCleanup>()
+        for action in cleanup {
+            switch action {
+            case let .installed(path, origin):
+                guard result.confirmedOff.contains(path), result.records.installedCopies[path] == origin,
+                      !registrar.isActive(Self.url(path)), Self.trashVerifiedDuplicate(path, keeping: origin, trash: didTrash) else { continue }
+            case let .move(source, destination):
+                guard result.confirmedOn.contains(destination), Self.removeVerifiedDuplicate(source, keeping: destination) else { continue }
+            case let .handoff(path, origin, destination):
+                guard result.confirmedOff.contains(origin), result.confirmedOn.contains(destination),
+                      pending[origin]?.handoff == true, pending[origin]?.volumeUUID != nil, pending[destination]?.volumeUUID != nil,
+                      !registrar.isActive(Self.url(origin)), !registrar.isActive(Self.url(path)),
+                      Self.isIdenticalCopy(origin, of: destination),
+                      Self.trashVerifiedDuplicate(path, keeping: destination, trash: didTrash) else { continue }
+            }
+            done.insert(action)
+        }
+        return done
+    }
+}

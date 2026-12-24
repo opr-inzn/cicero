@@ -11,7 +11,7 @@ public struct UserData: Codable, Equatable, Sendable {
     public var isFromNewerVersion: Bool { version > Self.currentVersion }
     // Only a Smart Folder group, Weight, Width, Figures, newer Kind value or the CFF2 Format needs 5: a version 4 build would drop or misread it when it saves.
     public var savedVersion: Int {
-        if !records.office.isEmpty || records.transfer != nil || !records.unsettled.isEmpty { return 6 }
+        if records.officePreference != nil || records.pendingOffice != nil || !records.office.isEmpty || records.transfer != nil || !records.unsettled.isEmpty { return 6 }
         let newerFields: Set<SmartRule.Field> = [.group, .weight, .width, .figures]
         let newerKinds: Set<String> = ["color", "opticalSize"]
         return smartSets.contains {
@@ -783,6 +783,9 @@ public struct UnsettledEntry: Codable, Equatable, Sendable {
     public var modified: Int64?
     public var volumeUUID: String?
     public var after: [String]
+    public var handoff = false
+    public var useCopy: Bool?
+    public var retry = false
 
     public init(
         wantOn: Bool,
@@ -807,6 +810,9 @@ public struct UnsettledEntry: Codable, Equatable, Sendable {
         size = try c.decodeIfPresent(Int64.self, forKey: .size)
         modified = try c.decodeIfPresent(Int64.self, forKey: .modified)
         volumeUUID = try c.decodeIfPresent(String.self, forKey: .volumeUUID)
+        handoff = try c.decodeIfPresent(Bool.self, forKey: .handoff) ?? false
+        useCopy = try c.decodeIfPresent(Bool.self, forKey: .useCopy)
+        retry = try c.decodeIfPresent(Bool.self, forKey: .retry) ?? false
         after = try c.decodeIfPresent([String].self, forKey: .after) ?? []
     }
 
@@ -830,7 +836,7 @@ public struct UnsettledEntry: Codable, Equatable, Sendable {
 
 public struct ActivationRecords: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
-        case installedCopies, office, transfer, inPlace, temporary, appFolderOrigins, unsettled
+        case installedCopies, office, transfer, inPlace, temporary, appFolderOrigins, unsettled, officePreference, pendingOffice
     }
 
     public var installedCopies: [String: String] = [:]
@@ -839,6 +845,8 @@ public struct ActivationRecords: Codable, Equatable, Sendable {
     public var inPlace: Set<String> = []
     public var temporary: [String: TemporaryRecord] = [:]
     public var appFolderOrigins: [String: String] = [:]
+    public var officePreference: Bool?
+    public var pendingOffice: Bool?
     public var unsettled: [String: UnsettledEntry] = [:]
 
     public init() {}
@@ -851,6 +859,8 @@ public struct ActivationRecords: Codable, Equatable, Sendable {
         inPlace = try c.decodeIfPresent(Set<String>.self, forKey: .inPlace) ?? []
         temporary = try c.decodeIfPresent([String: TemporaryRecord].self, forKey: .temporary) ?? [:]
         appFolderOrigins = try c.decodeIfPresent([String: String].self, forKey: .appFolderOrigins) ?? [:]
+        officePreference = try c.decodeIfPresent(Bool.self, forKey: .officePreference)
+        pendingOffice = try c.decodeIfPresent(Bool.self, forKey: .pendingOffice)
         unsettled = try c.decodeIfPresent([String: UnsettledEntry].self, forKey: .unsettled) ?? [:]
     }
 
@@ -862,6 +872,8 @@ public struct ActivationRecords: Codable, Equatable, Sendable {
         try c.encode(inPlace, forKey: .inPlace)
         try c.encode(temporary, forKey: .temporary)
         try c.encode(appFolderOrigins, forKey: .appFolderOrigins)
+        try c.encodeIfPresent(officePreference, forKey: .officePreference)
+        try c.encodeIfPresent(pendingOffice, forKey: .pendingOffice)
         if !unsettled.isEmpty { try c.encode(unsettled, forKey: .unsettled) }
     }
 }
