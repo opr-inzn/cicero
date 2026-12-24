@@ -13,7 +13,8 @@ struct CiceroApp: App {
     init() {
         Reachability.stopDownloads()
         // AppKit reads NSAutoFillSystemInsertMenuEnabled only once and keeps the answer, so it must be off here, before any window or menu, or AutoFill is in every text context menu.
-        UserDefaults.standard.register(defaults: ["NSUseAnimatedFocusRing": false, "NSAutoFillSystemInsertMenuEnabled": false])
+        // NSAutoFillHeuristicsEnabled too: without it, a text field can still start macOS's AutoFill helper process, even when its content type is "none".
+        UserDefaults.standard.register(defaults: ["NSUseAnimatedFocusRing": false, "NSAutoFillSystemInsertMenuEnabled": false, "NSAutoFillHeuristicsEnabled": false])
         let model = AppModel()
         let updates = Updates()
         let promptWatcher = PromptWatcher(model: model)
