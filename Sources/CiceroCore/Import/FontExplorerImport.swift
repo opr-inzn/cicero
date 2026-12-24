@@ -379,11 +379,8 @@ private struct Reader {
         for id in order {
             guard let container = containers[id] else { continue }
             if FontExplorerImport.labels[container.label] != nil {
-                var seen = labelledSeen[container.label] ?? []
-                let added = fonts(id).filter { seen.insert($0).inserted }
-                if !added.isEmpty {
-                    labelled[container.label, default: []] += added
-                    labelledSeen[container.label] = seen
+                for font in fonts(id) where labelledSeen[container.label, default: []].insert(font).inserted {
+                    labelled[container.label, default: []].append(font)
                 }
             }
             if let comment = container.comment, !(faceComments[id] ?? []).contains(comment) {
