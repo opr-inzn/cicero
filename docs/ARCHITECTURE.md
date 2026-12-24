@@ -29,7 +29,7 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   the cache at once, which is written every 2 s while reading goes on and by `flush` as the app quits, so neither a
   scan that's replaced nor quitting loses what was read; its progress says it updates rather than identifies when most
   of the files it reads are in the library on screen (the last one built, else the one restored at launch). While it reads
-  new files, `showParts` builds a library of what is read so far, after 0.5 s and then less and less often, unless a listed
+  new files, `showParts` builds a library of what is read so far, after 0.15 s (0.5 s when changed files are read too) and then less and less often, unless a listed
   file waits to be read again. A `fingerprint`
   lets the app skip rescans that changed nothing. `LibraryCache` saves each library a scan builds that differs from the
   last one saved, in the face cache's binary layout, and `savedLibrary` reads it back for the next launch's window, on a thread of its own from the start of the launch

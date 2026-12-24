@@ -589,8 +589,13 @@ public final class LibraryScanner: Sendable {
         // A family listed already must not go from the list while its files wait to be read again, as after an update that reads every font anew.
         guard !Task.isCancelled, unread.isDisjoint(with: listedPaths()) else { return }
         while !Task.isCancelled {
+            let files = state.withLock { $0.files }
+            guard unread.contains(where: { files[$0] != nil }) else {
+                try? await Task.sleep(for: delay)
+                continue
+            }
             let building = ContinuousClock.now
-            let (library, _) = build(found: find.found, files: state.withLock { $0.files }, parsed: [], input: find.input, reach: find.reach)
+            let (library, _) = build(found: find.found, files: files, parsed: [], input: find.input, reach: find.reach)
             guard !Task.isCancelled else { return }
             await show(library)
             let now = ContinuousClock.now
