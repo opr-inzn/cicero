@@ -756,7 +756,8 @@ final class AppModel {
         scanScopes[id] = scope
         let input = scanInput
         let fontsFolders = [locations.userFonts.path, locations.allUsersFonts.path]
-        folderWatcher.watch(fontsFolders + input.folders.map(\.path), files: input.files, hidden: [locations.adobeFontsInAdobeApps?.path].compactMap { $0 })
+        folderWatcher.watch(fontsFolders + input.folders.map(\.path), files: input.files, hidden: [locations.adobeFontsInAdobeApps?.path].compactMap { $0 },
+                            sharedLibrary: input.folders.first { $0.id == WatchedFolder.fontLibraryID }?.path)
         latestProgress = .finding
         progressDue = false
         revealProgress?.cancel()

@@ -8,6 +8,7 @@ public final class FolderWatcher {
     private var stream: FSEventStreamRef?
     private var watched: [String] = []
     private var folders: [String] = []
+    private var syncDirectory: String?
     private var fileFolders: [String] = []
     private var files: Set<String> = []
     private var rawFiles: [String] = []
@@ -26,7 +27,8 @@ public final class FolderWatcher {
         stop()
     }
 
-    public func watch(_ paths: [String], files: [String] = [], hidden: [String] = []) {
+    public func watch(_ paths: [String], files: [String] = [], hidden: [String] = [], sharedLibrary: String? = nil) {
+        syncDirectory = sharedLibrary.map { LibraryScanner.realPath($0) + "/" + SyncFolder.name }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let parents = Set(files.map { ($0 as NSString).deletingLastPathComponent }).filter { !(home + "/").hasPrefix($0 + "/") }
         let watched = paths + hidden + parents.sorted()
@@ -102,12 +104,17 @@ public final class FolderWatcher {
         self.stream = nil
     }
 
-    private func matters(_ path: String, _ flags: FSEventStreamEventFlags) -> Bool {
+    func matters(_ path: String, _ flags: FSEventStreamEventFlags) -> Bool {
         let rescan = FSEventStreamEventFlags(
             kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagRootChanged
                 | kFSEventStreamEventFlagMount | kFSEventStreamEventFlagUnmount
         )
         if flags & rescan != 0 || files.contains(path) { return true }
+        if path == syncDirectory {
+            let creation = UInt32(kFSEventStreamEventFlagItemIsDir | kFSEventStreamEventFlagItemCreated)
+            let moved = UInt32(kFSEventStreamEventFlagItemRenamed | kFSEventStreamEventFlagItemRemoved)
+            if flags & creation == creation, flags & moved == 0 { return false }
+        }
         func isIn(_ folder: String) -> Bool { path.hasPrefix(folder) || path + "/" == folder }
         if fileFolders.contains(where: isIn), !folders.contains(where: isIn) { return false }
         let name = (path as NSString).lastPathComponent
