@@ -45,7 +45,7 @@ extension ActivationEngine {
     }
 
     public func moveIntoFontsFolderOff(_ moves: [String: String], exactly: Bool = false, staysOn: Set<String> = [],
-                                       preservingDateAdded: Bool = true)
+                                       preservingDateAdded: Bool = true, cancellable: Bool = false)
         async -> (placed: [String: String], failed: [String]) {
         guard !moves.isEmpty else { return ([:], []) }
         let fm = FileManager.default
@@ -55,6 +55,7 @@ extension ActivationEngine {
         let list = newTurningOffList()
         var createdFolders = Set<String>()
         for start in stride(from: 0, to: all.count, by: Self.offBatchSize) {
+            if cancellable && Task.isCancelled { break }
             var planned: [(from: String, to: URL)] = []
             var reserved = Set<String>()
             for (from, to) in all[start..<min(start + Self.offBatchSize, all.count)] {
@@ -427,7 +428,7 @@ extension ActivationEngine {
         if !again.isEmpty, !Task.isCancelled {
             var patient = self
             patient.confirmationWait = max(confirmationWait, Self.retryWait)
-            let moved = await patient.moveIntoFontsFolderOff(again.mapValues(\.destination), staysOn: stagedOn, preservingDateAdded: false)
+            let moved = await patient.moveIntoFontsFolderOff(again.mapValues(\.destination), staysOn: stagedOn, preservingDateAdded: false, cancellable: true)
             for (staged, destination) in moved.placed {
                 guard let source = again[staged]?.source else { continue }
                 placed[source] = destination
