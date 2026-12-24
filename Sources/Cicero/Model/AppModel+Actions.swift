@@ -57,13 +57,15 @@ extension AppModel {
 
     func afterDownloadingOnlineStyles(of families: [Family], in places: Set<SidebarItem>? = nil, to reason: DownloadReason, then work: @escaping ([Family]) -> Void) {
         let ids = families.map(\.id), places = places ?? shownPlaces
-        let unlisted = onlineOnlyStylePaths(of: families, in: places)
+        var unlisted = onlineOnlyStylePaths(of: families, in: places)
+        if reason == .turnOn { unlisted.subtract(data.records.office.keys) }
         guard !unlisted.isEmpty else { return work(families) }
         let keys = Set(ids.map { "family." + $0 })
         guard fetchingStyles.isDisjoint(with: keys) else { return showToast(String(localized: "Wait for the download to finish first")) }
         fetchingStyles.formUnion(keys)
         let listed = families.flatMap(\.faces).filter { !$0.isMissingFile }.map(\.face.path)
-        afterDownloading(Array(unlisted) + listed, to: reason, otherwise: { [weak self] in self?.fetchingStyles.subtract(keys) }) { [weak self] in
+        let needed = reason == .turnOn ? listed.filter { data.records.office[$0] == nil } : listed
+        afterDownloading(Array(unlisted) + needed, to: reason, otherwise: { [weak self] in self?.fetchingStyles.subtract(keys) }) { [weak self] in
             guard let self else { return }
             Task {
                 defer { self.fetchingStyles.subtract(keys) }
@@ -99,7 +101,7 @@ extension AppModel {
     }
 
     func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil) {
-        afterDownloading(faces.map(\.face.path), to: .turnOn) { [self] in
+        afterDownloading(faces.map(\.face.path).filter { data.records.office[$0] == nil }, to: .turnOn) { [self] in
             let operation = expect(faces, at: .on)
             enqueue { model in
                 let records = model.data.records
@@ -794,6 +796,7 @@ extension AppModel {
             let before = TrashUndo(plan: plan, data: model.data, library: model.library, shared: shared)
             let result = await model.engine.moveToTrash(plan, records: model.data.records)
             model.data.records = result.records
+            model.updateOfficeConflicts(result, only: Set(plan.paths).subtracting(result.failed))
             if result.failed.isEmpty {
                 model.data.forgetTrashed(before.removedFamilies, keeping: before.keeping)
                 model.selectedIDs.subtract(plan.removedFamilies)
@@ -830,7 +833,11 @@ extension AppModel {
             if !back.isEmpty, let library = try? await model.scanner.scan(model.scanInput, progress: { _ in }) {
                 let faces = library.families.flatMap(\.faces).flatMap { [$0] + $0.copies.map(\.libraryFace) }.filter { back.contains($0.face.path) }
                 let on = faces.filter { before.on.contains($0.face.path) && $0.canActivate }
-                if !on.isEmpty { model.data.records = await model.engine.activate(on, method: .inPlace, records: model.data.records).records }
+                if !on.isEmpty {
+                    let result = await model.engine.activate(on, method: .inPlace, records: model.data.records)
+                    model.data.records = result.records
+                    model.updateOfficeConflicts(result, only: Set(back))
+                }
                 let forNow = faces.filter { before.onForNow.contains($0.face.path) && $0.canActivateTemporarily }
                 if !forNow.isEmpty { model.data.records = await model.engine.activateTemporarily(forNow, records: model.data.records).records }
                 // macOS turns a file that comes back into the Fonts folder on by itself.

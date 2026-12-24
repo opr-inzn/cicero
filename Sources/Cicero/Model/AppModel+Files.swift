@@ -466,11 +466,13 @@ extension AppModel {
                     messages.append(result.message)
                     failed = !result.failed.isEmpty
                     copies = result.placed
+                    model.updateOfficeConflicts(result, only: Set(copies.values))
                 }
                 if !replacements.isEmpty {
                     let result = await model.engine.replace(replacements, moving: moving, records: model.data.records)
                     model.data.records = result.records
                     messages.append(result.message)
+                    model.updateOfficeConflicts(result, only: Set(replaced).union(result.placed.values))
                     replaced = replaced.map { result.placed[$0] ?? $0 }
                     if !result.renameLater.isEmpty { model.renameBackLater(result.renameLater) }
                 }
