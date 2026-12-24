@@ -22645,22 +22645,6 @@
         }
       }
     },
-    "Remove Last Rule": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Letzte Regel entfernen"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Retirer la dernière règle"
-          }
-        }
-      }
-    },
     "Remove Location": {
       "localizations": {
         "de": {

@@ -590,9 +590,7 @@ private struct EmptyBrowser: View {
         if !query.isEmpty {
             EmptyState.search(text: query)
         } else if !model.searchRules.isEmpty {
-            EmptyState("No Results", systemImage: "magnifyingglass", description: Text("Change or remove a rule.")) {
-                Button("Remove Last Rule") { model.searchRules.removeLast() }
-            }
+            EmptyState("No Results", systemImage: "magnifyingglass", description: Text("Change or remove a rule."))
         } else {
             content
         }
