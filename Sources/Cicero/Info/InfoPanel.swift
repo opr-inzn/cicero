@@ -103,7 +103,6 @@ extension EnvironmentValues {
 struct KeepsTopOnResize: ViewModifier {
     @Environment(AppModel.self) private var model
     @Environment(PreviewSettings.self) private var preview
-    @Environment(\.isRulesPanelOpen) private var isRulesPanelOpen
     // ScrollViewProxy, not .scrollPosition: in a sectioned LazyVGrid, SwiftUI's ScrollPosition jumps to the top when any view inside updates, such as on window resign-key or click.
     let proxy: ScrollViewProxy
     let order: FamilyOrder
@@ -234,7 +233,7 @@ struct KeepsTopOnResize: ViewModifier {
                 if !SearchState(model).isActive { tracker.unfilteredY = scroll.y }
                 if held?.offset != nil { applyHeld() }
                 // The scroll view keeps its offset as the rules panel grows, which leaves the first row under the panel.
-                if SearchState(model).isActive || isRulesPanelOpen, held == nil, let y = scroll.y, y + min(old.top, new.top) < 1 { toTop() }
+                if SearchState(model).isActive || model.isRulesPanelShown, held == nil, let y = scroll.y, y + min(old.top, new.top) < 1 { toTop() }
             }
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { old, new in
                 guard abs(new - old) >= 0.5 else { return }
