@@ -245,7 +245,10 @@ extension ActivationEngine {
                     let target = file.target.path
                     var info = stat()
                     let found = lstat(target, &info) == 0
-                    if found && info.st_mode & S_IFMT == S_IFREG {
+                    if found && info.st_mode & S_IFMT == S_IFREG,
+                       (try? Self.url(target).resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString) != nil,
+                       (try? Self.url(file.holding).resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString) != nil,
+                       Self.isIdenticalCopy(file.holding, of: target) {
                         try fm.removeItem(atPath: file.holding)
                     } else {
                         guard found || errno == ENOENT, Self.diskIsThere(target), fm.isReadableFile(atPath: isInFontLibrary(target) ? fontLibrary?.path ?? "" : locations.userFonts.path) else {
