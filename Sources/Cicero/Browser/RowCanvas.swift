@@ -191,11 +191,7 @@ struct RowCanvas: View, Animatable {
         context.clip(to: Path(rect))
         switch cell {
         case .empty: break
-        case .toggle:
-            let origin = CGPoint(x: rect.minX, y: Self.top(Self.switchSize.height, in: height, scale: scale))
-            guard !toggle.isEnabled else { return drawSwitch(at: origin, context) }
-            context.opacity = 0.45
-            context.drawLayer { drawSwitch(at: origin, $0) }
+        case .toggle: drawSwitch(in: CGRect(origin: CGPoint(x: rect.minX, y: (height - Self.switchSize.height) / 2), size: Self.switchSize), context)
         case .text(let text, .tail, let plain, let indent):
             func style(_ string: String) -> Text { Text(string).monospacedDigit().foregroundStyle(.secondary) }
             let shown = Self.shortened(plain, to: rect.width - indent) { context.resolve(style($0)).measure(in: Self.unlimited).width }
@@ -254,32 +250,41 @@ struct RowCanvas: View, Animatable {
         return cut(low)
     }
 
-    private func drawSwitch(at origin: CGPoint, _ context: GraphicsContext) {
-        var context = context
-        let knob = values.values[cells.count], rect = CGRect(origin: origin, size: Self.switchSize)
+    private func drawSwitch(in rect: CGRect, _ context: GraphicsContext) {
+        let knob = values.values[cells.count], alpha = toggle.isEnabled ? 1 : 0.45
         let capsule = Path(roundedRect: rect, cornerRadius: rect.height / 2, style: .continuous)
-        var off = context
-        off.opacity *= max(0, 1 - 2 * knob)
-        if knob < 0.5 { off.fill(capsule, with: .style(.quaternary)) }
-        var on = context
-        on.opacity *= knob < 0.5 ? 0.9 * max(0, knob) : 0.45 + 0.55 * min(1, 2 * knob - 1)
-        if knob > 0 { on.fill(capsule, with: .style(.tint)) }
-        context.addFilter(.shadow(color: .black.opacity(0.25), radius: 0.5, y: 0.5))
+        var context = context
+        if knob < 0.5 {
+            context.opacity = alpha * max(0, 1 - 2 * knob)
+            context.fill(capsule, with: .style(.quaternary))
+        }
+        if knob > 0 {
+            context.opacity = alpha * (knob < 0.5 ? 0.9 * knob : 0.45 + 0.55 * min(1, 2 * knob - 1))
+            context.fill(capsule, with: .style(.tint))
+        }
+        context.opacity = alpha
         let size = rect.height - 3
-        context.fill(Path(ellipseIn: CGRect(x: rect.minX + 1.5 + knob * (rect.width - rect.height), y: rect.minY + 1.5, width: size, height: size)), with: .color(.white))
+        let circle = Path(ellipseIn: CGRect(x: rect.minX + 1.5 + knob * (rect.width - rect.height), y: rect.minY + 1.5, width: size, height: size))
+        func draw(_ context: GraphicsContext) {
+            var shadow = context
+            shadow.addFilter(.shadow(color: .black.opacity(0.25), radius: 0.5, y: 0.5, options: .shadowOnly))
+            shadow.fill(circle, with: .color(.white))
+            context.fill(circle, with: .color(.white))
+        }
+        if toggle.isEnabled { draw(context) } else { context.drawLayer { draw($0) } }
     }
 
-    private func drawArrow(in rect: CGRect, _ context: GraphicsContext, scale: CGFloat) {
+    private func drawArrow(in rect: CGRect, _ context: GraphicsContext) {
         var context = context
         let arrow = context.resolve(Text(Image(systemName: "chevron.right")).font(.caption2.weight(.semibold)).foregroundStyle(.secondary))
         let size = arrow.measure(in: Self.unlimited)
-        context.translateBy(x: Self.snapped(rect.minX + (Self.arrowWidth - size.width) / 2, scale: scale) + size.width / 2, y: Self.top(size.height, in: height, scale: scale) + size.height / 2)
+        context.translateBy(x: rect.minX + Self.arrowWidth / 2, y: height / 2)
         context.rotate(by: .degrees(values.values[cells.count + 1]))
         context.draw(arrow, in: CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height))
     }
 
     private func drawName(_ name: Text, count: Text, in rect: CGRect, _ context: GraphicsContext, scale: CGFloat) {
-        if hasArrow { drawArrow(in: rect, context, scale: scale) }
+        if hasArrow { drawArrow(in: rect, context) }
         let marks = [dots.isEmpty ? nil : context.resolveSymbol(id: Symbol.dots), tag == nil ? nil : context.resolveSymbol(id: Symbol.tag)].compactMap(\.self)
         let number = context.resolve(count).measure(in: Self.unlimited).width
         let room = rect.width - Self.arrowWidth - Self.nameSpacing - 4 - number - marks.reduce(0) { $0 + $1.size.width + Self.nameSpacing }
