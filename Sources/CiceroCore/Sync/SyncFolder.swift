@@ -19,7 +19,6 @@ struct SyncFolder {
         case file(SyncFile)
         case damaged
         case newer
-        case notHere
     }
 
     let url: URL
@@ -63,14 +62,14 @@ struct SyncFolder {
         return Stamp(modified: Double(info.st_mtimespec.tv_sec) + Double(info.st_mtimespec.tv_nsec) / 1e9, size: Int64(info.st_size), file: UInt64(info.st_ino))
     }
 
-    func read(_ name: String) async -> Contents {
+    func read(_ name: String) async -> (contents: Contents, stamp: Stamp)? {
         let path = path(name)
-        if Reachability.isOnlineOnly(path), await !Reachability.download([path], progress: { _ in }).isEmpty { return .notHere }
-        guard let contents = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return .notHere }
+        if Reachability.isOnlineOnly(path), await !Reachability.download([path], progress: { _ in }).isEmpty { return nil }
+        guard let stamp = stamp(name), let contents = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return nil }
         do {
-            return .file(try SyncFile(contents))
+            return (.file(try SyncFile(contents)), stamp)
         } catch {
-            return error == .newer ? .newer : .damaged
+            return (error == .newer ? .newer : .damaged, stamp)
         }
     }
 

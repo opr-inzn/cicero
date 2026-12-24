@@ -534,16 +534,17 @@ public actor LibrarySync {
             }
             if files[name]?.stamp != stamp {
                 changed = true
-                let contents = await folder.read(name)
+                let result = await folder.read(name)
                 guard generation == token else { return .failure(.noAccess) }
+                guard let (contents, stamp) = result else {
+                    read.notHere.append(name)
+                    continue
+                }
                 switch contents {
                 case .file(let file):
                     files[name] = Seen(stamp: stamp, library: file.library, name: file.name, state: file.state)
                 case .damaged: files[name] = Seen(stamp: stamp, name: files[name]?.name)
                 case .newer: return .failure(.newerVersion)
-                case .notHere:
-                    read.notHere.append(name)
-                    continue
                 }
             }
             current[name] = files[name]

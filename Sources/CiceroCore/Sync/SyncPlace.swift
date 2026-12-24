@@ -104,7 +104,7 @@ public struct SyncPlace: Hashable, Sendable {
         guard Self.directory(folder.url) else { return (0, []) }
         var macs: [String] = []
         for name in (try? folder.names()) ?? [] {
-            if case .file(let file) = await folder.read(name) { macs.append(file.name) }
+            if case .file(let file) = await folder.read(name)?.contents { macs.append(file.name) }
         }
         let files = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants])
         var count = 0
