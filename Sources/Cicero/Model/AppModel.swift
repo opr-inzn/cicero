@@ -783,6 +783,7 @@ final class AppModel {
             await MainActor.run { self?.showPart(shown, rows: rows, scan: id) }
         }
         let restoring = restoring
+        let locations = locations
         let opening = syncReady ? nil : syncOpening
         let priority: TaskPriority = check && !hasScanned && scanner.hasSavedLibrary ? .utility : .userInitiated
         // Detached: a task of the main actor starts only once the main thread is free, which at launch is after the window is made.
@@ -803,7 +804,7 @@ final class AppModel {
                 let sharedRoot = input.syncing ? input.folders.first { $0.id == WatchedFolder.fontLibraryID }?.path : nil
                 let rows = await self?.prepare(library)
                 guard !Task.isCancelled, let previous = await self?.library else { return }
-                let changes = library.activationChanges(since: previous)
+                let changes = library.activationChanges(since: previous, locations: locations)
                 await MainActor.run {
                     guard !Task.isCancelled, self?.scanCount == id, self?.library.hasSameSnapshot(as: previous) == true else { return }
                     self?.adoptFontRowDetails(rows)
@@ -1166,17 +1167,15 @@ final class AppModel {
         let quiet = data.folders.filter { quietLocations[$0.id] != nil }.flatMap { FolderPath.prefixes(of: $0) }
         let back = quietEverywhere != nil ? [] : away.intersection(data.records.inPlace).subtracting(turnedOn).subtracting(ownDownloads).filter { path in !quiet.contains(where: path.hasPrefix) }
         guard !active.isEmpty || !back.isEmpty else { return }
-        let isLinked = linkedToApps()
+        let linkedPaths = linked.flatMap { FolderPath.prefixes(of: $0) }
+        let activePaths = active.flatMap { FolderPath.prefixes(of: $0) }
         var seen = Set<FaceID>()
-        var faces = active.isEmpty ? [] : self.faces(in: active, of: unseen).filter { face in
+        let faces = unseen.filter { face in
             let path = face.face.path
-            return !turnedOn.contains(path) && !ownDownloads.contains(path) && (!away.contains(path) || data.records.inPlace.contains(path)) && !isLinked(path)
-        }
-        if !back.isEmpty {
-            faces += unseen.filter { face in
-                let path = face.face.path
-                return back.contains(path) && !locations.isInInactiveFolder(path) && !isLinked(path)
-            }
+            guard !linkedPaths.contains(where: path.hasPrefix) else { return false }
+            if back.contains(path) { return true }
+            return activePaths.contains(where: path.hasPrefix) && !turnedOn.contains(path) && !ownDownloads.contains(path)
+                && (!away.contains(path) || data.records.inPlace.contains(path))
         }
         keepOn(faces.filter { seen.insert($0.id).inserted })
     }

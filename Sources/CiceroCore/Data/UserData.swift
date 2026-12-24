@@ -228,6 +228,10 @@ public struct UserData: Codable, Equatable, Sendable {
 
     public var namedFolders: [WatchedFolder] { folders.map(named) }
 
+    public mutating func recordActivations(from old: Library, to new: Library, at date: Date = Date()) {
+        recordActivations(new.newlyActive(since: old), at: date)
+    }
+
     public mutating func recordActivations(_ names: [String], at date: Date = Date()) {
         for name in names {
             var history = activations[name] ?? ActivationHistory()
@@ -258,26 +262,33 @@ extension Library {
         public let away: Set<String>
     }
 
-    public func activationChanges(since old: Library) -> ActivationChanges {
+    fileprivate func newlyActive(since old: Library) -> [String] {
+        guard !old.families.isEmpty else { return [] }
+        return families.compactMap { family in
+            guard family.hasActive, family.state != .system, !old.offlineFamilies.contains(family.id),
+                  old.family(family.id)?.hasActive != true else { return nil }
+            return family.id
+        }
+    }
+
+    public func activationChanges(since old: Library, locations: Locations) -> ActivationChanges {
         guard !hasSameSnapshot(as: old) else { return ActivationChanges(activated: [], added: [], away: []) }
         let away = Set(old.onlineOnlyFiles.values.joined()).union(old.neverOnDisk).union(old.offlinePaths)
-        var activated: [String] = []
         var added: [LibraryFace] = []
         for family in families {
             let previous = old.family(family.id)
             if let previous, previous.isIdentical(to: family) { continue }
-            if !old.families.isEmpty, family.hasActive, family.state != .system,
-               !old.offlineFamilies.contains(family.id), previous?.hasActive != true {
-                activated.append(family.id)
-            }
             let former = Set(previous?.faces.map(\.face.path) ?? [])
             added.append(contentsOf: family.faces.filter { !former.contains($0.face.path) })
         }
         if !added.isEmpty {
             let known = Set(old.families.lazy.flatMap(\.faces).map(\.face.path))
-            added.removeAll { known.contains($0.face.path) }
+            added.removeAll { face in
+                let path = face.face.path
+                return known.contains(path) || locations.isInInactiveFolder(path) || WatchedFolder.detectAppName(forPath: path) != nil
+            }
         }
-        return ActivationChanges(activated: activated, added: added, away: away)
+        return ActivationChanges(activated: newlyActive(since: old), added: added, away: away)
     }
 }
 
@@ -369,6 +380,7 @@ public struct WatchedFolder: Codable, Hashable, Identifiable, Sendable {
     public static func detectAppName(forPath path: String) -> String? {
         let lower = path.lowercased()
         if lower.hasSuffix(adobeFolderSuffix) || lower.contains(adobeFolderSuffix + "/") { return "Adobe" }
+        guard lower.hasPrefix("/applications/") else { return nil }
         guard let match = path.firstMatch(of: #/^/Applications/Adobe ([^/]+?)(?: \d{4})?/Fonts(?:/|$)/#.ignoresCase()) else { return nil }
         return String(match.1)
     }
