@@ -146,10 +146,7 @@ final class AppSetWatcher {
                     self.scheduleSync(after: .zero)
                 }
             }
-            guard !model.isShowingPart else {
-                for operation in operations { model.settle(operation, after: model.lastEndedScan) }
-                return
-            }
+            guard !model.isShowingPart else { return model.forget(operations) }
             let (wanted, faces) = self.plan()
             let before = Self.onForAppSets(model.data.records)
             let result = await model.engine.syncAppSets(wanted, faces: faces, records: model.data.records)

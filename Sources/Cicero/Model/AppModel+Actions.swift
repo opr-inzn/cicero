@@ -11,6 +11,7 @@ extension AppModel {
     }
 
     private func activate(_ families: [Family], confirmed: Bool, inShownLocation inLocation: Bool, places: Set<SidebarItem>) {
+        guard !refusesWhileReading(families.flatMap(\.faces)) else { return }
         let title = Self.title(for: families), source = locationName(of: places)
         if !confirmed, askFirstAboutMany(families, in: places, title: title, temporarily: false, then: { [weak self] in
             self?.activate(families, confirmed: true, inShownLocation: inLocation, places: places)
@@ -56,6 +57,7 @@ extension AppModel {
     }
 
     func afterDownloadingOnlineStyles(of families: [Family], in places: Set<SidebarItem>? = nil, to reason: DownloadReason, then work: @escaping ([Family]) -> Void) {
+        if reason == .export, refusesWhileReading() { return }
         let ids = families.map(\.id), places = places ?? shownPlaces
         let unlisted = onlineOnlyStylePaths(of: families, in: places)
         guard !unlisted.isEmpty else { return work(families) }
@@ -120,6 +122,7 @@ extension AppModel {
     }
 
     private func activateTemporarily(_ families: [Family], confirmed: Bool, inShownLocation inLocation: Bool, places: Set<SidebarItem>) {
+        guard !refusesWhileReading(families.flatMap(\.faces)) else { return }
         if !confirmed, askFirstAboutMany(families, in: places, title: "", temporarily: true, then: { [weak self] in
             self?.activateTemporarily(families, confirmed: true, inShownLocation: inLocation, places: places)
         }) {
@@ -181,6 +184,7 @@ extension AppModel {
     }
 
     func confirmLocationSwitch(_ request: LocationSwitchRequest) {
+        guard !refusesWhileReading(request.plan.styles) else { return }
         afterDownloading(request.plan.switches.compactMap(\.target?.face.path), to: .turnOn) { [self] in
             let operation = expect(request.plan.styles, at: .on)
             let restoring = request.plan.styles + request.plan.others
@@ -275,6 +279,7 @@ extension AppModel {
     }
 
     func useInAppOnly(_ families: [Family], in places: Set<SidebarItem>? = nil) {
+        guard !refusesWhileReading(families.flatMap(\.faces)) else { return }
         afterDownloadingOnlineStyles(of: families, in: places, to: .turnOn) { [self] families in
             useInAppOnly(families.flatMap(\.faces))
         }
@@ -448,6 +453,7 @@ extension AppModel {
     }
 
     func useCopies(from source: CopySource) {
+        guard !refusesWhileReading() else { return }
         let plan = CopyChooser.plan(source, records: data.records, library: library)
         guard !plan.isEmpty else { return showToast(String(localized: "Already using the copies from \(source.name)")) }
         let request = CopySwitchRequest(source: source.name, plan: plan)
@@ -459,6 +465,7 @@ extension AppModel {
     }
 
     func confirmCopySwitch(_ request: CopySwitchRequest) {
+        guard !refusesWhileReading() else { return }
         afterDownloading(request.plan.switches.compactMap(\.target?.face.path), to: .turnOn) { [self] in
             let operation = expect(request.plan.styles, at: .on)
             enqueue { model in
@@ -677,6 +684,7 @@ extension AppModel {
     }
 
     func moveToTrash(_ plan: TrashPlan) {
+        guard !refusesWhileReading() else { return }
         let before = TrashUndo(plan: plan, data: data, library: library)
         enqueue { model in
             let result = await model.engine.moveToTrash(plan, records: model.data.records)
@@ -1543,6 +1551,7 @@ extension AppModel {
             return
         }
         afterDownloadingMembers(of: items, known: known) { [self] in
+            guard !refusesWhileReading() else { return }
             let faces = faces(in: rows.map(\.item), turningOn: true)
             guard !faces.isEmpty else { return showToast(self.faces(in: rows.map(\.item)).isEmpty ? String(localized: "There are no fonts in \(names)") : String(localized: "Already active")) }
             activate(faces, title: names, confirmed: confirmed)
@@ -1558,6 +1567,7 @@ extension AppModel {
             return
         }
         afterDownloadingMembers(of: items, known: known) { [self] in
+            guard !refusesWhileReading() else { return }
             let faces = faces(in: items, turningOn: true)
             guard !faces.isEmpty else { return showToast(String(localized: "Nothing to activate")) }
             activateTemporarily(faces, confirmed: confirmed)
@@ -1663,6 +1673,7 @@ extension AppModel {
 
     func afterDownloadingMembers(of items: [SidebarItem], to reason: DownloadReason = .turnOn, known: Set<String>? = nil,
                                  then work: @escaping () -> Void) {
+        if reason == .export, refusesWhileReading() { return }
         let sets = Set(items.compactMap { item -> UUID? in
             guard case .set(let id) = item, data.sets.contains(where: { $0.id == id }) else { return nil }
             return id
@@ -2550,6 +2561,7 @@ extension AppModel {
             }
             if !faces.isEmpty { deactivate(faces) }
         case .trash(let paths):
+            guard !refusesWhileReading() else { return }
             guard let plan = engine.spareCopiesTrashPlan(paths, families: Set([family].compactMap(\.self)), in: library) else { return }
             ask { $0.trashPlan = plan }
         case .forgetInPlace(let path):
@@ -2600,6 +2612,7 @@ extension AppModel {
     }
 
     func trashExtraCopies(of problems: [Problem], paths chosen: [String]? = nil) {
+        guard !refusesWhileReading() else { return }
         var seen = Set<String>()
         let paths = (chosen ?? problems.flatMap(\.extraCopies)).filter { seen.insert($0).inserted }
         guard var plan = engine.spareCopiesTrashPlan(paths, families: Set(problems.compactMap(\.family)), in: library) else { return }

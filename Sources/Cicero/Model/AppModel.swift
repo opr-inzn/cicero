@@ -726,9 +726,12 @@ final class AppModel {
         return true
     }
 
+    func isStillReading(_ family: String) -> Bool {
+        libraryBeforeReading.map { library.family(family) != $0.family(family) } ?? false
+    }
+
     func refusesWhileReading(_ faces: [LibraryFace]) -> Bool {
-        guard let before = libraryBeforeReading, Set(faces.map(\.face.familyName)).contains(where: { library.family($0) != before.family($0) }) else { return false }
-        return refusesWhileReading()
+        isShowingPart && Set(faces.map(\.face.familyName)).contains(where: isStillReading) && refusesWhileReading()
     }
 
     private func finishScan(_ id: Int) {
@@ -1264,6 +1267,11 @@ final class AppModel {
         for index in expectations.indices where expectations[index].operation == operation {
             expectations[index].scan = id
         }
+    }
+
+    func forget(_ operations: [Int]) {
+        expectations.removeAll { operations.contains($0.operation) }
+        mergeExpectations()
     }
 
     private func dropExpectations(confirmedBy id: Int) {

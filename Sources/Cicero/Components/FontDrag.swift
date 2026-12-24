@@ -636,7 +636,7 @@ private struct FamilyDrag: ViewModifier {
         content.modifier(DragRow(key: grabbed)).simultaneousGesture(DragGesture(minimumDistance: 3, coordinateSpace: .global).onChanged { value in
             let families = families()
             let entries = families.map { family in
-                FontDragSource.Entry(key: family.id, drag: FontDrag(families: [family.id]), paths: { FontDragSource.paths(of: family) },
+                FontDragSource.Entry(key: family.id, drag: FontDrag(families: [family.id]), paths: { [model] in model.isStillReading(family.id) ? [] : FontDragSource.paths(of: family) },
                                      preview: { AnyView(FamilyDragPreview(family: family)) })
             }
             let model = model, places = places
