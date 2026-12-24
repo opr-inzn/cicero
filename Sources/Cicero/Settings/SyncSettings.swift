@@ -146,6 +146,7 @@ struct SyncChoice: View {
         if let n = counts["setFamily"], n > 0 { parts.append(n == 1 ? String(localized: "1 font in a folder") : String(localized: "\(n.plain) fonts in folders")) }
         if let n = counts["setStyle"], n > 0 { parts.append(n == 1 ? String(localized: "1 style in a folder") : String(localized: "\(n.plain) styles in folders")) }
         if let n = counts["familyTag"], n > 0 { parts.append(n == 1 ? String(localized: "1 tag on a font") : String(localized: "\(n.plain) tags on fonts")) }
+        if let n = counts["foundry"], n > 0 { parts.append(n == 1 ? String(localized: "1 foundry") : String(localized: "\(n.plain) foundries")) }
         if let n = counts["other"], n > 0 { parts.append(n == 1 ? String(localized: "1 other item") : String(localized: "\(n.plain) other items")) }
         return parts.listed()
     }
@@ -160,9 +161,10 @@ struct SyncChoice: View {
                 Text(String(localized: "Keep the synced version to bring them back on this Mac."))
             } else if question.differences.any {
                 let d = question.differences
-                let changes = amount(["rating": d.ratings, "note": d.notes, "other": d.others])
+                let changes = amount(Dictionary(grouping: d.rows, by: { $0.kind.countKey }).mapValues(\.count))
                 Text(String(localized: "Some items differ between this Mac and the synced library")).font(.headline)
                 Text(String(localized: "Everything only one Mac has is kept. Which version should win for \(changes)? Cicero saves a backup first."))
+                JoinTable(rows: d.rows).id(question.id)
             } else {
                 Text(String(localized: "Join the other library in this folder?")).font(.headline)
                 Text(String(localized: "Everything only one Mac has is kept. Cicero saves a backup of this Mac’s setup first."))
@@ -187,7 +189,7 @@ struct SyncChoice: View {
             .disabled(model.sync.busy)
         }
         .padding(24)
-        .frame(width: 520)
+        .frame(width: question.differences.any ? 650 : 520)
     }
 
     private func answer(_ own: Bool) {
@@ -195,5 +197,123 @@ struct SyncChoice: View {
             guard model.sync.question?.id == question.id, !model.sync.busy else { return }
             await model.runSync(.answer(own))
         }
+    }
+}
+
+private extension SyncSession.Differences.Kind {
+    var countKey: String {
+        switch self {
+        case .rating: "rating"
+        case .note: "note"
+        case .folder: "setName"
+        case .smart: "smartName"
+        case .tag: "tag"
+        case .foundry: "foundry"
+        case .classification: "classification"
+        case .coverage: "characterSet"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .rating: String(localized: "Rating")
+        case .note: String(localized: "Note")
+        case .folder: String(localized: "Folder")
+        case .smart: String(localized: "Smart Folder")
+        case .tag: String(localized: "Tag")
+        case .foundry: String(localized: "Foundry")
+        case .classification: String(localized: "Classification")
+        case .coverage: String(localized: "Coverage Set")
+        }
+    }
+}
+
+private struct JoinTable: View {
+    @Environment(AppModel.self) private var model
+    let rows: [SyncSession.Differences.Row]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Color.clear.frame(width: 158, height: 1)
+                Text("This Mac").frame(maxWidth: .infinity, alignment: .leading)
+                Text("Synced").frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .background(.quaternary.opacity(0.5))
+            Divider()
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(rows.indices, id: \.self) { i in
+                        let row = rows[i]
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(row.name).lineLimit(1).help(row.name)
+                                Text(row.kind.title).font(.caption).foregroundStyle(.secondary)
+                            }
+                            .frame(width: 158, alignment: .leading)
+                            value(row.local, row.kind).frame(maxWidth: .infinity, alignment: .leading)
+                            value(row.synced, row.kind).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(height: 46)
+                        .overlay(alignment: .bottom) { if i < rows.count - 1 { Divider() } }
+                    }
+                }
+            }
+            .frame(height: CGFloat(min(rows.count, 6)) * 46)
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .background(.background, in: RoundedRectangle(cornerRadius: 8))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+    }
+
+    @ViewBuilder private func value(_ value: SyncSession.Differences.Value, _ kind: SyncSession.Differences.Kind) -> some View {
+        if value.text.isEmpty {
+            Text("–").foregroundStyle(.secondary)
+        } else if kind == .rating, let n = Int(value.text), (1...5).contains(n) {
+            HStack(spacing: 0) {
+                Text(Rating.stars(n))
+                Text(Rating.stars(5 - n)).foregroundStyle(.quaternary)
+            }
+        } else if kind == .tag, let color = TagColor(rawValue: value.text) {
+            HStack(spacing: 6) {
+                Circle().fill(color.color).frame(width: 9, height: 9)
+                Text(color.title)
+            }
+        } else {
+            let rules = summary(value.rules, all: value.matchAll)
+            let text = rules.isEmpty ? value.text : value.text + " · " + rules
+            Text(text).lineLimit(2).help(text)
+        }
+    }
+
+    private func summary(_ rules: [SmartRule], all: Bool) -> String {
+        rules.map { rule in
+            if rule.field == .group { return "(" + summary(rule.rules, all: rule.matchAll) + ")" }
+            var value = rule.value
+            switch rule.field {
+            case .folder: value = model.folderRuleOptions(including: value).first { $0.id == value }?.title ?? "–"
+            case .characterSet: value = model.characterSetCatalog.builtIn.first { $0.id == value }?.name ?? value
+            case .rating:
+                if let n = Int(value), (0...5).contains(n) { value = n == 0 ? String(localized: "No Rating") : Rating.stars(n) }
+            case .status: value = SmartRuleValue.statusTitle(value)
+            case .kind: value = value.isEmpty ? String(localized: "Any Kind", defaultValue: "Any") : SmartRuleValue.kindTitle(value)
+            case .weight: value = SearchToken.weightOption(for: value)?.title ?? value
+            case .width: value = SearchToken.widthOption(for: value)?.title ?? value
+            case .figures: value = SearchToken.figureOptions.first { $0.value == value }?.menuTitle ?? "–"
+            case .classification: value = Classification.localizedName(value)
+            case .hasNote: value = ""
+            case .language: value = Locale.current.localizedString(forLanguageCode: value) ?? value
+            case .feature: value = OpenTypeFeature(rawValue: value)?.title ?? "–"
+            case .format: value = FontFormat(rawValue: value)?.title ?? "–"
+            case .embedding: value = Embedding(rawValue: value)?.title ?? "–"
+            default: break
+            }
+            return [rule.field.title, rule.comparison.title(for: rule.field), value].filter { !$0.isEmpty }.joined(separator: " ")
+        }.joined(separator: all ? String(localized: " and ") : String(localized: " or "))
     }
 }

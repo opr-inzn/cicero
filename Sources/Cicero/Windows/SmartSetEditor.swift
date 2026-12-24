@@ -298,9 +298,9 @@ private struct RuleRow: View {
         case .folder:
             options(folderOptions, empty: String(localized: "No locations yet"))
         case .status:
-            options(SmartRuleValue.statuses.map { ($0, Self.statusTitle($0)) })
+            options(SmartRuleValue.statuses.map { ($0, SmartRuleValue.statusTitle($0)) })
         case .kind:
-            options([("", String(localized: "Any Kind", defaultValue: "Any"))] + SmartRuleValue.kinds.map { ($0, Self.kindTitle($0)) })
+            options([("", String(localized: "Any Kind", defaultValue: "Any"))] + SmartRuleValue.kinds.map { ($0, SmartRuleValue.kindTitle($0)) })
         case .weight, .width, .figures:
             options(styleOptions(for: rule.field, including: rule.value))
         case .format:
@@ -384,18 +384,6 @@ private struct RuleRow: View {
             .focusedRule(focusedRule, id: rule.id, control: 2)
     }
 
-    private static func statusTitle(_ value: String) -> String {
-        switch value {
-        case "active": String(localized: "Active")
-        case "partial": String(localized: "Partly Active")
-        case "hasActive": String(localized: "Has Active Styles")
-        case "inactive": String(localized: "Inactive")
-        case "hasInactive": String(localized: "Has Inactive Styles")
-        case "appOnly": String(localized: "Active in Adobe Apps Only")
-        default: String(localized: "Installed with macOS")
-        }
-    }
-
     private func styleOptions(for field: SmartRule.Field, including current: String = "") -> [(id: String, title: String)] {
         switch field {
         case .weight:
@@ -421,8 +409,22 @@ private struct RuleRow: View {
             return SearchToken.figureOptions.map { ($0.value, $0.menuTitle) }
         }
     }
+}
 
-    private static func kindTitle(_ value: String) -> String {
+extension SmartRuleValue {
+    static func statusTitle(_ value: String) -> String {
+        switch value {
+        case "active": String(localized: "Active")
+        case "partial": String(localized: "Partly Active")
+        case "hasActive": String(localized: "Has Active Styles")
+        case "inactive": String(localized: "Inactive")
+        case "hasInactive": String(localized: "Has Inactive Styles")
+        case "appOnly": String(localized: "Active in Adobe Apps Only")
+        default: String(localized: "Installed with macOS")
+        }
+    }
+
+    static func kindTitle(_ value: String) -> String {
         switch value {
         case "color": String(localized: "Color")
         case "variable": String(localized: "Variable")
@@ -595,7 +597,7 @@ private extension View {
     }
 }
 
-private extension SmartRule.Field {
+extension SmartRule.Field {
     var title: String {
         switch self {
         case .name: String(localized: "Name")
@@ -627,7 +629,7 @@ private extension SmartRule.Field {
     }
 }
 
-private extension SmartRule.Comparison {
+extension SmartRule.Comparison {
     func title(for field: SmartRule.Field) -> String {
         switch (field, self) {
         case (.set, .is), (.folder, .is): String(localized: "is in")
