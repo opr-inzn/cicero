@@ -514,12 +514,6 @@ private struct SearchState: Equatable {
     var isActive: Bool { !text.isEmpty || !rules.isEmpty }
 }
 
-private extension AppModel {
-    func onlyOnThisMac(_ faces: @autoclosure () -> [LibraryFace]) -> Bool {
-        syncOn && waitingForLibrary == nil && engine.onlyOnThisMac(faces(), records: data.records)
-    }
-}
-
 private struct InfoPanel: View {
     @Environment(AppModel.self) private var model
 
@@ -529,11 +523,7 @@ private struct InfoPanel: View {
             FamilyInfo(family: open, face: open.regular)
         } else if model.selectedStyles.count > 1 {
             EmptyState("\(model.selectedStyles.count.plain) Styles Selected", systemImage: "info.circle",
-                       description: Text("Select a single family to see its info.")) {
-                if model.onlyOnThisMac(model.selectedStyleTargets.map(\.face)) {
-                    Text("On this Mac only").font(.callout)
-                }
-            }
+                       description: Text("Select a single family to see its info."))
         } else if let selected = model.selectedStyle, let family = model.family(selected.familyID),
                   let face = family.faces.first(where: { $0.id == selected.faceID }) {
             FamilyInfo(family: family, face: face, showsStyle: true)
@@ -542,16 +532,24 @@ private struct InfoPanel: View {
         } else {
             let count = model.shownSelection.count
             EmptyState(count > 1 ? "\(count.plain) Families Selected" : "No Selection", systemImage: "info.circle",
-                       description: Text("Select a single family to see its info.")) {
-                if model.onlyOnThisMac(model.selectedFamilies.flatMap(\.faces)) {
-                    Text("On this Mac only").font(.callout)
-                }
-            }
+                       description: Text("Select a single family to see its info."))
         }
     }
 }
 
 private struct FamilyInfo: View {
+    @Environment(AppModel.self) private var model
+
+    private var location: String? {
+        guard model.syncOn, model.waitingForLibrary == nil else { return nil }
+        switch model.engine.syncLocation(showsStyle ? [face] : family.faces, records: model.data.records) {
+        case .local: return String(localized: "Local")
+        case .synced: return String(localized: "Synced")
+        case .partial: return String(localized: "Partly Synced")
+        case nil: return nil
+        }
+    }
+
     let family: Family
     let face: LibraryFace
     var showsStyle = false
@@ -559,9 +557,15 @@ private struct FamilyInfo: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(family.name)
-                    .font(.headline)
-                    .lineLimit(2)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(family.name)
+                        .font(.headline)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let location {
+                        Spacer(minLength: 0)
+                        Tag(text: location, tint: .secondary).fixedSize()
+                    }
+                }
                 if showsStyle {
                     Text(face.face.styleName)
                         .font(.subheadline)
@@ -605,9 +609,6 @@ private struct InfoRows: View {
             if !face.isMissingFile {
                 VStack(alignment: .leading, spacing: 4) {
                     label(String(localized: "Location"))
-                    if model.onlyOnThisMac(showsStyle ? [face] : family.faces) {
-                        Text("On this Mac only").font(.callout)
-                    }
                     Text(face.face.path).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     Button("Reveal in Finder") { model.reveal(path: face.face.path) }
                         .controlSize(.small)

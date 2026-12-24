@@ -7,14 +7,23 @@ extension ActivationEngine {
         return path.hasPrefix(fontLibrary.path + "/") && !isInInactiveFolder(path)
     }
 
-    public func onlyOnThisMac(_ faces: [LibraryFace], records: ActivationRecords) -> Bool {
-        guard syncing, fontLibrary != nil, !faces.isEmpty else { return false }
-        let paths = Set(faces.map(\.face.path))
-        guard !records.office.values.contains(where: { paths.contains($0.path) }) else { return false }
-        return faces.allSatisfy {
-            !$0.isMissingFile && $0.state.source != .macOS && $0.state.source != .adobeFonts
-                && !Self.isProtected($0.face.path) && !isInFontLibrary($0.face.path)
+    public enum SyncLocation: Sendable { case local, synced, partial }
+
+    public func syncLocation(_ faces: [LibraryFace], records: ActivationRecords) -> SyncLocation? {
+        guard syncing, fontLibrary != nil else { return nil }
+        var paths = Set<String>()
+        for face in faces {
+            if case .appOnly = face.state { return nil }
+            guard !face.isMissingFile, face.state.source != .macOS, face.state.source != .app,
+                  face.state.source != .adobeFonts, !Self.isProtected(face.face.path) else { return nil }
+            paths.insert(face.face.path)
+            paths.formUnion(face.otherCopies.filter { !Self.isProtected($0) })
         }
+        paths.subtract(records.office.values.lazy.map(\.path))
+        guard !paths.isEmpty else { return nil }
+        let shared = paths.count(where: isInFontLibrary)
+        if shared == 0 { return .local }
+        return shared == paths.count ? .synced : .partial
     }
 
     func isInInactiveFolder(_ path: String) -> Bool {
