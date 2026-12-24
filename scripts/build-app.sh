@@ -1,5 +1,8 @@
 #!/bin/bash
-# Builds build/Cicero.app. Pass --install to also copy it to /Applications.
+# Builds build/Cicero.app.
+#   --install      also copies it to /Applications
+#   --debug        a debug build, for a quick look at a change: it compiles with less CPU and memory, but the app runs slower and
+#                  there are no debug symbols in build/dSYMs. Not for measuring speed, and never signed with SIGN_IDENTITY
 #   SIGN_IDENTITY  codesigning identity (default: ad-hoc "-"). A real identity also enables the hardened runtime
 #                  and a secure timestamp, as notarization needs. An ad-hoc build is a dev build (-D CICERO_DEV):
 #                  there the Delete key neither deactivates nor moves fonts to the Trash. A dev build is signed with the
@@ -14,9 +17,22 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+INSTALL= CONFIGURATION=release
+for ARG in "$@"; do
+    case $ARG in
+        --install) INSTALL=1 ;;
+        --debug) CONFIGURATION=debug ;;
+        *) echo "Unknown option $ARG" >&2; exit 64 ;;
+    esac
+done
+if [[ $CONFIGURATION == debug && ( "${SIGN_IDENTITY:--}" != "-" || "${MEASURE:-}" == 1 ) ]]; then
+    echo "A debug build is only for a quick look: not with SIGN_IDENTITY or MEASURE=1" >&2
+    exit 64
+fi
+
 # SwiftPM's build system links without telling clang which SDK it is, so the app would say it was built with the SDK of its deployment target (15), and a newer macOS would give it that release's look and behaviour. Hand the SDK to the link step too.
 SDK="$(xcrun --sdk macosx --show-sdk-path)"
-BUILD=(swift build -c release --arch arm64 -Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$SDK")
+BUILD=(swift build -c "$CONFIGURATION" --arch arm64 -Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$SDK")
 [[ "${MEASURE:-}" == 1 ]] && BUILD+=(-Xswiftc -DCICERO_MEASURE)
 [[ "${SIGN_IDENTITY:--}" == "-" ]] && BUILD+=(-Xswiftc -DCICERO_DEV)
 "${BUILD[@]}"
@@ -55,7 +71,7 @@ if [[ "$BUILT_SDK" != "$(xcrun --sdk macosx --show-sdk-version)" ]]; then
     echo "Cicero says it was built with the macOS $BUILT_SDK SDK, not $(xcrun --sdk macosx --show-sdk-version)" >&2
     exit 1
 fi
-if [[ "${MEASURE:-}" != 1 ]]; then
+if [[ "${MEASURE:-}" != 1 && $CONFIGURATION == release ]]; then
     PLIST=Resources/Info.plist
     DSYMS="build/dSYMs/$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$PLIST")-$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$PLIST")"
     rm -rf "$DSYMS"
@@ -108,7 +124,7 @@ done
 "${SIGN[@]}" --entitlements Resources/Cicero.entitlements "$APP"
 codesign --verify --deep --strict "$APP"
 
-if [[ "${1:-}" == "--install" ]]; then
+if [[ -n "$INSTALL" ]]; then
     rm -rf /Applications/Cicero.app
     cp -R "$APP" /Applications/Cicero.app
     echo "Installed /Applications/Cicero.app"

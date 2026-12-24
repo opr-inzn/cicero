@@ -304,6 +304,7 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   It hands the SDK to the link step as well (`-Xclang-linker -isysroot`): SwiftPM's build system leaves it
   out, so the binary would record the deployment target's SDK (15) and a newer macOS would treat Cicero as
   built for 15, with that release's behaviour. The script stops if the recorded SDK isn't the one it built with.
+  `--debug` makes the app from a debug build instead, for a quick look at a change: less to compile, a slower app.
 - `scripts/release.sh` signs with the Developer ID, notarizes and staples the app (nested Sparkle code
   included) and then the DMG made by `make-dmg.sh`.
 - `scripts/publish.sh` runs `make-appcast.sh`, which signs the final DMG with the Sparkle EdDSA key (keychain
