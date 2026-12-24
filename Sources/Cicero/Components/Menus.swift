@@ -111,7 +111,7 @@ struct FamilyMenu: View {
         if model.canRemoveFromLibrary(families) {
             Button("Remove from Library", systemImage: "minus.circle") { model.removeFromLibrary(families) }
         }
-        Button(String(localized: "Move to Trash…"), systemImage: "trash") { model.requestTrash(families, in: places) }
+        Button(String(localized: "Move to Trash"), systemImage: "trash") { model.requestTrash(families, in: places) }
             .disabled(!hasFile)
     }
 
@@ -375,6 +375,7 @@ struct FontMoveCommands: View {
     var body: some View {
         if let root = model.data.fontLibrary?.path, !faces.isEmpty {
             let paths = Set(faces.map(\.face.path))
+            let incomplete = faces.contains { model.library.onlineOnlyFamilies[$0.face.familyName]?.isEmpty == false }
             let local = paths.allSatisfy { $0.hasPrefix(model.locations.userFonts.path + "/") }
             if (local || paths.allSatisfy { $0.hasPrefix(root + "/") }) && paths.isDisjoint(with: model.data.records.temporary.keys) && !faces.contains(where: \.isMissingFile) {
                 Button(local ? String(localized: "Move to Cicero’s Library…") : String(localized: "Move to Fonts Folder…"), systemImage: "folder") {
@@ -383,7 +384,7 @@ struct FontMoveCommands: View {
                     let title = paths.count == 1 ? String(localized: "“\(name ?? "")”") : String(localized: "\(paths.count.plain) fonts")
                     model.requestTransfer(paths, title: title, intoLibrary: local)
                 }
-                .disabled(model.job != nil || model.syncBusy || model.isWorking || !model.syncReady)
+                .disabled(incomplete || model.job != nil || model.syncBusy || model.isWorking || !model.syncReady)
             }
         }
     }

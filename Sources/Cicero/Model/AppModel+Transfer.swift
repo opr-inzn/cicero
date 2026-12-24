@@ -5,7 +5,7 @@ extension AppModel {
     var personalFonts: Set<String> {
         let prefix = locations.userFonts.path + "/"
         let copies = Set(data.records.office.values.map(\.path))
-        return Set(library.families.lazy.flatMap(\.faces).map(\.face.path).filter {
+        return Set(library.families.lazy.flatMap(\.faces).flatMap { [$0.face.path] + $0.otherCopies }.filter {
             $0.hasPrefix(prefix) && !copies.contains($0) && self.data.records.temporary[$0] == nil
         })
     }

@@ -35,6 +35,7 @@ public struct SyncFile: Codable, Equatable, Sendable {
     private static func minimumVersion(_ state: SyncState) -> Int {
         var minimum = 4
         for (key, entry) in state.entries {
+            if !entry.extra.isEmpty || key.kind == nil { return currentDataVersion }
             if key.kind == .characterSet && entry.value.first == "{" { return 6 }
             guard key.kind == .smartRules else { continue }
             guard let rules = try? JSONDecoder().decode(SyncedRules.self, from: Data(entry.value.utf8)) else { return currentDataVersion }
