@@ -107,6 +107,7 @@ final class AppModel {
     let sync = SyncFlow(appPath: AppModel.localApp)
     var syncEditors = Set<UUID>() { didSet { resumeSync() } }
     var officeEnabled = false
+    var officeConflicts: [String: String] = [:]
     var officeProgress: WorkProgress?
     var transferProgress: WorkProgress?
     var transferCancelled = false
@@ -486,6 +487,11 @@ final class AppModel {
         center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.scheduleSync()
+                if let self, self.officeAvailable, self.engine.hasTransfer, self.runningOperations == 0 {
+                    self.enqueue { model in
+                        _ = await model.engine.finishTransfer(records: model.data.records)
+                    }
+                }
                 guard let self, self.runningOperations == 0, Date().timeIntervalSince(self.lastScan) > 60,
                       self.runningScan.map({ $0.scope != .everything }) ?? true
                 else { return }
@@ -510,10 +516,8 @@ final class AppModel {
         let renaming = launchEngine.hasFormerInactiveFolders
         let reassembling = launchEngine.hasLibraryMove
         enqueue { model in
-            guard await model.engine.finishTransfer(records: model.data.records) else {
-                model.showToast(String(localized: "Couldn’t finish moving fonts. Check both folders and reopen Cicero."))
-                model.rescan(check: true)
-                return
+            if !(await model.engine.finishTransfer(records: model.data.records)) {
+                model.showToast(String(localized: "Some fonts couldn’t be moved. Reconnect both folders and reopen Cicero."))
             }
             if reassembling { await model.engine.finishLibraryMove(libraryPath: model.data.fontLibraryPath, records: model.data.records) }
             model.data.records = await model.engine.reconcileTemporary(model.data.records)
@@ -1108,13 +1112,14 @@ final class AppModel {
 
     func updateProblems() {
         problemsTask?.cancel()
+        let conflicts = officeConflicts
         let library = library
         let data = data
         let locations = locations
         let syncing = syncOn
         problemsTask = Task { [weak self] in
             let found = await Task.detached(priority: .utility) {
-                ProblemDetector.detect(in: library, data: data, locations: locations, syncing: syncing)
+                ProblemDetector.detect(in: library, data: data, locations: locations, syncing: syncing, officeConflicts: conflicts)
             }.value
             guard !Task.isCancelled, let self, found != self.problems else { return }
             self.problems = found

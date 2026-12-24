@@ -3,12 +3,13 @@ import Foundation
 import Synchronization
 
 public enum ProblemKind: String, CaseIterable, Sendable {
-    case installedTwice, missing, unreadable, external, duplicates, sharedNames
+    case installedTwice, missing, unreadable, external, duplicates, sharedNames, office
 
     public var isMinor: Bool { self == .sharedNames }
 
     public var title: String {
         switch self {
+        case .office: String(localized: "Microsoft Office")
         case .installedTwice: String(localized: "Installed Twice")
         case .sharedNames: String(localized: "Shared Style Names")
         case .missing: String(localized: "Missing Files")
@@ -20,6 +21,8 @@ public enum ProblemKind: String, CaseIterable, Sendable {
 
     public var explanation: String {
         switch self {
+        case .office:
+            String(localized: "A different file with the same name is in your Fonts folder. Move it out of that folder or rename it, then turn the font off and on again.")
         case .installedTwice:
             String(localized: "The same font is active from more than one file. macOS uses only one of them, so apps may get an older version. Keep one and remove the other copies. Selected files go to the Trash.")
         case .sharedNames:
@@ -127,10 +130,16 @@ public struct Problem: Identifiable, Hashable, Sendable {
 
 public enum ProblemDetector {
     public static func detect(in library: Library, data: UserData, locations: Locations, syncing: Bool = false,
-                              fileForName: @escaping (String) -> String? = activeFile(named:)) -> [Problem] {
+                              officeConflicts: [String: String] = [:], fileForName: @escaping (String) -> String? = activeFile(named:)) -> [Problem] {
         var context = Context(library: library, data: data, locations: locations, fileForName: fileForName)
         if syncing { context.copies.shared = data.fontLibrary?.path }
         var problems = installedTwice(&context) + sharedNames(&context) + duplicates(&context, syncing: syncing) + missing(&context, syncing: syncing) + unreadable(&context) + external(&context)
+        for (source, local) in officeConflicts {
+            let files = [source, local].map { ProblemFile(path: $0, version: nil, modified: nil, detail: ($0 as NSString).abbreviatingWithTildeInPath) }
+            problems.append(Problem(id: "office:" + source, kind: .office, title: (source as NSString).lastPathComponent,
+                                    summary: String(localized: "Cicero couldn’t copy this font for Microsoft Office."), files: files,
+                                    fixes: [.reveal([source, local])], fileFixes: [:]))
+        }
         context.identical.prune()
         let order = Dictionary(uniqueKeysWithValues: ProblemKind.allCases.enumerated().map { ($1, $0) })
         problems.sort { a, b in

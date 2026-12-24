@@ -104,6 +104,9 @@ struct GeneralSettings: View {
                 SyncSettings()
                 if model.syncOn && model.syncStatus != .problem(.folderMissing) { libraryRow }
             }
+            if FileManager.default.fileExists(atPath: model.engine.recoveredFonts.path) {
+                Button(String(localized: "Show Recovered Fonts in Finder")) { NSWorkspace.shared.open(model.engine.recoveredFonts) }
+            }
             Section(String(localized: "Microsoft Office")) {
                 Toggle(isOn: Binding(get: { model.officeEnabled }, set: model.setOffice)) {
                     Text(String(localized: "Use active fonts in Microsoft Office"))
@@ -112,6 +115,9 @@ struct GeneralSettings: View {
                         : String(localized: "Fonts you add go into your Fonts folder, where Office finds them."))
                 }
                 .disabled(!model.data.installsIntoFontLibrary || !model.officeAvailable || model.job != nil || model.syncBusy)
+                if !model.officeEnabled && UserDefaults.standard.bool(forKey: "office.paused") {
+                    Text(String(localized: "Cicero turned this off because keeping \(500.plain) or more fonts in your Fonts folder can slow down macOS. Turn it on to continue."))
+                }
                 if let progress = model.officeProgress {
                     HStack {
                         ProgressView(value: Double(progress.done), total: Double(max(1, progress.total)))

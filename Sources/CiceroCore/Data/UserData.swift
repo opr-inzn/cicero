@@ -2,7 +2,7 @@ import Foundation
 
 public struct UserData: Codable, Equatable, Sendable {
     // Raised with each key an older build would drop when it saves: an older build then leaves the file alone, rather than lose what only newer ones know.
-    public static let currentVersion = 5
+    public static let currentVersion = 6
     public static var newerVersionMessage: String { String(localized: "This library was saved by a newer version of Cicero. Update Cicero to make changes.") }
     public static var unreadableMessage: String { String(localized: "Cicero can’t read its saved data, so changes won’t be saved. Check the disk, then reopen Cicero.") }
 
@@ -10,6 +10,7 @@ public struct UserData: Codable, Equatable, Sendable {
     public var isFromNewerVersion: Bool { version > Self.currentVersion }
     // Only a Smart Folder group, Weight, Width, Figures, newer Kind value or the CFF2 Format needs 5: a version 4 build would drop or misread it when it saves.
     public var savedVersion: Int {
+        if !records.office.isEmpty || records.transfer != nil { return 6 }
         let newerFields: Set<SmartRule.Field> = [.group, .weight, .width, .figures]
         let newerKinds: Set<String> = ["color", "opticalSize"]
         return smartSets.contains {

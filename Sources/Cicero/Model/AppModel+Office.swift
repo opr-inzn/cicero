@@ -47,10 +47,13 @@ extension AppModel {
             var result = await task.value
             model.officeTask = nil
             if model.officeCancelled {
+                let local = result.usingLocalFonts
                 result = await engine.updateOffice(model.officeEnabled, records: result.records) { _, _ in }
+                result.usingLocalFonts.formUnion(local)
             } else {
                 model.officeEnabled = enabled
                 UserDefaults.standard.set(enabled, forKey: "office.enabled")
+                UserDefaults.standard.removeObject(forKey: "office.paused")
             }
             await model.applyOffice(result)
         }
@@ -64,13 +67,24 @@ extension AppModel {
 
     func reconcileOffice(only: Set<String>? = nil) async {
         guard officeAvailable else { return }
+        var only = only
         let enabled = officeEnabled && data.installsIntoFontLibrary
-        if enabled && !approveOfficeCopies(adding: activeLibraryCount) { return }
+        if enabled && OfficeCopy.pauseIfNeeded(.standard, count: activeLibraryCount) {
+            officeEnabled = false
+            only = nil
+        }
         let result = await engine.updateOffice(officeEnabled && data.installsIntoFontLibrary, records: data.records, only: only) { _, _ in }
-        await applyOffice(result)
+        await applyOffice(result, only: only)
     }
 
-    private func applyOffice(_ result: ActivationResult) async {
+    private func applyOffice(_ result: ActivationResult, only: Set<String>? = nil) async {
+        var conflicts = officeConflicts.filter { only?.contains($0.key) == false && result.records.inPlace.contains($0.key) }
+        conflicts.merge(result.officeConflicts) { _, new in new }
+        if conflicts != officeConflicts {
+            officeConflicts = conflicts
+            updateProblems()
+        }
+        if !result.usingLocalFonts.isEmpty { data.records.inPlace.subtract(result.usingLocalFonts) }
         if result.records.office != data.records.office {
             data.records.office = result.records.office
             rescanQuietly()

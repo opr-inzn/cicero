@@ -17,11 +17,21 @@ private struct FontTransfer: Codable {
 extension ActivationEngine {
     private var transferNote: URL { locations.support.appendingPathComponent("font-transfer.json", isDirectory: false) }
 
+    public var hasTransfer: Bool { Self.exists(transferNote.path) }
+    public var recoveredFonts: URL { locations.support.appendingPathComponent("Recovered Fonts", isDirectory: true) }
+
+    func recoverFont(_ path: String, named name: String) throws {
+        try FileManager.default.createDirectory(at: recoveredFonts, withIntermediateDirectories: true)
+        let destination = Self.uniqueURL(for: name, in: recoveredFonts)
+        try FileManager.default.moveItem(atPath: path, toPath: destination.path)
+    }
+
     @concurrent
     public func transferFonts(_ paths: Set<String>, intoLibrary: Bool, active: Set<String>, office: Bool,
                               records: ActivationRecords, returning: [String: String] = [:],
                               progress: @escaping @Sendable (Int, Int) -> Void) async throws -> ActivationResult {
         guard let fontLibrary, await finishTransfer(records: records) else { throw CocoaError(.fileWriteUnknown) }
+        try settleOffice(records)
         let fm = FileManager.default
         let folder = intoLibrary ? fontLibrary : locations.userFonts
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -61,7 +71,7 @@ extension ActivationEngine {
                 do {
                     try fm.copyItem(at: source, to: temp)
                     guard let stamp = SharedFontStamp(temp.path), stamp == original else { throw CocoaError(.fileWriteUnknown) }
-                    target = (try? OfficeCopy.marked(temp.path, path: destination.path, stamp: stamp)) ?? OfficeCopy(path: destination.path, stamp: stamp)
+                    target = (try? OfficeCopy.marked(temp.path, path: destination.path, stamp: stamp, office: false)) ?? OfficeCopy(path: destination.path, stamp: stamp)
                     staged = temp.path
                     if intoLibrary && on && office {
                         let local = locations.userFonts.appendingPathComponent(destination.lastPathComponent)
@@ -128,38 +138,55 @@ extension ActivationEngine {
     public func finishTransfer(records: ActivationRecords) async -> Bool {
         let fm = FileManager.default
         guard Self.exists(transferNote.path) else { return true }
-        do {
-            let plan = try JSONDecoder().decode(FontTransfer.self, from: Data(contentsOf: transferNote))
-            for file in plan.files.reversed() {
+        guard let data = try? Data(contentsOf: transferNote), let plan = try? JSONDecoder().decode(FontTransfer.self, from: data) else { return false }
+        let committed = records.transfer == plan.id
+        var finished = true
+        for file in plan.files.reversed() {
+            do {
                 let path = file.source.path
-                if records.transfer == plan.id {
-                    if Self.exists(file.holding) {
-                        guard file.source.matchesContents(file.holding), file.target.matchesContents(file.target.path) else { return false }
+                if committed {
+                    if file.staged == nil { try file.target.release() }
+                    guard Self.exists(file.holding) else { continue }
+                    guard file.source.matchesContents(file.holding) else { throw CocoaError(.fileReadUnknown) }
+                    let target = file.target.path
+                    var info = stat()
+                    let found = lstat(target, &info) == 0
+                    if found && info.st_mode & S_IFMT == S_IFREG {
                         try fm.removeItem(atPath: file.holding)
+                    } else {
+                        guard found || errno == ENOENT, Self.diskIsThere(target), fm.isReadableFile(atPath: isInFontLibrary(target) ? fontLibrary?.path ?? "" : locations.userFonts.path) else {
+                            throw CocoaError(.fileReadUnknown)
+                        }
+                        try recoverFont(file.holding, named: Self.url(path).lastPathComponent)
                     }
+                    removeEmptyFolders(around: path)
                     continue
                 }
                 if let staged = file.staged, file.target.matchesContents(staged) { try fm.removeItem(atPath: staged) }
                 if let copy = file.office {
                     if copy.owns(file.holding + ".copy") { try fm.removeItem(atPath: file.holding + ".copy") }
-                    if copy.owns(copy.path) { try await takeOfficeCopy(copy) }
+                    if copy.owns(copy.path), Self.exists(file.holding) { try await takeOfficeCopy(copy, original: file.holding) }
                 }
                 if Self.exists(file.holding) {
-                    guard file.source.matchesContents(file.holding), Self.renameExclusively(file.holding, to: path) else { return false }
+                    guard file.source.matchesContents(file.holding) else { throw CocoaError(.fileReadUnknown) }
+                    if Self.exists(path) {
+                        try recoverFont(file.holding, named: Self.url(path).lastPathComponent)
+                    } else if !Self.renameExclusively(file.holding, to: path) { throw CocoaError(.fileWriteUnknown) }
                 }
-                guard file.source.matchesContents(path) else { return false }
+                guard file.source.matchesContents(path) else { continue }
                 if file.staged != nil && file.target.owns(file.target.path) {
                     _ = await registrar.unregister([Self.url(file.target.path)], scope: .persistent)
-                    guard file.target.owns(file.target.path) else { return false }
+                    guard file.target.owns(file.target.path) else { throw CocoaError(.fileReadUnknown) }
                     try fm.removeItem(atPath: file.target.path)
+                    removeEmptyFolders(around: file.target.path)
                 }
                 if file.staged != nil && (file.active || isInsideUserFonts(path)) {
-                    if !registrar.isActive(Self.url(path)), !(await registerAndConfirm([path], scope: .persistent)).isEmpty { return false }
-                    if !file.active, !(await registrar.setEnabled([Self.url(path)], false)).isEmpty { return false }
+                    if !registrar.isActive(Self.url(path)), !(await registerAndConfirm([path], scope: .persistent)).isEmpty { throw CocoaError(.fileWriteUnknown) }
+                    if !file.active, !(await registrar.setEnabled([Self.url(path)], false)).isEmpty { throw CocoaError(.fileWriteUnknown) }
                 }
-            }
-            try fm.removeItem(at: transferNote)
-            return true
-        } catch { return false }
+            } catch { finished = false }
+        }
+        guard finished else { return false }
+        return (try? fm.removeItem(at: transferNote)) != nil
     }
 }
