@@ -834,6 +834,10 @@ struct FontList: View {
             }
             styleBase = model.selectedStyles.filter { $0 != clicked }
             styleAnchor = clicked
+        } else if FamilySelection.isPlainSingleClick, model.selectedStyles == [clicked] {
+            model.deselectAll()
+            styleBase = []
+            styleAnchor = nil
         } else {
             model.selectedStyle = clicked
             styleBase = []
