@@ -730,7 +730,7 @@ final class AppModel {
         pendingScope = nil
         rescanTask?.cancel()
         rescanTask = nil
-        if let running = runningScan, running.scope.walksFolders || sharedTask != nil, !merged.walksAll {
+        if let running = runningScan, running.scope.walksFolders || sharedTask != nil || (syncOn && check && merged.isFilesOnly), !merged.walksAll {
             switch merged {
             case .files(let changes):
                 if changes.isEmpty { return running.id }
@@ -920,9 +920,13 @@ final class AppModel {
         isShowingPart && Set(faces.map(\.face.familyName)).contains(where: isStillReading) && refusesWhileReading()
     }
 
+    func queueArrivals(_ paths: Set<String>) {
+        if !paths.isEmpty { fontsChanged(.files(paths)) }
+    }
+
     func scanArrivals(_ paths: Set<String>) {
-        guard !paths.isEmpty else { return }
-        if runningScan != nil { changedDuringScan.formUnion(paths) }
+        guard !paths.isEmpty || pendingScope != nil else { return }
+        if runningOperations > 0 { queueArrivals(paths) }
         else { rescan(changes: paths) }
     }
 
@@ -965,8 +969,8 @@ final class AppModel {
         var scope = scope
         if case .fontd = scope, Date().timeIntervalSince(lastScan) > ScanScope.walkEvery { scope = .everything }
         pendingScope = pendingScope.map { $0.adding(scope) } ?? scope
-        if sharedBatch != nil, pendingScope?.isFilesOnly == true {
-            if rescanTask == nil { scheduleRescan(after: 2) }
+        if let sharedBatch, pendingScope?.isFilesOnly == true {
+            if rescanTask == nil { scheduleRescan(after: SharedDownloads.scanDelay(files: sharedBatch.paths.count)) }
         } else {
             scheduleRescan(after: pendingScope?.isFilesOnly == true ? 0.05 : 0.3)
         }
@@ -1103,7 +1107,9 @@ final class AppModel {
         FeatureSampleStore.shared.forget(paths: new.changedPaths)
         scanner.tookChanges(new.changedPaths)
         FontLoader.shared.prefetch(visibleFamilies.prefix(Self.readAheadFirst).map(\.regular.face))
-        if first || rebuilding || !new.changedPaths.isEmpty
+        if !first, !rebuilding, let batch = sharedBatch, batch.paths.count >= 100 {
+            measurementsDeferred = true
+        } else if first || rebuilding || !new.changedPaths.isEmpty
             || !previous.families.elementsEqual(new.families, by: { $0.isIdentical(to: $1) || $0.regular.face.id == $1.regular.face.id }) {
             updateCoverage()
         } else {
@@ -1148,6 +1154,8 @@ final class AppModel {
 
     private func activateAddedFonts(since previous: Library, turnedOn: Set<String>, away: Set<String>) {
         guard job != .restoring, !previous.families.isEmpty || !turnedOn.isEmpty || !away.isEmpty else { return }
+        guard (data.activatesLocationFonts && !data.folders.isEmpty) ||
+                (quietEverywhere == nil && !away.isDisjoint(with: data.records.inPlace)) else { return }
         let changed = library.families.filter { family in previous.family(family.id).map { !$0.isIdentical(to: family) } ?? true }
         let unseen = changed.flatMap { family in
             let former = Set(previous.family(family.id)?.faces.map(\.face.path) ?? [])
@@ -1204,6 +1212,14 @@ final class AppModel {
     func linkedToApps() -> (String) -> Bool {
         let prefixes = data.folders.filter { $0.appName != nil || !$0.apps.isEmpty }.flatMap { FolderPath.prefixes(of: $0) }
         return { path in prefixes.contains { path.hasPrefix($0) } || WatchedFolder.detectAppName(forPath: path) != nil }
+    }
+
+    @ObservationIgnored private var measurementsDeferred = false
+
+    func resumeFontMeasurements() {
+        guard measurementsDeferred else { return }
+        measurementsDeferred = false
+        updateCoverage()
     }
 
     private func updateCoverage() {

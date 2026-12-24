@@ -251,6 +251,14 @@ public struct SharedDownloads {
         didSet { defaults.set(stopped, forKey: "sync.downloadsStopped") }
     }
 
+    public static func scanDelay(files: Int) -> Double {
+        switch files {
+        case ..<100: 2
+        case ..<5000: 12
+        default: 45
+        }
+    }
+
     public static func needsPermission(bytes: Int64, free: Int64) -> Bool {
         free - bytes < 1_000_000_000 || bytes > 100_000_000 && free - bytes < 10_000_000_000
     }

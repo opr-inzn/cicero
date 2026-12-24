@@ -9,7 +9,7 @@ extension AppModel {
 
     func fetchSharedFonts(manual: [String]? = nil, retry: Bool = false) {
         guard !sharedPaused, syncOn, syncReady, scannedShared, let root = data.fontLibrary?.url else { return }
-        if retry { heldFonts.removeAll() }
+        if retry, sharedTask == nil || sharedTask?.isCancelled == true { heldFonts.removeAll() }
         if let manual { pendingDownload = manual }
         guard sharedTask == nil else { return }
         let manual = pendingDownload
@@ -26,6 +26,7 @@ extension AppModel {
             guard let self else { return }
             defer {
                 sharedBatch = nil
+                resumeFontMeasurements()
                 sharedTask = nil
                 sharedManual = false
                 if !waitingForWindow { fetchSharedFonts() }
@@ -72,17 +73,13 @@ extension AppModel {
             guard !Task.isCancelled, syncOn, data.fontLibrary?.url == root else { return }
             let scope = DownloadScope(folder: WatchedFolder.fontLibraryID)
             downloads[scope] = WorkProgress(done: 0, total: online.paths.count)
-            var last = SuspendingClock.now
             let batch = SharedDownload(paths: online.paths, root: root)
             sharedBatch = batch
             heldFonts.formUnion(paths)
             let result = await trackedDownload(online.paths, holding: false, automatic: !sharedManual, shared: batch) { [weak self] state in
                 guard let self else { return }
                 downloads[scope]?.done = state.files
-                if SuspendingClock.now - last >= .seconds(2) {
-                    last = .now
-                    scanArrivals(batch.arrivals())
-                }
+                queueArrivals(batch.arrivals())
             }
             downloads[scope] = nil
             guard syncOn, data.fontLibrary?.url == root else { return }
@@ -96,7 +93,6 @@ extension AppModel {
                 sharedFailure = String(localized: "Some fonts couldn’t be downloaded from \(service). Check your connection or click Download to try again.")
             }
             let arrived = batch.arrivals().union(Set(paths).subtracting(online.paths))
-            heldFonts.subtract(batch.paths.subtracting(result.failed))
             scanArrivals(arrived)
         }
     }
