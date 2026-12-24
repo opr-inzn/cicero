@@ -70,17 +70,7 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
         }
 
         @MainActor static func locations(of model: AppModel) -> [Location] {
-            var folders = model.data.folders
-            if model.ownFoldersWithFonts.contains(WatchedFolder.adobeAppsID) {
-                folders.append(WatchedFolder(id: WatchedFolder.adobeAppsID, path: "", appName: "Adobe"))
-            }
-            if model.ownFoldersWithFonts.contains(WatchedFolder.adobeFontsID) {
-                folders.append(WatchedFolder(id: WatchedFolder.adobeFontsID, path: ""))
-            }
-            if model.ownFoldersWithFonts.contains(WatchedFolder.addedFilesID) {
-                folders.append(WatchedFolder(id: WatchedFolder.addedFilesID, path: ""))
-            }
-            let items = folders.map { folder in
+            let items = model.topLevelLocations.map { folder in
                 (key: "folder.\(folder.id)", location: Location(id: folder.id, name: model.data.named(folder).localizedDisplayName))
             }
             return model.data.sidebar.ordered(items, in: SidebarSection.folders.rawValue, key: \.key).map(\.location)
@@ -177,7 +167,7 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
             let guess = builder.classificationGuess
             let classificationName = builder.data.classificationNamer(guess: { guess($0)?.classification })
             let locations = builder.key.locations
-            let locationByID = Dictionary(uniqueKeysWithValues: locations.map { ($0.id, $0.name) })
+            let locationByID = Dictionary(locations.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
             let calendar = builder.key.calendar
             var result: [Details] = []
             result.reserveCapacity(families.count)

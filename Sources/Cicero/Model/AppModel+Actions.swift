@@ -2036,7 +2036,7 @@ extension AppModel {
         }
     }
 
-    var topLevelLocationRows: [SidebarRow] {
+    var topLevelLocations: [WatchedFolder] {
         var folders = data.folders
         if ownFoldersWithFonts.contains(WatchedFolder.adobeAppsID) {
             folders.append(WatchedFolder(id: WatchedFolder.adobeAppsID, path: "", appName: "Adobe"))
@@ -2047,7 +2047,11 @@ extension AppModel {
         if ownFoldersWithFonts.contains(WatchedFolder.addedFilesID) {
             folders.append(WatchedFolder(id: WatchedFolder.addedFilesID, path: ""))
         }
-        let rows = folders.map { folder -> SidebarRow in
+        return folders
+    }
+
+    var topLevelLocationRows: [SidebarRow] {
+        let rows = topLevelLocations.map { folder -> SidebarRow in
             let icon = folder.id == WatchedFolder.addedFilesID ? "doc"
                 : library.unavailableFolders[folder.id] != nil ? "questionmark.folder" : folder.apps.isEmpty ? "folder" : "app.badge.checkmark"
             let hasChildren = data.showsSubfolders(for: folder) && library.unavailableFolders[folder.id] == nil && library.hasSubfolders(in: folder)

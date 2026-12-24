@@ -572,7 +572,6 @@ final class AppModel {
         #endif
         guard let saved else { return }
         storedLibrary = saved
-        wholeLibraryRevision &+= 1
         Task { @MainActor [weak self] in
             guard let self else { return }
             FontLoader.shared.prefetch(self.visibleFamilies.prefix(Self.readAheadFirst).map(\.regular.face))

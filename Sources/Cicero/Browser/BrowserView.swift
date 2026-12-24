@@ -132,7 +132,7 @@ private struct RulesPanelBar: View {
     }
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
             if shouldShowRules || isRulesOpen {
                 RulesPanel(focusedRule: $focusedRule)
             }
