@@ -373,11 +373,11 @@ struct FontMoveCommands: View {
     let faces: [LibraryFace]
 
     var body: some View {
-        if let root = model.data.fontLibrary?.path, !faces.isEmpty {
+        if model.data.fontLibrary != nil, !faces.isEmpty {
             let paths = Set(faces.map(\.face.path))
             let incomplete = faces.contains { model.library.onlineOnlyFamilies[$0.face.familyName]?.isEmpty == false }
             let local = paths.allSatisfy { $0.hasPrefix(model.locations.userFonts.path + "/") }
-            if (local || paths.allSatisfy { $0.hasPrefix(root + "/") }) && paths.isDisjoint(with: model.data.records.temporary.keys) && !faces.contains(where: \.isMissingFile) {
+            if (local || paths.allSatisfy(model.engine.isInFontLibrary)) && paths.isDisjoint(with: model.data.records.temporary.keys) && !faces.contains(where: \.isMissingFile) {
                 Button(local ? String(localized: "Move to Cicero’s Library…") : String(localized: "Move to Fonts Folder…"), systemImage: "folder") {
                     let names = Set(faces.map(\.face.familyName))
                     let name = names.count == 1 ? names.first : paths.first.map { URL(fileURLWithPath: $0).lastPathComponent }

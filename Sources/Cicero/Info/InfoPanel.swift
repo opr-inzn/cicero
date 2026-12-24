@@ -514,6 +514,12 @@ private struct SearchState: Equatable {
     var isActive: Bool { !text.isEmpty || !rules.isEmpty }
 }
 
+private extension AppModel {
+    func onlyOnThisMac(_ faces: @autoclosure () -> [LibraryFace]) -> Bool {
+        syncOn && waitingForLibrary == nil && engine.onlyOnThisMac(faces(), records: data.records)
+    }
+}
+
 private struct InfoPanel: View {
     @Environment(AppModel.self) private var model
 
@@ -523,7 +529,11 @@ private struct InfoPanel: View {
             FamilyInfo(family: open, face: open.regular)
         } else if model.selectedStyles.count > 1 {
             EmptyState("\(model.selectedStyles.count.plain) Styles Selected", systemImage: "info.circle",
-                       description: Text("Select a single family to see its info."))
+                       description: Text("Select a single family to see its info.")) {
+                if model.onlyOnThisMac(model.selectedStyleTargets.map(\.face)) {
+                    Text("On this Mac only").font(.callout)
+                }
+            }
         } else if let selected = model.selectedStyle, let family = model.family(selected.familyID),
                   let face = family.faces.first(where: { $0.id == selected.faceID }) {
             FamilyInfo(family: family, face: face, showsStyle: true)
@@ -532,7 +542,11 @@ private struct InfoPanel: View {
         } else {
             let count = model.shownSelection.count
             EmptyState(count > 1 ? "\(count.plain) Families Selected" : "No Selection", systemImage: "info.circle",
-                       description: Text("Select a single family to see its info."))
+                       description: Text("Select a single family to see its info.")) {
+                if model.onlyOnThisMac(model.selectedFamilies.flatMap(\.faces)) {
+                    Text("On this Mac only").font(.callout)
+                }
+            }
         }
     }
 }
@@ -559,7 +573,7 @@ private struct FamilyInfo: View {
             .padding([.horizontal, .top], 16)
             Spacer().frame(height: 12)
             Divider()
-            ScrollView { InfoRows(family: family, face: face) }
+            ScrollView { InfoRows(family: family, face: face, showsStyle: showsStyle) }
         }
     }
 }
@@ -568,6 +582,7 @@ private struct InfoRows: View {
     @Environment(AppModel.self) private var model
     let family: Family
     let face: LibraryFace
+    let showsStyle: Bool
     @State private var info: Loaded<CiceroCore.FontInfo>?
 
     var body: some View {
@@ -590,6 +605,9 @@ private struct InfoRows: View {
             if !face.isMissingFile {
                 VStack(alignment: .leading, spacing: 4) {
                     label(String(localized: "Location"))
+                    if model.onlyOnThisMac(showsStyle ? [face] : family.faces) {
+                        Text("On this Mac only").font(.callout)
+                    }
                     Text(face.face.path).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     Button("Reveal in Finder") { model.reveal(path: face.face.path) }
                         .controlSize(.small)

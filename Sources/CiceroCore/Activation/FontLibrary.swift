@@ -2,9 +2,19 @@ import Foundation
 import UniformTypeIdentifiers
 
 extension ActivationEngine {
-    func isInFontLibrary(_ path: String) -> Bool {
+    public func isInFontLibrary(_ path: String) -> Bool {
         guard let fontLibrary else { return false }
         return path.hasPrefix(fontLibrary.path + "/") && !isInInactiveFolder(path)
+    }
+
+    public func onlyOnThisMac(_ faces: [LibraryFace], records: ActivationRecords) -> Bool {
+        guard syncing, fontLibrary != nil, !faces.isEmpty else { return false }
+        let paths = Set(faces.map(\.face.path))
+        guard !records.office.values.contains(where: { paths.contains($0.path) }) else { return false }
+        return faces.allSatisfy {
+            !$0.isMissingFile && $0.state.source != .macOS && $0.state.source != .adobeFonts
+                && !Self.isProtected($0.face.path) && !isInFontLibrary($0.face.path)
+        }
     }
 
     func isInInactiveFolder(_ path: String) -> Bool {
