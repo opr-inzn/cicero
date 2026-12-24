@@ -175,7 +175,7 @@ struct SyncSetup: View {
                 message = refusal
                 return
             }
-            let arrival = await Task.detached { [joining] in ActivationEngine.libraryArrival(in: url, fetch: joining) }.value
+            let arrival = await SyncPlace.arriving(in: url, search: joining)
             if joining {
                 switch arrival {
                 case .ready(let shared):

@@ -167,12 +167,22 @@ extension AppModel: SyncHost {
 
     func receiveSync(_ incoming: UserData, revision: Int) async -> Bool {
         var applied = false
+        let waiting = waitingForLibrary
+        let former = data.fontLibrary?.url
+        let switching = sync.joining != nil && sync.joining?.path != former?.path
+        let keepFormer = await Task.detached {
+            guard switching, let former else { return false }
+            return !FileManager.default.fileExists(atPath: former.path) || ActivationEngine.hasFontFiles(in: former)
+        }.value
+        guard !Task.isCancelled else { return false }
         await enqueued { model in
+            guard model.waitingForLibrary == waiting, model.data.fontLibrary?.url == former else { return }
             guard model.canApplySync, model.sync.revision == revision else { return }
             var changed = model.data
             if let target = model.sync.joining {
-                if changed.fontLibraryPath != target.path {
-                    changed.keepFontLibraryAsLocation(hasFonts: !changed.fontLibraryPath.isEmpty)
+                if let former, switching {
+                    let active = changed.records.inPlace.union(changed.records.temporary.keys)
+                    changed.keepFontLibraryAsLocation(hasFonts: keepFormer || active.contains { $0.hasPrefix(former.path + "/") })
                 }
                 changed.fontLibraryPath = target.path
                 changed.takeBackFontLibrary()

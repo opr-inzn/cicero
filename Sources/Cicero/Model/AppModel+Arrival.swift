@@ -12,7 +12,7 @@ extension AppModel {
             var attempts = 0
             while !Task.isCancelled {
                 attempts += 1
-                let arrival = await Task.detached(priority: .utility) { ActivationEngine.libraryArrival(in: url, fetch: true) }.value
+                let arrival = await SyncPlace.arriving(in: url, search: joining)
                 guard !Task.isCancelled, let self, waitingForLibrary == url.path else { return }
                 if case .problem(let issue) = arrival, attempts >= 3 {
                     stopWaitingForLibrary()
@@ -25,13 +25,19 @@ extension AppModel {
                 }
                 if case .ready(let shared) = arrival, syncReady, !syncBusy, !syncOn, job == nil, !isWorking {
                     if joining {
+                        await runSync(.join(shared))
+                        guard !Task.isCancelled, waitingForLibrary == url.path else { return }
+                        if !syncOn && sync.question == nil && syncMessage == nil {
+                            if !sync.questionsVisible {
+                                while !Task.isCancelled && !sync.questionsVisible {
+                                    try? await Task.sleep(for: .seconds(2))
+                                }
+                            }
+                            try? await Task.sleep(for: .seconds(2))
+                            continue
+                        }
                         libraryWait = nil
                         stopWaitingForLibrary()
-                        await runSync(.join(shared))
-                        if !syncOn && sync.question == nil && syncMessage == nil {
-                            sync.status = .problem(.needsJoin)
-                            showToast(syncMessage(for: .needsJoin))
-                        }
                     } else { useLibraryFolder(shared, waiting: url.path) }
                     return
                 }

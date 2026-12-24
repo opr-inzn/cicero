@@ -30,8 +30,18 @@ struct SyncFolder {
 
     func names() throws(Problem) -> [String] {
         do {
-            return try Reachability.listing { try FileManager.default.contentsOfDirectory(atPath: url.path) }
-                .filter { !$0.hasPrefix(".") && ($0 as NSString).pathExtension == Self.fileExtension }.sorted()
+            let files = try Reachability.listing { try FileManager.default.contentsOfDirectory(atPath: url.path) }
+            var names = Set<String>()
+            for file in files {
+                if file.hasPrefix(".") && file.hasSuffix(".cicerosync.icloud") {
+                    let name = String(file.dropFirst().dropLast(".icloud".count))
+                    try? FileManager.default.startDownloadingUbiquitousItem(at: url.appendingPathComponent(name))
+                    names.insert(name)
+                } else if !file.hasPrefix(".") && (file as NSString).pathExtension == Self.fileExtension {
+                    names.insert(file)
+                }
+            }
+            return names.sorted()
         } catch CocoaError.fileReadNoSuchFile {
             throw .missing
         } catch CocoaError.fileNoSuchFile {

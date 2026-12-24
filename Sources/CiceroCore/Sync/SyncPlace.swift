@@ -48,6 +48,25 @@ public struct SyncPlace: Hashable, Sendable {
         return found.sorted { $0.url.path < $1.url.path }
     }
 
+    @concurrent
+    public static func arriving(in root: URL, search: Bool) async -> LibraryArrival {
+        var url = root
+        if search {
+            let places = libraries(in: [Self(name: "", url: root)])
+            if places.count > 1 { return .ambiguous }
+            if let match = places.first { url = match.url }
+        }
+        let arrival = ActivationEngine.libraryArrival(in: url, fetch: true)
+        guard arrival == .problem(.notDownloaded) else { return arrival }
+        let folder = SyncFolder(library: url)
+        guard let names = try? folder.names() else { return arrival }
+        for name in names where Reachability.isOnlineOnly(folder.path(name)) {
+            if Task.isCancelled { return .waiting }
+            _ = await folder.read(name)
+        }
+        return ActivationEngine.libraryArrival(in: url, fetch: true)
+    }
+
     public func destination(service: Bool) -> URL {
         let folder = ActivationEngine.fontLibraryFolder(in: url)
         if service && folder.path == url.path { return url.appendingPathComponent("Cicero Library", isDirectory: true) }

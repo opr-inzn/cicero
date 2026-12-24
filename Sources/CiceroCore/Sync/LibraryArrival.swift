@@ -14,6 +14,11 @@ extension ActivationEngine {
         func ready(_ root: URL) -> LibraryArrival {
             guard let files = children(SyncFolder(library: root).url) else { return .waiting }
             var valid = false, downloading = false, damaged = false
+            for file in files where file.lastPathComponent.hasPrefix(".") && file.lastPathComponent.hasSuffix(".cicerosync.icloud") {
+                downloading = true
+                let name = String(file.deletingPathExtension().lastPathComponent.dropFirst())
+                if fetch { try? fm.startDownloadingUbiquitousItem(at: file.deletingLastPathComponent().appendingPathComponent(name)) }
+            }
             for file in files where file.pathExtension == SyncFolder.fileExtension && !file.lastPathComponent.hasPrefix(".") {
                 if Reachability.isOnlineOnly(file.path) {
                     downloading = true
