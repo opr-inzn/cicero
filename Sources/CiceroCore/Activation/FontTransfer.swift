@@ -33,7 +33,7 @@ extension ActivationEngine {
         defer {
             if !written {
                 for file in plan.files {
-                    if let staged = file.staged, file.target.owns(staged) { try? fm.removeItem(atPath: staged) }
+                    if let staged = file.staged, file.target.matchesContents(staged) { try? fm.removeItem(atPath: staged) }
                     if let copy = file.office, copy.owns(file.holding + ".copy") { try? fm.removeItem(atPath: file.holding + ".copy") }
                 }
             }
@@ -61,14 +61,14 @@ extension ActivationEngine {
                 do {
                     try fm.copyItem(at: source, to: temp)
                     guard let stamp = SharedFontStamp(temp.path), stamp == original else { throw CocoaError(.fileWriteUnknown) }
-                    target = OfficeCopy(path: destination.path, stamp: stamp)
+                    target = (try? OfficeCopy.marked(temp.path, path: destination.path, stamp: stamp)) ?? OfficeCopy(path: destination.path, stamp: stamp)
                     staged = temp.path
                     if intoLibrary && on && office {
                         let local = locations.userFonts.appendingPathComponent(destination.lastPathComponent)
                         guard path == local.path || !Self.exists(local.path) else { throw CocoaError(.fileWriteFileExists) }
                         try fm.copyItem(atPath: path, toPath: holding + ".copy")
                         guard let made = SharedFontStamp(holding + ".copy"), made == original else { throw CocoaError(.fileWriteUnknown) }
-                        copy = OfficeCopy(path: local.path, stamp: made)
+                        copy = try OfficeCopy.marked(holding + ".copy", path: local.path, stamp: made)
                     }
                 } catch {
                     try? fm.removeItem(at: temp)
@@ -91,7 +91,7 @@ extension ActivationEngine {
                 if file.active && file.staged != nil && file.office == nil {
                     guard await registrar.unregister([Self.url(source)], scope: .persistent).isEmpty else { throw CocoaError(.fileWriteUnknown) }
                 }
-                guard Self.renameExclusively(source, to: file.holding), file.source.owns(file.holding) else { throw CocoaError(.fileWriteUnknown) }
+                guard Self.renameExclusively(source, to: file.holding), file.source.matchesContents(file.holding) else { throw CocoaError(.fileWriteUnknown) }
                 if let staged = file.staged {
                     guard Self.renameExclusively(staged, to: target) else { throw CocoaError(.fileWriteUnknown) }
                 }
@@ -134,20 +134,20 @@ extension ActivationEngine {
                 let path = file.source.path
                 if records.transfer == plan.id {
                     if Self.exists(file.holding) {
-                        guard file.source.owns(file.holding), file.target.owns(file.target.path) else { return false }
+                        guard file.source.matchesContents(file.holding), file.target.matchesContents(file.target.path) else { return false }
                         try fm.removeItem(atPath: file.holding)
                     }
                     continue
                 }
-                if let staged = file.staged, file.target.owns(staged) { try fm.removeItem(atPath: staged) }
+                if let staged = file.staged, file.target.matchesContents(staged) { try fm.removeItem(atPath: staged) }
                 if let copy = file.office {
                     if copy.owns(file.holding + ".copy") { try fm.removeItem(atPath: file.holding + ".copy") }
                     if copy.owns(copy.path) { try await takeOfficeCopy(copy) }
                 }
                 if Self.exists(file.holding) {
-                    guard file.source.owns(file.holding), Self.renameExclusively(file.holding, to: path) else { return false }
+                    guard file.source.matchesContents(file.holding), Self.renameExclusively(file.holding, to: path) else { return false }
                 }
-                guard file.source.owns(path) else { return false }
+                guard file.source.matchesContents(path) else { return false }
                 if file.staged != nil && file.target.owns(file.target.path) {
                     _ = await registrar.unregister([Self.url(file.target.path)], scope: .persistent)
                     guard file.target.owns(file.target.path) else { return false }

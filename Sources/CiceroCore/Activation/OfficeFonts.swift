@@ -27,8 +27,11 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
     let volume: Int64
     let modified: Int64
     let digest: Data
+    private let mark: String?
+    private static let attribute = "com.maximilianinzinger.Cicero.copy"
 
-    init(path: String, stamp: SharedFontStamp) {
+    init(path: String, stamp: SharedFontStamp, mark: String? = nil) {
+        self.mark = mark
         self.path = path
         inode = stamp.attributes.inode
         volume = stamp.attributes.volume
@@ -36,10 +39,26 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
         digest = stamp.digest
     }
 
-    func owns(_ file: String) -> Bool {
-        guard let stamp = SharedFontStamp(file) else { return false }
-        return self == OfficeCopy(path: path, stamp: stamp)
+    static func marked(_ staged: String, path: String, stamp: SharedFontStamp) throws -> Self {
+        let mark = UUID().uuidString
+        let result = mark.withCString { setxattr(staged, attribute, $0, mark.utf8.count, 0, XATTR_NOFOLLOW) }
+        guard result == 0 else { throw CocoaError(.fileWriteUnknown) }
+        return Self(path: path, stamp: stamp, mark: mark)
     }
+
+    func owns(_ file: String) -> Bool {
+        guard let stamp = SharedFontStamp(file), digest == stamp.digest else { return false }
+        guard let mark else {
+            return inode == stamp.attributes.inode && modified == stamp.attributes.modified
+        }
+        var bytes = [UInt8](repeating: 0, count: mark.utf8.count)
+        return getxattr(file, Self.attribute, &bytes, bytes.count, 0, XATTR_NOFOLLOW) == bytes.count && bytes.elementsEqual(mark.utf8)
+    }
+
+    func matchesContents(_ file: String) -> Bool {
+        SharedFontStamp(file)?.digest == digest
+    }
+
 }
 
 extension ActivationEngine {
@@ -135,7 +154,7 @@ extension ActivationEngine {
                 try fm.copyItem(at: original, to: staged)
                 defer { try? fm.removeItem(at: staged) }
                 guard let made = SharedFontStamp(staged.path), made == stamp else { throw CocoaError(.fileWriteUnknown) }
-                let copy = OfficeCopy(path: destination.path, stamp: made)
+                let copy = try OfficeCopy.marked(staged.path, path: destination.path, stamp: made)
                 try writeOffice([source: copy])
                 guard await registrar.unregister([original], scope: .persistent).isEmpty else { throw CocoaError(.fileWriteUnknown) }
                 try fm.moveItem(at: staged, to: destination)
