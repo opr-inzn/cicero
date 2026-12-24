@@ -132,7 +132,7 @@ struct DrawnRow<Parts: View, Waiting: View>: View {
                 .padding(.trailing, FontListRow.spacing)
         } else {
             let sizes = columns.map { widths[$0] ?? $0.defaultWidth }
-            RowCanvas(resting: resting, cells: columns.map(cell), toggle: toggle, hasArrow: isExpanded != nil, dots: dots, tag: tag, height: height,
+            RowCanvas(keptAlive: resting, cells: columns.map(cell), toggle: toggle, hasArrow: isExpanded != nil, dots: dots, tag: tag, height: height,
                       widths: RowWidths(values: sizes), knob: toggle.position.knob, angle: isExpanded == true ? 90 : 0)
                 .animation(.snappy(duration: 0.15), value: toggle.position)
                 .overlay(alignment: .leading) {
@@ -172,8 +172,7 @@ private extension SwitchPosition {
 }
 
 struct RowCanvas: View, Animatable {
-    // Held only here: the pointer knows its rows weakly, or it would keep one for every row ever shown.
-    let resting: RestingPointer.Row
+    let keptAlive: RestingPointer.Row
     let cells: [RowCell]
     let toggle: RowSwitch
     let hasArrow: Bool
