@@ -6,7 +6,6 @@ import UniformTypeIdentifiers
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
     @Environment(Updates.self) private var updates
-    @State private var roomForSync = true
     @State private var pendingSelection: Set<SidebarItem>?
     @State private var pace = SelectionPace()
     @State private var highlight = SidebarHighlight()
@@ -14,7 +13,7 @@ struct SidebarView: View {
     @State private var fit = SidebarFit()
 
     var body: some View {
-        let indicator = roomForSync || updates.offeredVersion == nil ? model.syncIndicator : nil
+        let indicator = model.syncIndicator
         let shown = pendingSelection ?? model.selectedItems
         // The rows are a view of their own: a list's selection updates whatever makes the list, and this way that's just this, not every section and row.
         List(selection: Binding(get: { shown }, set: select)) {
@@ -35,16 +34,14 @@ struct SidebarView: View {
         }
         .softBottomScrollEdge(updates.offeredVersion != nil || indicator != nil)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 0) {
+            ZStack(alignment: .bottom) {
                 if let indicator {
                     SidebarSyncButton(state: indicator)
-                        .padding(.bottom, 10)
+                        .padding(.bottom, 8)
                 }
                 SidebarUpdateButton()
             }
-            .animation(.default, value: updates.offeredVersion)
         }
-        .onGeometryChange(for: Bool.self) { $0.size.height >= 620 } action: { roomForSync = $0 }
         .background { SidebarSnapReader(fit: fit) }
         .onAppear(perform: takeFolderDrops)
         .onChange(of: shown, initial: true) { highlight.selected = shown }
