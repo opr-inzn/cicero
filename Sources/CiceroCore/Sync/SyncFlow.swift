@@ -53,6 +53,7 @@ extension UserData {
     public private(set) var on = false
     public private(set) var revision = 0
     public private(set) var macs: [LibrarySync.Mac] = []
+    public private(set) var groupFolder: URL?
     public private(set) var groups: [UUID: [String]] = [:]
     public private(set) var damageIDs: [String: String] = [:]
     public private(set) var damaged: [String: String] = [:]
@@ -212,7 +213,8 @@ extension UserData {
         return await finish(host, service)
     }
 
-    private func readDetails(_ service: LibrarySync) async {
+    private func readDetails(_ service: LibrarySync, in url: URL) async {
+        groupFolder = url
         groups = await service.groups
         var notes: [String: String] = [:]
         var ids: [String: String] = [:]
@@ -280,8 +282,8 @@ extension UserData {
             let exchange = await service.exchange(current, in: url, sendsLargeDeletion: choice == true, at: date, appPath: appPath)
             guard ready else { return }
             let others = await service.computers
-            if others != macs { macs = others }
-            await readDetails(service)
+            if exchange.status == .on && exchange.notHere.isEmpty && exchange.damaged.isEmpty && others != macs { macs = others }
+            await readDetails(service, in: url)
             let next = exchange.status == .on && !exchange.notHere.isEmpty ? LibrarySync.Status.problem(.notDownloaded) : exchange.status
             if case .problem(.largeDeletion) = next {
                 deletion = Question(revision: version, action: .exchange, removed: await service.removals)
@@ -309,7 +311,7 @@ extension UserData {
             guard choice == true else { question = Question(revision: version, action: action); return }
             question = nil
             if case .failed(let issue) = await service.fresh(in: url, data: current, at: date) {
-                await readDetails(service)
+                await readDetails(service, in: url)
                 status = .problem(issue)
                 return
             }
@@ -332,7 +334,7 @@ extension UserData {
                 guard ready, !Task.isCancelled, action == .start || revision == version && host.canApplySync else { blocked = true; return }
                 start = await service.start(in: url, data: current, replacingLibrary: other || joining != nil, selected: id, at: date)
             }
-            await readDetails(service)
+            await readDetails(service, in: url)
             switch start {
             case .failed(let issue): question = nil; status = .problem(issue); return
             case .started: resetDetails(); (on, status, question, retry) = (true, .on, nil, true); return

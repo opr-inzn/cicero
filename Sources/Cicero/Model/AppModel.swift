@@ -125,6 +125,7 @@ final class AppModel {
     var waitingForLibrary: String?
     @ObservationIgnored var libraryWait: Task<Void, Never>?
     let sync = SyncFlow(appPath: AppModel.localApp)
+    let syncOptions = SyncOptions()
     var showsSyncSettings = false
     var syncEditors = Set<UUID>() { didSet { resumeSync() } }
     var officeEnabled = false

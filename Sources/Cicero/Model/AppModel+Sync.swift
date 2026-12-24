@@ -211,7 +211,7 @@ extension AppModel: SyncHost {
             UserDefaults.standard.set(officeEnabled, forKey: "office.enabled")
         }
         if syncOn && (!wasOn || former != data.fontLibrary?.path) { enqueue { await $0.reconcileOffice() } }
-        if wasOn != syncOn {
+        if wasOn != syncOn || syncOn && former != data.fontLibrary?.path {
             watchSync()
             rescanQuietly()
             updateProblems()
@@ -307,7 +307,7 @@ extension AppModel {
         case .needsJoin: return String(localized: "This Mac needs to join Cicero’s Library again.")
         case .notDownloaded: return String(localized: "Some files in “Cicero Sync” aren’t on this Mac yet. Download that folder in the Finder, then try again.")
         case .damagedFile: return String(localized: "A sync file is damaged. Open Cicero on your other Mac to repair it.")
-        case .largeDeletion: return String(localized: "Sync paused. Review the deletions in Preferences → General.")
+        case .largeDeletion: return String(localized: "Sync paused. Review the deletions in Preferences → Sync.")
         }
     }
 

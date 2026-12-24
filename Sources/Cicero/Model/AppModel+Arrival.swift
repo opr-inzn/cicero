@@ -23,11 +23,13 @@ extension AppModel {
                     stopWaitingForLibrary()
                     return showToast(arrival == .ambiguous ? String(localized: "Choose one of the libraries inside this folder.") : syncMessage(for: .newerVersion))
                 }
-                if case .ready(let shared) = arrival, syncReady, !syncBusy, !syncOn, job == nil, !isWorking {
+                if case .ready(let shared) = arrival, syncReady, !syncBusy, !syncOn || joining, job == nil, !isWorking {
                     if joining {
-                        await runSync(.join(shared))
+                        if syncOn && data.fontLibrary?.path == shared.path { stopWaitingForLibrary(); return }
+                        let resume = data.fontLibrary?.path == shared.path && UserDefaults.standard.bool(forKey: "sync.hasRecord")
+                        await runSync(resume ? .start : .join(shared))
                         guard !Task.isCancelled, waitingForLibrary == url.path else { return }
-                        if !syncOn && sync.question == nil && syncMessage == nil {
+                        if (!syncOn || data.fontLibrary?.path != shared.path) && sync.question == nil && syncMessage == nil {
                             try? await Task.sleep(for: .seconds(2))
                             continue
                         }

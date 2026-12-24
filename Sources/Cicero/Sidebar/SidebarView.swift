@@ -107,7 +107,7 @@ private struct SidebarSyncButton: View {
 
     var body: some View {
         Button {
-            updates.showsGeneralSettings = true
+            model.showsSyncSettings = true
             openSettings()
         } label: {
             HStack(spacing: 6) {
