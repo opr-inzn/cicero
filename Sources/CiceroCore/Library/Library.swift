@@ -114,6 +114,27 @@ public struct Library: Sendable {
         _ = cache.search(for: families)
     }
 
+    public func showing(newIn part: Library) -> Library {
+        var hasher = Hasher()
+        hasher.combine(fingerprint)
+        hasher.combine(part.fingerprint)
+        var gone: [String?: [Family]] = [:], previous: String?
+        for family in families {
+            if part.index[family.id] == nil { gone[previous, default: []].append(family) } else { previous = family.id }
+        }
+        var listed = gone[nil] ?? []
+        for family in part.families {
+            listed.append(self.family(family.id) ?? family)
+            if let after = gone[family.id] { listed += after }
+        }
+        let shown = Library(families: listed, unreadableFiles: part.unreadableFiles, activePaths: part.activePaths,
+                            fingerprint: hasher.finalize(), unavailableFolders: part.unavailableFolders, onlineOnlyFiles: part.onlineOnlyFiles,
+                            offlineFamilies: part.offlineFamilies, offlinePaths: part.offlinePaths, onlineOnlyFamilies: part.onlineOnlyFamilies,
+                            neverOnDisk: part.neverOnDisk, goneFiles: part.goneFiles, watchedFolders: part.cache.watchedFolders)
+        shown.keepSearch(of: self)
+        return shown
+    }
+
     public func hasSameSnapshot(as other: Library) -> Bool {
         cache === other.cache
     }
@@ -223,7 +244,7 @@ public struct Library: Sendable {
 
     func keepSearch(of old: Library) {
         guard let known = old.cache.state.withLock({ $0.search }) else { return }
-        let kept = families.map { family in
+        let kept = families.concurrentMap { family in
             guard let position = old.index[family.id], old.families[position].isIdentical(to: family) else { return Self.searchFields(of: family) }
             return known[position]
         }
@@ -274,7 +295,7 @@ public struct Library: Sendable {
     func matches(_ family: Family, search query: SearchQuery, fields allFields: [SearchFields], note: String? = nil, texts: [String] = [], terms: [String] = []) -> Bool {
         guard !query.isEmpty, let position = index[family.id] else { return true }
         let fields = allFields[position]
-        return query.matches(names: note.map { [fields.names, $0] } ?? [fields.names], texts: [fields.others] + texts, terms: fields.terms + terms)
+        return query.matches(fields: fields, note: note, texts: texts, terms: terms)
     }
 }
 
@@ -445,7 +466,8 @@ public final class LibraryScanner: Sendable {
 
     @concurrent
     public func scan(_ input: ScanInput, changes: Set<String>? = nil, keepingWalksExcept kept: Set<String>? = nil,
-                     progress: @escaping @Sendable (ScanProgress) -> Void) async throws -> Library {
+                     progress: @escaping @Sendable (ScanProgress) -> Void,
+                     showingParts show: (@Sendable (Library) async -> Void)? = nil) async throws -> Library {
         let signposter = Signposts.library
         let scan = signposter.beginInterval("Scan")
         defer { signposter.endInterval("Scan", scan) }
@@ -521,6 +543,10 @@ public final class LibraryScanner: Sendable {
                 progress(updating ? .updating(done: done, total: total) : .identifying(done: done, total: total))
             }
             report(0)
+            let unread = Set(stale.keys.filter { known[$0] == nil })
+            let delay: Duration = unread.count == stale.count ? .milliseconds(150) : .milliseconds(500)
+            let showing = rereadAll || unread.isEmpty ? nil : show.map { show in Task { await showParts(of: find, unread: unread, delay: delay, show: show) } }
+            defer { showing?.cancel() }
             let parsing = signposter.beginInterval("Parse", "\(stale.count) files")
             parsed = await parse(stale, progress: report)
             signposter.endInterval("Parse", parsing)
@@ -576,6 +602,26 @@ public final class LibraryScanner: Sendable {
             }
         }
         return library
+    }
+
+    private func showParts(of find: Find, unread: Set<String>, delay: Duration, show: @Sendable (Library) async -> Void) async {
+        let start = ContinuousClock.now
+        try? await Task.sleep(for: delay)
+        // A family listed already must not go from the list while its files wait to be read again, as after an update that reads every font anew.
+        guard !Task.isCancelled, unread.isDisjoint(with: listedPaths()) else { return }
+        while !Task.isCancelled {
+            let files = state.withLock { $0.files }
+            guard unread.contains(where: { files[$0] != nil }) else {
+                try? await Task.sleep(for: delay)
+                continue
+            }
+            let building = ContinuousClock.now
+            let (library, _) = build(found: find.found, files: files, parsed: [], input: find.input, reach: find.reach)
+            guard !Task.isCancelled else { return }
+            await show(library)
+            let now = ContinuousClock.now
+            try? await Task.sleep(for: min(max(.milliseconds(500), now - start), max(.seconds(10), (now - building) * 10)))
+        }
     }
 
     private func refind(_ last: Find, changes: Set<String>) -> Find? {
@@ -1353,7 +1399,7 @@ public final class LibraryScanner: Sendable {
         var done = 0
         var saved = ContinuousClock.now
         await withTaskGroup(of: (String, CachedFile?).self) { group in
-            var pending = files.map { ($0.key, $0.value.stamp) }[...]
+            var pending = files.map { ($0.key, $0.value.stamp) }.sorted { $0.0 < $1.0 }[...]
             func addNext() {
                 guard let (path, stamp) = pending.popFirst() else { return }
                 group.addTask {
@@ -1396,12 +1442,21 @@ public final class LibraryScanner: Sendable {
         let (stamps, restored) = state.withLock { ($0.lastStamps, $0.restored) }
         if !stamps.isEmpty { return files.keys.count { stamps[$0] != nil } * 2 >= files.count }
         guard let restored else { return false }
-        var paths = Set(restored.unreadableFiles)
-        for face in restored.families.lazy.flatMap(\.faces) {
+        let paths = Self.paths(in: restored).union(restored.unreadableFiles)
+        return files.keys.count(where: paths.contains) * 2 >= files.count
+    }
+
+    private func listedPaths() -> Set<String> {
+        state.withLock { $0.last?.library ?? $0.restored }.map(Self.paths) ?? []
+    }
+
+    private static func paths(in library: Library) -> Set<String> {
+        var paths = Set<String>()
+        for face in library.families.lazy.flatMap(\.faces) {
             paths.insert(face.face.path)
             for copy in face.copies { paths.insert(copy.face.path) }
         }
-        return files.keys.count(where: paths.contains) * 2 >= files.count
+        return paths
     }
 
     // MARK: Cache
@@ -1758,14 +1813,27 @@ public final class LibraryScanner: Sendable {
 
     private func sorted(_ families: [Family]) -> [Family] {
         let keys = families.map { $0.name == $0.id ? $0.id : $0.name + "\u{0}" + $0.id }
-        let order: [Int] = state.withLock { state in
-            if keys.allSatisfy({ state.ranks[$0] != nil }) {
-                return keys.indices.sorted { state.ranks[keys[$0]]! < state.ranks[keys[$1]]! }
-            }
-            let sorted = keys.indices.sorted { keys[$0] < keys[$1] }.sorted { keys[$0].localizedStandardCompare(keys[$1]) == .orderedAscending }
-            state.ranks = Dictionary(sorted.enumerated().map { (keys[$1], $0) }, uniquingKeysWith: { first, _ in first })
-            return sorted
+        let ranks = state.withLock { $0.ranks }
+        let ranked = keys.indices.filter { ranks[keys[$0]] != nil }.sorted { ranks[keys[$0]]! < ranks[keys[$1]]! }
+        guard ranked.count < keys.count else { return ranked.map { families[$0] } }
+        func precedes(_ a: Int, _ b: Int) -> Bool {
+            let names = keys[a].localizedStandardCompare(keys[b])
+            return names == .orderedSame ? keys[a] < keys[b] : names == .orderedAscending
         }
+        let new = keys.indices.filter { ranks[keys[$0]] == nil }.sorted(by: precedes)
+        var order: [Int] = []
+        order.reserveCapacity(keys.count)
+        var next = new[...]
+        for index in ranked {
+            while let first = next.first, precedes(first, index) {
+                order.append(first)
+                next.removeFirst()
+            }
+            order.append(index)
+        }
+        order += next
+        let merged = Dictionary(order.enumerated().map { (keys[$1], $0) }, uniquingKeysWith: { first, _ in first })
+        state.withLock { $0.ranks = merged }
         return order.map { families[$0] }
     }
 }
@@ -1804,6 +1872,20 @@ extension Array where Element: Sendable {
             }
             initialized = count
         }
+    }
+
+    public func concurrentFilter(_ isIncluded: @Sendable (Element) -> Bool) -> [Element] {
+        let size = 256
+        guard count > size else { return filter(isIncluded) }
+        let parts = stride(from: 0, to: count, by: size).map { $0..<Swift.min($0 + size, count) }.concurrentMap { range in
+            range.filter { isIncluded(self[$0]) }
+        }
+        let kept = parts.reduce(0) { $0 + $1.count }
+        if kept == count { return self }
+        var result: [Element] = []
+        result.reserveCapacity(kept)
+        for part in parts { for index in part { result.append(self[index]) } }
+        return result
     }
 }
 

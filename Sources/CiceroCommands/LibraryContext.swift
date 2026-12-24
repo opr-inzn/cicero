@@ -31,7 +31,7 @@ public final class LibraryContext: @unchecked Sendable {
     public let coverage: CoverageIndex?
     public let languages: LanguageCatalog?
     public let measurements: MeasurementIndex?
-    public let classificationGuess: (Family) -> Classification?
+    public let classificationGuess: @Sendable (Family) -> Classification?
 
     public static func load(_ environment: ToolEnvironment, rescan: Bool = false, shown: ShownFonts = ShownFonts(),
                             savesScan: Bool = true) async throws -> LibraryContext {
@@ -98,7 +98,7 @@ public final class LibraryContext: @unchecked Sendable {
 
     init(environment: ToolEnvironment, data: UserData, savedData: UserData, library: Library, lastScan: Date?,
          characterSets: CharacterSetCatalog?, coverage: CoverageIndex?, languages: LanguageCatalog? = nil, measurements: MeasurementIndex? = nil,
-         classificationGuess: @escaping (Family) -> Classification?) {
+         classificationGuess: @escaping @Sendable (Family) -> Classification?) {
         self.environment = environment
         self.data = data
         self.savedData = savedData

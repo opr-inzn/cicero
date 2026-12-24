@@ -37,13 +37,13 @@ public struct CoverageAnswers {
 public struct FamilyFilters {
     public var library: Library
     public var data: UserData
-    public var classificationGuess: (Family) -> Classification?
+    public var classificationGuess: @Sendable (Family) -> Classification?
     public var coverage: CoverageAnswers
     public var now: Date
 
     public static let recentDays = 7
 
-    public init(library: Library, data: UserData, classificationGuess: @escaping (Family) -> Classification? = { _ in nil },
+    public init(library: Library, data: UserData, classificationGuess: @escaping @Sendable (Family) -> Classification? = { _ in nil },
                 coverage: CoverageAnswers = .none, now: Date = .now) {
         self.library = library
         self.data = data
@@ -52,7 +52,7 @@ public struct FamilyFilters {
         self.now = now
     }
 
-    public func classificationNamer() -> (Family) -> String {
+    public func classificationNamer() -> @Sendable (Family) -> String {
         data.classificationNamer(guess: classificationGuess)
     }
 
@@ -63,8 +63,8 @@ public struct FamilyFilters {
     // MARK: Search
 
     public func searchMatcher(_ search: SearchQuery, tokens: [SearchToken] = [],
-                              moreTexts: @escaping (Family) -> [String] = { _ in [] }) -> (Family) -> Bool {
-        guard !search.isEmpty else { return tokens.isEmpty ? { _ in true } : { $0.matches(tokens) } }
+                              moreTexts: @escaping @Sendable (Family) -> [String] = { _ in [] }) -> @Sendable (Family) -> Bool {
+        guard !search.isEmpty else { return { tokens.isEmpty || $0.matches(tokens) } }
         let library = library, data = data
         let searchFields = library.resolvedSearchFields()
         let notes = data.familyNotes.mapValues { $0.lowercased() }
@@ -76,11 +76,19 @@ public struct FamilyFilters {
             let shown = data.name(of: classification)
             classificationTerms[shown] = [shown.lowercased()] + classification.searchTerms
         }
-        return { family in
+        let classificationMatches = search.isSingleWord ? classificationTerms.mapValues { terms in
+            terms.contains { $0.hasPrefix(search.text) }
+        } : [:]
+        return { [classificationTerms] family in
             guard tokens.isEmpty || family.matches(tokens) else { return false }
             let foundry = foundryName(family).flatMap { $0 == family.manufacturer ? nil : $0.lowercased() }
             let classification = classificationName(family)
-            var terms = classificationTerms[classification] ?? [classification.lowercased()]
+            var terms: [String] = []
+            if let matches = classificationMatches[classification] {
+                if matches { return true }
+            } else {
+                terms = classificationTerms[classification] ?? [classification.lowercased()]
+            }
             if let tags = data.familyTags[family.id] {
                 for tag in tags {
                     if let term = tagTerms[tag] { terms.append(term) }

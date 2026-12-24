@@ -293,6 +293,12 @@ struct FamilyKeys: ViewModifier {
                 scrollToTop(target.id)
                 return .handled
             }
+            .onChange(of: model.appliedSearch) { _, search in
+                // Show in Library clears the search and jumps in one update, in either order: that jump must stay.
+                guard search.isEmpty, model.jumpTargets == nil, let jump = lastJump, Date.now.timeIntervalSince(jump.date) > 0.1 else { return }
+                lastJump = nil
+                Self.lastJumpDate = .distantPast
+            }
             .onChange(of: model.jumpTargets, initial: true) { _, targets in
                 guard let targets, let first = families.first(where: { targets.contains($0.id) }) else { return }
                 model.selectedIDs = [first.id]

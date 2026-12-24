@@ -131,6 +131,7 @@ final class AppRequestWriter: Writer {
     }
 
     func askToTrash(_ families: [Family]) throws {
+        guard !model.isShowingPart else { throw CommandError(.busy, "Cicero is still reading the library. Nothing changed. Try again in a moment.") }
         let shown = Dictionary(families.compactMap { model.library.family($0.id) }.filter(model.data.lists).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let hidden = families.filter { family in
             let paths = Set(shown[family.id]?.faces.flatMap { [$0.face.path] + $0.otherCopies } ?? [])

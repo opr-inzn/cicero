@@ -28,7 +28,9 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   with a stamp-keyed cache, and builds an immutable `Library` snapshot off the main thread. Each file read goes into
   the cache at once, which is written every 2 s while reading goes on and by `flush` as the app quits, so neither a
   scan that's replaced nor quitting loses what was read; its progress says it updates rather than identifies when most
-  of the files it reads are in the library on screen (the last one built, else the one restored at launch). A `fingerprint`
+  of the files it reads are in the library on screen (the last one built, else the one restored at launch). While it reads
+  new files, `showParts` builds a library of what is read so far, after 0.15 s (0.5 s when changed files are read too) and then less and less often, unless a listed
+  file waits to be read again. A `fingerprint`
   lets the app skip rescans that changed nothing. `LibraryCache` saves each library a scan builds that differs from the
   last one saved, in the face cache's binary layout, and `savedLibrary` reads it back for the next launch's window, on a thread of its own from the start of the launch
   (`SavedLibraryRead`): the first thing asking for `AppModel.library`, and the first scan, wait for the rest of it. `FolderWatcher` (FSEvents) says when font files come or go
@@ -145,7 +147,10 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   starts when it finishes confirms them; font-change notifications during an operation are left to
   that scan (or one right after the operation, when it starts none). It's made before the window, and restores
   the library the last scan saved and starts the first scan then, so the window opens with the fonts in it; `apply`
-  always takes that first scan's library, whatever its fingerprint. Lists it hands to views (`visibleFamilies`, sidebar rows,
+  always takes that first scan's library, whatever its fingerprint. While a scan reads new files, `shownLibrary`
+  is what the windows list: the families of `library`, unchanged, and the new ones read so far (`Library.showing(newIn:)`).
+  `library` stays the last complete one, and everything that isn't a list of fonts uses it. A new family can't be opened, turned on or
+  removed until the scan ends (`refusesWhileReading`). Lists it hands to views (`visibleFamilies`, sidebar rows,
   character set lookups, custom character sets) are cached and keyed on the inputs they depend on. The
   sidebar's choices (open sections, order, hidden items) are user data that no list depends on, so changing
   them leaves `dataRevision`, and the browser's list, as they are.

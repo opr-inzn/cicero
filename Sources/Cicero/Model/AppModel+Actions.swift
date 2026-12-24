@@ -11,6 +11,7 @@ extension AppModel {
     }
 
     private func activate(_ families: [Family], confirmed: Bool, inShownLocation inLocation: Bool, places: Set<SidebarItem>) {
+        guard !refusesWhileReading(families.flatMap(\.faces)) else { return }
         let title = Self.title(for: families), source = locationName(of: places)
         if !confirmed, askFirstAboutMany(families, in: places, title: title, temporarily: false, then: { [weak self] in
             self?.activate(families, confirmed: true, inShownLocation: inLocation, places: places)
@@ -56,6 +57,7 @@ extension AppModel {
     }
 
     func afterDownloadingOnlineStyles(of families: [Family], in places: Set<SidebarItem>? = nil, to reason: DownloadReason, then work: @escaping ([Family]) -> Void) {
+        if reason == .export, refusesWhileReading() { return }
         let ids = families.map(\.id), places = places ?? shownPlaces
         let unlisted = onlineOnlyStylePaths(of: families, in: places)
         guard !unlisted.isEmpty else { return work(families) }
@@ -83,6 +85,7 @@ extension AppModel {
     }
 
     func activate(_ faces: [LibraryFace], title: String, confirmed: Bool = false, inShownLocation: Bool = false, source: String? = nil) {
+        guard !refusesWhileReading(faces) else { return }
         let targets = faces.filter(\.canActivate)
         guard !targets.isEmpty else { return showToast(String(localized: "Already active")) }
         let source = inShownLocation ? source ?? shownLocationName() : ""
@@ -119,6 +122,7 @@ extension AppModel {
     }
 
     private func activateTemporarily(_ families: [Family], confirmed: Bool, inShownLocation inLocation: Bool, places: Set<SidebarItem>) {
+        guard !refusesWhileReading(families.flatMap(\.faces)) else { return }
         if !confirmed, askFirstAboutMany(families, in: places, title: "", temporarily: true, then: { [weak self] in
             self?.activateTemporarily(families, confirmed: true, inShownLocation: inLocation, places: places)
         }) {
@@ -130,6 +134,7 @@ extension AppModel {
     }
 
     func activateTemporarily(_ faces: [LibraryFace], confirmed: Bool = false, inShownLocation: Bool = false) {
+        guard !refusesWhileReading(faces) else { return }
         let targets = faces.filter(\.canActivateTemporarily)
         guard !targets.isEmpty else { return showToast(String(localized: "Already active")) }
         if !confirmed, let prompt = manyActivationPrompt(for: targets, title: "", temporarily: true) {
@@ -226,6 +231,7 @@ extension AppModel {
     }
 
     func deactivate(_ faces: [LibraryFace], inShownLocation: Bool = false) {
+        guard !refusesWhileReading(faces) else { return }
         let expanded: [LibraryFace]
         if inShownLocation, let matches = copyMatcher(for: shownPlaces) {
             var seen = Set<FaceID>()
@@ -272,6 +278,7 @@ extension AppModel {
     }
 
     func useInAppOnly(_ families: [Family], in places: Set<SidebarItem>? = nil) {
+        guard !refusesWhileReading(families.flatMap(\.faces)) else { return }
         afterDownloadingOnlineStyles(of: families, in: places, to: .turnOn) { [self] families in
             useInAppOnly(families.flatMap(\.faces))
         }
@@ -288,6 +295,7 @@ extension AppModel {
     }
 
     func useInAppOnly(_ faces: [LibraryFace]) {
+        guard !refusesWhileReading(faces) else { return }
         afterDownloading(faces.map(\.face.path), to: .turnOn) { [self] in
             let operation = expect(faces, at: .app)
             enqueue { model in
@@ -444,6 +452,7 @@ extension AppModel {
     }
 
     func useCopies(from source: CopySource) {
+        guard !refusesWhileReading() else { return }
         let plan = CopyChooser.plan(source, records: data.records, library: library)
         guard !plan.isEmpty else { return showToast(String(localized: "Already using the copies from \(source.name)")) }
         let request = CopySwitchRequest(source: source.name, plan: plan)
@@ -664,6 +673,8 @@ extension AppModel {
     }
 
     func requestTrash(_ faces: [LibraryFace], onlineOnly: [String] = [], removing families: [String], title: String) {
+        // Any listed family may have files not read yet: forgetting it would lose the tags and notes of a font that stays.
+        guard !refusesWhileReading() else { return }
         guard let plan = engine.trashPlan(for: faces, onlineOnly: onlineOnly, removing: families, in: library, title: title) else {
             return showToast(String(localized: "Fonts that come with macOS or an app can’t be moved to the Trash"))
         }
@@ -671,6 +682,7 @@ extension AppModel {
     }
 
     func moveToTrash(_ plan: TrashPlan) {
+        guard !refusesWhileReading() else { return }
         let before = TrashUndo(plan: plan, data: data, library: library)
         enqueue { model in
             let result = await model.engine.moveToTrash(plan, records: model.data.records)
@@ -1464,11 +1476,12 @@ extension AppModel {
     }
 
     func setMembership(_ member: Bool, for face: LibraryFace, of family: Family, in setID: UUID) {
+        guard member || !refusesWhileReading([face]) else { return }
         guard let index = data.sets.firstIndex(where: { $0.id == setID }) else { return }
         if member {
             data.sets[index].add(style: face.face.postScriptName, of: family.id)
         } else {
-            data.sets[index].remove(style: face.face.postScriptName, of: family.id, all: family.faces.map(\.face.postScriptName))
+            data.sets[index].remove(style: face.face.postScriptName, of: family.id, all: (library.family(family.id) ?? family).faces.map(\.face.postScriptName))
         }
     }
 
@@ -1529,6 +1542,7 @@ extension AppModel {
 
     func activateFonts(in rows: [SidebarRow], confirmed: Bool = false, known: Set<String>? = nil) {
         let names = rows.map { String(localized: "“\($0.title)”") }.listed(), items = rows.map(\.item)
+        guard !refusesWhileReading() else { return }
         if !confirmed, known == nil, readsKnownFirst(items, then: { [weak self] in self?.activateFonts(in: rows, known: $0) }) { return }
         if !confirmed, askFirstAboutMany(in: items, also: known ?? [], title: names, temporarily: false, then: { [weak self] in
             self?.activateFonts(in: rows, confirmed: true, known: known)
@@ -1543,6 +1557,7 @@ extension AppModel {
     }
 
     func activateFontsTemporarily(in items: [SidebarItem], confirmed: Bool = false, known: Set<String>? = nil) {
+        guard !refusesWhileReading() else { return }
         if !confirmed, known == nil, readsKnownFirst(items, then: { [weak self] in self?.activateFontsTemporarily(in: items, known: $0) }) { return }
         if !confirmed, askFirstAboutMany(in: items, also: known ?? [], title: "", temporarily: true, then: { [weak self] in
             self?.activateFontsTemporarily(in: items, confirmed: true, known: known)
@@ -1655,6 +1670,7 @@ extension AppModel {
 
     func afterDownloadingMembers(of items: [SidebarItem], to reason: DownloadReason = .turnOn, known: Set<String>? = nil,
                                  then work: @escaping () -> Void) {
+        if reason == .export, refusesWhileReading() { return }
         let sets = Set(items.compactMap { item -> UUID? in
             guard case .set(let id) = item, data.sets.contains(where: { $0.id == id }) else { return nil }
             return id
@@ -1866,6 +1882,7 @@ extension AppModel {
     }
 
     func deactivateFonts(in items: [SidebarItem]) {
+        guard !refusesWhileReading() else { return }
         let faces = faces(in: items, turningOn: false)
         guard !faces.isEmpty else { return showToast(String(localized: "Nothing to deactivate")) }
         deactivate(faces)
@@ -2016,7 +2033,7 @@ extension AppModel {
         }
     }
 
-    var topLevelLocationRows: [SidebarRow] {
+    var topLevelLocations: [WatchedFolder] {
         var folders = data.folders
         if ownFoldersWithFonts.contains(WatchedFolder.adobeAppsID) {
             folders.append(WatchedFolder(id: WatchedFolder.adobeAppsID, path: "", appName: "Adobe"))
@@ -2027,10 +2044,14 @@ extension AppModel {
         if ownFoldersWithFonts.contains(WatchedFolder.addedFilesID) {
             folders.append(WatchedFolder(id: WatchedFolder.addedFilesID, path: ""))
         }
-        let rows = folders.map { folder -> SidebarRow in
+        return folders
+    }
+
+    var topLevelLocationRows: [SidebarRow] {
+        let rows = topLevelLocations.map { folder -> SidebarRow in
             let icon = folder.id == WatchedFolder.addedFilesID ? "doc"
-                : library.unavailableFolders[folder.id] != nil ? "questionmark.folder" : folder.apps.isEmpty ? "folder" : "app.badge.checkmark"
-            let hasChildren = data.showsSubfolders(for: folder) && library.unavailableFolders[folder.id] == nil && library.hasSubfolders(in: folder)
+                : shownLibrary.unavailableFolders[folder.id] != nil ? "questionmark.folder" : folder.apps.isEmpty ? "folder" : "app.badge.checkmark"
+            let hasChildren = data.showsSubfolders(for: folder) && shownLibrary.unavailableFolders[folder.id] == nil && shownLibrary.hasSubfolders(in: folder)
             return SidebarRow(
                 key: "folder.\(folder.id)", title: data.named(folder).localizedDisplayName, icon: icon, item: .folder(folder.id),
                 depth: 0, hasChildren: hasChildren, isExpanded: hasChildren && isLocationExpanded(folder.id), canMove: true
@@ -2040,11 +2061,15 @@ extension AppModel {
     }
 
     private func locationRows(expandedOnly: Bool) -> [SidebarRow] {
+        #if CICERO_MEASURE
+        let measuring = Measurements.begin("sidebar.locationRows")
+        defer { measuring.end(detail: expandedOnly ? "expanded" : "all") }
+        #endif
         var result: [SidebarRow] = []
         for row in topLevelLocationRows {
             result.append(row)
             guard case .folder(let id) = row.item, row.hasChildren, !expandedOnly || row.isExpanded,
-                  let tree = library.folderTree(for: id) else { continue }
+                  let tree = shownLibrary.folderTree(for: id) else { continue }
             func appendSubfolders(_ paths: [String], depth: Int, parentKey: String) {
                 for rel in paths {
                     guard let node = tree.nodes[rel] else { continue }
@@ -2541,6 +2566,7 @@ extension AppModel {
             }
             if !faces.isEmpty { deactivate(faces) }
         case .trash(let paths):
+            guard !refusesWhileReading() else { return }
             guard let plan = engine.spareCopiesTrashPlan(paths, families: Set([family].compactMap(\.self)), in: library) else { return }
             ask { $0.trashPlan = plan }
         case .forgetInPlace(let path):
@@ -2591,6 +2617,7 @@ extension AppModel {
     }
 
     func trashExtraCopies(of problems: [Problem], paths chosen: [String]? = nil) {
+        guard !refusesWhileReading() else { return }
         var seen = Set<String>()
         let paths = (chosen ?? problems.flatMap(\.extraCopies)).filter { seen.insert($0).inserted }
         guard var plan = engine.spareCopiesTrashPlan(paths, families: Set(problems.compactMap(\.family)), in: library) else { return }
