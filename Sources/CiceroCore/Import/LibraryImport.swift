@@ -94,12 +94,28 @@ public enum LibraryImport {
         return { path in listed.contains(path) || folders.contains { path == $0 || path.hasPrefix($0 + "/") } }
     }
 
-    public static func removeCopies(_ imported: ImportedLibrary, keeping isInLibrary: (_ origin: String) -> Bool) -> Int {
-        // Only the copies the reader found, only font files, and only of fonts Cicero has now, may go to the Trash.
+    public static func removeCopies(_ imported: ImportedLibrary, libraryPaths: (_ origin: String) -> [String]) -> Int {
+        // Only the copies the reader found, verified eligible first, then moved to a private holding name and rechecked against an identical file elsewhere, may go to the Trash.
         imported.leftoverCopies.count { path in
-            imported.leftoverCopyOrigins[path].map(isInLibrary) == true
-                && FontFormat.isFontFile(path)
-                && Trash.moves(URL(fileURLWithPath: path))
+            guard FontFormat.isFontFile(path), let origin = imported.leftoverCopyOrigins[path] else { return false }
+            var info = stat()
+            guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return false }
+            let realCopy = LibraryScanner.realPath(path)
+            let candidates = libraryPaths(origin)
+            guard candidates.contains(where: { kept in
+                LibraryScanner.realPath(kept) != realCopy && ActivationEngine.isIdenticalCopy(path, of: kept)
+            }) else { return false }
+            let url = URL(fileURLWithPath: path, isDirectory: false)
+            let holding = url.deletingLastPathComponent().appendingPathComponent(".cicero-trash-\(UUID().uuidString)", isDirectory: false).path
+            guard ActivationEngine.renameExclusively(path, to: holding) else { return false }
+            var holdInfo = stat()
+            let verified = lstat(holding, &holdInfo) == 0 && holdInfo.st_mode & S_IFMT == S_IFREG
+                && candidates.contains { kept in
+                    LibraryScanner.realPath(kept) != realCopy && ActivationEngine.isIdenticalCopy(holding, of: kept)
+                }
+            if verified && Trash.moves(URL(fileURLWithPath: holding, isDirectory: false)) { return true }
+            _ = ActivationEngine.renameExclusively(holding, to: path)
+            return false
         }
     }
 

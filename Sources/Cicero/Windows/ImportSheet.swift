@@ -67,7 +67,7 @@ struct ImportSheet: View {
         .onChange(of: prompt.id) {
             copySummary = nil
         }
-        .task(id: "\(prompt.id) \(model.data.installsIntoFontLibrary)") { await findCopies() }
+        .task(id: "\(prompt.id) \(model.data.installsIntoFontLibrary) \(model.data.fontLibraryPath)") { await findCopies() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { note in
             if isOtherApp(note), progress == nil, summary == nil { appIsOpen = isAppRunning }
         }
@@ -486,9 +486,8 @@ struct ImportSheet: View {
             var data = baseData
             let files = LibraryImport.fontFiles(library, choices: all, data: &data, locations: locations)
             let sources = files.map(\.source)
-            let onlineSources = Set(Reachability.onlineOnly(among: sources).paths)
-            let online = Set(files.filter { onlineSources.contains($0.source) }.map(\.path))
             let plan = engine.copyPlan(sources)
+            let online = Set(files.filter { plan.onlineOnly.contains($0.source) }.map(\.path))
             let sourceToPath = Dictionary(files.map { ($0.source, $0.path) }, uniquingKeysWith: { first, _ in first })
             var inAlready = Set<String>()
             inAlready.reserveCapacity(plan.inAlready.count)
@@ -528,7 +527,10 @@ struct ImportSheet: View {
                 .sorted { $0.value.count != $1.value.count ? $0.value.count > $1.value.count : $0.key < $1.key }
                 .map { ($0.key as NSString).abbreviatingWithTildeInPath }
             let namedFolders = folders.count > 3 ? Array(folders.prefix(2)) + [String(localized: "\((folders.count - 2).plain) other folders")] : folders
-            let reusable = ImportCopyPlan(sources: Set(sources), plan: plan, installsIntoFontLibrary: installsIntoFontLibrary)
+            let reusable = ImportCopyPlan(sources: Set(sources), plan: plan,
+                                          installsIntoFontLibrary: installsIntoFontLibrary,
+                                          destinationRoot: plan.destinationRoot,
+                                          destinationVolume: plan.destinationVolume)
             return CopySummary(
                 totalToCopy: toCopy.count,
                 fontFolderCopying: fontFolderCopying,

@@ -504,7 +504,7 @@ public struct ActivationEngine: Sendable {
         let versions = versionsToTurnOn(faces.map { installedCopy(of: $0, records: records) }, records: records)
         let chosen = Array(zip(faces.map(\.id), versions))
         let targets = Self.uniqueByPath(versions).filter(\.canActivate)
-        Self.stopKeepingOff(targets.map(\.face.path))
+        cancelTurningOff(targets.map(\.face.path))
         // A session registration of the same file would shadow the permanent one. One of a file in a Fonts folder ends only once the file is on there (below), as ending it first would take the file off macOS's list of fonts it has off, and leave it off.
         let temporary = targets.map(\.face.path).filter { records.temporary[$0] != nil }
         let sessionOnly = temporary.filter { !isInsideFontsFolder($0) }
@@ -679,7 +679,7 @@ public struct ActivationEngine: Sendable {
         let versions = versionsToTurnOn(faces, records: records)
         let chosen = Array(zip(faces.map(\.id), versions))
         let targets = Self.uniqueByPath(versions)
-        Self.stopKeepingOff(targets.map(\.face.path))
+        cancelTurningOff(targets.map(\.face.path))
         // Never one of Creative Cloud's: one only Adobe apps load would be on in every app.
         for face in targets where !face.isAdobeFonts {
             let path = face.face.path
@@ -1305,9 +1305,8 @@ public struct ActivationEngine: Sendable {
         }
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         let name = source.lastPathComponent
-        let first = folder.appendingPathComponent(name, isDirectory: false)
-        if Self.isIdenticalCopy(first.path, of: path) {
-            return PlacedCopy(destination: first.path, source: path, isNew: false)
+        if let existing = Self.identicalFile(to: path, named: name, in: folder) {
+            return PlacedCopy(destination: existing, source: path, isNew: false)
         }
         // Copied into the staging folder first and then moved in, so macOS never sees a half-written file.
         let staged = try newStagedFile(named: name)

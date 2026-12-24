@@ -114,6 +114,8 @@ struct ImportCopyPlan: Sendable {
     let sources: Set<String>
     let plan: ActivationEngine.CopyPlan
     let installsIntoFontLibrary: Bool
+    let destinationRoot: String
+    let destinationVolume: String
 }
 
 enum ImportStage: Equatable {
@@ -321,7 +323,13 @@ extension AppModel {
             let activePaths = choices.activate ? Set(imported.active.compactMap(\.path)) : []
             let on = Set(files.filter { activePaths.contains($0.path) }.map(\.source))
             let reuse: ActivationEngine.CopyPlan?
+            let currentRoot = data.installsIntoFontLibrary
+                ? (data.fontLibrary?.url ?? locations.defaultFontLibrary)
+                : locations.userFonts
+            let currentDest = ActivationEngine.destinationIdentity(for: currentRoot)
             if let precomputedPlan, precomputedPlan.installsIntoFontLibrary == data.installsIntoFontLibrary,
+               precomputedPlan.destinationRoot == currentDest.root,
+               precomputedPlan.destinationVolume == currentDest.volume,
                Set(sources) == precomputedPlan.sources {
                 reuse = precomputedPlan.plan
             } else {
@@ -477,7 +485,10 @@ extension AppModel {
                         }
                     }
                     return LibraryImport.removeCopies(imported) { origin in
-                        placed[origin] != nil || knownPaths.contains(origin)
+                        var kept: [String] = []
+                        if let dest = placed[origin] { kept.append(dest) }
+                        if knownPaths.contains(origin) { kept.append(origin) }
+                        return kept
                     }
                 }.value
             }
