@@ -51,6 +51,10 @@ struct SharedFontStamp: Hashable, Sendable {
     }
 
     init?(_ path: String, previous: SharedFontStamp? = nil) {
+        self.init(path, previous: previous, retry: true)
+    }
+
+    private init?(_ path: String, previous: SharedFontStamp?, retry: Bool) {
         guard let current = Attributes(path) else { return nil }
         if let previous, previous.digest.count == SHA256.Digest.byteCount, current == previous.attributes {
             self = previous
@@ -68,7 +72,13 @@ struct SharedFontStamp: Hashable, Sendable {
                 bytes += block.count
             }
         } catch { return nil }
-        guard bytes == current.size, Attributes(path) == current else { return nil }
+        guard bytes == current.size else { return nil }
+        // File Provider can update the change time during the first read of a new file.
+        if Attributes(path) != current {
+            guard retry, let stable = Self(path, previous: nil, retry: false) else { return nil }
+            self = stable
+            return
+        }
         attributes = current
         digest = Data(hash.finalize())
     }
