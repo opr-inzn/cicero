@@ -28,7 +28,17 @@ extension ActivationEngine {
         var goingInOff: [String: FileReplacement] = [:]
         var intoLibrary: [String: FileReplacement] = [:]
         var spare: [(replacement: FileReplacement, original: String)] = []
+        let copied = Set(olds).intersection(records.office.keys)
         for replacement in replacements {
+            if let copy = records.office[replacement.old] {
+                do {
+                    try await removeOffice(copy, source: replacement.old)
+                    records.office[replacement.old] = nil
+                } catch {
+                    failed.append(replacement.old)
+                    continue
+                }
+            }
             if let original = spareCopies[replacement.old] {
                 spare.append((replacement, original))
                 continue
@@ -96,7 +106,7 @@ extension ActivationEngine {
             var seen = Set<String>()
             return paths.map { placed[$0] ?? $0 }.filter { fm.fileExists(atPath: $0) && seen.insert($0).inserted }
         }
-        let persistentBack = back(persistent)
+        let persistentBack = back(persistent + copied.filter { records.office[$0] == nil })
         let sessionBack = back(session)
         var notReactivated: [String] = []
         if !persistentBack.isEmpty {
@@ -150,16 +160,9 @@ extension ActivationEngine {
             message += "."
         }
         var result = ActivationResult(records: records, succeeded: done.count, failed: failed, message: message)
-        let copied = Set(done.map(new)).intersection(records.office.keys)
-        if !copied.isEmpty {
-            let updated = await updateOffice(true, records: records, only: copied) { _, _ in }
-            result.records = updated.records
-            result.failed += updated.failed
-            result.officeConflicts = updated.officeConflicts
-        }
         result.placed = placed
         result.renameLater = renameLater
-        return result
+        return await completingOffice(result, only: Set(persistentBack))
     }
 
     public func spareCopies(among replacements: [FileReplacement], records: ActivationRecords) -> [String: String] {

@@ -310,6 +310,8 @@ public struct ActivationEngine: Sendable {
     public var trashAsAdministrator: @Sendable ([URL]) async -> Set<String> = { await AdministratorTrash.move($0) }
     public var fontLibrary: URL?
     public var syncing = false
+    public var officeEnabled = false
+    public var pauseOffice: @Sendable (Int) -> Bool = { _ in false }
     public var installsIntoFontLibrary = false
     public var appFontFolders: [URL] = []
     public var confirmationWait: Duration = .seconds(2)
@@ -323,6 +325,11 @@ public struct ActivationEngine: Sendable {
 
     @concurrent
     public func activate(_ faces: [LibraryFace], method: InstallMethod, records: ActivationRecords) async -> ActivationResult {
+        let result = await turnOn(faces, method: method, records: records)
+        return await completingOffice(result, only: records.inPlace.symmetricDifference(result.records.inPlace))
+    }
+
+    private func turnOn(_ faces: [LibraryFace], method: InstallMethod, records: ActivationRecords) async -> ActivationResult {
         let signpost = Signposts.activation.beginInterval("Activate", "\(faces.count) faces")
         defer { Signposts.activation.endInterval("Activate", signpost) }
         var records = records
@@ -435,7 +442,7 @@ public struct ActivationEngine: Sendable {
                                    undone: FontNames.describe(FontNames.fonts(inFiles: failed)))
         var result = ActivationResult(records: records, succeeded: installed.count, failed: failed, message: message)
         result.placed = Dictionary(installed.map { ($0.source, $0.destination) }, uniquingKeysWith: { first, _ in first })
-        return result
+        return await completingOffice(result, only: Set(result.placed.values))
     }
 
     @concurrent
@@ -546,6 +553,7 @@ public struct ActivationEngine: Sendable {
         let off = await deactivate(switches.flatMap(\.others), records: records, trashingCopies: trashingCopies, moved: &moved)
         let on = await activate(switches.compactMap(\.target), method: method, records: off.records)
         var result = ActivationResult(records: on.records, succeeded: on.succeeded, failed: off.failed + on.failed, message: String(localized: "Switched"))
+        result.officeConflicts = on.officeConflicts
         let stuck = Set(on.failed)
         let restoring = switches.filter { $0.target.map { stuck.contains($0.face.path) } ?? false }
             .flatMap(\.others).filter { !off.failed.contains($0.face.path) }
@@ -599,7 +607,8 @@ public struct ActivationEngine: Sendable {
 
     public func deactivate(_ faces: [LibraryFace], records: ActivationRecords) async -> ActivationResult {
         var moved: [String: String] = [:]
-        return await deactivate(faces, records: records, moved: &moved)
+        let result = await deactivate(faces, records: records, moved: &moved)
+        return result
     }
 
     private func deactivate(_ faces: [LibraryFace], records: ActivationRecords, trashingCopies: Bool = false,
@@ -720,7 +729,7 @@ public struct ActivationEngine: Sendable {
         }
         var result = ActivationResult(records: records, succeeded: succeeded, failed: failed + locked, message: message)
         result.keptNote = note
-        return result
+        return await completingOffice(result, only: Set(persistent + session))
     }
 
     @concurrent
@@ -849,12 +858,26 @@ public struct ActivationEngine: Sendable {
             succeeded += 1
         }
         var forbidden: [String] = []
+        let copies = Set(records.office.keys).intersection(plan.paths)
         for path in plan.paths {
             if (plan.stamps[path] != nil || plan.placeholders[path] != nil) && !plan.unchanged(path) {
                 failed.append(path)
                 continue
             }
             do {
+                if let copy = records.office[path] {
+                    do {
+                        try await removeOffice(copy, source: path)
+                        records.office[path] = nil
+                    } catch {
+                        failed.append(path)
+                        continue
+                    }
+                    if plan.stamps[path] != nil && !plan.unchanged(path) {
+                        failed.append(path)
+                        continue
+                    }
+                }
                 if let location = try trash(Self.url(path)) { inTrash[path] = location.path }
                 trashed(path)
             } catch CocoaError.fileWriteNoPermission where !Self.isLocked(path) && !Trash.isCloudItem(Self.url(path)) {
@@ -869,7 +892,7 @@ public struct ActivationEngine: Sendable {
                 if moved.contains(path) { trashed(path) } else { failed.append(path) }
             }
         }
-        let kept = persistent.filter(failed.contains)
+        let kept = persistent.filter { failed.contains($0) && records.office[$0] == nil }
         if !kept.isEmpty { _ = await registrar.register(kept.map(Self.url), scope: .persistent) }
         let keptSession = session.filter(failed.contains)
         if !keptSession.isEmpty {
@@ -885,7 +908,7 @@ public struct ActivationEngine: Sendable {
         }
         var result = ActivationResult(records: records, succeeded: succeeded, failed: failed, message: message)
         result.trashed = inTrash
-        return result
+        return await completingOffice(result, only: copies.intersection(failed))
     }
 
     public enum PutBackProblem: Sendable, Equatable {

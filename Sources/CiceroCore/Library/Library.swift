@@ -539,8 +539,16 @@ public final class LibraryScanner: Sendable {
                 continue
             }
             let active = found[copy.path]?.isActive == true || registrar.isActive(URL(fileURLWithPath: copy.path, isDirectory: false))
-            found[copy.path] = nil
-            if active && input.records.inPlace.contains(source) { found[source]?.isActive = true }
+            if active && input.records.inPlace.contains(source) {
+                if found[source] == nil, var local = found[copy.path] {
+                    local.officePath = copy.path
+                    local.folderIDs = [WatchedFolder.fontLibraryID]
+                    local.inFontsFolder = false
+                    found[source] = local
+                }
+                found[source]?.isActive = true
+            }
+            if found[source] != nil { found[copy.path] = nil }
         }
         var shared: [String: SharedFontStamp] = [:]
         if input.syncing, let root = input.folders.first(where: { $0.id == WatchedFolder.fontLibraryID })?.path {
@@ -1027,6 +1035,7 @@ public final class LibraryScanner: Sendable {
 
     struct FoundFile: Sendable {
         var shared = false
+        var officePath: String?
         var stamp: FaceStamp
         var exactModified: Double = 0
         var isActive: Bool
@@ -1501,16 +1510,16 @@ public final class LibraryScanner: Sendable {
         var done = 0
         var saved = ContinuousClock.now
         await withTaskGroup(of: (String, CachedFile?).self) { group in
-            var pending = files.map { ($0.key, $0.value.stamp, $0.value.shared) }[...]
+            var pending = files.map { ($0.key, $0.value.stamp, $0.value.shared, $0.value.officePath) }[...]
             func addNext() {
-                guard let (path, stamp, shared) = pending.popFirst() else { return }
+                guard let (path, stamp, shared, officePath) = pending.popFirst() else { return }
                 group.addTask {
                     // Fonts FontLoader made from this path before are out of date: a file moved away and back would still draw from no file, which macOS answers with its "?" font.
-                    let faces = FontFileReader.faces(atPath: path)
+                    let faces = officePath.map { local in FontFileReader.faces(atPath: local).map { $0.at(path) } } ?? FontFileReader.faces(atPath: path)
                     FontLoader.shared.invalidate(paths: [path])
                     // Nothing read from a file whose disk went away meanwhile, that changed while read or that is online only: kept as unreadable, it would never be read again.
                     if faces.isEmpty, !Self.isStill(path, stamp: stamp, shared: shared) || Reachability.isOnlineOnly(path) { return (path, nil) }
-                    return (path, CachedFile(stamp: stamp, dateAdded: FontFileReader.dateAdded(atPath: path), faces: faces))
+                    return (path, CachedFile(stamp: stamp, dateAdded: FontFileReader.dateAdded(atPath: officePath ?? path), faces: faces))
                 }
             }
             for _ in 0..<max(2, ProcessInfo.processInfo.activeProcessorCount) { addNext() }

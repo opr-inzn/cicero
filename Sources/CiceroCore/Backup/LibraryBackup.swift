@@ -227,7 +227,7 @@ public struct LibraryBackup: Sendable {
             progress(.copying(done: fonts.count, total: fonts.count))
         }
         try Self.manifestEncoder.encode(manifest).write(to: folder.appendingPathComponent("manifest.json", isDirectory: false))
-        try UserDataStore.encoded(userData).write(to: folder.appendingPathComponent("user-data.json", isDirectory: false))
+        try UserDataStore.encoded(userData.forBackup).write(to: folder.appendingPathComponent("user-data.json", isDirectory: false))
 
         try Task.checkCancellation()
         progress(.compressing)
@@ -258,7 +258,7 @@ public struct LibraryBackup: Sendable {
     static func saveSnapshot(_ data: UserData, named name: String, date: Date, in folder: URL) throws -> URL {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appendingPathComponent("\(name) \(Self.stamp(date, "yyyy-MM-dd HH.mm.ss")).json", isDirectory: false)
-        try UserDataStore.encoded(data).write(to: url, options: .atomic)
+        try UserDataStore.encoded(data.forBackup).write(to: url, options: .atomic)
         return url
     }
 
@@ -563,5 +563,14 @@ enum Archive {
         let result = try await Process.run("/usr/bin/ditto", arguments)
         try Task.checkCancellation()
         guard result.status == 0 else { throw LibraryBackup.Failure.archive(result.stderr) }
+    }
+}
+
+private extension UserData {
+    var forBackup: Self {
+        var copy = self
+        copy.records.office = [:]
+        copy.records.transfer = nil
+        return copy
     }
 }

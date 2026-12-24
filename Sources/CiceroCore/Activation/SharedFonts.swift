@@ -163,6 +163,24 @@ extension ActivationEngine {
         guard present() else { return (records, [], paths) }
         var updated = records
         for path in gone where !Self.exists(path) {
+            if let copy = updated.office[path], copy.owns(copy.path) {
+                let url = Self.url(copy.path)
+                guard url.deletingLastPathComponent().path == locations.userFonts.path,
+                      await registrar.unregister([url], scope: .persistent).isEmpty else {
+                    recheck.insert(path)
+                    continue
+                }
+                do {
+                    var info = stat()
+                    guard present(), lstat(path, &info) != 0, errno == ENOENT, copy.owns(copy.path) else { throw CocoaError(.fileReadUnknown) }
+                    _ = try trash(url)
+                } catch {
+                    if copy.owns(copy.path) { _ = await registerAndConfirm([copy.path], scope: .persistent) }
+                    recheck.insert(path)
+                    continue
+                }
+            }
+            updated.office[path] = nil
             updated.inPlace.remove(path)
             updated.temporary[path] = nil
             updated.installedCopies[path] = nil
