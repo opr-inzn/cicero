@@ -64,14 +64,9 @@ final class AppModel {
             if storedLibrary.onlineOnlyFiles != oldValue.onlineOnlyFiles || storedLibrary.onlineOnlyFamilies != oldValue.onlineOnlyFamilies { onlineOnlyNotes = nil }
         }
     }
-    @ObservationIgnored private var libraryBeforeReading: Library?
-    private(set) var wholeLibraryRevision = 0
-    var wholeLibrary: Library {
-        access(keyPath: \.wholeLibraryRevision)
-        if restoring != nil { finishRestoring() }
-        return libraryBeforeReading ?? storedLibrary
-    }
-    var isShowingPart: Bool { libraryBeforeReading != nil }
+    private var libraryWhileReading: Library?
+    var shownLibrary: Library { libraryWhileReading ?? library }
+    var isShowingPart: Bool { libraryWhileReading != nil }
     @ObservationIgnored var onlineOnlyNotes: OnlineOnlyNotes?
     @ObservationIgnored private var restoring: SavedLibraryRead?
     @ObservationIgnored private var rebuildScanID: Int?
@@ -126,6 +121,7 @@ final class AppModel {
             keepListSettings()
             // The activation records at once: macOS has the change already, and a Cicero that stopped in that moment (killed, crashed, the Mac switched off) would find fonts on that it didn't know it had turned on, and those on until it quits left on.
             if data.records != oldValue.records { store.flushAsync() }
+            if data.sidebar != oldValue.sidebar { unfilteredFontRowsCache = nil }
             if data.sidebar == oldValue.sidebar || data.differs(besidesSidebar: oldValue) { dataRevision &+= 1 }
             if data.records != oldValue.records || data.folders != oldValue.folders || data.fontFiles != oldValue.fontFiles
                 || data.fontLibrary != oldValue.fontLibrary { locationRevision &+= 1 }
@@ -224,6 +220,12 @@ final class AppModel {
     }
     var openFamilyID: String? {
         didSet {
+            // The page cleans up the saved texts of styles its family doesn't have: opened half read, it would delete those of the styles still to come.
+            if let id = openFamilyID, isStillReading(id) {
+                openFamilyID = oldValue
+                _ = refusesWhileReading()
+                return
+            }
             if openFamilyID != oldValue, pageStyleID != nil { pageStyleID = nil }
         }
     }
@@ -676,19 +678,10 @@ final class AppModel {
             }
         }
         let show: @Sendable (Library) async -> Void = { [weak self] part in
-            let prep = await MainActor.run { [weak self] () -> (search: Bool, folders: [WatchedFolder], expanded: Set<UUID>, rows: (builder: FontRow.DetailsBuilder, known: [String: FontRow.Details])?)? in
-                guard let self, self.runningScan?.id == id else { return nil }
-                let trees = self.folderTreePreparation()
-                return (!self.appliedSearch.isEmpty, trees.folders, trees.expanded, self.fontRowPreparation(for: part.families.count))
-            }
-            guard let prep else { return }
-            if prep.search { part.prepareSearch() }
-            Self.prepareFolderTrees(in: part, folders: prep.folders, expanded: prep.expanded)
-            let preparedRows = prep.rows.map { ($0.builder.key, FontRow.Details.prepare(for: part.families, builder: $0.builder, known: $0.known)) }
-            await MainActor.run {
-                if let preparedRows { self?.adoptFontRowDetails(preparedRows) }
-                self?.showPart(part, scan: id)
-            }
+            guard let whole = await MainActor.run(body: { self?.runningScan?.id == id ? self?.library : nil }) else { return }
+            let shown = whole.showing(newIn: part)
+            let rows = await self?.prepare(shown)
+            await MainActor.run { self?.showPart(shown, rows: rows, scan: id) }
         }
         let restoring = restoring
         let priority: TaskPriority = check && !hasScanned && scanner.hasSavedLibrary ? .utility : .userInitiated
@@ -701,20 +694,11 @@ final class AppModel {
                 case .files(let changes): try await scanner.scan(input, changes: changes, progress: report, showingParts: show)
                 case .fontd(let except): try await scanner.scan(input, keepingWalksExcept: except, progress: report, showingParts: show)
                 }
-                let prep = await MainActor.run { [weak self] () -> (search: Bool, folders: [WatchedFolder], expanded: Set<UUID>, rows: (builder: FontRow.DetailsBuilder, known: [String: FontRow.Details])?)? in
-                    guard !Task.isCancelled, let self else { return nil }
-                    let trees = self.folderTreePreparation()
-                    return (!self.appliedSearch.isEmpty, trees.folders, trees.expanded, self.fontRowPreparation(for: library.families.count))
-                }
-                var preparedRows: (FontRow.DetailsKey, [String: FontRow.Details])?
-                if let prep {
-                    if prep.search { library.prepareSearch() }
-                    Self.prepareFolderTrees(in: library, folders: prep.folders, expanded: prep.expanded)
-                    preparedRows = prep.rows.map { ($0.builder.key, FontRow.Details.prepare(for: library.families, builder: $0.builder, known: $0.known)) }
-                }
+                try Task.checkCancellation()
+                let rows = await self?.prepare(library)
                 await MainActor.run {
                     guard !Task.isCancelled else { return }
-                    if let preparedRows { self?.adoptFontRowDetails(preparedRows) }
+                    self?.adoptFontRowDetails(rows)
                     self?.finishScan(id)
                     self?.apply(library, scan: id)
                 }
@@ -723,7 +707,7 @@ final class AppModel {
                 await MainActor.run {
                     guard !Task.isCancelled else { return }
                     self?.finishScan(id)
-                    self?.stopShowingPart()
+                    self?.libraryWhileReading = nil
                     self?.endScan(id, applied: false)
                 }
             }
@@ -746,9 +730,27 @@ final class AppModel {
         return (builder, known)
     }
 
-    private func adoptFontRowDetails(_ prepared: (key: FontRow.DetailsKey, details: [String: FontRow.Details])) {
-        guard fontRowDetailsBuilder().key == prepared.key else { return }
+    private func adoptFontRowDetails(_ prepared: (key: FontRow.DetailsKey, details: [String: FontRow.Details])?) {
+        guard let prepared, fontRowDetailsBuilder().key == prepared.key else { return }
         fontRowDetails = prepared
+    }
+
+    @concurrent
+    private nonisolated func prepare(_ library: Library) async -> (key: FontRow.DetailsKey, details: [String: FontRow.Details])? {
+        let (searches, trees, rows) = await MainActor.run { (!appliedSearch.isEmpty, folderTreePreparation(), fontRowPreparation(for: library.families.count)) }
+        if searches { library.prepareSearch() }
+        Self.prepareFolderTrees(in: library, folders: trees.folders, expanded: trees.expanded)
+        return rows.map { ($0.builder.key, FontRow.Details.prepare(for: library.families, builder: $0.builder, known: $0.known)) }
+    }
+
+    private func prepareLater(_ library: Library) {
+        let folders = data.folders.filter { data.showsSubfolders(for: $0) }
+        Task.detached(priority: .utility) { [weak self] in
+            library.prepareSearch()
+            let names = Self.buildLoweredNames(for: library)
+            await MainActor.run { if self?.library.fingerprint == names.fingerprint { self?.loweredNameCache = names } }
+            for folder in folders { _ = library.folderTree(for: folder.id) }
+        }
     }
 
     private func folderTreePreparation() -> (folders: [WatchedFolder], expanded: Set<UUID>) {
@@ -776,16 +778,16 @@ final class AppModel {
         scanProgress = progress
     }
 
-    private func showPart(_ part: Library, scan id: Int) {
-        guard runningScan?.id == id, part.fingerprint != library.fingerprint else { return }
+    private func showPart(_ part: Library, rows: (key: FontRow.DetailsKey, details: [String: FontRow.Details])?, scan id: Int) {
+        guard runningScan?.id == id, part.families.count > library.families.count, part.fingerprint != shownLibrary.fingerprint else { return }
         #if CICERO_MEASURE
         let count = part.families.count
         showPartSettleTask?.cancel()
         let settle = MainSettle.begin()
         let measuring = Measurements.begin("showPart")
         #endif
-        if libraryBeforeReading == nil { libraryBeforeReading = library }
-        library = part
+        adoptFontRowDetails(rows)
+        libraryWhileReading = part
         #if CICERO_MEASURE
         measuring.end(detail: "\(count) families")
         showPartSettleTask = Task { @MainActor in
@@ -798,13 +800,6 @@ final class AppModel {
         #endif
     }
 
-    private func stopShowingPart() {
-        guard let before = libraryBeforeReading else { return }
-        libraryBeforeReading = nil
-        library = before
-        wholeLibraryRevision &+= 1
-    }
-
     func refusesWhileReading() -> Bool {
         guard isShowingPart else { return false }
         showToast(String(localized: "Wait a moment and try again"))
@@ -812,7 +807,7 @@ final class AppModel {
     }
 
     func isStillReading(_ family: String) -> Bool {
-        libraryBeforeReading.map { library.family(family) != $0.family(family) } ?? false
+        isShowingPart && library.family(family) == nil
     }
 
     func refusesWhileReading(_ faces: [LibraryFace]) -> Bool {
@@ -926,6 +921,7 @@ final class AppModel {
         let measuring = Measurements.begin("apply")
         defer { measuring.end(detail: "\(library.families.count) families") }
         #endif
+        libraryWhileReading = nil
         let first = !hasScanned
         let rebuilding = rebuildScanID.map { id >= $0 } ?? false
         hasScanned = true
@@ -933,7 +929,7 @@ final class AppModel {
         defer { guessClassifications() }
         // Looking for gone added files every time touches their folder, which may be one macOS asks about, like Downloads.
         if !store.isReadOnly, !new.goneFiles.isEmpty || !data.missingFontFiles.isEmpty { data.noteGoneFiles(new.goneFiles) }
-        guard first || rebuilding || isShowingPart || new.fingerprint != library.fingerprint else { return endScan(id) }
+        guard first || rebuilding || new.fingerprint != library.fingerprint else { return endScan(id) }
         if first, !rebuilding, new.hasSameSnapshot(as: library) {
             endScan(id)
             offerEarlierImportCopy()
@@ -941,22 +937,13 @@ final class AppModel {
             refreshGroups()
             updateCoverage()
             updateProblems()
-            let treeFolders = data.folders.filter { data.showsSubfolders(for: $0) }
-            Task.detached(priority: .utility) { [weak self] in
-                new.prepareSearch()
-                let names = Self.buildLoweredNames(for: new)
-                await MainActor.run { self?.loweredNameCache = names }
-                for folder in treeFolders { _ = new.folderTree(for: folder.id) }
-            }
+            prepareLater(new)
             return
         }
-        // Not the part shown while reading: fonts already in it would count neither as added nor as turned on.
-        let previous = wholeLibrary
-        if !store.isReadOnly { data.recordActivations(from: previous, to: new) }
-        let away = Set(previous.onlineOnlyFiles.values.joined()).union(previous.neverOnDisk).union(previous.offlinePaths)
-        libraryBeforeReading = nil
+        let previous = library
+        if !store.isReadOnly { data.recordActivations(from: library, to: new) }
+        let away = Set(library.onlineOnlyFiles.values.joined()).union(library.neverOnDisk).union(library.offlinePaths)
         library = new
-        wholeLibraryRevision &+= 1
         if searchText.isEmpty { suggestedFamiliesCache = nil }
         applyingScan = id
         if !store.isReadOnly { activateAddedFonts(since: previous, turnedOn: turnOnDownloaded(), away: away) }
@@ -990,13 +977,7 @@ final class AppModel {
             updateMeasurements(from: previous.families, to: new.families)
         }
         updateProblems()
-        let treeFolders = data.folders.filter { data.showsSubfolders(for: $0) }
-        Task.detached(priority: .utility) { [weak self] in
-            new.prepareSearch()
-            let names = Self.buildLoweredNames(for: new)
-            await MainActor.run { self?.loweredNameCache = names }
-            for folder in treeFolders { _ = new.folderTree(for: folder.id) }
-        }
+        prepareLater(new)
     }
 
     private func fixGoneSubfolderSelection(in library: Library) {
@@ -1174,7 +1155,7 @@ final class AppModel {
 
     func updateProblems() {
         problemsTask?.cancel()
-        let library = wholeLibrary
+        let library = library
         let data = data
         let locations = locations
         problemsTask = Task { [weak self] in
@@ -1250,7 +1231,7 @@ final class AppModel {
             if !appliedSearch.isEmpty { appliedQuery = SearchQuery("") }
             return
         }
-        let currentLibrary = library
+        let currentLibrary = shownLibrary
         Task.detached(priority: .userInitiated) { currentLibrary.prepareSearch() }
         searchTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(150))
@@ -1265,7 +1246,7 @@ final class AppModel {
             let exact = Measurements.begin("search.exactMatch")
             #endif
             if !name.isEmpty {
-                let match: Family? = if let cached = self.loweredNameCache, cached.fingerprint == self.library.fingerprint {
+                let match: Family? = if let cached = self.loweredNameCache, cached.fingerprint == self.shownLibrary.fingerprint {
                     cached.map[name].flatMap { ids in
                         ids.count == 1 ? families.first { $0.id == ids[0] } : families.first { ids.contains($0.id) }
                     }
@@ -1390,11 +1371,6 @@ final class AppModel {
         }
     }
 
-    func forget(_ operations: [Int]) {
-        expectations.removeAll { operations.contains($0.operation) }
-        mergeExpectations()
-    }
-
     private func dropExpectations(confirmedBy id: Int) {
         expectations.removeAll { ($0.scan ?? .max) <= id }
     }
@@ -1478,7 +1454,9 @@ final class AppModel {
             let tags = data.tags(of: family, in: order).map { TagDot(color: data.tagColors[$0]) }
             if !tags.isEmpty { dots[family] = tags }
         }
-        if dots != tagDots { tagDots = dots }
+        guard dots != tagDots else { return }
+        tagDots = dots
+        unfilteredFontRowsCache = nil
     }
 
     private func guessClassifications() {

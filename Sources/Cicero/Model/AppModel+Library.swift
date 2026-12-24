@@ -123,7 +123,7 @@ extension SidebarItem {
 extension AppModel {
     // MARK: Families
 
-    func family(_ id: String) -> Family? { library.family(id).map(shown) }
+    func family(_ id: String) -> Family? { shownLibrary.family(id).map(shown) }
 
     var shownPlaces: Set<SidebarItem> {
         guard documentList == nil, similarFamilyID == nil, externalSimilar == nil, !selectedItems.isEmpty else { return [] }
@@ -184,13 +184,13 @@ extension AppModel {
 
     func onlyIn(_ places: Set<SidebarItem>) -> [String: Family] {
         guard !places.isEmpty else { return [:] }
-        let fingerprint = library.fingerprint, revision = locationRevision
+        let fingerprint = shownLibrary.fingerprint, revision = locationRevision
         let isCurrent = locationOnlyCache.map { $0.fingerprint == fingerprint && $0.locationRevision == revision } ?? false
         if isCurrent, let cached = locationOnlyCache?.families[places] { return cached }
         var families: [String: Family] = [:]
         if let matches = copyMatcher(for: places) {
             let tests = places.map(filter(for:))
-            for family in library.families where tests.contains(where: { $0(family) }) {
+            for family in shownLibrary.families where tests.contains(where: { $0(family) }) {
                 if let only = family.only(where: matches) {
                     if only != family { families[family.id] = only }
                 } else {
@@ -226,7 +226,7 @@ extension AppModel {
     }
 
     private func inLibraryOrder(_ ids: Set<String>) -> [Family] {
-        let library = library, places = shownPlaces
+        let library = shownLibrary, places = shownPlaces
         let only = places.isEmpty ? nil : onlyIn(places)
         return ids.compactMap { library.position(of: $0) }.sorted().map { index in
             let family = library.families[index]
@@ -331,7 +331,7 @@ extension AppModel {
     }
 
     private var suggestedPlaces: [(title: String, rows: [SidebarRow])] {
-        let key = SuggestedPlacesKey(fingerprint: library.fingerprint, dataRevision: dataRevision, guessRevision: guessRevision, sidebar: data.sidebar,
+        let key = SuggestedPlacesKey(fingerprint: shownLibrary.fingerprint, dataRevision: dataRevision, guessRevision: guessRevision, sidebar: data.sidebar,
                                      ownFolders: ownFoldersWithFonts, foundries: foundryNames, classifications: presentClassifications)
         if let cached = suggestedPlacesCache, cached.key == key { return cached.lists }
         let lists = SidebarSection.allCases.map { (title: $0.title, rows: allRows(for: $0)) }
@@ -473,12 +473,12 @@ extension AppModel {
             families = former.families
             let entry = (key, families, former.ids)
             visibleCache = entry
-            if key.search.isEmpty && key.rules.isEmpty { unfilteredVisibleCache = entry }
+            if key.search.isEmpty, key.rules.isEmpty, !selectionDependsOnTime { unfilteredVisibleCache = entry }
             return families
         }
         let entry: (key: VisibleKey, families: [Family], ids: Set<String>?) = (key, families, nil)
         visibleCache = entry
-        if key.search.isEmpty && key.rules.isEmpty { unfilteredVisibleCache = entry }
+        if key.search.isEmpty, key.rules.isEmpty, !selectionDependsOnTime { unfilteredVisibleCache = entry }
         return families
     }
 
@@ -494,7 +494,7 @@ extension AppModel {
 
     private var visibleKey: VisibleKey {
         VisibleKey(
-            fingerprint: library.fingerprint, selection: selectedItems, search: appliedSearch,
+            fingerprint: shownLibrary.fingerprint, selection: selectedItems, search: appliedSearch,
             rules: searchRules, matchAll: searchMatchAll,
             dataRevision: listDependsOnData ? dataRevision : 0, groupRevision: groupRevision,
             locationRevision: selectedItems.contains { $0.location != nil } ? locationRevision : 0,
@@ -504,15 +504,7 @@ extension AppModel {
         )
     }
 
-    private var listDependsOnData: Bool {
-        guard appliedSearch.isEmpty, searchRules.isEmpty else { return true }
-        return selectedItems.contains { item in
-            switch item {
-            case .all, .active, .inactive, .system, .folder, .subfolder: false
-            default: true
-            }
-        }
-    }
+    private var listDependsOnData: Bool { !appliedSearch.isEmpty || !searchRules.isEmpty || selectionDependsOnData }
 
     var listDependsOnCoverage: Bool {
         searchRules.flatMap(\.leaves).contains { $0.field == .language || $0.field == .characterSet } || selectionDependsOnCoverage
@@ -544,7 +536,7 @@ extension AppModel {
         #endif
         let inputs = FontRow.Inputs(self)
         let listed = visibleFamilies
-        var known = fontRowDetails.flatMap { $0.key == inputs.key && $0.details.count <= max(500, library.families.count * 2) ? $0.details : nil } ?? [:]
+        var known = fontRowDetails.flatMap { $0.key == inputs.key && $0.details.count <= max(500, shownLibrary.families.count * 2) ? $0.details : nil } ?? [:]
         fontRowDetails = nil
         let details = FontRow.Details.all(of: listed, builder: inputs.builder, known: &known)
         fontRowDetails = (inputs.key, known)
@@ -564,7 +556,7 @@ extension AppModel {
         if !order.isEmpty, let former = fontRowsCache?.families, Family.areIdentical(former, families) { families = former }
         if let former = fontRowsCache?.rows, former == rows { rows = former }
         fontRowsCache = (key, rows, families)
-        if key.visible.search.isEmpty && key.visible.rules.isEmpty { unfilteredFontRowsCache = (key, rows, families) }
+        if key.visible.search.isEmpty, key.visible.rules.isEmpty, !selectionDependsOnTime { unfilteredFontRowsCache = (key, rows, families) }
         return (rows, families)
     }
 
@@ -583,7 +575,7 @@ extension AppModel {
 
     private func baseListedKey() -> VisibleKey {
         VisibleKey(
-            fingerprint: library.fingerprint, selection: selectedItems, search: "", rules: [], matchAll: true,
+            fingerprint: shownLibrary.fingerprint, selection: selectedItems, search: "", rules: [], matchAll: true,
             dataRevision: selectionDependsOnData ? dataRevision : 0, groupRevision: groupRevision,
             locationRevision: selectedItems.contains { $0.location != nil } ? locationRevision : 0,
             coverageRevision: selectionDependsOnCoverage ? coverageRevision : 0, guessRevision: guessRevision,
@@ -601,32 +593,41 @@ extension AppModel {
         }
     }
 
+    private var selectionDependsOnTime: Bool {
+        selectedItems.contains { item in
+            switch item {
+            case .recent, .smartSet: true
+            default: false
+            }
+        }
+    }
+
     private func baseListedFamilies() -> [Family] {
         let key = baseListedKey()
-        if let cached = baseListedCache, cached.key == key { return cached.families }
+        if !selectionDependsOnTime, let cached = baseListedCache, cached.key == key { return cached.families }
         let base: [Family]
         if let list = documentList {
-            base = list.families.compactMap { library.family($0) }.filter(data.lists)
+            base = list.families.compactMap { shownLibrary.family($0) }.filter(data.lists)
         } else if let list = externalSimilar {
-            base = list.families.compactMap { library.family($0) }.filter(data.lists)
+            base = list.families.compactMap { shownLibrary.family($0) }.filter(data.lists)
         } else if let id = similarFamilyID {
-            if let family = library.family(id), data.lists(family) {
+            if let family = shownLibrary.family(id), data.lists(family) {
                 let kind = similarStyle.map(family.kind(of:))
                 base = [family] + similarFamilies(to: family, kind: kind, limit: SimilarFonts.longestList)
             } else {
                 base = []
             }
         } else if (selectedItems.isEmpty || selectedItems == [.all]), data.showSystemFonts, data.showCreativeCloudFonts {
-            base = library.families
+            base = shownLibrary.families
         } else {
             let tests = (selectedItems.isEmpty ? [.all] : selectedItems).map(filter(for:))
-            let data = data, families = library.families
+            let data = data, families = shownLibrary.families
             func keeps(_ family: Family) -> Bool { data.lists(family) && tests.contains { $0(family) } }
             var kept: [Int] = []
             for index in families.indices where keeps(families[index]) { kept.append(index) }
             base = kept.count == families.count ? families : kept.map { families[$0] }
         }
-        baseListedCache = (key, base)
+        baseListedCache = selectionDependsOnTime ? nil : (key, base)
         return base
     }
 
@@ -699,7 +700,7 @@ extension AppModel {
         return (0...3).flatMap { rank in zip(found, ranks).filter { $0.1 == rank }.map(\.0) }
     }
 
-    var familyFilters: FamilyFilters { familyFilters(on: library) }
+    var familyFilters: FamilyFilters { familyFilters(on: shownLibrary) }
 
     func familyFilters(on library: Library) -> FamilyFilters {
         let guess = classificationGuess()
@@ -750,7 +751,7 @@ extension AppModel {
     }
 
     func missingCount(_ set: CharacterSetDefinition, _ family: Family) -> Int? {
-        let face = coverage.coverage(of: family.regular.id) != nil ? family.regular.id : (library.family(family.id)?.regular.id ?? family.regular.id)
+        let face = coverage.coverage(of: family.regular.id) != nil ? family.regular.id : (shownLibrary.family(family.id)?.regular.id ?? family.regular.id)
         return missingCount(set, face: face)
     }
 

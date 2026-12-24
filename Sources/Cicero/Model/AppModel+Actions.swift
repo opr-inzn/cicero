@@ -184,7 +184,6 @@ extension AppModel {
     }
 
     func confirmLocationSwitch(_ request: LocationSwitchRequest) {
-        guard !refusesWhileReading(request.plan.styles) else { return }
         afterDownloading(request.plan.switches.compactMap(\.target?.face.path), to: .turnOn) { [self] in
             let operation = expect(request.plan.styles, at: .on)
             let restoring = request.plan.styles + request.plan.others
@@ -465,7 +464,6 @@ extension AppModel {
     }
 
     func confirmCopySwitch(_ request: CopySwitchRequest) {
-        guard !refusesWhileReading() else { return }
         afterDownloading(request.plan.switches.compactMap(\.target?.face.path), to: .turnOn) { [self] in
             let operation = expect(request.plan.styles, at: .on)
             enqueue { model in
@@ -1478,6 +1476,7 @@ extension AppModel {
     }
 
     func setMembership(_ member: Bool, for face: LibraryFace, of family: Family, in setID: UUID) {
+        guard !refusesWhileReading([face]) else { return }
         guard let index = data.sets.firstIndex(where: { $0.id == setID }) else { return }
         if member {
             data.sets[index].add(style: face.face.postScriptName, of: family.id)
@@ -1551,7 +1550,6 @@ extension AppModel {
             return
         }
         afterDownloadingMembers(of: items, known: known) { [self] in
-            guard !refusesWhileReading() else { return }
             let faces = faces(in: rows.map(\.item), turningOn: true)
             guard !faces.isEmpty else { return showToast(self.faces(in: rows.map(\.item)).isEmpty ? String(localized: "There are no fonts in \(names)") : String(localized: "Already active")) }
             activate(faces, title: names, confirmed: confirmed)
@@ -1567,7 +1565,6 @@ extension AppModel {
             return
         }
         afterDownloadingMembers(of: items, known: known) { [self] in
-            guard !refusesWhileReading() else { return }
             let faces = faces(in: items, turningOn: true)
             guard !faces.isEmpty else { return showToast(String(localized: "Nothing to activate")) }
             activateTemporarily(faces, confirmed: confirmed)
@@ -2053,8 +2050,8 @@ extension AppModel {
     var topLevelLocationRows: [SidebarRow] {
         let rows = topLevelLocations.map { folder -> SidebarRow in
             let icon = folder.id == WatchedFolder.addedFilesID ? "doc"
-                : library.unavailableFolders[folder.id] != nil ? "questionmark.folder" : folder.apps.isEmpty ? "folder" : "app.badge.checkmark"
-            let hasChildren = data.showsSubfolders(for: folder) && library.unavailableFolders[folder.id] == nil && library.hasSubfolders(in: folder)
+                : shownLibrary.unavailableFolders[folder.id] != nil ? "questionmark.folder" : folder.apps.isEmpty ? "folder" : "app.badge.checkmark"
+            let hasChildren = data.showsSubfolders(for: folder) && shownLibrary.unavailableFolders[folder.id] == nil && shownLibrary.hasSubfolders(in: folder)
             return SidebarRow(
                 key: "folder.\(folder.id)", title: data.named(folder).localizedDisplayName, icon: icon, item: .folder(folder.id),
                 depth: 0, hasChildren: hasChildren, isExpanded: hasChildren && isLocationExpanded(folder.id), canMove: true
@@ -2072,7 +2069,7 @@ extension AppModel {
         for row in topLevelLocationRows {
             result.append(row)
             guard case .folder(let id) = row.item, row.hasChildren, !expandedOnly || row.isExpanded,
-                  let tree = library.folderTree(for: id) else { continue }
+                  let tree = shownLibrary.folderTree(for: id) else { continue }
             func appendSubfolders(_ paths: [String], depth: Int, parentKey: String) {
                 for rel in paths {
                     guard let node = tree.nodes[rel] else { continue }

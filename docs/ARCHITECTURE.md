@@ -147,9 +147,10 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   starts when it finishes confirms them; font-change notifications during an operation are left to
   that scan (or one right after the operation, when it starts none). It's made before the window, and restores
   the library the last scan saved and starts the first scan then, so the window opens with the fonts in it; `apply`
-  always takes that first scan's library, whatever its fingerprint. A part shown while a scan reads (`showPart`) is only
-  for the windows: `wholeLibrary` stays the last complete one, which `apply` compares with, and nothing
-  acts on a part (`refusesWhileReading`; `AppSetWatcher` waits for the whole library). Lists it hands to views (`visibleFamilies`, sidebar rows,
+  always takes that first scan's library, whatever its fingerprint. While a scan reads new files, `shownLibrary`
+  is what the windows list: the families of `library`, unchanged, and the new ones read so far (`Library.showing(newIn:)`).
+  `library` stays the last complete one, and everything that isn't a list of fonts uses it. A new family can't be opened, turned on or
+  removed until the scan ends (`refusesWhileReading`). Lists it hands to views (`visibleFamilies`, sidebar rows,
   character set lookups, custom character sets) are cached and keyed on the inputs they depend on. The
   sidebar's choices (open sections, order, hidden items) are user data that no list depends on, so changing
   them leaves `dataRevision`, and the browser's list, as they are.

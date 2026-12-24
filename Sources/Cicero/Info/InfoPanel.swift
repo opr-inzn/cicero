@@ -177,14 +177,14 @@ struct KeepsTopOnResize: ViewModifier {
             .onChange(of: order, initial: true) { _, new in
                 if !SearchState(model).isActive {
                     tracker.unfilteredOrder = new
-                    tracker.unfilteredFingerprint = model.library.fingerprint
+                    tracker.unfilteredFingerprint = model.shownLibrary.fingerprint
                 }
             }
             // Needs .scrollTargetLayout() on the content, and macOS 26 can report visible IDs out of layout order.
             .onScrollTargetVisibilityChange(idType: String.self) { ids in
                 tracker.visibleIDs = Set(ids)
                 let dir = libraryOrderDirection
-                if let first = tracker.first(among: ids, in: order, library: dir != nil ? model.library : nil, ascending: dir ?? true) {
+                if let first = tracker.first(among: ids, in: order, library: dir != nil ? model.shownLibrary : nil, ascending: dir ?? true) {
                     topID = first
                     if !SearchState(model).isActive { tracker.unfilteredTopID = first }
                 }
@@ -297,8 +297,8 @@ struct KeepsTopOnResize: ViewModifier {
                     let id = tracker.unfilteredIsAtTop ? nil : tracker.unfilteredTopID
                     let base = tracker.unfilteredOrder
                     let dir = libraryOrderDirection
-                    let useLibrary = dir != nil && tracker.unfilteredFingerprint == model.library.fingerprint
-                    let index = id.flatMap { id in base.flatMap { tracker.position(of: id, in: $0, library: useLibrary ? model.library : nil, ascending: dir ?? true) } }
+                    let useLibrary = dir != nil && tracker.unfilteredFingerprint == model.shownLibrary.fingerprint
+                    let index = id.flatMap { id in base.flatMap { tracker.position(of: id, in: $0, library: useLibrary ? model.shownLibrary : nil, ascending: dir ?? true) } }
                     let prefix = index.flatMap { i in base.map { Self.prefixFingerprint(before: i, in: $0.families, sort: model.shownSort) } }
                     beforeSearch = SearchSnapshot(
                         items: model.selectedItems, id: id, y: tracker.unfilteredIsAtTop ? nil : tracker.unfilteredY,
@@ -318,7 +318,7 @@ struct KeepsTopOnResize: ViewModifier {
                                 before.similar == model.similarFamilyID,
                                 before.preview == PreviewSnapshot(preview, rowHeight: rowHeight),
                                 before.count == order.families.count,
-                                let index = tracker.position(of: id, in: order, library: libraryOrderDirection != nil ? model.library : nil, ascending: libraryOrderDirection ?? true),
+                                let index = tracker.position(of: id, in: order, library: libraryOrderDirection != nil ? model.shownLibrary : nil, ascending: libraryOrderDirection ?? true),
                                 before.index == index,
                                 before.prefix == Self.prefixFingerprint(before: index, in: order.families, sort: model.shownSort) {
                                 SavedOffset(y: y, width: before.width)
@@ -401,9 +401,9 @@ struct KeepsTopOnResize: ViewModifier {
     private func syncUnfiltered() {
         guard !SearchState(model).isActive else { return }
         tracker.unfilteredOrder = order
-        tracker.unfilteredFingerprint = model.library.fingerprint
+        tracker.unfilteredFingerprint = model.shownLibrary.fingerprint
         let dir = libraryOrderDirection
-        tracker.unfilteredTopID = topID.flatMap { tracker.position(of: $0, in: order, library: dir != nil ? model.library : nil, ascending: dir ?? true) != nil ? $0 : nil }
+        tracker.unfilteredTopID = topID.flatMap { tracker.position(of: $0, in: order, library: dir != nil ? model.shownLibrary : nil, ascending: dir ?? true) != nil ? $0 : nil }
         tracker.unfilteredIsAtTop = scroll.isAtTop ?? isAtTop
         tracker.unfilteredY = scroll.y
         tracker.unfilteredWidth = width
@@ -428,7 +428,7 @@ struct KeepsTopOnResize: ViewModifier {
             settling = nil
             let moved = finished?.appliedY.flatMap { applied in scroll.y.map { abs($0 - applied) >= 1 } } ?? false
             if let finished, finished.usedOffset, !moved,
-               tracker.position(of: finished.id, in: order, library: libraryOrderDirection != nil ? model.library : nil, ascending: libraryOrderDirection ?? true) != nil,
+               tracker.position(of: finished.id, in: order, library: libraryOrderDirection != nil ? model.shownLibrary : nil, ascending: libraryOrderDirection ?? true) != nil,
                topID != finished.id || !tracker.visibleIDs.contains(finished.id),
                model.jumpTargets == nil, !FamilyKeys.jumpedRecently {
                 restore(finished.id)

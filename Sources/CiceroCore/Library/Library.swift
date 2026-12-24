@@ -114,6 +114,18 @@ public struct Library: Sendable {
         _ = cache.search(for: families)
     }
 
+    public func showing(newIn part: Library) -> Library {
+        var hasher = Hasher()
+        hasher.combine(fingerprint)
+        hasher.combine(part.fingerprint)
+        let shown = Library(families: part.families.map { family($0.id) ?? $0 }, unreadableFiles: part.unreadableFiles, activePaths: part.activePaths,
+                            fingerprint: hasher.finalize(), unavailableFolders: part.unavailableFolders, onlineOnlyFiles: part.onlineOnlyFiles,
+                            offlineFamilies: part.offlineFamilies, offlinePaths: part.offlinePaths, onlineOnlyFamilies: part.onlineOnlyFamilies,
+                            neverOnDisk: part.neverOnDisk, goneFiles: part.goneFiles, watchedFolders: part.cache.watchedFolders)
+        shown.keepSearch(of: self)
+        return shown
+    }
+
     public func hasSameSnapshot(as other: Library) -> Bool {
         cache === other.cache
     }

@@ -151,7 +151,7 @@ struct FontGrid: View {
 
     static func sampleInputs(model: AppModel, preview: PreviewSettings) -> Int {
         var hasher = Hasher()
-        hasher.combine(model.wholeLibrary.fingerprint)
+        hasher.combine(model.library.fingerprint)
         hasher.combine(model.listsSystemFonts)
         hasher.combine(model.listsCreativeCloudFonts)
         hasher.combine(preview.sampleText)
@@ -163,7 +163,7 @@ struct FontGrid: View {
     }
 
     static func samples(model: AppModel, text: String, priority: TaskPriority) async -> [SampleWidths.Sample] {
-        let families = model.wholeLibrary.families, data = model.data
+        let families = model.library.families, data = model.data
         let axes = model.familyAxes.mapValues { (face: $0.face, values: $0.values) }
         return await Task.detached(priority: priority) {
             SampleWidths.measured(of: families.filter(data.lists)).map { family in

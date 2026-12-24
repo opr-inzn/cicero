@@ -63,7 +63,7 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
         var key: DetailsKey { builder.key }
 
         @MainActor init(_ model: AppModel) {
-            library = model.library
+            library = model.shownLibrary
             ratings = model.data.familyRatings
             tagDots = model.tagDots
             builder = model.fontRowDetailsBuilder()

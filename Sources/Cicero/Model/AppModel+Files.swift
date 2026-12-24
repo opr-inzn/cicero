@@ -224,7 +224,7 @@ extension AppModel {
     }
 
     func openWaitingFiles() {
-        guard started, !openQueue.batches.isEmpty, hasScanned || !wholeLibrary.families.isEmpty else { return }
+        guard started, !openQueue.batches.isEmpty, hasScanned || !library.families.isEmpty else { return }
         let batches = openQueue.batches
         openQueue.batches = []
         for batch in batches { open(batch.urls, target: batch.target) }
@@ -711,6 +711,7 @@ extension AppModel {
     }
 
     func removeFromLibrary(_ families: [Family]) {
+        guard !refusesWhileReading(families.flatMap(\.faces)) else { return }
         let paths = Set(families.flatMap(\.faces).flatMap { [$0.face.path] + $0.otherCopies })
             .union(families.flatMap { library.onlineOnlyFamilies[$0.id] ?? [] })
         data.fontFiles.removeAll(where: paths.contains)

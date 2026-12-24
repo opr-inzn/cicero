@@ -87,7 +87,7 @@ final class CommandRequests {
             do {
                 try refuseIfNotWanted()
                 let proofing = request.command.needsLibrary ? try await LibraryContext.scanForProofing(model.data, shown: request.shown, environment: environment) : nil
-                let context = LibraryContext(library: proofing ?? model.wholeLibrary, data: model.data, shown: request.shown, environment: environment)
+                let context = LibraryContext(library: proofing ?? model.library, data: model.data, shown: request.shown, environment: environment)
                 // Asked again after the proofing scan: a change the user cancelled meanwhile must never be made.
                 try refuseIfNotWanted()
                 answer = try await WriteRunner.run(request, in: context, writer: AppRequestWriter(model: model, environment: environment))
@@ -211,7 +211,7 @@ final class AppRequestWriter: Writer {
         let scanner = model.scanner
         await Task.detached(priority: .utility) { scanner.flush() }.value
         if Task.isCancelled { return nil }
-        guard let proofing = try? await LibraryContext.scanForProofing(model.data, shown: shown, environment: environment) else { return model.wholeLibrary }
+        guard let proofing = try? await LibraryContext.scanForProofing(model.data, shown: shown, environment: environment) else { return model.library }
         return Task.isCancelled ? nil : proofing
     }
 
