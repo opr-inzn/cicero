@@ -4713,6 +4713,22 @@
         }
       }
     },
+    "Activate Permanently in All Apps": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dauerhaft in allen Apps aktivieren"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activer définitivement dans toutes les apps"
+          }
+        }
+      }
+    },
     "Activate Remaining Styles": {
       "localizations": {
         "de": {
@@ -4745,6 +4761,22 @@
         }
       }
     },
+    "Activate Style Permanently": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schnitt dauerhaft aktivieren"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activer le style définitivement"
+          }
+        }
+      }
+    },
     "Activate Style Temporarily": {
       "localizations": {
         "de": {
@@ -4773,6 +4805,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Activer les styles"
+          }
+        }
+      }
+    },
+    "Activate Styles Permanently": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schnitte dauerhaft aktivieren"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activer les styles définitivement"
           }
         }
       }
@@ -4853,6 +4901,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Activer toutes les polices de ce document présentes dans votre bibliothèque"
+          }
+        }
+      }
+    },
+    "Activate fonts temporarily by default": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften standardmäßig vorübergehend aktivieren"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activer les polices temporairement par défaut"
           }
         }
       }
@@ -15441,6 +15505,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Polices utilisées dans « %@ » présentes dans votre bibliothèque."
+          }
+        }
+      }
+    },
+    "Fonts you activate turn off again when Cicero quits. To keep one on, choose Activate Permanently.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften, die Sie aktivieren, werden beim Beenden von Cicero wieder deaktiviert. Damit eine Schrift aktiv bleibt, wählen Sie „Dauerhaft aktivieren“."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les polices que vous activez se désactivent à la fermeture de Cicero. Pour qu’une police reste active, choisissez « Activer définitivement »."
           }
         }
       }

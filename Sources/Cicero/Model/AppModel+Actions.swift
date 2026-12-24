@@ -5,6 +5,38 @@ import CiceroCore
 extension AppModel {
     // MARK: Activation
 
+    func activateByDefault(_ families: [Family], inShownLocation: Bool? = nil) {
+        if data.activatesTemporarily {
+            activateTemporarily(families, inShownLocation: inShownLocation)
+        } else {
+            activate(families, inShownLocation: inShownLocation)
+        }
+    }
+
+    func activateByDefault(_ faces: [LibraryFace], title: String, inShownLocation: Bool = false) {
+        if data.activatesTemporarily {
+            activateTemporarily(faces, inShownLocation: inShownLocation)
+        } else {
+            activate(faces, title: title, inShownLocation: inShownLocation)
+        }
+    }
+
+    func activateOtherWay(_ families: [Family], inShownLocation: Bool? = nil) {
+        if data.activatesTemporarily {
+            activate(families, inShownLocation: inShownLocation)
+        } else {
+            activateTemporarily(families, inShownLocation: inShownLocation)
+        }
+    }
+
+    func activateOtherWay(_ faces: [LibraryFace], title: String, inShownLocation: Bool = false) {
+        if data.activatesTemporarily {
+            activate(faces, title: title, inShownLocation: inShownLocation)
+        } else {
+            activateTemporarily(faces, inShownLocation: inShownLocation)
+        }
+    }
+
     func activate(_ families: [Family], confirmed: Bool = false, inShownLocation: Bool? = nil) {
         let inLocation = inShownLocation ?? !shownPlaces.isEmpty
         activate(families, confirmed: confirmed, inShownLocation: inLocation, places: inLocation ? shownPlaces : [])
@@ -272,12 +304,12 @@ extension AppModel {
         guard !isExpecting(family) else { return }
         let targets = targets(for: family).filter { !isExpecting($0) }
         if targets.count > 1 {
-            return family.position == .on ? deactivate(targets) : activate(targets)
+            return family.position == .on ? deactivate(targets) : activateByDefault(targets)
         }
         switch family.position {
         case .on: deactivate([family])
-        case .app: activate([family])
-        case .off: family.app == nil ? activate([family]) : useInAppOnly([family])
+        case .app: activateByDefault([family])
+        case .off: family.app == nil ? activateByDefault([family]) : useInAppOnly([family])
         }
     }
 
@@ -293,8 +325,8 @@ extension AppModel {
         let inShownLocation = !shownPlaces.isEmpty
         switch face.position {
         case .on: deactivate([face], inShownLocation: inShownLocation)
-        case .app: activate([face], title: "\(family.name) \(face.face.styleName)", inShownLocation: inShownLocation)
-        case .off: face.app == nil ? activate([face], title: "\(family.name) \(face.face.styleName)", inShownLocation: inShownLocation) : useInAppOnly([face])
+        case .app: activateByDefault([face], title: "\(family.name) \(face.face.styleName)", inShownLocation: inShownLocation)
+        case .off: face.app == nil ? activateByDefault([face], title: "\(family.name) \(face.face.styleName)", inShownLocation: inShownLocation) : useInAppOnly([face])
         }
     }
 

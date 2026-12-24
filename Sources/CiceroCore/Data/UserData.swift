@@ -55,6 +55,7 @@ public struct UserData: Codable, Equatable, Sendable {
     public var showSystemFonts = true
     public var showAdobeAppFolders = true
     public var showCreativeCloudFonts = true
+    public var activatesTemporarily = false
     public var activatesDocumentFonts = false
     public var activatesLocationFonts = false
     public var records = ActivationRecords()
@@ -132,6 +133,7 @@ public struct UserData: Codable, Equatable, Sendable {
         showSystemFonts = try value(.showSystemFonts, d.showSystemFonts)
         showAdobeAppFolders = try value(.showAdobeAppFolders, d.showAdobeAppFolders)
         showCreativeCloudFonts = try value(.showCreativeCloudFonts, d.showCreativeCloudFonts)
+        activatesTemporarily = try value(.activatesTemporarily, d.activatesTemporarily)
         activatesDocumentFonts = try value(.activatesDocumentFonts, d.activatesDocumentFonts)
         activatesLocationFonts = try c.decodeIfPresent(Bool.self, forKey: .activatesLocationFonts)
             ?? formerLocationsAllActive(c.decodeIfPresent([FormerFolder].self, forKey: .folders) ?? [])

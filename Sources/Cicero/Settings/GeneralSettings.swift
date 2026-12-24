@@ -105,6 +105,10 @@ struct GeneralSettings: View {
                     Text("Dock and menu bar")
                 }
                 .formRowCentered()
+                Toggle(isOn: $model.data.activatesTemporarily) {
+                    Text("Activate fonts temporarily by default")
+                    Text("Fonts you activate turn off again when Cicero quits. To keep one on, choose Activate Permanently.")
+                }
                 Toggle(isOn: $model.data.asksBeforeActivatingMany) {
                     Text("Ask before activating more than \(UserData.manyFamilies.plain) families at once")
                     Text("Apps load every active font as they open, so activating many at once can slow them down.")

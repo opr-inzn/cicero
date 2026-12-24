@@ -8,11 +8,11 @@ struct ActivationTitles {
     let deactivate: String
     let activateInAppOnly: String?
 
-    init(_ families: [Family], canActivateMore: Bool = true) {
+    init(_ families: [Family], canActivateMore: Bool = true, temporarily: Bool = false) {
         let apps = Set(families.compactMap(\.app))
         app = families.allSatisfy { $0.app != nil } && apps.count == 1 ? apps.first : nil
-        let temporary = families.allSatisfy { $0.temporaryScope != nil }
-        let partial = canActivateMore && families.contains { $0.hasActive && $0.temporaryScope == nil }
+        let temporary = !temporarily && families.allSatisfy { $0.temporaryScope != nil }
+        let partial = canActivateMore && families.contains { $0.hasActive && ($0.temporaryScope == nil || temporarily && $0.temporaryScope == .untilQuit) }
         activate = temporary ? String(localized: "Activate Permanently") : app != nil ? String(localized: "Activate in All Apps")
             : partial ? String(localized: "Activate Remaining Styles") : String(localized: "Activate")
         deactivate = app.map { app in
@@ -40,19 +40,29 @@ struct FamilyMenu: View {
 
         let places: Set<SidebarItem>? = inShownLocation == false ? [] : nil
         let online = model.hasOnlineOnlyStyles(families, in: places)
-        let titles = ActivationTitles(families, canActivateMore: online || families.contains(where: \.hasActivatable))
+        let temporarily = model.data.activatesTemporarily
+        let canActivate = online || families.contains(where: \.hasActivatable)
+        let canActivateTemporarily = online || families.contains(where: \.hasTemporarilyActivatable)
+        let titles = ActivationTitles(families, canActivateMore: temporarily ? canActivateTemporarily : canActivate, temporarily: temporarily)
         let app = titles.app
         if online || !families.allSatisfy({ $0.faces.allSatisfy { $0.state.source == .macOS || $0.isAdobeFonts } }) {
-            Button(titles.activate, systemImage: "checkmark.seal") { model.activate(families, inShownLocation: inShownLocation) }
-                .disabled(!online && !families.contains(where: \.hasActivatable))
+            Button(titles.activate, systemImage: temporarily ? "clock" : "checkmark.seal") { model.activateByDefault(families, inShownLocation: inShownLocation) }
+                .disabled(temporarily ? !canActivateTemporarily : !canActivate)
             if let title = titles.activateInAppOnly {
                 Button(title, systemImage: "circle.lefthalf.filled") { model.useInAppOnly(families, in: places) }
                     .disabled(!online && !families.contains(where: { $0.position != .app }))
             }
-            Button(app != nil ? "Activate Temporarily in All Apps" : "Activate Temporarily", systemImage: "clock") {
-                model.activateTemporarily(families, inShownLocation: inShownLocation)
+            if temporarily {
+                Button(app != nil ? "Activate Permanently in All Apps" : "Activate Permanently", systemImage: "checkmark.seal") {
+                    model.activateOtherWay(families, inShownLocation: inShownLocation)
+                }
+                .disabled(!canActivate)
+            } else {
+                Button(app != nil ? "Activate Temporarily in All Apps" : "Activate Temporarily", systemImage: "clock") {
+                    model.activateOtherWay(families, inShownLocation: inShownLocation)
+                }
+                .disabled(!canActivateTemporarily)
             }
-            .disabled(!online && !families.contains(where: \.hasTemporarilyActivatable))
             Button(titles.deactivate, systemImage: "xmark.seal") { model.deactivate(families, inShownLocation: inShownLocation) }
                 .disabled(!families.contains(where: \.hasDeactivatable))
         }
@@ -200,14 +210,23 @@ struct StyleMenu: View {
         let title = one.map { "\($0.family.name) \($0.face.face.styleName)" } ?? family?.name
         if let one { Text(one.face.state.label) } else { Text("\(styles.count.plain) Styles") }
         if !faces.allSatisfy({ $0.state.source == .macOS || $0.isAdobeFonts }) {
-            Button(one == nil ? "Activate Styles" : "Activate Style", systemImage: "checkmark.seal") {
-                model.activate(faces, title: title ?? String(localized: "\(styles.count.plain) Styles"), inShownLocation: !model.shownPlaces.isEmpty)
+            let temporarily = model.data.activatesTemporarily
+            let activationTitle = title ?? String(localized: "\(styles.count.plain) Styles")
+            Button(one == nil ? "Activate Styles" : "Activate Style", systemImage: temporarily ? "clock" : "checkmark.seal") {
+                model.activateByDefault(faces, title: activationTitle, inShownLocation: !model.shownPlaces.isEmpty)
             }
-            .disabled(!faces.contains(where: \.canActivate))
-            Button(one == nil ? "Activate Styles Temporarily" : "Activate Style Temporarily", systemImage: "clock") {
-                model.activateTemporarily(faces.filter(\.canActivateTemporarily), inShownLocation: !model.shownPlaces.isEmpty)
+            .disabled(!faces.contains { temporarily ? $0.canActivateTemporarily : $0.canActivate })
+            if temporarily {
+                Button(one == nil ? "Activate Styles Permanently" : "Activate Style Permanently", systemImage: "checkmark.seal") {
+                    model.activateOtherWay(faces, title: activationTitle, inShownLocation: !model.shownPlaces.isEmpty)
+                }
+                .disabled(!faces.contains(where: \.canActivate))
+            } else {
+                Button(one == nil ? "Activate Styles Temporarily" : "Activate Style Temporarily", systemImage: "clock") {
+                    model.activateOtherWay(faces, title: activationTitle, inShownLocation: !model.shownPlaces.isEmpty)
+                }
+                .disabled(!faces.contains(where: \.canActivateTemporarily))
             }
-            .disabled(!faces.contains(where: \.canActivateTemporarily))
             Button(one == nil ? "Deactivate Styles" : "Deactivate Style", systemImage: "xmark.seal") {
                 model.deactivate(faces.filter(\.canDeactivate), inShownLocation: !model.shownPlaces.isEmpty)
             }

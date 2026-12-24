@@ -308,7 +308,7 @@ struct ActivationSwitch: View {
         guard let app = family.app.map(FaceState.appDescription) else {
             if family.hasActive { return String(localized: "Deactivate") }
             if let elsewhere = model.activeElsewherePlaces(of: family) {
-                return elsewhere.isLocked
+                return elsewhere.isLocked || model.data.activatesTemporarily
                     ? String(localized: "Another copy is already active \(elsewhere.places).")
                     : String(localized: "Another copy is already active \(elsewhere.places). Click to switch to this copy.")
             }

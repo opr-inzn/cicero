@@ -694,8 +694,7 @@ private struct SidebarRowMenu: View {
         case .folder, .subfolder:
             let own = ownLocations(rows)
             if !own.isEmpty {
-                Button("Activate", systemImage: "checkmark.seal") { model.activateFonts(in: own) }
-                Button("Activate Temporarily", systemImage: "clock") { model.activateFontsTemporarily(in: own.map(\.item)) }
+                activateButtons(own)
                 Button("Deactivate", systemImage: "xmark.seal") { model.deactivateFonts(in: own.map(\.item)) }
                 if rows.count == 1, case .folder(let id) = own[0].item {
                     Button(model.linkedApps(of: id).isEmpty ? "Activate with Apps" : "Edit Linked Apps", systemImage: "app.badge.checkmark") { model.ask { $0.editingApps = id } }
@@ -706,14 +705,24 @@ private struct SidebarRowMenu: View {
             }
         case .set, .smartSet:
             let single = singleFolder(rows)
-            Button("Activate", systemImage: "checkmark.seal") { model.activateFonts(in: rows) }
-            Button("Activate Temporarily", systemImage: "clock") { model.activateFontsTemporarily(in: rows.map(\.item)) }
+            activateButtons(rows)
             Button("Deactivate", systemImage: "xmark.seal") { model.deactivateFonts(in: rows.map(\.item)) }
             if let single, !single.apps.isEmpty || model.data.canLinkApps(toSet: single.id) {
                 Button(single.apps.isEmpty ? "Activate with Apps" : "Edit Linked Apps", systemImage: "app.badge.checkmark") { model.ask { $0.editingApps = single.id } }
             }
         default:
             EmptyView()
+        }
+    }
+
+    @ViewBuilder
+    private func activateButtons(_ rows: [SidebarRow]) -> some View {
+        if model.data.activatesTemporarily {
+            Button("Activate", systemImage: "clock") { model.activateFontsTemporarily(in: rows.map(\.item)) }
+            Button("Activate Permanently", systemImage: "checkmark.seal") { model.activateFonts(in: rows) }
+        } else {
+            Button("Activate", systemImage: "checkmark.seal") { model.activateFonts(in: rows) }
+            Button("Activate Temporarily", systemImage: "clock") { model.activateFontsTemporarily(in: rows.map(\.item)) }
         }
     }
 

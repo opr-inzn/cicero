@@ -138,6 +138,6 @@ extension AppModel {
     func activateAll(in report: DocumentFontsReport) {
         let faces = documentMatches(report).compactMap(\.face).filter(\.canActivate)
         guard !faces.isEmpty else { return }
-        activate(faces, title: "the Fonts in “\(report.name)”")
+        activateByDefault(faces, title: "the Fonts in “\(report.name)”")
     }
 }
