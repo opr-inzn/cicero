@@ -293,13 +293,7 @@ struct LibrarySettingsRow: View {
                 Text(String(localized: "Move for All Macs moves Cicero’s Library. Choose its new folder on your other Macs.\n\nLeave Sync on This Mac copies the fonts here and stops syncing. Your other Macs stay as they are."))
             }
         } label: {
-            if model.syncOn {
-                Label {
-                    Text(String(localized: "Cicero’s Library"))
-                } icon: {
-                    Image(nsImage: NSWorkspace.shared.icon(forFile: model.data.fontLibraryPath)).resizable().frame(width: 26, height: 26)
-                }
-            } else { Text(String(localized: "Cicero’s Library")) }
+            Text(String(localized: "Cicero’s Library"))
             Text(SyncPlace.displayPath(model.data.fontLibraryPath))
         }
     }

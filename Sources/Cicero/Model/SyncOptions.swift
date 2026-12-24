@@ -9,6 +9,8 @@ import CiceroCore
         var id: String { place.url.path }
         var detail = ""
         var macs = [String]()
+        var target: URL?
+        var folder: URL { target ?? place.url }
     }
 
     var rows = [Row]()
@@ -19,7 +21,7 @@ import CiceroCore
     var message: String?
     var working: String?
     var loaded = false
-    @ObservationIgnored var pointing = false
+    private(set) var picks = 0
     var answerID: UUID?
     var own = false
     var questionMacs = [String]()
@@ -38,6 +40,7 @@ import CiceroCore
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
+        defer { picks += 1 }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let place = SyncPlace(name: url.lastPathComponent, url: url)
         manual = place
@@ -56,6 +59,7 @@ import CiceroCore
         let resume = !model.syncOn && UserDefaults.standard.bool(forKey: "sync.hasRecord")
         let manual = manual, on = model.syncOn, selected = chosen ? selected : nil
         let previous = rows
+        let base = current ?? model.locations.defaultFontLibrary
         let result = await Task.detached(priority: .utility) {
             let services = SyncPlace.services()
             var roots = services
@@ -76,6 +80,7 @@ import CiceroCore
                 let service = services.contains { $0.url.path == place.url.path }
                 var row = Row(place: place, library: library, service: service)
                 if let old = previous.first(where: { $0.id == row.id && $0.library == library }) { row = old }
+                if !library { row.target = place.library(current: base, service: service) }
                 list.append(row)
             }
             if resume, let current { add(SyncPlace(name: SyncPlace.providerName(for: current.path) ?? current.lastPathComponent, url: current), library: false) }
@@ -95,7 +100,7 @@ import CiceroCore
         }.value
         let personal: Set<String> = on ? [] : await model.personalFonts()
         guard !Task.isCancelled, generation == ticket, current == model.data.fontLibrary?.url, on == model.syncOn else { return }
-        if !on && (!loaded || !pointing || !details) { fonts = personal }
+        if !on { fonts = personal }
         let wanted = chosen ? self.selected?.id : nil
         var list = result
         if let wanted, let index = list.firstIndex(where: { $0.id == wanted || $0.id.hasPrefix(wanted + "/") }),
@@ -103,7 +108,6 @@ import CiceroCore
             let item = list.remove(at: index)
             list.insert(item, at: min(old, list.count))
         }
-        if pointing && loaded && details && !on && rows.map(\.id) != list.map(\.id) { return }
         rows = list
         self.selected = list.first { row in wanted.map { row.id == $0 || row.id.hasPrefix($0 + "/") } ?? false } ?? list.first
         loaded = true

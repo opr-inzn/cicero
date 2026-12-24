@@ -15,73 +15,37 @@ struct SyncSettings: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Form {
-                if !flow.on || setup.working != nil || model.waitingForLibrary != nil {
-                    VStack(spacing: 8) {
-                        Image(systemName: "arrow.triangle.2.circlepath")
-                            .font(.system(size: 26, weight: .medium)).foregroundStyle(.white)
-                            .frame(width: 52, height: 52).background(Color.accentColor, in: RoundedRectangle(cornerRadius: 13))
-                        Text("Sync your Macs").font(.title2.bold())
-                        Text("The same fonts, folders, tags, ratings and notes on all your Macs. Each Mac keeps its own active fonts.")
-                            .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 450)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .listRowBackground(Color.clear)
-                }
-                if let path = model.waitingForLibrary {
-                    let name = SyncPlace.providerName(for: path) ?? (path as NSString).lastPathComponent
-                    Section {
-                        LabeledContent {
-                            Button("Stop Waiting") { model.stopWaitingForLibrary() }.disabled(flow.busy)
-                        } label: { Text("Waiting for your library to arrive in \(name)") }
-                    } footer: { Text("You can close this window and keep working.") }
-                } else if let working = setup.working {
-                    Section {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Text(working)
-                                Spacer()
-                                if model.transferProgress != nil {
-                                    Button("Cancel") { model.cancelTransfer() }.disabled(model.transferCancelled)
-                                } else { ProgressView().controlSize(.small) }
-                            }
-                            if let p = model.transferProgress {
-                                ProgressView(value: Double(p.done), total: Double(max(1, p.total)))
-                                Text("\(p.done.plain) of \(p.total.plain)").foregroundStyle(.secondary)
-                            }
-                        }
-                    } footer: { Text("You can close this window and keep working.") }
-                } else {
-                    if let problem { issue(problem) }
-                    if flow.on { connected } else { destinations }
-                    if let message = setup.message { Text(message).foregroundStyle(.secondary) }
-                }
-                if flow.blocked {
-                    Text(flow.on && flow.question == nil
-                        ? String(localized: "Sync continues once you finish editing in the main window.")
-                        : String(localized: "Something is still open or running in the main window. Finish it, then try again."))
-                }
-            }
-            .formStyle(.grouped)
-            if setup.working == nil, model.waitingForLibrary == nil, flow.question == nil {
-                HStack {
-                    if problem != nil && flow.on { Button("Turn Off Sync") { run(.stop) } }
-                    if problem == .folderMissing || problem == .damagedFile { Button("Start Fresh") { run(.fresh) } }
-                    Spacer()
-                    if !flow.on && setup.loaded {
-                        Button(setup.selected?.library == true ? String(localized: "Join") : String(localized: "Turn On Sync")) {
-                            if let row = setup.selected { setup.begin(row, on: model) }
-                        }
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(setup.selected == nil)
+        Form {
+            if let path = model.waitingForLibrary {
+                let name = SyncPlace.providerName(for: path) ?? (path as NSString).lastPathComponent
+                Section {
+                    LabeledContent {
+                        Button("Stop Waiting") { model.stopWaitingForLibrary() }.disabled(flow.busy)
+                    } label: {
+                        Text("Sync across Macs")
+                        Text("Waiting for your library to arrive in \(name). You can close this window and keep working.")
                     }
                 }
-                .disabled(waiting)
-                .padding(.horizontal, 20).padding(.bottom, 16)
+            } else if let working = setup.working {
+                Section {
+                    LabeledContent {
+                        if model.transferProgress != nil {
+                            Button("Cancel") { model.cancelTransfer() }.disabled(model.transferCancelled)
+                        } else { ProgressView().controlSize(.small) }
+                    } label: {
+                        Text(working)
+                        if let p = model.transferProgress { Text("\(p.done.plain) of \(p.total.plain)") }
+                        else { Text("You can close this window and keep working.") }
+                    }
+                    if let p = model.transferProgress { ProgressView(value: Double(p.done), total: Double(max(1, p.total))) }
+                }
+            } else if flow.on {
+                connected
+            } else {
+                destinations
             }
         }
-        .onDisappear { setup.pointing = false }
+        .formStyle(.grouped)
         .sheet(item: Binding(get: { flow.question }, set: { _ in })) { question in
             SyncChoice(question: question)
                 .id(question.id)
@@ -108,124 +72,94 @@ struct SyncSettings: View {
         @Bindable var setup = setup
         if !model.syncReady && !model.officeAvailable {
             Text("Sync needs a writable library. Close any other copy of Cicero and reopen this one.")
-        } else if !setup.loaded {
-            ProgressView("Looking for your library").controlSize(.small)
         } else {
-            let found = setup.rows.contains(where: \.library)
             Section {
-                ForEach(setup.rows) { row in
-                    Button { setup.select(row) } label: {
-                        HStack(spacing: 10) {
-                            Image(nsImage: NSWorkspace.shared.icon(forFile: row.id)).resizable().frame(width: 28, height: 28)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(row.library ? String(localized: "Your library in \(row.place.name)") : row.place.name)
-                                if !row.service || row.library {
-                                    Text(row.library && !row.detail.isEmpty && setup.manual == nil ? row.detail : SyncPlace.displayPath(row.id))
-                                        .font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(row.id)
-                                }
-                            }
-                            Spacer()
-                            radio(row.id == setup.selected?.id)
-                        }.frame(minHeight: 36).contentShape(Rectangle())
+                LabeledContent {
+                    Button(setup.selected?.library == true ? String(localized: "Join") : String(localized: "Turn On")) {
+                        if let row = setup.selected { setup.begin(row, on: model) }
                     }
-                    .buttonStyle(.plain)
-                    .listRowBackground(row.id == setup.selected?.id ? Color.accentColor.opacity(0.10) : Color.clear)
+                    .disabled(waiting || setup.selected == nil)
+                } label: {
+                    Text("Sync across Macs")
+                    if let row = setup.selected, row.library {
+                        let found = row.detail.isEmpty ? String(localized: "Cicero found your library.") : String(localized: "Cicero found your library with \(row.detail).")
+                        Text(found + " " + String(localized: "Nothing on this Mac gets lost. The new fonts are off at first, so you turn on what you need."))
+                    } else {
+                        Text("The same fonts, folders, tags, ratings and notes on all your Macs. Each Mac keeps its own active fonts.")
+                    }
+                    if let message = setup.message { Text(message).foregroundStyle(.orange) }
+                    if flow.blocked { Text("Something is still open or running in the main window. Finish it, then try again.").foregroundStyle(.orange) }
                 }
-                Button { setup.choose(model) } label: {
-                    HStack(spacing: 10) {
-                        icon("folder", .gray)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Another folder")
-                            Text(found ? "Start a new library, or choose one Cicero didn’t find." : "On a server, for example.")
-                                .font(.callout).foregroundStyle(.secondary)
+                if setup.loaded {
+                    LabeledContent {
+                        PopUpPicker(options: setup.rows.map { (title: title($0), value: Optional($0.id)) } + [(title: String(localized: "Another Folder"), value: nil)],
+                                    selection: Binding(get: { setup.selected?.id }, set: { id in
+                                        if let row = setup.rows.first(where: { $0.id == id }) { setup.select(row) } else { setup.choose(model) }
+                                    }))
+                            .id(setup.picks)
+                    } label: {
+                        Text("Cicero’s Library")
+                        if let row = setup.selected { Text(SyncPlace.displayPath((row.library ? row.place.url : row.folder).path)) }
+                    }
+                    if setup.selected?.library != true, !setup.fonts.isEmpty, !resuming {
+                        let count = setup.fonts.count
+                        Toggle(isOn: $setup.share) {
+                            Text(count == 1 ? String(localized: "Also sync the font in your Fonts folder") : String(localized: "Also sync the \(count.plain) fonts in your Fonts folder"))
+                            Text(count == 1 ? "It moves to the library and stays active on this Mac." : "They move to the library and stay active on this Mac.")
                         }
-                        Spacer()
-                        radio(false)
-                    }.frame(minHeight: 36).contentShape(Rectangle())
-                }.buttonStyle(.plain)
-            } header: {
-                Text(found ? "Cicero found your library" : "Where should your library be?")
+                    }
+                }
             } footer: {
-                if setup.selected?.library == true { Text("Nothing on this Mac gets lost. The new fonts are off at first, so you turn on what you need.") }
-                else if !found { Text("Already syncing on another Mac? Its library shows up here once it has arrived.") }
+                if setup.loaded, !setup.rows.contains(where: \.library) {
+                    Text("Already syncing on another Mac? Its library shows up here once it has arrived.")
+                }
             }
-            .onHover { setup.pointing = $0 }
-            if setup.selected?.library != true, !setup.fonts.isEmpty, !resuming {
-                let count = setup.fonts.count
-                Toggle(isOn: $setup.share) {
-                    Text(count == 1 ? String(localized: "Also sync the font in your Fonts folder") : String(localized: "Also sync the \(count.plain) fonts in your Fonts folder"))
-                    Text(count == 1 ? "It moves to the library and stays active on this Mac." : "They move to the library and stay active on this Mac.")
-                }.toggleStyle(.switch)
-            }
+            if let problem { issue(problem) }
         }
+    }
+
+    private func title(_ row: SyncOptions.Row) -> String {
+        row.library ? String(localized: "Your library in \(row.place.name)") : row.place.name
     }
 
     private var resuming: Bool {
         setup.selected?.id == model.data.fontLibrary?.path && UserDefaults.standard.bool(forKey: "sync.hasRecord")
     }
 
-    private func radio(_ selected: Bool) -> some View {
-        SyncRadio(selected: selected).frame(width: 16, height: 16).allowsHitTesting(false)
-    }
-
-    private func icon(_ symbol: String, _ color: Color) -> some View {
-        Image(systemName: symbol).foregroundStyle(.white).frame(width: 28, height: 28)
-            .background(color, in: RoundedRectangle(cornerRadius: 7))
-    }
-
     @ViewBuilder private var connected: some View {
-        if problem == nil {
-            Section {
-                HStack(spacing: 10) {
-                    icon("checkmark", .green)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Sync is on").font(.headline)
-                        let state = model.syncIndicator ?? .waiting
-                        Text(state == .synced ? model.syncDetail ?? state.title(in: model.data.fontLibraryPath) : state.title(in: model.data.fontLibraryPath))
-                            .foregroundStyle(.secondary)
-                        if let failure = model.sharedFailure { Text(failure).foregroundStyle(.secondary) }
-                    }
-                    Spacer()
-                    if model.syncIndicator == .fonts {
-                        Button("Download") { model.downloadOnlineOnlyFonts(in: DownloadScope(folder: WatchedFolder.fontLibraryID)) }
-                    }
-                    Toggle("Sync", isOn: Binding(get: { flow.on }, set: { if !$0 { run(.stop) } }))
-                        .labelsHidden().toggleStyle(.switch).disabled(waiting)
+        Section {
+            LabeledContent {
+                Button("Turn Off") { run(.stop) }.disabled(waiting)
+            } label: {
+                Text("Sync across Macs")
+                if problem == nil {
+                    let state = model.syncIndicator ?? .waiting
+                    Text(state == .synced ? model.syncDetail ?? state.title(in: model.data.fontLibraryPath) : state.title(in: model.data.fontLibraryPath))
+                    if let failure = model.sharedFailure { Text(failure) }
+                } else if let date = flow.lastExchange { Text("Last synced: \(time(date))") }
+                if flow.blocked { Text("Sync continues once you finish editing in the main window.") }
+            }
+            if problem == nil, model.syncIndicator == .fonts {
+                LabeledContent("Fonts not downloaded") {
+                    Button("Download") { model.downloadOnlineOnlyFonts(in: DownloadScope(folder: WatchedFolder.fontLibraryID)) }
                 }
             }
+            if problem != .folderMissing { LibrarySettingsRow() }
         }
+        if let problem { issue(problem) }
         Section("Macs") {
-            HStack(spacing: 10) {
-                icon("laptopcomputer", .gray)
-                VStack(alignment: .leading) {
-                    HStack {
-                        Text(SCDynamicStoreCopyComputerName(nil, nil) as String? ?? ProcessInfo.processInfo.hostName)
-                        Text("This Mac").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 6).background(.quaternary, in: Capsule())
-                    }
-                    if problem != nil, let date = flow.lastExchange { Text("Last synced: \(time(date))").foregroundStyle(.secondary) }
-                }
-            }
+            LabeledContent(SCDynamicStoreCopyComputerName(nil, nil) as String? ?? ProcessInfo.processInfo.hostName) { Text("This Mac") }
             ForEach(flow.macs) { mac in
-                HStack(spacing: 10) {
-                    icon("laptopcomputer", .gray)
-                    VStack(alignment: .leading) {
-                        Text(mac.name)
-                        if let date = mac.changed { Text("Last change: \(time(date))").foregroundStyle(.secondary) }
-                    }
+                LabeledContent(mac.name) {
+                    if let date = mac.changed { Text("Last change: \(time(date))") }
                 }
             }
             if flow.macs.isEmpty && problem == nil {
-                HStack(spacing: 10) {
-                    icon("plus", .blue)
-                    VStack(alignment: .leading) {
-                        Text("Add your other Mac")
-                        Text("Open Cicero there and go to Preferences → Sync. It finds this library by itself.").foregroundStyle(.secondary)
-                    }
+                LabeledContent {} label: {
+                    Text("Add your other Mac")
+                    Text("Open Cicero there and go to Preferences → Sync. It finds this library by itself.")
                 }
             }
-        }
-        if problem != .folderMissing {
-            Section("Library") { LibrarySettingsRow() }
         }
         ForEach(setup.rows.filter { $0.library && $0.id != model.data.fontLibraryPath }) { row in
             LabeledContent {
@@ -236,6 +170,7 @@ struct SyncSettings: View {
             }
         }
         damage
+        if let message = setup.message { Text(message).foregroundStyle(.orange) }
     }
 
     private func time(_ date: Date) -> String {
@@ -244,22 +179,13 @@ struct SyncSettings: View {
 
     @ViewBuilder private func issue(_ issue: LibrarySync.Problem) -> some View {
         Section {
-            HStack(spacing: 10) {
-                icon("exclamationmark.triangle", .orange)
-                VStack(alignment: .leading, spacing: 3) {
-                    if issue == .folderMissing {
-                        Text("Can’t find your library").font(.headline).foregroundStyle(.orange)
-                        let path = SyncPlace.displayPath(model.data.fontLibraryPath)
-                        if let provider = SyncPlace.providerName(for: model.data.fontLibraryPath) {
-                            Text("It was in \(path). Open \(provider), or choose the folder if it moved. Your active fonts keep working.")
-                        } else { Text(model.syncMessage(for: issue)) }
-                    } else { Text(model.syncMessage(for: issue)).foregroundStyle(.orange) }
-                }.fixedSize(horizontal: false, vertical: true)
-                Spacer()
+            LabeledContent {
                 switch issue {
                 case .folderMissing, .otherLibrary:
+                    if issue == .folderMissing { Button("Start Fresh") { run(.fresh) } }
                     Button("Choose Folder") { model.changeFontLibrary(reconnect: flow.on) }
                 case .damagedFile:
+                    Button("Start Fresh") { run(.fresh) }
                     if let file = flow.damaged.keys.sorted().first, let root = model.data.fontLibrary?.url {
                         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([root.appendingPathComponent("Cicero Sync").appendingPathComponent(file)]) }
                     }
@@ -268,6 +194,16 @@ struct SyncSettings: View {
                 case .largeDeletion: Button("Review Deletions") { flow.review() }
                 case .newerVersion: EmptyView()
                 default: Button("Try Again") { model.retrySync() }
+                }
+            } label: {
+                if issue == .folderMissing, let provider = SyncPlace.providerName(for: model.data.fontLibraryPath) {
+                    let path = SyncPlace.displayPath(model.data.fontLibraryPath)
+                    Label("Can’t find your library", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Text(model.officeEnabled
+                        ? String(localized: "It was in \(path). Open \(provider), or choose the folder if it moved. Your active fonts keep working.")
+                        : String(localized: "It was in \(path). Open \(provider), or choose the folder if it moved."))
+                } else {
+                    Label(model.syncMessage(for: issue), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 }
             }
             if issue == .otherLibrary {
@@ -426,7 +362,7 @@ private struct JoinTable: View {
             .labelStyle(.titleAndIcon)
             .font(.subheadline.weight(.medium))
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 12).padding(.vertical, 7)
+            .padding(.leading, 12)
             .frame(width: contentWidth)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.quaternary.opacity(0.5))
@@ -439,7 +375,7 @@ private struct JoinTable: View {
                             column(true) { Text("Remove") }
                             column(false) { Text("Keep") }
                         }
-                        .padding(.horizontal, 12)
+                        .padding(.leading, 12)
                         .frame(height: 46)
                         .overlay(alignment: .bottom) { if i < removals.count - 1 { Divider() } }
                     }
@@ -454,7 +390,7 @@ private struct JoinTable: View {
                             column(true) { value(row.local, row.kind) }
                             column(false) { value(row.synced, row.kind) }
                         }
-                        .padding(.horizontal, 12)
+                        .padding(.leading, 12)
                         .frame(height: 46)
                         .overlay(alignment: .bottom) { if i < rows.count - 1 { Divider() } }
                     }
@@ -471,7 +407,7 @@ private struct JoinTable: View {
 
     private func column(_ local: Bool, @ViewBuilder content: () -> some View) -> some View {
         Button { own = local } label: {
-            content().padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+            content().padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
                 .background(own == local ? Color.accentColor.opacity(0.16) : Color.clear)
                 .contentShape(Rectangle())
         }.buttonStyle(.plain)
