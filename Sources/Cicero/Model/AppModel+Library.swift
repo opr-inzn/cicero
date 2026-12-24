@@ -525,6 +525,10 @@ extension AppModel {
         let key = FontRowsKey(visible: visibleKey, dataRevision: dataRevision, order: order, columns: coverageColumns,
                               coverageRevision: coverageColumns.isEmpty ? 0 : coverageRevision)
         if let cached = fontRowsCache, cached.key == key { return (cached.rows, cached.families) }
+        if let cached = unfilteredFontRowsCache, cached.key == key {
+            fontRowsCache = cached
+            return (cached.rows, cached.families)
+        }
         let sources = coverageColumns.compactMap { column in coverageSource(of: column).map { (column, $0) } }
         #if CICERO_MEASURE
         let measuring = Measurements.begin("fontRows")
@@ -534,14 +538,25 @@ extension AppModel {
         let listed = visibleFamilies
         var known = fontRowDetails.flatMap { $0.key == inputs.key && $0.details.count <= max(500, library.families.count * 2) ? $0.details : nil } ?? [:]
         fontRowDetails = nil
-        var rows = FontRow.Details.all(of: listed, inputs: inputs, known: &known).map { FontRow($0, coverage: sources, inputs: inputs, model: self) }
+        let details = FontRow.Details.all(of: listed, builder: inputs.builder, known: &known)
         fontRowDetails = (inputs.key, known)
-        if !order.isEmpty { rows.sort(using: order) }
-        for index in rows.indices { rows[index].position = index }
+        let needsLibraryPosition = !order.isEmpty
+        var rows: [FontRow] = []
+        rows.reserveCapacity(details.count)
+        for (index, item) in details.enumerated() {
+            var row = FontRow(item, coverage: sources, inputs: inputs, needsLibraryPosition: needsLibraryPosition, model: self)
+            row.position = index
+            rows.append(row)
+        }
+        if !order.isEmpty {
+            rows.sort(using: order)
+            for index in rows.indices { rows[index].position = index }
+        }
         var families = order.isEmpty ? listed : rows.map(\.family)
         if !order.isEmpty, let former = fontRowsCache?.families, Family.areIdentical(former, families) { families = former }
         if let former = fontRowsCache?.rows, former == rows { rows = former }
         fontRowsCache = (key, rows, families)
+        if key.visible.search.isEmpty && key.visible.rules.isEmpty { unfilteredFontRowsCache = (key, rows, families) }
         return (rows, families)
     }
 

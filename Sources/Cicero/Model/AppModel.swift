@@ -375,6 +375,7 @@ final class AppModel {
     @ObservationIgnored var visibleCountsCache: (key: VisibleKey, active: Int, appOnly: [String])?
     @ObservationIgnored var styleOptionsCache: (fingerprint: Int, dataRevision: Int, weights: [SearchToken.StyleOption], widths: [SearchToken.StyleOption])?
     @ObservationIgnored var fontRowsCache: (key: FontRowsKey, rows: [FontRow], families: [Family])?
+    @ObservationIgnored var unfilteredFontRowsCache: (key: FontRowsKey, rows: [FontRow], families: [Family])?
     @ObservationIgnored var suggestedPlacesCache: (key: SuggestedPlacesKey, lists: [(title: String, rows: [SidebarRow])])?
     @ObservationIgnored var suggestedFamiliesCache: (key: VisibleKey, families: [Family], names: [String])?
     @ObservationIgnored var fontRowDetails: (key: FontRow.DetailsKey, details: [String: FontRow.Details])?
@@ -670,15 +671,19 @@ final class AppModel {
             }
         }
         let show: @Sendable (Library) async -> Void = { [weak self] part in
-            let prep = await MainActor.run { [weak self] () -> (search: Bool, folders: [WatchedFolder], expanded: Set<UUID>)? in
+            let prep = await MainActor.run { [weak self] () -> (search: Bool, folders: [WatchedFolder], expanded: Set<UUID>, rows: (builder: FontRow.DetailsBuilder, known: [String: FontRow.Details])?)? in
                 guard let self, self.runningScan?.id == id else { return nil }
                 let trees = self.folderTreePreparation()
-                return (!self.appliedSearch.isEmpty, trees.folders, trees.expanded)
+                return (!self.appliedSearch.isEmpty, trees.folders, trees.expanded, self.fontRowPreparation(for: part.families.count))
             }
             guard let prep else { return }
             if prep.search { part.prepareSearch() }
             Self.prepareFolderTrees(in: part, folders: prep.folders, expanded: prep.expanded)
-            await MainActor.run { self?.showPart(part, scan: id) }
+            let preparedRows = prep.rows.map { ($0.builder.key, FontRow.Details.prepare(for: part.families, builder: $0.builder, known: $0.known)) }
+            await MainActor.run {
+                if let preparedRows { self?.adoptFontRowDetails(preparedRows) }
+                self?.showPart(part, scan: id)
+            }
         }
         let restoring = restoring
         let priority: TaskPriority = check && !hasScanned && scanner.hasSavedLibrary ? .utility : .userInitiated
@@ -691,17 +696,20 @@ final class AppModel {
                 case .files(let changes): try await scanner.scan(input, changes: changes, progress: report, showingParts: show)
                 case .fontd(let except): try await scanner.scan(input, keepingWalksExcept: except, progress: report, showingParts: show)
                 }
-                let prep = await MainActor.run { [weak self] () -> (search: Bool, folders: [WatchedFolder], expanded: Set<UUID>)? in
+                let prep = await MainActor.run { [weak self] () -> (search: Bool, folders: [WatchedFolder], expanded: Set<UUID>, rows: (builder: FontRow.DetailsBuilder, known: [String: FontRow.Details])?)? in
                     guard !Task.isCancelled, let self else { return nil }
                     let trees = self.folderTreePreparation()
-                    return (!self.appliedSearch.isEmpty, trees.folders, trees.expanded)
+                    return (!self.appliedSearch.isEmpty, trees.folders, trees.expanded, self.fontRowPreparation(for: library.families.count))
                 }
+                var preparedRows: (FontRow.DetailsKey, [String: FontRow.Details])?
                 if let prep {
                     if prep.search { library.prepareSearch() }
                     Self.prepareFolderTrees(in: library, folders: prep.folders, expanded: prep.expanded)
+                    preparedRows = prep.rows.map { ($0.builder.key, FontRow.Details.prepare(for: library.families, builder: $0.builder, known: $0.known)) }
                 }
                 await MainActor.run {
                     guard !Task.isCancelled else { return }
+                    if let preparedRows { self?.adoptFontRowDetails(preparedRows) }
                     self?.finishScan(id)
                     self?.apply(library, scan: id)
                 }
@@ -716,6 +724,26 @@ final class AppModel {
             }
         }
         return id
+    }
+
+    func fontRowDetailsBuilder() -> FontRow.DetailsBuilder {
+        let key = FontRow.DetailsKey(
+            groupRevision: groupRevision, guessRevision: guessRevision, guesses: guessesClassifications,
+            locations: FontRow.Inputs.locations(of: self), calendar: .current
+        )
+        return FontRow.DetailsBuilder(data: data, classificationGuess: classificationGuess(), key: key)
+    }
+
+    private func fontRowPreparation(for count: Int) -> (builder: FontRow.DetailsBuilder, known: [String: FontRow.Details])? {
+        guard UserDefaults.standard.string(forKey: "browser.mode") == BrowserMode.list.rawValue else { return nil }
+        let builder = fontRowDetailsBuilder()
+        let known = fontRowDetails.flatMap { $0.key == builder.key && $0.details.count <= max(500, count * 2) ? $0.details : nil } ?? [:]
+        return (builder, known)
+    }
+
+    private func adoptFontRowDetails(_ prepared: (key: FontRow.DetailsKey, details: [String: FontRow.Details])) {
+        guard fontRowDetailsBuilder().key == prepared.key else { return }
+        fontRowDetails = prepared
     }
 
     private func folderTreePreparation() -> (folders: [WatchedFolder], expanded: Set<UUID>) {
