@@ -5,7 +5,7 @@ struct FaceStamp: Hashable, Sendable {
     var size: Int64
 
     init(modified: Date, size: Int64) {
-        self.modified = Int64((modified.timeIntervalSince1970 * 1000).rounded())
+        self.modified = Int64((modified.timeIntervalSince1970 * 1000).rounded(.down))
         self.size = size
     }
 

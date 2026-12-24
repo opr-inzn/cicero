@@ -223,15 +223,19 @@ extension ActivationEngine {
 
 extension SharedFontStamp.Attributes {
     func sameVersion(as other: Self) -> Bool {
-        sameVersion(seconds: other.modified / 1_000_000_000, size: other.size)
+        sameVersion(seconds: seconds(other.modified, units: 1_000_000_000), size: other.size)
     }
 
     func sameVersion(as stamp: FaceStamp) -> Bool {
-        sameVersion(seconds: stamp.modified / 1000, size: stamp.size)
+        sameVersion(seconds: seconds(stamp.modified, units: 1000), size: stamp.size)
     }
 
     private func sameVersion(seconds: Int64, size: Int64) -> Bool {
-        modified / 1_000_000_000 == seconds && self.size == size
+        self.seconds(modified, units: 1_000_000_000) == seconds && self.size == size
+    }
+
+    private func seconds(_ time: Int64, units: Int64) -> Int64 {
+        time / units - (time % units < 0 ? 1 : 0)
     }
 }
 

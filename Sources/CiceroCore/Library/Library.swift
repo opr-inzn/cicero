@@ -614,7 +614,10 @@ public final class LibraryScanner: Sendable {
                 if found[path]?.officePath != nil { continue }
                 if let incremental, !incremental.contains(path), let old = previous[path] { stamp = old }
                 else { stamp = SharedFontStamp(path, previous: previous[path]) }
-                guard let stamp else { continue }
+                guard let stamp else {
+                    state.withLock { state in if state.lastFindScan == number { state.lastFind = nil } }
+                    continue
+                }
                 if previous[path]?.attributes != stamp.attributes { dirty = true }
                 shared[path] = stamp
                 found[path]?.stamp = FaceStamp(modified: stamp.cacheKey, size: stamp.size)
@@ -684,7 +687,8 @@ public final class LibraryScanner: Sendable {
             report(0)
             let unread = Set(stale.keys.filter { known[$0] == nil })
             let delay: Duration = unread.count == stale.count ? .milliseconds(150) : .milliseconds(500)
-            let showing = rereadAll || unread.isEmpty ? nil : show.map { show in Task { await showParts(of: find, unread: unread, delay: delay, show: show) } }
+            let partial = Find(input: input, found: found, reach: reach, listed: find.listed)
+            let showing = rereadAll || unread.isEmpty ? nil : show.map { show in Task { await showParts(of: partial, unread: unread, delay: delay, show: show) } }
             defer { showing?.cancel() }
             let parsing = signposter.beginInterval("Parse", "\(stale.count) files")
             parsed = await parse(stale, progress: report)
@@ -1506,7 +1510,7 @@ public final class LibraryScanner: Sendable {
                             continue
                         }
                         let seconds = Double(modTime.tv_sec) + Double(modTime.tv_nsec) / 1e9
-                        let stamp = FaceStamp(modified: Int64((seconds * 1000).rounded()), size: fileSize)
+                        let stamp = FaceStamp(modified: Int64((seconds * 1000).rounded(.down)), size: fileSize)
                         files.append((path, stamp, seconds))
                     } else if objType == VDIR.rawValue {
                         let name = String(decoding: nameBytes, as: UTF8.self)

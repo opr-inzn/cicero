@@ -114,6 +114,7 @@ extension AppModel {
     }
 
     func requestTransfer(_ paths: Set<String>, title: String, intoLibrary: Bool) {
+        guard !refusesWhileReading() else { return }
         let alert = NSAlert()
         if syncOn {
             alert.messageText = intoLibrary ? String(localized: "Share \(title) with your other Macs?") : String(localized: "Keep \(title) on this Mac only?")
