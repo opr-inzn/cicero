@@ -645,7 +645,7 @@ extension ActivationEngine {
         }
     }
 
-    private func isListedOff(_ path: String, in off: Set<String>, prefix: String, aliases: [String]) -> Bool {
+    func isListedOff(_ path: String, in off: Set<String>, prefix: String, aliases: [String]) -> Bool {
         if off.contains(path) { return true }
         if path.hasPrefix(prefix) {
             let tail = path.dropFirst(prefix.count)

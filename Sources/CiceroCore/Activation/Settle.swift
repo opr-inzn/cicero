@@ -87,9 +87,15 @@ extension ActivationEngine {
                     }
                 }
                 if !waveOn.isEmpty {
+                    let targets = Set(records.unsettled.values.flatMap(\.after))
+                    let alreadyOn = Set(waveOn.compactMap { item -> String? in
+                        guard targets.contains(item.path) else { return nil }
+                        let path = updated.office[item.path]?.path ?? item.path
+                        return registrar.isActive(Self.url(path), scope: .persistent) ? item.path : nil
+                    })
                     let beforeOn = confirmedOn
                     try await settleOn(waveOn, records: &updated, confirmedOn: &confirmedOn, failed: &failed, conflicts: &conflicts)
-                    newlyActivated.formUnion(confirmedOn.subtracting(beforeOn))
+                    newlyActivated.formUnion(confirmedOn.subtracting(beforeOn).subtracting(alreadyOn))
                     done += waveOn.count
                     progress?(done, total)
                 }
@@ -99,15 +105,22 @@ extension ActivationEngine {
                     let newlyFailedOff = failed.subtracting(beforeFailed)
                     var takeBack = Set<String>()
                     for item in waveOff where newlyFailedOff.contains(item.path) && !item.entry.after.isEmpty {
-                        if records.inPlace.contains(item.path) || records.office[item.path] != nil || isInsideFontsFolder(item.path) {
+                        if !item.entry.handoff {
                             for dep in item.entry.after where newlyActivated.contains(dep) { takeBack.insert(dep) }
                         }
                     }
+                    for path in confirmedOff { takeBack.subtract(records.unsettled[path]?.after ?? []) }
                     if !takeBack.isEmpty {
                         var rolledOff = Set<String>(), rolledFailed = Set<String>()
                         try await settleOff(takeBack.sorted().map { ($0, UnsettledEntry(wantOn: false)) },
                                             records: &updated, confirmedOff: &rolledOff, failed: &rolledFailed)
-                        for path in takeBack { confirmedOn.remove(path); newlyActivated.remove(path); failed.insert(path) }
+                        for path in rolledOff {
+                            confirmedOn.remove(path)
+                            newlyActivated.remove(path)
+                            failed.insert(path)
+                        }
+                        failed.formUnion(rolledFailed)
+                        confirmedOn.subtract(rolledFailed)
                     }
                     done += waveOff.count
                     progress?(done, total)
@@ -117,7 +130,17 @@ extension ActivationEngine {
             aborted = true
         }
 
-        if !aborted { for key in processedKeys { updated.unsettled.removeValue(forKey: key) } }
+        if !aborted {
+            for key in processedKeys {
+                guard var entry = records.unsettled[key] else { continue }
+                if failed.contains(key), !entry.wantOn, !entry.retry, entry.after.isEmpty, isInsideFontsFolder(key),
+                   records.temporary[key] == nil, !registrar.isActive(Self.url(key), scope: .session),
+                   !registrar.isActive(Self.url(key), scope: .persistent), Self.matchesUnsettledSource(key, entry: entry) {
+                    entry.retry = true
+                    updated.unsettled[key] = entry
+                } else { updated.unsettled[key] = nil }
+            }
+        }
         let message: String
         if !failed.isEmpty {
             let anyOn = processedKeys.contains { records.unsettled[$0]?.wantOn == true }
@@ -155,7 +178,7 @@ extension ActivationEngine {
     private static func matchesUnsettledSource(_ path: String, entry: UnsettledEntry) -> Bool {
         var info = stat()
         guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_flags & UInt32(SF_DATALESS) == 0 else { return false }
-        if let inode = entry.inode, UInt64(info.st_ino) != inode { return false }
+        guard entry.inode == UInt64(info.st_ino), entry.size != nil, entry.modified != nil else { return false }
         if let size = entry.size, Int64(info.st_size) != size { return false }
         if let modified = entry.modified {
             let current = Int64(info.st_mtimespec.tv_sec) &* 1_000_000_000 &+ Int64(info.st_mtimespec.tv_nsec)
@@ -182,7 +205,7 @@ extension ActivationEngine {
         for item in items {
             guard Self.matchesUnsettledSource(item.path, entry: item.entry) else { failed.insert(item.path); continue }
             if isInsideFontsFolder(item.path) { fontsFolder.append(item) }
-            else if (officeEnabled && installsIntoFontLibrary && WatchedFolder.detectAppName(forPath: item.path) == nil) || records.office[item.path] != nil { wantOffice.append(item) }
+            else if ((item.entry.useCopy ?? (officeEnabled && installsIntoFontLibrary)) && WatchedFolder.detectAppName(forPath: item.path) == nil) || records.office[item.path] != nil { wantOffice.append(item) }
             else { wantInPlace.append(item) }
         }
         if !fontsFolder.isEmpty {
@@ -220,12 +243,14 @@ extension ActivationEngine {
                 } else { failed.insert(item.path) }
             }
         }
-        if !wantOffice.isEmpty {
-            let useCopy = officeEnabled && installsIntoFontLibrary, paths = wantOffice.map(\.path)
+        for useCopy in [false, true] {
+            let group = wantOffice.filter { ($0.entry.useCopy ?? (officeEnabled && installsIntoFontLibrary)) == useCopy }
+            guard !group.isEmpty else { continue }
+            let paths = group.map(\.path)
             _ = cancelTurningOff(paths)
             let stuckSession = await endSessionRegistrations(for: paths, records: &records, failed: &failed)
-            let ready = wantOffice.filter { !stuckSession.contains($0.path) }
-            guard !ready.isEmpty else { return }
+            let ready = group.filter { !stuckSession.contains($0.path) }
+            guard !ready.isEmpty else { continue }
             var stagedRecords = records
             for item in ready { stagedRecords.inPlace.insert(item.path) }
             let officeResult = try await updateOfficeThrowing(useCopy, records: stagedRecords, only: Set(ready.map(\.path)), anyLocation: true) { _, _ in }
@@ -260,6 +285,13 @@ extension ActivationEngine {
         var fontsFolder: [String] = [], withOffice: [(source: String, copy: OfficeCopy, entry: UnsettledEntry)] = [], plain: [String] = []
         let (publishedOrphans, tempOrphans) = untrackedOfficeCopies(for: Set(items.map(\.path)), records: records)
         for item in items {
+            if item.entry.handoff {
+                guard Self.matchesUnsettledSource(item.path, entry: item.entry),
+                      !item.entry.after.isEmpty, item.entry.after.allSatisfy({ Self.isIdenticalCopy(item.path, of: $0) }) else {
+                    failed.insert(item.path)
+                    continue
+                }
+            }
             let orphans = (publishedOrphans[item.path] ?? []) + (tempOrphans[item.path] ?? [])
             if isInsideFontsFolder(item.path) { fontsFolder.append(item.path) }
             else if let copy = records.office[item.path] {
@@ -271,17 +303,30 @@ extension ActivationEngine {
         }
         if !fontsFolder.isEmpty {
             var active: [String] = []
+            let disabled = registrar.offFontPaths()
+            let prefix = locations.userFonts.path + "/"
+            let aliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
+            var unregistered: [String] = []
             for path in fontsFolder {
-                guard Self.exists(path) else { confirmedOff.insert(path); continue }
+                guard Self.exists(path), let entry = records.unsettled[path],
+                      entry.wantOn || Self.matchesUnsettledSource(path, entry: entry) else { failed.insert(path); continue }
                 // Turning a Fonts-folder file off permanently while a session registration is active would disable the session too.
                 if records.temporary[path] != nil || registrar.isActive(Self.url(path), scope: .session) { failed.insert(path) }
                 else if registrar.isActive(Self.url(path), scope: .persistent) { active.append(path) }
-                else { confirmedOff.insert(path) }
+                else if isListedOff(path, in: disabled, prefix: prefix, aliases: aliases) { confirmedOff.insert(path) }
+                else { unregistered.append(path) }
+            }
+            if !unregistered.isEmpty {
+                let refused = await registerAndConfirm(unregistered, scope: .persistent)
+                failed.formUnion(refused)
+                active += unregistered.filter { !refused.contains($0) }
             }
             if !active.isEmpty {
                 let stillOn = await registrar.setEnabled(active.map(Self.url), false)
+                let off = registrar.offFontPaths()
                 for path in active {
-                    if !stillOn.contains(path) && !registrar.isActive(Self.url(path), scope: .persistent) { confirmedOff.insert(path) }
+                    if !stillOn.contains(path), !registrar.isActive(Self.url(path), scope: .persistent),
+                       isListedOff(path, in: off, prefix: prefix, aliases: aliases) { confirmedOff.insert(path) }
                     else { failed.insert(path) }
                 }
             }
@@ -296,7 +341,7 @@ extension ActivationEngine {
                     unowned.append(source); continue
                 }
                 let sourceUUID = OfficeCopy.volumeUUID(for: source)
-                let sameVolume = entry.volumeUUID != nil && sourceUUID != nil && (copy.sourceVolumeUUID == nil || copy.sourceVolumeUUID == sourceUUID)
+                let sameVolume = sourceUUID != nil && entry.volumeUUID == sourceUUID && copy.sourceVolumeUUID == sourceUUID
                 if SharedFontStamp(source) == nil || !sameVolume { disableInPlace.append((source, copy)) }
                 else { removeCopies.append(RemovedOfficeItem(source: source, copy: copy, wasOn: registrar.isActive(Self.url(copy.path), scope: .persistent), replacing: false)) }
             }
