@@ -608,20 +608,26 @@ public final class LibraryScanner: Sendable {
                 }
             }
             var dirty = false
-            for path in found.keys where path.hasPrefix(root + "/") {
+            let paths = found.keys.filter { $0.hasPrefix(root + "/") && found[$0]?.officePath == nil }
+            let changed = incremental
+            shared.reserveCapacity(paths.count)
+            for start in stride(from: 0, to: paths.count, by: 32) {
                 try Task.checkCancellation()
-                let stamp: SharedFontStamp?
-                if found[path]?.officePath != nil { continue }
-                if let incremental, !incremental.contains(path), let old = previous[path] { stamp = old }
-                else { stamp = SharedFontStamp(path, previous: previous[path]) }
-                guard let stamp else {
-                    state.withLock { state in if state.lastFindScan == number { state.lastFind = nil } }
-                    continue
+                let batch = Array(paths[start..<min(start + 32, paths.count)])
+                let stamps = previous.isEmpty ? batch.concurrentMap { SharedFontStamp($0) } : batch.map { path in
+                    if let changed, !changed.contains(path), let old = previous[path] { return old }
+                    return SharedFontStamp(path, previous: previous[path])
                 }
-                if previous[path]?.attributes != stamp.attributes { dirty = true }
-                shared[path] = stamp
-                found[path]?.stamp = FaceStamp(modified: stamp.cacheKey, size: stamp.size)
-                found[path]?.shared = true
+                for (path, stamp) in zip(batch, stamps) {
+                    guard let stamp else {
+                        state.withLock { state in if state.lastFindScan == number { state.lastFind = nil } }
+                        continue
+                    }
+                    if previous[path]?.attributes != stamp.attributes { dirty = true }
+                    shared[path] = stamp
+                    found[path]?.stamp = FaceStamp(modified: stamp.cacheKey, size: stamp.size)
+                    found[path]?.shared = true
+                }
             }
             state.withLock { state in
                 guard state.lastFindScan == number else { return }
