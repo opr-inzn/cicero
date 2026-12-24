@@ -28,7 +28,15 @@ extension ActivationEngine {
 
     private func writeOffice(_ copies: [String: OfficeCopy]) throws {
         try FileManager.default.createDirectory(at: locations.support, withIntermediateDirectories: true)
-        try JSONEncoder().encode(copies).write(to: officeJournal, options: .atomic)
+        let line = try JSONEncoder().encode(copies) + Data([10])
+        if !FileManager.default.fileExists(atPath: officeJournal.path) {
+            try line.write(to: officeJournal, options: .withoutOverwriting)
+        } else {
+            let file = try FileHandle(forWritingTo: officeJournal)
+            defer { try? file.close() }
+            try file.seekToEnd()
+            try file.write(contentsOf: Data([10]) + line)
+        }
         guard UserDataStore.syncToDisk(officeJournal) else { throw CocoaError(.fileWriteUnknown) }
     }
 
@@ -53,10 +61,12 @@ extension ActivationEngine {
                              progress: @escaping @Sendable (Int, Int) -> Void) async -> ActivationResult {
         let fm = FileManager.default
         var result = records
-        if let data = try? Data(contentsOf: officeJournal),
-           let pending = try? JSONDecoder().decode([String: OfficeCopy].self, from: data) {
-            for (source, copy) in pending where result.office[source] == nil || copy.owns(copy.path) {
-                result.office[source] = copy
+        if let data = try? Data(contentsOf: officeJournal) {
+            for line in data.split(separator: 10) {
+                guard let pending = try? JSONDecoder().decode([String: OfficeCopy].self, from: line) else { continue }
+                for (source, copy) in pending where result.office[source] == nil || copy.owns(copy.path) {
+                    result.office[source] = copy
+                }
             }
         }
         let wanted = enabled ? Set(records.inPlace.filter { isInFontLibrary($0) && records.temporary[$0] == nil }) : []
@@ -87,7 +97,7 @@ extension ActivationEngine {
                             }
                             continue
                         }
-                        try writeOffice(result.office)
+                        try writeOffice([source: copy])
                         try await takeOfficeCopy(copy)
                         result.office[source] = nil
                         if !wanted.contains(source) {
@@ -105,9 +115,7 @@ extension ActivationEngine {
                 defer { try? fm.removeItem(at: staged) }
                 guard let made = SharedFontStamp(staged.path), made == stamp else { throw CocoaError(.fileWriteUnknown) }
                 let copy = OfficeCopy(path: destination.path, stamp: made)
-                var planned = result.office
-                planned[source] = copy
-                try writeOffice(planned)
+                try writeOffice([source: copy])
                 guard await registrar.unregister([original], scope: .persistent).isEmpty else { throw CocoaError(.fileWriteUnknown) }
                 try fm.moveItem(at: staged, to: destination)
                 result.office[source] = copy

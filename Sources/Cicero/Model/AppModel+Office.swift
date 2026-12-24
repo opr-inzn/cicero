@@ -6,7 +6,25 @@ extension AppModel {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.microsoft." + $0) != nil
     }
 
+    func approveOfficeCopies(adding count: Int) -> Bool {
+        guard count >= 500, !UserDefaults.standard.bool(forKey: "office.warned") else { return true }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Use \(count.plain) active fonts in Microsoft Office?")
+        alert.informativeText = String(localized: "Keeping this many fonts in your Fonts folder can slow down macOS.")
+        alert.addButton(withTitle: String(localized: "Continue"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return false }
+        UserDefaults.standard.set(true, forKey: "office.warned")
+        return true
+    }
+
+    var activeLibraryCount: Int {
+        let prefix = data.fontLibraryPath + "/"
+        return data.records.inPlace.count { $0.hasPrefix(prefix) && data.records.temporary[$0] == nil }
+    }
+
     func setOffice(_ enabled: Bool) {
+        if enabled && !approveOfficeCopies(adding: activeLibraryCount) { return }
         guard officeAvailable, data.installsIntoFontLibrary, !syncBusy, enabled != officeEnabled, startJob(.movingFonts) else { return }
         officeCancelled = false
         officeProgress = WorkProgress(done: 0, total: 1)
@@ -46,6 +64,8 @@ extension AppModel {
 
     func reconcileOffice(only: Set<String>? = nil) async {
         guard officeAvailable else { return }
+        let enabled = officeEnabled && data.installsIntoFontLibrary
+        if enabled && !approveOfficeCopies(adding: activeLibraryCount) { return }
         let result = await engine.updateOffice(officeEnabled && data.installsIntoFontLibrary, records: data.records, only: only) { _, _ in }
         await applyOffice(result)
     }

@@ -875,6 +875,10 @@ final class AppModel {
         // Looking for gone added files every time touches their folder, which may be one macOS asks about, like Downloads.
         if !store.isReadOnly, !new.goneFiles.isEmpty || !data.missingFontFiles.isEmpty { data.noteGoneFiles(new.goneFiles) }
         if syncOn { refreshSharedFiles(new) }
+        else if officeEnabled && !data.records.office.isEmpty {
+            let changed = new.changedPaths.intersection(data.records.office.keys)
+            if !changed.isEmpty { enqueue { await $0.reconcileOffice(only: changed) } }
+        }
         guard first || rebuilding || new.fingerprint != library.fingerprint else { return endScan(id) }
         if first, !rebuilding, new.hasSameSnapshot(as: library) {
             library = new
