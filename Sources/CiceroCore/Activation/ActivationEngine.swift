@@ -809,7 +809,7 @@ public struct ActivationEngine: Sendable {
         return ActivationResult(records: records, succeeded: succeeded, failed: failed, message: message)
     }
 
-    public func trashPlan(for faces: [LibraryFace], onlineOnly: [String] = [], removing families: [String], in library: Library, title: String) -> TrashPlan? {
+    public func trashPlan(for faces: [LibraryFace], onlineOnly: [String] = [], removing families: [String], in library: Library, title: String, office: [String: OfficeCopy] = [:]) -> TrashPlan? {
         var paths: [String] = []
         var protectedCount = 0
         for path in faces.flatMap({ [$0.face.path] + $0.otherCopies }) + onlineOnly where !paths.contains(path) {
@@ -842,12 +842,13 @@ public struct ActivationEngine: Sendable {
         }
         var plan = TrashPlan(title: title, paths: paths, otherFamilies: otherFamilies, protectedCount: protectedCount, removedFamilies: removed,
                              includesCopies: includesCopies)
-        prepareTrash(&plan, in: library)
+        prepareTrash(&plan, in: library, office: office)
         return plan
     }
 
-    private func prepareTrash(_ plan: inout TrashPlan, in library: Library) {
+    private func prepareTrash(_ plan: inout TrashPlan, in library: Library, office: [String: OfficeCopy]) {
         for path in plan.paths {
+            if library.unavailableOfficeSources.contains(path) { plan.officeSources[path] = office[path] }
             plan.stamps[path] = library.sharedStamps[path]
             if syncing && isInFontLibrary(path), plan.stamps[path] == nil {
                 plan.placeholders[path] = SharedFontStamp.Attributes(path, online: true)
@@ -855,7 +856,7 @@ public struct ActivationEngine: Sendable {
         }
     }
 
-    public func spareCopiesTrashPlan(_ paths: [String], families: Set<String>, in library: Library) -> TrashPlan? {
+    public func spareCopiesTrashPlan(_ paths: [String], families: Set<String>, in library: Library, office: [String: OfficeCopy]) -> TrashPlan? {
         let allowed = paths.filter { !Self.isProtected($0) }
         guard !allowed.isEmpty else { return nil }
         let set = Set(allowed)
@@ -867,7 +868,7 @@ public struct ActivationEngine: Sendable {
             paths: allowed, otherFamilies: otherFamilies, protectedCount: paths.count - allowed.count, removedFamilies: [],
             includesCopies: false, spareCopiesOf: library
         )
-        prepareTrash(&plan, in: library)
+        prepareTrash(&plan, in: library, office: office)
         return plan
     }
 

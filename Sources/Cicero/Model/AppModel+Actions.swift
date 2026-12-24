@@ -805,11 +805,8 @@ extension AppModel {
 
     func requestTrash(_ faces: [LibraryFace], onlineOnly: [String] = [], removing families: [String], title: String) {
         guard !refusesWhileReading() else { return }
-        guard var plan = engine.trashPlan(for: faces, onlineOnly: onlineOnly, removing: families, in: library, title: title) else {
+        guard let plan = engine.trashPlan(for: faces, onlineOnly: onlineOnly, removing: families, in: library, title: title, office: data.records.office) else {
             return showToast(String(localized: "Fonts that come with macOS or an app can’t be moved to the Trash"))
-        }
-        for path in plan.paths where library.unavailableOfficeSources.contains(path) {
-            plan.officeSources[path] = data.records.office[path]
         }
         ask { $0.trashPlan = plan }
     }
@@ -2714,7 +2711,7 @@ extension AppModel {
             if !faces.isEmpty { deactivate(faces) }
         case .trash(let paths):
             guard !refusesWhileReading() else { return }
-            guard let plan = engine.spareCopiesTrashPlan(paths, families: Set([family].compactMap(\.self)), in: library) else { return }
+            guard let plan = engine.spareCopiesTrashPlan(paths, families: Set([family].compactMap(\.self)), in: library, office: data.records.office) else { return }
             ask { $0.trashPlan = plan }
         case .forgetInPlace(let path):
             enqueue { model in
@@ -2768,7 +2765,7 @@ extension AppModel {
         guard !refusesWhileReading() else { return }
         var seen = Set<String>()
         let paths = (chosen ?? problems.flatMap(\.extraCopies)).filter { seen.insert($0).inserted }
-        guard var plan = engine.spareCopiesTrashPlan(paths, families: Set(problems.compactMap(\.family)), in: library) else { return }
+        guard var plan = engine.spareCopiesTrashPlan(paths, families: Set(problems.compactMap(\.family)), in: library, office: data.records.office) else { return }
         plan.leavesOnlyAdobeFonts = problems.contains { !$0.leavesAdobeFonts.isDisjoint(with: plan.paths) }
         if !problems.contains(where: { $0.kind == .unreadable }) {
             plan.title = plan.paths.count == 1 ? String(localized: "1 Extra Copy") : String(localized: "\(plan.paths.count.plain) Extra Copies")
