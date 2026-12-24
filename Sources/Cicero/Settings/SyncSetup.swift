@@ -13,6 +13,7 @@ struct SyncSetup: View {
     @State private var fonts = Set<String>()
     @State private var size = ""
     @State private var message = ""
+    @State private var beforeJoining: Library?
     @State private var counts: [URL: Int] = [:]
     @State private var names: [URL: [String]] = [:]
 
@@ -58,10 +59,13 @@ struct SyncSetup: View {
             case .done:
                 Text(String(localized: "Sync is on")).font(.headline)
                 Text(String(localized: "On your other Mac:"))
-                if selected?.url.path == NSHomeDirectory() + "/Library/Mobile Documents/com~apple~CloudDocs" { Text(String(localized: "Sign in to iCloud Drive with the same Apple Account.")) }
-                else if let selected { Text(String(localized: "Make sure you can open “\(selected.name)” there.")) }
-                Text(LocalizedStringKey(String(localized: "In Cicero, open **Preferences → General** and click **Set Up Sync…**")))
-                Text(LocalizedStringKey(String(localized: "Choose **Yes, join my other Mac**.")))
+                if selected?.url.path == NSHomeDirectory() + "/Library/Mobile Documents/com~apple~CloudDocs" {
+                    instruction(1, String(localized: "Sign in to iCloud Drive with the same Apple Account."))
+                } else if let selected {
+                    instruction(1, String(localized: "Make sure you can open “\(selected.name)” there."))
+                }
+                instruction(2, String(localized: "In Cicero, open **Preferences → General** and click **Set Up Sync…**"))
+                instruction(3, String(localized: "Choose **Yes, join my other Mac**."))
             case .missing:
                 Text(String(localized: "Can’t find Cicero’s Library")).font(.headline)
                 Text(String(localized: "Set up sync on your other Mac first. If you already did, wait for the library to arrive or choose its folder."))
@@ -70,7 +74,7 @@ struct SyncSetup: View {
                 let name = selected?.name ?? ""
                 Text(String(localized: "Cicero joins by itself once it arrives in \(name). You can close this and keep working."))
             case .joined:
-                if let count = selected.flatMap({ counts[$0.url] }), count > 0 {
+                if let beforeJoining, case let count = model.library.newInactiveFonts(in: model.data.fontLibraryPath, since: beforeJoining), count > 0 {
                     Text(count == 1 ? String(localized: "1 font added, off for now") : String(localized: "\(count.plain) fonts added, off for now")).font(.headline)
                 } else {
                     Text(String(localized: "Sync is on")).font(.headline)
@@ -100,6 +104,13 @@ struct SyncSetup: View {
         }
         .onChange(of: model.waitingForLibrary) {
             if step == .waiting && model.waitingForLibrary == nil && !model.syncOn && !model.syncBusy { dismiss() }
+        }
+    }
+
+    private func instruction(_ number: Int, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(number.plain + ".")
+            Text(LocalizedStringKey(text))
         }
     }
 
@@ -180,6 +191,7 @@ struct SyncSetup: View {
         Task {
             defer { working = false }
             if step == .start {
+                beforeJoining = joining ? model.library : nil
                 let services = await Task.detached { SyncPlace.services() }.value
                 places = joining ? await Task.detached { SyncPlace.libraries(in: services) }.value : services
                 step = joining ? places.isEmpty ? .missing : .join : .destination
@@ -202,7 +214,6 @@ struct SyncSetup: View {
             if joining {
                 switch arrival {
                 case .ready(let shared):
-                    if counts[url] == nil { counts[url] = await Task.detached { await SyncPlace(name: place.name, url: shared).details().count }.value }
                     await model.runSync(.join(shared))
                     if model.sync.question != nil { dismiss() }
                     else if model.syncOn { step = .joined }
