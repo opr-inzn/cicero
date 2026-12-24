@@ -231,6 +231,7 @@ private extension SyncSession.Differences.Kind {
 private struct JoinTable: View {
     @Environment(AppModel.self) private var model
     let rows: [SyncSession.Differences.Row]
+    @State private var contentWidth: CGFloat?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -242,6 +243,8 @@ private struct JoinTable: View {
             .font(.subheadline.weight(.medium))
             .foregroundStyle(.secondary)
             .padding(.horizontal, 12).padding(.vertical, 7)
+            .frame(width: contentWidth)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(.quaternary.opacity(0.5))
             Divider()
             ScrollView {
@@ -262,6 +265,7 @@ private struct JoinTable: View {
                         .overlay(alignment: .bottom) { if i < rows.count - 1 { Divider() } }
                     }
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
             }
             .frame(height: CGFloat(min(rows.count, 6)) * 46)
             .scrollBounceBehavior(.basedOnSize)

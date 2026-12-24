@@ -560,6 +560,7 @@ private struct FamilyInfo: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(family.name)
                         .font(.headline)
+                        .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                     if let location {
                         Spacer(minLength: 0)
