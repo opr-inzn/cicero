@@ -111,7 +111,7 @@ struct FamilyMenu: View {
         if model.canRemoveFromLibrary(families) {
             Button("Remove from Library", systemImage: "minus.circle") { model.removeFromLibrary(families) }
         }
-        Button("Move to Trash", systemImage: "trash") { model.requestTrash(families, in: places) }
+        Button(String(localized: "Move to Trash…"), systemImage: "trash") { model.requestTrash(families, in: places) }
             .disabled(!hasFile)
     }
 
@@ -377,9 +377,10 @@ struct FontMoveCommands: View {
             let paths = Set(faces.map(\.face.path))
             let local = paths.allSatisfy { $0.hasPrefix(model.locations.userFonts.path + "/") }
             if (local || paths.allSatisfy { $0.hasPrefix(root + "/") }) && paths.isDisjoint(with: model.data.records.temporary.keys) && !faces.contains(where: \.isMissingFile) {
-                Button(local ? "Move to Cicero’s Library…" : "Move to Fonts Folder…", systemImage: "folder") {
+                Button(local ? String(localized: "Move to Cicero’s Library…") : String(localized: "Move to Fonts Folder…"), systemImage: "folder") {
                     let names = Set(faces.map(\.face.familyName))
-                    let title = names.count == 1 ? "“\(names.first ?? "")”" : String(localized: "\(names.count.plain) fonts")
+                    let name = names.count == 1 ? names.first : paths.first.map { URL(fileURLWithPath: $0).lastPathComponent }
+                    let title = paths.count == 1 ? String(localized: "“\(name ?? "")”") : String(localized: "\(paths.count.plain) fonts")
                     model.requestTransfer(paths, title: title, intoLibrary: local)
                 }
                 .disabled(model.job != nil || model.syncBusy || model.isWorking || !model.syncReady)

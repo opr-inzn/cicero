@@ -20,62 +20,67 @@ struct SyncSetup: View {
         VStack(alignment: .leading, spacing: 16) {
             switch step {
             case .start:
-                Text("Is another Mac syncing already?").font(.headline)
-                Picker("", selection: $joining) {
-                    Text("No, start with this Mac").tag(false)
-                    Text("Yes, join my other Mac").tag(true)
-                }.labelsHidden().pickerStyle(.radioGroup)
-                Text(joining ? "This Mac gets your other Mac’s fonts, folders and tags, and keeps its own." : "Your other Macs get this Mac’s fonts, folders and tags.")
+                Text(String(localized: "Is another Mac syncing already?")).font(.headline)
+                choice(false, String(localized: "No, start with this Mac"), String(localized: "Your other Macs get this Mac’s fonts, folders and tags."))
+                choice(true, String(localized: "Yes, join my other Mac"), String(localized: "This Mac gets your other Mac’s fonts, folders and tags, and keeps its own."))
             case .destination, .join:
-                Text(joining ? "Join this library?" : "Where should Cicero’s Library be?").font(.headline)
-                if !joining { Text("Choose a folder all your Macs can reach. Cicero’s Library moves there.") }
+                Text(joining ? String(localized: "Join this library?") : String(localized: "Where should Cicero’s Library be?")).font(.headline)
+                if !joining { Text(String(localized: "Choose a folder all your Macs can reach. Cicero’s Library moves there.")) }
                 if !places.isEmpty {
                     Picker("", selection: $selected) {
                         ForEach(places, id: \.self) { place in
-                            Text(joining ? "Cicero’s Library in \(place.name)" : "\(place.name)").tag(Optional(place))
+                            Text(joining ? String(localized: "Cicero’s Library in \(place.name)") : place.name).tag(Optional(place))
                         }
                     }.labelsHidden().pickerStyle(.radioGroup)
                 }
                 if let selected {
-                    Text((selected.url.path as NSString).abbreviatingWithTildeInPath).foregroundStyle(.secondary)
+                    Text(SyncPlace.displayPath(selected.url.path)).foregroundStyle(.secondary)
                     if let n = counts[selected.url] {
                         let macs = names[selected.url, default: []]
-                        Text(macs.isEmpty ? "\(n.plain) fonts" : "\(n.plain) fonts, shared with \(macs.listed())")
+                        if macs.isEmpty {
+                            Text(n == 1 ? String(localized: "1 font") : String(localized: "\(n.plain) fonts"))
+                        } else {
+                            Text(n == 1 ? String(localized: "1 font, shared with \(macs.listed())") : String(localized: "\(n.plain) fonts, shared with \(macs.listed())"))
+                        }
                     }
                 }
                 HStack {
-                    Button("Another folder…") { choose() }
-                    if !joining { Text("For example on a server.").foregroundStyle(.secondary) }
+                    Button(String(localized: "Another folder…")) { choose() }
+                    if !joining { Text(String(localized: "For example on a server.")).foregroundStyle(.secondary) }
                 }
-                if joining { Text("Everything on this Mac is kept. Fonts from your other Mac are off at first.") }
+                if joining { Text(String(localized: "Everything on this Mac is kept. Fonts from your other Mac are off at first.")) }
             case .share:
-                Text(fonts.count == 1 ? "Share the font in your Fonts folder too?" : "Share the \(fonts.count.plain) fonts in your Fonts folder too?").font(.headline)
+                Text(fonts.count == 1 ? String(localized: "Share the font in your Fonts folder too?") : String(localized: "Share the \(fonts.count.plain) fonts in your Fonts folder too?")).font(.headline)
                 let active = !model.library.activePaths.isDisjoint(with: fonts)
-                let line = active ? model.officeLine(enabled: model.setupOffice, single: fonts.count == 1) : ""
-                Text(fonts.count == 1 ? "It moves to Cicero’s Library (\(size)).\(line)" : "They move to Cicero’s Library (\(size)).\(line)")
+                let line = OfficeCopy.transferMessage(single: fonts.count == 1, active: active, installed: AppModel.officeInstalled, enabled: model.setupOffice, synced: true)
+                let move = fonts.count == 1 ? String(localized: "It moves to Cicero’s Library (\(size)).") : String(localized: "They move to Cicero’s Library (\(size)).")
+                Text([move, line].filter { !$0.isEmpty }.joined(separator: " "))
             case .done:
-                Text("Sync is on").font(.headline)
-                Text("On your other Mac:")
-                if selected?.name == "iCloud Drive" { Text("Sign in to iCloud Drive with the same Apple Account.") }
-                else if let selected { Text("Make sure you can open “\(selected.name)” there.") }
-                Text("In Cicero, open **Preferences → General** and click **Set Up Sync…**")
-                Text("Choose **Yes, join my other Mac**.")
+                Text(String(localized: "Sync is on")).font(.headline)
+                Text(String(localized: "On your other Mac:"))
+                if selected?.url.path == NSHomeDirectory() + "/Library/Mobile Documents/com~apple~CloudDocs" { Text(String(localized: "Sign in to iCloud Drive with the same Apple Account.")) }
+                else if let selected { Text(String(localized: "Make sure you can open “\(selected.name)” there.")) }
+                Text(LocalizedStringKey(String(localized: "In Cicero, open **Preferences → General** and click **Set Up Sync…**")))
+                Text(LocalizedStringKey(String(localized: "Choose **Yes, join my other Mac**.")))
             case .missing:
-                Text("Can’t find Cicero’s Library").font(.headline)
-                Text("Set up sync on your other Mac first. If you already did, wait for the library to arrive or choose its folder.")
+                Text(String(localized: "Can’t find Cicero’s Library")).font(.headline)
+                Text(String(localized: "Set up sync on your other Mac first. If you already did, wait for the library to arrive or choose its folder."))
             case .waiting:
-                Text("Waiting for Cicero’s Library").font(.headline)
+                Text(String(localized: "Waiting for Cicero’s Library")).font(.headline)
                 let name = selected?.name ?? ""
-                Text("Cicero joins by itself once it arrives in \(name). You can close this and keep working.")
+                Text(String(localized: "Cicero joins by itself once it arrives in \(name). You can close this and keep working."))
             case .joined:
-                let count = selected.flatMap { counts[$0.url] } ?? 0
-                Text(count == 1 ? "1 font added, off for now" : "\(count.plain) fonts added, off for now").font(.headline)
-                Text("Each Mac keeps its own active fonts. Activate the ones you need here.")
+                if let count = selected.flatMap({ counts[$0.url] }), count > 0 {
+                    Text(count == 1 ? String(localized: "1 font added, off for now") : String(localized: "\(count.plain) fonts added, off for now")).font(.headline)
+                } else {
+                    Text(String(localized: "Sync is on")).font(.headline)
+                }
+                Text(String(localized: "Each Mac keeps its own active fonts. Activate the ones you need here."))
             }
             if !message.isEmpty { Text(message).foregroundStyle(.secondary) }
             if let progress = model.transferProgress {
                 ProgressView(value: Double(progress.done), total: Double(progress.total))
-                Button("Cancel") { model.cancelTransfer() }.disabled(model.transferCancelled)
+                Button(String(localized: "Cancel")) { model.cancelTransfer() }.disabled(model.transferCancelled)
             } else if working {
                 ProgressView().controlSize(.small)
             } else {
@@ -98,32 +103,50 @@ struct SyncSetup: View {
         }
     }
 
+    private func choice(_ join: Bool, _ title: String, _ detail: String) -> some View {
+        Button {
+            joining = join
+        } label: {
+            HStack(alignment: .firstTextBaseline) {
+                Image(systemName: joining == join ? "circle.inset.filled" : "circle")
+                    .foregroundStyle(joining == join ? Color.accentColor : Color.secondary)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                    Text(detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(working)
+    }
+
     private var buttons: some View {
         HStack {
             if step == .done || step == .joined {
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button(String(localized: "Done")) { dismiss() }.keyboardShortcut(.defaultAction)
             } else if step == .waiting {
-                Button("Stop Waiting") { model.stopWaitingForLibrary(); dismiss() }
+                Button(String(localized: "Stop Waiting")) { model.stopWaitingForLibrary(); dismiss() }
                 Spacer()
-                Button("Close") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button(String(localized: "Close")) { dismiss() }.keyboardShortcut(.defaultAction)
             } else {
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(String(localized: "Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
                 if step == .destination || step == .join {
-                    Button("Back") { selected = nil; message = ""; step = .start }
+                    Button(String(localized: "Back")) { selected = nil; message = ""; step = .start }
                 }
                 switch step {
                 case .missing:
-                    Button("Choose Folder…") { choose() }
-                    Button("Wait") {
+                    Button(String(localized: "Choose Folder…")) { choose() }
+                    Button(String(localized: "Wait")) {
                         if let selected { wait(for: selected) } else { choose() }
                     }.keyboardShortcut(.defaultAction)
                 case .share:
-                    Button("Keep on This Mac") { advance() }
-                    Button("Share") { advance(sharing: true) }.keyboardShortcut(.defaultAction)
+                    Button(String(localized: "Keep on This Mac")) { advance() }
+                    Button(String(localized: "Share")) { advance(sharing: true) }.keyboardShortcut(.defaultAction)
                 default:
-                    Button(step == .join ? "Join" : "Continue") { advance() }
+                    Button(step == .join ? String(localized: "Join") : String(localized: "Continue")) { advance() }
                         .keyboardShortcut(.defaultAction)
                         .disabled(step != .start && selected == nil)
                 }
@@ -195,7 +218,7 @@ struct SyncSetup: View {
             switch arrival {
             case .ordinary, .possible: break
             case .problem(let problem): message = model.syncMessage(for: problem); return
-            default: message = String(localized: "This folder has a synced library already. Choose another one."); return
+            default: message = String(localized: "This folder already contains Cicero’s Library. Choose another one."); return
             }
             if step == .destination {
                 let personal = model.personalFonts

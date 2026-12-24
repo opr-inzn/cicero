@@ -1,6 +1,19 @@
 import Foundation
 
 public struct OfficeCopy: Codable, Equatable, Sendable {
+    public static func transferMessage(single: Bool, active: Bool, installed: Bool, enabled: Bool, synced: Bool) -> String {
+        guard active, synced || installed else { return "" }
+        if installed && enabled {
+            return single ? String(localized: "On this Mac it stays active and keeps working in Microsoft Office.") : String(localized: "Active fonts stay active and keep working in Microsoft Office.")
+        }
+        let status = single ? String(localized: "On this Mac it stays active.") : String(localized: "Active fonts stay active.")
+        guard installed else { return status }
+        let warning = single
+            ? String(localized: "Microsoft Office on this Mac can’t use it there. Turn on “Use active fonts in Microsoft Office” to keep that.")
+            : String(localized: "Microsoft Office on this Mac can’t use them there. Turn on “Use active fonts in Microsoft Office” to keep that.")
+        return synced ? status + " " + warning : warning
+    }
+
     public static func preference(_ defaults: UserDefaults, libraryOn: Bool, installed: Bool) -> Bool {
         if let choice = defaults.object(forKey: "office.enabled") as? Bool { return choice }
         if let initial = defaults.object(forKey: "office.initial") as? Bool { return initial }

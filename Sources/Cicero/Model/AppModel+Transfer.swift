@@ -118,8 +118,12 @@ extension AppModel {
         } else {
             alert.messageText = intoLibrary ? String(localized: "Move \(title) to Cicero’s Library?") : String(localized: "Move \(title) to your Fonts folder?")
         }
-        if intoLibrary && !library.activePaths.isDisjoint(with: paths) {
-            alert.informativeText += officeLine(enabled: officeEnabled, single: paths.count == 1)
+        let active = !library.activePaths.isDisjoint(with: paths)
+        if intoLibrary {
+            let note = OfficeCopy.transferMessage(single: paths.count == 1, active: active, installed: Self.officeInstalled, enabled: officeEnabled, synced: syncOn)
+            alert.informativeText = [alert.informativeText, note].filter { !$0.isEmpty }.joined(separator: " ")
+        } else if !syncOn && active && Self.officeInstalled && !officeEnabled {
+            alert.informativeText = paths.count == 1 ? String(localized: "Microsoft Office on this Mac can use it in your Fonts folder.") : String(localized: "Microsoft Office on this Mac can use them in your Fonts folder.")
         }
         let button = intoLibrary ? String(localized: "Share") : String(localized: "Move to Fonts Folder")
         alert.addButton(withTitle: syncOn ? button : String(localized: "Move"))
@@ -127,13 +131,5 @@ extension AppModel {
         if alert.runModal() == .alertFirstButtonReturn {
             Task { _ = await transfer(paths, intoLibrary: intoLibrary) }
         }
-    }
-
-    func officeLine(enabled: Bool, single: Bool) -> String {
-        if Self.officeInstalled && enabled {
-            return single ? String(localized: " On this Mac it stays active and keeps working in Microsoft Office.") : String(localized: " Active fonts stay active and keep working in Microsoft Office.")
-        }
-        let active = single ? String(localized: " On this Mac it stays active.") : String(localized: " Active fonts stay active.")
-        return Self.officeInstalled ? active + String(localized: " Microsoft Office on this Mac can’t use them there. Turn on “Use active fonts in Microsoft Office” to keep that.") : active
     }
 }

@@ -17,20 +17,20 @@ struct GeneralSettings: View {
 
     private var libraryRow: some View {
         LabeledContent {
-            Button(model.syncOn ? "Change…" : "Change") {
+            Button(model.syncOn ? String(localized: "Change…") : String(localized: "Change")) {
                 if model.syncOn { changingLibrary = true } else { model.changeFontLibrary() }
             }
             .disabled(model.waitingForLibrary != nil || model.job != nil || model.syncBusy || !model.librarySettingsAvailable)
-            .alert("Change Cicero’s Library?", isPresented: $changingLibrary) {
-                Button("Move for All Macs") { model.changeFontLibrary(sharedMove: true) }
-                Button("Leave Sync on This Mac") { model.changeFontLibrary(copy: true) }
-                Button("Cancel", role: .cancel) {}
+            .alert(String(localized: "Change Cicero’s Library?"), isPresented: $changingLibrary) {
+                Button(String(localized: "Move for All Macs")) { model.changeFontLibrary(sharedMove: true) }
+                Button(String(localized: "Leave Sync on This Mac")) { model.changeFontLibrary(copy: true) }
+                Button(String(localized: "Cancel"), role: .cancel) {}
             } message: {
-                Text("Move for All Macs moves Cicero’s Library. Choose its new folder on your other Macs.\n\nLeave Sync on This Mac copies the fonts here and stops syncing. Your other Macs stay as they are.")
+                Text(String(localized: "Move for All Macs moves Cicero’s Library. Choose its new folder on your other Macs.\n\nLeave Sync on This Mac copies the fonts here and stops syncing. Your other Macs stay as they are."))
             }
         } label: {
-            Text("Cicero’s Library")
-            Text((model.data.fontLibraryPath as NSString).abbreviatingWithTildeInPath)
+            Text(String(localized: "Cicero’s Library"))
+            Text(SyncPlace.displayPath(model.data.fontLibraryPath))
         }
     }
 
@@ -100,22 +100,22 @@ struct GeneralSettings: View {
                 }
                 .formRowCentered()
             }
-            Section("Sync") {
+            Section(String(localized: "Sync")) {
                 SyncSettings()
                 if model.syncOn && model.syncStatus != .problem(.folderMissing) { libraryRow }
             }
-            Section("Microsoft Office") {
+            Section(String(localized: "Microsoft Office")) {
                 Toggle(isOn: Binding(get: { model.officeEnabled }, set: model.setOffice)) {
-                    Text("Use active fonts in Microsoft Office")
+                    Text(String(localized: "Use active fonts in Microsoft Office"))
                     Text(model.data.installsIntoFontLibrary
-                        ? "Office only finds fonts in this Mac’s Fonts folder, so Cicero keeps a copy of each active font there. Office shows a new font the second time you open it."
-                        : "Fonts you add go into your Fonts folder, where Office finds them.")
+                        ? String(localized: "Office only finds fonts in this Mac’s Fonts folder, so Cicero keeps a copy of each active font there. Office shows a new font the second time you open it.")
+                        : String(localized: "Fonts you add go into your Fonts folder, where Office finds them."))
                 }
                 .disabled(!model.data.installsIntoFontLibrary || !model.officeAvailable || model.job != nil || model.syncBusy)
                 if let progress = model.officeProgress {
                     HStack {
                         ProgressView(value: Double(progress.done), total: Double(max(1, progress.total)))
-                        Button("Cancel") { model.cancelOffice() }.disabled(model.officeCancelled)
+                        Button(String(localized: "Cancel")) { model.cancelOffice() }.disabled(model.officeCancelled)
                     }
                 }
             }

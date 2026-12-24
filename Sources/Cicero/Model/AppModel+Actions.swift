@@ -682,7 +682,7 @@ extension AppModel {
                 return showToast(refusal)
             }
             if let shared {
-                if sharedMove || copy { return showToast(String(localized: "This folder has a synced library already. Choose another one.")) }
+                if sharedMove || copy { return showToast(String(localized: "This folder already contains Cicero’s Library. Choose another one.")) }
                 let hasFonts = await Task.detached { current.map { !FileManager.default.fileExists(atPath: $0.path) || ActivationEngine.hasFontFiles(in: $0) } ?? false }.value
                 if reconnect, let problem = await sync.service?.checkFolder(shared) {
                     sync.status = .problem(problem)

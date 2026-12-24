@@ -21,10 +21,19 @@ public struct SyncPlace: Hashable, Sendable {
         return lstat(url.path, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR
     }
 
+    public static func displayPath(_ path: String, home: String = NSHomeDirectory()) -> String {
+        let drive = home + "/Library/Mobile Documents/com~apple~CloudDocs/"
+        let storage = home + "/Library/CloudStorage/"
+        if path.hasPrefix(drive) { return String(localized: "iCloud Drive") + "/" + path.dropFirst(drive.count) }
+        if path.hasPrefix(storage) { return String(path.dropFirst(storage.count)) }
+        if path.hasPrefix(home + "/Dropbox/") { return String(path.dropFirst(home.count + 1)) }
+        return (path as NSString).abbreviatingWithTildeInPath
+    }
+
     public static func services(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [Self] {
         var places: [Self] = []
         let drive = home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
-        if directory(drive) { places.append(Self(name: "iCloud Drive", url: drive)) }
+        if directory(drive) { places.append(Self(name: String(localized: "iCloud Drive"), url: drive)) }
         let providers = directories(home.appendingPathComponent("Library/CloudStorage")) + [home.appendingPathComponent("Dropbox")]
         for url in providers where directory(url) {
             let folder = url.lastPathComponent
