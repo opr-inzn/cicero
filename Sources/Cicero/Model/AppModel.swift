@@ -2,6 +2,7 @@ import AppKit
 import CoreText
 import Observation
 import Network
+import os
 import CiceroCore
 
 struct SelectedStyle: Hashable {
@@ -855,7 +856,7 @@ final class AppModel {
     }
 
     @concurrent
-    private nonisolated func prepare(_ library: Library) async -> (key: FontRow.DetailsKey, details: [String: FontRow.Details])? {
+    nonisolated func prepare(_ library: Library) async -> (key: FontRow.DetailsKey, details: [String: FontRow.Details])? {
         let (searches, trees, rows) = await MainActor.run { (!appliedSearch.isEmpty, folderTreePreparation(), fontRowPreparation(for: library.families.count)) }
         if searches { library.prepareSearch() }
         Self.prepareFolderTrees(in: library, folders: trees.folders, expanded: trees.expanded)
@@ -941,6 +942,24 @@ final class AppModel {
         guard !paths.isEmpty || pendingScope != nil else { return }
         if runningOperations > 0 { queueArrivals(paths) }
         else { rescan(changes: paths) }
+    }
+
+    func clearHeldScanScope() {
+        heldScope = nil
+        pendingScope = nil
+    }
+
+    func adoptScanned(_ scanned: Library, rows: (key: FontRow.DetailsKey, details: [String: FontRow.Details])?, changes: Library.ActivationChanges) {
+        guard runningScan == nil else {
+            rescan()
+            return
+        }
+        scanCount += 1
+        let id = scanCount
+        lastScan = Date()
+        adoptFontRowDetails(rows)
+        if syncOn, data.fontLibrary != nil { scannedShared = true }
+        apply(scanned, scan: id, changes: changes)
     }
 
     private func finishScan(_ id: Int) {
@@ -1238,8 +1257,16 @@ final class AppModel {
         let onlineOnly = Set(library.onlineOnlyFamilies.values.joined())
         let coverage = coverage
         let stamps = scanner.knownStamps()
+        let throttle = OSAllocatedUnfairLock(initialState: ContinuousClock.Instant.now - .seconds(1))
         let report: @Sendable (Int, Int) -> Void = { [weak self] done, total in
             guard let self else { return }
+            let send = done == total || throttle.withLock { last in
+                let now = ContinuousClock.now
+                guard now - last >= .milliseconds(100) else { return false }
+                last = now
+                return true
+            }
+            guard send else { return }
             Task { @MainActor in
                 guard self.coverageRun == run else { return }
                 self.coverageProgress = WorkProgress(done: done, total: total)
@@ -1282,8 +1309,16 @@ final class AppModel {
         let measurements = measurements
         let stamps = scanner.knownStamps()
         measuredAtRefresh = 0
+        let throttle = OSAllocatedUnfairLock(initialState: ContinuousClock.Instant.now - .seconds(1))
         let report: @Sendable (Int, Int) -> Void = { [weak self] done, total in
             guard let self else { return }
+            let send = done == total || throttle.withLock { last in
+                let now = ContinuousClock.now
+                guard now - last >= .milliseconds(100) else { return false }
+                last = now
+                return true
+            }
+            guard send else { return }
             Task { @MainActor in
                 guard self.measurementRun == run else { return }
                 self.measurementProgress = WorkProgress(done: done, total: total)

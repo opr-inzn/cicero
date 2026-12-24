@@ -109,7 +109,7 @@ struct ImportProgress: View {
             case .reading(let done, let total):
                 ProgressView(value: Double(done), total: Double(max(total, 1)))
                 Text("Reading fonts, \(done.plain) of \(total.plain)…")
-            case .starting:
+            case .starting, .preparing:
                 ProgressView()
                 Text(starting)
             case .stopping:

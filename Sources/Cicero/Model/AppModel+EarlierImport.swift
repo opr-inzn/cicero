@@ -57,8 +57,11 @@ extension AppModel {
             .filter { $0.hasPrefix(prefix) }.sorted()
     }
 
-    private func earlierImportFiles(in folder: WatchedFolder) -> [String] {
-        earlierImportCandidates(in: folder).filter { FileManager.default.fileExists(atPath: $0) }
+    private func earlierImportFiles(in folder: WatchedFolder) async -> [String] {
+        let candidates = earlierImportCandidates(in: folder)
+        return await Task.detached(priority: .userInitiated) {
+            candidates.filter { FileManager.default.fileExists(atPath: $0) }
+        }.value
     }
 
     func isOnWhereItIs(_ face: LibraryFace) -> Bool {
@@ -74,7 +77,7 @@ extension AppModel {
         var files: [String] = []
         var unlisted: [String] = []
         await enqueued { model in
-            files = model.earlierImportFiles(in: prompt.folder)
+            files = await model.earlierImportFiles(in: prompt.folder)
             unlisted = model.library.onlineOnlyFiles[prompt.folder.id] ?? []
         }
         if Task.isCancelled { return nil }
@@ -87,7 +90,7 @@ extension AppModel {
         }
         var onFiles = Set<String>()
         await enqueued { model in
-            files = model.earlierImportFiles(in: prompt.folder)
+            files = await model.earlierImportFiles(in: prompt.folder)
             unlisted = model.library.onlineOnlyFiles[prompt.folder.id] ?? []
             onFiles = Set(model.library.faces(inFiles: Set(files)).filter { model.isOnWhereItIs($0) }.map(\.face.path))
         }
@@ -109,7 +112,9 @@ extension AppModel {
         // Every file has to be in: a location whose fonts aren't all copied would lose some as it goes.
         let missing = files.filter { installed.placed[$0] == nil }
         guard missing.isEmpty else {
-            for path in installed.new { try? FileManager.default.removeItem(atPath: path) }
+            await Task.detached {
+                for path in installed.new { try? FileManager.default.removeItem(atPath: path) }
+            }.value
             showToast(missing.count == 1 ? String(localized: "Couldn’t copy “\((missing[0] as NSString).lastPathComponent)”, so nothing changed")
                 : String(localized: "Couldn’t copy \(missing.count.plain) font files, so nothing changed"))
             return nil

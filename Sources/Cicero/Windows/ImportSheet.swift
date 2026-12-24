@@ -1,4 +1,5 @@
 import CiceroCore
+import os
 import SwiftUI
 
 struct ImportSheet: View {
@@ -6,17 +7,14 @@ struct ImportSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var choices: ImportChoices
-    @State private var stage: ImportStage?
+    @State private var progress: Progress?
     @State private var task: Task<Void, Never>?
     @State private var summary: ImportSummary?
     @State private var appIsOpen = false
     @State private var isRereading = false
     @State private var rereading: Task<Void, Never>?
-    @State private var copies: Copies?
-    @State private var candidates: [(path: String, source: String)] = []
+    @State private var copySummary: CopySummary?
     @State private var isLooking = true
-    @State private var onlineOnly: Set<String> = []
-    @State private var estimate = CopyTimeEstimate(intoFontsFolder: true)
     @State private var choseFontLibrary = false
     @State private var contentHeight: CGFloat?
     @State private var headerHeight: CGFloat = 0
@@ -44,26 +42,24 @@ struct ImportSheet: View {
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
                 }
                 .frame(height: contentHeight.map { min($0, max(0, 640 - headerHeight - 70)) })
-                .disabled(stage != nil)
+                .disabled(progress != nil)
                 Divider()
                 footer
             }
         }
         .frame(width: 600)
-        .interactiveDismissDisabled(stage != nil)
+        .interactiveDismissDisabled(progress != nil)
         .onAppear { appIsOpen = isAppRunning }
         .onDisappear { rereading?.cancel() }
         .onChange(of: prompt.id) {
-            copies = nil
-            candidates = []
-            onlineOnly = []
+            copySummary = nil
         }
         .task(id: "\(prompt.id) \(model.data.installsIntoFontLibrary)") { await findCopies() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { note in
-            if isOtherApp(note), stage == nil, summary == nil { appIsOpen = isAppRunning }
+            if isOtherApp(note), progress == nil, summary == nil { appIsOpen = isAppRunning }
         }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { note in
-            guard isOtherApp(note), stage == nil, summary == nil else { return }
+            guard isOtherApp(note), progress == nil, summary == nil else { return }
             appIsOpen = isAppRunning
             if !appIsOpen { reread() }
         }
@@ -133,7 +129,7 @@ struct ImportSheet: View {
                 Text(prompt.origin).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 Button("Choose Another") { model.chooseImportFile(for: prompt.source) }
                     .buttonStyle(.link)
-                    .disabled(stage != nil)
+                    .disabled(progress != nil)
             }
             if appIsOpen { quitBanner.padding(.top, 10) }
         }
@@ -149,7 +145,7 @@ struct ImportSheet: View {
     private var sections: some View {
         if library.fontFolder != nil || !library.otherFiles.isEmpty {
             section(String(localized: "Fonts")) {
-                Text(copies != nil && toCopy.isEmpty ? "They’re in your library already. \(appName)’s own files stay where they are."
+                Text(copySummary != nil && !hasAnythingToCopy ? "They’re in your library already. \(appName)’s own files stay where they are."
                     : model.data.installsIntoFontLibrary ? "They’re copied into Cicero’s Library. \(appName)’s own files stay where they are."
                     : "They’re copied into your Fonts folder. \(appName)’s own files stay where they are.")
                     .font(.callout)
@@ -157,16 +153,16 @@ struct ImportSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 20)
                     .padding(.bottom, 2)
-                if stage == nil, copies != nil, case let online = picked.intersection(onlineOnly).count, online > 0 {
+                if progress == nil, copySummary != nil, case let online = pickedOnlineCount, online > 0 {
                     Text(online == 1 ? "1 file is online only. Cicero downloads it first, so these numbers can change."
-                        : "\(online.plain) files are online only. Cicero downloads them first, so these numbers can change.")
+                        : "\(online.plain) files are online only. Cicero downloads it first, so these numbers can change.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 20)
                         .padding(.bottom, 2)
                 }
-                if stage == nil, copies != nil, case let count = copyingCount,
+                if progress == nil, copySummary != nil, case let count = copyingCount,
                    FontLibraryOffer.isShown(count: count, chose: choseFontLibrary, installsIntoFontLibrary: model.data.installsIntoFontLibrary) {
                     FontLibraryOffer(count: count, chose: $choseFontLibrary)
                         .padding(.horizontal, 20)
@@ -265,8 +261,8 @@ struct ImportSheet: View {
 
     private var footer: some View {
         HStack(spacing: 12) {
-            if let stage {
-                ImportProgress(stage: stage, starting: String(localized: "Importing…"), estimate: estimate, stacked: false)
+            if let progress {
+                ProgressLine(progress: progress)
             } else if isRereading {
                 ProgressView().controlSize(.small)
                 Text("Reading \(appName)’s library…").font(.callout).foregroundStyle(.secondary)
@@ -282,28 +278,70 @@ struct ImportSheet: View {
             Spacer()
             // While fonts are copied, the task closes the sheet once it has stopped: closing it discards the unzipped backup, which a copy may still be reading.
             Button("Cancel", role: .cancel) {
-                if let task { stage = .stopping; task.cancel() } else { dismiss() }
+                if let task { progress?.stage = .stopping; task.cancel() } else { dismiss() }
             }
-            .disabled(stage.map { !$0.canStop } ?? false)
+            .disabled(progress?.canStop == false)
             Button("Import") { start() }
                 .keyboardShortcut(.defaultAction)
-                .disabled(stage != nil || !hasChoice || isWaiting || (isLooking && (library.fontFolder != nil || !library.otherFiles.isEmpty)))
+                .disabled(progress != nil || !hasChoice || isWaiting || (isLooking && (library.fontFolder != nil || !library.otherFiles.isEmpty)))
         }
         .padding(16)
     }
 
+    @Observable fileprivate final class Progress {
+        var stage = ImportStage.starting {
+            didSet { if canStop != stage.canStop { canStop = stage.canStop } }
+        }
+        var canStop = false
+        var estimate: CopyTimeEstimate
+
+        init(intoFontsFolder: Bool) {
+            estimate = CopyTimeEstimate(intoFontsFolder: intoFontsFolder)
+        }
+    }
+
+    private struct ProgressLine: View {
+        let progress: Progress
+
+        var body: some View {
+            ImportProgress(stage: progress.stage, starting: String(localized: "Importing…"), estimate: progress.estimate, stacked: false)
+        }
+    }
+
     private func start() {
-        stage = .starting
         let choices = choices
-        estimate = CopyTimeEstimate(intoFontsFolder: !model.data.installsIntoFontLibrary)
+        let precomputed = copySummary?.reusablePlan
+        let progress = Progress(intoFontsFolder: !model.data.installsIntoFontLibrary)
+        self.progress = progress
+        let throttle = OSAllocatedUnfairLock(initialState: (time: 0.0, copying: false))
         task = Task {
-            let result = await model.performImport(prompt, choices: choices) { stage in
+            let result = await model.performImport(prompt, choices: choices, precomputedPlan: precomputed) { stage in
                 let now = ProcessInfo.processInfo.systemUptime
+                let shouldSend: Bool = switch stage {
+                case .copying(let done, let total):
+                    done == 0 || done >= total || throttle.withLock { state in
+                        guard !state.copying || now - state.time >= 0.08 else { return false }
+                        state = (now, true)
+                        return true
+                    }
+                case .reading(let done, let total):
+                    done == 0 || done >= total || throttle.withLock { state in
+                        guard !state.copying || now - state.time >= 0.08 else { return false }
+                        state = (now, true)
+                        return true
+                    }
+                default:
+                    throttle.withLock { state in
+                        state = (now, false)
+                        return true
+                    }
+                }
+                guard shouldSend else { return }
                 Task { @MainActor in
                     guard self.summary == nil else { return }
-                    guard self.stage != .stopping else { return }
-                    if case .copying(let done, _) = stage { self.estimate.note(done: done, at: now) }
-                    self.stage = stage
+                    guard progress.stage != .stopping else { return }
+                    if case .copying(let done, _) = stage { progress.estimate.note(done: done, at: now) }
+                    progress.stage = stage
                 }
             }
             task = nil
@@ -371,28 +409,38 @@ struct ImportSheet: View {
 
     private var activateDetail: String {
         let count = library.active.count
-        var sentences = [copies != nil && toCopy.isEmpty
+        var sentences = [copySummary != nil && !hasAnythingToCopy
             ? count == 1 ? String(localized: "1 style, activated.") : String(localized: "\(count.plain) styles, activated.")
             : count == 1 ? String(localized: "1 style, activated once they’re copied.") : String(localized: "\(count.plain) styles, activated once they’re copied.")]
-        if model.data.installsIntoFontLibrary { sentences.append(String(localized: "Microsoft Office can’t use fonts in Cicero’s Library.")) }
+        if model.data.installsIntoFontLibrary && !model.officeEnabled {
+            sentences.append(String(localized: "Microsoft Office can’t use fonts in Cicero’s Library."))
+        }
         if !prompt.waitsForQuit { sentences.append(String(localized: "Quit \(appName) first so they aren’t active twice.")) }
         return sentences.joined(separator: " ")
     }
 
-    private var picked: Set<String> {
-        let all = Set(candidates.map(\.path))
-        var picked = Set<String>()
-        if choices.fontFolder, let folder = library.fontFolder { picked.formUnion(all.filter { $0.hasPrefix(folder + "/") }) }
-        if choices.otherFiles { picked.formUnion(library.otherFiles.filter(all.contains)) }
-        return picked
+    private var hasAnythingToCopy: Bool {
+        (copySummary?.totalToCopy ?? 0) > 0
+    }
+
+    private var pickedOnlineCount: Int {
+        guard let copySummary else { return 0 }
+        switch (choices.fontFolder && library.fontFolder != nil, choices.otherFiles && !library.otherFiles.isEmpty) {
+        case (true, true): return copySummary.onlineBoth
+        case (true, false): return copySummary.onlineFontFolder
+        case (false, true): return copySummary.onlineOtherFiles
+        case (false, false): return 0
+        }
     }
 
     private var copyingCount: Int {
-        let picked = picked
-        let copies = self.copies ?? Copies()
-        let copied = picked.filter { !copies.inAlready.contains($0) && copies.sameAs[$0] == nil }
-        let standingIn = Set(picked.compactMap { copies.sameAs[$0] }.filter { !picked.contains($0) })
-        return copied.count + standingIn.count
+        guard let copySummary else { return 0 }
+        switch (choices.fontFolder && library.fontFolder != nil, choices.otherFiles && !library.otherFiles.isEmpty) {
+        case (true, true): return copySummary.copyingBoth
+        case (true, false): return copySummary.copyingFontFolder
+        case (false, true): return copySummary.copyingOtherFiles
+        case (false, false): return 0
+        }
     }
 
     private var classificationsDetail: String {
@@ -405,18 +453,24 @@ struct ImportSheet: View {
     }
 
     private func commonFolder(_ paths: [String]) -> String {
-        let folders = paths.map { ($0 as NSString).deletingLastPathComponent }
-        return ((folders.first ?? "") as NSString).abbreviatingWithTildeInPath
+        let folder = ((paths.first ?? "") as NSString).deletingLastPathComponent
+        return (folder as NSString).abbreviatingWithTildeInPath
     }
 
-    private var toCopy: Set<String> {
-        let copies = self.copies ?? Copies()
-        return Set(candidates.map(\.path)).subtracting(copies.inAlready).subtracting(copies.sameAs.keys)
-    }
-
-    private struct Copies {
-        var inAlready: Set<String> = []
-        var sameAs: [String: String] = [:]
+    private struct CopySummary: Sendable {
+        let totalToCopy: Int
+        let fontFolderCopying: Int
+        let fontFolderSame: Int
+        let otherFilesCopying: Int
+        let otherFilesSame: Int
+        let otherFilesFolders: [String]
+        let onlineBoth: Int
+        let onlineFontFolder: Int
+        let onlineOtherFiles: Int
+        let copyingBoth: Int
+        let copyingFontFolder: Int
+        let copyingOtherFiles: Int
+        let reusablePlan: ImportCopyPlan
     }
 
     private func findCopies() async {
@@ -425,31 +479,81 @@ struct ImportSheet: View {
         let library = library
         let baseData = model.data
         let locations = model.locations
+        let installsIntoFontLibrary = baseData.installsIntoFontLibrary
         var all = choices
         all.fontFolder = true
         all.otherFiles = true
-        let work = Task.detached(priority: .userInitiated) {
+        let work = Task.detached(priority: .userInitiated) { () -> CopySummary in
             var data = baseData
             let files = LibraryImport.fontFiles(library, choices: all, data: &data, locations: locations)
-            let sources = Set(Reachability.onlineOnly(among: files.map(\.source)).paths)
-            let online = Set(files.filter { sources.contains($0.source) }.map(\.path))
-            let plan = engine.copyPlan(files.map(\.source))
-            return (files: files, plan: plan, online: online)
+            let sources = files.map(\.source)
+            let onlineSources = Set(Reachability.onlineOnly(among: sources).paths)
+            let online = Set(files.filter { onlineSources.contains($0.source) }.map(\.path))
+            let plan = engine.copyPlan(sources)
+            let sourceToPath = Dictionary(files.map { ($0.source, $0.path) }, uniquingKeysWith: { first, _ in first })
+            var inAlready = Set<String>()
+            inAlready.reserveCapacity(plan.inAlready.count)
+            var sameAs: [String: String] = [:]
+            sameAs.reserveCapacity(plan.sameAs.count)
+            var allPaths = Set<String>()
+            allPaths.reserveCapacity(files.count)
+            for file in files {
+                allPaths.insert(file.path)
+                if plan.inAlready[file.source] != nil { inAlready.insert(file.path) }
+                if let canonical = plan.sameAs[file.source], let canonicalPath = sourceToPath[canonical] {
+                    sameAs[file.path] = canonicalPath
+                }
+            }
+            let toCopy = allPaths.subtracting(inAlready).subtracting(sameAs.keys)
+            let folderPrefix = library.fontFolder.map { $0 + "/" }
+            let fontFolderPaths: Set<String> = folderPrefix.map { prefix in Set(allPaths.filter { $0.hasPrefix(prefix) }) } ?? []
+            let otherPaths = Set(library.otherFiles.filter(allPaths.contains))
+            let bothPicked = fontFolderPaths.union(otherPaths)
+            func copying(for picked: Set<String>) -> Int {
+                var direct = 0
+                var standingIn = Set<String>()
+                for path in picked {
+                    if let canonical = sameAs[path] {
+                        if !picked.contains(canonical) { standingIn.insert(canonical) }
+                    } else if !inAlready.contains(path) {
+                        direct += 1
+                    }
+                }
+                return direct + standingIn.count
+            }
+            let fontFolderCopying = folderPrefix.map { prefix in toCopy.count { $0.hasPrefix(prefix) } } ?? 0
+            let fontFolderSame = folderPrefix.map { prefix in sameAs.keys.count { $0.hasPrefix(prefix) } } ?? 0
+            let otherFilesCopying = library.otherFiles.count(where: toCopy.contains)
+            let otherFilesSame = library.otherFiles.count { sameAs[$0] != nil }
+            let folders = Dictionary(grouping: library.otherFiles) { ($0 as NSString).deletingLastPathComponent }
+                .sorted { $0.value.count != $1.value.count ? $0.value.count > $1.value.count : $0.key < $1.key }
+                .map { ($0.key as NSString).abbreviatingWithTildeInPath }
+            let namedFolders = folders.count > 3 ? Array(folders.prefix(2)) + [String(localized: "\((folders.count - 2).plain) other folders")] : folders
+            let reusable = ImportCopyPlan(sources: Set(sources), plan: plan, installsIntoFontLibrary: installsIntoFontLibrary)
+            return CopySummary(
+                totalToCopy: toCopy.count,
+                fontFolderCopying: fontFolderCopying,
+                fontFolderSame: fontFolderSame,
+                otherFilesCopying: otherFilesCopying,
+                otherFilesSame: otherFilesSame,
+                otherFilesFolders: namedFolders,
+                onlineBoth: bothPicked.intersection(online).count,
+                onlineFontFolder: fontFolderPaths.intersection(online).count,
+                onlineOtherFiles: otherPaths.intersection(online).count,
+                copyingBoth: copying(for: bothPicked),
+                copyingFontFolder: copying(for: fontFolderPaths),
+                copyingOtherFiles: copying(for: otherPaths),
+                reusablePlan: reusable
+            )
         }
         let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
         guard !Task.isCancelled else { return }
-        let files = result.files, plan = result.plan
-        candidates = files
-        onlineOnly = result.online
-        let paths = Dictionary(files.map { ($0.source, $0.path) }, uniquingKeysWith: { first, _ in first })
-        copies = Copies(inAlready: Set(files.filter { plan.inAlready[$0.source] != nil }.map(\.path)),
-                        sameAs: Dictionary(files.compactMap { file in plan.sameAs[file.source].flatMap { paths[$0] }.map { (file.path, $0) } },
-                                           uniquingKeysWith: { first, _ in first }))
+        copySummary = result
         isLooking = false
     }
 
     private func fileCount(total: Int, fromBackup: Bool, copying: Int, same: Int) -> String {
-        if copies != nil, copying + same == 0, total > 0 {
+        if copySummary != nil, copying + same == 0, total > 0 {
             return fromBackup
                 ? total == 1 ? String(localized: "1 font file from the backup, in your library already") : String(localized: "\(total.plain) font files from the backup, in your library already")
                 : total == 1 ? String(localized: "1 font file, in your library already") : String(localized: "\(total.plain) font files, in your library already")
@@ -457,7 +561,7 @@ struct ImportSheet: View {
         let files = fromBackup
             ? total == 1 ? String(localized: "1 font file from the backup") : String(localized: "\(total.plain) font files from the backup")
             : total == 1 ? String(localized: "1 font file") : String(localized: "\(total.plain) font files")
-        guard copies != nil else { return files }
+        guard copySummary != nil else { return files }
         let inAlready = total - copying - same
         var parts: [String] = []
         if inAlready > 0 { parts.append(String(localized: "\(inAlready.plain) in your library already")) }
@@ -467,8 +571,8 @@ struct ImportSheet: View {
 
     private func fontLibraryDetail(_ folder: String) -> String {
         let place = (folder as NSString).abbreviatingWithTildeInPath
-        let copying = toCopy.count { $0.hasPrefix(folder + "/") }
-        let same = (copies?.sameAs.keys).map { $0.count { $0.hasPrefix(folder + "/") } } ?? 0
+        let copying = copySummary?.fontFolderCopying ?? 0
+        let same = copySummary?.fontFolderSame ?? 0
         if let bundled = library.bundledFonts {
             return "\(place) (\(fileCount(total: bundled.files.count, fromBackup: true, copying: copying, same: same)))"
         }
@@ -476,13 +580,21 @@ struct ImportSheet: View {
     }
 
     private var otherFilesDetail: String {
-        let folders = Dictionary(grouping: library.otherFiles) { ($0 as NSString).deletingLastPathComponent }
-            .sorted { $0.value.count != $1.value.count ? $0.value.count > $1.value.count : $0.key < $1.key }
-            .map { ($0.key as NSString).abbreviatingWithTildeInPath }
-        let named = folders.count > 3 ? folders.prefix(2) + [String(localized: "\((folders.count - 2).plain) other folders")] : folders
-        let copying = library.otherFiles.count(where: toCopy.contains)
-        let same = library.otherFiles.count { copies?.sameAs[$0] != nil }
-        return "\(named.listed()) (\(fileCount(total: library.otherFiles.count, fromBackup: false, copying: copying, same: same)))"
+        let named: [String]
+        if let copySummary {
+            named = copySummary.otherFilesFolders
+        } else if library.otherFiles.count <= 200 {
+            let folders = Dictionary(grouping: library.otherFiles) { ($0 as NSString).deletingLastPathComponent }
+                .sorted { $0.value.count != $1.value.count ? $0.value.count > $1.value.count : $0.key < $1.key }
+                .map { ($0.key as NSString).abbreviatingWithTildeInPath }
+            named = folders.count > 3 ? Array(folders.prefix(2)) + [String(localized: "\((folders.count - 2).plain) other folders")] : folders
+        } else {
+            named = []
+        }
+        let copying = copySummary?.otherFilesCopying ?? 0
+        let same = copySummary?.otherFilesSame ?? 0
+        let countText = fileCount(total: library.otherFiles.count, fromBackup: false, copying: copying, same: same)
+        return named.isEmpty ? countText : "\(named.listed()) (\(countText))"
     }
 
     private func detail(_ set: ImportedSet) -> String {
