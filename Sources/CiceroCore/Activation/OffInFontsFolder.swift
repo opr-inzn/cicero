@@ -40,28 +40,54 @@ extension ActivationEngine {
             .map { locations.support.appendingPathComponent($0, isDirectory: false) }
     }
 
-    public func moveIntoFontsFolderOff(_ moves: [String: String], exactly: Bool = false, staysOn: Set<String> = [])
+    public func moveIntoFontsFolderOff(_ moves: [String: String], exactly: Bool = false, staysOn: Set<String> = [],
+                                       preservingDateAdded: Bool = true)
         async -> (placed: [String: String], failed: [String]) {
+        guard !moves.isEmpty else { return ([:], []) }
         let fm = FileManager.default
         var placed: [String: String] = [:]
         var failed: [String] = []
         let all = moves.sorted { $0.key < $1.key }
         let list = newTurningOffList()
+        var createdFolders = Set<String>()
         for start in stride(from: 0, to: all.count, by: Self.offBatchSize) {
-            var moved: [(from: String, to: String)] = []
+            var planned: [(from: String, to: URL)] = []
+            var reserved = Set<String>()
             for (from, to) in all[start..<min(start + Self.offBatchSize, all.count)] {
                 let target = Self.url(to)
-                let destination = Self.uniqueURL(for: target.lastPathComponent, in: target.deletingLastPathComponent())
+                let parent = target.deletingLastPathComponent()
+                let destination = Self.uniqueURL(for: target.lastPathComponent, in: parent, taken: reserved)
                 guard !exactly || destination.path == target.path else {
                     failed.append(from)
                     continue
                 }
+                if !createdFolders.contains(parent.path) {
+                    do {
+                        try fm.createDirectory(at: parent, withIntermediateDirectories: true)
+                        createdFolders.insert(parent.path)
+                    } catch {
+                        failed.append(from)
+                        continue
+                    }
+                }
+                reserved.insert(destination.path.lowercased())
+                planned.append((from, destination))
+            }
+            guard !planned.isEmpty else { continue }
+            let goingOff = planned.filter { !staysOn.contains($0.from) }.map(\.to.path)
+            if !goingOff.isEmpty {
                 do {
-                    try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    let goingOff = moved.filter { !staysOn.contains($0.from) }.map(\.to)
-                    // Written down before the file moves in, so a stop halfway leaves none of them on.
-                    try noteTurningOff(goingOff + (staysOn.contains(from) ? [] : [destination.path]), in: list)
-                    try move(Self.url(from), to: destination)
+                    // Written down before any file in the batch moves in, so a stop halfway leaves none of them on.
+                    try noteTurningOff(goingOff, in: list)
+                } catch {
+                    failed.append(contentsOf: planned.map(\.from))
+                    continue
+                }
+            }
+            var moved: [(from: String, to: String)] = []
+            for (from, destination) in planned {
+                do {
+                    try move(Self.url(from), to: destination, preservingDateAdded: preservingDateAdded)
                     moved.append((from, destination.path))
                 } catch {
                     failed.append(from)
@@ -83,7 +109,7 @@ extension ActivationEngine {
                 }
                 // macOS would turn on one it didn't take as soon as it noticed it, and one that won't go off is on.
                 if stillOn.contains(to) { _ = await registrar.unregister([Self.url(to)], scope: .persistent) }
-                try? move(Self.url(to), to: Self.url(from))
+                try? move(Self.url(to), to: Self.url(from), preservingDateAdded: preservingDateAdded)
                 failed.append(from)
             }
             try? fm.removeItem(at: list)
@@ -241,67 +267,159 @@ extension ActivationEngine {
         var lookedAt = TurnOffAgain()
         var lastLook = ContinuousClock.now
         var again: [String: (destination: String, source: String)] = [:]
-        var stagedFiles: [URL] = []
-        defer { for staged in stagedFiles { _ = Self.removeIfEmpty(staged.deletingLastPathComponent().path) } }
-        for start in stride(from: 0, to: total, by: Self.offBatchSize) {
-            if Task.isCancelled { break }
-            if ContinuousClock.now - lastLook > Self.lookAgainEvery {
-                await turnOffAgain(intoFontsFolderSoFar, state: &lookedAt)
-                lastLook = .now
-            }
-            progress(start, total)
-            var intoFontsFolder: [String: String] = [:]
-            var sources: [String: String] = [:]
-            for (path, folder) in plan.toCopy[start..<min(start + Self.offBatchSize, total)] {
-                let name = (path as NSString).lastPathComponent
-                let same = folder.appendingPathComponent(name, isDirectory: false)
-                // Copied into Cicero's staging folder first and moved in from there, so a Fonts folder never has half a file.
-                let staged: URL
-                do {
-                    staged = try newStagedFile(named: name)
-                    stagedFiles.append(staged)
-                    try fm.copyItem(at: Self.realFile(Self.url(path)), to: staged)
-                    // Without the original's quarantine tag: with it, fontworker opens the quarantine database for each file it reads (and fails), so slowly that fontd reads the Fonts folder again and again.
-                    removexattr(staged.path, "com.apple.quarantine", 0)
-                } catch {
-                    continue
-                }
-                if folder == locations.userFonts {
-                    intoFontsFolder[staged.path] = same.path
-                    sources[staged.path] = path
-                    if onSources.contains(path) { stagedOn.insert(staged.path) }
-                    continue
-                }
-                let destination = Self.uniqueURL(for: name, in: folder)
-                do {
-                    try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-                    try fm.moveItem(at: staged, to: destination)
-                    placed[path] = destination.path
-                    new.append(destination.path)
-                } catch {
-                    Self.removeStaged(staged)
-                }
-            }
-            let moved = await moveIntoFontsFolderOff(intoFontsFolder, staysOn: stagedOn)
-            for (staged, destination) in moved.placed {
-                guard let source = sources[staged] else { continue }
-                placed[source] = destination
-                new.append(destination)
-                if stagedOn.contains(staged) {
-                    onSoFar.append(destination)
+        var done = 0
+        var lastProgress = ContinuousClock.now
+        if total > 0 { progress(0, total) }
+
+        let toLibrary = plan.toCopy.filter { $0.folder != locations.userFonts }
+        let toFontsFolder = plan.toCopy.filter { $0.folder == locations.userFonts }
+
+        if !toLibrary.isEmpty, !Task.isCancelled {
+            var groups: [(folder: URL, paths: [String])] = []
+            var groupIndex: [String: Int] = [:]
+            for (path, folder) in toLibrary {
+                let key = Self.nameKey(folder.path)
+                if let idx = groupIndex[key] {
+                    groups[idx].paths.append(path)
                 } else {
-                    intoFontsFolderSoFar.append(destination)
-                    Self.keepOff([destination])
+                    groupIndex[key] = groups.count
+                    groups.append((folder, [path]))
                 }
             }
-            for staged in moved.failed {
-                if let source = sources[staged], let destination = intoFontsFolder[staged] { again[staged] = (destination, source) }
+            let workers = min(8, max(2, ProcessInfo.processInfo.activeProcessorCount))
+            await withTaskGroup(of: (copied: [(source: String, destination: String)], count: Int).self) { group in
+                var pending = groups.makeIterator()
+                func addNext() {
+                    guard !Task.isCancelled, let entry = pending.next() else { return }
+                    group.addTask {
+                        let fm = FileManager.default
+                        guard (try? fm.createDirectory(at: entry.folder, withIntermediateDirectories: true)) != nil else {
+                            return ([], entry.paths.count)
+                        }
+                        var copied: [(String, String)] = []
+                        copied.reserveCapacity(entry.paths.count)
+                        var reserved = Set<String>()
+                        var processed = 0
+                        for path in entry.paths {
+                            if Task.isCancelled { break }
+                            processed += 1
+                            let name = (path as NSString).lastPathComponent
+                            let destination = Self.uniqueURL(for: name, in: entry.folder, taken: reserved)
+                            let temp = entry.folder.appendingPathComponent(Self.movingPrefix + UUID().uuidString, isDirectory: false)
+                            do {
+                                try fm.copyItem(at: Self.realFile(Self.url(path)), to: temp)
+                                // Without the original's quarantine tag: with it, fontworker opens the quarantine database for each file it reads (and fails), so slowly that fontd reads the Fonts folder again and again.
+                                removexattr(temp.path, "com.apple.quarantine", 0)
+                                Self.unlock(temp)
+                                guard Self.renameExclusively(temp.path, to: destination.path) else {
+                                    try? fm.removeItem(at: temp)
+                                    continue
+                                }
+                                reserved.insert(destination.path.lowercased())
+                                copied.append((path, destination.path))
+                            } catch {
+                                try? fm.removeItem(at: temp)
+                            }
+                        }
+                        if copied.isEmpty { _ = Self.removeIfEmpty(entry.folder.path) }
+                        return (copied, processed)
+                    }
+                }
+                for _ in 0..<workers { addNext() }
+                for await batch in group {
+                    for item in batch.copied {
+                        placed[item.source] = item.destination
+                        new.append(item.destination)
+                    }
+                    done += batch.count
+                    if ContinuousClock.now - lastProgress >= .milliseconds(50) {
+                        lastProgress = .now
+                        progress(done, total)
+                    }
+                    addNext()
+                }
+            }
+        }
+
+        var runStaging: URL?
+        var extraStagingDirs: [URL] = []
+        if !toFontsFolder.isEmpty, !Task.isCancelled {
+            let folder = locations.support.appendingPathComponent("Staging", isDirectory: true)
+                .appendingPathComponent(UUID().uuidString, isDirectory: true)
+            let stagingReady = (try? fm.createDirectory(at: folder, withIntermediateDirectories: true)) != nil
+            if stagingReady {
+                runStaging = folder
+                var usedInRun = Set<String>()
+                var collisionIndex = 0
+                for start in stride(from: 0, to: toFontsFolder.count, by: Self.offBatchSize) {
+                    if Task.isCancelled { break }
+                    if ContinuousClock.now - lastLook > Self.lookAgainEvery {
+                        await turnOffAgain(intoFontsFolderSoFar, state: &lookedAt)
+                        lastLook = .now
+                    }
+                    if start > 0 || done > 0 { progress(done, total) }
+                    let slice = Array(toFontsFolder[start..<min(start + Self.offBatchSize, toFontsFolder.count)])
+                    var stagePlan: [(source: String, staged: URL, destination: String)] = []
+                    stagePlan.reserveCapacity(slice.count)
+                    for (path, dir) in slice {
+                        let name = (path as NSString).lastPathComponent
+                        let same = dir.appendingPathComponent(name, isDirectory: false).path
+                        let key = Self.nameKey(name)
+                        let staged: URL
+                        if usedInRun.insert(key).inserted {
+                            staged = folder.appendingPathComponent(name, isDirectory: false)
+                        } else {
+                            collisionIndex += 1
+                            let sub = folder.appendingPathComponent(String(collisionIndex), isDirectory: true)
+                            guard (try? fm.createDirectory(at: sub, withIntermediateDirectories: true)) != nil else { continue }
+                            extraStagingDirs.append(sub)
+                            staged = sub.appendingPathComponent(name, isDirectory: false)
+                        }
+                        stagePlan.append((path, staged, same))
+                    }
+                    // Copied into Cicero's staging folder first and moved in from there, so a Fonts folder never has half a file.
+                    let stagedResults: [(source: String, staged: String, destination: String)?] = stagePlan.concurrentMap { item in
+                        do {
+                            try FileManager.default.copyItem(at: Self.realFile(Self.url(item.source)), to: item.staged)
+                            // Without the original's quarantine tag: with it, fontworker opens the quarantine database for each file it reads (and fails), so slowly that fontd reads the Fonts folder again and again.
+                            removexattr(item.staged.path, "com.apple.quarantine", 0)
+                            return (item.source, item.staged.path, item.destination)
+                        } catch {
+                            try? FileManager.default.removeItem(at: item.staged)
+                            return nil
+                        }
+                    }
+                    var intoFontsFolder: [String: String] = [:]
+                    var sources: [String: String] = [:]
+                    for result in stagedResults {
+                        guard let result else { continue }
+                        intoFontsFolder[result.staged] = result.destination
+                        sources[result.staged] = result.source
+                        if onSources.contains(result.source) { stagedOn.insert(result.staged) }
+                    }
+                    let moved = await moveIntoFontsFolderOff(intoFontsFolder, staysOn: stagedOn, preservingDateAdded: false)
+                    for (staged, destination) in moved.placed {
+                        guard let source = sources[staged] else { continue }
+                        placed[source] = destination
+                        new.append(destination)
+                        if stagedOn.contains(staged) {
+                            onSoFar.append(destination)
+                        } else {
+                            intoFontsFolderSoFar.append(destination)
+                            Self.keepOff([destination])
+                        }
+                    }
+                    for staged in moved.failed {
+                        if let source = sources[staged], let destination = intoFontsFolder[staged] { again[staged] = (destination, source) }
+                    }
+                    done += slice.count
+                }
             }
         }
         if !again.isEmpty, !Task.isCancelled {
             var patient = self
             patient.confirmationWait = max(confirmationWait, Self.retryWait)
-            let moved = await patient.moveIntoFontsFolderOff(again.mapValues(\.destination), staysOn: stagedOn)
+            let moved = await patient.moveIntoFontsFolderOff(again.mapValues(\.destination), staysOn: stagedOn, preservingDateAdded: false)
             for (staged, destination) in moved.placed {
                 guard let source = again[staged]?.source else { continue }
                 placed[source] = destination
@@ -314,7 +432,9 @@ extension ActivationEngine {
                 }
             }
         }
-        for staged in again.keys { Self.removeStaged(Self.url(staged)) }
+        for staged in again.keys { try? fm.removeItem(atPath: staged) }
+        for dir in extraStagingDirs { _ = Self.removeIfEmpty(dir.path) }
+        if let runStaging { _ = Self.removeIfEmpty(runStaging.path) }
         // In a task of its own, also once cancelled, as the copies stay: in a cancelled task the waits would be cut short.
         let cancelled = Task.isCancelled
         let turningOff = cancelled && !keepOnWhenCancelled ? onSoFar : []
@@ -623,8 +743,8 @@ extension ActivationEngine {
 
     private var movingNotes: URL { locations.support.appendingPathComponent("Moving", isDirectory: true) }
 
-    func move(_ from: URL, to: URL) throws {
-        try Self.moveItem(from, to: to, notes: movingNotes)
+    func move(_ from: URL, to: URL, preservingDateAdded: Bool = true) throws {
+        try Self.moveItem(from, to: to, notes: movingNotes, preservingDateAdded: preservingDateAdded)
     }
 
     func removeHalfCopiesOfMoves() {
@@ -642,10 +762,10 @@ extension ActivationEngine {
         }
     }
 
-    static func moveItem(_ from: URL, to: URL, notes: URL? = nil) throws {
+    static func moveItem(_ from: URL, to: URL, notes: URL? = nil, preservingDateAdded: Bool = true) throws {
         let fm = FileManager.default
         // macOS sets a file's Date Added anew when it moves into another folder.
-        let added = dateAdded(of: from)
+        let added = preservingDateAdded ? dateAdded(of: from) : nil
         if !renameExclusively(from.path, to: to.path) {
             let error = errno
             // Never a folder onto another disk: deleting one could stop partway, and taking the copy back out would then lose the files only it has.
