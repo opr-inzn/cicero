@@ -156,13 +156,10 @@ extension WriteDispatcher {
         }
         if journal != nil { ActivationJournal.remove(support: support) }
         if hasMoves { AppFolderMoves.remove(support: support) }
-        if !data.records.unsettled.isEmpty {
-            let settled = await engine.settle(records: data.records)
-            data.records = settled.records
-            store.save(data)
-            guard store.flush(durably: true) else {
-                throw CommandError(.failed, String(localized: "Couldn’t save recovered changes. Check the disk and try again."))
-            }
+        if !data.records.unsettled.isEmpty || data.records.pendingOffice != nil || data.records.officePreference != nil {
+            let outcome = await ActivationRunner.run([:], store: store, engine: engine, current: { data }, publish: { data = $0 },
+                                                     defaults: environment.defaults)
+            guard outcome.saved, outcome.result.failed.isEmpty else { throw CommandError(.failed, outcome.result.message) }
         }
     }
 }
@@ -212,49 +209,20 @@ final class ClosedAppWriter: Writer {
             let result = await engine.activateTemporarily(faces, records: data.records)
             return await finish(result)
         }
-        var records = data.records
-        let resolved = engine.resolveActivationTargets(faces, records: &records)
-        if records != data.records { data.records = records }
-        let targets = resolved.targets
-        if targets.contains(where: { data.records.appFolderOrigins[$0.face.path] != nil }) {
-            let result = await engine.activate(faces, method: .inPlace, records: data.records)
-            return await finish(result)
-        }
-        let wishes = Dictionary(targets.map { ($0.face.path, UnsettledEntry.capture($0.face.path, wantOn: true)) }, uniquingKeysWith: { _, n in n })
-        var result = try await runWanted(wishes, faces: resolved.versions, turningOn: true)
-        result.switched = resolved.switched
-        return result
+        return try await change(faces, on: true)
     }
 
     func deactivate(_ faces: [LibraryFace]) async throws -> ActivationResult {
-        let appMoves = faces.contains { $0.app != nil && data.records.appFolderOrigins[$0.face.path] == nil }
-        if appMoves {
-            let result = await engine.deactivate(faces, records: data.records)
-            return await finish(result)
-        }
-        var wishes: [String: UnsettledEntry] = [:]
-        for face in faces where !face.isAdobeFonts {
-            wishes[face.face.path] = UnsettledEntry.capture(face.face.path, wantOn: false)
-        }
-        return try await runWanted(wishes, faces: faces, turningOn: false)
+        try await change(faces, on: false)
     }
 
-    private func runWanted(_ wishes: [String: UnsettledEntry], faces: [LibraryFace], turningOn: Bool) async throws -> ActivationResult {
-        guard !wishes.isEmpty else {
-            return ActivationResult(records: data.records, succeeded: 0, failed: [], message: "")
-        }
-        let before = data
-        data.records.unsettled.merge(wishes) { _, newer in newer }
-        store.save(data)
-        guard store.flush(durably: true) else {
-            data = before
-            throw CommandError(.failed, "Couldn’t save pending changes in \(environment.userDataURL.path) before updating fonts, so nothing changed. Check that the disk has space and can be written to.")
-        }
-        let settled = await engine.settle(Set(wishes.keys), records: data.records)
-        let succeeded = turningOn ? settled.confirmedOn.count : settled.confirmedOff.count
-        let failed = settled.failed.sorted()
-        let result = ActivationResult(records: settled.records, succeeded: succeeded, failed: failed, message: settled.message)
-        return await finish(result)
+    private func change(_ faces: [LibraryFace], on: Bool) async throws -> ActivationResult {
+        let result = await ActivationRunner.change(faces, on: on, store: store, engine: engine, current: { self.data },
+                                                   publish: { self.data = $0 })
+        guard !store.isReadOnly else { throw CommandError(.failed, store.readOnlyMessage) }
+        activated = true
+        if data.records != result.records { return await finish(result) }
+        return result
     }
 
     func addLocation(_ url: URL) async throws {

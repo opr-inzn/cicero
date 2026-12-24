@@ -95,6 +95,9 @@ extension ActivationEngine {
                     })
                     let beforeOn = confirmedOn
                     try await settleOn(waveOn, records: &updated, confirmedOn: &confirmedOn, failed: &failed, conflicts: &conflicts)
+                    let promoted = waveOn.map(\.path).filter { confirmedOn.contains($0) && updated.temporary[$0] != nil }
+                    let stuck = await endSessionRegistrations(for: promoted, records: &updated, failed: &failed)
+                    confirmedOn.subtract(stuck)
                     newlyActivated.formUnion(confirmedOn.subtracting(beforeOn).subtracting(alreadyOn))
                     done += waveOn.count
                     progress?(done, total)
@@ -156,7 +159,7 @@ extension ActivationEngine {
     }
 
     @concurrent
-    public func reconcileLate(_ paths: Set<String>, records: ActivationRecords) async -> Set<String> {
+    public func reconcileLate(_ paths: Set<String>, records: ActivationRecords, activeInFonts: Set<String> = []) async -> Set<String> {
         guard !paths.isEmpty else { return [] }
         var wantedPersistent = Set(records.inPlace.filter { records.office[$0] == nil })
         for (source, copy) in records.office where records.inPlace.contains(source) { wantedPersistent.insert(copy.path) }
@@ -164,15 +167,18 @@ extension ActivationEngine {
             wantedPersistent.insert(source)
             if let copy = records.office[source] { wantedPersistent.insert(copy.path) }
         }
-        let ownedCopyPaths = Set(records.office.values.map(\.path))
-        let unwanted = paths.filter { path in
-            guard !wantedPersistent.contains(path) else { return false }
-            if isInsideFontsFolder(path), !ownedCopyPaths.contains(path), records.unsettled[path]?.wantOn != false { return false }
-            return registrar.isActive(Self.url(path), scope: .persistent)
-        }.sorted()
-        guard !unwanted.isEmpty else { return [] }
-        let stuck = await registrar.unregister(unwanted.map(Self.url), scope: .persistent)
-        return Set(unwanted.filter { stuck.contains($0) || registrar.isActive(Self.url($0), scope: .persistent) })
+        wantedPersistent.formUnion(activeInFonts.intersection(paths))
+        let missing = paths.intersection(wantedPersistent).filter { !registrar.isActive(Self.url($0), scope: .persistent) && Self.exists($0) }
+        var failed = await registerAndConfirm(Array(missing), scope: .persistent)
+        let unwanted = paths.subtracting(wantedPersistent).filter { registrar.isActive(Self.url($0), scope: .persistent) }
+        let disable = unwanted.filter {
+            isInsideFontsFolder($0) && records.temporary[$0] == nil && !registrar.isActive(Self.url($0), scope: .session)
+        }
+        let unregister = unwanted.filter { !isInsideFontsFolder($0) }
+        if !disable.isEmpty { failed.formUnion(await registrar.setEnabled(disable.map(Self.url), false)) }
+        if !unregister.isEmpty { failed.formUnion(await registrar.unregister(unregister.map(Self.url), scope: .persistent)) }
+        failed.formUnion(unwanted.filter { registrar.isActive(Self.url($0), scope: .persistent) })
+        return failed
     }
 
     private static func matchesUnsettledSource(_ path: String, entry: UnsettledEntry) -> Bool {
@@ -210,30 +216,25 @@ extension ActivationEngine {
         }
         if !fontsFolder.isEmpty {
             let paths = fontsFolder.map(\.path)
-            _ = cancelTurningOff(paths)
+            if !cancelTurningOff(paths) {
+                failed.formUnion(paths)
+                try await settleOn(wantInPlace + wantOffice, records: &records, confirmedOn: &confirmedOn, failed: &failed, conflicts: &conflicts)
+                return
+            }
             let needEnable = paths.filter { !registrar.isActive(Self.url($0), scope: .persistent) }
             if !needEnable.isEmpty {
                 _ = await registrar.setEnabled(needEnable.map(Self.url), true)
                 let stillNeed = needEnable.filter { !registrar.isActive(Self.url($0), scope: .persistent) }
                 if !stillNeed.isEmpty { _ = await registerAndConfirm(stillNeed, scope: .persistent) }
             }
-            var endSession: [String] = []
             for item in fontsFolder {
                 if Self.matchesUnsettledSource(item.path, entry: item.entry), registrar.isActive(Self.url(item.path), scope: .persistent) {
-                    if records.temporary[item.path] != nil { endSession.append(item.path) }
                     confirmedOn.insert(item.path)
                 } else { failed.insert(item.path) }
             }
-            if !endSession.isEmpty {
-                let stuck = await registrar.unregister(endSession.map(Self.url), scope: .session)
-                for path in endSession where !stuck.contains(path) { records.temporary[path] = nil }
-            }
         }
         if !wantInPlace.isEmpty {
-            let paths = wantInPlace.map(\.path)
-            _ = cancelTurningOff(paths)
-            let stuckSession = await endSessionRegistrations(for: paths, records: &records, failed: &failed)
-            let ready = wantInPlace.filter { !stuckSession.contains($0.path) }
+            let ready = wantInPlace
             let toRegister = ready.map(\.path).filter { !registrar.isActive(Self.url($0), scope: .persistent) }
             let stuck = toRegister.isEmpty ? Set<String>() : await registerAndConfirm(toRegister, scope: .persistent)
             for item in ready {
@@ -246,13 +247,12 @@ extension ActivationEngine {
         for useCopy in [false, true] {
             let group = wantOffice.filter { ($0.entry.useCopy ?? (officeEnabled && installsIntoFontLibrary)) == useCopy }
             guard !group.isEmpty else { continue }
-            let paths = group.map(\.path)
-            _ = cancelTurningOff(paths)
-            let stuckSession = await endSessionRegistrations(for: paths, records: &records, failed: &failed)
-            let ready = group.filter { !stuckSession.contains($0.path) }
-            guard !ready.isEmpty else { continue }
+            let ready = group
             var stagedRecords = records
-            for item in ready { stagedRecords.inPlace.insert(item.path) }
+            for item in ready {
+                stagedRecords.inPlace.insert(item.path)
+                stagedRecords.temporary[item.path] = nil
+            }
             let officeResult = try await updateOfficeThrowing(useCopy, records: stagedRecords, only: Set(ready.map(\.path)), anyLocation: true) { _, _ in }
             let officeFailed = Set(officeResult.failed), userFonts = locations.userFonts
             conflicts.merge(officeResult.officeConflicts) { _, new in new }

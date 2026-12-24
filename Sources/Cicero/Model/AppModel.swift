@@ -172,15 +172,14 @@ final class AppModel {
                 revertingData = false
                 return showToast(store.readOnlyMessage)
             }
-            store.save(data)
+            if !publishingActivation { store.save(data) }
             if syncOn, data.fontLibrary?.path != oldValue.fontLibrary?.path {
                 sync.resetDetails()
                 UserDefaults.standard.removeObject(forKey: "sync.lastExchange")
             }
             if syncOpening != nil, sync.changed(from: oldValue, to: data) { scheduleSync() }
             keepListSettings()
-            // The activation records at once: macOS has the change already, and a Cicero that stopped in that moment (killed, crashed, the Mac switched off) would find fonts on that it didn't know it had turned on, and those on until it quits left on.
-            if data.records != oldValue.records { store.flushAsync() }
+            if !publishingActivation && data.records != oldValue.records { store.flushAsync() }
             if data.sidebar != oldValue.sidebar { unfilteredFontRowsCache = nil }
             if data.sidebar == oldValue.sidebar || data.differs(besidesSidebar: oldValue) { dataRevision &+= 1 }
             if data.records != oldValue.records || data.folders != oldValue.folders || data.fontFiles != oldValue.fontFiles
@@ -209,6 +208,13 @@ final class AppModel {
     private(set) var locationRevision = 0
     @ObservationIgnored private var revertingData = false
     @ObservationIgnored private var applyingImportData = false
+    @ObservationIgnored private var publishingActivation = false
+
+    func publishActivation(_ updated: UserData) {
+        publishingActivation = true
+        data = updated
+        publishingActivation = false
+    }
     var guessesClassifications: Bool {
         didSet {
             guard guessesClassifications != oldValue else { return }
@@ -483,8 +489,8 @@ final class AppModel {
         asksAboutGuessing = asks
         guessesClassifications = !asks && defaults.object(forKey: Self.guessesClassificationsKey) as? Bool ?? true
         let modified = try? locations.support.appendingPathComponent("user-data.json").resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-        data = store.load()
         if appLock == nil { store.markReadOnly(UserData.lockUnavailableMessage) }
+        data = store.load()
         if appLock != nil && !store.isReadOnly {
             officeEnabled = OfficeCopy.preference(defaults, libraryOn: data.installsIntoFontLibrary, installed: Self.officeInstalled)
         }
@@ -599,8 +605,9 @@ final class AppModel {
             let emptied = await model.engine.emptyInactiveFolder(model.data.records)
             model.data.records = emptied.records
             var settled = false
-            if !model.data.records.unsettled.isEmpty {
+            if !model.data.records.unsettled.isEmpty || model.data.records.pendingOffice != nil || model.data.records.officePreference != nil {
                 settled = await model.settlePendingOnLaunch()
+                guard !model.store.isReadOnly else { return }
             }
             let renames = model.engine.renamesLater
             if !renames.isEmpty { model.renameBackLater(renames) }
@@ -710,7 +717,7 @@ final class AppModel {
         let measuring = Measurements.begin("quit.endUntilQuit")
         let untilQuit = data.records.temporary.values.count { $0.scope == .untilQuit }
         #endif
-        data.records = engine.endUntilQuit(data.records)
+        if !store.isReadOnly { data.records = engine.endUntilQuit(data.records) }
         #if CICERO_MEASURE
         measuring.end(detail: "\(untilQuit) files")
         Measurements.flush()

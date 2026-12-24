@@ -17,6 +17,7 @@ public enum ActivationRunner {
     public static func run(_ wishes: [String: UnsettledEntry], store: UserDataStore, engine: ActivationEngine,
                            current: () -> UserData, publish: (UserData) -> Void,
                            office: Bool? = nil, cleanup: [ActivationCleanup] = [],
+                           defaults: UserDefaults? = nil,
                            progress: (@Sendable (Int, Int) -> Void)? = nil) async -> ActivationOutcome {
         var data = current()
         func failure() -> ActivationOutcome {
@@ -34,6 +35,12 @@ public enum ActivationRunner {
             return true
         }
         guard !store.isReadOnly else { return failure() }
+        if let preference = data.records.officePreference, let defaults {
+            defaults.set(preference, forKey: "office.enabled")
+            data.records.officePreference = nil
+            guard await save(data) else { return failure() }
+            data = current()
+        }
         if !wishes.isEmpty || office != nil {
             guard await store.prepareForActivation() else { return failure() }
             data = current()
@@ -66,6 +73,10 @@ public enum ActivationRunner {
         guard await save(merged) else { return failure() }
         let cleaned = await engine.cleanConfirmed(cleanup, result: result, pending: pending)
         var latest = current()
+        if let preference = latest.records.officePreference, let defaults {
+            defaults.set(preference, forKey: "office.enabled")
+            latest.records.officePreference = nil
+        }
         for case let .installed(path, origin) in cleaned where latest.records.installedCopies[path] == origin {
             latest.records.installedCopies[path] = nil
         }
@@ -96,5 +107,66 @@ extension ActivationEngine {
             done.insert(action)
         }
         return done
+    }
+}
+
+extension ActivationRunner {
+    @MainActor
+    public static func change(_ faces: [LibraryFace], on: Bool, store: UserDataStore, engine: ActivationEngine,
+                              current: () -> UserData, publish: (UserData) -> Void) async -> ActivationResult {
+        let before = current().records
+        let plan = await engine.planChange(faces, on: on, records: before)
+        let outcome = await run(plan.wishes, store: store, engine: engine, current: current, publish: publish)
+        let settled = outcome.result
+        let done = on ? settled.confirmedOn : settled.confirmedOff
+        var result = ActivationResult(records: current().records, succeeded: done.count, failed: settled.failed.sorted(), message: settled.message)
+        guard outcome.saved else { return result }
+        result.switched = plan.switched
+        for (path, origin) in plan.origins { result.records.installedCopies[path] = origin }
+        if !plan.separate.isEmpty {
+            let other = on ? await engine.activate(plan.separate, method: .inPlace, records: result.records)
+                : await engine.deactivate(plan.separate, records: result.records)
+            result.records = other.records
+            result.succeeded += other.succeeded
+            result.failed += other.failed
+            result.keptNote = other.keptNote
+            if result.message.isEmpty { result.message = other.message }
+        }
+        if result.failed.isEmpty {
+            if let names = FontNames.describe(faces) {
+                result.message = on ? String(localized: "\(names) activated") : String(localized: "\(names) deactivated")
+            } else {
+                result.message = on ? String(localized: "Activated") : String(localized: "Deactivated")
+            }
+        }
+        return result
+    }
+}
+
+extension ActivationEngine {
+    @concurrent
+    fileprivate func planChange(_ faces: [LibraryFace], on: Bool, records: ActivationRecords) async
+        -> (wishes: [String: UnsettledEntry], separate: [LibraryFace], switched: [FaceID: String], origins: [String: String]) {
+        var resolved = records
+        let plan = on ? resolveActivationTargets(faces, records: &resolved) : (targets: faces, versions: faces, switched: [:])
+        var wishes: [String: UnsettledEntry] = [:], separate: [LibraryFace] = []
+        for face in plan.targets where !face.isAdobeFonts {
+            let path = face.face.path
+            let moved = resolved.appFolderOrigins[path] != nil
+            if on ? moved : ((face.app != nil && !moved) || (face.state.temporaryScope != nil && !isInsideFontsFolder(path))) {
+                separate.append(face)
+            } else if wishes[path] == nil {
+                wishes[path] = .capture(path, wantOn: on)
+            }
+        }
+        let origins = resolved.installedCopies.filter { records.installedCopies[$0.key] != $0.value }
+        return (wishes, separate, plan.switched, origins)
+    }
+}
+
+extension UnsettledEntry {
+    @concurrent
+    public static func capture(_ paths: Set<String>, wantOn: Bool) async -> [String: Self] {
+        Dictionary(uniqueKeysWithValues: Array(paths).concurrentMap { ($0, capture($0, wantOn: wantOn)) })
     }
 }

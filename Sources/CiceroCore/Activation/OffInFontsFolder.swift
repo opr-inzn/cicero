@@ -48,16 +48,20 @@ extension ActivationEngine {
         let fm = FileManager.default
         var ok = true
         for list in turningOffLists {
-            guard let data = try? Data(contentsOf: list),
-                  var entries = try? JSONDecoder().decode([TurningOffEntry].self, from: data) else { continue }
-            let before = entries.count
-            entries.removeAll { targets.contains($0.path) }
-            guard entries.count != before else { continue }
-            if entries.isEmpty {
-                if (try? fm.removeItem(at: list)) == nil || !UserDataStore.syncDirectory(locations.support) { ok = false }
-            } else {
-                if (try? noteTurningOff(entries, in: list)) == nil { ok = false }
-            }
+            guard let data = try? Data(contentsOf: list) else { ok = false; continue }
+            let remaining: Data?
+            if let entries = try? JSONDecoder().decode([TurningOffEntry].self, from: data) {
+                let kept = entries.filter { !targets.contains($0.path) }
+                guard kept.count != entries.count else { continue }
+                remaining = kept.isEmpty ? nil : try? JSONEncoder().encode(kept)
+            } else if let paths = try? JSONDecoder().decode([String].self, from: data) {
+                let kept = paths.filter { !targets.contains($0) }
+                guard kept.count != paths.count else { continue }
+                remaining = kept.isEmpty ? nil : try? JSONEncoder().encode(kept)
+            } else { continue }
+            if let remaining {
+                if !UserDataStore.writeAtomically(remaining, to: list, in: locations.support, syncDirectory: true) { ok = false }
+            } else if (try? fm.removeItem(at: list)) == nil || !UserDataStore.syncDirectory(locations.support) { ok = false }
         }
         return ok
     }
@@ -124,7 +128,7 @@ extension ActivationEngine {
             guard info.st_mode & S_IFMT == S_IFREG else { return .replaced }
             guard let stamp = SharedFontStamp(path) else { return .unreadable }
             guard stamp.digest == digest else { return .replaced }
-            if crossVolume { return .matches }
+            if crossVolume { return volumeUUID != nil && Self.volumeUUID(for: path) == volumeUUID ? .matches : .unreadable }
             if let volumeUUID {
                 guard let currentUUID = Self.volumeUUID(for: path) else { return .unreadable }
                 return (currentUUID == volumeUUID && inode == stamp.attributes.inode) ? .matches : .replaced
@@ -164,7 +168,7 @@ extension ActivationEngine {
                     let fromUUID = TurningOffEntry.volumeUUID(for: from), destUUID = TurningOffEntry.volumeUUID(for: parent.path)
                     let crosses = fromUUID != nil && destUUID != nil ? fromUUID != destUUID : Self.disk(of: from) != Self.disk(of: parent.path)
                     entry = TurningOffEntry(path: destination.path, inode: stamp.attributes.inode, volume: stamp.attributes.volume,
-                                            volumeUUID: fromUUID, digest: stamp.digest, crossVolume: crosses)
+                                            volumeUUID: crosses ? destUUID : fromUUID, digest: stamp.digest, crossVolume: crosses)
                 } else { entry = nil }
                 reserved.insert(destination.path.lowercased())
                 planned.append((from, destination, entry))
@@ -780,12 +784,9 @@ extension ActivationEngine {
                 else { try? noteTurningOff(remaining, in: list) }
             } else if let paths = try? JSONDecoder().decode([String].self, from: data) {
                 let on = paths.filter { isInsideFontsFolder($0) && fm.fileExists(atPath: $0) && registrar.isActive(Self.url($0)) }
-                let stillOn = on.isEmpty ? Set<String>() : await registrar.setEnabled(on.map(Self.url), false)
-                let remaining = on.filter { stillOn.contains($0) }
-                if remaining.isEmpty { try? fm.removeItem(at: list); _ = UserDataStore.syncDirectory(locations.support) }
-                else if let encoded = try? JSONEncoder().encode(remaining) {
-                    _ = UserDataStore.writeAtomically(encoded, to: list, in: locations.support, syncDirectory: true)
-                }
+                if !on.isEmpty { _ = await registrar.setEnabled(on.map(Self.url), false) }
+                try? fm.removeItem(at: list)
+                _ = UserDataStore.syncDirectory(locations.support)
             }
         }
     }

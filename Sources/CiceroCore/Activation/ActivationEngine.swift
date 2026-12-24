@@ -42,7 +42,7 @@ public struct CoreTextRegistrar: FontRegistrar {
         let online = Set(unique.lazy.map { $0.path(percentEncoded: false) }.filter(Reachability.isOnlineOnly))
         let urls = online.isEmpty ? unique : unique.filter { !online.contains($0.path(percentEncoded: false)) }
         guard !urls.isEmpty else { return online }
-        let late = onLateCompletion
+        let late = scope == .persistent ? onLateCompletion : nil
         let result = await Self.perform(urls, ignoring: .alreadyRegistered, undone: { !Self.isActive($0, scope: scope) }, onLate: late) { handler in
             CTFontManagerRegisterFontURLs(urls as CFArray, scope, true, handler)
         }
@@ -67,7 +67,7 @@ public struct CoreTextRegistrar: FontRegistrar {
     public func unregister(_ urls: [URL], scope: CTFontManagerScope) async -> Set<String> {
         let urls = Self.deduplicated(urls)
         guard !urls.isEmpty else { return [] }
-        let failed = await Self.perform(urls, ignoring: .notRegistered, undone: { Self.isActive($0, scope: scope) }, onLate: onLateCompletion) { handler in
+        let failed = await Self.perform(urls, ignoring: .notRegistered, undone: { Self.isActive($0, scope: scope) }, onLate: scope == .persistent ? onLateCompletion : nil) { handler in
             CTFontManagerUnregisterFontURLs(urls as CFArray, scope, handler)
         }.failed
         return Self.given(failed, among: urls)

@@ -103,88 +103,28 @@ extension AppModel {
         performActivation(targets)
     }
 
-    func applyWanted(_ wishes: [String: UnsettledEntry], progress: (@Sendable (Int, Int) -> Void)? = nil) async -> (result: SettleResult, saved: Bool)? {
-        guard !wishes.isEmpty else { return (SettleResult(records: data.records), true) }
-        guard !store.isReadOnly else { showToast(store.readOnlyMessage); return nil }
-        let previousUnsettled = data.records.unsettled
-        var next = data
-        next.records.unsettled.merge(wishes) { _, newer in newer }
-        data = next
-        guard await store.flushDurably() else {
-            var rollback = data
-            for key in wishes.keys { rollback.records.unsettled[key] = previousUnsettled[key] }
-            data = rollback
-            showToast(String(localized: "Cicero couldn’t save the change before updating fonts, so nothing changed. Check that the disk has space and can be written to."))
+    func applyWanted(_ wishes: [String: UnsettledEntry], office: Bool? = nil, cleanup: [ActivationCleanup] = [],
+                     progress: (@Sendable (Int, Int) -> Void)? = nil) async -> ActivationOutcome? {
+        let outcome = await ActivationRunner.run(wishes, store: store, engine: engine, current: { self.data },
+                                                 publish: publishActivation, office: office, cleanup: cleanup, defaults: .standard, progress: progress)
+        guard outcome.saved else {
+            showToast(outcome.result.message)
             return nil
         }
-        let settleResult = await engine.settle(Set(wishes.keys), records: data.records, progress: progress)
-        var merged = data
-        merged.records.inPlace = settleResult.records.inPlace
-        merged.records.office = settleResult.records.office
-        merged.records.temporary = settleResult.records.temporary
-        for (key, entry) in wishes where merged.records.unsettled[key] == entry { merged.records.unsettled.removeValue(forKey: key) }
-        merged.forgetInstalledAddedFiles()
-        data = merged
-        return (settleResult, await store.flushDurably())
+        return outcome
     }
 
     func runWantedActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil) async -> ActivationResult {
-        var resolvedRecords = data.records
-        let resolved = engine.resolveActivationTargets(faces, records: &resolvedRecords)
-        if resolvedRecords != data.records { data.records = resolvedRecords }
-        let targets = resolved.targets
-        if targets.contains(where: { data.records.appFolderOrigins[$0.face.path] != nil }) {
-            return await engine.activate(faces, method: .inPlace, records: data.records)
+        var result = await ActivationRunner.change(faces, on: true, store: store, engine: engine, current: { self.data }, publish: publishActivation)
+        if result.failed.isEmpty {
+            if let named, let names = FontNames.describe(named) { result.message = String(localized: "\(names) activated") }
+            if let note { result.message += ". " + note }
         }
-        let wishes = Dictionary(targets.map { ($0.face.path, UnsettledEntry.capture($0.face.path, wantOn: true)) }, uniquingKeysWith: { _, n in n })
-        guard let outcome = await applyWanted(wishes) else {
-            return ActivationResult(records: data.records, succeeded: 0, failed: targets.map(\.face.path), message: "")
-        }
-        let s = outcome.result
-        var message = s.message
-        if s.failed.isEmpty {
-            message = FontNames.describe(named ?? resolved.versions).map { String(localized: "\($0) activated") }
-                ?? (s.confirmedOn.count <= 1 ? String(localized: "Activated") : String(localized: "Activated \(s.confirmedOn.count) files"))
-            if let note, !message.isEmpty { message += ". " + note }
-        }
-        var result = ActivationResult(records: data.records, succeeded: s.confirmedOn.count, failed: s.failed.sorted(), message: message)
-        result.officeConflicts = s.officeConflicts
-        result.switched = resolved.switched
         return result
     }
 
     func runWantedDeactivation(_ faces: [LibraryFace]) async -> ActivationResult {
-        if faces.contains(where: { $0.app != nil && data.records.appFolderOrigins[$0.face.path] == nil }) {
-            return await engine.deactivate(faces, records: data.records)
-        }
-        var wishes: [String: UnsettledEntry] = [:], sessionOnly: [LibraryFace] = []
-        for face in faces where !face.isAdobeFonts {
-            let path = face.face.path
-            if face.state.temporaryScope != nil && !path.hasPrefix(locations.userFonts.path + "/") && !path.hasPrefix(locations.allUsersFonts.path + "/") {
-                sessionOnly.append(face)
-            } else { wishes[path] = UnsettledEntry.capture(path, wantOn: false) }
-        }
-        var failed: [String] = [], succeeded = 0, message = ""
-        if !wishes.isEmpty {
-            guard let outcome = await applyWanted(wishes) else {
-                return ActivationResult(records: data.records, succeeded: 0, failed: wishes.keys.sorted(), message: "")
-            }
-            succeeded += outcome.result.confirmedOff.count
-            failed += outcome.result.failed.sorted()
-            message = outcome.result.message
-        }
-        if !sessionOnly.isEmpty {
-            let temp = await engine.deactivate(sessionOnly, records: data.records)
-            data.records = temp.records
-            succeeded += temp.succeeded
-            failed += temp.failed
-            if message.isEmpty { message = temp.message }
-        }
-        if failed.isEmpty, message.isEmpty {
-            message = FontNames.describe(faces).map { String(localized: "\($0) deactivated") }
-                ?? (succeeded <= 1 ? String(localized: "Deactivated") : String(localized: "Deactivated \(succeeded) files"))
-        }
-        return ActivationResult(records: data.records, succeeded: succeeded, failed: failed, message: message)
+        await ActivationRunner.change(faces, on: false, store: store, engine: engine, current: { self.data }, publish: publishActivation)
     }
 
     func runWantedSwitch(_ switches: [CopySwitch], trashingCopies: Bool) async -> ActivationResult {
@@ -1273,11 +1213,15 @@ extension AppModel {
     }
 
     func removeFolders(_ ids: Set<UUID>) {
+        enqueue { await $0.removeLocations(ids) }
+    }
+
+    private func removeLocations(_ ids: Set<UUID>) async {
         let removed = data.folders.filter { ids.contains($0.id) }
         guard !removed.isEmpty else { return }
         guard !store.isReadOnly else { return showToast(store.readOnlyMessage) }
         let before = data
-        let keptOn = removingFolders(ids)
+        guard let keptOn = await removingFolders(ids) else { return }
         let message = removed.count > 3 ? String(localized: "\(removed.count.plain) locations removed from the library")
             : String(localized: "\(removed.map { data.named($0).localizedDisplayName }.listed()) removed from the library")
         showToast(message) { [weak self, after = data] in
@@ -1288,8 +1232,17 @@ extension AppModel {
         }
     }
 
-    func removingFolders(_ ids: Set<UUID>) -> [LibraryFace] {
-        let keptOn = turnOffKeptFonts(in: data.folders.filter { ids.contains($0.id) && $0.appName == nil })
+    private func removingFolders(_ ids: Set<UUID>) async -> [LibraryFace]? {
+        let keptOn = keptFonts(in: data.folders.filter { ids.contains($0.id) && $0.appName == nil })
+        let paths = Set(keptOn.map(\.face.path))
+        if !paths.isEmpty {
+            let wishes = await UnsettledEntry.capture(paths, wantOn: false)
+            guard let outcome = await applyWanted(wishes), paths.isSubset(of: outcome.result.confirmedOff) else {
+                rescan()
+                showToast(String(localized: "Some fonts couldn’t be turned off, so the locations were kept."))
+                return nil
+            }
+        }
         let values = Set(ids.map(\.uuidString))
         let prefixes = ids.map { $0.uuidString + "/" }
         for index in data.smartSets.indices {
@@ -1568,7 +1521,7 @@ extension AppModel {
         performActivation(targets)
     }
 
-    private func turnOffKeptFonts(in folders: [WatchedFolder]) -> [LibraryFace] {
+    private func keptFonts(in folders: [WatchedFolder]) -> [LibraryFace] {
         let removed = folders.flatMap { FolderPath.prefixes(of: $0) }
         let inPlace = data.records.inPlace
         guard !removed.isEmpty, !inPlace.isEmpty else { return [] }
@@ -1590,16 +1543,6 @@ extension AppModel {
             }
         }
         guard !targets.isEmpty else { return [] }
-        let goingOff = Set(targets.map(\.id))
-        let rowsOff = library.families.flatMap(\.faces).filter { row in
-            goingOff.contains(row.id) && !row.everyCopy.contains { $0.state != .inactive && !goingOff.contains($0.id) }
-        }
-        let operation = expect(rowsOff, at: .off)
-        enqueue { model in
-            var result = await model.runWantedDeactivation(targets)
-            if result.failed.isEmpty { result.message = "" }
-            model.finish(result, operation: operation)
-        }
         return targets
     }
 
@@ -2596,6 +2539,10 @@ extension AppModel {
     }
 
     func dragOutOfSidebar(_ rows: [SidebarRow]) {
+        enqueue { await $0.removeSidebarRows(rows) }
+    }
+
+    private func removeSidebarRows(_ rows: [SidebarRow]) async {
         let rows = rows.filter { $0.canHide && isVisible($0.key) }
         guard !rows.isEmpty else { return }
         guard !store.isReadOnly else { return showToast(store.readOnlyMessage) }
@@ -2608,7 +2555,8 @@ extension AppModel {
             default: hidden.append(row)
             }
         }
-        let keptOn = locations.isEmpty ? [] : removingFolders(Set(locations.compactMap { if case .folder(let id) = $0.item { id } else { nil } }))
+        let ids = Set(locations.compactMap { if case .folder(let id) = $0.item { id } else { nil } })
+        guard let keptOn = ids.isEmpty ? [] : await removingFolders(ids) else { return }
         let sets = Set(deleted.compactMap { if case .set(let id) = $0.item { id } else { nil } })
         if !sets.isEmpty { deleteSets(sets, undoable: false) }
         let smartSets = Set(deleted.compactMap { if case .smartSet(let id) = $0.item { id } else { nil } })

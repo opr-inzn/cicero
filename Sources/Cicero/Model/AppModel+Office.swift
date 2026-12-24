@@ -32,16 +32,15 @@ extension AppModel {
                 let wantOn = model.data.records.inPlace.contains(path)
                 wishes[path] = UnsettledEntry.capture(path, wantOn: wantOn)
             }
-            let outcome = await model.applyWanted(wishes) { done, total in
+            let outcome = await model.applyWanted(wishes, office: enabled) { done, total in
                 Task { @MainActor in
                     if model.officeProgress != nil { model.officeProgress = WorkProgress(done: done, total: total) }
                 }
             }
             if model.officeCancelled {
                 model.officeEnabled = previous
-                _ = await model.applyWanted(wishes)
+                _ = await model.applyWanted(wishes, office: previous)
             } else if let outcome {
-                UserDefaults.standard.set(enabled, forKey: "office.enabled")
                 model.updateOfficeConflicts(outcome.result.officeConflicts, records: model.data.records, only: nil)
                 if !outcome.result.failed.isEmpty {
                     model.showToast(String(localized: "Some fonts couldn’t be updated for Office. Check your Fonts folder and try again."))
@@ -80,20 +79,10 @@ extension AppModel {
     }
 
     func settlePendingOnLaunch() async -> Bool {
-        guard !store.isReadOnly, !data.records.unsettled.isEmpty else { return false }
-        let pending = data.records.unsettled
-        let result = await engine.settle(records: data.records)
-        var merged = data
-        merged.records.inPlace = result.records.inPlace
-        merged.records.office = result.records.office
-        merged.records.temporary = result.records.temporary
-        for (key, entry) in pending where merged.records.unsettled[key] == entry {
-            merged.records.unsettled.removeValue(forKey: key)
-        }
-        data = merged
-        _ = await store.flushDurably()
-        updateOfficeConflicts(result.officeConflicts, records: data.records, only: Set(pending.keys))
-        if !result.failed.isEmpty, !result.message.isEmpty { showToast(result.message) }
+        let preference = data.records.pendingOffice ?? data.records.officePreference
+        guard let outcome = await applyWanted([:]) else { return false }
+        if let preference { officeEnabled = preference }
+        if !outcome.result.message.isEmpty { showToast(outcome.result.message) }
         return true
     }
 
