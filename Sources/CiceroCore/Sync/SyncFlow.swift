@@ -272,7 +272,7 @@ extension UserData {
         if case .join(let target) = action { joining = target }
         defer { joining = nil }
         guard let url = joining ?? current.fontLibrary?.url else { status = .problem(.needsJoin); return }
-        guard host.canApplySync else { blocked = true; return }
+        guard action == .start || host.canApplySync else { blocked = true; return }
         var result: LibrarySync.Join
         switch action {
         case .exchange where choice == false:
@@ -329,7 +329,7 @@ extension UserData {
             let until = ContinuousClock.now + .seconds(10)
             while [.failed(.notDownloaded), .failed(.folderMissing), .failed(.noAccess)].contains(start), ContinuousClock.now < until {
                 try? await Task.sleep(for: .seconds(2))
-                guard ready, !Task.isCancelled, revision == version, host.canApplySync else { blocked = true; return }
+                guard ready, !Task.isCancelled, action == .start || revision == version && host.canApplySync else { blocked = true; return }
                 start = await service.start(in: url, data: current, replacingLibrary: other || joining != nil, selected: id, at: date)
             }
             await readDetails(service)

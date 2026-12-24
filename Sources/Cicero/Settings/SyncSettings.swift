@@ -35,7 +35,7 @@ struct SyncSettings: View {
                 }
             } else {
                 LabeledContent {
-                    Button(String(localized: "Set Up Sync…")) { setup = true }
+                    Button(String(localized: "Set Up Sync")) { setup = true }
                 } label: {
                     Text(String(localized: "Sync across Macs"))
                     Text(String(localized: "Same fonts, folders, tags, ratings and notes on all your Macs. Each Mac keeps its own active fonts."))
@@ -53,19 +53,19 @@ struct SyncSettings: View {
             LabeledContent {
                 switch problem {
                 case .folderMissing, .otherLibrary:
-                    Button(String(localized: "Choose Folder…")) { model.changeFontLibrary(reconnect: flow.on) }
-                    if problem == .folderMissing { Button(String(localized: "Start Fresh…")) { run(.fresh) } }
+                    Button(String(localized: "Choose Folder")) { model.changeFontLibrary(reconnect: flow.on) }
+                    if problem == .folderMissing { Button(String(localized: "Start Fresh")) { run(.fresh) } }
                 case .damagedFile:
                     if let file = flow.damaged.keys.sorted().first, let root = model.data.fontLibrary?.url {
                         Button(String(localized: "Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([root.appendingPathComponent("Cicero Sync").appendingPathComponent(file)]) }
                     }
-                    Button(String(localized: "Start Fresh…")) { run(.fresh) }
+                    Button(String(localized: "Start Fresh")) { run(.fresh) }
                 case .needsJoin:
-                    Button(String(localized: "Join Again…")) { model.retrySync() }
+                    Button(String(localized: "Join Again")) { model.retrySync() }
                 case .noAccess:
                     Button(String(localized: "Open System Settings")) { model.openFilesAndFoldersSettings() }
                 case .largeDeletion:
-                    Button(String(localized: "Review Deletions…")) { flow.review() }
+                    Button(String(localized: "Review Deletions")) { flow.review() }
                 case .newerVersion:
                     EmptyView()
                 default:
@@ -84,12 +84,12 @@ struct SyncSettings: View {
             if problem == .otherLibrary {
                 ForEach(flow.groups.keys.sorted(by: { $0.uuidString < $1.uuidString }), id: \.self) { id in
                     LabeledContent(flow.groups[id, default: []].sorted().listed()) {
-                        Button(String(localized: "Join This Library…")) { run(.other(id)) }.disabled(waiting)
+                        Button(String(localized: "Join This Library")) { run(.other(id)) }.disabled(waiting)
                     }
                 }
             }
         }
-        if flow.blocked { Text(String(localized: "Finish editing or wait for the current task, then try again.")) }
+        if flow.blocked { Text(String(localized: "Sync continues once you finish editing in the main window.")) }
         if flow.on {
             ForEach(flow.status == .problem(.damagedFile) ? [] : flow.damaged.keys.sorted(), id: \.self) { file in
                 if let id = flow.damageIDs[file], !dismissed.components(separatedBy: "\n").contains(id), let url = model.data.fontLibrary?.url {
@@ -170,7 +170,7 @@ struct SyncChoice: View {
                 Text(String(localized: "Join the other library in this folder?")).font(.headline)
                 Text(String(localized: "Everything only one Mac has is kept. Cicero saves a backup of this Mac’s setup first."))
             }
-            if model.sync.blocked { Text(String(localized: "Finish editing or wait for the current task, then try again.")) }
+            if model.sync.blocked { Text(String(localized: "Something is still open or running in the main window. Finish it, then try again.")) }
             HStack {
                 Button(String(localized: "Cancel")) { model.sync.question = nil }.keyboardShortcut(.cancelAction)
                 Spacer()

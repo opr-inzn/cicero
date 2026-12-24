@@ -811,8 +811,9 @@ private struct NoteRow: View {
             load()
         }
         .onChange(of: model.note(of: family)) { if editing == family.id, !isFocused || text == loaded { load() } }
-        .onChange(of: isFocused) {
-            if isFocused { model.syncEditors.insert(editor) } else { save(); model.syncEditors.remove(editor) }
+        .onChange(of: isFocused) { if !isFocused { save() } }
+        .onChange(of: text != loaded) {
+            if text != loaded { model.syncEditors.insert(editor) } else { model.syncEditors.remove(editor) }
         }
         .onDisappear { save(); model.syncEditors.remove(editor) }
         .task(id: text) {
@@ -836,7 +837,7 @@ private struct NoteRow: View {
     private func save() {
         guard text != loaded, let editing, let family = model.family(editing) else { return }
         model.setNote(text, for: family)
-        loaded = model.note(of: family) ?? ""
+        loaded = text
     }
 }
 

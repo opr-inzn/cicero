@@ -17,7 +17,7 @@ struct GeneralSettings: View {
 
     private var libraryRow: some View {
         LabeledContent {
-            Button(model.syncOn ? String(localized: "Change…") : String(localized: "Change")) {
+            Button(String(localized: "Change")) {
                 if model.syncOn { changingLibrary = true } else { model.changeFontLibrary() }
             }
             .disabled(model.waitingForLibrary != nil || model.job != nil || model.syncBusy || !model.librarySettingsAvailable)

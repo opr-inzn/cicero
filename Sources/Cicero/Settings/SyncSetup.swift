@@ -17,6 +17,7 @@ struct SyncSetup: View {
     @State private var beforeJoining: Library?
     @State private var counts: [URL: Int] = [:]
     @State private var names: [URL: [String]] = [:]
+    @State private var folders: [URL: URL] = [:]
 
     var body: some View {
         Group {
@@ -44,28 +45,10 @@ struct SyncSetup: View {
             case .destination, .join:
                 Text(joining ? String(localized: "Join this library?") : String(localized: "Where should Cicero’s Library be?")).font(.headline)
                 if !joining { Text(String(localized: "Choose a folder all your Macs can reach. Cicero’s Library moves there.")) }
-                if !places.isEmpty {
-                    Picker("", selection: $selected) {
-                        ForEach(places, id: \.self) { place in
-                            Text(joining ? String(localized: "Cicero’s Library in \(place.name)") : place.name).tag(Optional(place))
-                        }
-                    }.labelsHidden().pickerStyle(.radioGroup)
+                ForEach(places, id: \.self) { place in
+                    row(place == selected, joining ? String(localized: "Cicero’s Library in \(place.name)") : place.name, detail(place)) { selected = place }
                 }
-                if let selected {
-                    Text(SyncPlace.displayPath(selected.url.path)).foregroundStyle(.secondary)
-                    if let n = counts[selected.url] {
-                        let macs = names[selected.url, default: []]
-                        if macs.isEmpty {
-                            Text(n == 1 ? String(localized: "1 font") : String(localized: "\(n.plain) fonts"))
-                        } else {
-                            Text(n == 1 ? String(localized: "1 font, shared with \(macs.listed())") : String(localized: "\(n.plain) fonts, shared with \(macs.listed())"))
-                        }
-                    }
-                }
-                HStack {
-                    Button(String(localized: "Another folder…")) { choose() }
-                    if !joining { Text(String(localized: "For example on a server.")).foregroundStyle(.secondary) }
-                }
+                row(false, String(localized: "Another folder"), String(localized: "For example on a server")) { choose() }
                 if joining { Text(String(localized: "Everything on this Mac is kept. Fonts from your other Mac are off at first.")) }
             case .share:
                 Text(fonts.count == 1 ? String(localized: "Share the font in your Fonts folder too?") : String(localized: "Share the \(fonts.count.plain) fonts in your Fonts folder too?")).font(.headline)
@@ -81,7 +64,7 @@ struct SyncSetup: View {
                 } else if let selected {
                     instruction(1, String(localized: "Make sure you can open “\(selected.name)” there."))
                 }
-                instruction(2, String(localized: "In Cicero, open **Preferences → General** and click **Set Up Sync…**"))
+                instruction(2, String(localized: "In Cicero, open **Preferences → General** and click **Set Up Sync**"))
                 instruction(3, String(localized: "Choose **Yes, join my other Mac**."))
             case .missing:
                 Text(String(localized: "Can’t find Cicero’s Library")).font(.headline)
@@ -134,12 +117,14 @@ struct SyncSetup: View {
     }
 
     private func choice(_ join: Bool, _ title: String, _ detail: String) -> some View {
-        Button {
-            joining = join
-        } label: {
+        row(joining == join, title, detail) { joining = join }
+    }
+
+    private func row(_ on: Bool, _ title: String, _ detail: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(alignment: .firstTextBaseline) {
-                Image(systemName: joining == join ? "circle.inset.filled" : "circle")
-                    .foregroundStyle(joining == join ? Color.accentColor : Color.secondary)
+                Image(systemName: on ? "circle.inset.filled" : "circle")
+                    .foregroundStyle(on ? Color.accentColor : Color.secondary)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title)
                     Text(detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -149,6 +134,31 @@ struct SyncSetup: View {
         }
         .buttonStyle(.plain)
         .disabled(working)
+    }
+
+    private func detail(_ place: SyncPlace) -> String {
+        let path = SyncPlace.displayPath((folders[place.url] ?? place.url).path)
+        guard let n = counts[place.url] else { return path }
+        let macs = names[place.url, default: []]
+        let fonts = macs.isEmpty
+            ? n == 1 ? String(localized: "1 font") : String(localized: "\(n.plain) fonts")
+            : n == 1 ? String(localized: "1 font, shared with \(macs.listed())") : String(localized: "\(n.plain) fonts, shared with \(macs.listed())")
+        return path + "\n" + fonts
+    }
+
+    private var library: URL {
+        let path = model.data.fontLibraryPath
+        return path.isEmpty ? model.locations.defaultFontLibrary : URL(fileURLWithPath: path, isDirectory: true)
+    }
+
+    private func findFolders() async {
+        guard !joining else { return }
+        let places = places, services = services, old = library
+        folders = await Task.detached {
+            Dictionary(uniqueKeysWithValues: places.map { place in
+                (place.url, place.library(current: old, service: services.contains { $0.url.path == place.url.path }))
+            })
+        }.value
     }
 
     private var buttons: some View {
@@ -168,7 +178,7 @@ struct SyncSetup: View {
                 }
                 switch step {
                 case .missing:
-                    Button(String(localized: "Choose Folder…")) { choose() }
+                    Button(String(localized: "Choose Folder")) { choose() }
                     Button(String(localized: "Wait")) {
                         if let selected { wait(for: selected) } else { choose() }
                     }.keyboardShortcut(.defaultAction)
@@ -204,6 +214,7 @@ struct SyncSetup: View {
             let matches = joining ? await Task.detached { SyncPlace.libraries(in: [place]) }.value : []
             let choices = matches.isEmpty ? [place] : matches
             for choice in choices where !places.contains(where: { $0.url.path == choice.url.path }) { places.append(choice) }
+            await findFolders()
             selected = places.first { $0.url.path == choices.first?.url.path }
             step = joining ? .join : .destination
         }
@@ -220,19 +231,19 @@ struct SyncSetup: View {
                 let services = await Task.detached { SyncPlace.services() }.value
                 self.services = services
                 places = joining ? await Task.detached { SyncPlace.libraries(in: services) }.value : services
+                await findFolders()
                 step = joining ? places.isEmpty ? .missing : .join : .destination
                 selected = places.first ?? services.first
                 return
             }
             guard let place = selected else { return }
-            let current = model.data.fontLibraryPath
-            let folders = model.data.scannedFolders(), locations = model.locations
-            let old = current.isEmpty ? locations.defaultFontLibrary : URL(fileURLWithPath: current, isDirectory: true)
+            let scanned = model.data.scannedFolders(), locations = model.locations
+            let old = library
             let service = services.contains { $0.url.path == place.url.path }
             let url = joining ? place.url : place.startFolder(current: old, service: service)
             let same = old.path == url.path
             if !same, let refusal = await Task.detached(operation: {
-                ActivationEngine.refusal(forFontLibraryAt: url, current: old, folders: folders, locations: locations)
+                ActivationEngine.refusal(forFontLibraryAt: url, current: old, folders: scanned, locations: locations)
             }).value {
                 message = refusal
                 return
@@ -244,7 +255,7 @@ struct SyncSetup: View {
                     await model.runSync(.join(shared))
                     if model.sync.question != nil { return }
                     else if model.syncOn { step = .joined }
-                    else { message = model.syncMessage ?? String(localized: "Finish editing or wait for the current task, then try again.") }
+                    else { message = model.syncMessage ?? String(localized: "Something is still open or running in the main window. Finish it, then try again.") }
                 case .ordinary, .possible, .waiting, .problem(.notDownloaded): wait(for: place)
                 case .ambiguous:
                     let matches = await Task.detached { SyncPlace.libraries(in: [place]) }.value
@@ -271,9 +282,7 @@ struct SyncSetup: View {
                     return
                 }
             }
-            let root = same ? url : await Task.detached {
-                place.destination(service: service)
-            }.value
+            let root = await Task.detached { place.library(current: old, service: service) }.value
             let files = await Task.detached { ActivationEngine.filesToMove(in: old, locations: locations) }.value
             guard await model.downloadFirst(files, to: .move) else { return }
             guard await model.transfer(sharing ? fonts : [], intoLibrary: true, destination: root) else {
@@ -285,7 +294,7 @@ struct SyncSetup: View {
             if model.syncOn { step = .done }
             else {
                 step = .destination
-                message = model.syncMessage ?? String(localized: "Finish editing or wait for the current task, then try again.")
+                message = model.syncMessage ?? String(localized: "Couldn’t turn on sync. Try again.")
             }
         }
     }

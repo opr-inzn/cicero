@@ -99,6 +99,11 @@ public struct SyncPlace: Hashable, Sendable {
         return folder
     }
 
+    public func library(current: URL, service: Bool) -> URL {
+        let start = startFolder(current: current, service: service)
+        return start.path == current.path ? start : destination(service: service)
+    }
+
     public func details() async -> (count: Int, macs: [String]) {
         let folder = SyncFolder(library: url)
         guard Self.directory(folder.url) else { return (0, []) }
