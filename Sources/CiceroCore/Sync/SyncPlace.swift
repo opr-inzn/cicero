@@ -54,8 +54,9 @@ public struct SyncPlace: Hashable, Sendable {
 
     public static func libraries(in places: [Self]) -> [Self] {
         var found: [Self] = []
+        var visited = Set<String>()
         func visit(_ folder: URL, name: String, depth: Int) {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, visited.insert(folder.resolvingSymlinksInPath().path).inserted else { return }
             if directory(SyncFolder(library: folder).url) {
                 found.append(Self(name: name, url: folder))
             } else if depth > 0 && !Reachability.isOnlineOnly(folder.path) {
@@ -109,12 +110,12 @@ public struct SyncPlace: Hashable, Sendable {
         let folder = SyncFolder(library: url)
         guard Self.directory(folder.url) else { return (0, []) }
         var macs: [String] = []
-        for name in (try? folder.names()) ?? [] {
+        for name in (try? folder.names()) ?? [] where !Reachability.isOnlineOnly(folder.path(name)) {
             if case .file(let file) = await folder.read(name)?.contents { macs.append(file.name) }
         }
         let files = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants])
         var count = 0
-        while let child = files?.nextObject() as? URL {
+        while !Task.isCancelled, let child = files?.nextObject() as? URL {
             if child.lastPathComponent == SyncFolder.name { files?.skipDescendants() }
             else if FontFormat.fileExtensions.contains(child.pathExtension.lowercased()) { count += 1 }
         }

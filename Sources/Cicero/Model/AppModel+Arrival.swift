@@ -28,15 +28,10 @@ extension AppModel {
                         await runSync(.join(shared))
                         guard !Task.isCancelled, waitingForLibrary == url.path else { return }
                         if !syncOn && sync.question == nil && syncMessage == nil {
-                            if !sync.questionsVisible {
-                                showToast(String(localized: "Open Preferences → General to finish joining Cicero’s Library."))
-                                while !Task.isCancelled && !sync.questionsVisible {
-                                    try? await Task.sleep(for: .seconds(2))
-                                }
-                            }
                             try? await Task.sleep(for: .seconds(2))
                             continue
                         }
+                        if sync.question != nil { showToast(String(localized: "Open Preferences → Sync to finish joining Cicero’s Library.")) }
                         libraryWait = nil
                         stopWaitingForLibrary()
                     } else { useLibraryFolder(shared, waiting: url.path) }

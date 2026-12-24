@@ -88,17 +88,6 @@ struct ScanDigest: Equatable, Sendable {
 }
 
 public struct Library: Sendable {
-    public func newInactiveFonts(in root: String, since previous: Library) -> Int {
-        let known = Set(previous.families.lazy.flatMap(\.faces).map(\.face.postScriptName))
-        var paths = Set<String>()
-        for family in families {
-            for face in family.faces where !face.state.isActive && face.face.path.hasPrefix(root + "/") && !known.contains(face.face.postScriptName) {
-                paths.insert(face.face.path)
-            }
-        }
-        return paths.count
-    }
-
     public let families: [Family]
     public let unreadableFiles: [String]
     public let activePaths: Set<String>

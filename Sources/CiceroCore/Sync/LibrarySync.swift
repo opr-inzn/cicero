@@ -45,6 +45,7 @@ public actor LibrarySync {
         var library: UUID?
         var name: String?
         var state: SyncState?
+        var changed: Date?
     }
 
     private struct Read {
@@ -55,12 +56,21 @@ public actor LibrarySync {
     }
 
     public private(set) var status = Status.off
-    public var otherMacs: [String] {
-        let own = stored.map { "\($0.session.device).\(SyncFolder.fileExtension)" }
-        return Set(seen.compactMap { key, item in
-            key == own || item.library != stored?.library ? nil : item.name
-        }).sorted()
+    public struct Mac: Identifiable, Equatable, Sendable {
+        public let id: String
+        public let name: String
+        public let changed: Date?
     }
+
+    var computers: [Mac] {
+        let own = stored.map { "\($0.session.device).\(SyncFolder.fileExtension)" }
+        return seen.compactMap { key, item -> Mac? in
+            guard key != own, item.library == stored?.library, let name = item.name else { return nil }
+            return Mac(id: key, name: name, changed: item.changed)
+        }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+    }
+
+    public var otherMacs: [String] { computers.map(\.name) }
 
     func uploadFile(in library: URL) -> URL? {
         guard let stored, stored.isOn else { return nil }
@@ -542,7 +552,9 @@ public actor LibrarySync {
                 }
                 switch contents {
                 case .file(let file):
-                    files[name] = Seen(stamp: stamp, library: file.library, name: file.name, state: file.state)
+                    let latest = file.state.entries.values.lazy.map(\.stamp).filter { $0.device == file.device }.map(\.time).max()
+                    files[name] = Seen(stamp: stamp, library: file.library, name: file.name, state: file.state,
+                                       changed: latest.map { Date(timeIntervalSince1970: Double($0) / 1000) })
                 case .damaged: files[name] = Seen(stamp: stamp, name: files[name]?.name)
                 case .newer: return .failure(.newerVersion)
                 }

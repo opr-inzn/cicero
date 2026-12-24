@@ -79,11 +79,6 @@ struct SyncSetup: View {
                 let name = selected?.name ?? ""
                 Text(String(localized: "Cicero joins by itself once it arrives in \(name). You can close this and keep working."))
             case .joined:
-                if let beforeJoining, case let count = model.library.newInactiveFonts(in: model.data.fontLibraryPath, since: beforeJoining), count > 0 {
-                    Text(count == 1 ? String(localized: "1 font added, off for now") : String(localized: "\(count.plain) fonts added, off for now")).font(.headline)
-                } else {
-                    Text(String(localized: "Sync is on")).font(.headline)
-                }
                 Text(String(localized: "Each Mac keeps its own active fonts. Activate the ones you need here."))
             }
             if !message.isEmpty { Text(message).foregroundStyle(.secondary) }

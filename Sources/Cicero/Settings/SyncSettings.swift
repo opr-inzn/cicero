@@ -44,8 +44,6 @@ struct SyncSettings: View {
         }
         .disabled(model.waitingForLibrary != nil || !model.syncReady || waiting)
         .sheet(isPresented: $setup) { SyncSetup() }
-        .onAppear { flow.questionsVisible = true }
-        .onDisappear { flow.questionsVisible = false }
         .sheet(item: Binding(get: { setup ? nil : flow.question }, set: { if !setup { flow.question = $0 } })) { question in
             SyncChoice(question: question)
         }
