@@ -1446,7 +1446,7 @@ extension FocusedValues {
     @Entry var expandFamilies: ExpandFamiliesAction?
 }
 
-private struct FontListRow: View {
+struct FontListRow: View {
     let row: FontRow
     let columns: [FontListColumn]
     let widths: [FontListColumn: CGFloat]
@@ -1454,7 +1454,7 @@ private struct FontListRow: View {
     let isStriped: Bool
     var isSelected: Bool? = nil
     let model: AppModel
-    let moving: MovingColumn?
+    fileprivate let moving: MovingColumn?
     var previous: FontRow.ID? = nil
     var next: FontRow.ID? = nil
     var isExpanded = false
@@ -1470,6 +1470,22 @@ private struct FontListRow: View {
 
     var body: some View {
         let height = Self.height(preview.listSize, columns: columns)
+        Group {
+            if fillsWidth, moving == nil {
+                drawn(height)
+            } else {
+                parts(height).padding(.leading, Self.inset).padding(.trailing, fillsWidth ? Self.spacing : Self.inset)
+            }
+        }
+        .frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .leading)
+        .frame(height: height)
+        .background {
+            RowSelectionBackground(rowID: row.id, isSelected: isSelected, isStriped: isStriped, previous: previous, next: next, model: model)
+        }
+        .animation(InfoPanelOverlay.slide, value: model.isInfoShown)
+    }
+
+    private func parts(_ height: CGFloat) -> some View {
         HStack(spacing: Self.spacing) {
             ForEach(columns) { column in
                 let isMoving = moving?.column == column
@@ -1479,14 +1495,62 @@ private struct FontListRow: View {
                     .zIndex(isMoving ? 1 : 0)
             }
         }
-        .padding(.leading, Self.inset)
-        .padding(.trailing, fillsWidth ? Self.spacing : Self.inset)
-        .frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .leading)
-        .frame(height: height)
-        .background {
-            RowSelectionBackground(rowID: row.id, isSelected: isSelected, isStriped: isStriped, previous: previous, next: next, model: model)
+    }
+
+    private func drawn(_ height: CGFloat) -> some View {
+        let (style, weight) = model.previewStyle(of: row.family)
+        let waits = columns.contains(.preview) && FontLoader.shared.wouldWait(for: style.face.path)
+        let tag = StatusTag(family: row.family)
+        return DrawnRow(columns: columns, widths: widths, height: height, dots: row.tags, tag: tag.isShown ? tag : nil) { column in
+            drawnCell(column, style: style, weight: weight, waits: waits)
+        } live: { column in
+            switch column {
+            case .status: cell(.status)
+            case .name: if row.family.faces.count > 1 { arrow }
+            case .preview: if waits { cell(.preview) }
+            default: EmptyView()
+            }
+        } parts: {
+            parts(height)
         }
-        .animation(InfoPanelOverlay.slide, value: model.isInfoShown)
+    }
+
+    private var arrow: some View {
+        Button(action: toggleExpand) {
+            Image(systemName: "chevron.right")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                .frame(width: RowCanvas.arrowWidth, height: Self.height(preview.listSize, columns: columns))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func drawnCell(_ column: FontListColumn, style: LibraryFace, weight: Double, waits: Bool) -> RowCell {
+        func grey(_ text: String) -> RowCell { .text(Text(text).foregroundStyle(.secondary)) }
+        func digits(_ text: String) -> RowCell { .text(Text(text).monospacedDigit().foregroundStyle(.secondary), truncation: .tail, plain: text) }
+        switch column {
+        case .status: return .empty
+        case .name: return .name(Text(row.name).foregroundStyle(.primary), count: Text("(\(row.styles.plain))").foregroundStyle(.secondary))
+        case .preview:
+            guard !waits else { return .empty }
+            return .preview(RowPreview(family: row.family, style: style, weight: weight, model: model, preview: preview))
+        case .styles: return digits(row.styles.plain)
+        case .classification: return grey(row.classification)
+        case .foundry: return .names(row.foundries)
+        case .location: return grey(row.location)
+        case .designer: return .names(row.designers)
+        case .version: return digits(row.version)
+        case .year: return digits(row.yearText)
+        case .rating: return row.rating > 0 ? .text(Text(Rating.stars(row.rating)).foregroundStyle(.secondary)) : .empty
+        case .series, .characterSet: return .coverage(model.coverageCell(column, of: row))
+        case .added:
+            guard row.added != .distantPast else { return .empty }
+            let day = Text(row.added, format: .dateTime.day(.twoDigits).month(.twoDigits).year()).monospacedDigit().foregroundStyle(.secondary)
+            return .text(row.hasMultipleAddedDates ? Text("\(day)\(Text("+").foregroundStyle(Color.accentColor))") : day)
+        case .format: return .format(Text(row.format).foregroundStyle(.secondary), isVariable: row.family.isVariable)
+        }
     }
 
     @ViewBuilder
@@ -1498,17 +1562,9 @@ private struct FontListRow: View {
         case .name:
             HStack(spacing: 6) {
                 if family.faces.count > 1 {
-                    Button(action: toggleExpand) {
-                        Image(systemName: "chevron.right")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                            .frame(width: 14, height: Self.height(preview.listSize, columns: columns))
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
+                    arrow
                 } else {
-                    Color.clear.frame(width: 14, height: 1)
+                    Color.clear.frame(width: RowCanvas.arrowWidth, height: 1)
                 }
                 HStack(spacing: 4) {
                     Text(row.name).lineLimit(1).truncationMode(.middle)
@@ -1639,6 +1695,22 @@ private struct FontStyleRow: View {
 
     var body: some View {
         let height = FontListRow.height(preview.listSize, columns: columns)
+        Group {
+            if moving == nil {
+                drawn(height)
+            } else {
+                parts(height).padding(.leading, FontListRow.inset).padding(.trailing, FontListRow.spacing)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: height)
+        .background {
+            ListRowBackground(isSelected: isSelected, isStriped: isStriped, joinsAbove: false, joinsBelow: false)
+        }
+        .animation(InfoPanelOverlay.slide, value: model.isInfoShown)
+    }
+
+    private func parts(_ height: CGFloat) -> some View {
         HStack(spacing: FontListRow.spacing) {
             ForEach(columns) { column in
                 let isMoving = moving?.column == column
@@ -1648,14 +1720,37 @@ private struct FontStyleRow: View {
                     .zIndex(isMoving ? 1 : 0)
             }
         }
-        .padding(.leading, FontListRow.inset)
-        .padding(.trailing, FontListRow.spacing)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: height)
-        .background {
-            ListRowBackground(isSelected: isSelected, isStriped: isStriped, joinsAbove: false, joinsBelow: false)
+    }
+
+    private func drawn(_ height: CGFloat) -> some View {
+        let waits = columns.contains(.preview) && FontLoader.shared.wouldWait(for: style.face.path)
+        return DrawnRow(columns: columns, widths: widths, height: height) { drawnCell($0, waits: waits) } live: { column in
+            switch column {
+            case .status: cell(.status)
+            case .preview: if waits { cell(.preview) }
+            default: EmptyView()
+            }
+        } parts: {
+            parts(height)
         }
-        .animation(InfoPanelOverlay.slide, value: model.isInfoShown)
+    }
+
+    private func drawnCell(_ column: FontListColumn, waits: Bool) -> RowCell {
+        func grey(_ text: String) -> RowCell { .text(Text(text).foregroundStyle(.secondary)) }
+        func digits(_ text: String) -> RowCell { .text(Text(text).monospacedDigit().foregroundStyle(.secondary), truncation: .tail, plain: text) }
+        switch column {
+        case .status, .styles, .classification, .location, .rating: return .empty
+        case .name: return .text(Text("\(family.name) \(style.face.styleName)").foregroundStyle(.primary), indent: 34)
+        case .preview: return waits ? .empty : .preview(RowPreview(family: family, style: style, weight: style.face.styleWeight, model: model, preview: preview))
+        case .foundry: return grey(model.foundryName(of: style.face, in: family) ?? "")
+        case .designer: return .names(style.face.designer.map(FontRow.names) ?? [])
+        case .version: return digits(style.face.version.map(FontFace.displayVersion) ?? "")
+        case .year: return digits(style.face.year.map(String.init) ?? "")
+        case .series, .characterSet: return .coverage(model.coverageCell(column, for: style.id))
+        case .added:
+            return style.dateAdded.map { .text(Text($0, format: .dateTime.day(.twoDigits).month(.twoDigits).year()).monospacedDigit().foregroundStyle(.secondary)) } ?? .empty
+        case .format: return grey(style.face.kind)
+        }
     }
 
     @ViewBuilder
@@ -1720,7 +1815,7 @@ private extension View {
     }
 }
 
-private struct NameList: View {
+struct NameList: View {
     let names: [String]
 
     var body: some View {
@@ -1730,7 +1825,7 @@ private struct NameList: View {
             } else {
                 ViewThatFits(in: .horizontal) {
                     ForEach((1...names.count).reversed(), id: \.self) { shown in
-                        Text(text(shown)).lineLimit(1)
+                        Text(Self.text(names, shown)).lineLimit(1)
                             .help(shown < names.count ? names.joined(separator: "\n") : "")
                     }
                     HStack(spacing: 0) {
@@ -1744,7 +1839,7 @@ private struct NameList: View {
         .foregroundStyle(.secondary)
     }
 
-    private func text(_ shown: Int) -> String {
+    static func text(_ names: [String], _ shown: Int) -> String {
         let list = names.prefix(shown).joined(separator: ", ")
         return shown < names.count ? "\(list), +\((names.count - shown).plain)" : list
     }

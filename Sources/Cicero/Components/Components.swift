@@ -161,6 +161,12 @@ struct FontLine: View {
         return (top, line, top + ascent)
     }
 
+    static func draw(_ text: String, font: CTFont, in context: inout GraphicsContext, at origin: CGPoint, width: CGFloat, height: CGFloat, scale: CGFloat) {
+        let baseline = line(of: font, text: text, in: height, scale: scale).baseline
+        context.translateBy(x: origin.x, y: origin.y)
+        draw(text, font: font, in: &context, size: CGSize(width: width, height: height), left: 0, right: 0, baseline: baseline)
+    }
+
     private static func draw(_ text: String, font: CTFont, in context: inout GraphicsContext, size: CGSize, left: CGFloat, right: CGFloat, baseline: CGFloat) {
         var x = left
         let width = size.width - left - right
@@ -363,6 +369,8 @@ struct VariableTag: View {
 
 struct StatusTag: View {
     let family: Family
+
+    var isShown: Bool { content != nil }
 
     var body: some View {
         if let (text, tint, symbol) = content {
