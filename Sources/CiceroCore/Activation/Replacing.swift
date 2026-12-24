@@ -10,7 +10,7 @@ extension ActivationEngine {
               replacements.allSatisfy({ $0.stamp == nil || SharedFontStamp($0.old, previous: $0.stamp) == $0.stamp }) else {
             return ActivationResult(records: records, succeeded: 0, failed: olds, message: String(localized: "A font file changed. Check it before replacing it."))
         }
-        let persistent = olds.filter { records.inPlace.contains($0) || isInsideUserFonts($0) && registrar.isActive(Self.url($0)) }
+        let persistent = olds.filter { records.inPlace.contains($0) && records.office[$0] == nil || isInsideUserFonts($0) && registrar.isActive(Self.url($0)) }
         let session = olds.filter { records.temporary[$0] != nil }
         let off = Set(olds.filter { isInsideFontsFolder($0) && records.temporary[$0] == nil && !registrar.isActive(Self.url($0)) })
         let spareCopies = spareCopies(among: replacements, records: records)
@@ -83,6 +83,7 @@ extension ActivationEngine {
 
         for (old, new) in placed {
             if records.inPlace.remove(old) != nil { records.inPlace.insert(new) }
+            if let copy = records.office.removeValue(forKey: old) { records.office[new] = copy }
             if let temp = records.temporary.removeValue(forKey: old) { records.temporary[new] = temp }
             if let origin = records.installedCopies.removeValue(forKey: old) { records.installedCopies[new] = origin }
             if let origin = records.appFolderOrigins.removeValue(forKey: old) { records.appFolderOrigins[new] = origin }
@@ -149,6 +150,13 @@ extension ActivationEngine {
             message += "."
         }
         var result = ActivationResult(records: records, succeeded: done.count, failed: failed, message: message)
+        let copied = Set(done.map(new)).intersection(records.office.keys)
+        if !copied.isEmpty {
+            let updated = await updateOffice(true, records: records, only: copied) { _, _ in }
+            result.records = updated.records
+            result.failed += updated.failed
+            result.officeConflicts = updated.officeConflicts
+        }
         result.placed = placed
         result.renameLater = renameLater
         return result

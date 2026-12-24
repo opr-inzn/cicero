@@ -113,6 +113,7 @@ public struct Library: Sendable {
 
     public func scannedSharedFile(_ path: String) -> Bool { sharedStamps[path] != nil }
 
+    public var invalidOfficeCopies: Set<String> = []
     public var changedPaths: Set<String>
     public let unavailableFolders: [UUID: FolderAvailability]
     public let onlineOnlyFiles: [UUID: [String]]
@@ -529,11 +530,15 @@ public final class LibraryScanner: Sendable {
             state.lastFindScan = number
         }
         var (found, reach) = (find.found, find.reach)
-        for (source, copy) in input.records.office where found[copy.path] != nil {
-            guard copy.owns(copy.path) else { continue }
+        var invalidOfficeCopies = Set<String>()
+        for (source, copy) in input.records.office {
+            guard copy.owns(copy.path) else {
+                invalidOfficeCopies.insert(source)
+                continue
+            }
             let active = found[copy.path]?.isActive == true || registrar.isActive(URL(fileURLWithPath: copy.path, isDirectory: false))
             found[copy.path] = nil
-            if active { found[source]?.isActive = true }
+            if active && input.records.inPlace.contains(source) { found[source]?.isActive = true }
         }
         var shared: [String: SharedFontStamp] = [:]
         if input.syncing, let root = input.folders.first(where: { $0.id == WatchedFolder.fontLibraryID })?.path {
@@ -597,6 +602,7 @@ public final class LibraryScanner: Sendable {
                 // library.cache doesn't hold the gone added files, so without this a warm launch restarts their grace each time.
                 library.goneFiles = reach.goneFiles
                 library.changedAtLaunch = replacements
+                library.invalidOfficeCopies = invalidOfficeCopies
                 library.sharedStamps = shared
                 state.built = true
                 state.lastStamps = found.mapValues(\.stamp)
@@ -639,6 +645,7 @@ public final class LibraryScanner: Sendable {
             state.withLock { $0.exactStamps = Self.coverageStamps(from: found) }
             var library = last.library
             library.changedAtLaunch = replacements
+            library.invalidOfficeCopies = invalidOfficeCopies
             library.sharedStamps = shared
             return library
         }
@@ -668,6 +675,7 @@ public final class LibraryScanner: Sendable {
             var library = built
             library.changedAtLaunch = launch
             library.changedPaths = changed
+            library.invalidOfficeCopies = invalidOfficeCopies
             library.sharedStamps = shared
             state.lastBuiltScan = number
             state.last = (inputs, library)

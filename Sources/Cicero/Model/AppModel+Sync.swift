@@ -73,13 +73,13 @@ extension AppModel: SyncHost {
             guard model.sharedScan == scan, model.syncOn, model.data.fontLibrary?.path == root else { return }
             if result.records != records { model.data.records = result.records }
             let copies = pending.intersection(records.office.keys).subtracting(result.recheck)
-            if !copies.isEmpty { await model.reconcileOffice(only: copies) }
-            model.deferredReplacements.subtract(replacements.subtracting(result.recheck).subtracting(result.failed))
+            let failedCopies = copies.isEmpty ? [] : await model.reconcileOffice(only: copies)
+            model.deferredReplacements.subtract(replacements.subtracting(result.recheck).subtracting(result.failed).subtracting(failedCopies))
             let stillActive = result.records.inPlace.union(result.records.temporary.keys)
             model.scanner.acceptedSharedFiles(new, active: stillActive, pending: model.deferredReplacements)
             model.failedRegistrations.formUnion(result.failed)
             if !result.failed.isEmpty { model.showToast(String(localized: "Some fonts couldn’t be reactivated. Turn them on again.")) }
-            let again = result.recheck.union(missing.subtracting(confirmed))
+            let again = result.recheck.union(missing.subtracting(confirmed)).union(failedCopies.intersection(replacements))
             if !again.isEmpty { model.recheckSharedFiles(again, root: root, at: model.sharedWait.nextCheck(excluding: confirmed) ?? .now + .seconds(15)) }
             else {
                 model.sharedRecheck?.cancel()
@@ -143,13 +143,14 @@ extension AppModel: SyncHost {
             openSync(modified: nil, whole: false)
             await syncOpening?.value
         }
+        let former = data.fontLibrary?.path
         let wasOn = syncOn, previous = syncStatus
         await sync.run(action, on: self)
         if !wasOn && syncOn && UserDefaults.standard.object(forKey: "office.enabled") == nil {
             officeEnabled = Self.officeInstalled
             UserDefaults.standard.set(officeEnabled, forKey: "office.enabled")
-            enqueue { await $0.reconcileOffice() }
         }
+        if syncOn && (!wasOn || former != data.fontLibrary?.path) { enqueue { await $0.reconcileOffice() } }
         if wasOn != syncOn {
             watchSync()
             rescanQuietly()

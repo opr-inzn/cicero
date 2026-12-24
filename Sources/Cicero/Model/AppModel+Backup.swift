@@ -260,6 +260,7 @@ extension AppModel {
                                             exists: { FileManager.default.fileExists(atPath: $0) }, isOnlineOnly: Reachability.isOnlineOnly)
             }.value
             model.data.records = merged.records
+            model.data.records.office = current.office
             if setup == .merge {
                 // The records of a copy on a disk that isn't connected stay, or Cicero would forget it turned that font on.
                 model.data.records.installedCopies.merge(current.installedCopies) { new, _ in new }
@@ -277,6 +278,7 @@ extension AppModel {
                     }
                 }
             }
+            await model.reconcileOffice()
             model.rescanQuietly()
             model.showToast(setup == .merge ? Self.mergeSummary(summary, fonts: fontResult)
                 : Self.restoreSummary(settings: setup == .replace, data: restored, fonts: fontResult))

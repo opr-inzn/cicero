@@ -439,7 +439,7 @@ public enum ProblemDetector {
                     file.id = Self.first(file.id, face.id)
                     files[face.path] = file
                 }
-                if let path = context.fileForName(name), let face = faces.first(where: { $0.path == path || $0.copies.contains(path) }) {
+                if let path = context.fileForName(name), let face = faces.first(where: { $0.path == path || $0.copies.contains(path) || context.data.records.office[$0.path]?.path == path }) {
                     files[face.path]?.won.append(name)
                     if !files[face.path]!.wonStyles.contains(where: { $0.name == face.style }) { files[face.path]?.wonStyles.append((face.style, face.rank)) }
                 }

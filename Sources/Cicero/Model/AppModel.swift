@@ -104,7 +104,11 @@ final class AppModel {
 
     var waitingForLibrary: String?
     @ObservationIgnored var libraryWait: Task<Void, Never>?
-    let sync = SyncFlow(appPath: AppModel.localApp)
+    let sync: SyncFlow = {
+        let flow = SyncFlow(appPath: AppModel.localApp)
+        flow.questionsVisible = false
+        return flow
+    }()
     var syncEditors = Set<UUID>() { didSet { resumeSync() } }
     var officeEnabled = false
     var officeConflicts: [String: String] = [:]
@@ -881,8 +885,9 @@ final class AppModel {
         // Looking for gone added files every time touches their folder, which may be one macOS asks about, like Downloads.
         if !store.isReadOnly, !new.goneFiles.isEmpty || !data.missingFontFiles.isEmpty { data.noteGoneFiles(new.goneFiles) }
         if syncOn { refreshSharedFiles(new) }
-        else if officeEnabled && !data.records.office.isEmpty {
-            let changed = new.changedPaths.intersection(data.records.office.keys)
+        if officeEnabled && !data.records.office.isEmpty {
+            var changed = new.invalidOfficeCopies
+            if !syncOn { changed.formUnion(new.changedPaths.intersection(data.records.office.keys)) }
             if !changed.isEmpty { enqueue { await $0.reconcileOffice(only: changed) } }
         }
         guard first || rebuilding || new.fingerprint != library.fingerprint else { return endScan(id) }

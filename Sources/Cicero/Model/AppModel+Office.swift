@@ -65,8 +65,8 @@ extension AppModel {
         officeTask?.cancel()
     }
 
-    func reconcileOffice(only: Set<String>? = nil) async {
-        guard officeAvailable else { return }
+    @discardableResult func reconcileOffice(only: Set<String>? = nil) async -> Set<String> {
+        guard officeAvailable else { return only ?? [] }
         var only = only
         let enabled = officeEnabled && data.installsIntoFontLibrary
         if enabled && OfficeCopy.pauseIfNeeded(.standard, count: activeLibraryCount) {
@@ -75,6 +75,7 @@ extension AppModel {
         }
         let result = await engine.updateOffice(officeEnabled && data.installsIntoFontLibrary, records: data.records, only: only) { _, _ in }
         await applyOffice(result, only: only)
+        return Set(result.failed).union(result.officeConflicts.keys)
     }
 
     private func applyOffice(_ result: ActivationResult, only: Set<String>? = nil) async {
