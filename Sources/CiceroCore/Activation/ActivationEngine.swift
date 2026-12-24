@@ -769,7 +769,11 @@ public struct ActivationEngine: Sendable {
             (library.family(name).map { $0.faces.allSatisfy { set.contains($0.face.path) && $0.otherCopies.allSatisfy(set.contains) } } ?? false)
                 && (library.onlineOnlyFamilies[name] ?? []).allSatisfy(set.contains)
         }
-        return TrashPlan(title: title, paths: paths, otherFamilies: otherFamilies, protectedCount: protectedCount, removedFamilies: removed)
+        let includesCopies = faces.contains { face in
+            Set(([face.face.path] + face.otherCopies).filter(set.contains).map { ($0 as NSString).deletingLastPathComponent }).count > 1
+        }
+        return TrashPlan(title: title, paths: paths, otherFamilies: otherFamilies, protectedCount: protectedCount, removedFamilies: removed,
+                         includesCopies: includesCopies)
     }
 
     public func spareCopiesTrashPlan(_ paths: [String], families: Set<String>, in library: Library) -> TrashPlan? {
