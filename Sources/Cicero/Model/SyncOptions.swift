@@ -9,6 +9,7 @@ import CiceroCore
         var id: String { place.url.path }
         var detail = ""
         var macs = [String]()
+        var resuming = false
         var target: URL?
         var folder: URL { target ?? place.url }
     }
@@ -56,11 +57,12 @@ import CiceroCore
         generation += 1
         let ticket = generation
         let current = model.data.fontLibrary?.url
-        let resume = !model.syncOn && UserDefaults.standard.bool(forKey: "sync.hasRecord")
+        let recorded = !model.syncOn && UserDefaults.standard.bool(forKey: "sync.hasRecord")
         let manual = manual, on = model.syncOn, selected = chosen ? selected : nil
         let previous = rows
         let base = current ?? model.locations.defaultFontLibrary
         let result = await Task.detached(priority: .utility) {
+            let resume = recorded && current.map(SyncPlace.hasMarker) == true
             let services = SyncPlace.services()
             var roots = services
             if let manual { roots.append(manual) }
@@ -81,6 +83,7 @@ import CiceroCore
                 var row = Row(place: place, library: library, service: service)
                 if let old = previous.first(where: { $0.id == row.id && $0.library == library }) { row = old }
                 if !library { row.target = place.library(current: base, service: service) }
+                row.resuming = resume && row.folder.path == current?.path
                 list.append(row)
             }
             if resume, let current { add(SyncPlace(name: SyncPlace.providerName(for: current.path) ?? current.lastPathComponent, url: current), library: false) }
@@ -88,7 +91,9 @@ import CiceroCore
                 add(place, library: true)
             }
             if !on {
-                if list.isEmpty { for place in services { add(place, library: false) } }
+                if list.isEmpty || resume {
+                    for place in services where !list.contains(where: { $0.id.hasPrefix(place.url.path + "/") }) { add(place, library: false) }
+                }
                 for place in [manual, selected?.place].compactMap({ $0 }) {
                     let path = place.url.resolvingSymlinksInPath().path
                     if !found.contains(where: { $0.url.resolvingSymlinksInPath().path.hasPrefix(path + "/") }) {
@@ -143,7 +148,8 @@ import CiceroCore
             if let refusal { message = refusal; return }
             let arrival = await SyncPlace.arriving(in: url, search: true)
             guard model.canStartSync, model.syncOn == wasOn, current == model.data.fontLibraryPath else { return }
-            let resume = model.data.fontLibrary?.path == url.path && UserDefaults.standard.bool(forKey: "sync.hasRecord")
+            let recorded = UserDefaults.standard.bool(forKey: "sync.hasRecord")
+            let resume = row.resuming && model.data.fontLibrary?.path == url.path && recorded
             switch arrival {
             case .ready(let shared):
                 if !row.library && (!resume || shared.path != url.path) {
@@ -184,7 +190,7 @@ import CiceroCore
                         return
                     }
                 }
-                await model.runSync(.start)
+                await model.runSync(!resume && recorded ? .newLibrary(old) : .start)
             }
             if model.syncOn { chosen = false }
             if !model.syncOn && model.sync.question == nil && model.syncMessage == nil && !model.sync.blocked {

@@ -210,13 +210,14 @@ public actor LibrarySync {
     }
 
     public func finishLeaving() {
-        guard stored?.leavingFrom != nil else { return }
+        guard let old = stored, let path = old.leavingFrom else { return }
         stored?.leavingFrom = nil
         isSaved = false
         save()
+        if isSaved { SyncFolder(library: URL(fileURLWithPath: path)).retire(old) }
     }
 
-    public func fresh(in library: URL, data: UserData, at date: Date = Date()) async -> Start {
+    public func fresh(in library: URL, data: UserData, departing: URL? = nil, at date: Date = Date()) async -> Start {
         guard before == nil, status != .problem(.newerVersion) else { return .failed(.newerVersion) }
         let token = advance()
         forgetFolder()
@@ -231,6 +232,7 @@ public actor LibrarySync {
         case .failure(let issue): return .failed(issue)
         }
         guard FileManager.default.fileExists(atPath: library.path) else { return .failed(.folderMissing) }
+        if departing != nil && (stored?.isOn == true || !seen.isEmpty) { return .failed(.otherLibrary) }
         var fresh = StoredSync(library: UUID(), session: SyncSession(hardware: hardware))
         fresh.session.record(data, at: date)
         if !seen.isEmpty {
@@ -243,6 +245,9 @@ public actor LibrarySync {
         forgetFolder()
         heldDate = nil
         SyncStore.forgetEdit(support)
+        if let departing, let old = stored, departing.resolvingSymlinksInPath().path != library.resolvingSymlinksInPath().path {
+            SyncFolder(library: departing).retire(old)
+        }
         (stored, recorded, isSaved, status) = (fresh, data, true, .on)
         return .started
     }
@@ -475,10 +480,13 @@ public actor LibrarySync {
     }
 
     @discardableResult
-    public func commit() -> Bool {
+    public func commit(leaving: URL? = nil) -> Bool {
         generation &+= 1
         save()
         guard isSaved else { return false }
+        if let leaving, let old = before?.stored, old.library != stored?.library {
+            SyncFolder(library: leaving).retire(old)
+        }
         before = nil
         snapshot = nil
         return true

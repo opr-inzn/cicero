@@ -43,7 +43,8 @@ extension AppModel {
                     let old = root.isEmpty ? model.locations.defaultFontLibrary : URL(fileURLWithPath: root, isDirectory: true)
                     engine.fontLibrary = old
                     if old.path != destination.path {
-                        let moved = await engine.moveFontLibrary(to: destination, records: records)
+                        let shared = await Task.detached { SyncPlace.hasMarker(old) }.value
+                        let moved = await engine.moveFontLibrary(to: destination, records: records, copy: shared)
                         guard moved.failed.isEmpty else { throw CocoaError(.fileWriteUnknown) }
                         records = moved.records
                     }

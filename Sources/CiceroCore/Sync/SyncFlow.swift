@@ -33,7 +33,7 @@ extension UserData {
 
 @Observable @MainActor public final class SyncFlow {
     public enum Action: Equatable {
-        case exchange, start, join(URL, selected: UUID? = nil), stop, leave, replace, fresh, other(UUID?), answer(Bool)
+        case exchange, start, newLibrary(URL), join(URL, selected: UUID? = nil), stop, leave, replace, fresh, other(UUID?), answer(Bool)
     }
 
     public struct Question: Identifiable {
@@ -72,6 +72,7 @@ extension UserData {
     @ObservationIgnored public private(set) var service: LibrarySync?
     @ObservationIgnored private var edited: Date?
     @ObservationIgnored private var incoming: UserData?
+    @ObservationIgnored private var departure: URL?
     @ObservationIgnored private var pending = false
     @ObservationIgnored private var deletion: Question?
     @ObservationIgnored private var firstFailure: (LibrarySync.Status, Date)?
@@ -190,10 +191,11 @@ extension UserData {
 
     private func finish(_ host: any SyncHost, _ service: LibrarySync) async -> Bool {
         guard pending else { return true }
-        guard await host.saveSync(), await service.commit() else {
+        guard await host.saveSync(), await service.commit(leaving: departure) else {
             status = .problem(.cantWrite)
             return false
         }
+        departure = nil
         pending = false
         question = nil
         on = await service.enabled
@@ -307,10 +309,17 @@ extension UserData {
                 deletion = nil
             }
             return
-        case .fresh:
-            guard choice == true else { question = Question(revision: version, action: action); return }
+        case .fresh, .newLibrary:
+            let former: URL?
+            if case .newLibrary(let old) = action {
+                guard !on else { return }
+                former = old
+            } else {
+                guard choice == true else { question = Question(revision: version, action: action); return }
+                former = nil
+            }
             question = nil
-            if case .failed(let issue) = await service.fresh(in: url, data: current, at: date) {
+            if case .failed(let issue) = await service.fresh(in: url, data: current, departing: former, at: date) {
                 await readDetails(service, in: url)
                 status = .problem(issue)
                 return
@@ -357,7 +366,9 @@ extension UserData {
         switch result {
         case .failed(let issue): question = nil; status = .problem(issue)
         case .joined(let joined):
+            if let joining, let old = current.fontLibrary?.url, old.path != joining.path { departure = old }
             guard await apply(joined, to: host, revision: version, service: service) else {
+                if !pending { departure = nil }
                 blocked = !pending && !host.canApplySync
                 return
             }

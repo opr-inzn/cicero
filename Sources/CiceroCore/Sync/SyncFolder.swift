@@ -73,6 +73,21 @@ struct SyncFolder {
         }
     }
 
+    func retire(_ old: StoredSync) {
+        let device = old.session.device
+        guard old.hasWritten, UUID(uuidString: device) != nil else { return }
+        let name = device + "." + Self.fileExtension
+        let file = path(name)
+        var info = stat()
+        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
+              lstat(file, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              !Reachability.isOnlineOnly(file), let expected = stamp(name),
+              let data = try? Data(contentsOf: URL(fileURLWithPath: file)),
+              let contents = try? SyncFile(data), contents.library == old.library, contents.device == device,
+              stamp(name) == expected, unlink(file) == 0 else { return }
+        _ = rmdir(url.path)
+    }
+
     func write(_ file: SyncFile, as name: String, create: Bool = true) -> Bool {
         guard let contents = try? file.encoded() else { return false }
         if create { try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: false) }

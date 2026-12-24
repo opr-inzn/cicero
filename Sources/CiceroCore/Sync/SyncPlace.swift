@@ -21,6 +21,8 @@ public struct SyncPlace: Hashable, Sendable {
         return lstat(url.path, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR
     }
 
+    public static func hasMarker(_ url: URL) -> Bool { directory(SyncFolder(library: url).url) }
+
     public static func displayPath(_ path: String, home: String = NSHomeDirectory()) -> String {
         let drive = home + "/Library/Mobile Documents/com~apple~CloudDocs/"
         let storage = home + "/Library/CloudStorage/"

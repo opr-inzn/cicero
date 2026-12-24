@@ -123,7 +123,7 @@ struct SyncSettings: View {
     }
 
     private var resuming: Bool {
-        setup.selected?.id == model.data.fontLibrary?.path && UserDefaults.standard.bool(forKey: "sync.hasRecord")
+        setup.selected?.resuming == true
     }
 
     @ViewBuilder private var connected: some View {
