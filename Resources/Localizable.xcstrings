@@ -9909,6 +9909,22 @@
         }
       }
     },
+    "Copied. Paste it in a chat with your agent.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiert. Fügen Sie es in einen Chat mit Ihrem Agenten ein."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copié. Collez-le dans une discussion avec votre agent."
+          }
+        }
+      }
+    },
     "Copied. Paste it in Terminal.": {
       "localizations": {
         "de": {
@@ -9921,6 +9937,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copié. Collez-le dans Terminal."
+          }
+        }
+      }
+    },
+    "Copied. Paste it in the file ~/.cursor/mcp.json.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiert. Fügen Sie es in die Datei ~/.cursor/mcp.json ein."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copié. Collez-le dans le fichier ~/.cursor/mcp.json."
           }
         }
       }
@@ -21443,6 +21475,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Autre"
+          }
+        }
+      }
+    },
+    "Other Agent": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anderer Agent"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autre agent"
           }
         }
       }

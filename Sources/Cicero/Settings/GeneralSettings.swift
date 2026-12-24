@@ -190,6 +190,7 @@ struct GeneralSettings: View {
                 .formRowCentered()
             }
             Section("Updates") {
+                #if !CICERO_TRIAL
                 LabeledContent {
                     if updates.restartsToUpdate {
                         Button("Restart to Update") { updates.restartToUpdate() }
@@ -221,6 +222,7 @@ struct GeneralSettings: View {
                 Toggle("Check for updates automatically", isOn: $updates.checksAutomatically)
                 Toggle("Install updates automatically", isOn: $updates.installsAutomatically)
                     .disabled(!updates.checksAutomatically)
+                #endif
                 Toggle(isOn: $sharesUsageStatistics) {
                     Text("Share usage statistics")
                     Text("[Privacy Policy](https://cicero.maximilianinzinger.com/privacy)")

@@ -854,7 +854,10 @@ struct Location: AsyncParsableCommand {
         @OptionGroup var common: CommonOptions
 
         static let effect = Effect.adds
-        func change() -> WriteCommand { .locationAdd(path: absolutePath(path)) }
+        func change() throws -> WriteCommand {
+            guard !path.isEmpty else { throw CommandError.invalid("A location needs a folder’s path.") }
+            return .locationAdd(path: absolutePath(path))
+        }
     }
 }
 

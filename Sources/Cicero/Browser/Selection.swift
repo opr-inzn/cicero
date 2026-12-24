@@ -4,7 +4,18 @@ import SwiftUI
 
 extension AppModel {
     func click(_ family: Family, in families: [Family], anchor: inout SelectionAnchor) {
+        if FamilySelection.isPlainSingleClick, selectedIDs.contains(family.id),
+           !families.contains(where: { $0.id != family.id && selectedIDs.contains($0.id) }) {
+            deselectAll()
+            anchor = SelectionAnchor()
+            return
+        }
         FamilySelection.click(family.id, in: families.map(\.id), selection: &selectedIDs, anchor: &anchor)
+    }
+
+    func deselectAll() {
+        selectedIDs = []
+        selectedStyles = []
     }
 }
 
@@ -15,6 +26,10 @@ struct SelectionAnchor {
 }
 
 enum FamilySelection {
+    static var isPlainSingleClick: Bool {
+        NSEvent.modifierFlags.isDisjoint(with: [.command, .shift]) && NSApp.currentEvent?.clickCount == 1
+    }
+
     static func click(_ id: String, in ids: [String], selection: inout Set<String>, anchor: inout SelectionAnchor) {
         let modifiers = NSEvent.modifierFlags
         if modifiers.contains(.command) {
@@ -94,8 +109,7 @@ struct DeselectsOnEmptyClick: ViewModifier {
                     .contentShape(.rect)
                     .onTapGesture {
                         focus()
-                        model.selectedIDs = []
-                        model.selectedStyle = nil
+                        model.deselectAll()
                     }
             }
     }
@@ -222,8 +236,7 @@ struct FamilyKeys: ViewModifier {
                     return .handled
                 }
                 guard !families.isEmpty else { return .ignored }
-                model.selectedIDs = []
-                model.selectedStyle = nil
+                model.deselectAll()
                 return .handled
             }
             .onKeyPress(.space, phases: [.down, .repeat]) { press in

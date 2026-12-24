@@ -127,13 +127,20 @@ struct MainWindow: View {
                 if updates.showsReadyNotes, let version = updates.offeredVersion {
                     UpdateNotesCard(version: version, notes: updates.offeredNotes, downloaded: updates.offeredIsDownloaded,
                                     busy: model.job != nil)
+                        .onHover { updates.hoverReadyNotes(card: $0) }
+                        .environment(\.openURL, OpenURLAction { _ in
+                            updates.hideReadyNotes()
+                            return .systemAction
+                        })
                         .padding(.leading, 24)
                         .padding(.bottom, 56)
-                        .allowsHitTesting(false)
                         .transition(.opacity)
                 }
             }
             .animation(.easeOut(duration: 0.15), value: updates.showsReadyNotes)
+            .onChange(of: updates.offeredVersion) {
+                if updates.offeredVersion == nil { updates.hideReadyNotes() }
+            }
         }
     }
 
@@ -180,6 +187,7 @@ struct MainWindow: View {
             if local > 0 {
                 parts.append(local == 1 ? String(localized: "1 font file moves to the Trash on this Mac.") : String(localized: "\(local.plain) font files move to the Trash on this Mac."))
             }
+            if plan.includesCopies { parts.append(String(localized: "This includes copies in other folders.")) }
             let removed = plan.sharedRemovals(in: library, root: shared)
             if removed.isEmpty {
                 parts.append(everywhere == 0 ? String(localized: "Tags, notes, ratings and places in folders stay on your other Macs.") : String(localized: "You’ll keep the tags, notes, ratings and places in folders."))

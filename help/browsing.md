@@ -125,7 +125,8 @@ A family without the Latin letters Cicero measures, like most fonts for other sc
 | Add or remove one | ⌘-click it |
 | Select a range | Click one, then ⇧-click another. Families you ⌘-clicked before stay selected |
 | Select all | ⌘A |
-| Select none | Esc |
+| Deselect the only selected family | Click it again |
+| Select none | Esc, or **Edit → Deselect All** (⇧⌘A) |
 | Jump to a family | Type the start of its name |
 | Move the selection | ↑ or ↓; in the grid, ← and → move it a tile and ↑ and ↓ a row |
 | Extend the selection | Hold ⇧ with an arrow key |

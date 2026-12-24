@@ -151,7 +151,7 @@ private struct SidebarUpdateButton: View {
     @Environment(Updates.self) private var updates
     @Environment(\.appearsActive) private var appearsActive
     @Environment(\.colorScheme) private var colorScheme
-    @State private var hoverTask: Task<Void, Never>?
+    @State private var pointerTask: Task<Void, Never>?
     @State private var isOver = false
 
     var body: some View {
@@ -167,20 +167,21 @@ private struct SidebarUpdateButton: View {
                             isOver = true
                             updatePointer()
                             guard entered else { return }
-                            hoverTask?.cancel()
-                            hoverTask = Task {
-                                try? await Task.sleep(for: .milliseconds(150))
-                                guard !Task.isCancelled else { return }
-                                updates.showsReadyNotes = true
-                                // Again once the card has faded in, as its arrival resets the pointer to the arrow.
-                                try? await Task.sleep(for: .milliseconds(200))
-                                guard !Task.isCancelled else { return }
-                                updatePointer()
-                            }
+                            updates.hoverReadyNotes(button: true)
                         } else {
                             isOver = false
-                            hoverTask?.cancel()
-                            updates.showsReadyNotes = false
+                            pointerTask?.cancel()
+                            updates.hoverReadyNotes(button: false)
+                            updatePointer()
+                        }
+                    }
+                    .onChange(of: updates.showsReadyNotes) {
+                        pointerTask?.cancel()
+                        guard updates.showsReadyNotes, isOver else { return }
+                        pointerTask = Task {
+                            // Again once the card has faded in, as its arrival resets the pointer to the arrow.
+                            try? await Task.sleep(for: .milliseconds(200))
+                            guard !Task.isCancelled else { return }
                             updatePointer()
                         }
                     }
@@ -188,8 +189,8 @@ private struct SidebarUpdateButton: View {
                     .onChange(of: appearsActive) { updatePointer() }
                     .onDisappear {
                         isOver = false
-                        hoverTask?.cancel()
-                        updates.showsReadyNotes = false
+                        pointerTask?.cancel()
+                        updates.hideReadyNotes()
                         updatePointer()
                     }
                     .frame(maxWidth: .infinity)

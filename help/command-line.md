@@ -2,7 +2,7 @@
 
 [Cicero Help](README.md) › The Cicero CLI
 
-The Cicero CLI (command-line tool) finds, checks and changes the fonts in Cicero’s library from Terminal, from scripts and from AI agents like Claude Code or Codex. It answers the way Cicero’s window does: the same search, the same classifications, foundries, tags and folders.
+The Cicero CLI (command-line tool) finds, checks and changes the fonts in Cicero’s library from Terminal, from scripts and from AI agents like Claude, ChatGPT or Codex. It answers the way Cicero’s window does: the same search, the same classifications, foundries, tags and folders.
 
 It works while Cicero is closed too. Only `trash`, `import` and `show` open Cicero. It turns fonts on and off, gives families tags, ratings and notes, and puts them in folders.
 
@@ -33,11 +33,17 @@ In fish, Tab completion works when the CLI is installed. Open a new window.
 
 In bash, Tab completion needs bash-completion, which the bash that comes with macOS doesn’t have. Install bash and bash-completion with Homebrew (`brew install bash bash-completion@2`) and turn it on as Homebrew says. Then Tab completes `cicero` too.
 
-## Use it in Claude and Codex
+<a id="use-it-in-claude-and-codex"></a>
+
+## Use it in AI agents
 
 AI agents can use Cicero through the CLI’s MCP server (Model Context Protocol), `cicero mcp`. The agent then has each command as a tool: `find`, `status`, `coverage`, `compare`, `list`, `activate`, `deactivate`, `rate`, `note`, and `similar`, `features`, `document`, `export`, `location_add`, `trash`, `import`, `show`, and `tag_create`, `tag_add`, `folder_add` and the other `tag` and `folder` commands. It gets the same answers as `--json` gives, and it sees the pictures `compare` draws. Apps without a terminal, like Claude Desktop, can use Cicero this way too.
 
-Open **Preferences → CLI & MCP**, click **Copy Setup** and choose your agent app. Then paste it: for Claude Code and Codex in Terminal, for Claude Desktop in the file that **Settings → Developer → Edit Config** opens. It works without the CLI installed.
+Open **Preferences → CLI & MCP**, click **Copy Setup** and choose your agent app. Then paste it where the text next to the button says. For most apps that’s Terminal, for Claude Desktop the file that **Settings → Developer → Edit Config** opens, and for Grok Build (Cursor) the file `~/.cursor/mcp.json`. If the file already lists other servers, add only the `cicero` line to its `mcpServers`. It works without the CLI installed.
+
+If your app isn’t in the menu, choose **Other Agent** and paste the message in a chat with your agent, which then adds Cicero itself. This works with any agent that can run local MCP servers and change its own settings. Agents that run only on a website, like ChatGPT in the browser, can’t reach Cicero on your Mac.
+
+If Terminal says “command not found”, your app came without its command. Choose **Other Agent** instead. In the ChatGPT app you can also open **Settings → MCP servers → Add server**, choose **STDIO** and enter the command `/Applications/Cicero.app/Contents/Helpers/cicero` with the argument `mcp`, then click **Save** and **Restart**.
 
 **Allow AI agents to use Cicero** in the same tab is on at first. Turn it off, and Cicero’s tools refuse every call, also from agents that are running. The dot under it is green when the server is ready, gray when it’s off, and red when it can’t start. An agent that can type in Terminal can still use the `cicero` command when the CLI is installed.
 
@@ -49,7 +55,7 @@ To add Cicero by hand, use these, with `/usr/local/bin/cicero` when you installe
 claude mcp add --scope user cicero -- /usr/local/bin/cicero mcp
 ```
 
-**Codex:** in Terminal, type
+**ChatGPT and Codex:** the ChatGPT app for Mac and Codex share their servers. In Terminal, type
 
 ```
 codex mcp add cicero -- /usr/local/bin/cicero mcp
@@ -72,6 +78,19 @@ args = ["mcp"]
   }
 }
 ```
+
+**Grok Build (Cursor):** add the same to the file `~/.cursor/mcp.json`.
+
+**Antigravity, Gemini CLI, Pi and Visual Studio Code:** in Terminal, type the line for your app
+
+```
+agy mcp add cicero /usr/local/bin/cicero mcp
+gemini mcp add --scope user cicero /usr/local/bin/cicero mcp
+pi mcp add cicero -- /usr/local/bin/cicero mcp
+code --add-mcp '{ "name": "cicero", "type": "stdio", "command": "/usr/local/bin/cicero", "args": ["mcp"] }'
+```
+
+Visual Studio Code has the `code` command only after you choose **Shell Command: Install ‘code’ command in PATH** in its Command Palette.
 
 Then ask, for example: “Which of my serif fonts have all of Adobe Latin 3? Show me three of them side by side.”
 
@@ -331,4 +350,4 @@ When **Show system fonts** is off in **Preferences → General**, the command le
 
 Open **Preferences → CLI & MCP** and click **Remove**. Or in Terminal, type `sudo rm /usr/local/bin/cicero /usr/local/share/zsh/site-functions/_cicero /usr/local/share/bash-completion/completions/cicero /usr/local/share/fish/vendor_completions.d/cicero.fish`. Cicero itself stays as it is.
 
-To take Cicero out of your agent app, type `claude mcp remove --scope user cicero` or `codex mcp remove cicero`, or take `cicero` out of Claude Desktop’s `claude_desktop_config.json`.
+To take Cicero out of your agent app, type `claude mcp remove --scope user cicero`, `codex mcp remove cicero`, `agy mcp remove cicero`, `gemini mcp remove --scope user cicero` or `pi mcp remove cicero`. For the other apps, take `cicero` out of their file: `claude_desktop_config.json` for Claude Desktop, `~/.cursor/mcp.json` for Grok Build (Cursor). In Visual Studio Code, choose **MCP: Open User Configuration** in the Command Palette.

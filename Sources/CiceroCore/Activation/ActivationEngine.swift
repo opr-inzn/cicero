@@ -805,7 +805,12 @@ public struct ActivationEngine: Sendable {
             (library.family(name).map { $0.faces.allSatisfy { set.contains($0.face.path) && $0.otherCopies.allSatisfy(set.contains) } } ?? false)
                 && (library.onlineOnlyFamilies[name] ?? []).allSatisfy(set.contains)
         }
-        var plan = TrashPlan(title: title, paths: paths, otherFamilies: otherFamilies, protectedCount: protectedCount, removedFamilies: removed)
+        let includesCopies = faces.contains { face in
+            let folders = Set(([face.face.path] + face.otherCopies).filter(set.contains).map { ($0 as NSString).deletingLastPathComponent })
+            return folders.count > 1 && Set(folders.map(LibraryScanner.realPath)).count > 1
+        }
+        var plan = TrashPlan(title: title, paths: paths, otherFamilies: otherFamilies, protectedCount: protectedCount, removedFamilies: removed,
+                             includesCopies: includesCopies)
         for path in paths { plan.stamps[path] = library.sharedStamps[path] }
         for path in onlineOnly where syncing && isInFontLibrary(path) { plan.placeholders[path] = SharedFontStamp.Attributes(path, online: true) }
         return plan

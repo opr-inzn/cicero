@@ -9,7 +9,7 @@ struct MCPServer: AsyncParsableCommand {
         commandName: "mcp",
         abstract: "Answer AI agents as an MCP server, on standard input and output.",
         discussion: """
-            Agent apps start it, like Claude Code, Claude Desktop and Codex; see the help page for how to add it. Each \
+            Agent apps start it, like Claude, ChatGPT, Codex and Visual Studio Code; see the help page for how to add it. Each \
             command is a tool with the command's options as inputs, and answers in the JSON --json prints.
             """
     )

@@ -12,6 +12,7 @@
 | ⇧⌘N | **File → New Folder** |
 | ⌥⌘N | **File → New Smart Folder** |
 | ⇧⌘E | **File → Export Fonts** |
+| ⇧⌘A | **Edit → Deselect All** (the list and the grid) |
 | ⌘← | **View → Back** (a font page) |
 | ⌥⌘→ | **View → Expand All** (the list) |
 | ⌥⌘← | **View → Collapse All** (the list) |
@@ -41,11 +42,11 @@ While you type in a text field, like the search field, the preview text or a fon
 
 | Shortcut | Does |
 | --- | --- |
-| Click | Selects a family |
+| Click | Selects a family, or deselects it when it’s the only one selected |
 | ⌘-click | Adds a family to the selection, or takes it out |
 | ⇧-click | Selects every family from the last one you clicked, keeping the ones you ⌘-clicked before |
 | ⌘A | Selects every family |
-| Esc | Selects none |
+| Esc or ⇧⌘A | Selects none |
 | A letter or digit | Jumps to the first family starting with it |
 | ↑ ↓ | Moves the selection; in the grid, a row of tiles |
 | ← → | Moves the selection a tile, in the grid |
