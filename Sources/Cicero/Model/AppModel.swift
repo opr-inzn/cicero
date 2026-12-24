@@ -763,7 +763,7 @@ final class AppModel {
         revealProgress?.cancel()
         revealProgress = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(400))
-            guard !Task.isCancelled, let self, self.scanCount == id else { return }
+            guard !Task.isCancelled, let self, self.runningScan?.id == id else { return }
             self.progressDue = true
             self.showProgress(check: check)
         }
@@ -771,7 +771,7 @@ final class AppModel {
         let report: @Sendable (ScanProgress) -> Void = { [weak self] progress in
             guard let self else { return }
             Task { @MainActor in
-                guard self.scanCount == id else { return }
+                guard self.runningScan?.id == id else { return }
                 self.latestProgress = progress
                 self.showProgress(check: check)
             }
@@ -803,22 +803,31 @@ final class AppModel {
                 try Task.checkCancellation()
                 let sharedRoot = input.syncing ? input.folders.first { $0.id == WatchedFolder.fontLibraryID }?.path : nil
                 let rows = await self?.prepare(library)
-                guard !Task.isCancelled, let previous = await self?.library else { return }
-                let changes = library.activationChanges(since: previous, locations: locations)
-                await MainActor.run {
-                    guard !Task.isCancelled, self?.scanCount == id, self?.library.hasSameSnapshot(as: previous) == true else { return }
-                    self?.adoptFontRowDetails(rows)
-                    self?.finishScan(id)
-                    if let self, self.syncOn, let sharedRoot, sharedRoot == self.data.fontLibrary?.path { self.scannedShared = true }
-                    self?.apply(library, scan: id, changes: changes)
+                guard let self else { return }
+                var previous = await self.library
+                while true {
+                    try Task.checkCancellation()
+                    let changes = library.activationChanges(since: previous, locations: locations)
+                    let retry = try await MainActor.run { () throws -> Library? in
+                        guard self.runningScan?.id == id else { return nil }
+                        try Task.checkCancellation()
+                        let current = self.library
+                        guard current.hasSameSnapshot(as: previous) else { return current }
+                        self.adoptFontRowDetails(rows)
+                        self.finishScan(id)
+                        if self.syncOn, let sharedRoot, sharedRoot == self.data.fontLibrary?.path { self.scannedShared = true }
+                        self.apply(library, scan: id, changes: changes)
+                        return nil
+                    }
+                    guard let retry else { break }
+                    previous = retry
                 }
-            } catch is CancellationError {
             } catch {
                 await MainActor.run {
-                    guard !Task.isCancelled else { return }
-                    self?.finishScan(id)
-                    self?.libraryWhileReading = nil
-                    self?.endScan(id, applied: false)
+                    guard let self, self.runningScan?.id == id else { return }
+                    self.finishScan(id)
+                    self.libraryWhileReading = nil
+                    self.endScan(id, applied: false)
                 }
             }
         }
