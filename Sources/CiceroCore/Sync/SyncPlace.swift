@@ -76,6 +76,11 @@ public struct SyncPlace: Hashable, Sendable {
         return ActivationEngine.libraryArrival(in: url, fetch: true)
     }
 
+    public func startFolder(current: URL, service: Bool) -> URL {
+        if service && current.path.hasPrefix(url.path + "/") { return current }
+        return url
+    }
+
     public func destination(service: Bool) -> URL {
         let folder = ActivationEngine.fontLibraryFolder(in: url)
         if service && folder.path == url.path { return url.appendingPathComponent("Cicero Library", isDirectory: true) }

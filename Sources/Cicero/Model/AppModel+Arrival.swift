@@ -14,7 +14,7 @@ extension AppModel {
                 attempts += 1
                 let arrival = await SyncPlace.arriving(in: url, search: joining)
                 guard !Task.isCancelled, let self, waitingForLibrary == url.path else { return }
-                if case .problem(let issue) = arrival, attempts >= 3 {
+                if case .problem(let issue) = arrival, issue != .notDownloaded, attempts >= 3 {
                     stopWaitingForLibrary()
                     sync.status = .problem(issue)
                     return showToast(syncMessage(for: issue))
@@ -29,6 +29,7 @@ extension AppModel {
                         guard !Task.isCancelled, waitingForLibrary == url.path else { return }
                         if !syncOn && sync.question == nil && syncMessage == nil {
                             if !sync.questionsVisible {
+                                showToast(String(localized: "Open Preferences → General to finish joining Cicero’s Library."))
                                 while !Task.isCancelled && !sync.questionsVisible {
                                     try? await Task.sleep(for: .seconds(2))
                                 }

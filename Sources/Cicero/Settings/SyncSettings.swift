@@ -12,7 +12,6 @@ struct SyncSettings: View {
     private var waiting: Bool { checking || flow.busy || model.job != nil || model.isWorking || model.trashPlan != nil }
 
     var body: some View {
-        @Bindable var flow = flow
         if let path = model.waitingForLibrary {
             LabeledContent {
                 Button(String(localized: "Stop Waiting")) { model.stopWaitingForLibrary() }
@@ -46,7 +45,7 @@ struct SyncSettings: View {
         .sheet(isPresented: $setup) { SyncSetup() }
         .onAppear { flow.questionsVisible = true }
         .onDisappear { flow.questionsVisible = false }
-        .sheet(item: $flow.question) { question in
+        .sheet(item: Binding(get: { setup ? nil : flow.question }, set: { if !setup { flow.question = $0 } })) { question in
             SyncChoice(question: question)
         }
         if let message = model.syncMessage, case .problem(let problem) = flow.status {
@@ -131,7 +130,7 @@ struct SyncSettings: View {
     }
 }
 
-private struct SyncChoice: View {
+struct SyncChoice: View {
     @Environment(AppModel.self) private var model
     let question: SyncFlow.Question
 

@@ -8,6 +8,7 @@ struct SyncSetup: View {
     @State private var step = Step.start
     @State private var joining = false
     @State private var working = false
+    @State private var services: [SyncPlace] = []
     @State private var places: [SyncPlace] = []
     @State private var selected: SyncPlace?
     @State private var fonts = Set<String>()
@@ -18,6 +19,22 @@ struct SyncSetup: View {
     @State private var names: [URL: [String]] = [:]
 
     var body: some View {
+        Group {
+            if let question = model.sync.question {
+                SyncChoice(question: question)
+            } else {
+                content
+            }
+        }
+        .onChange(of: model.syncOn) {
+            if model.syncOn { step = joining ? .joined : .done }
+        }
+        .onChange(of: model.sync.question?.id) {
+            if model.sync.question == nil && !model.syncOn && step == .waiting && model.waitingForLibrary == nil { dismiss() }
+        }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 16) {
             switch step {
             case .start:
@@ -69,6 +86,11 @@ struct SyncSetup: View {
             case .missing:
                 Text(String(localized: "Can’t find Cicero’s Library")).font(.headline)
                 Text(String(localized: "Set up sync on your other Mac first. If you already did, wait for the library to arrive or choose its folder."))
+                if services.count > 1 {
+                    Picker(String(localized: "Wait in"), selection: $selected) {
+                        ForEach(services, id: \.self) { place in Text(place.name).tag(Optional(place)) }
+                    }
+                }
             case .waiting:
                 Text(String(localized: "Waiting for Cicero’s Library")).font(.headline)
                 let name = selected?.name ?? ""
@@ -99,11 +121,8 @@ struct SyncSetup: View {
             let details = await Task.detached { await selected.details() }.value
             if !Task.isCancelled { (counts[selected.url], names[selected.url]) = details }
         }
-        .onChange(of: model.syncOn) {
-            if model.syncOn { step = joining ? .joined : .done }
-        }
         .onChange(of: model.waitingForLibrary) {
-            if step == .waiting && model.waitingForLibrary == nil && !model.syncOn && !model.syncBusy { dismiss() }
+            if step == .waiting && model.waitingForLibrary == nil && !model.syncOn && !model.syncBusy && model.sync.question == nil { dismiss() }
         }
     }
 
@@ -177,11 +196,17 @@ struct SyncSetup: View {
         panel.canChooseFiles = false
         panel.canCreateDirectories = !joining
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let place = SyncPlace(name: url.lastPathComponent, url: url)
-        selected = place
-        places = [place]
-        step = joining ? .join : .destination
-        advance()
+        working = true
+        message = ""
+        Task {
+            defer { working = false }
+            let place = SyncPlace(name: url.lastPathComponent, url: url)
+            let matches = joining ? await Task.detached { SyncPlace.libraries(in: [place]) }.value : []
+            let choices = matches.isEmpty ? [place] : matches
+            for choice in choices where !places.contains(where: { $0.url.path == choice.url.path }) { places.append(choice) }
+            selected = places.first { $0.url.path == choices.first?.url.path }
+            step = joining ? .join : .destination
+        }
     }
 
     private func advance(sharing: Bool = false) {
@@ -193,16 +218,18 @@ struct SyncSetup: View {
             if step == .start {
                 beforeJoining = joining ? model.library : nil
                 let services = await Task.detached { SyncPlace.services() }.value
+                self.services = services
                 places = joining ? await Task.detached { SyncPlace.libraries(in: services) }.value : services
                 step = joining ? places.isEmpty ? .missing : .join : .destination
                 selected = places.first ?? services.first
                 return
             }
             guard let place = selected else { return }
-            let url = place.url
             let current = model.data.fontLibraryPath
             let folders = model.data.scannedFolders(), locations = model.locations
             let old = current.isEmpty ? locations.defaultFontLibrary : URL(fileURLWithPath: current, isDirectory: true)
+            let service = services.contains { $0.url.path == place.url.path }
+            let url = joining ? place.url : place.startFolder(current: old, service: service)
             let same = old.path == url.path
             if !same, let refusal = await Task.detached(operation: {
                 ActivationEngine.refusal(forFontLibraryAt: url, current: old, folders: folders, locations: locations)
@@ -215,13 +242,14 @@ struct SyncSetup: View {
                 switch arrival {
                 case .ready(let shared):
                     await model.runSync(.join(shared))
-                    if model.sync.question != nil { dismiss() }
+                    if model.sync.question != nil { return }
                     else if model.syncOn { step = .joined }
                     else { message = model.syncMessage ?? String(localized: "Finish editing or wait for the current task, then try again.") }
                 case .ordinary, .possible, .waiting, .problem(.notDownloaded): wait(for: place)
                 case .ambiguous:
-                    places = await Task.detached { SyncPlace.libraries(in: [place]) }.value
-                    selected = places.first
+                    let matches = await Task.detached { SyncPlace.libraries(in: [place]) }.value
+                    for match in matches where !places.contains(match) { places.append(match) }
+                    selected = matches.first
                 case .problem(let problem): message = model.syncMessage(for: problem)
                 }
                 return
@@ -244,7 +272,7 @@ struct SyncSetup: View {
                 }
             }
             let root = same ? url : await Task.detached {
-                place.destination(service: SyncPlace.services().contains { $0.url.path == url.path })
+                place.destination(service: service)
             }.value
             let files = await Task.detached { ActivationEngine.filesToMove(in: old, locations: locations) }.value
             guard await model.downloadFirst(files, to: .move) else { return }
@@ -255,7 +283,10 @@ struct SyncSetup: View {
             }
             await model.runSync(.start)
             if model.syncOn { step = .done }
-            else { dismiss() }
+            else {
+                step = .destination
+                message = model.syncMessage ?? String(localized: "Finish editing or wait for the current task, then try again.")
+            }
         }
     }
 }
