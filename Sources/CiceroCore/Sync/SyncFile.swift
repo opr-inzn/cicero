@@ -4,7 +4,7 @@ import Foundation
 
 public struct SyncFile: Codable, Equatable, Sendable {
     public static let currentFormat = 1
-    public static let currentDataVersion = 5
+    public static let currentDataVersion = 6
     private static let start = "Cicero sync "
     private static let largest = 256 << 20
     static let latestTime: Int64 = 95_617_584_000_000
@@ -33,17 +33,18 @@ public struct SyncFile: Codable, Equatable, Sendable {
     }
 
     private static func minimumVersion(_ state: SyncState) -> Int {
+        var minimum = 4
         for (key, entry) in state.entries {
-            if key.kind == .characterSet && entry.value.first == "{" { return 5 }
+            if key.kind == .characterSet && entry.value.first == "{" { return 6 }
             guard key.kind == .smartRules else { continue }
             guard let rules = try? JSONDecoder().decode(SyncedRules.self, from: Data(entry.value.utf8)) else { return currentDataVersion }
             for rule in rules.rules {
                 if [.group, .weight, .width, .figures].contains(rule.field)
                     || rule.field == .kind && ["color", "opticalSize"].contains(rule.value)
-                    || rule.field == .format && rule.value == FontFormat.openTypePostScript2.rawValue { return 5 }
+                    || rule.field == .format && rule.value == FontFormat.openTypePostScript2.rawValue { minimum = 5 }
             }
         }
-        return 4
+        return minimum
     }
 
     public init(_ file: Data) throws(Failure) {
