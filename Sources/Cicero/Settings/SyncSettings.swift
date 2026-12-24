@@ -17,24 +17,19 @@ struct SyncSettings: View {
     var body: some View {
         VStack(spacing: 0) {
             Form {
-                if !flow.on || flow.question != nil || setup.working != nil || model.waitingForLibrary != nil {
-                    Section {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text("Sync your Macs").font(.title2.bold())
-                            Text("The same fonts, folders, tags, ratings and notes on all your Macs. Each Mac keeps its own active fonts.")
-                                .foregroundStyle(.secondary)
-                        }
+                if !flow.on || setup.working != nil || model.waitingForLibrary != nil {
+                    VStack(spacing: 8) {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 26, weight: .medium)).foregroundStyle(.white)
+                            .frame(width: 52, height: 52).background(Color.accentColor, in: RoundedRectangle(cornerRadius: 13))
+                        Text("Sync your Macs").font(.title2.bold())
+                        Text("The same fonts, folders, tags, ratings and notes on all your Macs. Each Mac keeps its own active fonts.")
+                            .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 450)
                     }
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
                 }
-                if let question = flow.question {
-                    SyncChoice(question: question).id(question.id)
-                        .onAppear {
-                            if setup.answerID != question.id {
-                                setup.own = false
-                                setup.answerID = question.id
-                            }
-                        }
-                } else if let path = model.waitingForLibrary {
+                if let path = model.waitingForLibrary {
                     let name = SyncPlace.providerName(for: path) ?? (path as NSString).lastPathComponent
                     Section {
                         LabeledContent {
@@ -86,9 +81,22 @@ struct SyncSettings: View {
                 .padding(.horizontal, 20).padding(.bottom, 16)
             }
         }
-        .task(id: flow.on) {
+        .onDisappear { setup.pointing = false }
+        .sheet(item: Binding(get: { flow.question }, set: { _ in })) { question in
+            SyncChoice(question: question)
+                .id(question.id)
+                .interactiveDismissDisabled()
+                .onAppear {
+                    if setup.answerID != question.id {
+                        setup.own = false
+                        setup.answerID = question.id
+                    }
+                }
+        }
+        .task(id: [flow.on, model.syncReady, setup.working != nil, model.waitingForLibrary != nil]) {
+            guard model.syncReady, setup.working == nil, model.waitingForLibrary == nil else { return }
             while !Task.isCancelled {
-                if setup.working == nil && flow.question == nil && model.waitingForLibrary == nil {
+                if model.syncReady && setup.working == nil && flow.question == nil && model.waitingForLibrary == nil {
                     await setup.refresh(model)
                 }
                 do { try await Task.sleep(for: .seconds(8)) } catch { return }
@@ -98,7 +106,9 @@ struct SyncSettings: View {
 
     @ViewBuilder private var destinations: some View {
         @Bindable var setup = setup
-        if !setup.loaded {
+        if !model.syncReady && !model.officeAvailable {
+            Text("Sync needs a writable library. Close any other copy of Cicero and reopen this one.")
+        } else if !setup.loaded {
             ProgressView("Looking for your library").controlSize(.small)
         } else {
             let found = setup.rows.contains(where: \.library)
@@ -139,6 +149,7 @@ struct SyncSettings: View {
                 if setup.selected?.library == true { Text("Nothing on this Mac gets lost. The new fonts are off at first, so you turn on what you need.") }
                 else if !found { Text("Already syncing on another Mac? Its library shows up here once it has arrived.") }
             }
+            .onHover { setup.pointing = $0 }
             if setup.selected?.library != true, !setup.fonts.isEmpty, !resuming {
                 let count = setup.fonts.count
                 Toggle(isOn: $setup.share) {
@@ -154,8 +165,7 @@ struct SyncSettings: View {
     }
 
     private func radio(_ selected: Bool) -> some View {
-        Image(systemName: selected ? "largecircle.fill.circle" : "circle")
-            .font(.title3).foregroundStyle(selected ? Color.accentColor : Color.secondary)
+        SyncRadio(selected: selected).frame(width: 16, height: 16).allowsHitTesting(false)
     }
 
     private func icon(_ symbol: String, _ color: Color) -> some View {
@@ -167,7 +177,7 @@ struct SyncSettings: View {
         if problem == nil {
             Section {
                 HStack(spacing: 10) {
-                    icon("arrow.triangle.2.circlepath", .green)
+                    icon("checkmark", .green)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Sync is on").font(.headline)
                         let state = model.syncIndicator ?? .waiting
@@ -301,6 +311,18 @@ struct SyncSettings: View {
 
 }
 
+private struct SyncRadio: NSViewRepresentable {
+    let selected: Bool
+
+    func makeNSView(context: Context) -> NSButton {
+        NSButton(radioButtonWithTitle: "", target: nil, action: nil)
+    }
+
+    func updateNSView(_ button: NSButton, context: Context) {
+        button.state = selected ? .on : .off
+    }
+}
+
 struct SyncChoice: View {
     @Environment(AppModel.self) private var model
     let question: SyncFlow.Question
@@ -325,17 +347,15 @@ struct SyncChoice: View {
     var body: some View {
         @Bindable var setup = model.syncOptions
         let other = setup.questionMacs.count > 1 || model.sync.macs.count > 1 ? String(localized: "Other Macs") : String(localized: "Other Mac")
-        Section {
+        VStack(alignment: .leading, spacing: 14) {
             if question.fresh {
                 Text("Start fresh with this Mac?").font(.headline)
                 Text("Your other Macs get this Mac’s fonts, folders and tags. They need to join again.")
             } else if !question.removed.isEmpty {
                 Text("Remove \(amount(question.removed)) on all Macs?").font(.headline)
                 Text("Keep the synced version to bring them back on this Mac.")
-                Picker("Keep", selection: $setup.own) {
-                    Text("This Mac").tag(true)
-                    Text(other).tag(false)
-                }.pickerStyle(.segmented)
+                let removals = question.removed.keys.sorted().map { amount([$0: question.removed[$0, default: 0]]) }.filter { !$0.isEmpty }
+                JoinTable(rows: [], removals: removals, other: other, own: $setup.own)
             } else if question.differences.any {
                 let rows = question.differences.rows
                 Text("Which version do you want to keep?").font(.headline)
@@ -346,20 +366,23 @@ struct SyncChoice: View {
                 Text("Join the other library in this folder?").font(.headline)
                 Text("Everything only one Mac has is kept. Cicero saves a backup of this Mac’s setup first.")
             }
+            if model.sync.blocked { Text("Something is still open or running in the main window. Finish it, then try again.") }
+            HStack {
+                Button("Cancel") { model.sync.question = nil }.keyboardShortcut(.cancelAction)
+                Spacer()
+                if question.fresh {
+                    Button("Start Fresh") { answer(true) }
+                } else if question.removed.isEmpty {
+                    Button("Join") { answer(setup.own) }.keyboardShortcut(.defaultAction)
+                } else if setup.own {
+                    Button("Remove on All Macs", role: .destructive) { answer(true) }
+                } else {
+                    Button("Keep Synced Version") { answer(false) }
+                }
+            }.disabled(model.sync.busy)
         }
-        HStack {
-            Button("Cancel") { model.sync.question = nil }.keyboardShortcut(.cancelAction)
-            Spacer()
-            if question.fresh {
-                Button("Start Fresh") { answer(true) }
-            } else if question.removed.isEmpty {
-                Button("Join") { answer(setup.own) }.keyboardShortcut(.defaultAction)
-            } else if setup.own {
-                Button("Remove on All Macs", role: .destructive) { answer(true) }
-            } else {
-                Button("Keep Synced Version") { answer(false) }
-            }
-        }.disabled(model.sync.busy)
+        .padding(24)
+        .frame(width: question.differences.any || !question.removed.isEmpty ? 620 : 500)
     }
 
     private func answer(_ own: Bool) {
@@ -388,6 +411,7 @@ private extension SyncSession.Differences.Kind {
 private struct JoinTable: View {
     @Environment(AppModel.self) private var model
     let rows: [SyncSession.Differences.Row]
+    var removals = [String]()
     let other: String
     @Binding var own: Bool
     @State private var contentWidth: CGFloat?
@@ -396,9 +420,10 @@ private struct JoinTable: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Color.clear.frame(width: 158, height: 1)
-                column(true) { Text("This Mac") }
-                column(false) { Text(other) }
+                column(true) { Label { Text("This Mac") } icon: { SyncRadio(selected: own).frame(width: 16, height: 16).allowsHitTesting(false) } }
+                column(false) { Label { Text(other) } icon: { SyncRadio(selected: !own).frame(width: 16, height: 16).allowsHitTesting(false) } }
             }
+            .labelStyle(.titleAndIcon)
             .font(.subheadline.weight(.medium))
             .foregroundStyle(.secondary)
             .padding(.horizontal, 12).padding(.vertical, 7)
@@ -408,6 +433,16 @@ private struct JoinTable: View {
             Divider()
             ScrollView {
                 LazyVStack(spacing: 0) {
+                    ForEach(removals.indices, id: \.self) { i in
+                        HStack(spacing: 12) {
+                            Text(removals[i]).frame(width: 158, alignment: .leading)
+                            column(true) { Text("Remove") }
+                            column(false) { Text("Keep") }
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(height: 46)
+                        .overlay(alignment: .bottom) { if i < removals.count - 1 { Divider() } }
+                    }
                     ForEach(rows.indices, id: \.self) { i in
                         let row = rows[i]
                         HStack(spacing: 12) {
@@ -426,7 +461,7 @@ private struct JoinTable: View {
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
             }
-            .frame(height: CGFloat(min(rows.count, 6)) * 46)
+            .frame(height: CGFloat(min(rows.count + removals.count, 6)) * 46)
             .scrollBounceBehavior(.basedOnSize)
         }
         .background(.background, in: RoundedRectangle(cornerRadius: 8))

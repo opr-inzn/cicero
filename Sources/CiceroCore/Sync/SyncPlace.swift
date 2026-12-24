@@ -54,10 +54,14 @@ public struct SyncPlace: Hashable, Sendable {
 
     public static func libraries(in places: [Self]) -> [Self] {
         var found: [Self] = []
-        var visited = Set<String>()
+        var visited = [String: Int]()
         func visit(_ folder: URL, name: String, depth: Int) {
-            guard !Task.isCancelled, visited.insert(folder.resolvingSymlinksInPath().path).inserted else { return }
+            guard !Task.isCancelled else { return }
+            let key = folder.resolvingSymlinksInPath().path
+            guard visited[key, default: -1] < depth else { return }
+            visited[key] = depth
             if directory(SyncFolder(library: folder).url) {
+                visited[key] = Int.max
                 found.append(Self(name: name, url: folder))
             } else if depth > 0 && !Reachability.isOnlineOnly(folder.path) {
                 for child in directories(folder) { visit(child, name: name, depth: depth - 1) }

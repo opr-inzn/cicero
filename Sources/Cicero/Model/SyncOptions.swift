@@ -13,12 +13,13 @@ import CiceroCore
 
     var rows = [Row]()
     var selected: Row?
-    var manual: SyncPlace?
+    private(set) var manual: SyncPlace?
     var share = true
     var fonts = Set<String>()
     var message: String?
     var working: String?
     var loaded = false
+    @ObservationIgnored var pointing = false
     var answerID: UUID?
     var own = false
     var questionMacs = [String]()
@@ -26,6 +27,7 @@ import CiceroCore
     private var generation = 0
 
     func select(_ row: Row) {
+        generation += 1
         chosen = true
         selected = row
         message = nil
@@ -42,12 +44,12 @@ import CiceroCore
         select(Row(place: place, library: false, service: false))
         working = String(localized: "Looking for your library")
         Task {
-            await refresh(model)
+            await refresh(model, details: false)
             working = nil
         }
     }
 
-    func refresh(_ model: AppModel) async {
+    func refresh(_ model: AppModel, details: Bool = true) async {
         generation += 1
         let ticket = generation
         let current = model.data.fontLibrary?.url
@@ -60,10 +62,10 @@ import CiceroCore
             if let manual { roots.append(manual) }
             if let current {
                 let parent = current.deletingLastPathComponent()
-                if on, parent.path != NSHomeDirectory(), parent.path != "/" {
+                if on, parent.path != NSHomeDirectory(), parent.path != "/", parent.path != "/Volumes" {
                     roots.append(SyncPlace(name: parent.lastPathComponent, url: parent))
                 }
-                roots.append(SyncPlace(name: current.lastPathComponent, url: current))
+                if !on && !resume { roots.append(SyncPlace(name: current.lastPathComponent, url: current)) }
             }
             let found = SyncPlace.libraries(in: roots)
             let currentPath = current?.resolvingSymlinksInPath().path
@@ -91,8 +93,9 @@ import CiceroCore
             }
             return list
         }.value
+        let personal: Set<String> = on ? [] : await model.personalFonts()
         guard !Task.isCancelled, generation == ticket, current == model.data.fontLibrary?.url, on == model.syncOn else { return }
-        if !on { fonts = model.personalFonts }
+        if !on && (!loaded || !pointing || !details) { fonts = personal }
         let wanted = chosen ? self.selected?.id : nil
         var list = result
         if let wanted, let index = list.firstIndex(where: { $0.id == wanted || $0.id.hasPrefix(wanted + "/") }),
@@ -100,10 +103,12 @@ import CiceroCore
             let item = list.remove(at: index)
             list.insert(item, at: min(old, list.count))
         }
+        if pointing && loaded && details && !on && rows.map(\.id) != list.map(\.id) { return }
         rows = list
         self.selected = list.first { row in wanted.map { row.id == $0 || row.id.hasPrefix($0 + "/") } ?? false } ?? list.first
         loaded = true
-        for row in list where row.library && row.macs.isEmpty {
+        guard details else { return }
+        for row in list where row.library && (row.macs.isEmpty || !on) {
             let info = await Task.detached(priority: .utility) { await row.place.details() }.value
             guard !Task.isCancelled, generation == ticket, let i = rows.firstIndex(where: { $0.id == row.id }) else { return }
             let count = info.count == 1 ? String(localized: "1 font") : String(localized: "\(info.count.plain) fonts")
@@ -123,6 +128,7 @@ import CiceroCore
             defer { working = nil }
             let old = model.data.fontLibraryPath.isEmpty ? model.locations.defaultFontLibrary : URL(fileURLWithPath: model.data.fontLibraryPath, isDirectory: true)
             let current = model.data.fontLibraryPath
+            let wasOn = model.syncOn
             let locations = model.locations, folders = model.data.scannedFolders()
             let place = row.place
             let (url, refusal) = await Task.detached {
@@ -132,12 +138,12 @@ import CiceroCore
             }.value
             if let refusal { message = refusal; return }
             let arrival = await SyncPlace.arriving(in: url, search: true)
-            guard model.canStartSync, current == model.data.fontLibraryPath else { return }
+            guard model.canStartSync, model.syncOn == wasOn, current == model.data.fontLibraryPath else { return }
             let resume = model.data.fontLibrary?.path == url.path && UserDefaults.standard.bool(forKey: "sync.hasRecord")
             switch arrival {
             case .ready(let shared):
-                if !row.library && !resume {
-                    await refresh(model)
+                if !row.library && (!resume || shared.path != url.path) {
+                    await refresh(model, details: false)
                     return
                 }
                 await model.runSync(resume && shared.path == url.path ? .start : .join(shared))
@@ -149,7 +155,7 @@ import CiceroCore
                 await refresh(model)
                 return
             case .problem(let problem):
-                model.sync.status = .problem(problem)
+                message = model.syncMessage(for: problem)
                 return
             case .ordinary, .possible:
                 if row.library { model.waitForLibrary(url, joining: true); return }
@@ -160,7 +166,15 @@ import CiceroCore
                     let files = await Task.detached { ActivationEngine.filesToMove(in: old, locations: locations) }.value
                     guard await model.downloadFirst(files, to: .move), current == model.data.fontLibraryPath,
                           model.canStartSync, !model.syncOn else { return }
-                    let paths = share ? fonts.intersection(model.personalFonts) : []
+                    let paths: Set<String> = share ? fonts.intersection(await model.personalFonts()) : []
+                    let ready = await Task.detached {
+                        let found = SyncPlace.libraries(in: [place])
+                        return found.isEmpty && place.library(current: old, service: row.service).path == root.path
+                    }.value
+                    guard ready, model.canStartSync, current == model.data.fontLibraryPath, !model.syncOn else {
+                        await refresh(model, details: false)
+                        return
+                    }
                     guard await model.transfer(paths, intoLibrary: true, destination: root) else {
                         if !model.transferCancelled { message = String(localized: "Couldn’t move the fonts. Check both folders and the free space, then try again.") }
                         return
@@ -168,6 +182,7 @@ import CiceroCore
                 }
                 await model.runSync(.start)
             }
+            if model.syncOn { chosen = false }
             if !model.syncOn && model.sync.question == nil && model.syncMessage == nil && !model.sync.blocked {
                 message = String(localized: "Couldn’t turn on sync. Try again.")
             }

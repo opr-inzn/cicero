@@ -50,7 +50,7 @@ struct GeneralSettings: View {
                     Text("Install fonts into Cicero’s Library")
                     Text("Instead of putting the installed fonts into your Fonts folder, Cicero keeps them in a folder of its own, and macOS uses them from there.")
                 }
-                .disabled(model.waitingForLibrary != nil || model.job != nil || (model.syncOn && model.data.installsIntoFontLibrary) || model.syncBusy || !model.librarySettingsAvailable)
+                .disabled(model.syncOptions.working != nil || model.sync.question != nil || model.waitingForLibrary != nil || model.job != nil || (model.syncOn && model.data.installsIntoFontLibrary) || model.syncBusy || !model.librarySettingsAvailable)
                 if !model.syncOn { LibrarySettingsRow() }
                 if !model.syncOn, case let count = model.onlineOnlyCount(inFolder: WatchedFolder.fontLibraryID), count > 0 {
                     let scope = DownloadScope(folder: WatchedFolder.fontLibraryID)
@@ -284,7 +284,7 @@ struct LibrarySettingsRow: View {
             Button(String(localized: "Change")) {
                 if model.syncOn { changingLibrary = true } else { model.changeFontLibrary() }
             }
-            .disabled(model.waitingForLibrary != nil || model.job != nil || model.syncBusy || !model.librarySettingsAvailable)
+            .disabled(model.syncOptions.working != nil || model.sync.question != nil || model.waitingForLibrary != nil || model.job != nil || model.syncBusy || !model.librarySettingsAvailable)
             .alert(String(localized: "Change Cicero’s Library?"), isPresented: $changingLibrary) {
                 Button(String(localized: "Move for All Macs")) { model.changeFontLibrary(sharedMove: true) }
                 Button(String(localized: "Leave Sync on This Mac")) { model.changeFontLibrary(copy: true) }
