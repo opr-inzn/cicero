@@ -770,7 +770,8 @@ public struct ActivationEngine: Sendable {
                 && (library.onlineOnlyFamilies[name] ?? []).allSatisfy(set.contains)
         }
         let includesCopies = faces.contains { face in
-            Set(([face.face.path] + face.otherCopies).filter(set.contains).map { ($0 as NSString).deletingLastPathComponent }).count > 1
+            let folders = Set(([face.face.path] + face.otherCopies).filter(set.contains).map { ($0 as NSString).deletingLastPathComponent })
+            return folders.count > 1 && Set(folders.map(LibraryScanner.realPath)).count > 1
         }
         return TrashPlan(title: title, paths: paths, otherFamilies: otherFamilies, protectedCount: protectedCount, removedFamilies: removed,
                          includesCopies: includesCopies)
