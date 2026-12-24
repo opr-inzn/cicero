@@ -542,7 +542,9 @@ private struct FamilyInfo: View {
 
     private var location: String? {
         guard model.syncOn, model.waitingForLibrary == nil else { return nil }
-        switch model.engine.syncLocation(showsStyle ? [face] : family.faces, records: model.data.records) {
+        let online = model.library.onlineOnlyFamilies[family.id] ?? []
+        let paths = showsStyle ? online.filter { $0 == face.face.path || face.otherCopies.contains($0) } : online
+        switch model.engine.syncLocation(showsStyle ? [face] : family.faces, records: model.data.records, onlineOnly: paths) {
         case .local: return String(localized: "Local")
         case .synced: return String(localized: "Synced")
         case .partial: return String(localized: "Partly Synced")

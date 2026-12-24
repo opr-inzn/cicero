@@ -9,21 +9,27 @@ extension ActivationEngine {
 
     public enum SyncLocation: Sendable { case local, synced, partial }
 
-    public func syncLocation(_ faces: [LibraryFace], records: ActivationRecords) -> SyncLocation? {
+    public func syncLocation(_ faces: [LibraryFace], records: ActivationRecords, onlineOnly: [String] = []) -> SyncLocation? {
         guard syncing, fontLibrary != nil else { return nil }
-        var paths = Set<String>()
-        for face in faces {
-            if case .appOnly = face.state { return nil }
-            guard !face.isMissingFile, face.state.source != .macOS, face.state.source != .app,
-                  face.state.source != .adobeFonts, !Self.isProtected(face.face.path) else { return nil }
-            paths.insert(face.face.path)
-            paths.formUnion(face.otherCopies.filter { !Self.isProtected($0) })
+        let office = Set(records.office.values.map(\.path))
+        func own(_ path: String) -> Bool {
+            !office.contains(path) && !Self.isProtected(path) && records.appFolderOrigins[path] == nil
+                && WatchedFolder.detectAppName(forPath: path) == nil
         }
-        paths.subtract(records.office.values.lazy.map(\.path))
-        guard !paths.isEmpty else { return nil }
-        let shared = paths.count(where: isInFontLibrary)
-        if shared == 0 { return .local }
-        return shared == paths.count ? .synced : .partial
+        var shared = onlineOnly.contains(where: isInFontLibrary)
+        var local = false
+        for face in faces {
+            if case .appOnly = face.state { continue }
+            guard !face.isMissingFile, face.app == nil, face.state.source != .macOS, face.state.source != .app,
+                  face.state.source != .adobeFonts, own(face.face.path) else { continue }
+            if isInFontLibrary(face.face.path) || face.otherCopies.contains(where: { isInFontLibrary($0) && own($0) }) {
+                shared = true
+            } else {
+                local = true
+            }
+            if shared && local { return .partial }
+        }
+        return shared ? .synced : local ? .local : nil
     }
 
     func isInInactiveFolder(_ path: String) -> Bool {
