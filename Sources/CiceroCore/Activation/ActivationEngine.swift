@@ -253,14 +253,17 @@ public struct CoreTextRegistrar: FontRegistrar {
 
     private static func perform(
         _ urls: [URL], ignoring ignored: CTFontManagerError, undone: @escaping @Sendable (URL) -> Bool,
-        _ start: (@escaping (CFArray, Bool) -> Bool) -> Void
+        _ start: @escaping @Sendable (@escaping (CFArray, Bool) -> Bool) -> Void
     ) async -> FailureCollector.Result {
         await withCheckedContinuation { continuation in
             let collector = FailureCollector(ignoring: ignored, continuation: continuation)
-            start { errors, done in
-                collector.add(errors as! [CFError])
-                if done { collector.finish() }
-                return true
+            DispatchQueue.global(qos: .userInitiated).async {
+                guard collector.isWaiting else { return }
+                start { errors, done in
+                    collector.add(errors as! [CFError])
+                    if done { collector.finish() }
+                    return true
+                }
             }
             // fontd can hang, and a call that never finishes would hold up every one after it.
             let timeout = Self.fontdTimeout(for: urls.count)
