@@ -156,7 +156,7 @@ extension ActivationEngine {
                 var info = stat()
                 guard lstat(file, &info) == 0, let paths = byInode[info.st_ino] else { continue }
                 let stamp = SharedFontStamp(file)
-                guard let path = paths.first(where: { stamp == nil || updated.office[$0]?.digest == stamp?.digest }) else { continue }
+                guard let path = paths.first(where: { updated.office[$0] != nil && (stamp == nil || updated.office[$0]?.digest == stamp?.digest) }) else { continue }
                 updated.office[file] = updated.office.removeValue(forKey: path)
                 if updated.inPlace.remove(path) != nil { updated.inPlace.insert(file) }
                 updated.installedCopies[file] = updated.installedCopies.removeValue(forKey: path)

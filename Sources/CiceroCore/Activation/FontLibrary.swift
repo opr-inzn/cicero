@@ -12,21 +12,25 @@ extension ActivationEngine {
     public func syncLocation(_ faces: [LibraryFace], records: ActivationRecords, onlineOnly: [String] = []) -> SyncLocation? {
         guard syncing, fontLibrary != nil else { return nil }
         let office = Set(records.office.values.map(\.path))
-        func own(_ path: String) -> Bool {
-            !office.contains(path) && !Self.isProtected(path) && records.appFolderOrigins[path] == nil
+        func own(_ path: String, _ state: FaceState, _ app: String?) -> Bool {
+            if case .appOnly = state { return false }
+            return app == nil && state.source != .macOS && state.source != .app && state.source != .adobeFonts
+                && !office.contains(path) && !Self.isProtected(path) && records.appFolderOrigins[path] == nil
                 && WatchedFolder.detectAppName(forPath: path) == nil
         }
         var shared = onlineOnly.contains(where: isInFontLibrary)
         var local = false
-        for face in faces {
-            if case .appOnly = face.state { continue }
-            guard !face.isMissingFile, face.app == nil, face.state.source != .macOS, face.state.source != .app,
-                  face.state.source != .adobeFonts, own(face.face.path) else { continue }
-            if isInFontLibrary(face.face.path) || face.otherCopies.contains(where: { isInFontLibrary($0) && own($0) }) {
-                shared = true
-            } else {
-                local = true
+        for face in faces where !face.isMissingFile {
+            var owned = own(face.face.path, face.state, face.app)
+            var synced = owned && isInFontLibrary(face.face.path)
+            for (index, path) in face.otherCopies.enumerated() where !synced {
+                let copy = face.copies.isEmpty ? nil : face.copies[index]
+                guard own(path, copy?.state ?? .inactive, copy?.app) else { continue }
+                owned = true
+                synced = isInFontLibrary(path)
             }
+            if synced { shared = true }
+            else if owned { local = true }
             if shared && local { return .partial }
         }
         return shared ? .synced : local ? .local : nil
