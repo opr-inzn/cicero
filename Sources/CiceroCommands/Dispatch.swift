@@ -144,8 +144,7 @@ extension WriteDispatcher {
         }
         if data.installsIntoFontLibrary || !data.records.office.isEmpty {
             let enabled = environment.defaults.object(forKey: "office.enabled") as? Bool ?? environment.defaults.bool(forKey: "office.initial")
-            let count = data.records.inPlace.count { $0.hasPrefix(data.fontLibraryPath + "/") && data.records.temporary[$0] == nil }
-            let on = enabled && data.installsIntoFontLibrary && !OfficeCopy.pauseIfNeeded(environment.defaults, count: count)
+            let on = enabled && data.installsIntoFontLibrary
             let result = await engine.repairOffice(on, records: data.records, journal: journal)
             if data.records != result.records { data.records = result.records; changed = true }
         }
@@ -195,10 +194,8 @@ final class ClosedAppWriter: Writer {
         var engine = ActivationEngine(locations: environment.locations, registrar: environment.registrar)
         engine.fontLibrary = data.fontLibrary?.url
         engine.installsIntoFontLibrary = data.installsIntoFontLibrary
-        let environment = environment
         let enabled = environment.defaults.object(forKey: "office.enabled") as? Bool ?? environment.defaults.bool(forKey: "office.initial")
         engine.officeEnabled = enabled && data.installsIntoFontLibrary
-        engine.pauseOffice = { OfficeCopy.pauseIfNeeded(environment.defaults, count: $0) }
         return engine
     }
 

@@ -18,11 +18,6 @@ extension AppModel {
         guard syncReady, !syncBusy, !isWorking, startJob(.movingFonts) else { return false }
         let root = data.fontLibraryPath
         let setting = destination == nil ? officeEnabled : setupOffice
-        if setting && intoLibrary && !approveOfficeCopies(adding: activeLibraryCount + paths.intersection(library.activePaths).count) {
-            transferCancelled = true
-            endJob(.movingFonts)
-            return false
-        }
         var succeeded = false
         transferProgress = WorkProgress(done: 0, total: 1)
         transferCancelled = false

@@ -119,9 +119,6 @@ struct GeneralSettings: View {
                         : String(localized: "Fonts you add go into your Fonts folder, where Office finds them."))
                 }
                 .disabled(!model.data.installsIntoFontLibrary || !model.officeAvailable || model.job != nil || model.syncBusy)
-                if !model.officeEnabled && UserDefaults.standard.bool(forKey: "office.paused") {
-                    Text(String(localized: "Cicero turned this off because keeping \(500.plain) or more fonts in your Fonts folder can slow down macOS. Turn it on to continue."))
-                }
                 if let progress = model.officeProgress {
                     HStack {
                         ProgressView(value: Double(progress.done), total: Double(max(1, progress.total)))

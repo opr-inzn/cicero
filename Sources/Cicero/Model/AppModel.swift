@@ -40,7 +40,6 @@ final class AppModel {
         engine.fontLibrary = data.fontLibrary?.url
         engine.syncing = syncOn
         engine.officeEnabled = officeEnabled && data.installsIntoFontLibrary && officeAvailable
-        engine.pauseOffice = { OfficeCopy.pauseIfNeeded(.standard, count: $0) }
         engine.installsIntoFontLibrary = data.installsIntoFontLibrary
         return engine
     }
@@ -1525,7 +1524,6 @@ final class AppModel {
             await previous?.value
             guard let self else { return }
             await work(self)
-            if UserDefaults.standard.bool(forKey: "office.paused") { self.officeEnabled = false }
             self.queuedOperations -= 1
             self.endOperation()
         }

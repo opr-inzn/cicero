@@ -423,7 +423,6 @@ public struct ActivationEngine: Sendable {
     public var fontLibrary: URL?
     public var syncing = false
     public var officeEnabled = false
-    public var pauseOffice: @Sendable (Int) -> Bool = { _ in false }
     public var installsIntoFontLibrary = false
     public var appFontFolders: [URL] = []
     public var confirmationWait: Duration = .seconds(2)
@@ -437,12 +436,12 @@ public struct ActivationEngine: Sendable {
 
     @concurrent
     public func activate(_ faces: [LibraryFace], method: InstallMethod, records: ActivationRecords) async -> ActivationResult {
-        let (result, deferredOffice, pausedOffice) = await turnOn(faces, method: method, records: records)
+        let (result, deferredOffice) = await turnOn(faces, method: method, records: records)
         return await completingOffice(result, only: records.inPlace.symmetricDifference(result.records.inPlace),
-                                      deferred: deferredOffice, paused: pausedOffice)
+                                      deferred: deferredOffice)
     }
 
-    private func turnOn(_ faces: [LibraryFace], method: InstallMethod, records: ActivationRecords) async -> (ActivationResult, Set<String>, Bool?) {
+    private func turnOn(_ faces: [LibraryFace], method: InstallMethod, records: ActivationRecords) async -> (ActivationResult, Set<String>) {
         let signpost = Signposts.activation.beginInterval("Activate", "\(faces.count) faces")
         defer { Signposts.activation.endInterval("Activate", signpost) }
         var records = records
@@ -463,7 +462,7 @@ public struct ActivationEngine: Sendable {
         var succeeded = 0
         for face in targets where !stuckInSession.contains(face.face.path) {
             let path = face.face.path
-            if let copy = records.office[path], copy.owns(copy.path), SharedFontStamp(path) == nil {
+            if let copy = records.office[path], copy.owns(copy.path, in: locations.userFonts), SharedFontStamp(path) == nil {
                 if await registerAndConfirm([copy.path], scope: .persistent).isEmpty {
                     records.inPlace.insert(path)
                     succeeded += 1
@@ -510,15 +509,9 @@ public struct ActivationEngine: Sendable {
         let enabled = Set(inFontsFolders).subtracting(stillOff).subtracting(stuckSession)
         let allRegistering = (toRegister.map(\.path) + copies.map(\.destination)).filter { !enabled.contains($0) && !stuckSession.contains($0) }
         var officeDeferred = Set<String>()
-        var officePaused: Bool?
         if officeEnabled {
             let candidates = allRegistering.filter { isInFontLibrary($0) && records.office[$0] == nil && records.temporary[$0] == nil }
-            if !candidates.isEmpty {
-                let prospective = records.inPlace.union(candidates).count { isInFontLibrary($0) && records.temporary[$0] == nil }
-                let paused = prospective >= 500 && pauseOffice(prospective)
-                officePaused = paused
-                if !paused { officeDeferred = Set(candidates) }
-            }
+            if !candidates.isEmpty { officeDeferred = Set(candidates) }
         }
         let registering = officeDeferred.isEmpty ? allRegistering : allRegistering.filter { !officeDeferred.contains($0) }
         var stuck = registering.isEmpty ? Set<String>() : await registerAndConfirm(registering, scope: .persistent)
@@ -549,7 +542,7 @@ public struct ActivationEngine: Sendable {
         }
         var result = ActivationResult(records: records, succeeded: succeeded, failed: failed, message: message)
         result.switched = Self.switches(chosen)
-        return (result, officeDeferred, officePaused)
+        return (result, officeDeferred)
     }
 
     @concurrent
