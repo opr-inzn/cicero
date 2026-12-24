@@ -27,6 +27,10 @@ public final class UserDataStore: Sendable {
 
     public var readOnlyMessage: String { readOnly.withLock { $0 } ?? UserData.newerVersionMessage }
 
+    public func markReadOnly(_ message: String) {
+        readOnly.withLock { if $0 == nil { $0 = message } }
+    }
+
     public func load() -> UserData {
         var exists = stat()
         if lstat(fileURL.path, &exists) == 0 {

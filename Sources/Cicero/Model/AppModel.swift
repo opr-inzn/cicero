@@ -484,6 +484,7 @@ final class AppModel {
         guessesClassifications = !asks && defaults.object(forKey: Self.guessesClassificationsKey) as? Bool ?? true
         let modified = try? locations.support.appendingPathComponent("user-data.json").resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         data = store.load()
+        if appLock == nil { store.markReadOnly(UserData.lockUnavailableMessage) }
         if appLock != nil && !store.isReadOnly {
             officeEnabled = OfficeCopy.preference(defaults, libraryOn: data.installsIntoFontLibrary, installed: Self.officeInstalled)
         }

@@ -5,6 +5,7 @@ public struct UserData: Codable, Equatable, Sendable {
     public static let currentVersion = 6
     public static var newerVersionMessage: String { String(localized: "This library was saved by a newer version of Cicero. Update Cicero to make changes.") }
     public static var unreadableMessage: String { String(localized: "Cicero can’t read its saved data, so changes won’t be saved. Check the disk, then reopen Cicero.") }
+    public static var lockUnavailableMessage: String { String(localized: "Cicero couldn’t lock its data folder, so changes won’t be saved. Check permissions and disk space, then reopen Cicero.") }
 
     public var version = currentVersion
     public var isFromNewerVersion: Bool { version > Self.currentVersion }
