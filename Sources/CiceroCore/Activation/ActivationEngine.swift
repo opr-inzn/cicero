@@ -272,6 +272,17 @@ public struct TrashPlan: Sendable, Identifiable {
     var stamps: [String: SharedFontStamp] = [:]
     var placeholders: [String: SharedFontStamp.Attributes] = [:]
 
+    public var officeSources: [String: OfficeCopy] = [:]
+
+    mutating func verifyOfficeSources(_ current: [String: OfficeCopy]) -> Bool {
+        for (path, copy) in officeSources {
+            guard current[path] == copy, let stamp = SharedFontStamp(path), stamp.digest == copy.digest else { return false }
+            placeholders[path] = nil
+            stamps[path] = stamp
+        }
+        return true
+    }
+
     func unchanged(_ path: String) -> Bool {
         if let placeholder = placeholders[path] { return SharedFontStamp.Attributes(path, online: true) == placeholder }
         if let stamp = stamps[path] { return SharedFontStamp(path, previous: stamp) == stamp }
@@ -835,7 +846,9 @@ public struct ActivationEngine: Sendable {
     @concurrent
     public func moveToTrash(_ plan: TrashPlan, records: ActivationRecords) async -> ActivationResult {
         var records = records
-        guard !syncing || plan.paths.allSatisfy({ !isInFontLibrary($0) || plan.unchanged($0) }),
+        var plan = plan
+        guard plan.verifyOfficeSources(records.office),
+              !syncing || plan.paths.allSatisfy({ !isInFontLibrary($0) || plan.unchanged($0) }),
               plan.stamps.keys.allSatisfy(plan.unchanged) else {
             return ActivationResult(records: records, succeeded: 0, failed: plan.paths, message: String(localized: "A font file changed. Check it before moving it to the Trash."))
         }

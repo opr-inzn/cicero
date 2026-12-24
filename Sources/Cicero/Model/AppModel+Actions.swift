@@ -783,8 +783,11 @@ extension AppModel {
     }
 
     func requestTrash(_ faces: [LibraryFace], onlineOnly: [String] = [], removing families: [String], title: String) {
-        guard let plan = engine.trashPlan(for: faces, onlineOnly: onlineOnly, removing: families, in: library, title: title) else {
+        guard var plan = engine.trashPlan(for: faces, onlineOnly: onlineOnly, removing: families, in: library, title: title) else {
             return showToast(String(localized: "Fonts that come with macOS or an app can’t be moved to the Trash"))
+        }
+        for path in plan.paths where library.unavailableOfficeSources.contains(path) {
+            plan.officeSources[path] = data.records.office[path]
         }
         ask { $0.trashPlan = plan }
     }
@@ -793,6 +796,10 @@ extension AppModel {
         let shared = syncOn ? data.fontLibrary?.path : nil
         enqueue { model in
             guard shared == (model.syncOn ? model.data.fontLibrary?.path : nil) else { return }
+            if !plan.officeSources.isEmpty {
+                guard await model.downloadFirst(Array(plan.officeSources.keys), to: .trash),
+                      shared == (model.syncOn ? model.data.fontLibrary?.path : nil) else { return }
+            }
             let before = TrashUndo(plan: plan, data: model.data, library: model.library, shared: shared)
             let result = await model.engine.moveToTrash(plan, records: model.data.records)
             model.data.records = result.records
