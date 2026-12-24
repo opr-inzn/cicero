@@ -391,13 +391,13 @@ extension AppModel {
     }
 
     private var cachedStyleOptions: (weights: [SearchToken.StyleOption], widths: [SearchToken.StyleOption]) {
-        if let cached = styleOptionsCache, cached.fingerprint == library.fingerprint, cached.dataRevision == dataRevision {
+        if let cached = styleOptionsCache, cached.fingerprint == shownLibrary.fingerprint, cached.dataRevision == dataRevision {
             return (cached.weights, cached.widths)
         }
-        let families = library.families.filter(data.lists)
+        let families = shownLibrary.families.filter(data.lists)
         let weights = SearchToken.libraryWeights(in: families)
         let widths = SearchToken.libraryWidths(in: families)
-        styleOptionsCache = (library.fingerprint, dataRevision, weights, widths)
+        styleOptionsCache = (shownLibrary.fingerprint, dataRevision, weights, widths)
         return (weights, widths)
     }
 
@@ -692,7 +692,7 @@ extension AppModel {
 
     func compareCandidates(for typed: String) -> [Family] {
         let query = SearchQuery(typed)
-        let listed = library.families.filter(data.lists)
+        let listed = shownLibrary.families.filter(data.lists)
         guard !query.isEmpty else { return listed }
         var found = listed.concurrentFilter(searchMatcher(query))
         if found.isEmpty { found = listed.concurrentFilter(searchMatcher(query.anywhereInNames)) }
