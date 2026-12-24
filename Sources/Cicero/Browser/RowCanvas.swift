@@ -17,6 +17,7 @@ struct RowPreview {
 
 enum RowCell {
     case empty
+    case toggle
     case text(Text, truncation: Text.TruncationMode = .middle, plain: String = "", indent: CGFloat = 0)
     case name(Text, count: Text)
     case names([String])
@@ -53,17 +54,42 @@ nonisolated struct RowWidths: VectorArithmetic, Sendable {
     var magnitudeSquared: Double { values.reduce(0) { $0 + $1 * $1 } }
 }
 
-struct DrawnRow<Parts: View, Live: View>: View {
+struct RowSwitch: Equatable {
+    let position: SwitchPosition
+    let isEnabled: Bool
+}
+
+@Observable
+final class RestingPointer {
+    private(set) var row: AnyHashable?
+    @ObservationIgnored private var waiting: Task<Void, Never>?
+
+    func moved(to row: @escaping () -> AnyHashable?) {
+        waiting?.cancel()
+        waiting = Task { [weak self] in
+            // A change of the row between press and release would lose the click.
+            repeat { try? await Task.sleep(for: .milliseconds(150)) } while !Task.isCancelled && NSEvent.pressedMouseButtons != 0
+            guard !Task.isCancelled, let self else { return }
+            let row = row()
+            if self.row != row { self.row = row }
+        }
+    }
+}
+
+struct DrawnRow<Parts: View, Waiting: View>: View {
+    let id: AnyHashable
+    let pointer: RestingPointer
     let columns: [FontListColumn]
     let widths: [FontListColumn: CGFloat]
     let height: CGFloat
+    let toggle: RowSwitch
+    var isExpanded: Bool?
     var dots: [TagDot] = []
     var tag: StatusTag?
+    let waits: Bool
     let cell: (FontListColumn) -> RowCell
-    @ViewBuilder let live: (FontListColumn) -> Live
+    @ViewBuilder let waiting: () -> Waiting
     @ViewBuilder let parts: () -> Parts
-    @State private var hasPointer = false
-    @State private var showsParts = false
 
     #if CICERO_MEASURE
     static var alwaysParts: Bool { ProcessInfo.processInfo.environment["CICERO_LIST"] == "parts" }
@@ -72,46 +98,72 @@ struct DrawnRow<Parts: View, Live: View>: View {
     #endif
 
     var body: some View {
-        ZStack(alignment: .leading) {
-            if showsParts || Self.alwaysParts {
-                parts()
-                    .padding(.leading, FontListRow.inset)
-                    .padding(.trailing, FontListRow.spacing)
-            } else {
-                RowCanvas(cells: columns.map(cell), widths: RowWidths(values: columns.map { widths[$0] ?? $0.defaultWidth }), height: height, dots: dots, tag: tag)
-                ForEach(columns.filter { [.status, .name, .preview].contains($0) }) { column in
-                    ZStack(alignment: .leading) { live(column) }.frame(width: widths[column] ?? column.defaultWidth, height: height, alignment: .leading).clipped()
-                        .padding(.leading, columns.prefix { $0 != column }.reduce(FontListRow.inset) { $0 + (widths[$1] ?? $1.defaultWidth) + FontListRow.spacing })
+        // The real parts, for their tooltips, only under a pointer at rest.
+        if pointer.row == id || Self.alwaysParts {
+            parts()
+                .padding(.leading, FontListRow.inset)
+                .padding(.trailing, FontListRow.spacing)
+        } else {
+            let sizes = columns.map { widths[$0] ?? $0.defaultWidth }
+            RowCanvas(cells: columns.map(cell), toggle: toggle, hasArrow: isExpanded != nil, dots: dots, tag: tag, height: height,
+                      values: RowWidths(values: sizes + [toggle.position.knob, isExpanded == true ? 90 : 0]))
+                .animation(.snappy(duration: 0.15), value: toggle.position)
+                .overlay(alignment: .leading) {
+                    if waits, let x = Self.start(of: .preview, columns: columns, widths: widths) {
+                        waiting().frame(width: widths[.preview] ?? FontListColumn.preview.defaultWidth, alignment: .leading).clipped().offset(x: x)
+                    }
                 }
-            }
         }
-        .onHover { hasPointer = $0 }
-        .task(id: hasPointer) {
-            guard hasPointer else { return showsParts = false }
-            // The real parts, for their tooltips, only under a pointer at rest: rows scrolling past it would cost as much as drawing none of them, and a change between press and release would lose the click.
-            repeat { try? await Task.sleep(for: .milliseconds(150)) } while !Task.isCancelled && NSEvent.pressedMouseButtons != 0
-            if !Task.isCancelled { showsParts = true }
+    }
+
+    static func start(of column: FontListColumn, columns: [FontListColumn], widths: [FontListColumn: CGFloat]) -> CGFloat? {
+        guard columns.contains(column) else { return nil }
+        return columns.prefix { $0 != column }.reduce(FontListRow.inset) { $0 + (widths[$1] ?? $1.defaultWidth) + FontListRow.spacing }
+    }
+}
+
+enum RowPart {
+    case toggle, arrow
+
+    static func at(_ x: CGFloat, _ y: CGFloat, columns: [FontListColumn], widths: [FontListColumn: CGFloat], height: CGFloat, hasArrow: Bool) -> RowPart? {
+        let size = RowCanvas.switchSize
+        if let start = DrawnRow<EmptyView, EmptyView>.start(of: .status, columns: columns, widths: widths),
+           CGRect(x: start, y: (height - size.height) / 2, width: size.width, height: size.height).contains(CGPoint(x: x, y: y)) { return .toggle }
+        if hasArrow, let start = DrawnRow<EmptyView, EmptyView>.start(of: .name, columns: columns, widths: widths), x >= start, x < start + RowCanvas.arrowWidth { return .arrow }
+        return nil
+    }
+}
+
+private extension SwitchPosition {
+    var knob: CGFloat {
+        switch self {
+        case .off: 0
+        case .app: 0.5
+        case .on: 1
         }
     }
 }
 
 struct RowCanvas: View, Animatable {
     let cells: [RowCell]
-    nonisolated var widths: RowWidths
+    let toggle: RowSwitch
+    let hasArrow: Bool
+    let dots: [TagDot]
+    let tag: StatusTag?
     let height: CGFloat
-    var dots: [TagDot] = []
-    var tag: StatusTag?
+    nonisolated var values: RowWidths
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
 
     static let arrowWidth: CGFloat = 14
+    static let switchSize = CGSize(width: 26, height: 15)
     private static let nameSpacing: CGFloat = 6
 
     private enum Symbol { case dots, tag }
 
     nonisolated var animatableData: RowWidths {
-        get { widths }
-        set { widths = newValue }
+        get { values }
+        set { values = newValue }
     }
 
     var body: some View {
@@ -119,7 +171,7 @@ struct RowCanvas: View, Animatable {
         Canvas { context, _ in
             _ = scheme
             var x = FontListRow.inset
-            for (cell, width) in zip(cells, widths.values) {
+            for (cell, width) in zip(cells, values.values) {
                 draw(cell, in: CGRect(x: x, y: 0, width: width, height: height), context, scale: scale)
                 x += width + FontListRow.spacing
             }
@@ -139,6 +191,11 @@ struct RowCanvas: View, Animatable {
         context.clip(to: Path(rect))
         switch cell {
         case .empty: break
+        case .toggle:
+            let origin = CGPoint(x: rect.minX, y: Self.top(Self.switchSize.height, in: height, scale: scale))
+            guard !toggle.isEnabled else { return drawSwitch(at: origin, context) }
+            context.opacity = 0.45
+            context.drawLayer { drawSwitch(at: origin, $0) }
         case .text(let text, .tail, let plain, let indent):
             func style(_ string: String) -> Text { Text(string).monospacedDigit().foregroundStyle(.secondary) }
             let shown = Self.shortened(plain, to: rect.width - indent) { context.resolve(style($0)).measure(in: Self.unlimited).width }
@@ -197,7 +254,32 @@ struct RowCanvas: View, Animatable {
         return cut(low)
     }
 
+    private func drawSwitch(at origin: CGPoint, _ context: GraphicsContext) {
+        var context = context
+        let knob = values.values[cells.count], rect = CGRect(origin: origin, size: Self.switchSize)
+        let capsule = Path(roundedRect: rect, cornerRadius: rect.height / 2, style: .continuous)
+        var off = context
+        off.opacity *= max(0, 1 - 2 * knob)
+        if knob < 0.5 { off.fill(capsule, with: .style(.quaternary)) }
+        var on = context
+        on.opacity *= knob < 0.5 ? 0.9 * max(0, knob) : 0.45 + 0.55 * min(1, 2 * knob - 1)
+        if knob > 0 { on.fill(capsule, with: .style(.tint)) }
+        context.addFilter(.shadow(color: .black.opacity(0.25), radius: 0.5, y: 0.5))
+        let size = rect.height - 3
+        context.fill(Path(ellipseIn: CGRect(x: rect.minX + 1.5 + knob * (rect.width - rect.height), y: rect.minY + 1.5, width: size, height: size)), with: .color(.white))
+    }
+
+    private func drawArrow(in rect: CGRect, _ context: GraphicsContext, scale: CGFloat) {
+        var context = context
+        let arrow = context.resolve(Text(Image(systemName: "chevron.right")).font(.caption2.weight(.semibold)).foregroundStyle(.secondary))
+        let size = arrow.measure(in: Self.unlimited)
+        context.translateBy(x: Self.snapped(rect.minX + (Self.arrowWidth - size.width) / 2, scale: scale) + size.width / 2, y: Self.top(size.height, in: height, scale: scale) + size.height / 2)
+        context.rotate(by: .degrees(values.values[cells.count + 1]))
+        context.draw(arrow, in: CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height))
+    }
+
     private func drawName(_ name: Text, count: Text, in rect: CGRect, _ context: GraphicsContext, scale: CGFloat) {
+        if hasArrow { drawArrow(in: rect, context, scale: scale) }
         let marks = [dots.isEmpty ? nil : context.resolveSymbol(id: Symbol.dots), tag == nil ? nil : context.resolveSymbol(id: Symbol.tag)].compactMap(\.self)
         let number = context.resolve(count).measure(in: Self.unlimited).width
         let room = rect.width - Self.arrowWidth - Self.nameSpacing - 4 - number - marks.reduce(0) { $0 + $1.size.width + Self.nameSpacing }

@@ -264,6 +264,10 @@ extension AppModel {
         }
     }
 
+    func canSwitch(_ family: Family) -> Bool {
+        family.hasActivatable || family.hasDeactivatable || (family.faces.allSatisfy(\.isMissingFile) && hasOnlineOnlyStyles([family]))
+    }
+
     func toggle(_ family: Family) {
         guard !isExpecting(family) else { return }
         let targets = targets(for: family).filter { !isExpecting($0) }

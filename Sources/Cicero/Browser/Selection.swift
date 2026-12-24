@@ -461,13 +461,15 @@ struct FamilyItem: ViewModifier {
     let model: AppModel
     @Binding var anchor: SelectionAnchor
     let focus: () -> Void
+    var hit: (CGPoint) -> Bool = { _ in false }
 
     func body(content: Content) -> some View {
         content
             .id(family.id)
             .contentShape(.rect)
             // One tap gesture, which the switch's own takes precedence over: a gesture for two taps would hold every click back until it knew there was no second.
-            .onTapGesture {
+            .onTapGesture { place in
+                guard !hit(place) else { return }
                 focus()
                 model.click(family, in: order.families, anchor: &anchor)
                 if let event = NSApp.currentEvent, event.clickCount == 2,
