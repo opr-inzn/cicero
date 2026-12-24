@@ -86,10 +86,11 @@ public struct SyncPlace: Hashable, Sendable {
     }
 
     public func startFolder(current: URL, service: Bool) -> URL {
-        guard service else { return url }
         let root = url.resolvingSymlinksInPath().path
+        let library = current.resolvingSymlinksInPath().path
         let parent = current.deletingLastPathComponent().resolvingSymlinksInPath().path
-        if parent == root || parent.hasPrefix(root + "/") || current.resolvingSymlinksInPath().path.hasPrefix(root + "/") { return current }
+        if parent == root || library == root { return current }
+        if service, parent.hasPrefix(root + "/") || library.hasPrefix(root + "/") { return current }
         return url
     }
 

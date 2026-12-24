@@ -29,7 +29,7 @@ struct SyncSettings: View {
                             Text(state.title(in: model.data.fontLibraryPath))
                             if flow.on, flow.status == .problem(.folderMissing), let message = model.syncMessage { Text(message) }
                         } else {
-                            Text([state.title(in: model.data.fontLibraryPath), model.syncDetail].compactMap { $0 }.joined(separator: " · "))
+                            Text([state == .synced && model.syncDetail != nil ? nil : state.title(in: model.data.fontLibraryPath), model.syncDetail].compactMap { $0 }.joined(separator: " · "))
                         }
                     }
                 }
@@ -89,7 +89,11 @@ struct SyncSettings: View {
                 }
             }
         }
-        if flow.blocked { Text(String(localized: "Sync continues once you finish editing in the main window.")) }
+        if flow.blocked {
+            Text(flow.on && flow.question == nil
+                ? String(localized: "Sync continues once you finish editing in the main window.")
+                : String(localized: "Something is still open or running in the main window. Finish it, then try again."))
+        }
         if flow.on {
             ForEach(flow.status == .problem(.damagedFile) ? [] : flow.damaged.keys.sorted(), id: \.self) { file in
                 if let id = flow.damageIDs[file], !dismissed.components(separatedBy: "\n").contains(id), let url = model.data.fontLibrary?.url {

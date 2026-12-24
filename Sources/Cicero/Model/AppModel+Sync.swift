@@ -33,8 +33,10 @@ extension AppModel: SyncHost {
         if let syncMessage { return syncMessage }
         if let sharedFailure { return sharedFailure }
         guard let last = sync.lastExchange else { return nil }
-        let time = last.formatted(.relative(presentation: .named))
-        return sync.macs.isEmpty ? time : String(localized: "\(time) with \(sync.macs.listed())")
+        let time = Calendar.current.isDateInToday(last)
+            ? last.formatted(date: .omitted, time: .shortened)
+            : last.formatted(date: .abbreviated, time: .shortened)
+        return String(localized: "Last synced: \(time)")
     }
 
     func openSync(modified: Date?, whole: Bool) {

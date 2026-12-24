@@ -231,6 +231,7 @@ extension UserData {
 
     public func run(_ request: Action, on host: any SyncHost) async {
         guard ready, let service, !busy else { retry = true; return }
+        if blocked && host.canApplySync { blocked = false }
         if request == .exchange && !on && status == .problem(.needsJoin) { return }
         if request == .exchange && question != nil && !pending { retry = false; return }
         busy = true
@@ -348,6 +349,7 @@ extension UserData {
                     question = Question(revision: version, action: action, differences: differences)
                     return
                 }
+                guard host.canApplySync else { blocked = true; return }
                 result = await service.join(in: url, data: current, prefersOwn: choice ?? false, replacingLibrary: other || joining != nil, selected: id, at: date, appPath: appPath)
             }
         default: return

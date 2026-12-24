@@ -811,16 +811,18 @@ private struct NoteRow: View {
             load()
         }
         .onChange(of: model.note(of: family)) { if editing == family.id, !isFocused || text == loaded { load() } }
-        .onChange(of: isFocused) { if !isFocused { save() } }
+        .onChange(of: isFocused) { if !isFocused { save(); load() } }
         .onChange(of: text != loaded) {
             if text != loaded { model.syncEditors.insert(editor) } else { model.syncEditors.remove(editor) }
         }
         .onDisappear { save(); model.syncEditors.remove(editor) }
         .task(id: text) {
-            try? await Task.sleep(for: .seconds(1))
+            repeat { try? await Task.sleep(for: .seconds(1)) } while !Task.isCancelled && isComposing
             if !Task.isCancelled { save() }
         }
     }
+
+    private var isComposing: Bool { isFocused && (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true }
 
     private func load() {
         editing = family.id

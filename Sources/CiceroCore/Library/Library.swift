@@ -614,10 +614,11 @@ public final class LibraryScanner: Sendable {
             for start in stride(from: 0, to: paths.count, by: 32) {
                 try Task.checkCancellation()
                 let batch = Array(paths[start..<min(start + 32, paths.count)])
-                let stamps = previous.isEmpty ? batch.concurrentMap { SharedFontStamp($0) } : batch.map { path in
+                let stamp: @Sendable (String) -> SharedFontStamp? = { path in
                     if let changed, !changed.contains(path), let old = previous[path] { return old }
                     return SharedFontStamp(path, previous: previous[path])
                 }
+                let stamps = batch.contains { previous[$0] == nil } ? batch.concurrentMap(stamp) : batch.map(stamp)
                 for (path, stamp) in zip(batch, stamps) {
                     guard let stamp else {
                         state.withLock { state in if state.lastFindScan == number { state.lastFind = nil } }

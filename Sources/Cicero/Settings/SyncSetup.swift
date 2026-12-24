@@ -64,7 +64,7 @@ struct SyncSetup: View {
                 } else if let selected {
                     instruction(1, String(localized: "Make sure you can open “\(selected.name)” there."))
                 }
-                instruction(2, String(localized: "In Cicero, open **Preferences → General** and click **Set Up Sync**"))
+                instruction(2, String(localized: "In Cicero, open **Preferences → General** and click **Set Up Sync**."))
                 instruction(3, String(localized: "Choose **Yes, join my other Mac**."))
             case .missing:
                 Text(String(localized: "Can’t find Cicero’s Library")).font(.headline)
@@ -137,7 +137,8 @@ struct SyncSetup: View {
     }
 
     private func detail(_ place: SyncPlace) -> String {
-        let path = SyncPlace.displayPath((folders[place.url] ?? place.url).path)
+        guard joining else { return SyncPlace.displayPath((folders[place.url] ?? place.url).path) }
+        let path = SyncPlace.displayPath(place.url.path)
         guard let n = counts[place.url] else { return path }
         let macs = names[place.url, default: []]
         let fonts = macs.isEmpty
@@ -259,8 +260,8 @@ struct SyncSetup: View {
                 case .ordinary, .possible, .waiting, .problem(.notDownloaded): wait(for: place)
                 case .ambiguous:
                     let matches = await Task.detached { SyncPlace.libraries(in: [place]) }.value
-                    for match in matches where !places.contains(match) { places.append(match) }
-                    selected = matches.first
+                    for match in matches where !places.contains(where: { $0.url.path == match.url.path }) { places.append(match) }
+                    selected = places.first { $0.url.path == matches.first?.url.path }
                 case .problem(let problem): message = model.syncMessage(for: problem)
                 }
                 return
@@ -294,7 +295,10 @@ struct SyncSetup: View {
             if model.syncOn { step = .done }
             else {
                 step = .destination
-                message = model.syncMessage ?? String(localized: "Couldn’t turn on sync. Try again.")
+                await findFolders()
+                message = model.syncMessage ?? (model.sync.blocked
+                    ? String(localized: "Something is still open or running in the main window. Finish it, then try again.")
+                    : String(localized: "Couldn’t turn on sync. Try again."))
             }
         }
     }
