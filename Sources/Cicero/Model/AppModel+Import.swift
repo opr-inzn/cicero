@@ -219,6 +219,11 @@ extension AppModel {
                     model.importing = prompt
                     #if CICERO_MEASURE
                     opening.end(detail: "\(prompt.display.estimatedRows) rows")
+                    let openFrame = Measurements.begin("import.open.frame")
+                    DispatchQueue.main.async {
+                        openFrame.end(detail: "\(prompt.display.estimatedRows) rows")
+                        Measurements.flush()
+                    }
                     #endif
                 }
             case .failure:
@@ -455,6 +460,11 @@ extension AppModel {
             if !faces.isEmpty || !more.isEmpty { model.performActivation(faces + more, named: turnedOn + more) }
             #if CICERO_MEASURE
             publishMeasure.end(detail: "\(found.families.count) families")
+            let publishFrame = Measurements.begin("import.publish.frame")
+            DispatchQueue.main.async {
+                publishFrame.end(detail: "\(found.families.count) families")
+                Measurements.flush()
+            }
             #endif
             result.activated = turnedOn.count
             if choices.removeCopies, !imported.leftoverCopies.isEmpty {

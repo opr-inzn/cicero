@@ -281,6 +281,21 @@ extension ActivationEngine {
         let toFontsFolder = plan.toCopy.filter { $0.folder == locations.userFonts }
 
         if !toLibrary.isEmpty, !Task.isCancelled {
+            let libraryRoot = fontLibrary ?? locations.defaultFontLibrary
+            let libStaging = libraryRoot.appendingPathComponent(Self.movingPrefix + UUID().uuidString, isDirectory: true)
+            let libNote = movingNotes.appendingPathComponent(UUID().uuidString + ".txt", isDirectory: false)
+            var stagingDir: URL?
+            if (try? fm.createDirectory(at: libStaging, withIntermediateDirectories: true)) != nil {
+                try? fm.createDirectory(at: movingNotes, withIntermediateDirectories: true)
+                try? libStaging.path.write(to: libNote, atomically: true, encoding: .utf8)
+                stagingDir = libStaging
+            }
+            defer {
+                if let stagingDir {
+                    try? fm.removeItem(at: stagingDir)
+                    try? fm.removeItem(at: libNote)
+                }
+            }
             var groups: [(folder: URL, paths: [String])] = []
             var groupIndex: [String: Int] = [:]
             for (path, folder) in toLibrary {
@@ -297,6 +312,7 @@ extension ActivationEngine {
                 var pending = groups.makeIterator()
                 func addNext() {
                     guard !Task.isCancelled, let entry = pending.next() else { return }
+                    let sharedStaging = stagingDir
                     group.addTask {
                         let fm = FileManager.default
                         guard (try? fm.createDirectory(at: entry.folder, withIntermediateDirectories: true)) != nil else {
@@ -311,7 +327,7 @@ extension ActivationEngine {
                             processed += 1
                             let name = (path as NSString).lastPathComponent
                             let destination = Self.uniqueURL(for: name, in: entry.folder, taken: reserved)
-                            let temp = entry.folder.appendingPathComponent(Self.movingPrefix + UUID().uuidString, isDirectory: false)
+                            let temp = (sharedStaging ?? entry.folder).appendingPathComponent(Self.movingPrefix + UUID().uuidString, isDirectory: false)
                             do {
                                 try fm.copyItem(at: Self.realFile(Self.url(path)), to: temp)
                                 // Without the original's quarantine tag: with it, fontworker opens the quarantine database for each file it reads (and fails), so slowly that fontd reads the Fonts folder again and again.
@@ -798,7 +814,13 @@ extension ActivationEngine {
             if let copy = try? String(contentsOf: note, encoding: .utf8), (copy as NSString).lastPathComponent.hasPrefix(Self.movingPrefix) {
                 guard Self.diskIsThere(copy) else { continue }
                 if Self.exists(copy) {
-                    Self.unlock(Self.url(copy))
+                    let url = Self.url(copy)
+                    Self.unlock(url)
+                    if Self.isFolder(copy) {
+                        for child in (try? fm.contentsOfDirectory(atPath: copy)) ?? [] {
+                            Self.unlock(url.appendingPathComponent(child, isDirectory: false))
+                        }
+                    }
                     try? fm.removeItem(atPath: copy)
                 }
             }
