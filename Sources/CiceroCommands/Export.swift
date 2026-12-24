@@ -52,9 +52,8 @@ public enum ExportCommand {
         }
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            // Adobe's proofing folders are kept even while their fonts are hidden, or replacing a folder could move them to the Trash.
-            let kept = FontExporter.keptPaths(in: context.library, data: context.data, locations: context.environment.locations)
-                + context.environment.appFontFolders.map(\.path)
+            let kept = FontExporter.keptPaths(in: context.library, data: context.data, locations: context.environment.locations,
+                                              appFolders: context.environment.appFontFolders)
             _ = try await FontExporter().export(plan, to: destination, format: options.zip ? .zip : .folder, keeping: kept)
         } catch let refusal as KeptItemError {
             throw CommandError(.failed, refusal.message)
