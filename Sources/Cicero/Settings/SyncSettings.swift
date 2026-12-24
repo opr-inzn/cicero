@@ -162,11 +162,7 @@ struct SyncChoice: View {
                 let d = question.differences
                 let changes = amount(["rating": d.ratings, "note": d.notes, "other": d.others])
                 Text(String(localized: "Some items differ between this Mac and the synced library")).font(.headline)
-                if d.notes + d.ratings + d.others == 1 {
-                    Text(String(localized: "Everything only one Mac has is kept. For \(changes) that differs, choose which version to keep. After this, the latest change always wins. Cicero saves a backup of this Mac’s setup first."))
-                } else {
-                    Text(String(localized: "Everything only one Mac has is kept. For \(changes) that differ, choose which version to keep. After this, the latest change always wins. Cicero saves a backup of this Mac’s setup first."))
-                }
+                Text(String(localized: "Everything only one Mac has is kept. Which version should win for \(changes)? Cicero saves a backup first."))
             } else {
                 Text(String(localized: "Join the other library in this folder?")).font(.headline)
                 Text(String(localized: "Everything only one Mac has is kept. Cicero saves a backup of this Mac’s setup first."))
