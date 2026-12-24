@@ -480,6 +480,7 @@ public struct ActivationEngine: Sendable {
     public var confirmationWait: Duration = .seconds(2)
     public var forgetWait: Duration = .seconds(10)
     public var renameBackWait: Duration = .seconds(120)
+    var settleFileHook: (@Sendable (_ action: SettleFileAction, _ after: Bool) throws -> Void)?
 
     public init(locations: Locations, registrar: any FontRegistrar = CoreTextRegistrar()) {
         self.locations = locations
