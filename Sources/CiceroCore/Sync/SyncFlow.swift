@@ -46,7 +46,20 @@ extension UserData {
     }
 
     public var status = LibrarySync.Status.off
-    public var question: Question?
+    public var keepOwn = false
+    public var question: Question? {
+        didSet { if question?.id != oldValue?.id { keepOwn = false } }
+    }
+
+    public var multiplePeers: Bool {
+        switch question?.action {
+        case .exchange: return macs.count > 1
+        case .other(let id), .join(_, let id):
+            if let id { return groups[id, default: []].count > 1 }
+            fallthrough
+        default: return groups.values.joined().count > 1
+        }
+    }
     public private(set) var joining: URL?
     public var busy = false
     public private(set) var ready = false
@@ -59,6 +72,8 @@ extension UserData {
     public private(set) var damaged: [String: String] = [:]
     public private(set) var retry = false
     public private(set) var blocked = false
+    public private(set) var automatic = false
+    public var checking = false
     private var hasExchanged = false
     public var lastExchange: Date? {
         didSet { if (lastExchange == nil) != (oldValue == nil) { hasExchanged = lastExchange != nil } }
@@ -83,7 +98,7 @@ extension UserData {
     }
 
     public enum Indicator {
-        case synced, syncing, waiting, upload, problem, fonts
+        case synced, checking, syncing, waiting, upload, problem, fonts
     }
 
     public func indicator(waiting: Bool) -> Indicator? {
@@ -92,6 +107,7 @@ extension UserData {
         guard on else { return nil }
         if showingProgress { return .syncing }
         if waitingForUpload { return .upload }
+        if checking && !macs.isEmpty { return .checking }
         return hasExchanged ? .synced : .waiting
     }
 
@@ -134,6 +150,7 @@ extension UserData {
         uploadTask?.cancel()
         upload = UploadWait()
         if waitingForUpload { waitingForUpload = false }
+        checking = false
         if !macs.isEmpty { macs = [] }
         if lastExchange != nil { lastExchange = nil }
     }
@@ -272,6 +289,7 @@ extension UserData {
         if case .join(let target, _) = action { joining = target }
         defer { joining = nil }
         guard let url = joining ?? current.fontLibrary?.url else { status = .problem(.needsJoin); return }
+        automatic = request == .exchange
         guard action == .start || host.canApplySync else { blocked = true; return }
         var result: LibrarySync.Join
         switch action {
@@ -284,7 +302,10 @@ extension UserData {
             let exchange = await service.exchange(current, in: url, sendsLargeDeletion: choice == true, at: date, appPath: appPath)
             guard ready else { return }
             let others = await service.computers
-            if exchange.status == .on && exchange.notHere.isEmpty && exchange.damaged.isEmpty && others != macs { macs = others }
+            if exchange.status == .on && exchange.notHere.isEmpty && exchange.damaged.isEmpty {
+                if others.isEmpty || exchange.data != nil || !macs.isEmpty && others != macs { checking = false }
+                if others != macs { macs = others }
+            }
             await readDetails(service, in: url)
             let next = exchange.status == .on && !exchange.notHere.isEmpty ? LibrarySync.Status.problem(.notDownloaded) : exchange.status
             if case .problem(.largeDeletion) = next {

@@ -7,6 +7,7 @@ extension SyncFlow.Indicator {
     func title(in path: String) -> String {
         switch self {
         case .fonts: String(localized: "Fonts not downloaded")
+        case .checking: String(localized: "Checking for changes")
         case .synced: String(localized: "Synced")
         case .syncing: String(localized: "Syncing…")
         case .waiting: String(localized: "Waiting to sync")
@@ -49,7 +50,7 @@ extension AppModel: SyncHost {
             if let message = syncMessage { showToast(message) }
             watchSync()
             if syncOn { updateProblems() }
-            scheduleSync()
+            if syncOn { checkForSyncChanges() } else { scheduleSync() }
             let monitor = NWPathMonitor()
             network = monitor
             monitor.pathUpdateHandler = { [weak self] path in
@@ -65,10 +66,12 @@ extension AppModel: SyncHost {
                 }
             }
             monitor.start(queue: .global(qos: .utility))
-            NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in
-                    self?.scheduleSync()
-                    self?.fetchSharedFonts(retry: true)
+            for event in [NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+                NSWorkspace.shared.notificationCenter.addObserver(forName: event, object: nil, queue: .main) { [weak self] _ in
+                    Task { @MainActor in
+                        self?.checkForSyncChanges()
+                        self?.fetchSharedFonts(retry: true)
+                    }
                 }
             }
             syncTimer = Task { [weak self] in
@@ -177,6 +180,21 @@ extension AppModel: SyncHost {
 
     func resumeSync() {
         if sync.blocked && canApplySync { scheduleSync() }
+    }
+
+    private func checkForSyncChanges() {
+        guard syncOn, sync.ready else { return }
+        syncCheck?.cancel()
+        sync.checking = true
+        let start = ContinuousClock.now
+        syncCheck = Task { [weak self] in
+            for seconds in [0, 5, 15, 30, 45, 60] {
+                do { try await Task.sleep(until: start + .seconds(seconds), clock: .continuous) } catch { return }
+                guard let self, !Task.isCancelled, syncOn, sync.checking else { return }
+                if seconds == 60 { sync.checking = false }
+                Task { await self.runSync(.exchange) }
+            }
+        }
     }
 
     func scheduleSync() {

@@ -151,6 +151,7 @@ final class AppModel {
     @ObservationIgnored var sharedScan = 0
     @ObservationIgnored var sharedRecheck: Task<Void, Never>?
     @ObservationIgnored var syncDelay: Task<Void, Never>?
+    @ObservationIgnored var syncCheck: Task<Void, Never>?
     @ObservationIgnored var syncTimer: Task<Void, Never>?
     @ObservationIgnored var syncWatcher: FolderWatcher?
     @ObservationIgnored var network: NWPathMonitor?
@@ -675,6 +676,7 @@ final class AppModel {
         sync.quit(support: locations.support)
         network?.cancel()
         syncDelay?.cancel()
+        syncCheck?.cancel()
         syncTimer?.cancel()
         sharedRecheck?.cancel()
         syncWatcher = nil
