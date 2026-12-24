@@ -4,12 +4,14 @@ import Network
 import SystemConfiguration
 
 extension SyncFlow.Indicator {
-    var title: String {
+    func title(in path: String) -> String {
         switch self {
         case .synced: String(localized: "Synced")
         case .syncing: String(localized: "Syncing…")
         case .waiting: String(localized: "Waiting to sync")
-        case .upload: String(localized: "Waiting for iCloud Drive")
+        case .upload:
+            if let name = SyncPlace.providerName(for: path) { String(localized: "Waiting for \(name)") }
+            else { String(localized: "Waiting for upload") }
         case .problem: String(localized: "Check Sync")
         }
     }

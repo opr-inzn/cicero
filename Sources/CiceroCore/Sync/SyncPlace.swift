@@ -31,6 +31,14 @@ public struct SyncPlace: Hashable, Sendable {
         return (path as NSString).abbreviatingWithTildeInPath
     }
 
+    public static func providerName(for path: String) -> String? {
+        if ActivationEngine.cloudService(ofPath: path) == .iCloudDrive { return String(localized: "iCloud Drive") }
+        if path.hasPrefix(NSHomeDirectory() + "/Dropbox/") { return "Dropbox" }
+        guard let range = path.range(of: "/Library/CloudStorage/"),
+              let folder = path[range.upperBound...].split(separator: "/").first else { return nil }
+        return ["Dropbox", "Google Drive", "OneDrive", "Box"].first { folder.hasPrefix($0.replacingOccurrences(of: " ", with: "")) }
+    }
+
     public static func services(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [Self] {
         var places: [Self] = []
         let drive = home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
@@ -38,7 +46,7 @@ public struct SyncPlace: Hashable, Sendable {
         let providers = directories(home.appendingPathComponent("Library/CloudStorage")) + [home.appendingPathComponent("Dropbox")]
         for url in providers where directory(url) {
             let folder = url.lastPathComponent
-            let name = ["Dropbox", "Google Drive", "OneDrive", "Box"].first { folder.hasPrefix($0.replacingOccurrences(of: " ", with: "")) } ?? folder
+            let name = providerName(for: url.path) ?? folder
             places.append(Self(name: places.contains(where: { $0.name == name }) ? folder : name, url: url))
         }
         return places

@@ -112,7 +112,7 @@ private struct SidebarSyncButton: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: symbol).frame(width: 17)
-                Text(state.title).lineLimit(1)
+                Text(state.title(in: model.data.fontLibraryPath)).lineLimit(1)
             }
             .font(.callout)
             .foregroundStyle(state == .problem ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))

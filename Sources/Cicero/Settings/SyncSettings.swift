@@ -16,7 +16,7 @@ struct SyncSettings: View {
             LabeledContent {
                 Button(String(localized: "Stop Waiting")) { model.stopWaitingForLibrary() }
             } label: {
-                Text(state.title)
+                Text(state.title(in: model.data.fontLibraryPath))
                 Text(detail)
             }
         }
@@ -26,10 +26,10 @@ struct SyncSettings: View {
                     Text(String(localized: "Sync across Macs"))
                     if let state = model.syncIndicator, model.waitingForLibrary == nil {
                         if state == .problem {
-                            Text(state.title)
+                            Text(state.title(in: model.data.fontLibraryPath))
                             if flow.on, flow.status == .problem(.folderMissing), let message = model.syncMessage { Text(message) }
                         } else {
-                            Text([state.title, model.syncDetail].compactMap { $0 }.joined(separator: " · "))
+                            Text([state.title(in: model.data.fontLibraryPath), model.syncDetail].compactMap { $0 }.joined(separator: " · "))
                         }
                     }
                 }
