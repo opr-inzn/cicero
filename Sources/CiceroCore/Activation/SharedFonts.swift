@@ -205,7 +205,7 @@ extension ActivationEngine {
                 do {
                     var info = stat()
                     guard present(), lstat(path, &info) != 0, errno == ENOENT, copy.owns(copy.path) else { throw CocoaError(.fileReadUnknown) }
-                    if let moved = try trash(url) { OfficeCopy.unmark(moved.path) }
+                    try recoverFont(copy.path, named: url.lastPathComponent)
                 } catch {
                     if records.inPlace.contains(path), copy.owns(copy.path) { _ = await registerAndConfirm([copy.path], scope: .persistent) }
                     recheck.insert(path)
