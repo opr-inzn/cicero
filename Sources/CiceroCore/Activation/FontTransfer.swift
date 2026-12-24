@@ -89,6 +89,8 @@ extension ActivationEngine {
         }
         if intoLibrary { try plan.prepare(folder) }
         else { try fm.createDirectory(at: folder, withIntermediateDirectories: true) }
+        let local = intoLibrary && Self.disk(of: folder.path).map { $0 == Self.disk(of: locations.userFonts.path) } == true
+        let staging = local ? locations.userFonts : folder
         let total = paths.count * 2
         for path in paths.sorted() {
             try Task.checkCancellation()
@@ -108,8 +110,7 @@ extension ActivationEngine {
                 let parent = intoLibrary ? installer.installFolder(for: path, family: nil) : folder
                 let destination = returning[path].map(Self.url) ?? Self.uniqueURL(for: source.lastPathComponent, in: parent, taken: taken)
                 guard destination.standardizedFileURL.path.hasPrefix(folder.path + "/"), !Self.exists(destination.path) else { throw CocoaError(.fileWriteFileExists) }
-                try plan.prepare(destination.deletingLastPathComponent())
-                let temp = destination.deletingLastPathComponent().appendingPathComponent(".cicero-\(owner)-\(UUID()).\(source.pathExtension).tmp")
+                let temp = staging.appendingPathComponent(".cicero-\(owner)-\(UUID()).\(source.pathExtension).tmp")
                 do {
                     try fm.copyItem(at: source, to: temp)
                     Self.unlock(temp)
@@ -133,6 +134,10 @@ extension ActivationEngine {
             taken.insert(target.path.lowercased())
             plan.files.append(.init(source: OfficeCopy(path: path, stamp: original), holding: holding, target: target, staged: staged, office: copy, previousCopy: staged == nil ? nil : records.office[path], active: on))
             progress(plan.files.count, total)
+        }
+        for file in plan.files where file.staged != nil {
+            try Task.checkCancellation()
+            try plan.prepare(Self.url(file.target.path).deletingLastPathComponent())
         }
         try JSONEncoder().encode(plan).write(to: transferNote, options: .atomic)
         written = true
