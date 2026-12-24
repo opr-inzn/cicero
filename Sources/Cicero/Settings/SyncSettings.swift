@@ -111,7 +111,7 @@ struct SyncSettings: View {
         Task {
             defer { checking = false }
             if action == .start, let root = model.data.fontLibrary?.url {
-                let arrival = await Task.detached { ActivationEngine.libraryArrival(in: root) }.value
+                let arrival = await SyncPlace.arriving(in: root, search: false)
                 guard !flow.busy, model.job == nil, model.data.fontLibrary?.url == root else { return }
                 switch arrival {
                 case .problem(let issue):

@@ -642,7 +642,7 @@ extension AppModel {
                 sync.busy = false
                 if let waiting, waitingForLibrary == waiting { waitForLibrary(URL(fileURLWithPath: waiting)) }
             }
-            let arrival = await Task.detached { ActivationEngine.libraryArrival(in: url) }.value
+            let arrival = await SyncPlace.arriving(in: url, search: false)
             guard waitingForLibrary == waiting, data.fontLibrary?.url == current, job == nil else { return }
             let shared: URL?
             switch arrival {

@@ -76,7 +76,7 @@ public struct SyncPlace: Hashable, Sendable {
         }
         let arrival = ActivationEngine.libraryArrival(in: url, fetch: true)
         guard arrival == .problem(.notDownloaded) else { return arrival }
-        let folder = SyncFolder(library: url)
+        let folder = SyncFolder(library: ActivationEngine.sharedLibrary(in: url) ?? url)
         guard let names = try? folder.names() else { return arrival }
         for name in names where Reachability.isOnlineOnly(folder.path(name)) {
             if Task.isCancelled { return .waiting }
