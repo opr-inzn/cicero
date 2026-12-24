@@ -86,7 +86,7 @@ extension UserData {
     }
 
     public enum Indicator {
-        case synced, syncing, waiting, upload, problem
+        case synced, syncing, waiting, upload, problem, fonts
     }
 
     public func indicator(waiting: Bool) -> Indicator? {

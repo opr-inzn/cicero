@@ -1156,6 +1156,10 @@ extension AppModel {
     func downloadOnlineOnlyFonts(in scope: DownloadScope) {
         let paths = onlineOnlyFiles(in: scope)
         guard !paths.isEmpty, downloadProgress(in: scope) == nil else { return }
+        if syncOn, scope.folder == WatchedFolder.fontLibraryID, scope.relativePath == nil {
+            fetchSharedFonts(manual: paths)
+            return
+        }
         guard isNotDownloading(paths) else { return showToast(String(localized: "Wait for the download to finish first")) }
         downloads[scope] = WorkProgress(done: 0, total: paths.count)
         let wanted = Set(paths).filter { library.neverOnDisk.contains($0) || data.records.inPlace.contains($0) }
@@ -1243,11 +1247,18 @@ extension AppModel {
         return true
     }
 
-    func trackedDownload(_ paths: [String], holding: Bool = true,
+    func trackedDownload(_ paths: [String], holding: Bool = true, automatic: Bool = false,
                          progress: (@MainActor (DownloadProgress) -> Void)? = nil,
                          beforeEnd: (([String]) async -> Void)? = nil) async -> (failed: [String], stopped: Bool) {
         let id = UUID()
-        downloadingPaths[id] = Set(paths)
+        if !automatic { downloadingPaths[id] = Set(paths) }
+        if automatic && paths.count < 20 {
+            quietDownload = id
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(3))
+                if self?.quietDownload == id { self?.quietDownload = nil }
+            }
+        }
         fileDownloads[id] = DownloadProgress(files: 0, totalFiles: paths.count, bytes: 0, totalBytes: 0)
         let task = Task { [weak self] in
             await Reachability.download(paths) { [weak self] state in
@@ -1261,6 +1272,7 @@ extension AppModel {
         fileDownloadTasks[id] = task
         let failed = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
         fileDownloads[id] = nil
+        if quietDownload == id { quietDownload = nil }
         fileDownloadTasks[id] = nil
         FontLoader.shared.invalidate(paths: Set(paths).subtracting(failed))
         await beforeEnd?(failed)
@@ -1290,6 +1302,10 @@ extension AppModel {
     }
 
     func stopFileDownloads() {
+        if sharedTask != nil {
+            sharedDownloads.stopped = true
+            sharedTask?.cancel()
+        }
         for task in fileDownloadTasks.values { task.cancel() }
     }
 

@@ -6,6 +6,7 @@ import SystemConfiguration
 extension SyncFlow.Indicator {
     func title(in path: String) -> String {
         switch self {
+        case .fonts: String(localized: "Fonts not downloaded")
         case .synced: String(localized: "Synced")
         case .syncing: String(localized: "Syncing…")
         case .waiting: String(localized: "Waiting to sync")
@@ -18,13 +19,18 @@ extension SyncFlow.Indicator {
 }
 
 extension AppModel: SyncHost {
-    var syncIndicator: SyncFlow.Indicator? { sync.indicator(waiting: waitingForLibrary != nil) }
+    var syncIndicator: SyncFlow.Indicator? {
+        let state = sync.indicator(waiting: waitingForLibrary != nil)
+        guard syncOn, state != .problem, !unreadFonts.isEmpty else { return state }
+        return sharedDownloads.stopped || sharedFailure != nil || (!normalNetwork && !sharedManual) ? .fonts : .syncing
+    }
 
     var syncDetail: String? {
         if let path = waitingForLibrary {
             return String(localized: "Waiting for Cicero’s Library to arrive in “\((SyncPlace.displayPath(path) as NSString).lastPathComponent)”.")
         }
         if let syncMessage { return syncMessage }
+        if let sharedFailure { return sharedFailure }
         guard let last = sync.lastExchange else { return nil }
         let time = last.formatted(.relative(presentation: .named))
         return sync.macs.isEmpty ? time : String(localized: "\(time) with \(sync.macs.listed())")
@@ -44,7 +50,16 @@ extension AppModel: SyncHost {
             let monitor = NWPathMonitor()
             network = monitor
             monitor.pathUpdateHandler = { [weak self] path in
-                if path.status == .satisfied { Task { @MainActor in self?.scheduleSync() } }
+                let connected = path.status == .satisfied
+                let normal = connected && !path.isExpensive && !path.isConstrained
+                Task { @MainActor in
+                    guard let self else { return }
+                    if connected { self.scheduleSync() }
+                    guard self.normalNetwork != normal else { return }
+                    self.normalNetwork = normal
+                    if normal { self.fetchSharedFonts(retry: true) }
+                    else if !self.sharedManual { self.sharedTask?.cancel() }
+                }
             }
             monitor.start(queue: .global(qos: .utility))
             NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -54,6 +69,7 @@ extension AppModel: SyncHost {
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(180))
                     self?.scheduleSync()
+                    self?.fetchSharedFonts(retry: true)
                 }
             }
         }
@@ -133,6 +149,10 @@ extension AppModel: SyncHost {
     func watchSync() {
         let root = syncOn ? data.fontLibrary?.path : nil
         if recheckRoot != root {
+            sharedTask?.cancel()
+            unreadFonts = []
+            heldFonts = []
+            sharedFailure = nil
             sharedRecheck?.cancel()
             sharedRecheck = nil
             sharedScan &+= 1

@@ -88,6 +88,14 @@ final class AppModel {
     private(set) var foundryNames: [String] = []
     private(set) var presentClassifications: [String] = []
     private(set) var ownFoldersWithFonts: Set<UUID> = []
+    var sharedDownloads = SharedDownloads()
+    var unreadFonts = Set<String>()
+    var sharedFailure: String?
+    var normalNetwork = false
+    var quietDownload: UUID?
+    @ObservationIgnored var sharedTask: Task<Void, Never>?
+    @ObservationIgnored var heldFonts = Set<String>()
+    @ObservationIgnored var sharedManual = false
     var downloads: [DownloadScope: WorkProgress] = [:]
     var isAskingToDownload = false
     @ObservationIgnored var turningOnFolders: Set<UUID> = []
@@ -892,6 +900,12 @@ final class AppModel {
         // Looking for gone added files every time touches their folder, which may be one macOS asks about, like Downloads.
         if !store.isReadOnly, !new.goneFiles.isEmpty || !data.missingFontFiles.isEmpty { data.noteGoneFiles(new.goneFiles) }
         if syncOn || !data.records.office.isEmpty { refreshSharedFiles(new) }
+        if syncOn {
+            unreadFonts = new.unreadShared
+            heldFonts.formIntersection(unreadFonts)
+            if unreadFonts.isEmpty { sharedFailure = nil }
+            fetchSharedFonts()
+        }
         let returned = unavailableOfficeSources.subtracting(new.unavailableOfficeSources)
         unavailableOfficeSources = new.unavailableOfficeSources
         if !data.records.office.isEmpty {

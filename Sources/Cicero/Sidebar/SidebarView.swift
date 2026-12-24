@@ -100,7 +100,7 @@ private struct SidebarSyncButton: View {
         switch state {
         case .synced: "checkmark.icloud"
         case .syncing: "arrow.triangle.2.circlepath"
-        case .waiting, .upload: "icloud"
+        case .waiting, .upload, .fonts: "icloud"
         case .problem: "exclamationmark.triangle"
         }
     }

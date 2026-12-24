@@ -752,8 +752,8 @@ private struct DownloadBar: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if !model.fileDownloads.isEmpty {
-            let downloads = model.fileDownloads.values
+        let downloads = model.fileDownloads.filter { $0.key != model.quietDownload }.values
+        if !downloads.isEmpty {
             let done = downloads.reduce(0) { $0 + $1.files }, total = downloads.reduce(0) { $0 + $1.totalFiles }
             let bytes = downloads.reduce(0) { $0 + $1.bytes }, totalBytes = downloads.reduce(0) { $0 + $1.totalBytes }
             VStack(spacing: 0) {
