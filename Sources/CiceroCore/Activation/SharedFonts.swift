@@ -152,11 +152,11 @@ extension ActivationEngine {
         let absent = gone.intersection(records.office.keys)
         if !absent.isEmpty {
             let byInode = Dictionary(grouping: absent, by: { records.office[$0]?.origin?.inode })
-            for file in LibraryScanner.fontFiles(in: fontLibrary) where !file.hasPrefix(folder.url.path + "/") && updated.office[file] == nil {
+            for file in LibraryScanner.fontFiles(in: fontLibrary) where isInFontLibrary(file) && !file.hasPrefix(folder.url.path + "/") && updated.office[file] == nil {
                 var info = stat()
                 guard lstat(file, &info) == 0, let paths = byInode[info.st_ino] else { continue }
-                let unavailable = Reachability.isOnlineOnly(file) || !FileManager.default.isReadableFile(atPath: file)
-                guard let path = paths.first(where: { unavailable || updated.office[$0]?.matchesContents(file) == true }) else { continue }
+                let stamp = SharedFontStamp(file)
+                guard let path = paths.first(where: { stamp == nil || updated.office[$0]?.digest == stamp?.digest }) else { continue }
                 updated.office[file] = updated.office.removeValue(forKey: path)
                 if updated.inPlace.remove(path) != nil { updated.inPlace.insert(file) }
                 updated.installedCopies[file] = updated.installedCopies.removeValue(forKey: path)

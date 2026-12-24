@@ -189,7 +189,7 @@ extension ActivationEngine {
         var paths = Set(journal?.entries.map(\.path) ?? [])
         if enabled {
             paths.formUnion(records.inPlace.subtracting(records.office.keys))
-            for (source, copy) in records.office where !records.inPlace.contains(source) || !Self.exists(copy.path) {
+            for (source, copy) in records.office where !records.inPlace.contains(source) || !copy.matchesForScan() {
                 paths.insert(source)
             }
         } else {
