@@ -783,7 +783,11 @@ public final class LibraryScanner: Sendable {
         let input = last.input
         var found = last.found
         for path in changes where FontFormat.isFontFile(path) {
-            if input.records.appFolderOrigins[path] != nil || last.reach.onlineOnlyPaths.contains(path) || last.reach.disconnectedFiles.contains(path) {
+            if last.reach.onlineOnlyPaths.contains(path) {
+                guard input.syncing, last.reach.onlineOnly[WatchedFolder.fontLibraryID]?.contains(path) == true,
+                      Self.fileStamp(ofPath: path) != nil else { return nil }
+            }
+            if input.records.appFolderOrigins[path] != nil || last.reach.disconnectedFiles.contains(path) {
                 return nil
             }
             func isIn(_ folder: URL) -> Bool { path.hasPrefix(folder.path + "/") }
@@ -842,6 +846,7 @@ public final class LibraryScanner: Sendable {
             found[path] = file
         }
         var reach = last.reach
+        reach.leaveOut(found)
         reach.goneFiles = reach.goneFiles.filter { found[$0] == nil }
         let walks = last.walks.filter { key, _ in !Self.holds(key.path, any: changes) }
         return Find(input: input, found: found, reach: reach, listed: last.listed, walks: walks)

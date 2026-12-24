@@ -21,6 +21,7 @@ extension SyncFlow.Indicator {
 extension AppModel: SyncHost {
     var syncIndicator: SyncFlow.Indicator? {
         let state = sync.indicator(waiting: waitingForLibrary != nil)
+        if syncOn, state == .synced, !scannedShared || isShowingPart { return .syncing }
         guard syncOn, state != .problem, !unreadFonts.isEmpty else { return state }
         return sharedDownloads.stopped || sharedFailure != nil || (!normalNetwork && !sharedManual) ? .fonts : .syncing
     }
@@ -58,12 +59,15 @@ extension AppModel: SyncHost {
                     guard self.normalNetwork != normal else { return }
                     self.normalNetwork = normal
                     if normal { self.fetchSharedFonts(retry: true) }
-                    else if !self.sharedManual { self.sharedTask?.cancel() }
+                    else if !self.sharedManual { self.cancelSharedDownload() }
                 }
             }
             monitor.start(queue: .global(qos: .utility))
             NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.scheduleSync() }
+                Task { @MainActor in
+                    self?.scheduleSync()
+                    self?.fetchSharedFonts(retry: true)
+                }
             }
             syncTimer = Task { [weak self] in
                 while !Task.isCancelled {
@@ -149,7 +153,9 @@ extension AppModel: SyncHost {
     func watchSync() {
         let root = syncOn ? data.fontLibrary?.path : nil
         if recheckRoot != root {
-            sharedTask?.cancel()
+            scannedShared = false
+            pendingDownload = nil
+            cancelSharedDownload()
             unreadFonts = []
             heldFonts = []
             sharedFailure = nil

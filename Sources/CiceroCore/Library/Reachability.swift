@@ -271,7 +271,7 @@ public enum Reachability {
     }()
 
     @concurrent
-    public static func download(_ paths: [String], canStart: (@Sendable (Int64) -> Bool)? = nil, progress: @escaping @Sendable (DownloadProgress) -> Void) async -> [String] {
+    public static func download(_ paths: [String], shared: SharedDownload? = nil, progress: @escaping @Sendable (DownloadProgress) -> Void) async -> [String] {
         var sizes: [String: Int64] = [:]
         var info = stat()
         for path in paths { sizes[path] = stat(path, &info) == 0 ? Int64(info.st_size) : 0 }
@@ -283,22 +283,27 @@ public enum Reachability {
         if !big.isEmpty { await MainActor.run { count.watch(big) } }
         return await withTaskGroup(of: (String, Bool).self) { group in
             var pending = paths[...]
+            var reserved: Int64 = 0
             func addNext() {
-                guard !Task.isCancelled, let path = pending.first, canStart?(sizes[path, default: 0]) != false else { return }
-                pending = pending.dropFirst()
+                guard !Task.isCancelled else { return }
+                let next = if let shared { shared.next(&pending, sizes: sizes, reserved: reserved) } else { pending.popFirst() }
+                guard let path = next else { return }
                 let size = sizes[path, default: 0]
+                reserved += size
                 group.addTask { (path, await download(path, size: size)) }
             }
             for _ in 0..<4 { addNext() }
             var failed: [String] = []
             var consecutiveFailures = 0
             while let (path, downloaded) = await group.next() {
+                reserved -= sizes[path, default: 0]
+                shared?.finish(path, success: downloaded)
                 if !downloaded { failed.append(path) }
                 count.finish(path, downloaded: downloaded)
                 consecutiveFailures = downloaded ? 0 : consecutiveFailures + 1
-                if canStart == nil || consecutiveFailures < 4 { addNext() }
+                if shared == nil || consecutiveFailures < 4 { addNext() }
             }
-            return (failed + pending).sorted()
+            return (failed + (shared?.remaining() ?? Array(pending))).sorted()
         }
     }
 
@@ -310,7 +315,7 @@ public enum Reachability {
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 answer.wait(continuation, timer: Task {
-                    try? await Task.sleep(for: .seconds(120 + size / 500_000))
+                    try? await Task.sleep(for: .seconds(120 + size / 500_000), clock: .suspending)
                     guard !Task.isCancelled else { return }
                     answer.give(false)
                 })
@@ -382,5 +387,87 @@ public enum Reachability {
             timer?.cancel()
             continuation?.resume(returning: value)
         }
+    }
+}
+
+public final class SharedDownload: Sendable {
+    private struct State {
+        var pending: Set<String>
+        var urgent = Set<String>()
+        var waiters: [String: [CheckedContinuation<Bool, Never>]] = [:]
+        var finished: [String: Bool] = [:]
+        var arrived = Set<String>()
+        var full = false
+        var available: Int64 = 0
+        var checked: SuspendingClock.Instant?
+    }
+
+    private let state: Mutex<State>
+    private let root: URL
+    public let paths: Set<String>
+
+    public init(paths: [String], root: URL) {
+        self.paths = Set(paths)
+        self.root = root
+        state = Mutex(State(pending: self.paths))
+    }
+
+    public static func freeSpace(_ root: URL) -> Int64 {
+        let volume = URL(fileURLWithPath: root.path)
+        return (try? volume.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage) ?? 0
+    }
+
+    public var full: Bool { state.withLock { $0.full } }
+
+    public func arrivals() -> Set<String> {
+        state.withLock { state in
+            defer { state.arrived.removeAll() }
+            return state.arrived
+        }
+    }
+
+    public func prioritize(_ path: String) async -> Bool {
+        guard paths.contains(path) else { return false }
+        return await withCheckedContinuation { waiter in
+            state.withLock { state in
+                if let result = state.finished[path] { return waiter.resume(returning: result) }
+                if state.pending.contains(path) { state.urgent.insert(path) }
+                state.waiters[path, default: []].append(waiter)
+            }
+        }
+    }
+
+    fileprivate func next(_ pending: inout ArraySlice<String>, sizes: [String: Int64], reserved: Int64) -> String? {
+        state.withLock { state in
+            guard !state.full else { return nil }
+            while let path = pending.first, !state.pending.contains(path) { pending.removeFirst() }
+            guard let path = state.urgent.popFirst() ?? pending.first else { return nil }
+            let now = SuspendingClock.now
+            if state.checked.map({ now - $0 >= .seconds(1) }) ?? true {
+                state.available = Self.freeSpace(root) - reserved
+                state.checked = now
+            }
+            state.available -= sizes[path, default: 0]
+            guard state.available >= 100_000_000 else {
+                state.full = true
+                return nil
+            }
+            state.pending.remove(path)
+            return path
+        }
+    }
+
+    fileprivate func finish(_ path: String, success: Bool) {
+        state.withLock { state in
+            state.finished[path] = success
+            if success { state.arrived.insert(path) }
+            for waiter in state.waiters.removeValue(forKey: path) ?? [] { waiter.resume(returning: success) }
+        }
+    }
+
+    fileprivate func remaining() -> [String] {
+        let paths = state.withLock { Array($0.pending) }
+        for path in paths { finish(path, success: false) }
+        return paths
     }
 }

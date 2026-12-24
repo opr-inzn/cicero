@@ -650,7 +650,15 @@ extension AppModel {
         guard syncOn == sharing, !syncBusy, job == nil else { return }
         let current = data.fontLibrary?.url, folders = data.scannedFolders(), locations = locations
         sync.busy = true
+        sharedPaused = true
+        pendingDownload = nil
+        cancelSharedDownload()
         Task {
+            defer {
+                sharedPaused = false
+                fetchSharedFonts(retry: true)
+            }
+            await sharedTask?.value
             defer {
                 sync.busy = false
                 if let waiting, waitingForLibrary == waiting { waitForLibrary(URL(fileURLWithPath: waiting)) }
@@ -1171,7 +1179,12 @@ extension AppModel {
 
     func downloadOnlineOnlyFonts(in scope: DownloadScope) {
         let paths = onlineOnlyFiles(in: scope)
-        guard !paths.isEmpty, downloadProgress(in: scope) == nil else { return }
+        guard !paths.isEmpty else { return }
+        if scope.folder == WatchedFolder.fontLibraryID, sharedTask?.isCancelled == true {
+            pendingDownload = paths
+            return
+        }
+        guard downloadProgress(in: scope) == nil else { return }
         if syncOn, scope.folder == WatchedFolder.fontLibraryID, scope.relativePath == nil {
             fetchSharedFonts(manual: paths)
             return
@@ -1216,6 +1229,13 @@ extension AppModel {
 
     private func download(_ online: (paths: [String], bytes: Int64), files kind: DownloadedFiles = .fontFiles, to reason: DownloadReason,
                           progress: (@MainActor (DownloadProgress) -> Void)? = nil) async -> Bool {
+        if reason == .turnOn, let batch = sharedBatch, !batch.paths.isDisjoint(with: online.paths) {
+            for path in online.paths where batch.paths.contains(path) {
+                guard await batch.prioritize(path) else { return false }
+            }
+            let rest = online.paths.filter { !batch.paths.contains($0) }
+            return await downloadFirst(rest, files: kind, to: reason, progress: progress)
+        }
         guard !isAskingToDownload else {
             showToast(String(localized: "Answer the download question first"))
             return false
@@ -1242,6 +1262,7 @@ extension AppModel {
         isAskingToDownload = true
         let response = if let window { await alert.beginSheetModal(for: window) } else { alert.runModal() }
         isAskingToDownload = false
+        if waitingForWindow { fetchSharedFonts() }
         guard response == .alertFirstButtonReturn else { return false }
         guard isNotDownloading(online.paths) else {
             showToast(String(localized: "Wait for the download to finish first"))
@@ -1264,11 +1285,11 @@ extension AppModel {
     }
 
     func trackedDownload(_ paths: [String], holding: Bool = true, automatic: Bool = false,
-                         canStart: (@Sendable (Int64) -> Bool)? = nil,
+                         shared: SharedDownload? = nil,
                          progress: (@MainActor (DownloadProgress) -> Void)? = nil,
                          beforeEnd: (([String]) async -> Void)? = nil) async -> (failed: [String], stopped: Bool) {
         let id = UUID()
-        if canStart == nil { downloadingPaths[id] = Set(paths) }
+        if shared == nil { downloadingPaths[id] = Set(paths) }
         if automatic && paths.count < 20 {
             quietDownload = id
             Task { [weak self] in
@@ -1278,7 +1299,7 @@ extension AppModel {
         }
         fileDownloads[id] = DownloadProgress(files: 0, totalFiles: paths.count, bytes: 0, totalBytes: 0)
         let task = Task { [weak self] in
-            await Reachability.download(paths, canStart: canStart) { [weak self] state in
+            await Reachability.download(paths, shared: shared) { [weak self] state in
                 Task { @MainActor in
                     guard let self, let shown = self.fileDownloads[id], state.sequence > shown.sequence else { return }
                     self.fileDownloads[id] = state
@@ -1311,6 +1332,16 @@ extension AppModel {
 
     func downloadForCommand(_ paths: [String]) async -> (failed: [String], stopped: Bool)? {
         guard isNotDownloading(paths) else { return nil }
+        if let batch = sharedBatch {
+            var failed = [String]()
+            for path in paths where batch.paths.contains(path) {
+                if !(await batch.prioritize(path)) { failed.append(path) }
+            }
+            let rest = paths.filter { !batch.paths.contains($0) }
+            guard !rest.isEmpty else { return (failed, false) }
+            let result = await trackedDownload(rest)
+            return (failed + result.failed, result.stopped)
+        }
         return await trackedDownload(paths)
     }
 
@@ -1321,7 +1352,8 @@ extension AppModel {
     func stopFileDownloads() {
         if sharedTask != nil {
             sharedDownloads.stopped = true
-            sharedTask?.cancel()
+            pendingDownload = nil
+            cancelSharedDownload()
         }
         for task in fileDownloadTasks.values { task.cancel() }
     }

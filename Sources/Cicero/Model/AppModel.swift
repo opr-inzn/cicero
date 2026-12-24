@@ -95,6 +95,13 @@ final class AppModel {
     var unreadFonts = Set<String>()
     var sharedFailure: String?
     var normalNetwork = false
+    var scannedShared = false
+    @ObservationIgnored var sharedBatch: SharedDownload?
+    @ObservationIgnored var pendingDownload: [String]?
+    @ObservationIgnored var spaceApproved = false
+    @ObservationIgnored var sharedPaused = false
+    @ObservationIgnored var spaceSheet: NSWindow?
+    @ObservationIgnored var waitingForWindow = false
     var quietDownload: UUID?
     @ObservationIgnored var sharedTask: Task<Void, Never>?
     @ObservationIgnored var heldFonts = Set<String>()
@@ -518,6 +525,12 @@ final class AppModel {
             Task { @MainActor in self?.showToast(String(localized: "Cicero couldn’t save the last change. Check that the disk has space and can be written to.")) }
         }
         let center = NotificationCenter.default
+        center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.waitingForWindow else { return }
+                self.fetchSharedFonts()
+            }
+        }
         center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.scheduleSync()
@@ -658,6 +671,8 @@ final class AppModel {
     }
 
     private func prepareToQuit() {
+        sharedPaused = true
+        cancelSharedDownload()
         libraryWait?.cancel()
         sync.quit(support: locations.support)
         network?.cancel()
@@ -714,7 +729,8 @@ final class AppModel {
         heldScope = nil
         pendingScope = nil
         rescanTask?.cancel()
-        if let running = runningScan, running.scope.walksFolders, !merged.walksAll {
+        rescanTask = nil
+        if let running = runningScan, running.scope.walksFolders || sharedTask != nil, !merged.walksAll {
             switch merged {
             case .files(let changes):
                 if changes.isEmpty { return running.id }
@@ -783,11 +799,13 @@ final class AppModel {
                 case .fontd(let except): try await scanner.scan(input, keepingWalksExcept: except, progress: report, showingParts: show)
                 }
                 try Task.checkCancellation()
+                let sharedRoot = input.syncing ? input.folders.first { $0.id == WatchedFolder.fontLibraryID }?.path : nil
                 let rows = await self?.prepare(library)
                 await MainActor.run {
                     guard !Task.isCancelled else { return }
                     self?.adoptFontRowDetails(rows)
                     self?.finishScan(id)
+                    if let self, self.syncOn, let sharedRoot, sharedRoot == self.data.fontLibrary?.path { self.scannedShared = true }
                     self?.apply(library, scan: id)
                 }
             } catch is CancellationError {
@@ -902,6 +920,12 @@ final class AppModel {
         isShowingPart && Set(faces.map(\.face.familyName)).contains(where: isStillReading) && refusesWhileReading()
     }
 
+    func scanArrivals(_ paths: Set<String>) {
+        guard !paths.isEmpty else { return }
+        if runningScan != nil { changedDuringScan.formUnion(paths) }
+        else { rescan(changes: paths) }
+    }
+
     private func finishScan(_ id: Int) {
         guard runningScan?.id == id else { return }
         runningScan = nil
@@ -941,7 +965,11 @@ final class AppModel {
         var scope = scope
         if case .fontd = scope, Date().timeIntervalSince(lastScan) > ScanScope.walkEvery { scope = .everything }
         pendingScope = pendingScope.map { $0.adding(scope) } ?? scope
-        scheduleRescan(after: pendingScope?.isFilesOnly == true ? 0.05 : 0.3)
+        if sharedBatch != nil, pendingScope?.isFilesOnly == true {
+            if rescanTask == nil { scheduleRescan(after: 2) }
+        } else {
+            scheduleRescan(after: pendingScope?.isFilesOnly == true ? 0.05 : 0.3)
+        }
         let changed: Set<String>? = if case .files(let changed) = scope { changed } else { nil }
         // macOS turns on a font put in a Fonts folder a few seconds later and says so, but says nothing when it doesn't take the font: look again then.
         let fontsFolders = [locations.userFonts.path + "/", locations.allUsersFonts.path + "/"]
@@ -1802,7 +1830,7 @@ enum DownloadReason {
             case .readFonts: String(localized: "It’s online only, so it isn’t on this Mac. To read its fonts, Cicero downloads \(size).")
             case .importing: String(localized: "It’s online only, so it isn’t on this Mac. To import it, Cicero downloads \(size).")
             case .move: String(localized: "It’s online only, so it isn’t on this Mac. To move it with Cicero’s Library, Cicero downloads \(size).")
-            case .trash: String(localized: "To check it against the Office copy before moving it to the Trash, Cicero downloads \(size).")
+            case .trash: String(localized: "Before moving it to the Trash, Cicero downloads \(size).")
             case .useWithApps: String(localized: "It’s online only, so it isn’t on this Mac. So the apps can use it, Cicero downloads \(size).")
             }
         }
@@ -1817,7 +1845,7 @@ enum DownloadReason {
         case .readFonts: String(localized: "They’re online only, so they aren’t on this Mac. To read their fonts, Cicero downloads \(size).")
         case .importing: String(localized: "They’re online only, so they aren’t on this Mac. To import them, Cicero downloads \(size).")
         case .move: String(localized: "They’re online only, so they aren’t on this Mac. To move them with Cicero’s Library, Cicero downloads \(size).")
-        case .trash: String(localized: "To check them against the Office copies before moving them to the Trash, Cicero downloads \(size).")
+        case .trash: String(localized: "Before moving them to the Trash, Cicero downloads \(size).")
         case .useWithApps: String(localized: "They’re online only, so they aren’t on this Mac. So the apps can use them, Cicero downloads \(size).")
         }
     }
