@@ -13,6 +13,33 @@ private struct FontTransfer: Codable {
 
     var id = UUID()
     var files: [File] = []
+    private var created: [Folder]? = []
+
+    private struct Folder: Codable {
+        let path: String
+        let device: dev_t
+        let inode: ino_t
+    }
+
+    mutating func prepare(_ url: URL) throws {
+        if mkdir(url.path, 0o755) == 0 {
+            var info = stat()
+            if lstat(url.path, &info) == 0 {
+                created?.append(Folder(path: url.path, device: info.st_dev, inode: info.st_ino))
+            }
+        } else {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        }
+    }
+
+    func removeEmptyFolders() {
+        for folder in (created ?? []).reversed() {
+            var info = stat()
+            if lstat(folder.path, &info) == 0, info.st_dev == folder.device, info.st_ino == folder.inode {
+                _ = rmdir(folder.path)
+            }
+        }
+    }
 }
 
 extension ActivationEngine {
@@ -37,7 +64,6 @@ extension ActivationEngine {
         let owner = try OfficeCopy.identity(locations.support)
         let fm = FileManager.default
         let folder = intoLibrary ? fontLibrary : locations.userFonts
-        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         try fm.createDirectory(at: locations.support, withIntermediateDirectories: true)
         var plan = FontTransfer()
         var taken = Set<String>()
@@ -58,8 +84,11 @@ extension ActivationEngine {
                     if let staged = file.staged, file.target.matchesContents(staged) { try? fm.removeItem(atPath: staged) }
                     if let copy = file.office, copy.owns(file.holding + ".copy") { try? fm.removeItem(atPath: file.holding + ".copy") }
                 }
+                plan.removeEmptyFolders()
             }
         }
+        if intoLibrary { try plan.prepare(folder) }
+        else { try fm.createDirectory(at: folder, withIntermediateDirectories: true) }
         let total = paths.count * 2
         for path in paths.sorted() {
             try Task.checkCancellation()
@@ -79,7 +108,7 @@ extension ActivationEngine {
                 let parent = intoLibrary ? installer.installFolder(for: path, family: nil) : folder
                 let destination = returning[path].map(Self.url) ?? Self.uniqueURL(for: source.lastPathComponent, in: parent, taken: taken)
                 guard destination.standardizedFileURL.path.hasPrefix(folder.path + "/"), !Self.exists(destination.path) else { throw CocoaError(.fileWriteFileExists) }
-                try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try plan.prepare(destination.deletingLastPathComponent())
                 let temp = destination.deletingLastPathComponent().appendingPathComponent(".cicero-\(owner)-\(UUID()).\(source.pathExtension).tmp")
                 do {
                     try fm.copyItem(at: source, to: temp)
@@ -241,7 +270,6 @@ extension ActivationEngine {
                     _ = await registrar.unregister([Self.url(file.target.path)], scope: .persistent)
                     guard file.target.owns(file.target.path) else { throw CocoaError(.fileReadUnknown) }
                     try fm.removeItem(atPath: file.target.path)
-                    removeEmptyFolders(around: file.target.path)
                 }
                 if file.staged != nil && file.previousCopy == nil && (file.active || isInsideUserFonts(path)) {
                     if !registrar.isActive(Self.url(path)), !(await registerAndConfirm([path], scope: .persistent)).isEmpty { throw CocoaError(.fileWriteUnknown) }
@@ -249,6 +277,7 @@ extension ActivationEngine {
                 }
             } catch { finished = false }
         }
+        if !committed { plan.removeEmptyFolders() }
         guard finished else { return false }
         return (try? fm.removeItem(at: transferNote)) != nil
     }

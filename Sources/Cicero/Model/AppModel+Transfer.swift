@@ -45,7 +45,7 @@ extension AppModel {
                         records = moved.records
                     }
                     engine.fontLibrary = destination
-                    try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+                    if paths.isEmpty { try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true) }
                 }
                 guard !model.transferCancelled else { throw CancellationError() }
                 var placed: [String: String] = [:]
