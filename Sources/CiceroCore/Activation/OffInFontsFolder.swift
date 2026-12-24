@@ -94,12 +94,8 @@ extension ActivationEngine {
         var crossVolume: Bool
 
         init(path: String, inode: UInt64, volume: Int64, volumeUUID: String? = nil, digest: Data, crossVolume: Bool = false) {
-            self.path = path
-            self.inode = inode
-            self.volume = volume
-            self.volumeUUID = volumeUUID
-            self.digest = digest
-            self.crossVolume = crossVolume
+            self.path = path; self.inode = inode; self.volume = volume
+            self.volumeUUID = volumeUUID; self.digest = digest; self.crossVolume = crossVolume
         }
 
         init(from decoder: Decoder) throws {
@@ -118,10 +114,8 @@ extension ActivationEngine {
 
         static func capture(_ path: String) -> TurningOffEntry? {
             guard let stamp = SharedFontStamp(path) else { return nil }
-            return TurningOffEntry(path: path, inode: stamp.attributes.inode,
-                                   volume: stamp.attributes.volume,
-                                   volumeUUID: volumeUUID(for: path),
-                                   digest: stamp.digest)
+            return TurningOffEntry(path: path, inode: stamp.attributes.inode, volume: stamp.attributes.volume,
+                                   volumeUUID: volumeUUID(for: path), digest: stamp.digest)
         }
 
         func diskMatch() -> DiskMatch {
@@ -138,9 +132,7 @@ extension ActivationEngine {
             return (volume == stamp.attributes.volume && inode == stamp.attributes.inode) ? .matches : .replaced
         }
 
-        func matchesOnDisk() -> Bool {
-            diskMatch() == .matches
-        }
+        func matchesOnDisk() -> Bool { diskMatch() == .matches }
     }
 
     public func moveIntoFontsFolderOff(_ moves: [String: String], exactly: Bool = false, staysOn: Set<String> = [],
@@ -159,37 +151,21 @@ extension ActivationEngine {
             var planned: [(from: String, to: URL, entry: TurningOffEntry?)] = []
             var reserved = Set<String>()
             for (from, to) in all[start..<min(start + Self.offBatchSize, all.count)] {
-                let target = Self.url(to)
-                let parent = target.deletingLastPathComponent()
+                let target = Self.url(to), parent = target.deletingLastPathComponent()
                 let destination = Self.uniqueURL(for: target.lastPathComponent, in: parent, taken: reserved)
-                guard !exactly || destination.path == target.path else {
-                    failed.append(from)
-                    continue
-                }
+                guard !exactly || destination.path == target.path else { failed.append(from); continue }
                 if !createdFolders.contains(parent.path) {
-                    do {
-                        try fm.createDirectory(at: parent, withIntermediateDirectories: true)
-                        createdFolders.insert(parent.path)
-                    } catch {
-                        failed.append(from)
-                        continue
-                    }
+                    guard (try? fm.createDirectory(at: parent, withIntermediateDirectories: true)) != nil else { failed.append(from); continue }
+                    createdFolders.insert(parent.path)
                 }
                 let entry: TurningOffEntry?
                 if !staysOn.contains(from) {
-                    guard let stamp = SharedFontStamp(from) else {
-                        failed.append(from)
-                        continue
-                    }
-                    let fromUUID = TurningOffEntry.volumeUUID(for: from)
-                    let destUUID = TurningOffEntry.volumeUUID(for: parent.path)
+                    guard let stamp = SharedFontStamp(from) else { failed.append(from); continue }
+                    let fromUUID = TurningOffEntry.volumeUUID(for: from), destUUID = TurningOffEntry.volumeUUID(for: parent.path)
                     let crosses = fromUUID != nil && destUUID != nil ? fromUUID != destUUID : Self.disk(of: from) != Self.disk(of: parent.path)
-                    entry = TurningOffEntry(path: destination.path, inode: stamp.attributes.inode,
-                                            volume: stamp.attributes.volume, volumeUUID: fromUUID,
-                                            digest: stamp.digest, crossVolume: crosses)
-                } else {
-                    entry = nil
-                }
+                    entry = TurningOffEntry(path: destination.path, inode: stamp.attributes.inode, volume: stamp.attributes.volume,
+                                            volumeUUID: fromUUID, digest: stamp.digest, crossVolume: crosses)
+                } else { entry = nil }
                 reserved.insert(destination.path.lowercased())
                 planned.append((from, destination, entry))
             }
@@ -199,24 +175,17 @@ extension ActivationEngine {
                 do {
                     // Written down before any file in the batch moves in, so a stop halfway leaves none of them on.
                     try noteTurningOff(unsettledAll + goingOff, in: list)
-                } catch {
-                    failed.append(contentsOf: planned.map(\.from))
-                    continue
-                }
+                } catch { failed.append(contentsOf: planned.map(\.from)); continue }
             }
             var moved: [(from: String, to: String, entry: TurningOffEntry?)] = []
             for (from, destination, entry) in planned {
                 do {
                     try move(Self.url(from), to: destination, preservingDateAdded: preservingDateAdded)
-                    let finalEntry = entry != nil ? (TurningOffEntry.capture(destination.path) ?? entry) : nil
-                    moved.append((from, destination.path, finalEntry))
-                } catch {
-                    failed.append(from)
-                }
+                    moved.append((from, destination.path, entry != nil ? (TurningOffEntry.capture(destination.path) ?? entry) : nil))
+                } catch { failed.append(from) }
             }
             guard !moved.isEmpty else {
-                if unsettledAll.isEmpty { try? fm.removeItem(at: list) }
-                else { try? noteTurningOff(unsettledAll, in: list) }
+                if unsettledAll.isEmpty { try? fm.removeItem(at: list) } else { try? noteTurningOff(unsettledAll, in: list) }
                 continue
             }
             let paths = moved.map(\.to)
@@ -244,34 +213,24 @@ extension ActivationEngine {
 
     public struct CopyPlan: Sendable {
         public struct FileStamp: Equatable, Sendable {
-            public var inode: UInt64
-            public var volume: Int64
-            public var size: Int64
-            public var modifiedSeconds: Int
-            public var modifiedNanoseconds: Int
+            public var inode: UInt64; public var volume, size: Int64; public var modifiedSeconds, modifiedNanoseconds: Int
 
             static func read(_ path: String) -> FileStamp? {
                 var info = stat()
-                guard stat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
-                      info.st_flags & UInt32(SF_DATALESS) == 0 else { return nil }
+                guard stat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_flags & UInt32(SF_DATALESS) == 0 else { return nil }
                 return FileStamp(inode: info.st_ino, volume: Int64(info.st_dev), size: Int64(info.st_size),
                                  modifiedSeconds: info.st_mtimespec.tv_sec, modifiedNanoseconds: info.st_mtimespec.tv_nsec)
             }
         }
 
-        public var destinationRoot = ""
-        public var destinationVolume = ""
-        public var toCopy: [(path: String, folder: URL)] = []
-        public var inAlready: [String: String] = [:]
-        public var sameAs: [String: String] = [:]
-        public var stamps: [String: FileStamp] = [:]
-        public var onlineOnly: Set<String> = []
+        public var destinationRoot = "", destinationVolume = ""
+        public var toCopy: [(path: String, folder: URL)] = [], inAlready: [String: String] = [:], sameAs: [String: String] = [:]
+        public var stamps: [String: FileStamp] = [:], onlineOnly: Set<String> = []
     }
 
     public static func destinationIdentity(for folder: URL) -> (root: String, volume: String) {
         let resolved = LibraryScanner.realPath(folder.standardizedFileURL.path)
-        var probe = URL(fileURLWithPath: resolved, isDirectory: true)
-        var info = stat()
+        var probe = URL(fileURLWithPath: resolved, isDirectory: true), info = stat()
         while stat(probe.path, &info) != 0 {
             let parent = probe.deletingLastPathComponent()
             if parent.path == probe.path { return (resolved, "") }
@@ -281,66 +240,40 @@ extension ActivationEngine {
         return (resolved, uuid)
     }
 
-    private var copyDestinationRoot: URL {
-        installsIntoFontLibrary ? (fontLibrary ?? locations.defaultFontLibrary) : locations.userFonts
-    }
+    private var copyDestinationRoot: URL { installsIntoFontLibrary ? (fontLibrary ?? locations.defaultFontLibrary) : locations.userFonts }
 
     public func copyPlan(_ files: [String]) -> CopyPlan {
         var seen = Set<String>()
-        var unique: [String] = []
-        unique.reserveCapacity(files.count)
-        for path in files where seen.insert(path).inserted { unique.append(path) }
+        let unique = files.filter { seen.insert($0).inserted }
         guard !unique.isEmpty else { return CopyPlan() }
-
         let fixedFolders = [locations.userFonts] + locations.inactiveFolders + appFontFolders
         let inventory = FolderInventory(fixedFolders: fixedFolders, fontLibrary: installsIntoFontLibrary ? fontLibrary : nil)
-        let cancelled = Mutex(false)
+        let cancelled = Mutex(false), placeholderFolder = copyDestinationRoot, destID = Self.destinationIdentity(for: placeholderFolder)
         struct Analyzed: Sendable {
-            var path: String
-            var folder: URL
-            var inAlready: String?
-            var size: Int64
-            var sourceStamp: CopyPlan.FileStamp?
-            var destStamp: CopyPlan.FileStamp?
-            var onlineOnly: Bool
+            var path: String; var folder: URL; var inAlready: String?; var size: Int64
+            var sourceStamp, destStamp: CopyPlan.FileStamp?; var onlineOnly: Bool
         }
-        let placeholderFolder = copyDestinationRoot
-        let destID = Self.destinationIdentity(for: placeholderFolder)
         let analyzed: [Analyzed?] = unique.concurrentMap { path in
-            if cancelled.withLock({ $0 }) || Task.isCancelled {
-                cancelled.withLock { $0 = true }
-                return nil
-            }
+            if cancelled.withLock({ $0 }) || Task.isCancelled { cancelled.withLock { $0 = true }; return nil }
             var info = stat()
             let hasStat = stat(path, &info) == 0 && info.st_mode & S_IFMT == S_IFREG
-            let dataless = hasStat ? (info.st_flags & UInt32(SF_DATALESS) != 0) : Reachability.isOnlineOnly(path)
-            if dataless {
-                return Analyzed(path: path, folder: placeholderFolder, inAlready: nil,
-                                size: hasStat ? Int64(info.st_size) : -1, sourceStamp: nil, destStamp: nil, onlineOnly: true)
+            if hasStat ? (info.st_flags & UInt32(SF_DATALESS) != 0) : Reachability.isOnlineOnly(path) {
+                return Analyzed(path: path, folder: placeholderFolder, inAlready: nil, size: hasStat ? Int64(info.st_size) : -1, sourceStamp: nil, destStamp: nil, onlineOnly: true)
             }
             let size: Int64 = hasStat ? Int64(info.st_size) : -1
             let sourceStamp = hasStat ? CopyPlan.FileStamp(inode: info.st_ino, volume: Int64(info.st_dev), size: size,
-                                                           modifiedSeconds: info.st_mtimespec.tv_sec,
-                                                           modifiedNanoseconds: info.st_mtimespec.tv_nsec) : nil
+                                                           modifiedSeconds: info.st_mtimespec.tv_sec, modifiedNanoseconds: info.st_mtimespec.tv_nsec) : nil
             let folder = installFolder(for: path, family: nil)
             let there = inventory.identicalFile(to: path, folder: folder, fixedFolders: fixedFolders)
-            let destStamp = there.flatMap(CopyPlan.FileStamp.read)
-            return Analyzed(path: path, folder: folder, inAlready: there, size: size,
-                            sourceStamp: sourceStamp, destStamp: destStamp, onlineOnly: false)
+            return Analyzed(path: path, folder: folder, inAlready: there, size: size, sourceStamp: sourceStamp, destStamp: there.flatMap(CopyPlan.FileStamp.read), onlineOnly: false)
         }
-
         var plan = CopyPlan()
-        plan.destinationRoot = destID.root
-        plan.destinationVolume = destID.volume
+        plan.destinationRoot = destID.root; plan.destinationVolume = destID.volume
         var named: [String: [(path: String, size: Int64)]] = [:]
         for item in analyzed {
             guard let item else { break }
             if let stamp = item.sourceStamp { plan.stamps[item.path] = stamp }
-            if item.onlineOnly {
-                plan.onlineOnly.insert(item.path)
-                plan.toCopy.append((item.path, item.folder))
-                continue
-            }
+            if item.onlineOnly { plan.onlineOnly.insert(item.path); plan.toCopy.append((item.path, item.folder)); continue }
             if let there = item.inAlready {
                 plan.inAlready[item.path] = there
                 if let destStamp = item.destStamp { plan.stamps[there] = destStamp }
@@ -348,8 +281,7 @@ extension ActivationEngine {
             }
             let key = item.folder.path + "/" + Self.nameKey((item.path as NSString).lastPathComponent)
             if let original = named[key]?.first(where: { $0.size == item.size && Self.isIdenticalCopy(item.path, of: $0.path) }) {
-                plan.sameAs[item.path] = original.path
-                continue
+                plan.sameAs[item.path] = original.path; continue
             }
             named[key, default: []].append((item.path, item.size))
             plan.toCopy.append((item.path, item.folder))
@@ -361,108 +293,61 @@ extension ActivationEngine {
         let currentDest = Self.destinationIdentity(for: copyDestinationRoot)
         guard precomputed.destinationRoot == currentDest.root,
               precomputed.destinationVolume == currentDest.volume else { return copyPlan(files) }
-        let toCopySet = precomputed.toCopy.isEmpty ? Set<String>() : Set(precomputed.toCopy.map(\.path))
-        let allStamped = precomputed.onlineOnly.isEmpty
-            && precomputed.inAlready.allSatisfy { precomputed.stamps[$0.key] != nil && precomputed.stamps[$0.value] != nil }
-            && precomputed.toCopy.allSatisfy { precomputed.stamps[$0.path] != nil }
-            && precomputed.sameAs.allSatisfy { precomputed.stamps[$0.key] != nil && precomputed.stamps[$0.value] != nil }
-            && files.allSatisfy { precomputed.inAlready[$0] != nil || precomputed.sameAs[$0] != nil || toCopySet.contains($0) }
-        if allStamped {
-            let entries = Array(precomputed.stamps)
-            let chunkSize = 256
-            let chunks = stride(from: 0, to: entries.count, by: chunkSize).map { $0..<min($0 + chunkSize, entries.count) }
-            let allUnchanged = chunks.concurrentMap { range -> Bool in
-                for index in range {
-                    let (path, saved) = entries[index]
-                    if CopyPlan.FileStamp.read(path) != saved { return false }
-                }
-                return true
-            }.allSatisfy { $0 }
-            if allUnchanged { return precomputed }
-        }
-        var toStat = Set<String>()
-        toStat.reserveCapacity(precomputed.inAlready.count * 2 + precomputed.sameAs.count + precomputed.toCopy.count)
-        for (src, dst) in precomputed.inAlready {
-            toStat.insert(src)
-            toStat.insert(dst)
-        }
-        for (src, canon) in precomputed.sameAs {
-            toStat.insert(src)
-            toStat.insert(canon)
-        }
+        var toStat = Set(precomputed.stamps.keys)
+        for (src, dst) in precomputed.inAlready { toStat.insert(src); toStat.insert(dst) }
+        for (src, canon) in precomputed.sameAs { toStat.insert(src); toStat.insert(canon) }
         for item in precomputed.toCopy { toStat.insert(item.path) }
         let statList = Array(toStat)
         let statValues = statList.concurrentMap { CopyPlan.FileStamp.read($0) }
         var current: [String: CopyPlan.FileStamp] = [:]
         current.reserveCapacity(statList.count)
-        for (path, stamp) in zip(statList, statValues) {
-            if let stamp { current[path] = stamp }
-        }
+        for (path, stamp) in zip(statList, statValues) where stamp != nil { current[path] = stamp }
         func unchanged(_ path: String) -> Bool {
-            guard !precomputed.onlineOnly.contains(path), let saved = precomputed.stamps[path] else { return false }
-            return current[path] == saved
+            !precomputed.onlineOnly.contains(path) && precomputed.stamps[path] != nil && current[path] == precomputed.stamps[path]
         }
 
         var kept = CopyPlan()
         kept.destinationRoot = currentDest.root
         kept.destinationVolume = currentDest.volume
-        var replanSet = Set<String>()
+        var replanSet = Set<String>(), keptToCopyIndex: [String: [(path: String, size: Int64)]] = [:]
         for (src, dst) in precomputed.inAlready {
-            if unchanged(src), let savedDst = precomputed.stamps[dst], current[dst] == savedDst {
-                kept.inAlready[src] = dst
-                kept.stamps[src] = precomputed.stamps[src]
-                kept.stamps[dst] = savedDst
-            } else {
-                replanSet.insert(src)
-            }
+            if unchanged(src), unchanged(dst) {
+                kept.inAlready[src] = dst; kept.stamps[src] = precomputed.stamps[src]; kept.stamps[dst] = precomputed.stamps[dst]
+            } else { replanSet.insert(src) }
         }
-        var keptToCopyIndex: [String: [(path: String, size: Int64)]] = [:]
         for item in precomputed.toCopy {
             if unchanged(item.path), let stamp = current[item.path] {
-                kept.toCopy.append(item)
-                kept.stamps[item.path] = stamp
+                kept.toCopy.append(item); kept.stamps[item.path] = stamp
                 let key = item.folder.path + "/" + Self.nameKey((item.path as NSString).lastPathComponent)
                 keptToCopyIndex[key, default: []].append((item.path, stamp.size))
-            } else {
-                replanSet.insert(item.path)
-            }
+            } else { replanSet.insert(item.path) }
         }
         for (src, canon) in precomputed.sameAs {
             if unchanged(src), unchanged(canon), !replanSet.contains(canon) {
-                kept.sameAs[src] = canon
-                kept.stamps[src] = precomputed.stamps[src]
-            } else {
-                replanSet.insert(src)
-            }
+                kept.sameAs[src] = canon; kept.stamps[src] = precomputed.stamps[src]
+            } else { replanSet.insert(src) }
         }
         let known = Set(kept.inAlready.keys).union(kept.sameAs.keys).union(kept.toCopy.map(\.path))
         for file in files where !known.contains(file) { replanSet.insert(file) }
         guard !replanSet.isEmpty else { return precomputed }
 
         var seen = Set<String>()
-        let replanList = files.filter { replanSet.contains($0) && seen.insert($0).inserted }
-        let fresh = copyPlan(replanList)
-        for (src, dst) in fresh.inAlready { kept.inAlready[src] = dst }
-        for (src, canon) in fresh.sameAs { kept.sameAs[src] = canon }
-        for (path, stamp) in fresh.stamps { kept.stamps[path] = stamp }
+        let fresh = copyPlan(files.filter { replanSet.contains($0) && seen.insert($0).inserted })
+        kept.inAlready.merge(fresh.inAlready) { _, n in n }
+        kept.sameAs.merge(fresh.sameAs) { _, n in n }
+        kept.stamps.merge(fresh.stamps) { _, n in n }
         kept.onlineOnly.formUnion(fresh.onlineOnly)
         var redirected: [String: String] = [:]
         for item in fresh.toCopy {
             let key = item.folder.path + "/" + Self.nameKey((item.path as NSString).lastPathComponent)
             let size = fresh.stamps[item.path]?.size ?? -1
             if let existing = keptToCopyIndex[key]?.first(where: { $0.size == size && Self.isIdenticalCopy(item.path, of: $0.path) }) {
-                kept.sameAs[item.path] = existing.path
-                redirected[item.path] = existing.path
+                kept.sameAs[item.path] = existing.path; redirected[item.path] = existing.path
             } else {
-                kept.toCopy.append(item)
-                keptToCopyIndex[key, default: []].append((item.path, size))
+                kept.toCopy.append(item); keptToCopyIndex[key, default: []].append((item.path, size))
             }
         }
-        if !redirected.isEmpty {
-            for (src, canon) in kept.sameAs {
-                if let target = redirected[canon] { kept.sameAs[src] = target }
-            }
-        }
+        if !redirected.isEmpty { for (src, canon) in kept.sameAs { if let target = redirected[canon] { kept.sameAs[src] = target } } }
         return kept
     }
 
@@ -584,67 +469,44 @@ extension ActivationEngine {
                Self.writeXattr(libStaging.path, name: Self.stagingTokenAttribute, value: token),
                (try? Self.writeStagingNote(StagingNote(directory: libStaging.path, token: token), to: libNote, dir: movingNotes)) != nil {
                 stagingDir = libStaging
-            } else {
-                _ = Self.removeIfEmpty(libStaging.path)
-            }
-            defer {
-                if let stagingDir {
-                    cleanStagingDirectory(stagingDir.path, token: token, note: libNote)
-                }
-            }
-            var groups: [(folder: URL, paths: [String])] = []
-            var groupIndex: [String: Int] = [:]
+            } else { _ = Self.removeIfEmpty(libStaging.path) }
+            defer { if let stagingDir { cleanStagingDirectory(stagingDir.path, token: token, note: libNote) } }
+            var groups: [(folder: URL, paths: [String])] = [], groupIndex: [String: Int] = [:]
             for (path, folder) in toLibrary {
                 let key = Self.nameKey(folder.path)
-                if let idx = groupIndex[key] {
-                    groups[idx].paths.append(path)
-                } else {
-                    groupIndex[key] = groups.count
-                    groups.append((folder, [path]))
-                }
+                if let idx = groupIndex[key] { groups[idx].paths.append(path) }
+                else { groupIndex[key] = groups.count; groups.append((folder, [path])) }
             }
             let workers = min(8, max(2, ProcessInfo.processInfo.activeProcessorCount))
             await withTaskGroup(of: (copied: [(source: String, destination: String)], count: Int).self) { group in
                 var pending = groups.makeIterator()
                 func addNext() {
                     guard !Task.isCancelled, let entry = pending.next() else { return }
-                    let sharedStaging = stagingDir
-                    let stageToken = token
+                    let sharedStaging = stagingDir, stageToken = token
                     group.addTask {
                         let fm = FileManager.default
-                        guard (try? fm.createDirectory(at: entry.folder, withIntermediateDirectories: true)) != nil else {
-                            return ([], entry.paths.count)
-                        }
-                        var copied: [(String, String)] = []
+                        guard (try? fm.createDirectory(at: entry.folder, withIntermediateDirectories: true)) != nil else { return ([], entry.paths.count) }
+                        var copied: [(String, String)] = [], reserved = Set<String>(), processed = 0
                         copied.reserveCapacity(entry.paths.count)
-                        var reserved = Set<String>()
-                        var processed = 0
                         for path in entry.paths {
                             if Task.isCancelled { break }
                             processed += 1
-                            let name = (path as NSString).lastPathComponent
-                            let destination = Self.uniqueURL(for: name, in: entry.folder, taken: reserved)
+                            let destination = Self.uniqueURL(for: (path as NSString).lastPathComponent, in: entry.folder, taken: reserved)
                             let temp = (sharedStaging ?? entry.folder).appendingPathComponent(Self.movingPrefix + UUID().uuidString, isDirectory: false)
                             do {
                                 try fm.copyItem(at: Self.realFile(Self.url(path)), to: temp)
                                 // Without the original's quarantine tag: with it, fontworker opens the quarantine database for each file it reads (and fails), so slowly that fontd reads the Fonts folder again and again.
                                 removexattr(temp.path, "com.apple.quarantine", 0)
                                 Self.unlock(temp)
-                                if sharedStaging != nil {
-                                    _ = Self.writeXattr(temp.path, name: Self.stagingSourceAttribute, value: "\(stageToken):\(path)")
-                                }
+                                if sharedStaging != nil { _ = Self.writeXattr(temp.path, name: Self.stagingSourceAttribute, value: "\(stageToken):\(path)") }
                                 guard Self.renameExclusively(temp.path, to: destination.path) else {
                                     if Self.isIdenticalCopy(temp.path, of: path) { try? fm.removeItem(at: temp) }
                                     continue
                                 }
-                                if sharedStaging != nil {
-                                    removexattr(destination.path, Self.stagingSourceAttribute, XATTR_NOFOLLOW)
-                                }
+                                if sharedStaging != nil { removexattr(destination.path, Self.stagingSourceAttribute, XATTR_NOFOLLOW) }
                                 reserved.insert(destination.path.lowercased())
                                 copied.append((path, destination.path))
-                            } catch {
-                                if Self.isIdenticalCopy(temp.path, of: path) { try? fm.removeItem(at: temp) }
-                            }
+                            } catch { if Self.isIdenticalCopy(temp.path, of: path) { try? fm.removeItem(at: temp) } }
                         }
                         if copied.isEmpty { _ = Self.removeIfEmpty(entry.folder.path) }
                         return (copied, processed)
@@ -652,55 +514,48 @@ extension ActivationEngine {
                 }
                 for _ in 0..<workers { addNext() }
                 for await batch in group {
-                    for item in batch.copied {
-                        placed[item.source] = item.destination
-                        new.append(item.destination)
-                    }
+                    for item in batch.copied { placed[item.source] = item.destination; new.append(item.destination) }
                     done += batch.count
-                    if ContinuousClock.now - lastProgress >= .milliseconds(50) {
-                        lastProgress = .now
-                        progress(done, total)
-                    }
+                    if ContinuousClock.now - lastProgress >= .milliseconds(50) { lastProgress = .now; progress(done, total) }
                     addNext()
                 }
             }
         }
 
-        var runStaging: URL?
-        var extraStagingDirs: [URL] = []
+        func recordMoved(_ moved: [String: String], sourceOf: (String) -> String?) {
+            for (staged, destination) in moved {
+                guard let source = sourceOf(staged) else { continue }
+                placed[source] = destination; new.append(destination)
+                if stagedOn.contains(staged) { onSoFar.append(destination) }
+                else if let entry = TurningOffEntry.capture(destination) { intoFontsFolderSoFar.append(entry); Self.keepOff([entry]) }
+            }
+        }
+        var runStaging: URL?, extraStagingDirs: [URL] = []
         if !toFontsFolder.isEmpty, !Task.isCancelled {
             let folder = locations.support.appendingPathComponent("Staging", isDirectory: true)
                 .appendingPathComponent(UUID().uuidString, isDirectory: true)
-            let stagingReady = (try? fm.createDirectory(at: folder, withIntermediateDirectories: true)) != nil
-            if stagingReady {
+            if (try? fm.createDirectory(at: folder, withIntermediateDirectories: true)) != nil {
                 runStaging = folder
-                var usedInRun = Set<String>()
-                var collisionIndex = 0
-                var batchesSinceLook = 0
+                var usedInRun = Set<String>(), collisionIndex = 0, batchesSinceLook = 0
                 for start in stride(from: 0, to: toFontsFolder.count, by: Self.offBatchSize) {
                     if Task.isCancelled { break }
                     if batchesSinceLook >= 2, ContinuousClock.now - lastLook > Self.lookAgainEvery {
-                        await turnOffAgain(intoFontsFolderSoFar, state: &lookedAt)
-                        lastLook = .now
-                        batchesSinceLook = 0
+                        await turnOffAgain(intoFontsFolderSoFar, state: &lookedAt); lastLook = .now; batchesSinceLook = 0
                     }
                     if start > 0 || done > 0 { progress(done, total) }
                     let slice = Array(toFontsFolder[start..<min(start + Self.offBatchSize, toFontsFolder.count)])
                     var stagePlan: [(source: String, staged: URL, destination: String)] = []
                     stagePlan.reserveCapacity(slice.count)
                     for (path, dir) in slice {
-                        let name = (path as NSString).lastPathComponent
-                        let same = dir.appendingPathComponent(name, isDirectory: false).path
-                        let key = Self.nameKey(name)
+                        let name = (path as NSString).lastPathComponent, same = dir.appendingPathComponent(name, isDirectory: false).path
                         let staged: URL
-                        if usedInRun.insert(key).inserted {
+                        if usedInRun.insert(Self.nameKey(name)).inserted {
                             staged = folder.appendingPathComponent(name, isDirectory: false)
                         } else {
                             collisionIndex += 1
                             let sub = folder.appendingPathComponent(String(collisionIndex), isDirectory: true)
                             guard (try? fm.createDirectory(at: sub, withIntermediateDirectories: true)) != nil else { continue }
-                            extraStagingDirs.append(sub)
-                            staged = sub.appendingPathComponent(name, isDirectory: false)
+                            extraStagingDirs.append(sub); staged = sub.appendingPathComponent(name, isDirectory: false)
                         }
                         stagePlan.append((path, staged, same))
                     }
@@ -711,36 +566,17 @@ extension ActivationEngine {
                             // Without the original's quarantine tag: with it, fontworker opens the quarantine database for each file it reads (and fails), so slowly that fontd reads the Fonts folder again and again.
                             removexattr(item.staged.path, "com.apple.quarantine", 0)
                             return (item.source, item.staged.path, item.destination)
-                        } catch {
-                            try? FileManager.default.removeItem(at: item.staged)
-                            return nil
-                        }
+                        } catch { try? FileManager.default.removeItem(at: item.staged); return nil }
                     }
-                    var intoFontsFolder: [String: String] = [:]
-                    var sources: [String: String] = [:]
-                    for result in stagedResults {
-                        guard let result else { continue }
-                        intoFontsFolder[result.staged] = result.destination
-                        sources[result.staged] = result.source
+                    var intoFontsFolder: [String: String] = [:], sources: [String: String] = [:]
+                    for result in stagedResults.compactMap({ $0 }) {
+                        intoFontsFolder[result.staged] = result.destination; sources[result.staged] = result.source
                         if onSources.contains(result.source) { stagedOn.insert(result.staged) }
                     }
                     let moved = await moveIntoFontsFolderOff(intoFontsFolder, staysOn: stagedOn, preservingDateAdded: false)
-                    for (staged, destination) in moved.placed {
-                        guard let source = sources[staged] else { continue }
-                        placed[source] = destination
-                        new.append(destination)
-                        if stagedOn.contains(staged) {
-                            onSoFar.append(destination)
-                        } else if let entry = TurningOffEntry.capture(destination) {
-                            intoFontsFolderSoFar.append(entry)
-                            Self.keepOff([entry])
-                        }
-                    }
-                    for staged in moved.failed {
-                        if let source = sources[staged], let destination = intoFontsFolder[staged] { again[staged] = (destination, source) }
-                    }
-                    batchesSinceLook += 1
-                    done += slice.count
+                    recordMoved(moved.placed) { sources[$0] }
+                    for staged in moved.failed { if let source = sources[staged], let destination = intoFontsFolder[staged] { again[staged] = (destination, source) } }
+                    batchesSinceLook += 1; done += slice.count
                 }
             }
         }
@@ -748,17 +584,7 @@ extension ActivationEngine {
             var patient = self
             patient.confirmationWait = max(confirmationWait, Self.retryWait)
             let moved = await patient.moveIntoFontsFolderOff(again.mapValues(\.destination), staysOn: stagedOn, preservingDateAdded: false, cancellable: true)
-            for (staged, destination) in moved.placed {
-                guard let source = again[staged]?.source else { continue }
-                placed[source] = destination
-                new.append(destination)
-                if stagedOn.contains(staged) {
-                    onSoFar.append(destination)
-                } else if let entry = TurningOffEntry.capture(destination) {
-                    intoFontsFolderSoFar.append(entry)
-                    Self.keepOff([entry])
-                }
-            }
+            recordMoved(moved.placed) { again[$0]?.source }
         }
         for staged in again.keys { try? fm.removeItem(atPath: staged) }
         for dir in extraStagingDirs { _ = Self.removeIfEmpty(dir.path) }
@@ -819,6 +645,15 @@ extension ActivationEngine {
         }
     }
 
+    private func isListedOff(_ path: String, in off: Set<String>, prefix: String, aliases: [String]) -> Bool {
+        if off.contains(path) { return true }
+        if path.hasPrefix(prefix) {
+            let tail = path.dropFirst(prefix.count)
+            return aliases.contains { off.contains($0 + tail) }
+        }
+        return LibraryScanner.linkedPaths(path).contains(where: off.contains)
+    }
+
     @discardableResult
     func turnOffAgain(_ entries: [TurningOffEntry], state: inout TurnOffAgain, atMost: Int = Self.lookingAtMost) async -> Int {
         let kept = Self.keptOffSnapshot()
@@ -826,32 +661,18 @@ extension ActivationEngine {
         let off = registrar.offFontPaths()
         // An empty list means it couldn't be read: the files turned off are on it.
         guard !off.isEmpty else { return 0 }
-        let userFontsPrefix = locations.userFonts.path + "/"
-        let userFontsAliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
-        func isListedOff(_ path: String) -> Bool {
-            if off.contains(path) { return true }
-            if path.hasPrefix(userFontsPrefix) {
-                let tail = path.dropFirst(userFontsPrefix.count)
-                return userFontsAliases.contains { off.contains($0 + tail) }
-            }
-            return LibraryScanner.linkedPaths(path).contains(where: off.contains)
-        }
+        let prefix = locations.userFonts.path + "/", aliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
         var unlisted: [TurningOffEntry] = []
         for entry in entries {
             let path = entry.path
             guard kept[path] != nil, !state.settled.contains(path), !state.confirmedOff.contains(path) else { continue }
             switch entry.diskMatch() {
-            case .absent, .replaced:
-                state.settled.insert(path)
-                continue
-            case .unreadable:
-                continue
-            case .matches:
-                break
+            case .absent, .replaced: state.settled.insert(path); continue
+            case .unreadable: continue
+            case .matches: break
             }
-            if isListedOff(path), !registrar.isActive(Self.url(path), scope: .persistent) {
-                state.confirmedOff.insert(path)
-                continue
+            if isListedOff(path, in: off, prefix: prefix, aliases: aliases), !registrar.isActive(Self.url(path), scope: .persistent) {
+                state.confirmedOff.insert(path); continue
             }
             unlisted.append(entry)
             if unlisted.count >= atMost { break }
@@ -862,12 +683,8 @@ extension ActivationEngine {
         var unregistered: [TurningOffEntry] = []
         for entry in unlisted where !onSet.contains(entry.path) {
             let tries = state.tries[entry.path, default: 0]
-            if tries < Self.registeringAgainAtMost {
-                state.tries[entry.path] = tries + 1
-                unregistered.append(entry)
-            } else {
-                state.settled.insert(entry.path)
-            }
+            if tries < Self.registeringAgainAtMost { state.tries[entry.path] = tries + 1; unregistered.append(entry) }
+            else { state.settled.insert(entry.path) }
         }
         // Turning off a file macOS doesn't have doesn't stick, so it's registered first.
         let stillMatchingUnreg = unregistered.filter { $0.diskMatch() == .matches }
@@ -920,94 +737,53 @@ extension ActivationEngine {
 
     public func finishTurningOff() async {
         let fm = FileManager.default
-        let userFontsPrefix = locations.userFonts.path + "/"
-        let userFontsAliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
-        func isListedOff(_ path: String, in off: Set<String>) -> Bool {
-            if off.contains(path) { return true }
-            if path.hasPrefix(userFontsPrefix) {
-                let tail = path.dropFirst(userFontsPrefix.count)
-                return userFontsAliases.contains { off.contains($0 + tail) }
-            }
-            return LibraryScanner.linkedPaths(path).contains(where: off.contains)
-        }
+        let prefix = locations.userFonts.path + "/", aliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
         for list in turningOffLists {
             guard let data = try? Data(contentsOf: list) else { continue }
             if let entries = try? JSONDecoder().decode([TurningOffEntry].self, from: data) {
                 let offBefore = registrar.offFontPaths()
-                var unreadable: [TurningOffEntry] = []
-                var activeToDisable: [TurningOffEntry] = []
-                var unregisteredToDisable: [TurningOffEntry] = []
-                for entry in entries where isInsideFontsFolder(entry.path) {
-                    switch entry.diskMatch() {
-                    case .absent, .replaced:
-                        continue
-                    case .unreadable:
-                        unreadable.append(entry)
-                    case .matches:
-                        if registrar.isActive(Self.url(entry.path), scope: .persistent) {
-                            activeToDisable.append(entry)
-                        } else if isListedOff(entry.path, in: offBefore) {
-                            continue
-                        } else {
-                            unregisteredToDisable.append(entry)
-                        }
-                    }
-                }
-                var regFailed = Set<String>()
-                var registeredNow: [TurningOffEntry] = []
-                if !unregisteredToDisable.isEmpty {
-                    var stillMatching: [TurningOffEntry] = []
-                    for entry in unregisteredToDisable {
+                var unreadable: [TurningOffEntry] = [], active: [TurningOffEntry] = [], unregistered: [TurningOffEntry] = []
+                func partition(_ items: [TurningOffEntry]) -> [TurningOffEntry] {
+                    var matching: [TurningOffEntry] = []
+                    for entry in items {
                         switch entry.diskMatch() {
-                        case .matches: stillMatching.append(entry)
+                        case .matches: matching.append(entry)
                         case .unreadable: unreadable.append(entry)
                         case .absent, .replaced: break
                         }
                     }
-                    regFailed = await registerAndConfirm(stillMatching.map(\.path), scope: .persistent)
-                    registeredNow = stillMatching.filter { !regFailed.contains($0.path) }
+                    return matching
                 }
-                var toDisable: [TurningOffEntry] = []
-                for entry in activeToDisable + registeredNow {
-                    switch entry.diskMatch() {
-                    case .matches: toDisable.append(entry)
-                    case .unreadable: unreadable.append(entry)
-                    case .absent, .replaced: break
-                    }
+                for entry in partition(entries.filter { isInsideFontsFolder($0.path) }) {
+                    if registrar.isActive(Self.url(entry.path), scope: .persistent) { active.append(entry) }
+                    else if !isListedOff(entry.path, in: offBefore, prefix: prefix, aliases: aliases) { unregistered.append(entry) }
                 }
+                var regFailed = Set<String>(), registeredNow: [TurningOffEntry] = []
+                if !unregistered.isEmpty {
+                    let matching = partition(unregistered)
+                    regFailed = await registerAndConfirm(matching.map(\.path), scope: .persistent)
+                    registeredNow = matching.filter { !regFailed.contains($0.path) }
+                }
+                let toDisable = partition(active + registeredNow)
                 let stillOn = toDisable.isEmpty ? Set<String>() : await registrar.setEnabled(toDisable.map { Self.url($0.path) }, false)
                 let offAfter = registrar.offFontPaths()
                 var remaining = unreadable
-                for entry in unregisteredToDisable where regFailed.contains(entry.path) {
-                    switch entry.diskMatch() {
-                    case .unreadable:
+                for entry in unregistered where regFailed.contains(entry.path) {
+                    let match = entry.diskMatch()
+                    if match == .unreadable || (match == .matches && !isListedOff(entry.path, in: offAfter, prefix: prefix, aliases: aliases)) {
                         remaining.append(entry)
-                    case .matches:
-                        if !isListedOff(entry.path, in: offAfter) { remaining.append(entry) }
-                    case .absent, .replaced:
-                        break
                     }
                 }
-                for entry in toDisable {
-                    let isOff = !stillOn.contains(entry.path)
-                        && !registrar.isActive(Self.url(entry.path), scope: .persistent)
-                        && isListedOff(entry.path, in: offAfter)
-                    if !isOff { remaining.append(entry) }
-                }
-                if remaining.isEmpty {
-                    try? fm.removeItem(at: list)
-                    _ = UserDataStore.syncDirectory(locations.support)
-                } else {
-                    try? noteTurningOff(remaining, in: list)
-                }
+                for entry in toDisable where stillOn.contains(entry.path) || registrar.isActive(Self.url(entry.path), scope: .persistent)
+                    || !isListedOff(entry.path, in: offAfter, prefix: prefix, aliases: aliases) { remaining.append(entry) }
+                if remaining.isEmpty { try? fm.removeItem(at: list); _ = UserDataStore.syncDirectory(locations.support) }
+                else { try? noteTurningOff(remaining, in: list) }
             } else if let paths = try? JSONDecoder().decode([String].self, from: data) {
                 let on = paths.filter { isInsideFontsFolder($0) && fm.fileExists(atPath: $0) && registrar.isActive(Self.url($0)) }
                 let stillOn = on.isEmpty ? Set<String>() : await registrar.setEnabled(on.map(Self.url), false)
                 let remaining = on.filter { stillOn.contains($0) }
-                if remaining.isEmpty {
-                    try? fm.removeItem(at: list)
-                    _ = UserDataStore.syncDirectory(locations.support)
-                } else if let encoded = try? JSONEncoder().encode(remaining) {
+                if remaining.isEmpty { try? fm.removeItem(at: list); _ = UserDataStore.syncDirectory(locations.support) }
+                else if let encoded = try? JSONEncoder().encode(remaining) {
                     _ = UserDataStore.writeAtomically(encoded, to: list, in: locations.support, syncDirectory: true)
                 }
             }
@@ -1199,17 +975,9 @@ extension ActivationEngine {
     static let stagingTokenAttribute = "com.maximilianinzinger.Cicero.staging"
     static let stagingSourceAttribute = "com.maximilianinzinger.Cicero.stagingSource"
 
-    struct StagingNote: Codable, Equatable, Sendable {
-        var directory: String?
-        var file: String?
-        var source: String?
-        var token: String
-    }
+    struct StagingNote: Codable, Equatable, Sendable { var directory, file, source: String?; var token: String }
 
-    static func isAbsent(_ path: String) -> Bool {
-        var info = stat()
-        return lstat(path, &info) != 0 && errno == ENOENT
-    }
+    static func isAbsent(_ path: String) -> Bool { var info = stat(); return lstat(path, &info) != 0 && errno == ENOENT }
 
     static func writeXattr(_ path: String, name: String, value: String) -> Bool {
         value.withCString { setxattr(path, name, $0, value.utf8.count, 0, XATTR_NOFOLLOW) == 0 }
@@ -1219,14 +987,11 @@ extension ActivationEngine {
         let size = getxattr(path, name, nil, 0, 0, XATTR_NOFOLLOW)
         guard size > 0, size <= 8192 else { return nil }
         var bytes = [UInt8](repeating: 0, count: size)
-        let read = getxattr(path, name, &bytes, bytes.count, 0, XATTR_NOFOLLOW)
-        guard read == size else { return nil }
-        return String(bytes: bytes, encoding: .utf8)
+        return getxattr(path, name, &bytes, bytes.count, 0, XATTR_NOFOLLOW) == size ? String(bytes: bytes, encoding: .utf8) : nil
     }
 
     static func writeStagingNote(_ note: StagingNote, to url: URL, dir: URL) throws {
-        let encoded = try JSONEncoder().encode(note)
-        guard UserDataStore.writeAtomically(encoded, to: url, in: dir, syncDirectory: true) else {
+        guard UserDataStore.writeAtomically(try JSONEncoder().encode(note), to: url, in: dir, syncDirectory: true) else {
             throw CocoaError(.fileWriteUnknown)
         }
     }
@@ -1271,16 +1036,12 @@ extension ActivationEngine {
 
     func cleanStagingDirectory(_ dir: String, token: String, note: URL) {
         let fm = FileManager.default
-        if Self.isAbsent(dir) {
-            try? fm.removeItem(at: note)
-            return
-        }
-        guard Self.isFolder(dir), Self.readXattr(dir, name: Self.stagingTokenAttribute) == token else { return }
-        guard let children = try? fm.contentsOfDirectory(atPath: dir) else { return }
+        if Self.isAbsent(dir) { try? fm.removeItem(at: note); return }
+        guard Self.isFolder(dir), Self.readXattr(dir, name: Self.stagingTokenAttribute) == token,
+              let children = try? fm.contentsOfDirectory(atPath: dir) else { return }
         for child in children where child != ".DS_Store" {
             let childPath = (dir as NSString).appendingPathComponent(child)
             if removeVerifiedStagedFile(childPath, token: token, expectedSource: nil) { continue }
-            // Any unmatched or orphaned file is preserved in Recovered Fonts instead of deleted.
             removexattr(childPath, Self.stagingSourceAttribute, XATTR_NOFOLLOW)
             try? recoverFont(childPath, named: child)
         }
@@ -1294,26 +1055,17 @@ extension ActivationEngine {
         for name in (try? Reachability.listing({ try fm.contentsOfDirectory(atPath: movingNotes.path) })) ?? [] {
             let note = movingNotes.appendingPathComponent(name, isDirectory: false)
             if name.hasSuffix(".json") {
-                guard let data = try? Data(contentsOf: note),
-                      let staging = try? JSONDecoder().decode(StagingNote.self, from: data) else { continue }
-                if let directory = staging.directory, (directory as NSString).lastPathComponent.hasPrefix(Self.movingPrefix) {
-                    guard Self.diskIsThere(directory) else { continue }
-                    cleanStagingDirectory(directory, token: staging.token, note: note)
-                } else if let file = staging.file, (file as NSString).lastPathComponent.hasPrefix(Self.movingPrefix) {
-                    guard Self.diskIsThere(file) else { continue }
-                    if Self.isAbsent(file) {
-                        try? fm.removeItem(at: note)
-                        continue
-                    }
-                    if removeVerifiedStagedFile(file, token: staging.token, expectedSource: staging.source), Self.isAbsent(file) {
+                guard let data = try? Data(contentsOf: note), let staging = try? JSONDecoder().decode(StagingNote.self, from: data) else { continue }
+                if let dir = staging.directory, (dir as NSString).lastPathComponent.hasPrefix(Self.movingPrefix), Self.diskIsThere(dir) {
+                    cleanStagingDirectory(dir, token: staging.token, note: note)
+                } else if let file = staging.file, (file as NSString).lastPathComponent.hasPrefix(Self.movingPrefix), Self.diskIsThere(file) {
+                    if Self.isAbsent(file) || (removeVerifiedStagedFile(file, token: staging.token, expectedSource: staging.source) && Self.isAbsent(file)) {
                         try? fm.removeItem(at: note)
                     }
                 }
-            } else if name.hasSuffix(".txt") {
-                guard let copy = try? String(contentsOf: note, encoding: .utf8),
-                      (copy as NSString).lastPathComponent.hasPrefix(Self.movingPrefix) else { continue }
-                guard Self.diskIsThere(copy) else { continue }
-                if Self.isAbsent(copy) { try? fm.removeItem(at: note) }
+            } else if name.hasSuffix(".txt"), let copy = try? String(contentsOf: note, encoding: .utf8),
+                      (copy as NSString).lastPathComponent.hasPrefix(Self.movingPrefix), Self.diskIsThere(copy), Self.isAbsent(copy) {
+                try? fm.removeItem(at: note)
             }
         }
     }

@@ -185,7 +185,7 @@ extension ActivationEngine {
             }
         }
         let affected = gone.union(changed)
-        let persistent = records.inPlace.intersection(affected)
+        let persistent = records.inPlace.intersection(affected).subtracting(records.office.keys)
         let session = affected.intersection(records.temporary.keys)
         if !persistent.isEmpty { _ = await registrar.unregister(persistent.map(Self.url), scope: .persistent) }
         if !session.isEmpty { _ = await registrar.unregister(session.map(Self.url), scope: .session) }

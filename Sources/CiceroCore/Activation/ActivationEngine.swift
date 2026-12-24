@@ -87,31 +87,24 @@ public struct CoreTextRegistrar: FontRegistrar {
     public func setEnabled(_ urls: [URL], _ enabled: Bool) async -> Set<String> {
         let urls = Self.deduplicated(urls)
         guard !urls.isEmpty else { return [] }
-        let allPaths = Set(urls.map { $0.path(percentEncoded: false) })
-        let late = onLateCompletion
+        let allPaths = Set(urls.map { $0.path(percentEncoded: false) }), late = onLateCompletion
         let timedOut = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             let state = OSAllocatedUnfairLock(initialState: (resumed: false, timedOut: false))
             let resume: @Sendable (Bool) -> Bool = { timedOut in
-                let shouldResume = state.withLock { s -> Bool in
+                let first = state.withLock { s -> Bool in
                     if s.resumed { return false }
-                    s.resumed = true
-                    s.timedOut = timedOut
-                    return true
+                    s.resumed = true; s.timedOut = timedOut; return true
                 }
-                if shouldResume { continuation.resume(returning: timedOut) }
-                return shouldResume
+                if first { continuation.resume(returning: timedOut) }
+                return first
             }
             DispatchQueue.global(qos: .userInitiated).async {
                 Self.setEnabledNow(urls, enabled)
                 if !resume(false), state.withLock(\.timedOut) { late?(allPaths) }
             }
-            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.fontdTimeout(for: urls.count)) {
-                _ = resume(true)
-            }
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.fontdTimeout(for: urls.count)) { _ = resume(true) }
         }
-        if timedOut {
-            return await Self.boundedPending(urls, enabled: enabled, timeout: 5)
-        }
+        if timedOut { return await Self.boundedPending(urls, enabled: enabled, timeout: 5) }
         let parentLinks = Self.parentLinkedPrefixes(for: urls)
         var pending = urls.filter { Self.isActive($0, parentLinks: parentLinks) != enabled }
         let deadline = ContinuousClock.now + .seconds(1)
@@ -126,16 +119,14 @@ public struct CoreTextRegistrar: FontRegistrar {
         await withCheckedContinuation { continuation in
             let resumed = OSAllocatedUnfairLock(initialState: false)
             let resume: @Sendable (Set<String>) -> Void = { result in
-                guard resumed.withLock({ let first = !$0; $0 = true; return first }) else { return }
-                continuation.resume(returning: result)
+                if resumed.withLock({ let first = !$0; $0 = true; return first }) { continuation.resume(returning: result) }
             }
             let all = Set(urls.map { $0.path(percentEncoded: false) })
             // Asking about each file takes fontd too, which may not answer either.
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout) { resume(all) }
             DispatchQueue.global(qos: .utility).async {
                 let parentLinks = Self.parentLinkedPrefixes(for: urls)
-                let pending = urls.filter { Self.isActive($0, parentLinks: parentLinks) != enabled }
-                resume(Set(pending.map { $0.path(percentEncoded: false) }))
+                resume(Set(urls.filter { Self.isActive($0, parentLinks: parentLinks) != enabled }.map { $0.path(percentEncoded: false) }))
             }
         }
     }
@@ -341,33 +332,20 @@ public struct CoreTextRegistrar: FontRegistrar {
         }
 
         func finish(failing extra: Set<String> = [], timedOut: Bool = false) {
-            enum Action {
-                case resume(CheckedContinuation<Result, Never>, Result)
-                case notifyLate
-                case ignore
-            }
+            enum Action { case resume(CheckedContinuation<Result, Never>, Result), notifyLate, ignore }
             let action: Action = lock.withLock {
                 if let continuation {
                     self.continuation = nil
                     if timedOut { didTimeOut = true }
                     return .resume(continuation, (failed.union(extra), ignored, timedOut))
                 }
-                if !timedOut && didTimeOut {
-                    didTimeOut = false
-                    return .notifyLate
-                }
+                if !timedOut && didTimeOut { didTimeOut = false; return .notifyLate }
                 return .ignore
             }
             switch action {
-            case .resume(let continuation, let result):
-                continuation.resume(returning: result)
-            case .notifyLate:
-                if let onLate {
-                    let paths = allPaths
-                    DispatchQueue.global(qos: .utility).async { onLate(paths) }
-                }
-            case .ignore:
-                break
+            case .resume(let continuation, let result): continuation.resume(returning: result)
+            case .notifyLate: if let onLate { let paths = allPaths; DispatchQueue.global(qos: .utility).async { onLate(paths) } }
+            case .ignore: break
             }
         }
     }
@@ -642,14 +620,67 @@ public struct ActivationEngine: Sendable {
         return result
     }
 
+    public static func removeVerifiedDuplicate(_ path: String, keeping twin: String) -> Bool {
+        guard !isProtected(path), isIdenticalCopy(path, of: twin) else { return false }
+        let holding = Self.url(path).deletingLastPathComponent().appendingPathComponent(".cicero-rm-\(UUID().uuidString)", isDirectory: false).path
+        guard renameExclusively(path, to: holding) else { return false }
+        var info = stat()
+        if lstat(holding, &info) == 0, info.st_mode & S_IFMT == S_IFREG, isIdenticalCopy(holding, of: twin),
+           (try? FileManager.default.removeItem(atPath: holding)) != nil { return true }
+        _ = renameExclusively(holding, to: path)
+        return false
+    }
+
+    public static func trashVerifiedDuplicate(_ path: String, keeping twin: String, trash: (URL) -> Bool = { Trash.moves($0) }) -> Bool {
+        let realCopy = LibraryScanner.realPath(path)
+        guard LibraryScanner.realPath(twin) != realCopy, isIdenticalCopy(path, of: twin) else { return false }
+        let url = Self.url(path), fm = FileManager.default
+        let holdDir = url.deletingLastPathComponent().appendingPathComponent(".cicero-hold-\(UUID().uuidString)", isDirectory: true)
+        guard (try? fm.createDirectory(at: holdDir, withIntermediateDirectories: false)) != nil else { return false }
+        let holding = holdDir.appendingPathComponent(url.lastPathComponent, isDirectory: false).path
+        guard renameExclusively(path, to: holding) else { _ = removeIfEmpty(holdDir.path); return false }
+        var info = stat()
+        if lstat(holding, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+           isIdenticalCopy(holding, of: twin), trash(Self.url(holding)) {
+            _ = removeIfEmpty(holdDir.path)
+            return true
+        }
+        _ = renameExclusively(holding, to: path)
+        _ = removeIfEmpty(holdDir.path)
+        return false
+    }
+
+    public static func installMessage(placed: [String], failed: [String]) -> String {
+        Self.message("Installed", "install", succeeded: placed.count, failed: failed.count,
+                     done: FontNames.describe(FontNames.fonts(inFiles: placed)),
+                     undone: FontNames.describe(FontNames.fonts(inFiles: failed)))
+    }
+
+    public func placeForInstall(_ paths: [String]) async -> (placed: [String: String], new: Set<String>, failed: [String]) {
+        if !installsIntoFontLibrary {
+            let installed = await installOff(Array(Set(paths).sorted()), on: []) { _, _ in }
+            return (installed.placed, Set(installed.new), installed.failed)
+        }
+        var placed: [String: String] = [:], new = Set<String>(), failed: [String] = []
+        for path in Set(paths).sorted() {
+            do {
+                let copy = try placeCopy(of: path, family: nil)
+                placed[path] = copy.destination
+                if copy.isNew { new.insert(copy.destination) }
+            } catch { failed.append(path) }
+        }
+        return (placed, new, failed)
+    }
+
     private func keep(_ copies: [PlacedCopy], stuck: Set<String>, records: inout ActivationRecords, failed: inout [String]) -> [PlacedCopy] {
         var kept: [PlacedCopy] = []
         for copy in copies {
             if stuck.contains(copy.destination) {
                 failed.append(copy.source)
                 if copy.isNew {
-                    try? FileManager.default.removeItem(atPath: copy.destination)
-                    removeEmptyFolders(around: copy.destination)
+                    if Self.removeVerifiedDuplicate(copy.destination, keeping: copy.source) {
+                        removeEmptyFolders(around: copy.destination)
+                    }
                 }
             } else {
                 if isInFontLibrary(copy.destination) { records.inPlace.insert(copy.destination) }
@@ -661,11 +692,7 @@ public struct ActivationEngine: Sendable {
 
     @discardableResult
     private func removeOriginals(of copies: [PlacedCopy]) -> [PlacedCopy] {
-        copies.filter { copy in
-            // An original is deleted only once its copy has the same contents, so the font is never lost.
-            !Self.isProtected(copy.source) && Self.isIdenticalCopy(copy.destination, of: copy.source)
-                && (try? FileManager.default.removeItem(atPath: copy.source)) != nil
-        }
+        copies.filter { Self.removeVerifiedDuplicate($0.source, keeping: $0.destination) }
     }
 
     @concurrent
@@ -721,58 +748,60 @@ public struct ActivationEngine: Sendable {
         Dictionary(chosen.filter { $0.0.path != $0.1.face.path }.map { ($0.0, $0.1.face.path) }, uniquingKeysWith: { first, _ in first })
     }
 
+    public func resolveActivationTargets(_ faces: [LibraryFace], records: inout ActivationRecords) -> (targets: [LibraryFace], versions: [LibraryFace], switched: [FaceID: String]) {
+        followRenamedOrigins(of: faces, records: &records)
+        let versions = versionsToTurnOn(faces.map { installedCopy(of: $0, records: records) }, records: records)
+        return (Self.uniqueByPath(versions).filter(\.canActivate), versions, Self.switches(Array(zip(faces.map(\.id), versions))))
+    }
+
     @concurrent
     public func switchCopies(_ switches: [CopySwitch], method: InstallMethod, records: ActivationRecords,
                              trashingCopies: Bool = true) async -> ActivationResult {
-        let origins = records.installedCopies
-        var moved: [String: String] = [:]
-        let off = await deactivate(switches.flatMap(\.others), records: records, trashingCopies: trashingCopies, moved: &moved)
-        let on = await activate(switches.compactMap(\.target), method: method, records: off.records)
-        var result = ActivationResult(records: on.records, succeeded: on.succeeded, failed: off.failed + on.failed, message: String(localized: "Switched"))
-        result.officeConflicts = on.officeConflicts
-        let stuck = Set(on.failed)
-        let restoring = switches.filter { $0.target.map { stuck.contains($0.face.path) } ?? false }
-            .flatMap(\.others).filter { !off.failed.contains($0.face.path) }
-        if !restoring.isEmpty {
-            let restored = await restore(restoring, origins: origins, moved: moved, records: result.records)
-            result.records = restored.records
-            result.failed += restored.failed
+        let targets = switches.compactMap(\.target)
+        if (method == .copy && targets.contains { needsCopy($0, method: method, records: records) })
+            || switches.flatMap(\.others).contains(where: { $0.state.temporaryScope != nil }) {
+            let on = await activate(targets, method: method, records: records)
+            let onFailed = Set(on.failed)
+            let outgoing = switches.filter { $0.target.map { !onFailed.contains($0.face.path) } ?? true }.flatMap(\.others)
+            var moved: [String: String] = [:]
+            let off = outgoing.isEmpty ? ActivationResult(records: on.records, succeeded: 0, failed: [], message: "")
+                : await deactivate(outgoing, records: on.records, trashingCopies: trashingCopies, moved: &moved)
+            var result = ActivationResult(records: off.records, succeeded: on.succeeded, failed: on.failed + off.failed, message: String(localized: "Switched"))
+            result.officeConflicts = on.officeConflicts
+            if !result.failed.isEmpty { result.message = Self.message("Switched", "switch", succeeded: result.succeeded, failed: Set(result.failed).count) }
+            return result
         }
-        if !result.failed.isEmpty {
-            result.message = Self.message("Switched", "switch", succeeded: result.succeeded, failed: Set(result.failed).count)
-        }
-        return result
-    }
-
-    private func restore(_ faces: [LibraryFace], origins: [String: String], moved: [String: String], records: ActivationRecords) async -> ActivationResult {
-        var inPlace: [LibraryFace] = [], temporary: [LibraryFace] = [], copies: [LibraryFace] = []
-        var failed: [String] = []
-        for face in faces {
-            let path = face.face.path
-            switch face.state.source {
-            case .inPlace: inPlace.append(LibraryFace(face: face.face, state: .inactive))
-            case .temporary: temporary.append(LibraryFace(face: face.face, state: .inactive))
-            case .fontsFolder:
-                if let source = moved[path] ?? origins[path], FileManager.default.fileExists(atPath: source) {
-                    copies.append(LibraryFace(face: face.face.at(source), state: .inactive))
-                } else {
-                    failed.append(path)
-                }
-            default: failed.append(path)
+        var working = records, wishes: [String: UnsettledEntry] = [:], deps: [String: [String]] = [:], listed: [String: Set<String>] = [:]
+        for sw in switches {
+            let t = sw.target?.face.path
+            if let t { wishes[t] = UnsettledEntry.capture(t, wantOn: true) }
+            for other in sw.others where !other.isAdobeFonts {
+                let p = other.face.path
+                listed[p, default: []].formUnion(other.otherCopies)
+                if let t, !(deps[p]?.contains(t) ?? false) { deps[p, default: []].append(t) }
             }
         }
-        var records = records
-        for (faces, method) in [(inPlace, InstallMethod.inPlace), (copies, .copy)] where !faces.isEmpty {
-            let result = await activate(faces, method: method, records: records)
-            records = result.records
-            failed += result.failed
+        for other in switches.flatMap(\.others) where !other.isAdobeFonts && wishes[other.face.path]?.wantOn != true {
+            wishes[other.face.path] = UnsettledEntry.capture(other.face.path, wantOn: false, after: deps[other.face.path] ?? [])
         }
-        if !temporary.isEmpty {
-            let result = await activateTemporarily(temporary, records: records)
-            records = result.records
-            failed += result.failed
+        working.unsettled.merge(wishes) { _, newer in newer }
+        let settled = await settle(Set(wishes.keys), records: working)
+        var finalRecords = settled.records
+        if trashingCopies {
+            for path in settled.confirmedOff where isSpareInstalledCopy(path, listed: listed[path] ?? [], records: finalRecords) {
+                if let origin = finalRecords.installedCopies[path], Self.trashVerifiedDuplicate(path, keeping: origin, trash: { didTrash($0) }) {
+                    finalRecords.installedCopies[path] = nil
+                }
+            }
         }
-        return ActivationResult(records: records, succeeded: 0, failed: failed, message: "")
+        let failed = settled.failed.filter { path in
+            guard let waitingOn = deps[path], !waitingOn.isEmpty else { return true }
+            return !waitingOn.contains(where: settled.failed.contains)
+        }.sorted()
+        var result = ActivationResult(records: finalRecords, succeeded: settled.confirmedOn.count, failed: failed,
+                                      message: failed.isEmpty ? String(localized: "Switched") : Self.message("Switched", "switch", succeeded: settled.confirmedOn.count, failed: failed.count))
+        result.officeConflicts = settled.officeConflicts
+        return result
     }
 
     @concurrent

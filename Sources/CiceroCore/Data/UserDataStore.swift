@@ -113,18 +113,15 @@ public final class UserDataStore: Sendable {
     }
 
     public static func syncToDisk(_ url: URL) -> Bool {
-        let file = open(url.path, O_RDONLY)
-        guard file >= 0 else { return false }
-        defer { close(file) }
-        return fcntl(file, F_FULLFSYNC) == 0 || fsync(file) == 0
+        let fd = open(url.path, O_RDONLY)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        return syncDescriptor(fd)
     }
 
-    public static func syncDirectory(_ url: URL) -> Bool {
-        let dir = open(url.path, O_RDONLY)
-        guard dir >= 0 else { return false }
-        defer { close(dir) }
-        return fcntl(dir, F_FULLFSYNC) == 0 || fsync(dir) == 0
-    }
+    public static func syncDirectory(_ url: URL) -> Bool { syncToDisk(url) }
+
+    static func syncDescriptor(_ fd: Int32) -> Bool { fcntl(fd, F_FULLFSYNC) == 0 || fsync(fd) == 0 }
 
     static func writeAll(_ data: Data, to fd: Int32) -> Bool {
         data.withUnsafeBytes { raw in
@@ -132,41 +129,22 @@ public final class UserDataStore: Sendable {
             var written = 0
             while written < raw.count {
                 let n = Darwin.write(fd, base.advanced(by: written), raw.count - written)
-                if n > 0 {
-                    written += n
-                } else if n < 0 && errno == EINTR {
-                    continue
-                } else {
-                    return false
-                }
+                if n > 0 { written += n }
+                else if n < 0 && errno == EINTR { continue }
+                else { return false }
             }
             return true
         }
     }
 
-    static func syncDescriptor(_ fd: Int32) -> Bool {
-        fcntl(fd, F_FULLFSYNC) == 0 || fsync(fd) == 0
-    }
-
     static func writeAtomically(_ data: Data, to destination: URL, in dir: URL, syncDirectory: Bool) -> Bool {
-        do {
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        } catch {
-            return false
-        }
+        guard (try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)) != nil else { return false }
         let temp = dir.appendingPathComponent(".\(destination.lastPathComponent)-\(UUID().uuidString).tmp", isDirectory: false)
         let fd = open(temp.path, O_CREAT | O_EXCL | O_WRONLY, 0o644)
         guard fd >= 0 else { return false }
         let wrote = writeAll(data, to: fd) && syncDescriptor(fd)
         let closed = close(fd) == 0
-        guard wrote, closed else {
-            unlink(temp.path)
-            return false
-        }
-        guard rename(temp.path, destination.path) == 0 else {
-            unlink(temp.path)
-            return false
-        }
+        guard wrote && closed && rename(temp.path, destination.path) == 0 else { unlink(temp.path); return false }
         return !syncDirectory || Self.syncDirectory(dir)
     }
 
@@ -183,9 +161,7 @@ public final class UserDataStore: Sendable {
             failureHandler.withLock { $0 }?()
             return false
         }
-        pending.withLock { pending in
-            if pending.generation == taken.generation { pending.data = nil }
-        }
+        pending.withLock { if $0.generation == taken.generation { $0.data = nil } }
         return true
     }
 
@@ -204,53 +180,30 @@ public final class UserDataStore: Sendable {
         guard nextVersion >= UserData.currentVersion else { return true }
         let backups = supportURL.appendingPathComponent("Backups", isDirectory: true)
         let marker = supportURL.appendingPathComponent("upgraded-v6.backup", isDirectory: false)
-        if let savedName = try? String(contentsOf: marker, encoding: .utf8),
-           !savedName.isEmpty,
-           !savedName.contains("/"),
-           FileManager.default.fileExists(atPath: backups.appendingPathComponent(savedName, isDirectory: false).path) {
-            return true
-        }
+        if let saved = try? String(contentsOf: marker, encoding: .utf8), !saved.isEmpty, !saved.contains("/"),
+           saved != ".", saved != "..",
+           FileManager.default.fileExists(atPath: backups.appendingPathComponent(saved, isDirectory: false).path) { return true }
         var info = stat()
         if lstat(fileURL.path, &info) != 0 { return errno == ENOENT }
         guard let raw = try? Data(contentsOf: fileURL) else { return false }
         struct SavedVersion: Decodable { var version: Int? }
-        let existingVersion = (try? JSONDecoder().decode(SavedVersion.self, from: raw))?.version ?? 0
-        guard existingVersion < UserData.currentVersion else { return true }
-        do {
-            try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
-        } catch {
-            return false
-        }
+        guard ((try? JSONDecoder().decode(SavedVersion.self, from: raw))?.version ?? 0) < UserData.currentVersion else { return true }
+        guard (try? FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)) != nil else { return false }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
         let stamp = formatter.string(from: Date())
-        var chosenName = ""
-        var chosenURL = backups
-        var fd: Int32 = -1
         for number in 1...1000 {
             let name = number == 1 ? "Before Update \(stamp).json" : "Before Update \(stamp) \(number).json"
             let candidate = backups.appendingPathComponent(name, isDirectory: false)
-            let opened = open(candidate.path, O_CREAT | O_EXCL | O_WRONLY, 0o644)
-            if opened >= 0 {
-                fd = opened
-                chosenName = name
-                chosenURL = candidate
-                break
-            }
-            if errno != EEXIST { return false }
+            let fd = open(candidate.path, O_CREAT | O_EXCL | O_WRONLY, 0o644)
+            if fd < 0 { if errno == EEXIST { continue } else { return false } }
+            let wrote = Self.writeAll(raw, to: fd) && Self.syncDescriptor(fd)
+            let closed = close(fd) == 0
+            guard wrote && closed && Self.syncDirectory(backups) else { unlink(candidate.path); return false }
+            return Self.writeAtomically(Data(name.utf8), to: marker, in: supportURL, syncDirectory: true)
         }
-        guard fd >= 0 else { return false }
-        let wrote = Self.writeAll(raw, to: fd) && Self.syncDescriptor(fd)
-        let closed = close(fd) == 0
-        guard wrote, closed, Self.syncDirectory(backups) else {
-            unlink(chosenURL.path)
-            return false
-        }
-        guard Self.writeAtomically(Data(chosenName.utf8), to: marker, in: supportURL, syncDirectory: true) else {
-            return false
-        }
-        return true
+        return false
     }
 
     public static func encoded(_ data: UserData) throws -> Data {

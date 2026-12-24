@@ -28,14 +28,6 @@ public struct ActivationJournal: Codable, Equatable, Sendable {
         (try? Data(contentsOf: url(support: support))).flatMap { try? JSONDecoder().decode(ActivationJournal.self, from: $0) }
     }
 
-    public func write(support: URL) throws {
-        let url = Self.url(support: support)
-        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
-        // Whole and onto the disk itself before anything turns, or a command stopped halfway leaves changes the records never learn of.
-        try JSONEncoder().encode(self).write(to: url, options: .atomic)
-        _ = UserDataStore.syncToDisk(url)
-    }
-
     public static func remove(support: URL) {
         try? FileManager.default.removeItem(at: url(support: support))
     }
