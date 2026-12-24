@@ -98,29 +98,131 @@ extension ActivationEngine {
     }
 
     public func copyPlan(_ files: [String]) -> CopyPlan {
-        var plan = CopyPlan()
         var seen = Set<String>()
-        var named: [String: [String]] = [:]
-        for path in files where seen.insert(path).inserted {
-            if Task.isCancelled { break }
+        var unique: [String] = []
+        unique.reserveCapacity(files.count)
+        for path in files where seen.insert(path).inserted { unique.append(path) }
+        guard !unique.isEmpty else { return CopyPlan() }
+
+        let fixedFolders = [locations.userFonts] + locations.inactiveFolders + appFontFolders
+        let inventory = FolderInventory(fixedFolders: fixedFolders, fontLibrary: installsIntoFontLibrary ? fontLibrary : nil)
+        let cancelled = Mutex(false)
+        struct Analyzed: Sendable {
+            var path: String
+            var folder: URL
+            var inAlready: String?
+            var size: Int64
+        }
+        let analyzed: [Analyzed?] = unique.concurrentMap { path in
+            if cancelled.withLock({ $0 }) || Task.isCancelled {
+                cancelled.withLock { $0 = true }
+                return nil
+            }
             let folder = installFolder(for: path, family: nil)
-            if let there = installedAlready(path, into: folder) {
-                plan.inAlready[path] = there
+            var info = stat()
+            let hasStat = stat(path, &info) == 0 && info.st_mode & S_IFMT == S_IFREG
+            let size: Int64 = hasStat ? Int64(info.st_size) : -1
+            let dataless = hasStat && (info.st_flags & UInt32(SF_DATALESS) != 0)
+            let there: String? = dataless ? nil : inventory.identicalFile(to: path, folder: folder, fixedFolders: fixedFolders)
+            return Analyzed(path: path, folder: folder, inAlready: there, size: size)
+        }
+
+        var plan = CopyPlan()
+        var named: [String: [(path: String, size: Int64)]] = [:]
+        for item in analyzed {
+            guard let item else { break }
+            if let there = item.inAlready {
+                plan.inAlready[item.path] = there
                 continue
             }
-            let key = folder.path + "/" + Self.nameKey((path as NSString).lastPathComponent)
-            if let original = named[key]?.first(where: { Self.isIdenticalCopy(path, of: $0) }) {
-                plan.sameAs[path] = original
+            let key = item.folder.path + "/" + Self.nameKey((item.path as NSString).lastPathComponent)
+            if let original = named[key]?.first(where: { $0.size == item.size && Self.isIdenticalCopy(item.path, of: $0.path) }) {
+                plan.sameAs[item.path] = original.path
                 continue
             }
-            named[key, default: []].append(path)
-            plan.toCopy.append((path, folder))
+            named[key, default: []].append((item.path, item.size))
+            plan.toCopy.append((item.path, item.folder))
         }
         return plan
     }
 
+    private final class FolderInventory: Sendable {
+        private let fixed: [String: [String: [String]]]
+        private let fontLibraryPath: String?
+        private let librarySubfolders: [String: String]
+        private let subfolderCache = Mutex<[String: [String: [String]]]>([:])
+
+        init(fixedFolders: [URL], fontLibrary: URL?) {
+            var fixed: [String: [String: [String]]] = [:]
+            for folder in fixedFolders where fixed[folder.path] == nil {
+                fixed[folder.path] = Self.list(folder.path)
+            }
+            self.fixed = fixed
+            self.fontLibraryPath = fontLibrary?.path
+            var subs: [String: String] = [:]
+            if let path = fontLibrary?.path,
+               let names = try? Reachability.listing({ try FileManager.default.contentsOfDirectory(atPath: path) }) {
+                for name in names where !name.hasPrefix(".") {
+                    subs[ActivationEngine.nameKey(name)] = name
+                }
+            }
+            self.librarySubfolders = subs
+        }
+
+        private static func list(_ folderPath: String) -> [String: [String]] {
+            guard let names = try? Reachability.listing({ try FileManager.default.contentsOfDirectory(atPath: folderPath) }) else { return [:] }
+            var map: [String: [String]] = [:]
+            map.reserveCapacity(names.count)
+            for name in names where !name.hasPrefix(".") {
+                map[ActivationEngine.nameKey(name), default: []].append(name)
+            }
+            return map
+        }
+
+        private func entries(in folder: URL) -> (path: String, names: [String: [String]])? {
+            if let entries = fixed[folder.path] {
+                return entries.isEmpty ? nil : (folder.path, entries)
+            }
+            guard let root = fontLibraryPath, folder.path.hasPrefix(root + "/") else {
+                let entries = Self.list(folder.path)
+                return entries.isEmpty ? nil : (folder.path, entries)
+            }
+            let key = ActivationEngine.nameKey(folder.lastPathComponent)
+            guard let actual = librarySubfolders[key] else { return nil }
+            let actualPath = (root as NSString).appendingPathComponent(actual)
+            if let cached = subfolderCache.withLock({ $0[actualPath] }) {
+                return cached.isEmpty ? nil : (actualPath, cached)
+            }
+            let listed = Self.list(actualPath)
+            subfolderCache.withLock { $0[actualPath] = listed }
+            return listed.isEmpty ? nil : (actualPath, listed)
+        }
+
+        func identicalFile(to path: String, folder: URL, fixedFolders: [URL]) -> String? {
+            let name = (path as NSString).lastPathComponent
+            let base = (name as NSString).deletingPathExtension
+            let ext = (name as NSString).pathExtension
+            let looked = fixed[folder.path] != nil ? fixedFolders : [folder] + fixedFolders
+            for dir in looked {
+                guard let (dirPath, names) = entries(in: dir) else { continue }
+                var candidate = name
+                var number = 2
+                while let actuals = names[ActivationEngine.nameKey(candidate)] {
+                    for actual in actuals {
+                        let candidatePath = (dirPath as NSString).appendingPathComponent(actual)
+                        if ActivationEngine.isIdenticalCopy(candidatePath, of: path) { return candidatePath }
+                    }
+                    candidate = ext.isEmpty ? "\(base) \(number)" : "\(base) \(number).\(ext)"
+                    number += 1
+                }
+            }
+            return nil
+        }
+    }
+
     @concurrent
     public func installOff(_ files: [String], on: Set<String> = [], keepOnWhenCancelled: Bool = false,
+                           plan precomputed: CopyPlan? = nil,
                            progress: @escaping @Sendable (Int, Int) -> Void) async
         -> (placed: [String: String], new: [String], failed: [String]) {
         // Without it, macOS slows an app it can't see (App Nap) and lets the Mac sleep, and every wait for fontd here takes far longer.
@@ -128,7 +230,7 @@ extension ActivationEngine {
                                                              reason: "Copying fonts in")
         defer { ProcessInfo.processInfo.endActivity(activity) }
         let fm = FileManager.default
-        let plan = copyPlan(files)
+        let plan = precomputed ?? copyPlan(files)
         let total = plan.toCopy.count
         var placed = plan.inAlready
         var new: [String] = []
@@ -153,10 +255,6 @@ extension ActivationEngine {
             for (path, folder) in plan.toCopy[start..<min(start + Self.offBatchSize, total)] {
                 let name = (path as NSString).lastPathComponent
                 let same = folder.appendingPathComponent(name, isDirectory: false)
-                if let there = installedAlready(path, into: folder) {
-                    placed[path] = there
-                    continue
-                }
                 // Copied into Cicero's staging folder first and moved in from there, so a Fonts folder never has half a file.
                 let staged: URL
                 do {

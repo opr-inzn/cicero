@@ -42,7 +42,7 @@ extension ActivationEngine {
 
     func installFolder(for path: String, family: String?) -> URL {
         guard installsIntoFontLibrary, let fontLibrary else { return locations.userFonts }
-        let family = family ?? FontFileReader.faces(atPath: path).first?.familyName ?? ""
+        let family = family ?? FontFileReader.familyName(atPath: path) ?? ""
         let fallback = (Self.url(path).lastPathComponent as NSString).deletingPathExtension
         return fontLibrary.appendingPathComponent(Self.folderName(forFamily: family, fallback: fallback), isDirectory: true)
     }
