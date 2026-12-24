@@ -10,7 +10,7 @@ public struct UserData: Codable, Equatable, Sendable {
     public var isFromNewerVersion: Bool { version > Self.currentVersion }
     // Only a Smart Folder group, Weight, Width, Figures, newer Kind value or the CFF2 Format needs 5: a version 4 build would drop or misread it when it saves.
     public var savedVersion: Int {
-        if !records.office.isEmpty || records.transfer != nil { return 6 }
+        if !records.office.isEmpty || records.transfer != nil || !records.unsettled.isEmpty { return 6 }
         let newerFields: Set<SmartRule.Field> = [.group, .weight, .width, .figures]
         let newerKinds: Set<String> = ["color", "opticalSize"]
         return smartSets.contains {
@@ -775,13 +775,70 @@ public enum InstallMethod: String, Codable, CaseIterable, Sendable {
     case inPlace
 }
 
+public struct UnsettledEntry: Codable, Equatable, Sendable {
+    public var wantOn: Bool
+    public var inode: UInt64?
+    public var size: Int64?
+    public var modified: Int64?
+    public var volumeUUID: String?
+    public var after: [String]
+
+    public init(
+        wantOn: Bool,
+        inode: UInt64? = nil,
+        size: Int64? = nil,
+        modified: Int64? = nil,
+        volumeUUID: String? = nil,
+        after: [String] = []
+    ) {
+        self.wantOn = wantOn
+        self.inode = inode
+        self.size = size
+        self.modified = modified
+        self.volumeUUID = volumeUUID
+        self.after = after
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        wantOn = try c.decode(Bool.self, forKey: .wantOn)
+        inode = try c.decodeIfPresent(UInt64.self, forKey: .inode)
+        size = try c.decodeIfPresent(Int64.self, forKey: .size)
+        modified = try c.decodeIfPresent(Int64.self, forKey: .modified)
+        volumeUUID = try c.decodeIfPresent(String.self, forKey: .volumeUUID)
+        after = try c.decodeIfPresent([String].self, forKey: .after) ?? []
+    }
+
+    public static func capture(_ path: String, wantOn: Bool, after: [String] = []) -> UnsettledEntry {
+        var info = stat()
+        guard lstat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else {
+            return UnsettledEntry(wantOn: wantOn, after: after)
+        }
+        let modified = Int64(info.st_mtimespec.tv_sec) &* 1_000_000_000 &+ Int64(info.st_mtimespec.tv_nsec)
+        let volumeUUID = try? URL(fileURLWithPath: path, isDirectory: false).resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString
+        return UnsettledEntry(
+            wantOn: wantOn,
+            inode: UInt64(info.st_ino),
+            size: Int64(info.st_size),
+            modified: modified,
+            volumeUUID: volumeUUID,
+            after: after
+        )
+    }
+}
+
 public struct ActivationRecords: Codable, Equatable, Sendable {
+    private enum CodingKeys: String, CodingKey {
+        case installedCopies, office, transfer, inPlace, temporary, appFolderOrigins, unsettled
+    }
+
     public var installedCopies: [String: String] = [:]
     public var office: [String: OfficeCopy] = [:]
     var transfer: UUID?
     public var inPlace: Set<String> = []
     public var temporary: [String: TemporaryRecord] = [:]
     public var appFolderOrigins: [String: String] = [:]
+    public var unsettled: [String: UnsettledEntry] = [:]
 
     public init() {}
 
@@ -793,6 +850,18 @@ public struct ActivationRecords: Codable, Equatable, Sendable {
         inPlace = try c.decodeIfPresent(Set<String>.self, forKey: .inPlace) ?? []
         temporary = try c.decodeIfPresent([String: TemporaryRecord].self, forKey: .temporary) ?? [:]
         appFolderOrigins = try c.decodeIfPresent([String: String].self, forKey: .appFolderOrigins) ?? [:]
+        unsettled = try c.decodeIfPresent([String: UnsettledEntry].self, forKey: .unsettled) ?? [:]
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(installedCopies, forKey: .installedCopies)
+        try c.encode(office, forKey: .office)
+        try c.encodeIfPresent(transfer, forKey: .transfer)
+        try c.encode(inPlace, forKey: .inPlace)
+        try c.encode(temporary, forKey: .temporary)
+        try c.encode(appFolderOrigins, forKey: .appFolderOrigins)
+        if !unsettled.isEmpty { try c.encode(unsettled, forKey: .unsettled) }
     }
 }
 

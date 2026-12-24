@@ -12,10 +12,12 @@ public protocol FontRegistrar: Sendable {
     func waitUntilForgotten(_ paths: [String], timeout: Duration, every: Duration) async -> Set<String>
     func activeFontURLs() -> [URL]
     func isActive(_ url: URL) -> Bool
+    func isActive(_ url: URL, scope: CTFontManagerScope) -> Bool
     func offFontPaths() -> Set<String>
 }
 
 extension FontRegistrar {
+    public func isActive(_ url: URL, scope: CTFontManagerScope) -> Bool { isActive(url) }
     public func offFontPaths() -> Set<String> { [] }
 }
 
