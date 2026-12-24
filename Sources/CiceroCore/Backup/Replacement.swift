@@ -22,9 +22,10 @@ struct ItemReplacement {
     let staged: URL
     private let folder: URL
     private let kept: [String]
+    private let appFolders: [WatchedFolder]
 
-    init(for destination: URL, keeping kept: [String]) throws {
-        try Self.check(destination, keeping: kept)
+    init(for destination: URL, keeping kept: [String], appFolders: [WatchedFolder]) throws {
+        try Self.check(destination, keeping: kept, appFolders: appFolders)
         let fm = FileManager.default
         // On the destination's disk, so moving the finished item there is instant and all at once.
         let folder = (try? fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: destination.deletingLastPathComponent(), create: true))
@@ -33,12 +34,13 @@ struct ItemReplacement {
         self.destination = destination
         self.folder = folder
         self.kept = kept
+        self.appFolders = appFolders
         staged = folder.appendingPathComponent(destination.lastPathComponent, isDirectory: false)
     }
 
     func commit(trash: (URL) throws -> URL?) throws {
         // The replaced item goes to the Trash, never under the new one, and never when it is, or holds, something Cicero must keep.
-        try Self.check(destination, keeping: kept)
+        try Self.check(destination, keeping: kept, appFolders: appFolders)
         let fm = FileManager.default
         var trashed: URL?
         if ActivationEngine.exists(destination.path) {
@@ -85,13 +87,22 @@ struct ItemReplacement {
         try? FileManager.default.removeItem(at: folder)
     }
 
-    static func check(_ destination: URL, keeping kept: [String]) throws {
+    static func check(_ destination: URL, keeping kept: [String], appFolders: [WatchedFolder]) throws {
         let path = destination.standardizedFileURL.path
         guard ActivationEngine.exists(path) else { return }
         let forms = Set([path, LibraryScanner.realPath(path)])
+        var isFolder: ObjCBool = false
+        FileManager.default.fileExists(atPath: path, isDirectory: &isFolder)
+        let refusal = KeptItemError(name: destination.lastPathComponent, isFolder: isFolder.boolValue)
+        // Adobe's proofing folders and all folders and fonts in them are kept even while hidden, or Replace could move them to the Trash.
+        if isFolder.boolValue || forms.contains(where: FontFormat.isFontFile) {
+            let places = forms.union([LibraryScanner.realPath((path as NSString).deletingLastPathComponent) + "/" + (path as NSString).lastPathComponent])
+            let prefixes = appFolders.flatMap { FolderPath.prefixes(of: $0) }
+            guard !places.contains(where: { prefixes.contains(where: $0.hasPrefix) }) else { throw refusal }
+        }
         func holds(_ item: String) -> Bool { forms.contains { item == $0 || item.hasPrefix($0 + "/") } }
         var resolvedFolders: [String: String] = [:]
-        for item in kept {
+        for item in kept + appFolders.map(\.path) {
             let parent = (item as NSString).deletingLastPathComponent
             let resolved: String
             if let known = resolvedFolders[parent] {
@@ -102,9 +113,7 @@ struct ItemReplacement {
             }
             let resolvedItem = resolved + "/" + (item as NSString).lastPathComponent
             if holds(item) || holds(resolvedItem) || (ActivationEngine.exists(item) && holds(LibraryScanner.realPath(item))) {
-                var isFolder: ObjCBool = false
-                FileManager.default.fileExists(atPath: path, isDirectory: &isFolder)
-                throw KeptItemError(name: destination.lastPathComponent, isFolder: isFolder.boolValue)
+                throw refusal
             }
         }
     }
