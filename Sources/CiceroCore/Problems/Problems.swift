@@ -132,7 +132,10 @@ public enum ProblemDetector {
     public static func detect(in library: Library, data: UserData, locations: Locations, syncing: Bool = false,
                               officeConflicts: [String: String] = [:], fileForName: @escaping (String) -> String? = activeFile(named:)) -> [Problem] {
         var context = Context(library: library, data: data, locations: locations, fileForName: fileForName)
-        if syncing { context.copies.shared = data.fontLibrary?.path }
+        if syncing {
+            context.copies.shared = data.fontLibrary?.path
+            context.copies.previewOnline = true
+        }
         var problems = installedTwice(&context) + sharedNames(&context) + duplicates(&context, syncing: syncing) + missing(&context, syncing: syncing) + unreadable(&context) + external(&context)
         for (source, local) in officeConflicts where library.activePaths.contains(source) && FileManager.default.fileExists(atPath: local) {
             let files = [local, source].map { ProblemFile(path: $0, version: nil, modified: nil, detail: ($0 as NSString).abbreviatingWithTildeInPath) }
@@ -787,6 +790,7 @@ struct SpareCopies: Sendable {
     private var fileIDs: [String: FileID?] = [:]
 
     var shared: String?
+    var previewOnline = false
 
     init(_ library: Library, countingAdobeFonts: Bool = false, shared: String? = nil) {
         self.shared = shared
@@ -856,7 +860,7 @@ struct SpareCopies: Sendable {
         for other in files[key] ?? [] where !paths.contains(other) {
             if needsShared, let prefix, !other.hasPrefix(prefix) { continue }
             // The other copy must still be there, and be another file rather than the same one by another path.
-            if !Reachability.isOnlineOnly(other), let id = fileID(of: other), !removed.contains(id) { return true }
+            if previewOnline && needsShared || !Reachability.isOnlineOnly(other), let id = fileID(of: other), !removed.contains(id) { return true }
         }
         return false
     }
@@ -864,7 +868,10 @@ struct SpareCopies: Sendable {
     private mutating func faceCount(of path: String) -> Int? {
         if let count = faceCounts[path] { return count }
         // Reading a file the cloud service took off the Mac finds no faces in it, which says nothing of what it holds.
-        guard !Reachability.isOnlineOnly(path) else { return nil }
+        if Reachability.isOnlineOnly(path) {
+            guard previewOnline, let shared, path.hasPrefix(shared + "/") else { return nil }
+            return faces[path]?.count
+        }
         let count = Set(FontFileReader.faces(atPath: path).map(FaceKey.init)).count
         faceCounts[path] = count
         return count

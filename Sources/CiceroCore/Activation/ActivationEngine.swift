@@ -274,7 +274,20 @@ public struct TrashPlan: Sendable, Identifiable {
 
     public var officeSources: [String: OfficeCopy] = [:]
 
-    public var sharedPlaceholders: [String] { Array(placeholders.keys) }
+    public var sharedPlaceholders: [String] {
+        var required = Set(placeholders.keys)
+        if let library = spareCopiesOf {
+            let removed = Set(paths)
+            let online = Set(library.onlineOnlyFiles[WatchedFolder.fontLibraryID] ?? [])
+            for family in library.families {
+                for face in family.faces {
+                    let copies = [face.face.path] + face.otherCopies
+                    if !removed.isDisjoint(with: copies) { required.formUnion(copies.filter(online.contains)) }
+                }
+            }
+        }
+        return Array(required)
+    }
 
     mutating func verifyOfficeSources(_ current: [String: OfficeCopy]) -> Bool {
         for (path, placeholder) in placeholders where officeSources[path] == nil {
