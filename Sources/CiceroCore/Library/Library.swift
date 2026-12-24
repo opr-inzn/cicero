@@ -104,6 +104,7 @@ public struct Library: Sendable {
     public let activePaths: Set<String>
     public let fingerprint: Int
     fileprivate(set) var changedAtLaunch: Set<String> = []
+    public internal(set) var unreadShared = Set<String>()
     var sharedStamps: [String: SharedFontStamp] = [:]
     public func replaced(_ path: String, since previous: Library) -> Bool {
         guard let current = sharedStamps[path], !unreadableFiles.contains(path) else { return false }
@@ -557,6 +558,7 @@ public final class LibraryScanner: Sendable {
             if active { found[source]?.isActive = true }
             if found[source] != nil { found[copy.path] = nil }
         }
+        var unreadShared = Set<String>()
         var shared: [String: SharedFontStamp] = [:]
         if input.syncing, let root = input.folders.first(where: { $0.id == WatchedFolder.fontLibraryID })?.path {
             let previous = state.withLock { state in
@@ -573,6 +575,16 @@ public final class LibraryScanner: Sendable {
                 }
                 return state.shared
             }
+            let online = reach.onlineOnly[WatchedFolder.fontLibraryID] ?? []
+            let cached = online.isEmpty ? [:] : loadCache()
+            for path in online where path.hasPrefix(root + "/") {
+                guard let current = SharedFontStamp.Attributes(path, online: true) else { continue }
+                if let old = previous[path] {
+                    if !old.attributes.sameVersion(as: current) || cached[path] == nil { unreadShared.insert(path) }
+                } else if cached[path] == nil {
+                    unreadShared.insert(path)
+                }
+            }
             var dirty = false
             for path in found.keys where path.hasPrefix(root + "/") {
                 try Task.checkCancellation()
@@ -588,8 +600,10 @@ public final class LibraryScanner: Sendable {
             }
             state.withLock { state in
                 guard state.lastFindScan == number else { return }
-                state.sharedDirty = state.sharedDirty || dirty || previous.count != shared.count
-                state.shared = shared
+                var retained = shared
+                for (path, stamp) in previous where shared[path] == nil && reach.keeps(path) { retained[path] = stamp }
+                state.sharedDirty = state.sharedDirty || dirty || previous.count != retained.count
+                state.shared = retained
                 let active = input.records.inPlace.union(input.records.temporary.keys)
                 for path in active where state.sharedBaseline[path] == nil {
                     if let stamp = previous[path] ?? shared[path] {
@@ -599,7 +613,7 @@ public final class LibraryScanner: Sendable {
                 }
             }
         } else if state.withLock({ !$0.clearedShared && $0.lastFindScan == number }) {
-            clearSharedCache()
+            clearSharedCache(keepVersions: reach.onlineOnly[WatchedFolder.fontLibraryID]?.isEmpty == false)
         }
         let replacements = state.withLock { state in
             Set(state.sharedBaseline.compactMap { path, previous in
@@ -615,7 +629,7 @@ public final class LibraryScanner: Sendable {
         if !rereadAll, FaceCache.hasCurrentHeader(at: cacheURL, requireNonEmpty: !found.isEmpty) {
             let reused: Library? = state.withLock { state in
                 guard state.last == nil, let restored = state.restored, state.restoredDigest == digest, number > state.lastBuiltScan else { return nil }
-                let inputs = Self.inputHash(found: found, records: input.records, reach: reach)
+                let inputs = Self.inputHash(found: found, records: input.records, reach: reach, syncing: input.syncing)
                 var library = restored.withWatchedFolders(input.folders)
                 // library.cache doesn't hold the gone added files, so without this a warm launch restarts their grace each time.
                 library.goneFiles = reach.goneFiles
@@ -624,6 +638,7 @@ public final class LibraryScanner: Sendable {
                 library.missingOfficeSources = missingOfficeSources
                 library.unavailableOfficeSources = unavailableOfficeSources
                 library.sharedStamps = shared
+                library.unreadShared = unreadShared
                 state.built = true
                 state.lastStamps = found.mapValues(\.stamp)
                 state.exactStamps = Self.coverageStamps(from: found)
@@ -660,7 +675,7 @@ public final class LibraryScanner: Sendable {
 
         let files = updateCache(found: found, parsed: parsed, keeping: reach, scan: number)
         if rereadAll { state.withLock { $0.rereadsDone = max($0.rereadsDone, rereads) } }
-        let inputs = Self.inputHash(found: found, records: input.records, reach: reach)
+        let inputs = Self.inputHash(found: found, records: input.records, reach: reach, syncing: input.syncing)
         if parsed.isEmpty, let last = state.withLock({ $0.last }), last.inputs == inputs {
             state.withLock { $0.exactStamps = Self.coverageStamps(from: found) }
             var library = last.library
@@ -669,6 +684,7 @@ public final class LibraryScanner: Sendable {
             library.missingOfficeSources = missingOfficeSources
             library.unavailableOfficeSources = unavailableOfficeSources
             library.sharedStamps = shared
+            library.unreadShared = unreadShared
             return library
         }
         let allRead = found.allSatisfy { files[$0.key]?.stamp == $0.value.stamp }
@@ -701,6 +717,7 @@ public final class LibraryScanner: Sendable {
             library.missingOfficeSources = missingOfficeSources
             library.unavailableOfficeSources = unavailableOfficeSources
             library.sharedStamps = shared
+            library.unreadShared = unreadShared
             state.lastBuiltScan = number
             state.last = (inputs, library)
             return library
@@ -821,10 +838,10 @@ public final class LibraryScanner: Sendable {
         state.withLock { $0.changedSinceTaken.subtract(paths) }
     }
 
-    private func clearSharedCache() {
+    private func clearSharedCache(keepVersions: Bool = false) {
         state.withLock {
             $0.loadedShared = false
-            $0.clearedShared = true
+            $0.clearedShared = !keepVersions
             $0.sharedBaseline = [:]
             $0.baselineDirty = false
             $0.shared = [:]
@@ -832,7 +849,7 @@ public final class LibraryScanner: Sendable {
         }
         if saves {
             saving.async { [self] in
-                try? FileManager.default.removeItem(at: sharedURL)
+                if !keepVersions { try? FileManager.default.removeItem(at: sharedURL) }
                 try? FileManager.default.removeItem(at: activeURL)
             }
         }
@@ -854,7 +871,7 @@ public final class LibraryScanner: Sendable {
         }
     }
 
-    private static func inputHash(found: [String: FoundFile], records: ActivationRecords, reach: OutOfReach) -> Int {
+    private static func inputHash(found: [String: FoundFile], records: ActivationRecords, reach: OutOfReach, syncing: Bool) -> Int {
         var sum: UInt64 = 0
         func add(_ hash: (inout Hasher) -> Void) {
             var hasher = Hasher()
@@ -884,6 +901,7 @@ public final class LibraryScanner: Sendable {
             }
         }
         add { hasher in
+            hasher.combine(syncing)
             hasher.combine(reach.folders)
             hasher.combine(reach.onlineOnly)
             hasher.combine(reach.disconnectedFiles)
@@ -1028,6 +1046,7 @@ public final class LibraryScanner: Sendable {
         let buildVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
         add { h in
             h.mix(10)
+            h.combine(input.syncing)
             h.combine(buildVersion)
             h.combine(executableID)
             h.combine(UInt64(LocalizedNames.preferredLanguages.count))
@@ -1717,6 +1736,16 @@ public final class LibraryScanner: Sendable {
             }
         }
 
+        if input.syncing {
+            for path in reach.onlineOnly[WatchedFolder.fontLibraryID] ?? [] where found[path] == nil {
+                guard let cached = files[path] else { continue }
+                for face in cached.faces where !face.familyName.hasPrefix(".") && !face.familyName.isEmpty {
+                    candidates[FaceKey(face), default: []].append(
+                        Candidate(face: face, state: .inactive, dateAdded: cached.dateAdded, folderIDs: [WatchedFolder.fontLibraryID], stamp: cached.stamp, app: nil)
+                    )
+                }
+            }
+        }
         var byFamily: [String: [(LibraryFace, Set<UUID>, FaceStamp)]] = [:]
         for (_, copies) in candidates {
             let sorted = copies.sorted { Self.precedes($0, $1) }

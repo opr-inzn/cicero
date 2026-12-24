@@ -220,3 +220,26 @@ extension ActivationEngine {
         return (updated, failed.union(temporary), recheck)
     }
 }
+
+extension SharedFontStamp.Attributes {
+    func sameVersion(as other: Self) -> Bool {
+        modified == other.modified && size == other.size && inode == other.inode
+    }
+}
+
+public struct SharedDownloads {
+    private let defaults: UserDefaults
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        stopped = defaults.bool(forKey: "sync.downloadsStopped")
+    }
+
+    public var stopped: Bool {
+        didSet { defaults.set(stopped, forKey: "sync.downloadsStopped") }
+    }
+
+    public static func needsPermission(bytes: Int64, free: Int64) -> Bool {
+        free - bytes < 10_000_000_000
+    }
+}
