@@ -301,6 +301,8 @@ extension AppModel {
     func finish(_ result: ActivationResult, operation: Int? = nil, operations: [Int] = [], undo: (() -> Void)? = nil) -> Int {
         var data = data
         let hadMoves = result.records.appFolderOrigins != data.records.appFolderOrigins
+        let changed = result.records.inPlace.symmetricDifference(data.records.inPlace)
+        updateOfficeConflicts(result, only: changed)
         data.records = result.records
         data.forgetInstalledAddedFiles()
         self.data = data
@@ -704,6 +706,7 @@ extension AppModel {
                     model.data.fontLibraryPath = shared.path
                     model.watchSync()
                     model.scheduleSync()
+                    await model.reconcileOffice()
                     model.rescanQuietly()
                 }
                 return
@@ -739,6 +742,7 @@ extension AppModel {
                     model.scheduleSync()
                 }
                 model.finish(result)
+                if moved { await model.reconcileOffice() }
                 // What the move wrote down goes only once the new path is on the disk, so a stop in between still has it.
                 if moved {
                     let store = model.store

@@ -38,6 +38,8 @@ final class AppModel {
         var engine = launchEngine
         engine.fontLibrary = data.fontLibrary?.url
         engine.syncing = syncOn
+        engine.officeEnabled = officeEnabled && data.installsIntoFontLibrary && officeAvailable
+        engine.pauseOffice = { OfficeCopy.pauseIfNeeded(.standard, count: $0) }
         engine.installsIntoFontLibrary = data.installsIntoFontLibrary
         return engine
     }
@@ -493,7 +495,7 @@ final class AppModel {
                 self?.scheduleSync()
                 if let self, self.officeAvailable, self.engine.hasTransfer, self.runningOperations == 0 {
                     self.enqueue { model in
-                        _ = await model.engine.finishTransfer(records: model.data.records)
+                        if await model.engine.finishTransfer(records: model.data.records) { model.engine.clearTransfer(&model.data.records) }
                     }
                 }
                 guard let self, self.runningOperations == 0, Date().timeIntervalSince(self.lastScan) > 60,
@@ -522,7 +524,7 @@ final class AppModel {
         enqueue { model in
             if !(await model.engine.finishTransfer(records: model.data.records)) {
                 model.showToast(String(localized: "Some fonts couldn’t be moved. Reconnect both folders and reopen Cicero."))
-            }
+            } else { model.engine.clearTransfer(&model.data.records) }
             if reassembling { await model.engine.finishLibraryMove(libraryPath: model.data.fontLibraryPath, records: model.data.records) }
             model.data.records = await model.engine.reconcileTemporary(model.data.records)
             if renaming { await model.moveFormerInactiveFolders() }
@@ -1225,11 +1227,12 @@ final class AppModel {
         operation = Task { [weak self] in
             await previous?.value
             guard let self else { return }
-            let previousPaths = self.data.records.inPlace
             await work(self)
-            if previousPaths != self.data.records.inPlace, self.officeEnabled || !self.data.records.office.isEmpty {
-                await self.reconcileOffice(only: previousPaths.symmetricDifference(self.data.records.inPlace))
+            if self.engine.hasOfficeJournal, await self.saveSync() {
+                let engine = self.engine, records = self.data.records
+                await Task.detached(priority: .utility) { engine.settleSavedOffice(records) }.value
             }
+            if UserDefaults.standard.bool(forKey: "office.paused") { self.officeEnabled = false }
             self.queuedOperations -= 1
             self.endOperation()
         }

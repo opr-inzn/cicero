@@ -124,14 +124,13 @@ extension WriteDispatcher {
         let journal = ActivationJournal.read(support: support)
         let hasMoves = AppFolderMoves.exists(support: support)
         var engine = ActivationEngine(locations: environment.locations, registrar: environment.registrar)
-        guard journal != nil || hasMoves || engine.hasTransfer || engine.hasOfficeJournal else { return }
         var data = try LibraryContext.loadUserData(environment)
         engine.fontLibrary = data.fontLibrary?.url
         engine.installsIntoFontLibrary = data.installsIntoFontLibrary
         guard await engine.finishTransfer(records: data.records) else {
             throw CommandError(.failed, String(localized: "Reconnect both folders and open Cicero to finish moving fonts."))
         }
-        var changed = false
+        var changed = engine.clearTransfer(&data.records)
         if hasMoves {
             let recovered = AppFolderMoves.recover(data.records, support: support)
             if recovered != data.records {
@@ -143,17 +142,21 @@ extension WriteDispatcher {
             data.records = journal.repair(data.records, registrar: environment.registrar, locations: environment.locations)
             changed = true
         }
-        if engine.hasOfficeJournal {
+        var repaired = true
+        if engine.hasOfficeJournal || journal != nil {
             let enabled = environment.defaults.object(forKey: "office.enabled") as? Bool ?? environment.defaults.bool(forKey: "office.initial")
-            let result = await engine.updateOffice(enabled && data.installsIntoFontLibrary, records: data.records) { _, _ in }
+            let count = data.records.inPlace.count { $0.hasPrefix(data.fontLibraryPath + "/") && data.records.temporary[$0] == nil }
+            let on = enabled && data.installsIntoFontLibrary && !OfficeCopy.pauseIfNeeded(environment.defaults, count: count)
+            let result = await engine.updateOffice(on, records: data.records) { _, _ in }
+            repaired = result.failed.isEmpty
             data.records = result.records
             changed = true
         }
         let store = UserDataStore(locations: environment.locations)
         if changed { store.save(data) }
         if !changed || store.flush(durably: true) {
-            engine.finishOffice()
-            if journal != nil { ActivationJournal.remove(support: support) }
+            if repaired { engine.settleSavedOffice(data.records) }
+            if repaired, journal != nil { ActivationJournal.remove(support: support) }
             if hasMoves { AppFolderMoves.remove(support: support) }
         } else {
             throw CommandError(.failed, String(localized: "Couldn’t save recovered changes. Check the disk and try again."))
@@ -196,6 +199,10 @@ final class ClosedAppWriter: Writer {
         var engine = ActivationEngine(locations: environment.locations, registrar: environment.registrar)
         engine.fontLibrary = data.fontLibrary?.url
         engine.installsIntoFontLibrary = data.installsIntoFontLibrary
+        let environment = environment
+        let enabled = environment.defaults.object(forKey: "office.enabled") as? Bool ?? environment.defaults.bool(forKey: "office.initial")
+        engine.officeEnabled = enabled && data.installsIntoFontLibrary
+        engine.pauseOffice = { OfficeCopy.pauseIfNeeded(environment.defaults, count: $0) }
         return engine
     }
 
@@ -244,13 +251,7 @@ final class ClosedAppWriter: Writer {
     }
 
     private func finish(_ change: ActivationResult) async -> ActivationResult {
-        var result = change
-        let choice = environment.defaults.object(forKey: "office.enabled") as? Bool ?? environment.defaults.bool(forKey: "office.initial")
-        let enabled = choice && data.installsIntoFontLibrary
-        if enabled || !result.records.office.isEmpty {
-            let paths = result.records.inPlace.symmetricDifference(data.records.inPlace)
-            result.records = await engine.updateOffice(enabled, records: result.records, only: paths) { _, _ in }.records
-        }
+        let result = change
         activated = true
         let hadMoves = result.records.appFolderOrigins != data.records.appFolderOrigins
         if ProcessInfo.processInfo.environment["CICERO_STOP_BEFORE_RECORDS"] == "1" { exit(9) }
@@ -260,7 +261,7 @@ final class ClosedAppWriter: Writer {
         }
         // Kept when the records couldn't be saved, so the next program to hold the lock repairs them.
         if !saveFailed {
-            engine.finishOffice()
+            if result.failed.isEmpty { engine.settleSavedOffice(data.records) }
             ActivationJournal.remove(support: environment.locations.support)
             if hadMoves {
                 AppFolderMoves.remove(recorded: Set(data.records.appFolderOrigins.keys), support: environment.locations.support)

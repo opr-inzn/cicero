@@ -78,6 +78,7 @@ extension AppModel {
                     model.showToast(String(localized: "Couldn’t finish saving the move. Check the disk and reopen Cicero."))
                     return
                 }
+                engine.clearTransfer(&model.data.records)
                 if destination != nil {
                     engine.forgetLibraryMove()
                     model.officeEnabled = setting
@@ -94,7 +95,8 @@ extension AppModel {
                 if await engine.finishTransfer(records: model.data.records), destination != nil, engine.hasLibraryMove {
                     _ = await engine.finishLibraryMove(libraryPath: root, records: model.data.records)
                 }
-                if let path = (error as NSError).userInfo[NSFilePathErrorKey] as? String {
+                if (error as? CocoaError)?.code == .fileWriteNoPermission,
+                   let path = (error as NSError).userInfo[NSFilePathErrorKey] as? String, paths.contains(path) {
                     let name = (path as NSString).lastPathComponent
                     model.showToast(String(localized: "Couldn’t move “\(name)”. Check that the file is unlocked and you can change it."))
                 } else if !model.transferCancelled {

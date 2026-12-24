@@ -75,16 +75,20 @@ extension AppModel {
         }
         let result = await engine.updateOffice(officeEnabled && data.installsIntoFontLibrary, records: data.records, only: only) { _, _ in }
         await applyOffice(result, only: only)
-        return Set(result.failed).union(result.officeConflicts.keys)
+        return Set(result.failed)
     }
 
-    private func applyOffice(_ result: ActivationResult, only: Set<String>? = nil) async {
+    func updateOfficeConflicts(_ result: ActivationResult, only: Set<String>?) {
         var conflicts = officeConflicts.filter { only?.contains($0.key) == false && result.records.inPlace.contains($0.key) }
         conflicts.merge(result.officeConflicts) { _, new in new }
         if conflicts != officeConflicts {
             officeConflicts = conflicts
             updateProblems()
         }
+    }
+
+    private func applyOffice(_ result: ActivationResult, only: Set<String>? = nil) async {
+        updateOfficeConflicts(result, only: only)
         if !result.usingLocalFonts.isEmpty { data.records.inPlace.subtract(result.usingLocalFonts) }
         if result.records.office != data.records.office {
             data.records.office = result.records.office
@@ -93,6 +97,6 @@ extension AppModel {
         if !result.failed.isEmpty {
             showToast(String(localized: "Some fonts couldn’t be updated for Office. Check your Fonts folder and try again."))
         }
-        if await saveSync() { engine.finishOffice() }
+        if result.failed.isEmpty, await saveSync() { engine.settleSavedOffice(data.records) }
     }
 }

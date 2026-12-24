@@ -70,8 +70,11 @@ extension AppModel: SyncHost {
             let pending = remaining.intersection(current).subtracting(model.downloadingPaths.values.joined())
             let replacements = pending.intersection(model.deferredReplacements)
             let result = await model.engine.refreshSharedFiles(pending, records: records, scanned: new, replacements: replacements, confirmed: confirmed)
+            if result.records != records, model.data.records == records {
+                model.data.records = result.records
+                if result.records.office != records.office { model.rescanQuietly() }
+            }
             guard model.sharedScan == scan, model.syncOn, model.data.fontLibrary?.path == root else { return }
-            if result.records != records { model.data.records = result.records }
             let copies = pending.intersection(records.office.keys).subtracting(result.recheck)
             let failedCopies = copies.isEmpty ? [] : await model.reconcileOffice(only: copies)
             model.deferredReplacements.subtract(replacements.subtracting(result.recheck).subtracting(result.failed).subtracting(failedCopies))
