@@ -2,6 +2,7 @@
 import AppKit
 import CiceroCore
 import CoreText
+import QuartzCore
 
 enum MeasureRun {
     private static var task: Task<Void, Never>?
@@ -25,20 +26,41 @@ enum MeasureRun {
     }
 
     private static func run(model: AppModel, preview: PreviewSettings) async {
+        let only = ProcessInfo.processInfo.environment["CICERO_MEASURE_ONLY"]
+        let defaults = UserDefaults.standard
+        if only == "reading" {
+            if let mode = ProcessInfo.processInfo.environment["CICERO_MEASURE_MODE"].flatMap(BrowserMode.init(rawValue:)) {
+                defaults.set(mode.rawValue, forKey: "browser.mode")
+            }
+            if ProcessInfo.processInfo.environment["CICERO_MEASURE_EXPAND_LOCATION"] == "1",
+               let id = model.data.folders.first?.id {
+                model.setLocationExpanded(id, true)
+            }
+        }
         await launchStep("launch.window")
         guard await until(minutes: 30, { model.hasScanned }) else { return Measurements.count("run.failed", detail: "no scan") }
         await launchStep("launch.firstScan", detail: "\(model.library.families.count) families")
+        if only == "reading" {
+            _ = await MainSettle.wait(quiet: .milliseconds(500), limit: .seconds(10))
+            return
+        }
         guard await until(minutes: 60, { model.measuredLibraries > 0 }) else { return Measurements.count("run.failed", detail: "not indexed") }
         await launchStep("launch.indexed")
         _ = await MainSettle.wait(quiet: .seconds(1), limit: .seconds(30))
-        if ProcessInfo.processInfo.environment["CICERO_MEASURE_ONLY"] == "launch" { return }
+        if only == "launch" { return }
 
-        let defaults = UserDefaults.standard
         defaults.set(BrowserMode.grid.rawValue, forKey: "browser.mode")
         model.selection = .all
         _ = await MainSettle.wait()
 
-        let only = ProcessInfo.processInfo.environment["CICERO_MEASURE_ONLY"]
+        if only == "fps" {
+            await measureSmoothScroll(defaults: defaults)
+            return
+        }
+        if only == "search" {
+            await measureSearch(model: model, defaults: defaults)
+            return
+        }
         if only == "activate-kill" {
             guard let location = model.data.folders.first?.id else { return Measurements.count("run.failed", detail: "no location") }
             let families = Array(model.library.families.filter { $0.folderIDs.contains(location) && $0.position == .off }.prefix(3))
@@ -660,22 +682,103 @@ enum MeasureRun {
         Measurements.count("quitting", detail: paths(c).joined(separator: "|"))
     }
 
+    private static func measureSmoothScroll(defaults: UserDefaults) async {
+        let seconds = Double(ProcessInfo.processInfo.environment["CICERO_MEASURE_SECONDS"] ?? "") ?? 3.0
+        let speeds: [(label: String, pointsPerSecond: Double)] = [("normal", 600), ("fast", 3000)]
+        let modes: [BrowserMode] = ProcessInfo.processInfo.environment["CICERO_MEASURE_MODE"]
+            .flatMap(BrowserMode.init(rawValue:)).map { [$0] } ?? [.list, .grid]
+        for mode in modes {
+            await step("mode", detail: mode.rawValue) { defaults.set(mode.rawValue, forKey: "browser.mode") }
+            _ = await MainSettle.wait(quiet: .milliseconds(400), limit: .seconds(10))
+            for speed in speeds {
+                await smoothScroll(mode: mode, label: speed.label, pointsPerSecond: speed.pointsPerSecond, durationSeconds: seconds)
+            }
+        }
+    }
+
+    private static func smoothScroll(mode: BrowserMode, label: String, pointsPerSecond: Double, durationSeconds: Double) async {
+        guard let window = TextEditingKeys.mainWindow, let scrollView = browserScrollView() else {
+            return Measurements.count("smooth.unavailable", detail: "\(mode.rawValue).\(label)")
+        }
+        let clip = scrollView.contentView
+        let startX = -clip.contentInsets.left
+        let minY = -clip.contentInsets.top
+        clip.scroll(to: NSPoint(x: startX, y: minY))
+        scrollView.reflectScrolledClipView(clip)
+        _ = await MainSettle.wait(quiet: .milliseconds(400), limit: .seconds(10))
+
+        let screen = window.screen ?? NSScreen.main
+        let refreshHz = screen?.maximumFramesPerSecond ?? 60
+        let nominalMs = 1000.0 / Double(refreshHz)
+        let docHeight = scrollView.documentView?.frame.height ?? 0
+        Measurements.count("smooth.display", detail: "\(mode.rawValue).\(label) \(refreshHz) Hz, frame \(String(format: "%.2f", nominalMs)) ms, window \(Int(window.frame.width))x\(Int(window.frame.height)), scale \(window.backingScaleFactor), doc \(Int(docHeight)) pt, origin (\(Int(clip.bounds.origin.x)), \(Int(clip.bounds.origin.y))), insets l=\(Int(clip.contentInsets.left)) t=\(Int(clip.contentInsets.top)) b=\(Int(clip.contentInsets.bottom)), visible \(window.isVisible), occluded \(!window.occlusionState.contains(.visible)), onSpace \(window.isOnActiveSpace), active \(NSApp.isActive)")
+
+        let driver = SmoothScrollDriver(
+            window: window, scrollView: scrollView, refreshHz: refreshHz,
+            pointsPerSecond: pointsPerSecond, duration: .seconds(durationSeconds)
+        )
+        let result = await driver.run()
+        let intervals = result.intervals.sorted()
+        let count = intervals.count
+        let lateThreshold = nominalMs * 1.5
+        let late = intervals.count { $0 > lateThreshold }
+        let missed = intervals.reduce(0) { $0 + max(0, Int(($1 / nominalMs).rounded()) - 1) }
+        let longest = intervals.last ?? 0
+        let median = count > 0 ? intervals[count / 2] : 0
+        let p90 = count > 0 ? intervals[min(count - 1, Int((Double(count - 1) * 0.9).rounded()))] : 0
+        let fps = result.elapsedSeconds > 0 ? Double(count) / result.elapsedSeconds : 0
+        let latePct = count > 0 ? Double(late) * 100.0 / Double(count) : 0
+        let tag = "smooth.\(mode.rawValue).\(label)"
+        let xDetail = result.minX == result.maxX ? "\(Int(result.minX))" : "\(Int(result.minX))..\(Int(result.maxX))"
+        let detail = "\(refreshHz) Hz, \(String(format: "%.1f", fps)) fps, \(count) frames in \(String(format: "%.2f", result.elapsedSeconds))s, late \(late)/\(count) (\(String(format: "%.1f", latePct))%), missed ~\(missed), p50 \(String(format: "%.1f", median)) ms, p90 \(String(format: "%.1f", p90)) ms, longest \(String(format: "%.1f", longest)) ms, scrolled \(Int(result.scrolled)) pt, x=\(xDetail) (rest \(Int(result.restingX))), link \(String(format: "%.2f", result.medianLinkMs)) ms, visible \(result.visibleTicks)/\(result.ticks), active \(result.activeTicks)/\(result.ticks), onSpace \(result.onSpaceTicks)/\(result.ticks)\(result.timedOut ? " (timeout)" : "")"
+        Measurements.record("\(tag).fps", ms: fps, detail: detail)
+        Measurements.record("\(tag).late", ms: Double(late), detail: "\(late)/\(count) (>\(String(format: "%.1f", lateThreshold)) ms)")
+        Measurements.record("\(tag).longest", ms: longest, detail: detail)
+        Measurements.record("\(tag).p50", ms: median)
+        Measurements.record("\(tag).p90", ms: p90)
+        _ = await MainSettle.wait(quiet: .milliseconds(300), limit: .seconds(5))
+    }
+
+    private static func measureSearch(model: AppModel, defaults: UserDefaults) async {
+        let exact = model.library.families.isEmpty ? "Helvetica" : model.library.families[model.library.families.count / 2].name
+        let queries = ["ga", "sans", "bold", "mono", "hel", "variable", "perf 1", "zz", exact]
+        var applied: MainSettle?
+        model.searchApplies = { applied = MainSettle.begin() }
+        defer { model.searchApplies = nil }
+        for mode in [BrowserMode.list, .grid] {
+            await step("mode", detail: mode.rawValue) { defaults.set(mode.rawValue, forKey: "browser.mode") }
+            _ = await MainSettle.wait(quiet: .milliseconds(400), limit: .seconds(10))
+            for query in queries {
+                applied = nil
+                model.searchText = query
+                guard await until(seconds: 2, { applied != nil && model.appliedSearch == query }), let settle = applied else { continue }
+                let settled = await settle.wait()
+                let tag = "search.\(mode.rawValue)"
+                Measurements.record(tag, ms: settled.ms, detail: "\(query): \(model.visibleFamilies.count)")
+                Measurements.record("\(tag).work", ms: settled.workMs, detail: query)
+                Measurements.record("\(tag).longest", ms: settled.longestMs, detail: query)
+                await step("search.clear.\(mode.rawValue)") { model.searchText = "" }
+            }
+        }
+    }
+
     private static func scroll(mode: BrowserMode) async {
         guard let scrollView = browserScrollView() else { return Measurements.count("scroll.unavailable", detail: mode.rawValue) }
         let clip = scrollView.contentView
         let pages = Int(ProcessInfo.processInfo.environment["CICERO_MEASURE_PAGES"] ?? "") ?? 15
         for page in 1...max(1, pages) {
             let height = clip.bounds.height
-            let maxY = max(0, (scrollView.documentView?.frame.height ?? 0) - height)
+            let minY = -clip.contentInsets.top
+            let maxY = max(minY, (scrollView.documentView?.frame.height ?? 0) - height + clip.contentInsets.bottom)
             let y = min(maxY, clip.bounds.origin.y + height)
             if y <= clip.bounds.origin.y { break }
             await step("scroll.\(mode.rawValue)", detail: "page \(page)") {
-                clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: y))
+                clip.scroll(to: NSPoint(x: -clip.contentInsets.left, y: y))
                 scrollView.reflectScrolledClipView(clip)
             }
         }
         await step("scroll.top", detail: mode.rawValue) {
-            clip.scroll(to: .zero)
+            clip.scroll(to: NSPoint(x: -clip.contentInsets.left, y: -clip.contentInsets.top))
             scrollView.reflectScrolledClipView(clip)
         }
     }
@@ -811,6 +914,139 @@ final class MainSettle {
         }
         return Result(ms: (lastBusyEnd - start).milliseconds, end: lastBusyEnd, timedOut: timedOut,
                       workMs: work.milliseconds, longestMs: longest.milliseconds, slowTurns: slowTurns)
+    }
+}
+
+private final class SmoothScrollDriver: NSObject {
+    struct Result {
+        var intervals: [Double]
+        var elapsedSeconds: Double
+        var scrolled: CGFloat
+        var restingX: CGFloat
+        var minX: CGFloat
+        var maxX: CGFloat
+        var medianLinkMs: Double
+        var ticks: Int
+        var visibleTicks: Int
+        var activeTicks: Int
+        var onSpaceTicks: Int
+        var timedOut: Bool
+    }
+
+    private let window: NSWindow
+    private let scrollView: NSScrollView
+    private let refreshHz: Int
+    private let pointsPerSecond: Double
+    private let duration: Duration
+    private var link: CADisplayLink?
+    private var continuation: CheckedContinuation<Result, Never>?
+    private var start: ContinuousClock.Instant?
+    private var lastTick: ContinuousClock.Instant?
+    private var intervals: [Double] = []
+    private var linkDurations: [Double] = []
+    private var scrolled: CGFloat = 0
+    private var restingX: CGFloat = 0
+    private var minX: CGFloat = .greatestFiniteMagnitude
+    private var maxX: CGFloat = -.greatestFiniteMagnitude
+    private var direction: CGFloat = 1
+    private var ticks = 0
+    private var visibleTicks = 0
+    private var activeTicks = 0
+    private var onSpaceTicks = 0
+    private var watchdog: Task<Void, Never>?
+
+    init(window: NSWindow, scrollView: NSScrollView, refreshHz: Int, pointsPerSecond: Double, duration: Duration) {
+        self.window = window
+        self.scrollView = scrollView
+        self.refreshHz = refreshHz
+        self.pointsPerSecond = pointsPerSecond
+        self.duration = duration
+        self.restingX = -scrollView.contentView.contentInsets.left
+    }
+
+    func run() async -> Result {
+        await withCheckedContinuation { continuation in
+            self.continuation = continuation
+            let link = window.displayLink(target: self, selector: #selector(tick(_:)))
+            let rate = Float(refreshHz)
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: rate, maximum: rate, preferred: rate)
+            link.add(to: .main, forMode: .common)
+            self.link = link
+            let limit = duration + .seconds(3)
+            watchdog = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: limit)
+                self?.finish(timedOut: true)
+            }
+        }
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        MainActor.assumeIsolated {
+            let now = ContinuousClock.now
+            ticks += 1
+            if window.occlusionState.contains(.visible) { visibleTicks += 1 }
+            if NSApp.isActive { activeTicks += 1 }
+            if window.isOnActiveSpace { onSpaceTicks += 1 }
+            let linkMs = (link.targetTimestamp - link.timestamp) * 1000.0
+            if linkMs > 0 { linkDurations.append(linkMs) }
+
+            let clip = scrollView.contentView
+            let restX = -clip.contentInsets.left
+            restingX = restX
+
+            if start == nil {
+                start = now
+                lastTick = now
+                minX = min(minX, clip.bounds.origin.x)
+                maxX = max(maxX, clip.bounds.origin.x)
+                return
+            }
+            if let lastTick {
+                let dtMs = (now - lastTick).milliseconds
+                intervals.append(dtMs)
+                let step = CGFloat(pointsPerSecond * min(dtMs / 1000.0, 0.25))
+                let previousY = clip.bounds.origin.y
+                let minY = -clip.contentInsets.top
+                let maxY = max(minY, (scrollView.documentView?.frame.height ?? 0) - clip.bounds.height + clip.contentInsets.bottom)
+                var nextY = previousY + step * direction
+                if nextY >= maxY {
+                    nextY = maxY
+                    direction = -1
+                } else if nextY <= minY {
+                    nextY = minY
+                    direction = 1
+                }
+                clip.scroll(to: NSPoint(x: restX, y: nextY))
+                scrollView.reflectScrolledClipView(clip)
+                minX = min(minX, clip.bounds.origin.x)
+                maxX = max(maxX, clip.bounds.origin.x)
+                scrolled += abs(nextY - previousY)
+            }
+            lastTick = now
+            if let start, now - start >= duration {
+                finish(timedOut: false)
+            }
+        }
+    }
+
+    private func finish(timedOut: Bool) {
+        guard let continuation else { return }
+        self.continuation = nil
+        watchdog?.cancel()
+        watchdog = nil
+        link?.invalidate()
+        link = nil
+        let elapsedSeconds = start.map { (ContinuousClock.now - $0).milliseconds / 1000.0 } ?? 0
+        let sortedLinks = linkDurations.sorted()
+        let medianLinkMs = sortedLinks.isEmpty ? 0 : sortedLinks[sortedLinks.count / 2]
+        let observedMinX = minX == .greatestFiniteMagnitude ? restingX : minX
+        let observedMaxX = maxX == -.greatestFiniteMagnitude ? restingX : maxX
+        continuation.resume(returning: Result(
+            intervals: intervals, elapsedSeconds: elapsedSeconds, scrolled: scrolled,
+            restingX: restingX, minX: observedMinX, maxX: observedMaxX,
+            medianLinkMs: medianLinkMs, ticks: ticks, visibleTicks: visibleTicks,
+            activeTicks: activeTicks, onSpaceTicks: onSpaceTicks, timedOut: timedOut
+        ))
     }
 }
 #endif

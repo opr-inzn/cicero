@@ -103,7 +103,6 @@ extension EnvironmentValues {
 struct KeepsTopOnResize: ViewModifier {
     @Environment(AppModel.self) private var model
     @Environment(PreviewSettings.self) private var preview
-    @Environment(\.isRulesPanelOpen) private var isRulesPanelOpen
     // ScrollViewProxy, not .scrollPosition: in a sectioned LazyVGrid, SwiftUI's ScrollPosition jumps to the top when any view inside updates, such as on window resign-key or click.
     let proxy: ScrollViewProxy
     let order: FamilyOrder
@@ -176,12 +175,16 @@ struct KeepsTopOnResize: ViewModifier {
         content
             .environment(\.scrollViewRef, scroll)
             .onChange(of: order, initial: true) { _, new in
-                if !SearchState(model).isActive { tracker.unfilteredOrder = new }
+                if !SearchState(model).isActive {
+                    tracker.unfilteredOrder = new
+                    tracker.unfilteredFingerprint = model.shownLibrary.fingerprint
+                }
             }
             // Needs .scrollTargetLayout() on the content, and macOS 26 can report visible IDs out of layout order.
             .onScrollTargetVisibilityChange(idType: String.self) { ids in
                 tracker.visibleIDs = Set(ids)
-                if let first = tracker.first(among: ids, in: order) {
+                let dir = libraryOrderDirection
+                if let first = tracker.first(among: ids, in: order, library: dir != nil ? model.shownLibrary : nil, ascending: dir ?? true) {
                     topID = first
                     if !SearchState(model).isActive { tracker.unfilteredTopID = first }
                 }
@@ -230,7 +233,7 @@ struct KeepsTopOnResize: ViewModifier {
                 if !SearchState(model).isActive { tracker.unfilteredY = scroll.y }
                 if held?.offset != nil { applyHeld() }
                 // The scroll view keeps its offset as the rules panel grows, which leaves the first row under the panel.
-                if SearchState(model).isActive || isRulesPanelOpen, held == nil, let y = scroll.y, y + min(old.top, new.top) < 1 { toTop() }
+                if SearchState(model).isActive || model.isRulesPanelShown, held == nil, let y = scroll.y, y + min(old.top, new.top) < 1 { toTop() }
             }
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { old, new in
                 guard abs(new - old) >= 0.5 else { return }
@@ -293,7 +296,9 @@ struct KeepsTopOnResize: ViewModifier {
                     // SwiftUI can run layout and report search-result visibility before this onChange fires, so read the last unfiltered scroll state.
                     let id = tracker.unfilteredIsAtTop ? nil : tracker.unfilteredTopID
                     let base = tracker.unfilteredOrder
-                    let index = id.flatMap { id in base.flatMap { tracker.position(of: id, in: $0) } }
+                    let dir = libraryOrderDirection
+                    let useLibrary = dir != nil && tracker.unfilteredFingerprint == model.shownLibrary.fingerprint
+                    let index = id.flatMap { id in base.flatMap { tracker.position(of: id, in: $0, library: useLibrary ? model.shownLibrary : nil, ascending: dir ?? true) } }
                     let prefix = index.flatMap { i in base.map { Self.prefixFingerprint(before: i, in: $0.families, sort: model.shownSort) } }
                     beforeSearch = SearchSnapshot(
                         items: model.selectedItems, id: id, y: tracker.unfilteredIsAtTop ? nil : tracker.unfilteredY,
@@ -313,7 +318,7 @@ struct KeepsTopOnResize: ViewModifier {
                                 before.similar == model.similarFamilyID,
                                 before.preview == PreviewSnapshot(preview, rowHeight: rowHeight),
                                 before.count == order.families.count,
-                                let index = tracker.position(of: id, in: order),
+                                let index = tracker.position(of: id, in: order, library: libraryOrderDirection != nil ? model.shownLibrary : nil, ascending: libraryOrderDirection ?? true),
                                 before.index == index,
                                 before.prefix == Self.prefixFingerprint(before: index, in: order.families, sort: model.shownSort) {
                                 SavedOffset(y: y, width: before.width)
@@ -384,10 +389,21 @@ struct KeepsTopOnResize: ViewModifier {
         }
     }
 
+    private var libraryOrderDirection: Bool? {
+        guard model.listsInLibraryOrder else { return nil }
+        switch model.shownSort {
+        case nil: return true
+        case .name: return model.sortsAscending
+        default: return nil
+        }
+    }
+
     private func syncUnfiltered() {
         guard !SearchState(model).isActive else { return }
         tracker.unfilteredOrder = order
-        tracker.unfilteredTopID = topID.flatMap { tracker.position(of: $0, in: order) != nil ? $0 : nil }
+        tracker.unfilteredFingerprint = model.shownLibrary.fingerprint
+        let dir = libraryOrderDirection
+        tracker.unfilteredTopID = topID.flatMap { tracker.position(of: $0, in: order, library: dir != nil ? model.shownLibrary : nil, ascending: dir ?? true) != nil ? $0 : nil }
         tracker.unfilteredIsAtTop = scroll.isAtTop ?? isAtTop
         tracker.unfilteredY = scroll.y
         tracker.unfilteredWidth = width
@@ -412,7 +428,7 @@ struct KeepsTopOnResize: ViewModifier {
             settling = nil
             let moved = finished?.appliedY.flatMap { applied in scroll.y.map { abs($0 - applied) >= 1 } } ?? false
             if let finished, finished.usedOffset, !moved,
-               tracker.position(of: finished.id, in: order) != nil,
+               tracker.position(of: finished.id, in: order, library: libraryOrderDirection != nil ? model.shownLibrary : nil, ascending: libraryOrderDirection ?? true) != nil,
                topID != finished.id || !tracker.visibleIDs.contains(finished.id),
                model.jumpTargets == nil, !FamilyKeys.jumpedRecently {
                 restore(finished.id)
@@ -469,6 +485,7 @@ private final class ScrollOrderTracker {
     private var unfiltered = Index()
     var visibleIDs: Set<String> = []
     var unfilteredOrder: FamilyOrder?
+    var unfilteredFingerprint: Int?
     var unfilteredTopID: String?
     var unfilteredY: CGFloat?
     var unfilteredIsAtTop = true
@@ -477,11 +494,25 @@ private final class ScrollOrderTracker {
     var lastIdleMove: (from: CGFloat, to: CGFloat, date: Date)?
     var selfMoveTarget: CGFloat?
 
-    func position(of id: String, in order: FamilyOrder) -> Int? {
-        map(for: order)[id]
+    func position(of id: String, in order: FamilyOrder, library: Library? = nil, ascending: Bool = true) -> Int? {
+        if let library {
+            return Self.libraryOrderIndex(of: id, in: order.families, library: library, ascending: ascending)
+        }
+        return map(for: order)[id]
     }
 
-    func first(among ids: [String], in order: FamilyOrder) -> String? {
+    func first(among ids: [String], in order: FamilyOrder, library: Library? = nil, ascending: Bool = true) -> String? {
+        if let library {
+            var bestID: String?
+            var bestIndex = Int.max
+            for id in ids {
+                if let index = Self.libraryOrderIndex(of: id, in: order.families, library: library, ascending: ascending), index < bestIndex {
+                    bestIndex = index
+                    bestID = id
+                }
+            }
+            return bestID
+        }
         let positions = map(for: order)
         var bestID: String?
         var bestIndex = Int.max
@@ -492,6 +523,26 @@ private final class ScrollOrderTracker {
             }
         }
         return bestID
+    }
+
+    private static func libraryOrderIndex(of id: String, in families: [Family], library: Library, ascending: Bool) -> Int? {
+        guard let target = library.position(of: id) else { return nil }
+        if families.count == library.families.count {
+            let index = ascending ? target : (families.count - 1 - target)
+            return families.indices.contains(index) && families[index].id == id ? index : nil
+        }
+        var low = 0, high = families.count - 1
+        while low <= high {
+            let mid = (low + high) >> 1
+            guard let midPos = library.position(of: families[mid].id) else { return nil }
+            if midPos == target { return families[mid].id == id ? mid : nil }
+            if ascending ? (midPos < target) : (midPos > target) {
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        return nil
     }
 
     private func map(for order: FamilyOrder) -> [String: Int] {

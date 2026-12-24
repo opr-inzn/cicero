@@ -36,12 +36,12 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
         }
     }
 
-    struct Location: Equatable {
+    struct Location: Equatable, Sendable {
         let id: UUID
         let name: String
     }
 
-    struct DetailsKey: Equatable {
+    struct DetailsKey: Equatable, Sendable {
         let groupRevision: Int
         let guessRevision: Int
         let guesses: Bool
@@ -49,41 +49,51 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
         let calendar: Calendar
     }
 
+    struct DetailsBuilder: Sendable {
+        let data: UserData
+        let classificationGuess: @Sendable (Family) -> (classification: Classification, source: ClassificationGuessSource)?
+        let key: DetailsKey
+    }
+
     struct Inputs {
         let library: Library
-        let foundryName: (Family) -> String?
-        let faceFoundry: (FontFace, Family) -> (name: String, key: String)?
-        let classificationName: (Family) -> String
         let ratings: [String: Int]
         let tagDots: [String: [TagDot]]
-        let key: DetailsKey
+        let builder: DetailsBuilder
+        var key: DetailsKey { builder.key }
 
         @MainActor init(_ model: AppModel) {
-            library = model.library
-            foundryName = model.foundryNamer()
-            faceFoundry = model.data.faceFoundryNamer()
-            classificationName = model.classificationNamer()
+            library = model.shownLibrary
             ratings = model.data.familyRatings
             tagDots = model.tagDots
-            let locations = model.topLevelLocationRows.compactMap { row in
-                if case .folder(let id) = row.item { Location(id: id, name: row.title) } else { nil }
+            builder = model.fontRowDetailsBuilder()
+        }
+
+        @MainActor static func locations(of model: AppModel) -> [Location] {
+            let items = model.topLevelLocations.map { folder in
+                (key: "folder.\(folder.id)", location: Location(id: folder.id, name: model.data.named(folder).localizedDisplayName))
             }
-            key = DetailsKey(groupRevision: model.groupRevision, guessRevision: model.guessRevision, guesses: model.guessesClassifications,
-                             locations: locations, calendar: .current)
+            return model.data.sidebar.ordered(items, in: SidebarSection.folders.rawValue, key: \.key).map(\.location)
         }
     }
 
-    @MainActor init(_ details: Details, coverage sources: [(FontListColumn, CoverageSource)], inputs: Inputs, model: AppModel) {
+    @MainActor init(_ details: Details, coverage sources: [(FontListColumn, CoverageSource)], inputs: Inputs,
+                    needsLibraryPosition: Bool, model: AppModel) {
         self.details = details
         let family = details.family
-        libraryPosition = inputs.library.position(of: family.id) ?? .max
-        var coverage: [FontListColumn: CoverageCell] = [:]
-        for (column, source) in sources {
-            coverage[column] = Self.cell(source, for: family, model: model)
+        libraryPosition = needsLibraryPosition ? (inputs.library.position(of: family.id) ?? .max) : 0
+        if sources.isEmpty {
+            coverage = [:]
+        } else {
+            var coverage: [FontListColumn: CoverageCell] = [:]
+            coverage.reserveCapacity(sources.count)
+            for (column, source) in sources {
+                coverage[column] = Self.cell(source, for: family, model: model)
+            }
+            self.coverage = coverage
         }
-        self.coverage = coverage
-        rating = inputs.ratings[family.id] ?? 0
-        tags = inputs.tagDots[family.id] ?? []
+        rating = inputs.ratings.isEmpty ? 0 : (inputs.ratings[family.id] ?? 0)
+        tags = inputs.tagDots.isEmpty ? [] : (inputs.tagDots[family.id] ?? [])
     }
 
     final class Details: Equatable, Sendable {
@@ -106,34 +116,97 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
             a === b
         }
 
-        static func all(of families: [Family], inputs: Inputs, known: inout [String: Details]) -> [Details] {
-            let missing = families.filter { family in known[family.id].map { !$0.family.isIdentical(to: family) } ?? true }
-            let calendar = inputs.key.calendar
-            let facts = missing.count < 100 ? missing.map { Facts($0, calendar: calendar) } : missing.concurrentMap { Facts($0, calendar: calendar) }
-            for (family, facts) in zip(missing, facts) { known[family.id] = Details(family, facts: facts, inputs: inputs) }
-            return families.compactMap { known[$0.id] }
+        static func prepare(for families: [Family], builder: DetailsBuilder, known: [String: Details]) -> [String: Details] {
+            var updated = known
+            let missing = families.filter { family in updated[family.id].map { !$0.family.isIdentical(to: family) } ?? true }
+            guard !missing.isEmpty else { return updated }
+            let built = buildAll(missing, builder: builder)
+            updated.reserveCapacity(updated.count + missing.count)
+            for (family, details) in zip(missing, built) { updated[family.id] = details }
+            return updated
         }
 
-        private init(_ family: Family, facts: Facts, inputs: Inputs) {
+        static func all(of families: [Family], builder: DetailsBuilder, known: inout [String: Details]) -> [Details] {
+            var result = [Details?](repeating: nil, count: families.count)
+            var missingIndices: [Int] = []
+            var missingFamilies: [Family] = []
+            for (index, family) in families.enumerated() {
+                if let existing = known[family.id], existing.family.isIdentical(to: family) {
+                    result[index] = existing
+                } else {
+                    missingIndices.append(index)
+                    missingFamilies.append(family)
+                }
+            }
+            if !missingFamilies.isEmpty {
+                let built = buildAll(missingFamilies, builder: builder)
+                known.reserveCapacity(known.count + missingFamilies.count)
+                for (offset, index) in missingIndices.enumerated() {
+                    let details = built[offset]
+                    known[missingFamilies[offset].id] = details
+                    result[index] = details
+                }
+            }
+            return result.map { $0! }
+        }
+
+        private static func buildAll(_ families: [Family], builder: DetailsBuilder) -> [Details] {
+            let chunkSize = 256
+            if families.count < chunkSize { return buildChunk(families[...], builder: builder) }
+            let ranges = stride(from: 0, to: families.count, by: chunkSize).map { $0..<min($0 + chunkSize, families.count) }
+            let chunks = ranges.concurrentMap { buildChunk(families[$0], builder: builder) }
+            var result: [Details] = []
+            result.reserveCapacity(families.count)
+            for chunk in chunks { result.append(contentsOf: chunk) }
+            return result
+        }
+
+        private static func buildChunk(_ families: ArraySlice<Family>, builder: DetailsBuilder) -> [Details] {
+            let foundryName = builder.data.foundryNamer()
+            let faceFoundry = builder.data.faceFoundryNamer()
+            let guess = builder.classificationGuess
+            let classificationName = builder.data.classificationNamer(guess: { guess($0)?.classification })
+            let locations = builder.key.locations
+            let locationByID = Dictionary(locations.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+            let calendar = builder.key.calendar
+            var result: [Details] = []
+            result.reserveCapacity(families.count)
+            for family in families {
+                let facts = Facts(family, calendar: calendar)
+                result.append(Details(
+                    family, facts: facts, foundryName: foundryName, faceFoundry: faceFoundry,
+                    classificationName: classificationName, locations: locations, locationByID: locationByID
+                ))
+            }
+            return result
+        }
+
+        private init(_ family: Family, facts: Facts, foundryName: (Family) -> String?,
+                     faceFoundry: (FontFace, Family) -> (name: String, key: String)?,
+                     classificationName: (Family) -> String, locations: [Location], locationByID: [UUID: String]) {
             self.family = family
             var foundryValues: [String] = []
             if family.faces.count > 1 {
                 var keys: Set<String> = []
                 for face in family.faces {
-                    if let foundry = inputs.faceFoundry(face.face, family), keys.insert(foundry.key).inserted { foundryValues.append(foundry.name) }
+                    if let foundry = faceFoundry(face.face, family), keys.insert(foundry.key).inserted { foundryValues.append(foundry.name) }
                 }
             }
             if foundryValues.count > 1 {
                 foundries = foundryValues
             } else {
-                let single = inputs.foundryName(family) ?? foundryValues.first ?? ""
+                let single = foundryName(family) ?? foundryValues.first ?? ""
                 foundries = single.isEmpty ? [] : [single]
             }
             foundry = foundries.joined(separator: ", ")
-            location = inputs.key.locations.isEmpty || family.folderIDs.isEmpty
-                ? ""
-                : inputs.key.locations.filter { family.folderIDs.contains($0.id) }.map(\.name).joined(separator: ", ")
-            classification = Classification.localizedName(inputs.classificationName(family))
+            if locations.isEmpty || family.folderIDs.isEmpty {
+                location = ""
+            } else if family.folderIDs.count == 1, let only = family.folderIDs.first {
+                location = locationByID[only] ?? ""
+            } else {
+                location = locations.filter { family.folderIDs.contains($0.id) }.map(\.name).joined(separator: ", ")
+            }
+            classification = Classification.localizedName(classificationName(family))
             activation = switch family.state {
             case .active, .system: 0
             case .partial: 1
@@ -413,6 +486,7 @@ struct FontList: View {
     @State private var measuredWidths: [FontListColumn: CGFloat] = [:]
     @State private var moving: (column: FontListColumn, start: CGFloat, offset: CGFloat)?
     @State private var horizontalScroll = HorizontalScroll()
+    @State private var pointer = RestingPointer()
     @State private var fitRequest = FitRequest()
     @State private var containerWidth: CGFloat = 0
     @State private var heldWidths: [FontListColumn: CGFloat]?
@@ -452,6 +526,7 @@ struct FontList: View {
             }
             return starts
         }()
+        let rowHeight = FontListRow.height(preview.listSize, columns: columns)
         ScrollViewReader { proxy in
             ScrollView([.horizontal, .vertical]) {
                 // A lazy stack, not a Table: a Table makes every row's cells whenever an accessibility client, like a password manager's autofill, walks the window.
@@ -461,24 +536,35 @@ struct FontList: View {
                         let isExpanded = row.family.faces.count > 1 && expandedIDs.contains(row.id)
                         let previousExpanded = row.position > 0 && rows[row.position - 1].family.faces.count > 1 && expandedIDs.contains(rows[row.position - 1].id)
                         FontListRow(row: row, columns: columns, widths: widths, fillsWidth: true, isStriped: !visualRow.isMultiple(of: 2),
-                                    model: model, moving: moved,
+                                    model: model, pointer: pointer, moving: moved,
                                     previous: previousExpanded ? nil : (row.position > 0 ? rows[row.position - 1].id : nil),
                                     next: isExpanded ? nil : (row.position + 1 < rows.count ? rows[row.position + 1].id : nil),
                                     isExpanded: isExpanded,
                                     toggleExpand: { toggleExpand(row.family, all: rows) })
-                            .modifier(FamilyItem(family: row.family, order: FamilyOrder(families), model: model, anchor: $anchor) { focused = true })
+                            .modifier(FamilyItem(family: row.family, order: FamilyOrder(families), model: model, anchor: $anchor, focus: { focused = true }) { place in
+                                switch RowPart.at(place.x, place.y, columns: columns, widths: widths, height: rowHeight, hasArrow: row.family.faces.count > 1) {
+                                case .toggle: if model.canSwitch(row.family) { model.toggle(row.family) }
+                                case .arrow: toggleExpand(row.family, all: rows)
+                                case nil: return false
+                                }
+                                return true
+                            })
                             .onAppear { if hasPreview { readAhead.around(row.family, in: families) } }
                         if isExpanded {
                             ForEach(Array(row.family.faces.enumerated()), id: \.element.id) { styleIndex, style in
                                 FontStyleRow(family: row.family, style: style, columns: columns, widths: widths,
                                              isStriped: !(visualRow + 1 + styleIndex).isMultiple(of: 2),
-                                             model: model, moving: moved,
+                                             model: model, pointer: pointer, moving: moved,
                                              isSelected: model.selectedStyles.contains(SelectedStyle(familyID: row.id, faceID: style.id)))
                                     .id(StyleRowID(familyID: row.id, faceID: style.id))
                                     .contentShape(.rect)
                                     .onAppear { if showsCoverage { model.loadCoverage(for: row.family) } }
                                     .onChange(of: showsCoverage ? model.coverageClears : nil) { if showsCoverage { model.loadCoverage(for: row.family) } }
-                                    .onTapGesture {
+                                    .onTapGesture { place in
+                                        if RowPart.at(place.x, place.y, columns: columns, widths: widths, height: rowHeight, hasArrow: false) == .toggle {
+                                            if style.canActivate || style.canDeactivate { model.toggle(style, in: row.family) }
+                                            return
+                                        }
                                         focused = true
                                         clickStyle(SelectedStyle(familyID: row.id, faceID: style.id), in: families)
                                         if let event = NSApp.currentEvent, event.clickCount == 2,
@@ -506,6 +592,10 @@ struct FontList: View {
                     }
                 }
                 .scrollTargetLayout()
+                .onContinuousHover { phase in
+                    guard case .active(let place) = phase else { return pointer.moved { nil } }
+                    pointer.moved { Self.rowID(at: place.y, in: rows, starts: visualStarts, height: rowHeight) }
+                }
                 // A new stack for each row height: a lazy stack keeps the old height of every row it hasn't drawn again, so rows above the top would no longer be one height and the scroll place couldn't be kept.
                 .id(FontListRow.height(preview.listSize, columns: columns))
                 .padding(.bottom, 8)
@@ -562,8 +652,14 @@ struct FontList: View {
                              isPaneShown: showsPreviewPane)
             }
         }
-        .onDisappear { model.selectedStyle = nil }
+        .onDisappear {
+            model.selectedStyle = nil
+            pointer.reset()
+        }
+        .onChange(of: expandedIDs) { pointer.reset() }
+        .onChange(of: rowHeight) { pointer.reset() }
         .onChange(of: FamilyOrder(families)) {
+            pointer.reset()
             guard !model.selectedStyles.isEmpty else { return }
             let shown = Set(families.map(\.id))
             if model.selectedStyles.contains(where: { !shown.contains($0.familyID) }) {
@@ -587,7 +683,7 @@ struct FontList: View {
                                 .font(.subheadline)
                                 .padding(.horizontal, FontListRow.inset)
                             ForEach(widest(column, in: rows)) { row in
-                                FontListRow(row: row, columns: [column], widths: [:], isStriped: false, isSelected: false, model: model, moving: nil)
+                                FontListRow(row: row, columns: [column], widths: [:], isStriped: false, isSelected: false, model: model, pointer: pointer, moving: nil)
                             }
                         }
                         .fixedSize()
@@ -599,6 +695,21 @@ struct FontList: View {
                 }
             }
         }
+    }
+
+    private static func rowID(at y: CGFloat, in rows: [FontRow], starts: [Int], height: CGFloat) -> AnyHashable? {
+        guard y >= 0 else { return nil }
+        let place = Int(y / height)
+        guard !starts.isEmpty else { return rows.indices.contains(place) ? AnyHashable(rows[place].id) : nil }
+        var low = 0, high = starts.count
+        while low < high {
+            let middle = (low + high) / 2
+            if starts[middle] <= place { low = middle + 1 } else { high = middle }
+        }
+        guard low > 0 else { return nil }
+        let row = rows[low - 1], style = place - starts[low - 1] - 1
+        if style < 0 { return AnyHashable(row.id) }
+        return row.family.faces.indices.contains(style) ? AnyHashable(StyleRowID(familyID: row.id, faceID: row.family.faces[style].id)) : nil
     }
 
     private func sceneActions(_ columns: [FontListColumn], rows: [FontRow], isEmpty: Bool) -> SceneActions {
@@ -1373,7 +1484,7 @@ extension FocusedValues {
     @Entry var expandFamilies: ExpandFamiliesAction?
 }
 
-private struct FontListRow: View {
+struct FontListRow: View {
     let row: FontRow
     let columns: [FontListColumn]
     let widths: [FontListColumn: CGFloat]
@@ -1381,7 +1492,8 @@ private struct FontListRow: View {
     let isStriped: Bool
     var isSelected: Bool? = nil
     let model: AppModel
-    let moving: MovingColumn?
+    let pointer: RestingPointer
+    fileprivate let moving: MovingColumn?
     var previous: FontRow.ID? = nil
     var next: FontRow.ID? = nil
     var isExpanded = false
@@ -1397,6 +1509,22 @@ private struct FontListRow: View {
 
     var body: some View {
         let height = Self.height(preview.listSize, columns: columns)
+        Group {
+            if fillsWidth, moving == nil {
+                drawn(height)
+            } else {
+                parts(height).padding(.leading, Self.inset).padding(.trailing, fillsWidth ? Self.spacing : Self.inset)
+            }
+        }
+        .frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .leading)
+        .frame(height: height)
+        .background {
+            RowSelectionBackground(rowID: row.id, isSelected: isSelected, isStriped: isStriped, previous: previous, next: next, model: model)
+        }
+        .animation(InfoPanelOverlay.slide, value: model.isInfoShown)
+    }
+
+    private func parts(_ height: CGFloat) -> some View {
         HStack(spacing: Self.spacing) {
             ForEach(columns) { column in
                 let isMoving = moving?.column == column
@@ -1406,14 +1534,59 @@ private struct FontListRow: View {
                     .zIndex(isMoving ? 1 : 0)
             }
         }
-        .padding(.leading, Self.inset)
-        .padding(.trailing, fillsWidth ? Self.spacing : Self.inset)
-        .frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .leading)
-        .frame(height: height)
-        .background {
-            RowSelectionBackground(rowID: row.id, isSelected: isSelected, isStriped: isStriped, previous: previous, next: next, model: model)
+    }
+
+    private func drawn(_ height: CGFloat) -> some View {
+        let (style, weight) = model.previewStyle(of: row.family)
+        let waits = columns.contains(.preview) && FontLoader.shared.wouldWait(for: style.face.path)
+        let tag = StatusTag(family: row.family)
+        let family = row.family
+        return DrawnRow(id: row.id, pointer: pointer, columns: columns, widths: widths, height: height,
+                        toggle: RowSwitch(position: model.position(of: family, anyCopy: model.shownPlaces.isEmpty), isEnabled: model.canSwitch(family)),
+                        isExpanded: family.faces.count > 1 ? isExpanded : nil, dots: row.tags, tag: tag.isShown ? tag : nil, waits: waits) { column in
+            drawnCell(column, style: style, weight: weight, waits: waits)
+        } waiting: {
+            cell(.preview)
+        } parts: {
+            parts(height)
         }
-        .animation(InfoPanelOverlay.slide, value: model.isInfoShown)
+    }
+
+    private var arrow: some View {
+        Button(action: toggleExpand) {
+            Image(systemName: "chevron.right")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                .frame(width: RowCanvas.arrowWidth, height: Self.height(preview.listSize, columns: columns))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func drawnCell(_ column: FontListColumn, style: LibraryFace, weight: Double, waits: Bool) -> RowCell {
+        func middle(_ text: String) -> RowCell { .text(Text(text).foregroundStyle(.secondary)) }
+        switch column {
+        case .status: return .toggle
+        case .name: return .name(Text(row.name).foregroundStyle(.primary), count: Text("(\(row.styles.plain))").foregroundStyle(.secondary))
+        case .preview:
+            guard !waits else { return .empty }
+            return .preview(RowPreview(family: row.family, style: style, weight: weight, model: model, preview: preview))
+        case .styles: return .digits(row.styles.plain)
+        case .classification: return middle(row.classification)
+        case .foundry: return .names(row.foundries)
+        case .location: return middle(row.location)
+        case .designer: return .names(row.designers)
+        case .version: return .digits(row.version)
+        case .year: return .digits(row.yearText)
+        case .rating: return row.rating > 0 ? .grey(Rating.stars(row.rating)) : .empty
+        case .series, .characterSet: return .coverage(model.coverageCell(column, of: row))
+        case .added:
+            guard row.added != .distantPast else { return .empty }
+            let day = row.added.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year())
+            return .ending(day, isMonospaced: true, plus: row.hasMultipleAddedDates)
+        case .format: return .format(row.format, isVariable: row.family.isVariable)
+        }
     }
 
     @ViewBuilder
@@ -1425,17 +1598,9 @@ private struct FontListRow: View {
         case .name:
             HStack(spacing: 6) {
                 if family.faces.count > 1 {
-                    Button(action: toggleExpand) {
-                        Image(systemName: "chevron.right")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                            .frame(width: 14, height: Self.height(preview.listSize, columns: columns))
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
+                    arrow
                 } else {
-                    Color.clear.frame(width: 14, height: 1)
+                    Color.clear.frame(width: RowCanvas.arrowWidth, height: 1)
                 }
                 HStack(spacing: 4) {
                     Text(row.name).lineLimit(1).truncationMode(.middle)
@@ -1560,12 +1725,29 @@ private struct FontStyleRow: View {
     let widths: [FontListColumn: CGFloat]
     let isStriped: Bool
     let model: AppModel
+    let pointer: RestingPointer
     let moving: MovingColumn?
     let isSelected: Bool
     @Environment(PreviewSettings.self) private var preview
 
     var body: some View {
         let height = FontListRow.height(preview.listSize, columns: columns)
+        Group {
+            if moving == nil {
+                drawn(height)
+            } else {
+                parts(height).padding(.leading, FontListRow.inset).padding(.trailing, FontListRow.spacing)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: height)
+        .background {
+            ListRowBackground(isSelected: isSelected, isStriped: isStriped, joinsAbove: false, joinsBelow: false)
+        }
+        .animation(InfoPanelOverlay.slide, value: model.isInfoShown)
+    }
+
+    private func parts(_ height: CGFloat) -> some View {
         HStack(spacing: FontListRow.spacing) {
             ForEach(columns) { column in
                 let isMoving = moving?.column == column
@@ -1575,14 +1757,37 @@ private struct FontStyleRow: View {
                     .zIndex(isMoving ? 1 : 0)
             }
         }
-        .padding(.leading, FontListRow.inset)
-        .padding(.trailing, FontListRow.spacing)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: height)
-        .background {
-            ListRowBackground(isSelected: isSelected, isStriped: isStriped, joinsAbove: false, joinsBelow: false)
+    }
+
+    private func drawn(_ height: CGFloat) -> some View {
+        let waits = columns.contains(.preview) && FontLoader.shared.wouldWait(for: style.face.path)
+        return DrawnRow(id: StyleRowID(familyID: family.id, faceID: style.id), pointer: pointer, columns: columns, widths: widths, height: height,
+                        toggle: RowSwitch(position: model.position(of: style, anyCopy: model.shownPlaces.isEmpty), isEnabled: style.canActivate || style.canDeactivate),
+                        waits: waits) {
+            drawnCell($0, waits: waits)
+        } waiting: {
+            cell(.preview)
+        } parts: {
+            parts(height)
         }
-        .animation(InfoPanelOverlay.slide, value: model.isInfoShown)
+    }
+
+    private func drawnCell(_ column: FontListColumn, waits: Bool) -> RowCell {
+        func middle(_ text: String) -> RowCell { .text(Text(text).foregroundStyle(.secondary)) }
+        switch column {
+        case .status: return .toggle
+        case .styles, .classification, .location, .rating: return .empty
+        case .name: return .text(Text("\(family.name) \(style.face.styleName)").foregroundStyle(.primary), indent: 34)
+        case .preview: return waits ? .empty : .preview(RowPreview(family: family, style: style, weight: style.face.styleWeight, model: model, preview: preview))
+        case .foundry: return middle(model.foundryName(of: style.face, in: family) ?? "")
+        case .designer: return .names(style.face.designer.map(FontRow.names) ?? [])
+        case .version: return .digits(style.face.version.map(FontFace.displayVersion) ?? "")
+        case .year: return .digits(style.face.year.map(String.init) ?? "")
+        case .series, .characterSet: return .coverage(model.coverageCell(column, for: style.id))
+        case .added:
+            return style.dateAdded.map { .digits($0.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year())) } ?? .empty
+        case .format: return .grey(style.face.kind)
+        }
     }
 
     @ViewBuilder
@@ -1647,7 +1852,7 @@ private extension View {
     }
 }
 
-private struct NameList: View {
+struct NameList: View {
     let names: [String]
 
     var body: some View {
@@ -1657,7 +1862,7 @@ private struct NameList: View {
             } else {
                 ViewThatFits(in: .horizontal) {
                     ForEach((1...names.count).reversed(), id: \.self) { shown in
-                        Text(text(shown)).lineLimit(1)
+                        Text(Self.text(names, shown)).lineLimit(1)
                             .help(shown < names.count ? names.joined(separator: "\n") : "")
                     }
                     HStack(spacing: 0) {
@@ -1671,7 +1876,7 @@ private struct NameList: View {
         .foregroundStyle(.secondary)
     }
 
-    private func text(_ shown: Int) -> String {
+    static func text(_ names: [String], _ shown: Int) -> String {
         let list = names.prefix(shown).joined(separator: ", ")
         return shown < names.count ? "\(list), +\((names.count - shown).plain)" : list
     }

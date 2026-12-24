@@ -27,7 +27,7 @@ extension AppModel {
         classificationGuess()(family)
     }
 
-    func classificationGuess() -> (Family) -> (classification: Classification, source: ClassificationGuessSource)? {
+    func classificationGuess() -> @Sendable (Family) -> (classification: Classification, source: ClassificationGuessSource)? {
         ClassificationGuesses.rule(names: classificationGuesses, letters: letterGuesses, guessing: guessesClassifications)
     }
 

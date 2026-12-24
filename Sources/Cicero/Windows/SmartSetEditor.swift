@@ -77,7 +77,7 @@ struct SmartSetEditor: View {
     }
 
     private var matchSummary: String {
-        let key = (draft.matchAll, draft.rules, model.library.fingerprint, model.dataRevision, model.coverageRevision, model.guessRevision)
+        let key = (draft.matchAll, draft.rules, model.shownLibrary.fingerprint, model.dataRevision, model.coverageRevision, model.guessRevision)
         if let cached = summaryCache.key, cached.matchAll == key.0, cached.rules == key.1,
            cached.fingerprint == key.2, cached.revision == key.3,
            cached.coverageRevision == key.4, cached.guessRevision == key.5 {
@@ -85,7 +85,7 @@ struct SmartSetEditor: View {
         }
         let test = model.matcher(for: draft)
         let data = model.data
-        let count = model.library.families.count { data.lists($0) && test($0) }
+        let count = model.shownLibrary.families.count { data.lists($0) && test($0) }
         let summary = count == 1 ? String(localized: "1 family matches") : String(localized: "\(count.plain) families match")
         summaryCache.key = key
         summaryCache.summary = summary

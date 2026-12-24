@@ -4,13 +4,10 @@ import SwiftUI
 
 struct BrowserView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.isSearchFocused) private var isSearchFocused
     @AppStorage("browser.mode") private var mode: BrowserMode = .grid
     @AppStorage(PreviewPaneSettings.isShownKey) private var showsPreviewPane = false
     @AppStorage(PreviewPaneSettings.heightKey) private var previewPaneHeight = PreviewPaneSettings.defaultHeight
     @FocusState private var emptyFocused: Bool
-    @FocusState private var focusedRule: RuleFocus?
-    @State private var isRulesOpen = false
     @State private var gridRoom = FontGrid.GridRoom(width: 0, infoShown: 0)
     @State private var gridHeight: CGFloat = 0
     @State private var listWidth: CGFloat = 900
@@ -45,7 +42,6 @@ struct BrowserView: View {
             .environment(paneDrag)
             .allowsHitTesting(!isEmpty || paneRoom > 0)
             .environment(\.ignoresStartFocus, isEmpty)
-            .environment(\.isRulesPanelOpen, shouldShowRules || isRulesOpen)
             .zIndex(isEmpty ? 0 : 1)
             if isEmpty || emptyFocused {
                 // Focusable on the canvas instead of EmptyBrowser so switching empty-state branches never tears down the focused view and hands the cursor to search.
@@ -80,30 +76,12 @@ struct BrowserView: View {
                         model.endDocumentList()
                     }
                 }
-                if shouldShowRules || isRulesOpen {
-                    RulesPanel(focusedRule: $focusedRule)
-                }
-            }
-        }
-        .onChange(of: shouldShowRules || isRulesOpen, initial: true) { model.isRulesPanelShown = $1 }
-        .onDisappear { model.isRulesPanelShown = false }
-        .onChange(of: shouldShowRules, initial: true) { _, shown in
-            if shown {
-                isRulesOpen = true
-            } else {
-                // Wait a tick before hiding: clicking a rule's text field resigns search before the rule's focus state updates.
-                DispatchQueue.main.async {
-                    if !shouldShowRules { isRulesOpen = false }
-                }
+                RulesPanelBar()
             }
         }
         .overlay(alignment: .bottomTrailing) { ScanCapsule() }
         .background { PagePreloader() }
         .background { SampleWidthsAhead() }
-    }
-
-    private var shouldShowRules: Bool {
-        isSearchFocused || focusedRule != nil || model.hasSearch
     }
 
     @ViewBuilder
@@ -143,8 +121,35 @@ struct BrowserView: View {
 
 }
 
-extension EnvironmentValues {
-    @Entry var isRulesPanelOpen = false
+private struct RulesPanelBar: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.isSearchFocused) private var isSearchFocused
+    @FocusState private var focusedRule: RuleFocus?
+    @State private var isRulesOpen = false
+
+    private var shouldShowRules: Bool {
+        isSearchFocused || focusedRule != nil || model.hasSearch
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if shouldShowRules || isRulesOpen {
+                RulesPanel(focusedRule: $focusedRule)
+            }
+        }
+        .onChange(of: shouldShowRules || isRulesOpen, initial: true) { model.isRulesPanelShown = $1 }
+        .onDisappear { model.isRulesPanelShown = false }
+        .onChange(of: shouldShowRules, initial: true) { _, shown in
+            if shown {
+                isRulesOpen = true
+            } else {
+                // Wait a tick before hiding: clicking a rule's text field resigns search before the rule's focus state updates.
+                DispatchQueue.main.async {
+                    if !shouldShowRules { isRulesOpen = false }
+                }
+            }
+        }
+    }
 }
 
 private struct PagePreloader: View {

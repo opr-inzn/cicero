@@ -37,7 +37,7 @@ final class QuickLook {
         var ids = order.filter(selected.contains)
         if ids.count < selected.count {
             let listed = Set(ids)
-            ids += model.library.families.lazy.map(\.id).filter { selected.contains($0) && !listed.contains($0) }
+            ids += model.shownLibrary.families.lazy.map(\.id).filter { selected.contains($0) && !listed.contains($0) }
         }
         return ids.compactMap(model.family)
     }

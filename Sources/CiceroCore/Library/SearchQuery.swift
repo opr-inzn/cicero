@@ -28,6 +28,8 @@ public struct SearchQuery: Sendable {
         }
     }
 
+    var isSingleWord: Bool { runs.count == 1 }
+
     public var isEmpty: Bool { text.isEmpty }
 
     public var anywhereInNames: SearchQuery {
@@ -37,15 +39,31 @@ public struct SearchQuery: Sendable {
     }
 
     public func matches(names: [String], texts: [String], terms: [String]) -> Bool {
+        matches(fields: nil, note: nil, names: names, texts: texts, terms: terms)
+    }
+
+    func matches(fields: Library.SearchFields?, note: String?, names: [String] = [], texts: [String], terms: [String]) -> Bool {
         guard !isEmpty else { return true }
         func found(_ run: Run) -> Bool {
-            terms.contains { $0.hasPrefix(run.text) }
-                || names.contains { isAnywhereInNames ? Self.contains(run.text, in: $0) : Self.beginsWord(run.text, in: $0) }
-                || !run.isKeyword && texts.contains { Self.beginsWord(run.text, in: $0) }
-                || run.gapless.map { gapless in
-                    names.contains { Self.find(gapless, in: $0, wordStart: !isAnywhereInNames) }
-                        || !run.isKeyword && texts.contains { Self.find(gapless, in: $0, wordStart: true) }
-                } ?? false
+            func nameMatches(_ name: String) -> Bool {
+                isAnywhereInNames ? Self.contains(run.text, in: name) : Self.beginsWord(run.text, in: name)
+            }
+            if terms.contains(where: { $0.hasPrefix(run.text) }) { return true }
+            if let fields {
+                if fields.terms.contains(where: { $0.hasPrefix(run.text) }) || nameMatches(fields.names) { return true }
+                if !run.isKeyword && Self.beginsWord(run.text, in: fields.others) { return true }
+            }
+            if let note, nameMatches(note) { return true }
+            if names.contains(where: nameMatches) { return true }
+            if !run.isKeyword && texts.contains(where: { Self.beginsWord(run.text, in: $0) }) { return true }
+            guard let gapless = run.gapless else { return false }
+            func acrossGaps(_ name: String) -> Bool { Self.find(gapless, in: name, wordStart: !isAnywhereInNames) }
+            if let fields {
+                if acrossGaps(fields.names) { return true }
+                if !run.isKeyword && Self.find(gapless, in: fields.others, wordStart: true) { return true }
+            }
+            if let note, acrossGaps(note) { return true }
+            return names.contains(where: acrossGaps) || !run.isKeyword && texts.contains { Self.find(gapless, in: $0, wordStart: true) }
         }
         if runs.count == 1 { return found(runs[0][0]) }
         var covered = [true] + Array(repeating: false, count: runs.count)
@@ -111,10 +129,10 @@ public struct SearchQuery: Sendable {
     private static func find(_ run: [Unicode.Scalar], in text: String, wordStart: Bool) -> Bool {
         guard let first = run.first else { return false }
         let text = (text.utf8.contains { $0 >= 0x80 } ? text.precomposedStringWithCanonicalMapping : text).unicodeScalars
-        var start = text.startIndex, previousIsWord = false
+        var start = text.startIndex
         while start != text.endIndex {
             let scalar = text[start]
-            if scalar == first && !(wordStart && previousIsWord) {
+            if scalar == first && (!wordStart || start == text.startIndex || !isWord(text[text.index(before: start)])) {
                 var index = text.index(after: start), matched = 1
                 while matched < run.count, index != text.endIndex {
                     let next = text[index]
@@ -123,7 +141,6 @@ public struct SearchQuery: Sendable {
                 }
                 if matched == run.count { return true }
             }
-            previousIsWord = isWord(scalar)
             start = text.index(after: start)
         }
         return false
