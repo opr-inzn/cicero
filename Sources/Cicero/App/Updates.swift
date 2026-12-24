@@ -43,7 +43,10 @@ final class Updates {
     var offeredNotes: ReleaseNotes? { newer != nil ? newerNotes : readyVersion != nil ? readyNotes : availableNotes }
     var offeredIsDownloaded: Bool { newer == nil && readyVersion != nil }
     var restartsToUpdate: Bool { readyVersion != nil || newer != nil }
-    var showsReadyNotes = false
+    private(set) var showsReadyNotes = false
+    @ObservationIgnored private var isOverButton = false
+    @ObservationIgnored private var isOverCard = false
+    @ObservationIgnored private var hoverTask: Task<Void, Never>?
     var switchOffer: Release?
     var showsGeneralSettings = false
     private(set) var switching: Switching?
@@ -469,6 +472,26 @@ final class Updates {
         readyBuild = nil
         readyNotes = nil
         installReady = nil
+        hideReadyNotes()
+    }
+
+    func hoverReadyNotes(button: Bool? = nil, card: Bool? = nil) {
+        if let button { isOverButton = button }
+        if let card { isOverCard = card && showsReadyNotes }
+        let shows = isOverButton || isOverCard
+        hoverTask?.cancel()
+        guard shows != showsReadyNotes else { return }
+        hoverTask = Task {
+            try? await Task.sleep(for: .milliseconds(shows ? 150 : 300))
+            guard !Task.isCancelled else { return }
+            showsReadyNotes = shows
+        }
+    }
+
+    func hideReadyNotes() {
+        hoverTask?.cancel()
+        isOverButton = false
+        isOverCard = false
         showsReadyNotes = false
     }
 

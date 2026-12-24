@@ -127,13 +127,20 @@ struct MainWindow: View {
                 if updates.showsReadyNotes, let version = updates.offeredVersion {
                     UpdateNotesCard(version: version, notes: updates.offeredNotes, downloaded: updates.offeredIsDownloaded,
                                     busy: model.job != nil)
+                        .onHover { updates.hoverReadyNotes(card: $0) }
+                        .environment(\.openURL, OpenURLAction { _ in
+                            updates.hideReadyNotes()
+                            return .systemAction
+                        })
                         .padding(.leading, 24)
                         .padding(.bottom, 56)
-                        .allowsHitTesting(false)
                         .transition(.opacity)
                 }
             }
             .animation(.easeOut(duration: 0.15), value: updates.showsReadyNotes)
+            .onChange(of: updates.offeredVersion) {
+                if updates.offeredVersion == nil { updates.hideReadyNotes() }
+            }
         }
     }
 
