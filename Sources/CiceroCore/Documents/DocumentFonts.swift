@@ -458,16 +458,26 @@ extension DocumentFonts {
     public static func onlineOnlyPaths(of matches: [DocumentFontMatch], in library: Library) -> [String: [String]] {
         let missing = matches.filter { $0.face == nil && !$0.isInstalled }
         guard !missing.isEmpty, !library.onlineOnlyFamilies.isEmpty else { return [:] }
-        func key(_ name: String) -> String { name.lowercased().filter { $0.isLetter || $0.isNumber } }
         var families: [String: [String]] = [:]
-        for (name, paths) in library.onlineOnlyFamilies { families[key(name), default: []] += paths }
+        for (name, paths) in library.onlineOnlyFamilies { families[familyKey(name), default: []] += paths }
         var result: [String: [String]] = [:]
         for match in missing {
-            // A PDF gives only PostScript names, whose part before the hyphen is mostly the family name without spaces.
-            let name = match.font.family ?? match.font.postScriptName.map { String($0.split(separator: "-", maxSplits: 1).first ?? "") }
-            if let name, !key(name).isEmpty, let paths = families[key(name)] { result[match.id] = paths }
+            if let key = familyKey(of: match.font), let paths = families[key] { result[match.id] = paths }
         }
         return result
+    }
+
+    public static func onlineOnlyFamilies(of matches: [DocumentFontMatch], in library: Library) -> Set<String> {
+        let keys = Set(matches.filter { $0.face == nil && !$0.isInstalled }.compactMap { familyKey(of: $0.font) })
+        return Set(library.onlineOnlyFamilies.keys.filter { keys.contains(familyKey($0)) })
+    }
+
+    private static func familyKey(_ name: String) -> String { name.lowercased().filter { $0.isLetter || $0.isNumber } }
+
+    private static func familyKey(of font: DocumentFont) -> String? {
+        // A PDF gives only PostScript names, whose part before the hyphen is mostly the family name without spaces.
+        let name = font.family ?? font.postScriptName.map { String($0.split(separator: "-", maxSplits: 1).first ?? "") }
+        return name.map(familyKey).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     static func isInstalled(_ postScriptName: String) -> Bool {
