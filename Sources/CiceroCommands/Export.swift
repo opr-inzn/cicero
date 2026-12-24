@@ -29,6 +29,7 @@ public enum ExportCommand {
         }
         try refuseOwnFolders(folder, in: context)
         let destination = folder.appendingPathComponent(ActivationEngine.folderName(forFamily: name) + (options.zip ? ".zip" : ""), isDirectory: !options.zip)
+        if !ActivationEngine.exists(destination.path) { try refuseOwnFolders(destination, in: context) }
         let online = Reachability.onlineOnly(among: plan.items.flatMap(\.paths))
         if !confirmed {
             let replaces = ActivationEngine.exists(destination.path)
@@ -51,7 +52,9 @@ public enum ExportCommand {
         }
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            // Adobe's proofing folders are kept even while their fonts are hidden, or replacing a folder could move them to the Trash.
             let kept = FontExporter.keptPaths(in: context.library, data: context.data, locations: context.environment.locations)
+                + context.environment.appFontFolders.map(\.path)
             _ = try await FontExporter().export(plan, to: destination, format: options.zip ? .zip : .folder, keeping: kept)
         } catch let refusal as KeptItemError {
             throw CommandError(.failed, refusal.message)
@@ -99,14 +102,36 @@ public enum ExportCommand {
 
     private static func refuseOwnFolders(_ folder: URL, in context: LibraryContext) throws {
         let locations = context.environment.locations
-        let own = [locations.userFonts, locations.allUsersFonts, locations.support] + context.data.scannedFolders().map(\.url)
-        var existing = folder
-        while !ActivationEngine.exists(existing.path), existing.path != "/" { existing.deleteLastPathComponent() }
-        for place in own {
-            let relationship = FolderPath.relationship(between: place, and: existing)
-            if relationship == .same || relationship == .contains {
-                throw CommandError.invalid("\(folder.path) is in a folder Cicero reads fonts from (\(place.path)). Choose another folder.")
+        let own = [locations.userFonts, locations.allUsersFonts, locations.support] + locations.allInactiveFolders
+            + (context.data.scannedFolders(appFolders: []) + context.environment.appFontFolders).map(\.url)
+        if let place = own.first(where: { isIn($0, folder) }) {
+            throw CommandError.invalid("\(folder.path) is in a folder Cicero reads fonts from (\(place.path)). Choose another folder.")
+        }
+    }
+
+    private static func isIn(_ place: URL, _ folder: URL) -> Bool {
+        let (existing, missing) = splitAtMissing(folder)
+        let (placeExisting, placeMissing) = splitAtMissing(place)
+        let placeResolved = placeExisting.resolvingSymlinksInPath()
+        // getRelationship calls a link and the folder it leads to unrelated.
+        return [existing, existing.resolvingSymlinksInPath()].contains { url in
+            switch url.path == placeResolved.path ? .same : FolderPath.relationship(between: placeResolved, and: url) {
+            case .same:
+                missing.count >= placeMissing.count
+                    && zip(missing, placeMissing).allSatisfy { $0.compare($1, options: .caseInsensitive) == .orderedSame }
+            case .contains: placeMissing.isEmpty
+            default: false
             }
         }
+    }
+
+    private static func splitAtMissing(_ url: URL) -> (existing: URL, missing: [String]) {
+        var existing = url.standardizedFileURL
+        var missing: [String] = []
+        while !ActivationEngine.exists(existing.path), existing.path != "/" {
+            missing.insert(existing.lastPathComponent, at: 0)
+            existing.deleteLastPathComponent()
+        }
+        return (existing, missing)
     }
 }
