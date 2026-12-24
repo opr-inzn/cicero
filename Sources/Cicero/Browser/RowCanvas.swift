@@ -119,15 +119,9 @@ struct DrawnRow<Parts: View, Waiting: View>: View {
     @ViewBuilder let waiting: () -> Waiting
     @ViewBuilder let parts: () -> Parts
 
-    #if CICERO_MEASURE
-    static var alwaysParts: Bool { ProcessInfo.processInfo.environment["CICERO_LIST"] == "parts" }
-    #else
-    static var alwaysParts: Bool { false }
-    #endif
-
     var body: some View {
         // The real parts, for their tooltips, only under a pointer at rest.
-        if pointer.row(id).isResting || Self.alwaysParts {
+        if pointer.row(id).isResting {
             parts()
                 .padding(.leading, FontListRow.inset)
                 .padding(.trailing, FontListRow.spacing)
