@@ -450,7 +450,9 @@ public final class LibraryScanner: Sendable {
                 listed.insert(folder.chosen + path.dropFirst(folder.real.count))
             }
         }
-        for (source, copy) in records.office where copy.owns(copy.path) {
+        let pending = (try? ActivationEngine(locations: locations, registrar: registrar).officeEntries()) ?? [:]
+        let copies = records.office.merging(pending) { saved, next in next.owns(next.path) ? next : saved }
+        for (source, copy) in copies where copy.owns(copy.path) {
             if listed.contains(copy.path) || registrar.isActive(URL(fileURLWithPath: copy.path, isDirectory: false)) { listed.insert(source) }
         }
         let activeListed = listed
