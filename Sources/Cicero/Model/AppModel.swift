@@ -65,9 +65,11 @@ final class AppModel {
         }
     }
     @ObservationIgnored private var libraryBeforeReading: Library?
+    private(set) var wholeLibraryRevision = 0
     var wholeLibrary: Library {
-        let shown = library
-        return libraryBeforeReading ?? shown
+        access(keyPath: \.wholeLibraryRevision)
+        if restoring != nil { finishRestoring() }
+        return libraryBeforeReading ?? storedLibrary
     }
     var isShowingPart: Bool { libraryBeforeReading != nil }
     @ObservationIgnored var onlineOnlyNotes: OnlineOnlyNotes?
@@ -570,6 +572,7 @@ final class AppModel {
         #endif
         guard let saved else { return }
         storedLibrary = saved
+        wholeLibraryRevision &+= 1
         Task { @MainActor [weak self] in
             guard let self else { return }
             FontLoader.shared.prefetch(self.visibleFamilies.prefix(Self.readAheadFirst).map(\.regular.face))
@@ -800,6 +803,7 @@ final class AppModel {
         guard let before = libraryBeforeReading else { return }
         libraryBeforeReading = nil
         library = before
+        wholeLibraryRevision &+= 1
     }
 
     func refusesWhileReading() -> Bool {
@@ -950,6 +954,7 @@ final class AppModel {
         let away = Set(previous.onlineOnlyFiles.values.joined()).union(previous.neverOnDisk).union(previous.offlinePaths)
         libraryBeforeReading = nil
         library = new
+        wholeLibraryRevision &+= 1
         if searchText.isEmpty { suggestedFamiliesCache = nil }
         applyingScan = id
         if !store.isReadOnly { activateAddedFonts(since: previous, turnedOn: turnOnDownloaded(), away: away) }
