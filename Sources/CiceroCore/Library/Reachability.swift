@@ -271,7 +271,7 @@ public enum Reachability {
     }()
 
     @concurrent
-    public static func download(_ paths: [String], progress: @escaping @Sendable (DownloadProgress) -> Void) async -> [String] {
+    public static func download(_ paths: [String], canStart: (@Sendable (Int64) -> Bool)? = nil, progress: @escaping @Sendable (DownloadProgress) -> Void) async -> [String] {
         var sizes: [String: Int64] = [:]
         var info = stat()
         for path in paths { sizes[path] = stat(path, &info) == 0 ? Int64(info.st_size) : 0 }
@@ -284,16 +284,19 @@ public enum Reachability {
         return await withTaskGroup(of: (String, Bool).self) { group in
             var pending = paths[...]
             func addNext() {
-                guard !Task.isCancelled, let path = pending.popFirst() else { return }
+                guard !Task.isCancelled, let path = pending.first, canStart?(sizes[path, default: 0]) != false else { return }
+                pending = pending.dropFirst()
                 let size = sizes[path, default: 0]
                 group.addTask { (path, await download(path, size: size)) }
             }
             for _ in 0..<4 { addNext() }
             var failed: [String] = []
+            var consecutiveFailures = 0
             while let (path, downloaded) = await group.next() {
                 if !downloaded { failed.append(path) }
                 count.finish(path, downloaded: downloaded)
-                addNext()
+                consecutiveFailures = downloaded ? 0 : consecutiveFailures + 1
+                if canStart == nil || consecutiveFailures < 4 { addNext() }
             }
             return (failed + pending).sorted()
         }

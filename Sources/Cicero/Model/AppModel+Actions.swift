@@ -1165,9 +1165,9 @@ extension AppModel {
         let wanted = Set(paths).filter { library.neverOnDisk.contains($0) || data.records.inPlace.contains($0) }
         Task { [weak self] in
             guard let self else { return }
-            let (failed, stopped) = await trackedDownload(paths) { [weak self] state in
+            let (failed, stopped) = await trackedDownload(paths, progress: { [weak self] state in
                 if self?.downloads[scope]?.done != state.files { self?.downloads[scope]?.done = state.files }
-            }
+            })
             if failed.count < paths.count {
                 downloadedToTurnOn.formUnion(wanted.subtracting(failed))
                 turnOnDownloaded()
@@ -1248,10 +1248,11 @@ extension AppModel {
     }
 
     func trackedDownload(_ paths: [String], holding: Bool = true, automatic: Bool = false,
+                         canStart: (@Sendable (Int64) -> Bool)? = nil,
                          progress: (@MainActor (DownloadProgress) -> Void)? = nil,
                          beforeEnd: (([String]) async -> Void)? = nil) async -> (failed: [String], stopped: Bool) {
         let id = UUID()
-        if !automatic { downloadingPaths[id] = Set(paths) }
+        if canStart == nil { downloadingPaths[id] = Set(paths) }
         if automatic && paths.count < 20 {
             quietDownload = id
             Task { [weak self] in
@@ -1261,7 +1262,7 @@ extension AppModel {
         }
         fileDownloads[id] = DownloadProgress(files: 0, totalFiles: paths.count, bytes: 0, totalBytes: 0)
         let task = Task { [weak self] in
-            await Reachability.download(paths) { [weak self] state in
+            await Reachability.download(paths, canStart: canStart) { [weak self] state in
                 Task { @MainActor in
                     guard let self, let shown = self.fileDownloads[id], state.sequence > shown.sequence else { return }
                     self.fileDownloads[id] = state

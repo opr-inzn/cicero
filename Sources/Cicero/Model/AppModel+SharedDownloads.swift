@@ -1,5 +1,6 @@
 import AppKit
 import CiceroCore
+import Synchronization
 
 extension AppModel {
     func fetchSharedFonts(manual: [String]? = nil, retry: Bool = false) {
@@ -37,7 +38,9 @@ extension AppModel {
                 alert.informativeText = String(localized: "The fonts need \(size). This disk has \(left) free.")
                 alert.addButton(withTitle: String(localized: "Download"))
                 alert.addButton(withTitle: String(localized: "Not Now"))
-                let response = if let window = NSApp.keyWindow { await alert.beginSheetModal(for: window) } else { alert.runModal() }
+                var front = NSApp.keyWindow
+                while let sheet = front?.attachedSheet { front = sheet }
+                let response = if let window = front { await alert.beginSheetModal(for: window) } else { alert.runModal() }
                 guard !Task.isCancelled else { return }
                 guard response == .alertFirstButtonReturn else {
                     sharedDownloads.stopped = true
@@ -48,22 +51,29 @@ extension AppModel {
             let scope = DownloadScope(folder: WatchedFolder.fontLibraryID)
             downloads[scope] = WorkProgress(done: 0, total: online.paths.count)
             var last = SuspendingClock.now
-            let result = await trackedDownload(online.paths, holding: false, automatic: !sharedManual) { [weak self] state in
+            let full = Mutex(false)
+            let result = await trackedDownload(online.paths, holding: false, automatic: !sharedManual, canStart: { size in
+                var info = statfs()
+                guard statfs(root.path, &info) == 0 else { return false }
+                let enough = Int64(info.f_bavail) * Int64(info.f_bsize) - size >= 100_000_000
+                if !enough { full.withLock { $0 = true } }
+                return enough
+            }) { [weak self] state in
                 guard let self else { return }
                 downloads[scope]?.done = state.files
                 if SuspendingClock.now - last >= .seconds(2) {
                     last = .now
-                    if Self.availableSpace(root) < 100_000_000 {
-                        sharedFailure = String(localized: "The disk is almost full. Free up space, then click Download.")
-                        sharedDownloads.stopped = true
-                        sharedTask?.cancel()
-                    }
                     rescanQuietly()
                 }
             }
             downloads[scope] = nil
             guard syncOn, data.fontLibrary?.url == root else { return }
-            if !result.stopped && !result.failed.isEmpty {
+            if full.withLock({ $0 }) {
+                let message = String(localized: "The disk is almost full. Free up space, then click Download.")
+                sharedDownloads.stopped = true
+                sharedFailure = message
+                showToast(message)
+            } else if !result.stopped && !result.failed.isEmpty {
                 let service = SyncPlace.providerName(for: root.path) ?? root.lastPathComponent
                 sharedFailure = String(localized: "Some fonts couldn’t be downloaded from \(service). Check your connection or click Download to try again.")
             }
@@ -72,9 +82,6 @@ extension AppModel {
     }
 
     private static func availableSpace(_ root: URL) -> Int64 {
-        #if CICERO_DEV
-        if let free = UserDefaults.standard.object(forKey: "testFreeSpace") as? NSNumber { return free.int64Value }
-        #endif
         return (try? root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage) ?? 0
     }
 }

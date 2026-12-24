@@ -82,8 +82,12 @@ struct GeneralSettings: View {
                         }
                     } label: {
                         Text("Online only")
-                        Text(count == 1 ? "1 font file in Cicero’s Library is online only, so it isn’t listed."
-                            : "\(count.plain) font files in Cicero’s Library are online only, so they aren’t listed.")
+                        if model.syncOn {
+                            Text(count == 1 ? "1 font file in Cicero’s Library is online only." : "\(count.plain) font files in Cicero’s Library are online only.")
+                        } else {
+                            Text(count == 1 ? "1 font file in Cicero’s Library is online only, so it isn’t listed."
+                                : "\(count.plain) font files in Cicero’s Library are online only, so they aren’t listed.")
+                        }
                     }
                 }
                 LabeledContent {
