@@ -43,6 +43,7 @@ public struct ActivationJournal: Codable, Equatable, Sendable {
     public func repair(_ records: ActivationRecords, registrar: any FontRegistrar, locations: Locations) -> ActivationRecords {
         var records = records
         let fm = FileManager.default
+        let pending = (try? ActivationEngine(locations: locations, registrar: registrar).officeEntries()) ?? [:]
         let fontsFolders = [locations.userFonts.path + "/", locations.allUsersFonts.path + "/"]
         let inactive = locations.inactiveFolders
         for entry in entries {
@@ -69,7 +70,11 @@ public struct ActivationJournal: Codable, Equatable, Sendable {
                 continue
             }
             guard exists else { continue }
-            let on = registrar.isActive(URL(fileURLWithPath: path, isDirectory: false))
+            var on = registrar.isActive(URL(fileURLWithPath: path, isDirectory: false))
+            if turningOn, let copy = pending[path] ?? records.office[path], copy.owns(copy.path), registrar.isActive(URL(fileURLWithPath: copy.path, isDirectory: false)) {
+                records.office[path] = copy
+                on = true
+            }
             if turningOn, on {
                 records.inPlace.insert(path)
             } else if !turningOn, !on {

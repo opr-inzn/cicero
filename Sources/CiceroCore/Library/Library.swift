@@ -449,6 +449,9 @@ public final class LibraryScanner: Sendable {
                 listed.insert(folder.chosen + path.dropFirst(folder.real.count))
             }
         }
+        for (source, copy) in records.office where copy.owns(copy.path) {
+            if listed.contains(copy.path) || registrar.isActive(URL(fileURLWithPath: copy.path, isDirectory: false)) { listed.insert(source) }
+        }
         let activeListed = listed
         let off = Mutex<Set<String>?>(nil)
         let locations = locations
@@ -526,7 +529,7 @@ public final class LibraryScanner: Sendable {
             state.lastFindScan = number
         }
         var (found, reach) = (find.found, find.reach)
-        for (source, copy) in input.records.office where found[source] != nil && found[copy.path] != nil {
+        for (source, copy) in input.records.office where found[copy.path] != nil {
             guard copy.owns(copy.path) else { continue }
             let active = found[copy.path]?.isActive == true || registrar.isActive(URL(fileURLWithPath: copy.path, isDirectory: false))
             found[copy.path] = nil

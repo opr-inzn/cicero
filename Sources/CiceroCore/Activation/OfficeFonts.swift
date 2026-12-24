@@ -173,12 +173,17 @@ extension ActivationEngine {
             if Task.isCancelled { break }
             progress(index, paths.count)
             let original = Self.url(source)
-            let destination = locations.userFonts.appendingPathComponent(original.lastPathComponent, isDirectory: false)
+            var destination = locations.userFonts.appendingPathComponent(original.lastPathComponent, isDirectory: false)
+            if let copy = result.office[source] {
+                destination = Self.url(copy.path)
+            } else if claimed.contains(destination.path) {
+                destination = Self.uniqueURL(for: original.lastPathComponent, in: locations.userFonts)
+            }
             let active = records.inPlace.contains(source)
             do {
                 let stamp = SharedFontStamp(source)
                 if let copy = result.office[source] {
-                    guard destination.path == copy.path else { throw CocoaError(.fileReadUnknown) }
+                    guard destination.deletingLastPathComponent().path == locations.userFonts.path else { throw CocoaError(.fileReadUnknown) }
                     if !copy.owns(copy.path) {
                         claimed.remove(copy.path)
                         result.office[source] = nil
@@ -224,6 +229,7 @@ extension ActivationEngine {
                 try fm.createDirectory(at: locations.userFonts, withIntermediateDirectories: true)
                 let staged = locations.userFonts.appendingPathComponent(".\(UUID().uuidString).tmp", isDirectory: false)
                 try fm.copyItem(at: original, to: staged)
+                Self.unlock(staged)
                 defer { try? fm.removeItem(at: staged) }
                 guard let made = SharedFontStamp(staged.path), made == stamp else { throw CocoaError(.fileWriteUnknown) }
                 let copy = try OfficeCopy.marked(staged.path, path: destination.path, stamp: made)

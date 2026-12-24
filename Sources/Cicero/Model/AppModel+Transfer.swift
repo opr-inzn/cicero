@@ -94,7 +94,12 @@ extension AppModel {
                 if await engine.finishTransfer(records: model.data.records), destination != nil, engine.hasLibraryMove {
                     _ = await engine.finishLibraryMove(libraryPath: root, records: model.data.records)
                 }
-                if !model.transferCancelled { model.showToast(String(localized: "Couldn’t move the fonts. Check both folders and the free space, then try again.")) }
+                if let path = (error as NSError).userInfo[NSFilePathErrorKey] as? String {
+                    let name = (path as NSString).lastPathComponent
+                    model.showToast(String(localized: "Couldn’t move “\(name)”. Check that the file is unlocked and you can change it."))
+                } else if !model.transferCancelled {
+                    model.showToast(String(localized: "Couldn’t move the fonts. Check both folders and the free space, then try again."))
+                }
             }
             model.rescanQuietly()
         }

@@ -7,6 +7,7 @@ private struct FontTransfer: Codable {
         let target: OfficeCopy
         let staged: String?
         let office: OfficeCopy?
+        let previousCopy: OfficeCopy?
         let active: Bool
     }
 
@@ -38,6 +39,15 @@ extension ActivationEngine {
         try fm.createDirectory(at: locations.support, withIntermediateDirectories: true)
         var plan = FontTransfer()
         var taken = Set<String>()
+        var localNames = Set(records.office.values.map { $0.path.lowercased() })
+        var installer = self
+        installer.installsIntoFontLibrary = true
+        for path in paths {
+            var info = stat()
+            guard lstat(path, &info) == 0, info.st_flags & UInt32(UF_IMMUTABLE | UF_APPEND | SF_IMMUTABLE | SF_APPEND) == 0 else {
+                throw CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: path])
+            }
+        }
         var result = ActivationResult(records: records, succeeded: 0, failed: [], message: "")
         var written = false
         defer {
@@ -60,23 +70,26 @@ extension ActivationEngine {
             let target: OfficeCopy
             var staged: String?
             var copy: OfficeCopy?
-            if let existing = records.office[path] {
+            if let existing = records.office[path], returning[path] == nil || returning[path] == existing.path {
                 guard existing.owns(existing.path), existing.digest == original.digest, isInsideUserFonts(existing.path) else { throw CocoaError(.fileReadUnknown) }
                 target = existing
             } else {
-                let destination = returning[path].map(Self.url) ?? Self.uniqueURL(for: source.lastPathComponent, in: folder, taken: taken)
+                let parent = intoLibrary ? installer.installFolder(for: path, family: nil) : folder
+                let destination = returning[path].map(Self.url) ?? Self.uniqueURL(for: source.lastPathComponent, in: parent, taken: taken)
                 guard destination.standardizedFileURL.path.hasPrefix(folder.path + "/"), !Self.exists(destination.path) else { throw CocoaError(.fileWriteFileExists) }
                 try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
                 let temp = destination.deletingLastPathComponent().appendingPathComponent(".\(UUID()).tmp")
                 do {
                     try fm.copyItem(at: source, to: temp)
+                    Self.unlock(temp)
                     guard let stamp = SharedFontStamp(temp.path), stamp == original else { throw CocoaError(.fileWriteUnknown) }
                     target = (try? OfficeCopy.marked(temp.path, path: destination.path, stamp: stamp, office: false)) ?? OfficeCopy(path: destination.path, stamp: stamp)
                     staged = temp.path
                     if intoLibrary && on && office {
-                        let local = locations.userFonts.appendingPathComponent(destination.lastPathComponent)
-                        guard path == local.path || !Self.exists(local.path) else { throw CocoaError(.fileWriteFileExists) }
+                        let local = source.deletingLastPathComponent().path == locations.userFonts.path ? source : Self.uniqueURL(for: destination.lastPathComponent, in: locations.userFonts, taken: localNames)
+                        localNames.insert(local.path.lowercased())
                         try fm.copyItem(atPath: path, toPath: holding + ".copy")
+                        Self.unlock(Self.url(holding + ".copy"))
                         guard let made = SharedFontStamp(holding + ".copy"), made == original else { throw CocoaError(.fileWriteUnknown) }
                         copy = try OfficeCopy.marked(holding + ".copy", path: local.path, stamp: made)
                     }
@@ -87,7 +100,7 @@ extension ActivationEngine {
                 }
             }
             taken.insert(target.path.lowercased())
-            plan.files.append(.init(source: OfficeCopy(path: path, stamp: original), holding: holding, target: target, staged: staged, office: copy, active: on))
+            plan.files.append(.init(source: OfficeCopy(path: path, stamp: original), holding: holding, target: target, staged: staged, office: copy, previousCopy: staged == nil ? nil : records.office[path], active: on))
             progress(plan.files.count, total)
         }
         try JSONEncoder().encode(plan).write(to: transferNote, options: .atomic)
@@ -120,12 +133,15 @@ extension ActivationEngine {
                     guard await registerAndConfirm([target], scope: .persistent).isEmpty,
                           await registrar.setEnabled([Self.url(target)], false).isEmpty else { throw CocoaError(.fileWriteUnknown) }
                 }
-                result.records.installedCopies = result.records.installedCopies.mapValues { $0 == source ? target : $0 }
                 result.placed[source] = target
                 result.succeeded += 1
                 progress(paths.count + result.succeeded, total)
             }
             try Task.checkCancellation()
+            let placed = result.placed
+            result.records.installedCopies = Dictionary(records.installedCopies.map {
+                (placed[$0.key] ?? $0.key, placed[$0.value] ?? $0.value)
+            }, uniquingKeysWith: { first, _ in first })
             result.records.transfer = plan.id
             return result
         } catch {
@@ -146,6 +162,9 @@ extension ActivationEngine {
                 let path = file.source.path
                 if committed {
                     if file.staged == nil { try file.target.release() }
+                    if let copy = file.previousCopy, copy.owns(copy.path) {
+                        try await takeOfficeCopy(copy, original: file.target.path)
+                    }
                     guard Self.exists(file.holding) else { continue }
                     guard file.source.matchesContents(file.holding) else { throw CocoaError(.fileReadUnknown) }
                     let target = file.target.path

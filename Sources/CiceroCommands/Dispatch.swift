@@ -25,7 +25,7 @@ public enum WriteDispatcher {
             closed: {
                 let saved = try LibraryContext.loadUserData(environment)
                 if saved.isFromNewerVersion { throw CommandError(.failed, UserData.newerVersionMessage) }
-                try repairIfNeeded(environment)
+                try await repairIfNeeded(environment)
                 if LibraryContext.proofingDiffers(shown.applied(to: saved), from: saved, environment: environment) {
                     _ = try? await LibraryContext.load(environment, rescan: true, shown: ShownFonts(), savesScan: true)
                     return try await LibraryContext.load(environment, rescan: false, shown: shown, savesScan: false)
@@ -104,7 +104,7 @@ public enum WriteDispatcher {
 
     private static func closed(_ request: WriteRequest, environment: ToolEnvironment) async throws -> JSON {
         if try LibraryContext.loadUserData(environment).isFromNewerVersion { throw CommandError(.failed, UserData.newerVersionMessage) }
-        try repairIfNeeded(environment)
+        try await repairIfNeeded(environment)
         let context = request.command.needsLibrary
             ? try await LibraryContext.load(environment, rescan: request.command.activates, shown: request.shown)
             : LibraryContext(library: .empty, data: try LibraryContext.loadUserData(environment), shown: request.shown, environment: environment)
@@ -119,12 +119,18 @@ public enum WriteDispatcher {
 }
 
 extension WriteDispatcher {
-    static func repairIfNeeded(_ environment: ToolEnvironment) throws {
+    static func repairIfNeeded(_ environment: ToolEnvironment) async throws {
         let support = environment.locations.support
         let journal = ActivationJournal.read(support: support)
         let hasMoves = AppFolderMoves.exists(support: support)
-        guard journal != nil || hasMoves else { return }
+        var engine = ActivationEngine(locations: environment.locations, registrar: environment.registrar)
+        guard journal != nil || hasMoves || engine.hasTransfer || engine.hasOfficeJournal else { return }
         var data = try LibraryContext.loadUserData(environment)
+        engine.fontLibrary = data.fontLibrary?.url
+        engine.installsIntoFontLibrary = data.installsIntoFontLibrary
+        guard await engine.finishTransfer(records: data.records) else {
+            throw CommandError(.failed, String(localized: "Reconnect both folders and open Cicero to finish moving fonts."))
+        }
         var changed = false
         if hasMoves {
             let recovered = AppFolderMoves.recover(data.records, support: support)
@@ -137,11 +143,20 @@ extension WriteDispatcher {
             data.records = journal.repair(data.records, registrar: environment.registrar, locations: environment.locations)
             changed = true
         }
+        if engine.hasOfficeJournal {
+            let enabled = environment.defaults.object(forKey: "office.enabled") as? Bool ?? environment.defaults.bool(forKey: "office.initial")
+            let result = await engine.updateOffice(enabled && data.installsIntoFontLibrary, records: data.records) { _, _ in }
+            data.records = result.records
+            changed = true
+        }
         let store = UserDataStore(locations: environment.locations)
         if changed { store.save(data) }
         if !changed || store.flush(durably: true) {
+            engine.finishOffice()
             if journal != nil { ActivationJournal.remove(support: support) }
             if hasMoves { AppFolderMoves.remove(support: support) }
+        } else {
+            throw CommandError(.failed, String(localized: "Couldn’t save recovered changes. Check the disk and try again."))
         }
     }
 }
