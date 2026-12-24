@@ -160,6 +160,8 @@ extension ActivationEngine {
         for file in plan.files.reversed() {
             do {
                 let path = file.source.path
+                let sourceRoot = isInFontLibrary(path) ? fontLibrary?.path : locations.userFonts.path
+                guard let sourceRoot, Self.diskIsThere(path), fm.isReadableFile(atPath: sourceRoot) else { throw CocoaError(.fileReadUnknown) }
                 if committed {
                     if file.staged == nil { try file.target.release() }
                     if let copy = file.previousCopy, copy.owns(copy.path) {
@@ -181,10 +183,8 @@ extension ActivationEngine {
                     removeEmptyFolders(around: path)
                     continue
                 }
-                if let staged = file.staged, file.target.matchesContents(staged) { try fm.removeItem(atPath: staged) }
-                if let copy = file.office {
-                    if copy.owns(file.holding + ".copy") { try fm.removeItem(atPath: file.holding + ".copy") }
-                    if copy.owns(copy.path), Self.exists(file.holding) { try await takeOfficeCopy(copy, original: file.holding) }
+                if let copy = file.office, copy.owns(copy.path), file.source.matchesContents(file.holding) {
+                    try await takeOfficeCopy(copy, original: file.holding)
                 }
                 if Self.exists(file.holding) {
                     guard file.source.matchesContents(file.holding) else { throw CocoaError(.fileReadUnknown) }
@@ -192,7 +192,12 @@ extension ActivationEngine {
                         try recoverFont(file.holding, named: Self.url(path).lastPathComponent)
                     } else if !Self.renameExclusively(file.holding, to: path) { throw CocoaError(.fileWriteUnknown) }
                 }
-                guard file.source.matchesContents(path) else { continue }
+                let restored = file.source.matchesContents(path)
+                for temp in [file.staged, file.office == nil ? nil : file.holding + ".copy"].compactMap({ $0 }) where file.source.matchesContents(temp) {
+                    if restored { try fm.removeItem(atPath: temp) }
+                    else { try recoverFont(temp, named: Self.url(path).lastPathComponent) }
+                }
+                guard restored else { continue }
                 if file.staged != nil && file.target.owns(file.target.path) {
                     _ = await registrar.unregister([Self.url(file.target.path)], scope: .persistent)
                     guard file.target.owns(file.target.path) else { throw CocoaError(.fileReadUnknown) }
