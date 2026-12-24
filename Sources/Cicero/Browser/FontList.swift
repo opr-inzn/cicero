@@ -1584,9 +1584,7 @@ struct FontListRow: View {
         case .added:
             guard row.added != .distantPast else { return .empty }
             let day = row.added.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year())
-            guard row.hasMultipleAddedDates else { return .digits(day) }
-            let shown = Text("\(Text(day))\(Text("+").foregroundStyle(Color.accentColor))").monospacedDigit().foregroundStyle(.secondary)
-            return .ending(shown, plain: day + "+", isMonospaced: true)
+            return .ending(day, isMonospaced: true, plus: row.hasMultipleAddedDates)
         case .format: return .format(row.format, isVariable: row.family.isVariable)
         }
     }

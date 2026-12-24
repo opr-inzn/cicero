@@ -19,15 +19,15 @@ enum RowCell {
     case empty
     case toggle
     case text(Text, indent: CGFloat = 0)
-    case ending(Text, plain: String, isMonospaced: Bool = false)
+    case ending(String, isMonospaced: Bool = false, plus: Bool = false)
     case name(Text, count: Text)
     case names([String])
     case format(String, isVariable: Bool)
     case checkmark
     case preview(RowPreview)
 
-    static func grey(_ text: String) -> RowCell { .ending(Text(text).foregroundStyle(.secondary), plain: text) }
-    static func digits(_ text: String) -> RowCell { .ending(Text(text).monospacedDigit().foregroundStyle(.secondary), plain: text, isMonospaced: true) }
+    static func grey(_ text: String) -> RowCell { .ending(text) }
+    static func digits(_ text: String) -> RowCell { .ending(text, isMonospaced: true) }
 
     static func coverage(_ cell: CoverageCell?) -> RowCell {
         switch cell {
@@ -69,24 +69,28 @@ final class RestingPointer {
         fileprivate(set) var isResting = false
     }
 
-    private var rows: [AnyHashable: Row] = [:]
+    private struct Shown {
+        weak var row: Row?
+    }
+
+    private var rows: [AnyHashable: Shown] = [:]
     private var current: Row?
     private var waiting: Task<Void, Never>?
 
     func row(_ id: AnyHashable) -> Row {
-        if let row = rows[id] { return row }
+        if let row = rows[id]?.row { return row }
+        if rows.count >= 1000 { rows = rows.filter { $0.value.row != nil } }
         let row = Row()
-        rows[id] = row
+        rows[id] = Shown(row: row)
         return row
     }
 
     func moved(to id: @escaping () -> AnyHashable?) {
         waiting?.cancel()
         waiting = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(150))
             // Never while a button is down: a row that changes between press and release loses the click.
-            guard !Task.isCancelled, NSEvent.pressedMouseButtons == 0 else { return }
-            self?.rest(on: id())
+            repeat { try? await Task.sleep(for: .milliseconds(150)) } while !Task.isCancelled && NSEvent.pressedMouseButtons != 0
+            if !Task.isCancelled { self?.rest(on: id()) }
         }
     }
 
@@ -121,13 +125,14 @@ struct DrawnRow<Parts: View, Waiting: View>: View {
 
     var body: some View {
         // The real parts, for their tooltips, only under a pointer at rest.
-        if pointer.row(id).isResting {
+        let resting = pointer.row(id)
+        if resting.isResting {
             parts()
                 .padding(.leading, FontListRow.inset)
                 .padding(.trailing, FontListRow.spacing)
         } else {
             let sizes = columns.map { widths[$0] ?? $0.defaultWidth }
-            RowCanvas(cells: columns.map(cell), toggle: toggle, hasArrow: isExpanded != nil, dots: dots, tag: tag, height: height,
+            RowCanvas(resting: resting, cells: columns.map(cell), toggle: toggle, hasArrow: isExpanded != nil, dots: dots, tag: tag, height: height,
                       widths: RowWidths(values: sizes), knob: toggle.position.knob, angle: isExpanded == true ? 90 : 0)
                 .animation(.snappy(duration: 0.15), value: toggle.position)
                 .overlay(alignment: .leading) {
@@ -167,6 +172,8 @@ private extension SwitchPosition {
 }
 
 struct RowCanvas: View, Animatable {
+    // Held only here: the pointer knows its rows weakly, or it would keep one for every row ever shown.
+    let resting: RestingPointer.Row
     let cells: [RowCell]
     let toggle: RowSwitch
     let hasArrow: Bool
@@ -221,10 +228,11 @@ struct RowCanvas: View, Animatable {
         case .empty: break
         case .toggle: drawSwitch(in: CGRect(origin: CGPoint(x: rect.minX, y: (height - Self.switchSize.height) / 2), size: Self.switchSize), context)
         case .text(let text, let indent): draw(text, at: rect.minX + indent, width: rect.width - indent, context, scale: scale)
-        case .ending(let text, let plain, let isMonospaced):
+        case .ending(let text, let isMonospaced, let plus):
             func style(_ string: String) -> Text { (isMonospaced ? Text(string).monospacedDigit() : Text(string)).foregroundStyle(.secondary) }
-            let shown = Self.shortened(plain, to: rect.width) { context.resolve(style($0)).measure(in: Self.unlimited).width }
-            draw(shown == plain ? text : style(shown), at: rect.minX, width: rect.width, context, scale: scale)
+            func width(_ string: String) -> CGFloat { context.resolve(style(string)).measure(in: Self.unlimited).width }
+            let shown = style(Self.shortened(text, to: rect.width - (plus ? width("+") : 0), fits: width))
+            draw(plus ? Text("\(shown)\(style("+").foregroundStyle(Color.accentColor))") : shown, at: rect.minX, width: rect.width, context, scale: scale)
         case .name(let name, let count): drawName(name, count: count, in: rect, context, scale: scale)
         case .names(let names): drawNames(names, in: rect, context, scale: scale)
         case .format(let plain, let isVariable):
