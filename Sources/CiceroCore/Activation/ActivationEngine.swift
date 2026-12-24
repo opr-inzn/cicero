@@ -42,11 +42,18 @@ public struct CoreTextRegistrar: FontRegistrar {
         let ignored = Self.given(result.ignored, among: urls)
         let failed = Self.given(result.failed, among: urls)
         // A file turned off in macOS stays off when registered again, and so does a new one registered for good where a file turned off was a moment ago, until fontd notices the old one went.
-        let disabled = urls.filter { url in
+        let candidates = urls.filter { url in
             let path = url.path(percentEncoded: false)
             return !failed.contains(path) && (ignored.contains(path) || scope == .persistent) && !isActive(url)
         }
-        if !disabled.isEmpty { _ = await setEnabled(disabled, true) }
+        if !candidates.isEmpty {
+            let off = Self.offListPaths()
+            let disabled = candidates.filter { url in
+                let path = url.path(percentEncoded: false)
+                return ignored.contains(path) || off.contains(path) || LibraryScanner.linkedPaths(path).contains(where: off.contains)
+            }
+            if !disabled.isEmpty { _ = await setEnabled(disabled, true) }
+        }
         return failed.union(online)
     }
 
@@ -70,19 +77,25 @@ public struct CoreTextRegistrar: FontRegistrar {
 
     public func setEnabled(_ urls: [URL], _ enabled: Bool) async -> Set<String> {
         guard !urls.isEmpty else { return [] }
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+        let timedOut = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             let resumed = OSAllocatedUnfairLock(initialState: false)
-            let resume: @Sendable () -> Void = {
+            let resume: @Sendable (Bool) -> Void = { timedOut in
                 guard resumed.withLock({ let first = !$0; $0 = true; return first }) else { return }
-                continuation.resume()
+                continuation.resume(returning: timedOut)
             }
             DispatchQueue.global(qos: .userInitiated).async {
                 Self.setEnabledNow(urls, enabled)
-                resume()
+                resume(false)
             }
-            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.fontdTimeout(for: urls.count), execute: resume)
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.fontdTimeout(for: urls.count)) {
+                resume(true)
+            }
         }
-        var pending = urls.filter { Self.isActive($0) != enabled }
+        if timedOut {
+            return await Self.boundedPending(urls, enabled: enabled, timeout: 5)
+        }
+        let parentLinks = Self.parentLinkedPrefixes(for: urls)
+        var pending = urls.filter { Self.isActive($0, parentLinks: parentLinks) != enabled }
         let deadline = ContinuousClock.now + .seconds(1)
         var cancelled = false
         while !pending.isEmpty, ContinuousClock.now < deadline {
@@ -90,9 +103,27 @@ public struct CoreTextRegistrar: FontRegistrar {
                 cancelled = true
                 break
             }
-            pending = pending.filter { Self.isActive($0) != enabled }
+            pending = pending.filter { Self.isActive($0, parentLinks: parentLinks) != enabled }
         }
         return cancelled ? [] : Set(pending.map { $0.path(percentEncoded: false) })
+    }
+
+    private static func boundedPending(_ urls: [URL], enabled: Bool, timeout: TimeInterval) async -> Set<String> {
+        await withCheckedContinuation { continuation in
+            let resumed = OSAllocatedUnfairLock(initialState: false)
+            let resume: @Sendable (Set<String>) -> Void = { result in
+                guard resumed.withLock({ let first = !$0; $0 = true; return first }) else { return }
+                continuation.resume(returning: result)
+            }
+            let all = Set(urls.map { $0.path(percentEncoded: false) })
+            // Asking about each file takes fontd too, which may not answer either.
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout) { resume(all) }
+            DispatchQueue.global(qos: .utility).async {
+                let parentLinks = Self.parentLinkedPrefixes(for: urls)
+                let pending = urls.filter { Self.isActive($0, parentLinks: parentLinks) != enabled }
+                resume(Set(pending.map { $0.path(percentEncoded: false) }))
+            }
+        }
     }
 
     public func disableNow(_ urls: [URL]) {
@@ -106,18 +137,47 @@ public struct CoreTextRegistrar: FontRegistrar {
     }
 
     private static func setEnabledNow(_ urls: [URL], _ enabled: Bool) {
+        let parentLinks = parentLinkedPrefixes(for: urls)
         // Each font by its file and PostScript name, never the descriptors CoreText makes from the file: those would turn off every file with fonts of those names in the Fonts folders too.
-        let descriptors = urls.flatMap { url in
-            let paths = [url.path(percentEncoded: false)] + LibraryScanner.linkedPaths(url.path(percentEncoded: false)).sorted()
-            return (CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor] ?? []).flatMap { font -> [CTFontDescriptor] in
+        let names: @Sendable (URL) -> [(path: String, name: String)] = { url in
+            let path = url.path(percentEncoded: false)
+            let paths = [path] + linkedPaths(for: path, parentLinks: parentLinks)
+            return (CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor] ?? []).flatMap { font -> [(String, String)] in
                 guard let name = CTFontDescriptorCopyAttribute(font, kCTFontNameAttribute) as? String else { return [] }
-                return paths.map { path in
-                    CTFontDescriptorCreateWithAttributes([kCTFontURLAttribute: URL(fileURLWithPath: path), kCTFontNameAttribute: name] as CFDictionary)
-                }
+                return paths.map { ($0, name) }
             }
+        }
+        let pairs = urls.count > 4 ? urls.concurrentMap(names).flatMap { $0 } : urls.flatMap(names)
+        let descriptors = pairs.map {
+            CTFontDescriptorCreateWithAttributes([kCTFontURLAttribute: URL(fileURLWithPath: $0.path), kCTFontNameAttribute: $0.name] as CFDictionary)
         }
         guard !descriptors.isEmpty else { return }
         CTFontManagerEnableFontDescriptors(descriptors as CFArray, enabled)
+    }
+
+    private static func parentLinkedPrefixes(for urls: [URL]) -> [String: [String]] {
+        var result: [String: [String]] = [:]
+        for url in urls {
+            let parent = (url.path(percentEncoded: false) as NSString).deletingLastPathComponent
+            if result[parent] == nil {
+                result[parent] = LibraryScanner.linkedPaths(parent).sorted()
+            }
+        }
+        return result
+    }
+
+    private static func linkedPaths(for path: String, parentLinks: [String: [String]]) -> [String] {
+        var info = stat()
+        if lstat(path, &info) == 0, info.st_mode & S_IFMT != S_IFLNK {
+            let ns = path as NSString
+            let parent = ns.deletingLastPathComponent
+            if let prefixes = parentLinks[parent] {
+                guard !prefixes.isEmpty else { return [] }
+                let name = ns.lastPathComponent
+                return prefixes.map { ($0 as NSString).appendingPathComponent(name) }
+            }
+        }
+        return LibraryScanner.linkedPaths(path).sorted()
     }
 
     public func waitUntilForgotten(_ paths: [String], timeout: Duration, every: Duration) async -> Set<String> {
@@ -139,9 +199,21 @@ public struct CoreTextRegistrar: FontRegistrar {
         let domain = "com.apple.FontRegistry.user" as CFString
         CFPreferencesAppSynchronize(domain)
         let entries = CFPreferencesCopyAppValue("DisabledFonts" as CFString, domain) as? [String] ?? []
-        return Set(entries.compactMap { entry in
-            URL(string: entry.components(separatedBy: "#postscript-name=")[0])?.path(percentEncoded: false)
-        })
+        var raw = Set<Substring>()
+        raw.reserveCapacity(entries.count)
+        for entry in entries {
+            if let range = entry.range(of: "#postscript-name=", options: .backwards) {
+                raw.insert(entry[..<range.lowerBound])
+            } else {
+                raw.insert(entry[...])
+            }
+        }
+        var paths = Set<String>()
+        paths.reserveCapacity(raw.count)
+        for item in raw {
+            if let path = URL(string: String(item))?.path(percentEncoded: false) { paths.insert(path) }
+        }
+        return paths
     }
 
     public func activeFontURLs() -> [URL] {
@@ -160,6 +232,13 @@ public struct CoreTextRegistrar: FontRegistrar {
         if CTFontManagerGetScopeForURL(url as CFURL) != .none { return true }
         // CoreText knows a file registered through a symlink only by its path with the symlink resolved.
         return LibraryScanner.linkedPaths(url.path(percentEncoded: false)).contains { path in
+            CTFontManagerGetScopeForURL(URL(fileURLWithPath: path, isDirectory: false) as CFURL) != .none
+        }
+    }
+
+    private static func isActive(_ url: URL, parentLinks: [String: [String]]) -> Bool {
+        if CTFontManagerGetScopeForURL(url as CFURL) != .none { return true }
+        return linkedPaths(for: url.path(percentEncoded: false), parentLinks: parentLinks).contains { path in
             CTFontManagerGetScopeForURL(URL(fileURLWithPath: path, isDirectory: false) as CFURL) != .none
         }
     }

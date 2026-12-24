@@ -27,6 +27,10 @@ extension ActivationEngine {
         keptOff.withLock { $0[path] != nil }
     }
 
+    static func keptOffSnapshot() -> Set<String> {
+        keptOff.withLock { Set($0.keys) }
+    }
+
     var turningOffList: URL { locations.support.appendingPathComponent("turning-off.json", isDirectory: false) }
 
     // One for each call: an import, a Replace and a Put Back can move files in at the same time.
@@ -102,13 +106,14 @@ extension ActivationEngine {
             // Turned off only once macOS shows it on: before that, turning it off wouldn't stick.
             let untaken = await registerAndConfirm(paths, scope: .persistent)
             let stillOn = await registrar.setEnabled(paths.filter { !untaken.contains($0) && !on.contains($0) }.map(Self.url), false)
+            // macOS would turn on one it didn't take as soon as it noticed it, and one that won't go off is on.
+            let toUnregister = moved.filter { stillOn.contains($0.to) }.map { Self.url($0.to) }
+            if !toUnregister.isEmpty { _ = await registrar.unregister(toUnregister, scope: .persistent) }
             for (from, to) in moved {
                 guard untaken.contains(to) || stillOn.contains(to) else {
                     placed[from] = to
                     continue
                 }
-                // macOS would turn on one it didn't take as soon as it noticed it, and one that won't go off is on.
-                if stillOn.contains(to) { _ = await registrar.unregister([Self.url(to)], scope: .persistent) }
                 try? move(Self.url(to), to: Self.url(from), preservingDateAdded: preservingDateAdded)
                 failed.append(from)
             }
@@ -351,11 +356,13 @@ extension ActivationEngine {
                 runStaging = folder
                 var usedInRun = Set<String>()
                 var collisionIndex = 0
+                var batchesSinceLook = 0
                 for start in stride(from: 0, to: toFontsFolder.count, by: Self.offBatchSize) {
                     if Task.isCancelled { break }
-                    if ContinuousClock.now - lastLook > Self.lookAgainEvery {
+                    if batchesSinceLook >= 2, ContinuousClock.now - lastLook > Self.lookAgainEvery {
                         await turnOffAgain(intoFontsFolderSoFar, state: &lookedAt)
                         lastLook = .now
+                        batchesSinceLook = 0
                     }
                     if start > 0 || done > 0 { progress(done, total) }
                     let slice = Array(toFontsFolder[start..<min(start + Self.offBatchSize, toFontsFolder.count)])
@@ -412,6 +419,7 @@ extension ActivationEngine {
                     for staged in moved.failed {
                         if let source = sources[staged], let destination = intoFontsFolder[staged] { again[staged] = (destination, source) }
                     }
+                    batchesSinceLook += 1
                     done += slice.count
                 }
             }
@@ -444,7 +452,7 @@ extension ActivationEngine {
             await Task {
                 var lookedAt = earlier
                 if !turningOff.isEmpty { _ = await engine.registrar.setEnabled(turningOff.map(Self.url), false) }
-                await engine.turnOffAtLast(paths, state: &lookedAt)
+                await engine.turnOffAtLast(paths, state: &lookedAt, cancelled: cancelled)
             }.value
         }
         for (path, original) in plan.sameAs { if let copy = placed[original] { placed[path] = copy } }
@@ -460,15 +468,19 @@ extension ActivationEngine {
     static let lookingAtMost = 500
     static let registeringAgainAtMost = 3
     static let lastLookAtMost: Duration = .seconds(120)
+    static let cancelledLastLookAtMost: Duration = .seconds(15)
     static let watchAfterwards: Duration = .seconds(180)
 
     struct TurnOffAgain: Sendable {
         var settled = Set<String>()
+        var confirmedOff = Set<String>()
         var tries: [String: Int] = [:]
     }
 
-    func turnOffAtLast(_ paths: [String], state: inout TurnOffAgain) async {
-        let deadline = ContinuousClock.now + Self.lastLookAtMost
+    func turnOffAtLast(_ paths: [String], state: inout TurnOffAgain, cancelled: Bool = false) async {
+        state.confirmedOff.removeAll(keepingCapacity: true)
+        let limit = cancelled ? Self.cancelledLastLookAtMost : Self.lastLookAtMost
+        let deadline = ContinuousClock.now + limit
         while await turnOffAgain(paths, state: &state, atMost: .max) > 0, ContinuousClock.now < deadline, !Task.isCancelled {
             do { try await Task.sleep(for: .seconds(3)) } catch { break }
         }
@@ -479,6 +491,7 @@ extension ActivationEngine {
             let end = ContinuousClock.now + Self.watchAfterwards
             while ContinuousClock.now < end {
                 try? await Task.sleep(for: .seconds(10))
+                state.confirmedOff.removeAll(keepingCapacity: true)
                 await engine.turnOffAgain(paths, state: &state, atMost: .max)
             }
             Self.letGoOfKeptOff(paths)
@@ -487,23 +500,53 @@ extension ActivationEngine {
 
     @discardableResult
     func turnOffAgain(_ paths: [String], state: inout TurnOffAgain, atMost: Int = Self.lookingAtMost) async -> Int {
-        let paths = paths.filter(Self.isKeptOff)
-        guard !paths.isEmpty else { return 0 }
+        let kept = Self.keptOffSnapshot()
+        guard !kept.isEmpty else { return 0 }
         let off = registrar.offFontPaths()
         // An empty list means it couldn't be read: the files turned off are on it.
         guard !off.isEmpty else { return 0 }
-        let settled = state.settled
-        let unlisted = Array(paths.lazy.filter { path in
-            !settled.contains(path) && !off.contains(path) && !LibraryScanner.linkedPaths(path).contains(where: off.contains)
-                && FileManager.default.fileExists(atPath: path)
-        }.prefix(atMost))
+        let userFontsPrefix = locations.userFonts.path + "/"
+        let userFontsAliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
+        func isListedOff(_ path: String) -> Bool {
+            if off.contains(path) { return true }
+            if path.hasPrefix(userFontsPrefix) {
+                let tail = path.dropFirst(userFontsPrefix.count)
+                return userFontsAliases.contains { off.contains($0 + tail) }
+            }
+            return LibraryScanner.linkedPaths(path).contains(where: off.contains)
+        }
+        var unlisted: [String] = []
+        let fm = FileManager.default
+        for path in paths {
+            guard kept.contains(path), !state.settled.contains(path), !state.confirmedOff.contains(path) else { continue }
+            if isListedOff(path) {
+                state.confirmedOff.insert(path)
+                continue
+            }
+            guard fm.fileExists(atPath: path) else {
+                state.settled.insert(path)
+                continue
+            }
+            unlisted.append(path)
+            if unlisted.count >= atMost { break }
+        }
         guard !unlisted.isEmpty else { return 0 }
         let on = unlisted.filter { registrar.isActive(Self.url($0)) }
-        let unregistered = unlisted.filter { !on.contains($0) && state.tries[$0, default: 0] < Self.registeringAgainAtMost }
-        for path in unregistered { state.tries[path, default: 0] += 1 }
+        let onSet = Set(on)
+        var unregistered: [String] = []
+        for path in unlisted where !onSet.contains(path) {
+            let tries = state.tries[path, default: 0]
+            if tries < Self.registeringAgainAtMost {
+                state.tries[path] = tries + 1
+                unregistered.append(path)
+            } else {
+                state.settled.insert(path)
+            }
+        }
         // Turning off a file macOS doesn't have doesn't stick, so it's registered first.
         let taken = unregistered.isEmpty ? [] : await Set(unregistered).subtracting(registerAndConfirm(unregistered, scope: .persistent))
-        let turningOff = (on + unregistered.filter(taken.contains)).filter(Self.isKeptOff)
+        let stillKept = Self.keptOffSnapshot()
+        let turningOff = (on + unregistered.filter(taken.contains)).filter(stillKept.contains)
         guard !turningOff.isEmpty else { return unregistered.count }
         let stillOn = await registrar.setEnabled(turningOff.map(Self.url), false)
         state.settled.formUnion(unregistered.filter { taken.contains($0) && !stillOn.contains($0) })
