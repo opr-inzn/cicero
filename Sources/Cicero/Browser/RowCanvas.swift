@@ -265,13 +265,10 @@ struct RowCanvas: View, Animatable {
         context.opacity = alpha
         let size = rect.height - 3
         let circle = Path(ellipseIn: CGRect(x: rect.minX + 1.5 + knob * (rect.width - rect.height), y: rect.minY + 1.5, width: size, height: size))
-        func draw(_ context: GraphicsContext) {
-            var shadow = context
-            shadow.addFilter(.shadow(color: .black.opacity(0.25), radius: 0.5, y: 0.5, options: .shadowOnly))
-            shadow.fill(circle, with: .color(.white))
-            context.fill(circle, with: .color(.white))
-        }
-        if toggle.isEnabled { draw(context) } else { context.drawLayer { draw($0) } }
+        var shadow = context
+        shadow.addFilter(.shadow(color: .black.opacity(0.25), radius: 0.5, y: 0.5, options: .shadowOnly))
+        shadow.fill(circle, with: .color(.white))
+        context.fill(circle, with: .color(.white))
     }
 
     private func drawArrow(in rect: CGRect, _ context: GraphicsContext) {
