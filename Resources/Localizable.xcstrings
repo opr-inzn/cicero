@@ -4905,22 +4905,6 @@
         }
       }
     },
-    "Activate fonts temporarily by default": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schriften standardmäßig vorübergehend aktivieren"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Activer les polices temporairement par défaut"
-          }
-        }
-      }
-    },
     "Activate in %@ Only": {
       "localizations": {
         "de": {
@@ -12601,6 +12585,22 @@
         }
       }
     },
+    "Default activation": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standardaktivierung"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activation par défaut"
+          }
+        }
+      }
+    },
     "Delete": {
       "localizations": {
         "de": {
@@ -15505,22 +15505,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Polices utilisées dans « %@ » présentes dans votre bibliothèque."
-          }
-        }
-      }
-    },
-    "Fonts you activate turn off again when Cicero quits. To keep one on, choose Activate Permanently.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schriften, die Sie aktivieren, werden beim Beenden von Cicero wieder deaktiviert. Damit eine Schrift aktiv bleibt, wählen Sie „Dauerhaft aktivieren“."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les polices que vous activez se désactivent à la fermeture de Cicero. Pour qu’une police reste active, choisissez « Activer définitivement »."
           }
         }
       }
@@ -21719,6 +21703,22 @@
         }
       }
     },
+    "Permanent": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dauerhaft"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Définitive"
+          }
+        }
+      }
+    },
     "Petite Capitals": {
       "localizations": {
         "de": {
@@ -25829,6 +25829,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Temporaires"
+          }
+        }
+      }
+    },
+    "Temporary Activation": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorübergehend"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temporaire"
           }
         }
       }

@@ -20,7 +20,7 @@
 | ⌘+ | **View → Zoom In** (the Compare window, or a font page’s glyphs) |
 | ⌘− | **View → Zoom Out** (the Compare window, or a font page’s glyphs) |
 | ⌘↩ | **Fonts → Activate** |
-| ⌥⌘↩ | **Fonts → Activate Temporarily**, or **Activate Permanently** with **Activate fonts temporarily by default** on in **Preferences → General** |
+| ⌥⌘↩ | **Fonts → Activate Temporarily**, or **Activate Permanently** with **Default activation** set to **Temporary** in **Preferences → General** |
 | ⌫ | **Fonts → Deactivate** |
 | ⌘Y | **Fonts → Quick Look** |
 | ⌘O or ⌘↓ | **Fonts → Open** (one family selected) |

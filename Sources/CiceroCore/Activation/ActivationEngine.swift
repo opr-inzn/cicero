@@ -518,15 +518,25 @@ public struct ActivationEngine: Sendable {
 
     @concurrent
     public func switchCopies(_ switches: [CopySwitch], method: InstallMethod, records: ActivationRecords,
-                             trashingCopies: Bool = true) async -> ActivationResult {
+                             trashingCopies: Bool = true, temporarily: Bool = false) async -> ActivationResult {
         let origins = records.installedCopies
         var moved: [String: String] = [:]
         let off = await deactivate(switches.flatMap(\.others), records: records, trashingCopies: trashingCopies, moved: &moved)
-        let on = await activate(switches.compactMap(\.target), method: method, records: off.records)
+        let targets = switches.compactMap(\.target)
+        let permanentPaths = Set(switches.filter { !temporarily || $0.replacesPermanent }.compactMap(\.target?.face.path))
+        let untilQuit = targets.filter { !permanentPaths.contains($0.face.path) }
+        var on = await activate(targets.filter { permanentPaths.contains($0.face.path) }, method: method, records: off.records)
+        if !untilQuit.isEmpty {
+            let more = await activateTemporarily(untilQuit, records: on.records)
+            on.records = more.records
+            on.succeeded += more.succeeded
+            on.failed += more.failed
+        }
         var result = ActivationResult(records: on.records, succeeded: on.succeeded, failed: off.failed + on.failed, message: String(localized: "Switched"))
         let stuck = Set(on.failed)
-        let restoring = switches.filter { $0.target.map { stuck.contains($0.face.path) } ?? false }
-            .flatMap(\.others).filter { !off.failed.contains($0.face.path) }
+        let undone = switches.filter { $0.target.map { stuck.contains($0.face.path) } ?? false }
+        let restoring = undone.flatMap(\.others).filter { !off.failed.contains($0.face.path) }
+            + undone.compactMap(\.target).filter { $0.state.temporaryScope != nil }
         if !restoring.isEmpty {
             let restored = await restore(restoring, origins: origins, moved: moved, records: result.records)
             result.records = restored.records

@@ -503,7 +503,8 @@ extension AppModel {
         afterDownloading(request.plan.switches.compactMap(\.target?.face.path), to: .turnOn) { [self] in
             let operation = expect(request.plan.styles, at: .on)
             enqueue { model in
-                var result = await model.engine.switchCopies(request.plan.switches, method: .inPlace, records: model.data.records)
+                var result = await model.engine.switchCopies(request.plan.switches, method: .inPlace, records: model.data.records,
+                                                                     temporarily: model.data.activatesTemporarily)
                 if result.failed.isEmpty {
                     result.message = request.plan.leavesOtherCopiesOn
                         ? String(localized: "Using copies from \(request.source). Another copy is still active outside Cicero, so apps may use it instead")
