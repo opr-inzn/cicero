@@ -3,7 +3,31 @@ import CiceroCore
 import Network
 import SystemConfiguration
 
+extension SyncFlow.Indicator {
+    var title: String {
+        switch self {
+        case .synced: String(localized: "Synced")
+        case .syncing: String(localized: "Syncing…")
+        case .waiting: String(localized: "Waiting to sync")
+        case .upload: String(localized: "Waiting for iCloud Drive")
+        case .problem: String(localized: "Check Sync")
+        }
+    }
+}
+
 extension AppModel: SyncHost {
+    var syncIndicator: SyncFlow.Indicator? { sync.indicator(waiting: waitingForLibrary != nil) }
+
+    var syncDetail: String? {
+        if let path = waitingForLibrary {
+            return String(localized: "Waiting for Cicero’s Library to arrive in “\((SyncPlace.displayPath(path) as NSString).lastPathComponent)”.")
+        }
+        if let syncMessage { return syncMessage }
+        guard let last = sync.lastExchange else { return nil }
+        let time = last.formatted(.relative(presentation: .named))
+        return sync.macs.isEmpty ? time : String(localized: "\(time) with \(sync.macs.listed())")
+    }
+
     func openSync(modified: Date?, whole: Bool) {
         let name = SCDynamicStoreCopyComputerName(nil, nil) as String? ?? ProcessInfo.processInfo.hostName
         let service = LibrarySync(support: locations.support, hardware: ThisMac.hardware, name: name)

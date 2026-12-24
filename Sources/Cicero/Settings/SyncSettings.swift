@@ -12,24 +12,25 @@ struct SyncSettings: View {
     private var waiting: Bool { checking || flow.busy || model.job != nil || model.isWorking || model.trashPlan != nil }
 
     var body: some View {
-        if let path = model.waitingForLibrary {
+        if model.waitingForLibrary != nil, let state = model.syncIndicator, let detail = model.syncDetail {
             LabeledContent {
                 Button(String(localized: "Stop Waiting")) { model.stopWaitingForLibrary() }
             } label: {
-                Text(String(localized: "Waiting for Cicero’s Library to arrive in “\((SyncPlace.displayPath(path) as NSString).lastPathComponent)”."))
+                Text(state.title)
+                Text(detail)
             }
         }
         Group {
             if flow.on || UserDefaults.standard.bool(forKey: "sync.hasRecord") && model.data.fontLibrary != nil {
                 Toggle(isOn: Binding(get: { flow.on }, set: { run($0 ? .start : .stop) })) {
                     Text(String(localized: "Sync across Macs"))
-                    if flow.on && flow.status == .problem(.folderMissing) {
-                        Text(String(localized: "Can’t find Cicero’s Library. Your changes are kept and sync once it’s back."))
-                    } else if flow.on && model.syncMessage == nil {
-                        let state = flow.busy ? String(localized: "Syncing…") : flow.lastExchange == nil ? String(localized: "Waiting to sync") : String(localized: "Up to date")
-                        let time = flow.lastExchange.map { $0.formatted(.relative(presentation: .named)) }
-                        let macs = flow.macs.isEmpty ? nil : String(localized: "with \(flow.macs.listed())")
-                        Text([state, time, macs].compactMap { $0 }.joined(separator: " · "))
+                    if let state = model.syncIndicator, model.waitingForLibrary == nil {
+                        if state == .problem {
+                            Text(state.title)
+                            if flow.status == .problem(.folderMissing), let message = model.syncMessage { Text(message) }
+                        } else {
+                            Text([state.title, model.syncDetail].compactMap { $0 }.joined(separator: " · "))
+                        }
                     }
                 }
             } else {

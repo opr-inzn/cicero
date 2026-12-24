@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
     @Environment(Updates.self) private var updates
-    @Environment(\.openSettings) private var openSettings
+    @State private var roomForSync = true
     @State private var pendingSelection: Set<SidebarItem>?
     @State private var pace = SelectionPace()
     @State private var highlight = SidebarHighlight()
@@ -14,6 +14,7 @@ struct SidebarView: View {
     @State private var fit = SidebarFit()
 
     var body: some View {
+        let indicator = roomForSync || updates.offeredVersion == nil ? model.syncIndicator : nil
         let shown = pendingSelection ?? model.selectedItems
         // The rows are a view of their own: a list's selection updates whatever makes the list, and this way that's just this, not every section and row.
         List(selection: Binding(get: { shown }, set: select)) {
@@ -32,23 +33,18 @@ struct SidebarView: View {
                     .allowsHitTesting(false)
             }
         }
-        .softBottomScrollEdge(updates.offeredVersion != nil)
+        .softBottomScrollEdge(updates.offeredVersion != nil || indicator != nil)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
-                if let message = model.syncMessage {
-                    Button {
-                        updates.showsGeneralSettings = true
-                        openSettings()
-                    } label: {
-                        Label("Check Sync", systemImage: "exclamationmark.triangle")
-                    }
-                    .buttonStyle(.plain)
-                    .padding(8)
-                    .help(message)
+                if let indicator {
+                    SidebarSyncButton(state: indicator)
+                        .padding(.bottom, 10)
                 }
                 SidebarUpdateButton()
             }
+            .animation(.default, value: updates.offeredVersion)
         }
+        .onGeometryChange(for: Bool.self) { $0.size.height >= 620 } action: { roomForSync = $0 }
         .background { SidebarSnapReader(fit: fit) }
         .onAppear(perform: takeFolderDrops)
         .onChange(of: shown, initial: true) { highlight.selected = shown }
@@ -91,6 +87,65 @@ struct SidebarView: View {
             pendingSelection = nil
             model.selectSidebarItems(items)
         }
+    }
+}
+
+private struct SidebarSyncButton: View {
+    @Environment(AppModel.self) private var model
+    @Environment(Updates.self) private var updates
+    @Environment(\.openSettings) private var openSettings
+    @Environment(\.appearsActive) private var appearsActive
+    @State private var hovered = false
+    @State private var showTip = false
+    let state: SyncFlow.Indicator
+
+    private var symbol: String {
+        switch state {
+        case .synced: "checkmark.icloud"
+        case .syncing: "arrow.triangle.2.circlepath"
+        case .waiting, .upload: "icloud"
+        case .problem: "exclamationmark.triangle"
+        }
+    }
+
+    var body: some View {
+        Button {
+            updates.showsGeneralSettings = true
+            openSettings()
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: symbol).frame(width: 17)
+                Text(state.title).lineLimit(1)
+            }
+            .font(.callout)
+            .foregroundStyle(state == .problem ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: 28)
+            .background(.primary.opacity(hovered ? 0.07 : 0), in: RoundedRectangle(cornerRadius: 7))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
+        .task(id: hovered) {
+            showTip = false
+            guard hovered else { return }
+            try? await Task.sleep(for: .milliseconds(500))
+            if !Task.isCancelled { showTip = true }
+        }
+        .overlay(alignment: .bottomLeading) {
+            if appearsActive, hovered, showTip, !updates.showsReadyNotes, let detail = model.syncDetail {
+                Text(detail)
+                    .font(.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(6)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
+                    .shadow(color: .black.opacity(0.16), radius: 3)
+                    .offset(y: -33)
+                    .allowsHitTesting(false)
+            }
+        }
+        .padding(.horizontal, 10)
     }
 }
 
