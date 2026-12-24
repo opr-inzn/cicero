@@ -621,7 +621,7 @@ public struct ActivationEngine: Sendable {
     }
 
     public static func removeVerifiedDuplicate(_ path: String, keeping twin: String) -> Bool {
-        guard !isProtected(path), isIdenticalCopy(path, of: twin) else { return false }
+        guard !isProtected(path), OfficeCopy.volumeUUID(for: path) != nil, OfficeCopy.volumeUUID(for: twin) != nil, isIdenticalCopy(path, of: twin) else { return false }
         let holding = Self.url(path).deletingLastPathComponent().appendingPathComponent(".cicero-rm-\(UUID().uuidString)", isDirectory: false).path
         guard renameExclusively(path, to: holding) else { return false }
         var info = stat()
@@ -633,7 +633,7 @@ public struct ActivationEngine: Sendable {
 
     public static func trashVerifiedDuplicate(_ path: String, keeping twin: String, trash: (URL) -> Bool = { Trash.moves($0) }) -> Bool {
         let realCopy = LibraryScanner.realPath(path)
-        guard LibraryScanner.realPath(twin) != realCopy, isIdenticalCopy(path, of: twin) else { return false }
+        guard LibraryScanner.realPath(twin) != realCopy, OfficeCopy.volumeUUID(for: path) != nil, OfficeCopy.volumeUUID(for: twin) != nil, isIdenticalCopy(path, of: twin) else { return false }
         let url = Self.url(path), fm = FileManager.default
         let holdDir = url.deletingLastPathComponent().appendingPathComponent(".cicero-hold-\(UUID().uuidString)", isDirectory: true)
         guard (try? fm.createDirectory(at: holdDir, withIntermediateDirectories: false)) != nil else { return false }

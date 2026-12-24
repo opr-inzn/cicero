@@ -272,10 +272,10 @@ extension ActivationEngine {
     }
 
     struct RemovedOfficeItem: Sendable {
-        let source: String; let copy: OfficeCopy; let wasOn, replacing, deleteIfChanged: Bool
-        init(source: String, copy: OfficeCopy, wasOn: Bool, replacing: Bool, deleteIfChanged: Bool = false) {
-            self.source = source; self.copy = copy; self.wasOn = wasOn; self.replacing = replacing; self.deleteIfChanged = deleteIfChanged
-        }
+        let source: String
+        let copy: OfficeCopy
+        let wasOn: Bool
+        let replacing: Bool
     }
 
     private struct StagedOfficeItem: Sendable {
@@ -338,15 +338,10 @@ extension ActivationEngine {
             }
             // A file can be replaced while macOS unregisters it. Never delete its replacement.
             guard item.copy.owns(holding.path, in: userFonts) else { throw CocoaError(.fileReadUnknown) }
-            let deleteDirectly: Bool
-            if item.deleteIfChanged {
-                deleteDirectly = true
-            } else {
-                guard let stamp = SharedFontStamp(item.source) else { throw CocoaError(.fileReadUnknown) }
-                let sourceUUID = OfficeCopy.volumeUUID(for: item.source)
-                let sameVolume = sourceUUID != nil && (item.copy.sourceVolumeUUID == nil || item.copy.sourceVolumeUUID == sourceUUID)
-                deleteDirectly = (stamp.digest == item.copy.digest && sameVolume) || (item.replacing && !isLibrary)
-            }
+            let sourceUUID = OfficeCopy.volumeUUID(for: item.source)
+            let known = sourceUUID != nil && sourceUUID == item.copy.sourceVolumeUUID && OfficeCopy.volumeUUID(for: holding.path) != nil
+            let deleteDirectly = known && (Self.isIdenticalCopy(holding.path, of: item.source)
+                || (item.replacing && !isLibrary && SharedFontStamp(item.source) != nil))
             if deleteDirectly {
                 try runFileHook(hook, .removeCopy(path: holding.path), after: false)
                 try fm.removeItem(at: holding)
@@ -611,7 +606,6 @@ extension ActivationEngine {
                 officeID = nil
                 for item in toStage {
                     claimed.remove(item.destination.path.lowercased()); fail(item.info.source)
-                    if item.replacedCopy == nil, records.inPlace.contains(item.info.source), !item.info.originalActive { registerOriginals.append(item.info.source) }
                 }
             }
 
@@ -647,7 +641,6 @@ extension ActivationEngine {
                         if let staged = stagedResult.staged { stagedItems.append(staged) }
                         else {
                             claimed.remove(item.destination.path.lowercased()); fail(item.info.source)
-                            if item.replacedCopy == nil, records.inPlace.contains(item.info.source), !item.info.originalActive { registerOriginals.append(item.info.source) }
                         }
                     }
                     progress(min(total, processed + stagedItems.count / 2), total)
@@ -671,7 +664,6 @@ extension ActivationEngine {
                             try? fm.removeItem(at: item.staged)
                             claimed.remove(item.destination.path.lowercased())
                             fail(item.source)
-                            if item.replacedCopy == nil, records.inPlace.contains(item.source), !item.originalActive { registerOriginals.append(item.source) }
                         }
                     }
                     if !movedItems.isEmpty {
@@ -688,7 +680,7 @@ extension ActivationEngine {
                                 if let old = item.replacedCopy { retireAfterRenewal.append(RemovedOfficeItem(source: item.source, copy: old, wasOn: true, replacing: true)) }
                                 done += 1
                             } else {
-                                rollback.append(RemovedOfficeItem(source: item.source, copy: item.copy, wasOn: false, replacing: true, deleteIfChanged: true))
+                                rollback.append(RemovedOfficeItem(source: item.source, copy: item.copy, wasOn: false, replacing: false))
                                 fail(item.source)
                             }
                             processed += 1
@@ -698,17 +690,13 @@ extension ActivationEngine {
                             for item in confirmedOriginals where stuckOriginals.contains(item.source) && registrar.isActive(Self.url(item.source), scope: .persistent) {
                                 result.office[item.source] = item.replacedCopy
                                 retireAfterRenewal.removeAll { $0.source == item.source && $0.copy.path == item.replacedCopy?.path }
-                                rollback.append(RemovedOfficeItem(source: item.source, copy: item.copy, wasOn: false, replacing: true, deleteIfChanged: true))
+                                rollback.append(RemovedOfficeItem(source: item.source, copy: item.copy, wasOn: false, replacing: false))
                                 fail(item.source)
                             }
                         }
                         if !rollback.isEmpty {
                             for item in try await removeOfficeBatch(rollback) where item.removed {
                                 claimed.remove(item.item.copy.path.lowercased())
-                                if result.office[item.item.source] == nil, records.inPlace.contains(item.item.source),
-                                   bySource[item.item.source]?.originalActive != true, SharedFontStamp.Attributes(item.item.source) != nil {
-                                    registerOriginals.append(item.item.source)
-                                }
                             }
                         }
                     }
@@ -717,7 +705,12 @@ extension ActivationEngine {
             }
         }
 
-        let readyToRetire = retireAfterRenewal.filter { !failedSet.contains($0.source) }
+        let readyToRetire = retireAfterRenewal.filter { item in
+            guard !failedSet.contains(item.source), let new = result.office[item.source],
+                  new.path != item.copy.path, new.owns(new.path, in: userFonts), new.matchesContents(item.source),
+                  registrar.isActive(Self.url(new.path), scope: .persistent) else { return false }
+            return true
+        }
         if !readyToRetire.isEmpty {
             for outcome in try await removeOfficeBatch(readyToRetire) {
                 if outcome.removed { claimed.remove(outcome.item.copy.path.lowercased()) } else { fail(outcome.item.source) }
@@ -729,7 +722,7 @@ extension ActivationEngine {
             var undoCopies: [RemovedOfficeItem] = []
             for orig in stuckOriginals where registrar.isActive(Self.url(orig), scope: .persistent) {
                 if let copy = result.office[orig], copy.owns(copy.path, in: userFonts), registrar.isActive(Self.url(copy.path), scope: .persistent) {
-                    undoCopies.append(RemovedOfficeItem(source: orig, copy: copy, wasOn: false, replacing: true, deleteIfChanged: true))
+                    undoCopies.append(RemovedOfficeItem(source: orig, copy: copy, wasOn: false, replacing: false))
                     result.office[orig] = nil
                 }
                 fail(orig)
