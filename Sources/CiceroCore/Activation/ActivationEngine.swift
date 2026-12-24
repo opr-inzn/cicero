@@ -577,29 +577,6 @@ public struct ActivationEngine: Sendable {
     }
 
     @concurrent
-    public func install(_ paths: [String], moving: Bool = false, records: ActivationRecords) async -> ActivationResult {
-        var records = records
-        var failed: [String] = []
-        var copies: [PlacedCopy] = []
-        for path in Set(paths).sorted() {
-            do {
-                copies.append(try placeCopy(of: path, family: nil))
-            } catch {
-                failed.append(path)
-            }
-        }
-        let stuck = await registerAndConfirm(copies.map(\.destination), scope: .persistent)
-        let installed = keep(copies, stuck: stuck, records: &records, failed: &failed)
-        if moving { removeOriginals(of: installed) }
-        let message = Self.message("Installed", "install", succeeded: installed.count, failed: failed.count,
-                                   done: FontNames.describe(FontNames.fonts(inFiles: installed.map(\.destination))),
-                                   undone: FontNames.describe(FontNames.fonts(inFiles: failed)))
-        var result = ActivationResult(records: records, succeeded: installed.count, failed: failed, message: message)
-        result.placed = Dictionary(installed.map { ($0.source, $0.destination) }, uniquingKeysWith: { first, _ in first })
-        return await completingOffice(result, only: Set(result.placed.values))
-    }
-
-    @concurrent
     public func place(_ paths: [String], into folder: URL, named name: String, moving: Bool = false,
                       records: ActivationRecords) async -> ActivationResult {
         var failed: [String] = []
@@ -752,56 +729,6 @@ public struct ActivationEngine: Sendable {
         followRenamedOrigins(of: faces, records: &records)
         let versions = versionsToTurnOn(faces.map { installedCopy(of: $0, records: records) }, records: records)
         return (Self.uniqueByPath(versions).filter(\.canActivate), versions, Self.switches(Array(zip(faces.map(\.id), versions))))
-    }
-
-    @concurrent
-    public func switchCopies(_ switches: [CopySwitch], method: InstallMethod, records: ActivationRecords,
-                             trashingCopies: Bool = true) async -> ActivationResult {
-        let targets = switches.compactMap(\.target)
-        if (method == .copy && targets.contains { needsCopy($0, method: method, records: records) })
-            || switches.flatMap(\.others).contains(where: { $0.state.temporaryScope != nil }) {
-            let on = await activate(targets, method: method, records: records)
-            let onFailed = Set(on.failed)
-            let outgoing = switches.filter { $0.target.map { !onFailed.contains($0.face.path) } ?? true }.flatMap(\.others)
-            var moved: [String: String] = [:]
-            let off = outgoing.isEmpty ? ActivationResult(records: on.records, succeeded: 0, failed: [], message: "")
-                : await deactivate(outgoing, records: on.records, trashingCopies: trashingCopies, moved: &moved)
-            var result = ActivationResult(records: off.records, succeeded: on.succeeded, failed: on.failed + off.failed, message: String(localized: "Switched"))
-            result.officeConflicts = on.officeConflicts
-            if !result.failed.isEmpty { result.message = Self.message("Switched", "switch", succeeded: result.succeeded, failed: Set(result.failed).count) }
-            return result
-        }
-        var working = records, wishes: [String: UnsettledEntry] = [:], deps: [String: [String]] = [:], listed: [String: Set<String>] = [:]
-        for sw in switches {
-            let t = sw.target?.face.path
-            if let t { wishes[t] = UnsettledEntry.capture(t, wantOn: true) }
-            for other in sw.others where !other.isAdobeFonts {
-                let p = other.face.path
-                listed[p, default: []].formUnion(other.otherCopies)
-                if let t, !(deps[p]?.contains(t) ?? false) { deps[p, default: []].append(t) }
-            }
-        }
-        for other in switches.flatMap(\.others) where !other.isAdobeFonts && wishes[other.face.path]?.wantOn != true {
-            wishes[other.face.path] = UnsettledEntry.capture(other.face.path, wantOn: false, after: deps[other.face.path] ?? [])
-        }
-        working.unsettled.merge(wishes) { _, newer in newer }
-        let settled = await settle(Set(wishes.keys), records: working)
-        var finalRecords = settled.records
-        if trashingCopies {
-            for path in settled.confirmedOff where isSpareInstalledCopy(path, listed: listed[path] ?? [], records: finalRecords) {
-                if let origin = finalRecords.installedCopies[path], Self.trashVerifiedDuplicate(path, keeping: origin, trash: { didTrash($0) }) {
-                    finalRecords.installedCopies[path] = nil
-                }
-            }
-        }
-        let failed = settled.failed.filter { path in
-            guard let waitingOn = deps[path], !waitingOn.isEmpty else { return true }
-            return !waitingOn.contains(where: settled.failed.contains)
-        }.sorted()
-        var result = ActivationResult(records: finalRecords, succeeded: settled.confirmedOn.count, failed: failed,
-                                      message: failed.isEmpty ? String(localized: "Switched") : Self.message("Switched", "switch", succeeded: settled.confirmedOn.count, failed: failed.count))
-        result.officeConflicts = settled.officeConflicts
-        return result
     }
 
     @concurrent

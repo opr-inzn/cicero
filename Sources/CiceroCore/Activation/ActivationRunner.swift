@@ -2,6 +2,7 @@ import Foundation
 
 public enum ActivationCleanup: Hashable, Sendable {
     case installed(path: String, origin: String)
+    case failedInstall(path: String, source: String)
     case move(source: String, destination: String)
     case handoff(path: String, origin: String, destination: String)
 }
@@ -95,6 +96,9 @@ extension ActivationEngine {
             case let .installed(path, origin):
                 guard result.confirmedOff.contains(path), result.records.installedCopies[path] == origin,
                       !registrar.isActive(Self.url(path)), Self.trashVerifiedDuplicate(path, keeping: origin, trash: didTrash) else { continue }
+            case let .failedInstall(path, source):
+                guard result.failed.contains(path), !registrar.isActive(Self.url(path)),
+                      Self.removeVerifiedDuplicate(path, keeping: source) else { continue }
             case let .move(source, destination):
                 guard result.confirmedOn.contains(destination), Self.removeVerifiedDuplicate(source, keeping: destination) else { continue }
             case let .handoff(path, origin, destination):
@@ -168,5 +172,58 @@ extension UnsettledEntry {
     @concurrent
     public static func capture(_ paths: Set<String>, wantOn: Bool) async -> [String: Self] {
         Dictionary(uniqueKeysWithValues: Array(paths).concurrentMap { ($0, capture($0, wantOn: wantOn)) })
+    }
+}
+
+extension ActivationRunner {
+    @MainActor
+    public static func switchVersions(_ switches: [CopySwitch], trashingCopies: Bool, store: UserDataStore, engine: ActivationEngine,
+                                      current: () -> UserData, publish: (UserData) -> Void) async -> ActivationResult {
+        let origins = current().records.installedCopies
+        let targets = Set(switches.compactMap { $0.target?.face.path })
+        var dependencies: [String: Set<String>] = [:], cleanup = Set<ActivationCleanup>()
+        for change in switches {
+            for other in change.others where !other.isAdobeFonts && !targets.contains(other.face.path) {
+                let path = other.face.path
+                dependencies[path, default: []].formUnion([change.target?.face.path].compactMap { $0 })
+                if trashingCopies, let origin = origins[path], other.otherCopies.contains(origin) {
+                    cleanup.insert(.installed(path: path, origin: origin))
+                }
+            }
+        }
+        var wishes = await UnsettledEntry.capture(targets, wantOn: true)
+        for (path, var entry) in await UnsettledEntry.capture(Set(dependencies.keys), wantOn: false) {
+            entry.after = dependencies[path]?.sorted() ?? []
+            wishes[path] = entry
+        }
+        let outcome = await run(wishes, store: store, engine: engine, current: current, publish: publish, cleanup: Array(cleanup))
+        let result = outcome.result
+        return ActivationResult(records: current().records, succeeded: result.confirmedOn.count, failed: result.failed.sorted(),
+                                message: result.failed.isEmpty ? String(localized: "Switched") : result.message)
+    }
+
+    @MainActor
+    public static func install(_ paths: [String], moving: Bool, store: UserDataStore, engine: ActivationEngine,
+                               current: () -> UserData, publish: (UserData) -> Void) async -> ActivationResult {
+        guard await store.prepareForActivation() else {
+            return ActivationResult(records: current().records, succeeded: 0, failed: paths, message: String(localized: "Couldn’t back up the setup before installing fonts."))
+        }
+        let placement = await engine.placeForInstall(paths)
+        let wishes = await UnsettledEntry.capture(Set(placement.placed.values), wantOn: true)
+        var cleanup: [ActivationCleanup] = []
+        for (source, path) in placement.placed {
+            if moving { cleanup.append(.move(source: source, destination: path)) }
+            if placement.new.contains(path) { cleanup.append(.failedInstall(path: path, source: source)) }
+        }
+        let outcome = await run(wishes, store: store, engine: engine, current: current, publish: publish, cleanup: cleanup)
+        let placed = placement.placed.filter { outcome.result.confirmedOn.contains($0.value) }
+        let failed = paths.filter { placed[$0] == nil }
+        let message = await Task.detached {
+            ActivationEngine.installMessage(placed: Array(placed.values), failed: failed)
+        }.value
+        var result = ActivationResult(records: current().records, succeeded: placed.count, failed: failed,
+                                      message: outcome.saved ? message : outcome.result.message)
+        result.placed = placed
+        return result
     }
 }

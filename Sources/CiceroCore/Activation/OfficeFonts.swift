@@ -220,25 +220,6 @@ extension ActivationEngine {
         guard outcomes.first?.removed == true else { throw CocoaError(.fileWriteUnknown) }
     }
 
-    public func repairOffice(_ enabled: Bool, records: ActivationRecords, journal: ActivationJournal?) async -> ActivationResult {
-        var paths = Set<String>()
-        if !enabled {
-            paths.formUnion(records.office.keys)
-        } else {
-            for (source, copy) in records.office where !copy.matchesForScan() { paths.insert(source) }
-        }
-        let pending = officeEntries(excluding: records, recovering: true)
-        var repaired = records
-        adopt(pending, into: &repaired)
-        paths.formUnion(pending.keys)
-        guard !paths.isEmpty || repaired != records else {
-            return ActivationResult(records: records, succeeded: 0, failed: [], message: "")
-        }
-        return paths.isEmpty
-            ? ActivationResult(records: repaired, succeeded: 0, failed: [], message: "")
-            : await updateOffice(enabled, records: repaired, only: paths) { _, _ in }
-    }
-
     private func adopt(_ pending: [String: OfficeCopy], into records: inout ActivationRecords, anyLocation: Bool = false) {
         for (source, copy) in pending {
             guard copy.owns(copy.path, in: locations.userFonts) else { continue }

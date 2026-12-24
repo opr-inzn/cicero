@@ -128,64 +128,12 @@ extension AppModel {
     }
 
     func runWantedSwitch(_ switches: [CopySwitch], trashingCopies: Bool) async -> ActivationResult {
-        var wishes: [String: UnsettledEntry] = [:], deps: [String: [String]] = [:], listed: [String: Set<String>] = [:]
-        for sw in switches {
-            if let target = sw.target?.face.path { wishes[target] = UnsettledEntry.capture(target, wantOn: true) }
-            for other in sw.others where !other.isAdobeFonts {
-                let p = other.face.path
-                listed[p, default: []].formUnion(other.otherCopies)
-                if let target = sw.target?.face.path, !(deps[p]?.contains(target) ?? false) { deps[p, default: []].append(target) }
-            }
-        }
-        for other in switches.flatMap(\.others) where !other.isAdobeFonts && wishes[other.face.path]?.wantOn != true {
-            wishes[other.face.path] = UnsettledEntry.capture(other.face.path, wantOn: false, after: deps[other.face.path] ?? [])
-        }
-        guard let outcome = await applyWanted(wishes) else {
-            return ActivationResult(records: data.records, succeeded: 0, failed: wishes.keys.sorted(), message: "")
-        }
-        let s = outcome.result
-        if trashingCopies && outcome.saved {
-            let origins = data.records.installedCopies
-            let cleaned = s.confirmedOff.filter { path in
-                origins[path].map { listed[path]?.contains($0) == true && ActivationEngine.trashVerifiedDuplicate(path, keeping: $0) } == true
-            }
-            if !cleaned.isEmpty {
-                var updated = data
-                for path in cleaned { updated.records.installedCopies[path] = nil }
-                data = updated
-                _ = await store.flushDurably()
-            }
-        }
-        var result = ActivationResult(records: data.records, succeeded: s.confirmedOn.count, failed: s.failed.sorted(),
-                                      message: s.failed.isEmpty ? String(localized: "Switched") : s.message)
-        result.officeConflicts = s.officeConflicts
-        return result
+        await ActivationRunner.switchVersions(switches, trashingCopies: trashingCopies, store: store, engine: engine,
+                                              current: { self.data }, publish: publishActivation)
     }
 
     func runWantedInstall(_ paths: [String], moving: Bool) async -> ActivationResult {
-        let placedResult = await engine.placeForInstall(paths)
-        var failed = placedResult.failed
-        let sourceByDest = Dictionary(placedResult.placed.map { ($0.value, $0.key) }, uniquingKeysWith: { f, _ in f })
-        let wishes = Dictionary(placedResult.placed.values.map { ($0, UnsettledEntry.capture($0, wantOn: true)) }, uniquingKeysWith: { _, n in n })
-        guard let outcome = await applyWanted(wishes) else {
-            for dest in placedResult.new { if let src = sourceByDest[dest] { _ = ActivationEngine.removeVerifiedDuplicate(dest, keeping: src) } }
-            return ActivationResult(records: data.records, succeeded: 0, failed: paths, message: "")
-        }
-        var placed: [String: String] = [:]
-        for (source, dest) in placedResult.placed {
-            if outcome.result.confirmedOn.contains(dest) {
-                placed[source] = dest
-                if moving && outcome.saved { _ = ActivationEngine.removeVerifiedDuplicate(source, keeping: dest) }
-            } else {
-                failed.append(source)
-                if placedResult.new.contains(dest) { _ = ActivationEngine.removeVerifiedDuplicate(dest, keeping: source) }
-            }
-        }
-        var result = ActivationResult(records: data.records, succeeded: placed.count, failed: failed,
-                                      message: ActivationEngine.installMessage(placed: Array(placed.values), failed: failed))
-        result.placed = placed
-        result.officeConflicts = outcome.result.officeConflicts
-        return result
+        await ActivationRunner.install(paths, moving: moving, store: store, engine: engine, current: { self.data }, publish: publishActivation)
     }
 
     func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil) {
