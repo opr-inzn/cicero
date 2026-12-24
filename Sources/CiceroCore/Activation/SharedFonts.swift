@@ -2,17 +2,17 @@ import CryptoKit
 import Foundation
 
 public struct SharedFileWait {
-    private var since: [String: ContinuousClock.Instant] = [:]
+    private var since: [String: SuspendingClock.Instant] = [:]
 
     public init() {}
 
-    public mutating func confirmed(_ missing: Set<String>, at now: ContinuousClock.Instant = .now) -> Set<String> {
+    public mutating func confirmed(_ missing: Set<String>, at now: SuspendingClock.Instant = .now) -> Set<String> {
         since = since.filter { missing.contains($0.key) }
         for path in missing where since[path] == nil { since[path] = now }
         return missing.filter { now - (since[$0] ?? now) >= .seconds(15) }
     }
 
-    public func nextCheck(excluding confirmed: Set<String>) -> ContinuousClock.Instant? {
+    public func nextCheck(excluding confirmed: Set<String>) -> SuspendingClock.Instant? {
         since.compactMap { confirmed.contains($0.key) ? nil : $0.value }.min().map { $0 + .seconds(15) }
     }
 }

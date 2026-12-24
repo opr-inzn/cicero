@@ -120,10 +120,10 @@ extension AppModel: SyncHost {
         }
     }
 
-    private func recheckSharedFiles(_ paths: Set<String>, root: String, at deadline: ContinuousClock.Instant) {
+    private func recheckSharedFiles(_ paths: Set<String>, root: String, at deadline: SuspendingClock.Instant) {
         sharedRecheck?.cancel()
         sharedRecheck = Task { [weak self] in
-            try? await Task.sleep(until: deadline, clock: .continuous)
+            try? await Task.sleep(until: deadline, clock: .suspending)
             guard !Task.isCancelled, let self, data.fontLibrary?.path == root else { return }
             sharedRecheck = nil
             rescan(changes: paths)
