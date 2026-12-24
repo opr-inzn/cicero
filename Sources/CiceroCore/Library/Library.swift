@@ -1831,7 +1831,13 @@ public final class LibraryScanner: Sendable {
         let grouped = byFamily, read = stamps
         let (last, restored, before, reread) = state.withLock { ($0.last?.library, $0.restored, $0.lastStamps, $0.readBeforeBuilt) }
         @Sendable func isUntouched(_ faces: [LibraryFace]) -> Bool {
-            faces.allSatisfy { !parsed.contains($0.face.path) && (last == nil ? !reread.contains($0.face.path) : read[$0.id] == before[$0.face.path]) }
+            faces.allSatisfy { face in
+                let path = face.face.path
+                guard !parsed.contains(path) else { return false }
+                if last == nil { return !reread.contains(path) }
+                if let stamp = before[path] { return read[face.id] == stamp }
+                return reach.onlineOnlyPaths.contains(path)
+            }
         }
         var families = Array(byFamily.keys).concurrentMap { name in
             let members = grouped[name]!
