@@ -50,12 +50,12 @@ extension AppModel {
                 alert.informativeText = String(localized: "The fonts need \(size). This disk has \(left) free.")
                 alert.addButton(withTitle: String(localized: "Download"))
                 alert.addButton(withTitle: String(localized: "Not Now"))
-                guard !isAskingToDownload, var front = NSApp.keyWindow ?? NSApp.mainWindow, front.isVisible, !front.isMiniaturized else {
+                guard !isAskingToDownload, let front = NSApp.keyWindow ?? NSApp.mainWindow,
+                      !(front is NSPanel), front.attachedSheet == nil, front.isVisible, !front.isMiniaturized else {
                     pendingDownload = manual
                     waitingForWindow = true
                     return
                 }
-                while let sheet = front.attachedSheet { front = sheet }
                 isAskingToDownload = true
                 spaceSheet = alert.window
                 let response = await alert.beginSheetModal(for: front)

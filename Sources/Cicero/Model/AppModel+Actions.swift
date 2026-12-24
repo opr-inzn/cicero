@@ -663,6 +663,9 @@ extension AppModel {
                 sync.busy = false
                 if let waiting, waitingForLibrary == waiting { waitForLibrary(URL(fileURLWithPath: waiting)) }
             }
+            if (sharedMove || copy), !(await Reachability.waitForReads()) {
+                return showToast(String(localized: "Wait for the download to finish first"))
+            }
             let arrival = await SyncPlace.arriving(in: url, search: false)
             guard waitingForLibrary == waiting, data.fontLibrary?.url == current, job == nil else { return }
             let shared: URL?
@@ -1177,8 +1180,17 @@ extension AppModel {
     func downloadOnlineOnlyFonts(in scope: DownloadScope) {
         let paths = onlineOnlyFiles(in: scope)
         guard !paths.isEmpty else { return }
-        if scope.folder == WatchedFolder.fontLibraryID, sharedTask?.isCancelled == true {
-            pendingDownload = paths
+        if scope.folder == WatchedFolder.fontLibraryID, let task = sharedTask, task.isCancelled {
+            if scope.relativePath == nil {
+                pendingDownload = paths
+            } else {
+                let root = data.fontLibrary
+                Task {
+                    await task.value
+                    guard syncOn, !sharedPaused, data.fontLibrary?.url == root?.url else { return }
+                    downloadOnlineOnlyFonts(in: scope)
+                }
+            }
             return
         }
         guard downloadProgress(in: scope) == nil else { return }
@@ -1227,8 +1239,9 @@ extension AppModel {
     private func download(_ online: (paths: [String], bytes: Int64), files kind: DownloadedFiles = .fontFiles, to reason: DownloadReason,
                           progress: (@MainActor (DownloadProgress) -> Void)? = nil) async -> Bool {
         if reason == .turnOn, let batch = sharedBatch, !batch.paths.isDisjoint(with: online.paths) {
-            for path in online.paths where batch.paths.contains(path) {
-                guard await batch.prioritize(path) else { return false }
+            guard await batch.prioritize(online.paths).isEmpty else {
+                showToast(String(localized: "Couldn’t download the font file. Check your connection and try again"))
+                return false
             }
             let rest = online.paths.filter { !batch.paths.contains($0) }
             return await downloadFirst(rest, files: kind, to: reason, progress: progress)
@@ -1330,10 +1343,7 @@ extension AppModel {
     func downloadForCommand(_ paths: [String]) async -> (failed: [String], stopped: Bool)? {
         guard isNotDownloading(paths) else { return nil }
         if let batch = sharedBatch {
-            var failed = [String]()
-            for path in paths where batch.paths.contains(path) {
-                if !(await batch.prioritize(path)) { failed.append(path) }
-            }
+            let failed = await batch.prioritize(paths)
             let rest = paths.filter { !batch.paths.contains($0) }
             guard !rest.isEmpty else { return (failed, false) }
             let result = await trackedDownload(rest)

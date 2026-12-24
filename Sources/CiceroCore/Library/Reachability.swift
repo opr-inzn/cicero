@@ -270,6 +270,15 @@ public enum Reachability {
         return queue
     }()
 
+    public static func waitForReads() async -> Bool {
+        let deadline = ContinuousClock.now + .seconds(2)
+        while downloads.operationCount > 0 {
+            guard !Task.isCancelled, ContinuousClock.now < deadline else { return false }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return true
+    }
+
     @concurrent
     public static func download(_ paths: [String], shared: SharedDownload? = nil, progress: @escaping @Sendable (DownloadProgress) -> Void) async -> [String] {
         var sizes: [String: Int64] = [:]
@@ -321,7 +330,7 @@ public enum Reachability {
                 })
                 // A coordinated read has the cloud service bring the file down first. Reading it then makes sure it's all there.
                 answer.coordinate(intent, queue: downloads) { error in
-                    answer.give(error == nil && allowingDownloads { readsToEnd(intent.url.path, until: { answer.isOver }) })
+                    answer.give(error == nil && !answer.isOver && allowingDownloads { readsToEnd(intent.url.path, until: { answer.isOver }) })
                 }
             }
         } onCancel: {
@@ -426,12 +435,24 @@ public final class SharedDownload: Sendable {
         }
     }
 
-    public func prioritize(_ path: String) async -> Bool {
+    @concurrent
+    public func prioritize(_ requested: [String]) async -> [String] {
+        let wanted = requested.filter(paths.contains)
+        state.withLock { state in
+            state.urgent.formUnion(wanted.filter(state.pending.contains))
+        }
+        var failed = Set<String>()
+        for path in wanted {
+            if !(await completed(path)) { failed.insert(path) }
+        }
+        return wanted.filter { failed.contains($0) || !FileManager.default.fileExists(atPath: $0) || Reachability.isOnlineOnly($0) }
+    }
+
+    private func completed(_ path: String) async -> Bool {
         guard paths.contains(path) else { return false }
         return await withCheckedContinuation { waiter in
             state.withLock { state in
                 if let result = state.finished[path] { return waiter.resume(returning: result) }
-                if state.pending.contains(path) { state.urgent.insert(path) }
                 state.waiters[path, default: []].append(waiter)
             }
         }
