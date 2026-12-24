@@ -275,12 +275,10 @@ extension AppModel {
                     let wanted = Set(merged.reactivate)
                     let faces = library.families.flatMap(\.faces).filter { wanted.contains($0.face.path) && $0.canActivate }
                     if !faces.isEmpty {
-                        let result = await model.engine.activate(faces, method: .inPlace, records: model.data.records)
-                        model.data.records = result.records
+                        _ = await model.runWantedActivation(faces)
                     }
                 }
             }
-            await model.reconcileOffice()
             model.rescanQuietly()
             model.showToast(setup == .merge ? Self.mergeSummary(summary, fonts: fontResult)
                 : Self.restoreSummary(settings: setup == .replace, data: restored, fonts: fontResult))

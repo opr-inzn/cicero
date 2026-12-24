@@ -22,7 +22,7 @@ final class AppModel {
     @ObservationIgnored var showLibraryWindow: () -> Void = {}
     @ObservationIgnored var isStartingImport = false
     @ObservationIgnored private(set) var lastEndedScan = 0
-    @ObservationIgnored private let launchEngine: ActivationEngine
+    @ObservationIgnored private var launchEngine: ActivationEngine
     @ObservationIgnored let languages: LanguageCatalog
     @ObservationIgnored let scriptSamples: ScriptSamples
     @ObservationIgnored let characterSetCatalog: CharacterSetCatalog
@@ -489,17 +489,6 @@ final class AppModel {
             officeEnabled = OfficeCopy.preference(defaults, libraryOn: data.installsIntoFontLibrary, installed: Self.officeInstalled)
         }
         let whole = store.hasSavedData
-        // Only with the lock: without it, the command may still be at work. `data`'s observer doesn't run in init.
-        if appLock != nil, !store.isReadOnly, let journal = ActivationJournal.read(support: locations.support) {
-            data.records = journal.repair(data.records, registrar: CoreTextRegistrar(), locations: locations)
-            store.save(data)
-            if store.flush(durably: true) { ActivationJournal.remove(support: locations.support) }
-        }
-        if appLock != nil, !store.isReadOnly, AppFolderMoves.exists(support: locations.support) {
-            data.records = AppFolderMoves.recover(data.records, support: locations.support)
-            store.save(data)
-            if store.flush(durably: true) { AppFolderMoves.remove(support: locations.support) }
-        }
         if data.fontLibraryPath.isEmpty { data.fontLibraryPath = locations.defaultFontLibrary.path }
         if appLock != nil, !store.isReadOnly, store.hasSavedData, data.version > data.savedVersion {
             data.version = data.savedVersion
@@ -516,9 +505,19 @@ final class AppModel {
         if appLock != nil, !store.isReadOnly, let path = UserDefaults.standard.string(forKey: "sync.waiting") {
             waitForLibrary(URL(fileURLWithPath: path, isDirectory: true), joining: defaults.bool(forKey: "sync.joinWaiting"))
         }
+        launchEngine = ActivationEngine(locations: locations, registrar: CoreTextRegistrar { [weak self] paths in
+            Task { @MainActor [weak self] in
+                guard let self, !self.store.isReadOnly else { return }
+                self.enqueue { model in
+                    _ = await model.engine.reconcileLate(paths, records: model.data.records)
+                }
+            }
+        })
         begin()
-        commandRequests = CommandRequests(model: self)
-        commandRequests?.start()
+        if appLock != nil {
+            commandRequests = CommandRequests(model: self)
+            commandRequests?.start()
+        }
     }
 
     // MARK: Lifecycle
@@ -566,6 +565,26 @@ final class AppModel {
         let renaming = launchEngine.hasFormerInactiveFolders
         let reassembling = launchEngine.hasLibraryMove
         enqueue { model in
+            let support = model.locations.support, locs = model.locations
+            var repairedLegacy = false
+            @MainActor func runLegacyRepair(_ apply: @escaping @Sendable (ActivationRecords) -> (records: ActivationRecords, present: Bool),
+                                            remove: @escaping @Sendable () -> Void) async {
+                let before = model.data.records
+                let (after, present) = await Task.detached(priority: .utility) { apply(before) }.value
+                guard present else { return }
+                if after != before {
+                    model.data.records = after; repairedLegacy = true
+                    guard await model.store.flushDurably() else { return }
+                }
+                await Task.detached(priority: .utility) { remove() }.value
+            }
+            await runLegacyRepair({ before in
+                guard let journal = ActivationJournal.read(support: support) else { return (before, false) }
+                return (journal.repair(before, registrar: CoreTextRegistrar(), locations: locs), true)
+            }, remove: { ActivationJournal.remove(support: support) })
+            await runLegacyRepair({ before in
+                AppFolderMoves.exists(support: support) ? (AppFolderMoves.recover(before, support: support), true) : (before, false)
+            }, remove: { AppFolderMoves.remove(support: support) })
             if !(await model.engine.finishTransfer(records: model.data.records)) {
                 model.showToast(String(localized: "Some fonts couldn’t be moved. Reconnect both folders and reopen Cicero."))
             } else { model.engine.clearTransfer(&model.data.records) }
@@ -579,10 +598,13 @@ final class AppModel {
             if migrating { await model.migrateFontLibrary() }
             let emptied = await model.engine.emptyInactiveFolder(model.data.records)
             model.data.records = emptied.records
-            await model.reconcileOffice()
+            var settled = false
+            if !model.data.records.unsettled.isEmpty {
+                settled = await model.settlePendingOnLaunch()
+            }
             let renames = model.engine.renamesLater
             if !renames.isEmpty { model.renameBackLater(renames) }
-            if migrating || renaming || reassembling || tidied.removed > 0 || emptied.moved > 0 { model.rescan(check: true) }
+            if migrating || renaming || reassembling || tidied.removed > 0 || emptied.moved > 0 || settled || repairedLegacy { model.rescan(check: true) }
         }
         dropAdobeFolders()
         if !migrating && !renaming && !reassembling { rescan(check: true) }
@@ -1137,12 +1159,30 @@ final class AppModel {
         }
         let returned = unavailableOfficeSources.subtracting(new.unavailableOfficeSources)
         unavailableOfficeSources = new.unavailableOfficeSources
-        if !data.records.office.isEmpty {
-            var changed = new.invalidOfficeCopies.union(returned.intersection(data.records.office.keys))
+        if !store.isReadOnly, !data.records.office.isEmpty {
+            let returnedOff = returned.filter { data.records.office[$0] != nil && !data.records.inPlace.contains($0) }
+            var refreshActive = Set<String>()
             if !syncOn && officeEnabled {
-                changed.formUnion(new.changedPaths.intersection(data.records.office.keys).subtracting(unavailableOfficeSources))
+                let candidates = new.changedPaths.union(returned)
+                    .intersection(data.records.office.keys)
+                    .subtracting(unavailableOfficeSources)
+                    .subtracting(new.invalidOfficeCopies)
+                for path in candidates where data.records.inPlace.contains(path) && new.activePaths.contains(path) {
+                    refreshActive.insert(path)
+                }
             }
-            if !changed.isEmpty { enqueue { await $0.reconcileOffice(only: changed) } }
+            if !returnedOff.isEmpty || !refreshActive.isEmpty {
+                enqueue { model in
+                    var wishes: [String: UnsettledEntry] = [:]
+                    for path in returnedOff where model.data.records.office[path] != nil && !model.data.records.inPlace.contains(path) {
+                        wishes[path] = UnsettledEntry.capture(path, wantOn: false)
+                    }
+                    for path in refreshActive where model.data.records.office[path] != nil && model.data.records.inPlace.contains(path) {
+                        wishes[path] = UnsettledEntry.capture(path, wantOn: true)
+                    }
+                    if !wishes.isEmpty { _ = await model.applyWanted(wishes) }
+                }
+            }
         }
         guard first || rebuilding || new.fingerprint != library.fingerprint else { return endScan(id) }
         if first, !rebuilding, new.hasSameSnapshot(as: library) {

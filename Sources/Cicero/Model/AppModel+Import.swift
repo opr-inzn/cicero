@@ -386,10 +386,9 @@ extension AppModel {
         var summary: ImportSummary?
         await enqueued { model in
             let stale = prepared.sources.filter { model.data.records.inPlace.contains($0) && installed.placed[$0] != nil }
-            if !stale.isEmpty { model.data.records = await model.engine.forgetInPlace(stale, records: model.data.records) }
             let copiedFrom = Set(prepared.sources.filter { installed.placed[$0] != nil })
             let onFromApp = choices.activate ? model.library.faces(inFiles: copiedFrom).filter { $0.state.source == .otherApp } : []
-            if !onFromApp.isEmpty { model.data.records = await model.engine.deactivate(onFromApp, records: model.data.records).records }
+            let activeOutgoing = Set(onFromApp.map(\.face.path)).union(stale)
             model.clearHeldScanScope()
             let input = model.scanInput
             #if CICERO_MEASURE
@@ -465,7 +464,27 @@ extension AppModel {
             #endif
             model.applyImported(data: applied.updated, scanned: scanned, prepared: preparedScan,
                                 changes: applied.changes, tagDots: applied.tagDots, hasGroupChange: applied.hasGroupChange)
-            if !faces.isEmpty || !more.isEmpty { model.performActivation(faces + more, named: turnedOn + more) }
+            var wishes: [String: UnsettledEntry] = [:]
+            var incomingForOrigin: [String: String] = [:]
+            for (origin, dest) in placed { incomingForOrigin[origin] = dest }
+            for face in faces + more {
+                wishes[face.face.path] = UnsettledEntry.capture(face.face.path, wantOn: true)
+            }
+            for outgoing in activeOutgoing where wishes[outgoing]?.wantOn != true {
+                if let dest = incomingForOrigin[outgoing], dest != outgoing, wishes[dest] != nil {
+                    wishes[outgoing] = UnsettledEntry.capture(outgoing, wantOn: false, after: [dest])
+                } else if stale.contains(outgoing) {
+                    wishes[outgoing] = UnsettledEntry.capture(outgoing, wantOn: false)
+                }
+            }
+            let settledOutcome = wishes.isEmpty ? nil : await model.applyWanted(wishes)
+            if let outcome = settledOutcome {
+                model.updateOfficeConflicts(outcome.result.officeConflicts, records: model.data.records, only: Set(wishes.keys))
+                if !outcome.result.failed.isEmpty, !outcome.result.message.isEmpty {
+                    model.showToast(outcome.result.message)
+                }
+                model.rescanQuietly()
+            }
             #if CICERO_MEASURE
             publishMeasure.end(detail: "\(found.families.count) families")
             let publishFrame = Measurements.begin("import.publish.frame")
@@ -474,8 +493,16 @@ extension AppModel {
                 Measurements.flush()
             }
             #endif
-            result.activated = turnedOn.count
-            if choices.removeCopies, !imported.leftoverCopies.isEmpty {
+            result.activated = settledOutcome?.result.confirmedOn.count ?? turnedOn.count
+            let persisted: Bool
+            if wishes.isEmpty { persisted = await model.store.flushDurably() }
+            else { persisted = settledOutcome?.saved == true }
+            if scanned != nil, persisted, choices.removeCopies, !imported.leftoverCopies.isEmpty {
+                let confirmedOn = settledOutcome?.result.confirmedOn ?? []
+                let confirmedOff = settledOutcome?.result.confirmedOff ?? []
+                let requiredOn = Set(wishes.filter { $0.value.wantOn }.keys)
+                let requiredOff = Set(wishes.filter { !$0.value.wantOn }.keys)
+                let sessionActive = Set(model.data.records.temporary.keys)
                 result.removedCopies = await Task.detached(priority: .userInitiated) {
                     var knownPaths = Set<String>()
                     for family in found.families {
@@ -485,8 +512,13 @@ extension AppModel {
                         }
                     }
                     return LibraryImport.removeCopies(imported) { origin in
+                        if requiredOff.contains(origin), !confirmedOff.contains(origin) { return [] }
+                        if sessionActive.contains(origin) { return [] }
                         var kept: [String] = []
-                        if let dest = placed[origin] { kept.append(dest) }
+                        if let dest = placed[origin] {
+                            if requiredOn.contains(dest), !confirmedOn.contains(dest) { return [] }
+                            kept.append(dest)
+                        }
                         if knownPaths.contains(origin) { kept.append(origin) }
                         return kept
                     }

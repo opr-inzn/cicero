@@ -103,16 +103,157 @@ extension AppModel {
         performActivation(targets)
     }
 
+    func applyWanted(_ wishes: [String: UnsettledEntry], progress: (@Sendable (Int, Int) -> Void)? = nil) async -> (result: SettleResult, saved: Bool)? {
+        guard !wishes.isEmpty else { return (SettleResult(records: data.records), true) }
+        guard !store.isReadOnly else { showToast(store.readOnlyMessage); return nil }
+        let previousUnsettled = data.records.unsettled
+        var next = data
+        next.records.unsettled.merge(wishes) { _, newer in newer }
+        data = next
+        guard await store.flushDurably() else {
+            var rollback = data
+            for key in wishes.keys { rollback.records.unsettled[key] = previousUnsettled[key] }
+            data = rollback
+            showToast(String(localized: "Cicero couldn’t save the change before updating fonts, so nothing changed. Check that the disk has space and can be written to."))
+            return nil
+        }
+        let settleResult = await engine.settle(Set(wishes.keys), records: data.records, progress: progress)
+        var merged = data
+        merged.records.inPlace = settleResult.records.inPlace
+        merged.records.office = settleResult.records.office
+        merged.records.temporary = settleResult.records.temporary
+        for (key, entry) in wishes where merged.records.unsettled[key] == entry { merged.records.unsettled.removeValue(forKey: key) }
+        merged.forgetInstalledAddedFiles()
+        data = merged
+        return (settleResult, await store.flushDurably())
+    }
+
+    func runWantedActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil) async -> ActivationResult {
+        var resolvedRecords = data.records
+        let resolved = engine.resolveActivationTargets(faces, records: &resolvedRecords)
+        if resolvedRecords != data.records { data.records = resolvedRecords }
+        let targets = resolved.targets
+        if targets.contains(where: { data.records.appFolderOrigins[$0.face.path] != nil }) {
+            return await engine.activate(faces, method: .inPlace, records: data.records)
+        }
+        let wishes = Dictionary(targets.map { ($0.face.path, UnsettledEntry.capture($0.face.path, wantOn: true)) }, uniquingKeysWith: { _, n in n })
+        guard let outcome = await applyWanted(wishes) else {
+            return ActivationResult(records: data.records, succeeded: 0, failed: targets.map(\.face.path), message: "")
+        }
+        let s = outcome.result
+        var message = s.message
+        if s.failed.isEmpty {
+            message = FontNames.describe(named ?? resolved.versions).map { String(localized: "\($0) activated") }
+                ?? (s.confirmedOn.count <= 1 ? String(localized: "Activated") : String(localized: "Activated \(s.confirmedOn.count) files"))
+            if let note, !message.isEmpty { message += ". " + note }
+        }
+        var result = ActivationResult(records: data.records, succeeded: s.confirmedOn.count, failed: s.failed.sorted(), message: message)
+        result.officeConflicts = s.officeConflicts
+        result.switched = resolved.switched
+        return result
+    }
+
+    func runWantedDeactivation(_ faces: [LibraryFace]) async -> ActivationResult {
+        if faces.contains(where: { $0.app != nil && data.records.appFolderOrigins[$0.face.path] == nil }) {
+            return await engine.deactivate(faces, records: data.records)
+        }
+        var wishes: [String: UnsettledEntry] = [:], sessionOnly: [LibraryFace] = []
+        for face in faces where !face.isAdobeFonts {
+            let path = face.face.path
+            if face.state.temporaryScope != nil && !path.hasPrefix(locations.userFonts.path + "/") && !path.hasPrefix(locations.allUsersFonts.path + "/") {
+                sessionOnly.append(face)
+            } else { wishes[path] = UnsettledEntry.capture(path, wantOn: false) }
+        }
+        var failed: [String] = [], succeeded = 0, message = ""
+        if !wishes.isEmpty {
+            guard let outcome = await applyWanted(wishes) else {
+                return ActivationResult(records: data.records, succeeded: 0, failed: wishes.keys.sorted(), message: "")
+            }
+            succeeded += outcome.result.confirmedOff.count
+            failed += outcome.result.failed.sorted()
+            message = outcome.result.message
+        }
+        if !sessionOnly.isEmpty {
+            let temp = await engine.deactivate(sessionOnly, records: data.records)
+            data.records = temp.records
+            succeeded += temp.succeeded
+            failed += temp.failed
+            if message.isEmpty { message = temp.message }
+        }
+        if failed.isEmpty, message.isEmpty {
+            message = FontNames.describe(faces).map { String(localized: "\($0) deactivated") }
+                ?? (succeeded <= 1 ? String(localized: "Deactivated") : String(localized: "Deactivated \(succeeded) files"))
+        }
+        return ActivationResult(records: data.records, succeeded: succeeded, failed: failed, message: message)
+    }
+
+    func runWantedSwitch(_ switches: [CopySwitch], trashingCopies: Bool) async -> ActivationResult {
+        var wishes: [String: UnsettledEntry] = [:], deps: [String: [String]] = [:], listed: [String: Set<String>] = [:]
+        for sw in switches {
+            if let target = sw.target?.face.path { wishes[target] = UnsettledEntry.capture(target, wantOn: true) }
+            for other in sw.others where !other.isAdobeFonts {
+                let p = other.face.path
+                listed[p, default: []].formUnion(other.otherCopies)
+                if let target = sw.target?.face.path, !(deps[p]?.contains(target) ?? false) { deps[p, default: []].append(target) }
+            }
+        }
+        for other in switches.flatMap(\.others) where !other.isAdobeFonts && wishes[other.face.path]?.wantOn != true {
+            wishes[other.face.path] = UnsettledEntry.capture(other.face.path, wantOn: false, after: deps[other.face.path] ?? [])
+        }
+        guard let outcome = await applyWanted(wishes) else {
+            return ActivationResult(records: data.records, succeeded: 0, failed: wishes.keys.sorted(), message: "")
+        }
+        let s = outcome.result
+        if trashingCopies && outcome.saved {
+            let origins = data.records.installedCopies
+            let cleaned = s.confirmedOff.filter { path in
+                origins[path].map { listed[path]?.contains($0) == true && ActivationEngine.trashVerifiedDuplicate(path, keeping: $0) } == true
+            }
+            if !cleaned.isEmpty {
+                var updated = data
+                for path in cleaned { updated.records.installedCopies[path] = nil }
+                data = updated
+                _ = await store.flushDurably()
+            }
+        }
+        var result = ActivationResult(records: data.records, succeeded: s.confirmedOn.count, failed: s.failed.sorted(),
+                                      message: s.failed.isEmpty ? String(localized: "Switched") : s.message)
+        result.officeConflicts = s.officeConflicts
+        return result
+    }
+
+    func runWantedInstall(_ paths: [String], moving: Bool) async -> ActivationResult {
+        let placedResult = await engine.placeForInstall(paths)
+        var failed = placedResult.failed
+        let sourceByDest = Dictionary(placedResult.placed.map { ($0.value, $0.key) }, uniquingKeysWith: { f, _ in f })
+        let wishes = Dictionary(placedResult.placed.values.map { ($0, UnsettledEntry.capture($0, wantOn: true)) }, uniquingKeysWith: { _, n in n })
+        guard let outcome = await applyWanted(wishes) else {
+            for dest in placedResult.new { if let src = sourceByDest[dest] { _ = ActivationEngine.removeVerifiedDuplicate(dest, keeping: src) } }
+            return ActivationResult(records: data.records, succeeded: 0, failed: paths, message: "")
+        }
+        var placed: [String: String] = [:]
+        for (source, dest) in placedResult.placed {
+            if outcome.result.confirmedOn.contains(dest) {
+                placed[source] = dest
+                if moving && outcome.saved { _ = ActivationEngine.removeVerifiedDuplicate(source, keeping: dest) }
+            } else {
+                failed.append(source)
+                if placedResult.new.contains(dest) { _ = ActivationEngine.removeVerifiedDuplicate(dest, keeping: source) }
+            }
+        }
+        var result = ActivationResult(records: data.records, succeeded: placed.count, failed: failed,
+                                      message: ActivationEngine.installMessage(placed: Array(placed.values), failed: failed))
+        result.placed = placed
+        result.officeConflicts = outcome.result.officeConflicts
+        return result
+    }
+
     func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil) {
         afterDownloading(faces.map(\.face.path).filter { data.records.office[$0] == nil }, to: .turnOn) { [self] in
             let operation = expect(faces, at: .on)
             enqueue { model in
                 let records = model.data.records
-                var result = await model.engine.activate(faces, method: .inPlace, records: records)
-                if let named, result.failed.isEmpty { result.message = FontNames.describe(named).map { String(localized: "\($0) activated") } ?? "" }
-                if let note, result.failed.isEmpty, !result.message.isEmpty {
-                    result.message += ". " + note
-                }
+                let result = await model.runWantedActivation(faces, named: named, note: note)
                 model.finish(result, operation: operation, undo: model.undo(restoring: named ?? faces, result: result, records: records))
             }
         }
@@ -194,9 +335,7 @@ extension AppModel {
                 : activeCopyMessage(for: request.plan.locked.map(\.face), copies: request.plan.locked.flatMap(\.copies))
             enqueue { model in
                 let records = model.data.records
-                var result = await model.engine.switchCopies(
-                    request.plan.switches, method: .inPlace, records: records, trashingCopies: false
-                )
+                var result = await model.runWantedSwitch(request.plan.switches, trashingCopies: false)
                 if result.failed.isEmpty {
                     let count = Set(request.plan.styles.map(\.face.familyName)).count
                     result.message = (count == 1 ? String(localized: "Using copy in \(request.source)") : String(localized: "Using copies in \(request.source)"))
@@ -261,7 +400,7 @@ extension AppModel {
         let (operation, changing) = expectDeactivated(faces)
         enqueue { model in
             let records = model.data.records
-            let result = await model.engine.deactivate(faces, records: records)
+            let result = await model.runWantedDeactivation(faces)
             model.finish(result, operation: operation, undo: model.undo(restoring: changing, result: result, records: records))
         }
     }
@@ -398,25 +537,69 @@ extension AppModel {
                 + [(app, SwitchPosition.app), (on + untilQuit, .on)].filter { !$0.0.isEmpty }.map { expect($0.0, at: $0.1) }
             let named = found.map(\.current)
             enqueue { model in
-                var records = model.data.records
                 var failed: [String] = []
                 var failure: String?
                 var kept: String?
                 func take(_ result: ActivationResult) {
-                    records = result.records
                     failed += result.failed
                     if !result.failed.isEmpty, failure == nil { failure = result.message }
                     kept = kept ?? result.keptNote
                 }
-                if !off.isEmpty { take(await model.engine.deactivate(off, records: records)) }
-                if !app.isEmpty { take(await model.engine.useInAppOnly(app, records: records)) }
-                if !on.isEmpty { take(await model.engine.activate(on, method: .inPlace, records: records)) }
+                let appOff = off.filter { $0.app != nil && model.data.records.appFolderOrigins[$0.face.path] == nil }
+                let sessionOff = off.filter { $0.app == nil && $0.state.temporaryScope != nil && !$0.face.path.hasPrefix(model.locations.userFonts.path + "/") && !$0.face.path.hasPrefix(model.locations.allUsersFonts.path + "/") }
+                let appOn = on.filter { model.data.records.appFolderOrigins[$0.face.path] != nil }
+                let wantedOn = on.filter { model.data.records.appFolderOrigins[$0.face.path] == nil }
+                let wantedOff = off.filter { !($0.app != nil && model.data.records.appFolderOrigins[$0.face.path] == nil) && !($0.app == nil && $0.state.temporaryScope != nil && !$0.face.path.hasPrefix(model.locations.userFonts.path + "/") && !$0.face.path.hasPrefix(model.locations.allUsersFonts.path + "/")) }
+                if !wantedOn.isEmpty || !wantedOff.isEmpty {
+                    var onByStyle: [String: [String]] = [:]
+                    var wishes: [String: UnsettledEntry] = [:]
+                    for face in wantedOn {
+                        let key = face.face.familyName + "\u{0}" + face.face.postScriptName
+                        onByStyle[key, default: []].append(face.face.path)
+                        wishes[face.face.path] = UnsettledEntry.capture(face.face.path, wantOn: true)
+                    }
+                    for face in wantedOff where !face.isAdobeFonts {
+                        let key = face.face.familyName + "\u{0}" + face.face.postScriptName
+                        let after = (onByStyle[key] ?? []).filter { $0 != face.face.path }
+                        wishes[face.face.path] = UnsettledEntry.capture(face.face.path, wantOn: false, after: after)
+                    }
+                    if let outcome = await model.applyWanted(wishes) {
+                        failed += outcome.result.failed.sorted()
+                        if !outcome.result.failed.isEmpty, failure == nil { failure = outcome.result.message }
+                    } else {
+                        failed += Array(wishes.keys).sorted()
+                    }
+                }
+                if !sessionOff.isEmpty {
+                    let res = await model.engine.deactivate(sessionOff, records: model.data.records)
+                    model.data.records = res.records
+                    take(res)
+                }
+                if !appOff.isEmpty {
+                    let res = await model.engine.deactivate(appOff, records: model.data.records)
+                    model.data.records = res.records
+                    take(res)
+                }
+                if !app.isEmpty {
+                    let res = await model.engine.useInAppOnly(app, records: model.data.records)
+                    model.data.records = res.records
+                    take(res)
+                }
+                if !appOn.isEmpty {
+                    let res = await model.engine.activate(appOn, method: .inPlace, records: model.data.records)
+                    model.data.records = res.records
+                    take(res)
+                }
                 let temporary = untilQuit.filter { !failed.contains($0.face.path) }.map { face in
                     face.state.isActive ? LibraryFace(face: face.face, state: face.app.map(FaceState.appOnly) ?? .inactive, copies: face.copies, app: face.app) : face
                 }
-                if !temporary.isEmpty { take(await model.engine.activateTemporarily(temporary, records: records)) }
+                if !temporary.isEmpty {
+                    let res = await model.engine.activateTemporarily(temporary, records: model.data.records)
+                    model.data.records = res.records
+                    take(res)
+                }
                 let message = failure ?? [FontNames.describe(named).map { String(localized: "\($0) restored") } ?? String(localized: "Fonts restored"), kept].compactMap { $0 }.joined(separator: ". ")
-                model.finish(ActivationResult(records: records, succeeded: 0, failed: failed, message: message), operations: operations)
+                model.finish(ActivationResult(records: model.data.records, succeeded: 0, failed: failed, message: message), operations: operations)
                 model.appSets.allow(forApps)
             }
         }
@@ -475,7 +658,7 @@ extension AppModel {
         afterDownloading(request.plan.switches.compactMap(\.target?.face.path), to: .turnOn) { [self] in
             let operation = expect(request.plan.styles, at: .on)
             enqueue { model in
-                var result = await model.engine.switchCopies(request.plan.switches, method: .inPlace, records: model.data.records)
+                var result = await model.runWantedSwitch(request.plan.switches, trashingCopies: true)
                 if result.failed.isEmpty {
                     result.message = request.plan.leavesOtherCopiesOn
                         ? String(localized: "Using copies from \(request.source). Another copy is still active outside Cicero, so apps may use it instead")
@@ -864,16 +1047,17 @@ extension AppModel {
             if !back.isEmpty, let library = try? await model.scanner.scan(model.scanInput, progress: { _ in }) {
                 let faces = library.families.flatMap(\.faces).flatMap { [$0] + $0.copies.map(\.libraryFace) }.filter { back.contains($0.face.path) }
                 let on = faces.filter { before.on.contains($0.face.path) && $0.canActivate }
-                if !on.isEmpty {
-                    let result = await model.engine.activate(on, method: .inPlace, records: model.data.records)
-                    model.data.records = result.records
-                    model.updateOfficeConflicts(result, only: Set(back))
+                let off = faces.filter { before.off.contains($0.face.path) && $0.state.isActive && $0.canDeactivate }
+                if !on.isEmpty || !off.isEmpty {
+                    var wishes: [String: UnsettledEntry] = [:]
+                    for face in on { wishes[face.face.path] = UnsettledEntry.capture(face.face.path, wantOn: true) }
+                    for face in off { wishes[face.face.path] = UnsettledEntry.capture(face.face.path, wantOn: false) }
+                    if let outcome = await model.applyWanted(wishes) {
+                        model.updateOfficeConflicts(outcome.result.officeConflicts, records: model.data.records, only: Set(back))
+                    }
                 }
                 let forNow = faces.filter { before.onForNow.contains($0.face.path) && $0.canActivateTemporarily }
                 if !forNow.isEmpty { model.data.records = await model.engine.activateTemporarily(forNow, records: model.data.records).records }
-                // macOS turns a file that comes back into the Fonts folder on by itself.
-                let off = faces.filter { before.off.contains($0.face.path) && $0.state.isActive && $0.canDeactivate }
-                if !off.isEmpty { model.data.records = await model.engine.deactivate(off, records: model.data.records).records }
             }
             model.rescan()
             model.showToast(Self.putBackMessage(back: back.count, problems: outcome.problems, unknown: unknown))
@@ -1135,7 +1319,7 @@ extension AppModel {
                     // Without its copies, or activate would turn on an installed copy of it in ~/Library/Fonts in its place.
                     .map { LibraryFace(face: $0.face, state: $0.state, app: $0.app) }
                 let result = on.isEmpty ? ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: "")
-                    : await model.engine.activate(on, method: .inPlace, records: model.data.records)
+                    : await model.runWantedActivation(on)
                 model.finish(result, operation: operation)
             }
         }
@@ -1412,7 +1596,7 @@ extension AppModel {
         }
         let operation = expect(rowsOff, at: .off)
         enqueue { model in
-            var result = await model.engine.deactivate(targets, records: model.data.records)
+            var result = await model.runWantedDeactivation(targets)
             if result.failed.isEmpty { result.message = "" }
             model.finish(result, operation: operation)
         }

@@ -22,24 +22,34 @@ extension AppModel {
                 model.endJob(.movingFonts)
             }
             guard !model.officeCancelled else { return }
-            let engine = model.engine, records = model.data.records
-            let task = Task {
-                await engine.updateOffice(enabled, records: records) { done, total in
-                    Task { @MainActor in
-                        if model.officeProgress != nil { model.officeProgress = WorkProgress(done: done, total: total) }
-                    }
+            let previous = model.officeEnabled
+            model.officeEnabled = enabled
+            let prefix = model.data.fontLibraryPath + "/"
+            let sources = model.data.records.inPlace.filter { $0.hasPrefix(prefix) && model.data.records.temporary[$0] == nil }
+                .union(model.data.records.office.keys)
+            var wishes: [String: UnsettledEntry] = [:]
+            for path in sources {
+                let wantOn = model.data.records.inPlace.contains(path)
+                wishes[path] = UnsettledEntry.capture(path, wantOn: wantOn)
+            }
+            let outcome = await model.applyWanted(wishes) { done, total in
+                Task { @MainActor in
+                    if model.officeProgress != nil { model.officeProgress = WorkProgress(done: done, total: total) }
                 }
             }
-            model.officeTask = task
-            var result = await task.value
-            model.officeTask = nil
             if model.officeCancelled {
-                result = await engine.updateOffice(model.officeEnabled, records: result.records) { _, _ in }
-            } else {
-                model.officeEnabled = enabled
+                model.officeEnabled = previous
+                _ = await model.applyWanted(wishes)
+            } else if let outcome {
                 UserDefaults.standard.set(enabled, forKey: "office.enabled")
+                model.updateOfficeConflicts(outcome.result.officeConflicts, records: model.data.records, only: nil)
+                if !outcome.result.failed.isEmpty {
+                    model.showToast(String(localized: "Some fonts couldn’t be updated for Office. Check your Fonts folder and try again."))
+                }
+                model.rescanQuietly()
+            } else {
+                model.officeEnabled = previous
             }
-            await model.applyOffice(result)
         }
     }
 
@@ -51,30 +61,52 @@ extension AppModel {
 
     @discardableResult func reconcileOffice(only: Set<String>? = nil) async -> Set<String> {
         guard officeAvailable else { return only ?? [] }
-        let result = await engine.updateOffice(officeEnabled && data.installsIntoFontLibrary, records: data.records, only: only) { _, _ in }
-        await applyOffice(result, only: only)
-        return Set(result.failed)
+        let prefix = data.fontLibraryPath + "/"
+        let candidates = only ?? data.records.inPlace.filter { $0.hasPrefix(prefix) && data.records.temporary[$0] == nil }
+            .union(data.records.office.keys)
+        var wishes: [String: UnsettledEntry] = [:]
+        for path in candidates {
+            let wantOn = data.records.inPlace.contains(path)
+            wishes[path] = UnsettledEntry.capture(path, wantOn: wantOn)
+        }
+        guard !wishes.isEmpty else { return [] }
+        guard let outcome = await applyWanted(wishes) else { return candidates }
+        updateOfficeConflicts(outcome.result.officeConflicts, records: data.records, only: only)
+        if !outcome.result.failed.isEmpty {
+            showToast(String(localized: "Some fonts couldn’t be updated for Office. Check your Fonts folder and try again."))
+        }
+        rescanQuietly()
+        return outcome.result.failed
+    }
+
+    func settlePendingOnLaunch() async -> Bool {
+        guard !store.isReadOnly, !data.records.unsettled.isEmpty else { return false }
+        let pending = data.records.unsettled
+        let result = await engine.settle(records: data.records)
+        var merged = data
+        merged.records.inPlace = result.records.inPlace
+        merged.records.office = result.records.office
+        merged.records.temporary = result.records.temporary
+        for (key, entry) in pending where merged.records.unsettled[key] == entry {
+            merged.records.unsettled.removeValue(forKey: key)
+        }
+        data = merged
+        _ = await store.flushDurably()
+        updateOfficeConflicts(result.officeConflicts, records: data.records, only: Set(pending.keys))
+        if !result.failed.isEmpty, !result.message.isEmpty { showToast(result.message) }
+        return true
     }
 
     func updateOfficeConflicts(_ result: ActivationResult, only: Set<String>?) {
-        var conflicts = officeConflicts.filter { only?.contains($0.key) == false && result.records.inPlace.contains($0.key) }
-        conflicts.merge(result.officeConflicts) { _, new in new }
+        updateOfficeConflicts(result.officeConflicts, records: result.records, only: only)
+    }
+
+    func updateOfficeConflicts(_ incoming: [String: String], records: ActivationRecords, only: Set<String>?) {
+        var conflicts = officeConflicts.filter { only?.contains($0.key) == false && records.inPlace.contains($0.key) }
+        conflicts.merge(incoming) { _, new in new }
         if conflicts != officeConflicts {
             officeConflicts = conflicts
             updateProblems()
         }
-    }
-
-    private func applyOffice(_ result: ActivationResult, only: Set<String>? = nil) async {
-        updateOfficeConflicts(result, only: only)
-        if data.records.inPlace != result.records.inPlace { data.records.inPlace = result.records.inPlace }
-        if result.records.office != data.records.office {
-            data.records.office = result.records.office
-            rescanQuietly()
-        }
-        if !result.failed.isEmpty {
-            showToast(String(localized: "Some fonts couldn’t be updated for Office. Check your Fonts folder and try again."))
-        }
-        _ = await saveSync()
     }
 }

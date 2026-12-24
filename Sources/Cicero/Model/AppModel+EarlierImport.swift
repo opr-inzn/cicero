@@ -112,8 +112,11 @@ extension AppModel {
         // Every file has to be in: a location whose fonts aren't all copied would lose some as it goes.
         let missing = files.filter { installed.placed[$0] == nil }
         guard missing.isEmpty else {
+            let sourceByDest = Dictionary(installed.placed.map { ($0.value, $0.key) }, uniquingKeysWith: { first, _ in first })
             await Task.detached {
-                for path in installed.new { try? FileManager.default.removeItem(atPath: path) }
+                for path in installed.new {
+                    if let origin = sourceByDest[path] { _ = ActivationEngine.removeVerifiedDuplicate(path, keeping: origin) }
+                }
             }.value
             showToast(missing.count == 1 ? String(localized: "Couldn’t copy “\((missing[0] as NSString).lastPathComponent)”, so nothing changed")
                 : String(localized: "Couldn’t copy \(missing.count.plain) font files, so nothing changed"))
@@ -124,23 +127,53 @@ extension AppModel {
         let copied = Set(files)
         await enqueued { model in
             let on = model.library.faces(inFiles: copied).filter { model.isOnWhereItIs($0) }
-            if !on.isEmpty {
-                let result = await model.engine.deactivate(on, records: model.data.records)
-                model.data.records = result.records
-            }
-            model.forgetFolders([folder.id])
             let input = model.scanInput
-            let scanned = try? await model.scanner.scan(input) { progress in
+            guard let scanned = try? await model.scanner.scan(input, progress: { progress in
                 switch progress {
                 case .identifying(let done, let total), .updating(let done, let total): stage(.reading(done: done, total: total))
                 case .finding: break
                 }
+            }) else {
+                model.showToast(String(localized: "Couldn’t read the copied font files, so the earlier location was kept"))
+                return
             }
-            let wanted = Set(on.compactMap { installed.placed[$0.face.path] })
-            let copies = (scanned ?? model.library).faces(inFiles: wanted).filter(\.canActivate)
-            if !copies.isEmpty {
-                let result = await model.engine.activate(copies, method: .inPlace, records: model.data.records)
-                model.data.records = result.records
+            let wantedOn = Set(on.compactMap { installed.placed[$0.face.path] })
+            let foundPaths = Set(scanned.families.flatMap(\.faces).flatMap { [$0.face.path] + $0.otherCopies })
+            guard wantedOn.isSubset(of: foundPaths) else {
+                model.showToast(String(localized: "Some copied fonts couldn’t be verified, so the earlier location was kept"))
+                return
+            }
+            var wishes: [String: UnsettledEntry] = [:]
+            var requiredOn = Set<String>()
+            var requiredOff = Set<String>()
+            for face in on {
+                let origin = face.face.path
+                guard let dest = installed.placed[origin] else { continue }
+                wishes[dest] = UnsettledEntry.capture(dest, wantOn: true)
+                requiredOn.insert(dest)
+                if dest != origin {
+                    wishes[origin] = UnsettledEntry.capture(origin, wantOn: false, after: [dest])
+                    requiredOff.insert(origin)
+                }
+            }
+            var allVerified = true
+            if !wishes.isEmpty {
+                if let outcome = await model.applyWanted(wishes) {
+                    allVerified = outcome.saved
+                        && requiredOn.isSubset(of: outcome.result.confirmedOn)
+                        && requiredOff.isSubset(of: outcome.result.confirmedOff)
+                        && outcome.result.failed.isEmpty
+                    if !outcome.result.failed.isEmpty, !outcome.result.message.isEmpty { model.showToast(outcome.result.message) }
+                } else {
+                    allVerified = false
+                }
+            } else {
+                allVerified = await model.store.flushDurably()
+            }
+            if allVerified {
+                model.forgetFolders([folder.id])
+            } else {
+                model.showToast(String(localized: "Some fonts couldn’t switch to the new copies, so the earlier location was kept"))
             }
             model.rescan()
         }

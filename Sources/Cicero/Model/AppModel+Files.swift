@@ -460,9 +460,9 @@ extension AppModel {
                     let result = if let location {
                         await model.engine.place(installing, into: location.folder, named: location.name, moving: moving, records: model.data.records)
                     } else {
-                        await model.engine.install(installing, moving: moving, records: model.data.records)
+                        await model.runWantedInstall(installing, moving: moving)
                     }
-                    model.data.records = result.records
+                    if location != nil { model.data.records = result.records }
                     messages.append(result.message)
                     failed = !result.failed.isEmpty
                     copies = result.placed

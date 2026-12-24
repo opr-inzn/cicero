@@ -127,6 +127,8 @@ extension WriteDispatcher {
         var data = try LibraryContext.loadUserData(environment)
         engine.fontLibrary = data.fontLibrary?.url
         engine.installsIntoFontLibrary = data.installsIntoFontLibrary
+        let enabled = environment.defaults.object(forKey: "office.enabled") as? Bool ?? environment.defaults.bool(forKey: "office.initial")
+        engine.officeEnabled = enabled && data.installsIntoFontLibrary
         guard await engine.finishTransfer(records: data.records) else {
             throw CommandError(.failed, String(localized: "Reconnect both folders and open Cicero to finish moving fonts."))
         }
@@ -139,22 +141,28 @@ extension WriteDispatcher {
             }
         }
         if let journal {
-            data.records = journal.repair(data.records, registrar: environment.registrar, locations: environment.locations)
-            changed = true
-        }
-        if data.installsIntoFontLibrary || !data.records.office.isEmpty {
-            let enabled = environment.defaults.object(forKey: "office.enabled") as? Bool ?? environment.defaults.bool(forKey: "office.initial")
-            let on = enabled && data.installsIntoFontLibrary
-            let result = await engine.repairOffice(on, records: data.records, journal: journal)
-            if data.records != result.records { data.records = result.records; changed = true }
+            let repaired = journal.repair(data.records, registrar: environment.registrar, locations: environment.locations)
+            if repaired != data.records {
+                data.records = repaired
+                changed = true
+            }
         }
         let store = UserDataStore(locations: environment.locations)
-        if changed { store.save(data) }
-        if !changed || store.flush(durably: true) {
-            if journal != nil { ActivationJournal.remove(support: support) }
-            if hasMoves { AppFolderMoves.remove(support: support) }
-        } else {
-            throw CommandError(.failed, String(localized: "Couldn’t save recovered changes. Check the disk and try again."))
+        if changed {
+            store.save(data)
+            guard store.flush(durably: true) else {
+                throw CommandError(.failed, String(localized: "Couldn’t save recovered changes. Check the disk and try again."))
+            }
+        }
+        if journal != nil { ActivationJournal.remove(support: support) }
+        if hasMoves { AppFolderMoves.remove(support: support) }
+        if !data.records.unsettled.isEmpty {
+            let settled = await engine.settle(records: data.records)
+            data.records = settled.records
+            store.save(data)
+            guard store.flush(durably: true) else {
+                throw CommandError(.failed, String(localized: "Couldn’t save recovered changes. Check the disk and try again."))
+            }
         }
     }
 }
@@ -200,14 +208,52 @@ final class ClosedAppWriter: Writer {
     }
 
     func activate(_ faces: [LibraryFace], untilQuit: Bool) async throws -> ActivationResult {
-        try begin(faces, turningOn: true)
-        let result = await engine.activate(faces, method: .inPlace, records: data.records)
-        return await finish(result)
+        if untilQuit {
+            let result = await engine.activateTemporarily(faces, records: data.records)
+            return await finish(result)
+        }
+        var records = data.records
+        let resolved = engine.resolveActivationTargets(faces, records: &records)
+        if records != data.records { data.records = records }
+        let targets = resolved.targets
+        if targets.contains(where: { data.records.appFolderOrigins[$0.face.path] != nil }) {
+            let result = await engine.activate(faces, method: .inPlace, records: data.records)
+            return await finish(result)
+        }
+        let wishes = Dictionary(targets.map { ($0.face.path, UnsettledEntry.capture($0.face.path, wantOn: true)) }, uniquingKeysWith: { _, n in n })
+        var result = try await runWanted(wishes, faces: resolved.versions, turningOn: true)
+        result.switched = resolved.switched
+        return result
     }
 
     func deactivate(_ faces: [LibraryFace]) async throws -> ActivationResult {
-        try begin(faces, turningOn: false)
-        let result = await engine.deactivate(faces, records: data.records)
+        let appMoves = faces.contains { $0.app != nil && data.records.appFolderOrigins[$0.face.path] == nil }
+        if appMoves {
+            let result = await engine.deactivate(faces, records: data.records)
+            return await finish(result)
+        }
+        var wishes: [String: UnsettledEntry] = [:]
+        for face in faces where !face.isAdobeFonts {
+            wishes[face.face.path] = UnsettledEntry.capture(face.face.path, wantOn: false)
+        }
+        return try await runWanted(wishes, faces: faces, turningOn: false)
+    }
+
+    private func runWanted(_ wishes: [String: UnsettledEntry], faces: [LibraryFace], turningOn: Bool) async throws -> ActivationResult {
+        guard !wishes.isEmpty else {
+            return ActivationResult(records: data.records, succeeded: 0, failed: [], message: "")
+        }
+        let before = data
+        data.records.unsettled.merge(wishes) { _, newer in newer }
+        store.save(data)
+        guard store.flush(durably: true) else {
+            data = before
+            throw CommandError(.failed, "Couldn’t save pending changes in \(environment.userDataURL.path) before updating fonts, so nothing changed. Check that the disk has space and can be written to.")
+        }
+        let settled = await engine.settle(Set(wishes.keys), records: data.records)
+        let succeeded = turningOn ? settled.confirmedOn.count : settled.confirmedOff.count
+        let failed = settled.failed.sorted()
+        let result = ActivationResult(records: settled.records, succeeded: succeeded, failed: failed, message: settled.message)
         return await finish(result)
     }
 
@@ -235,14 +281,6 @@ final class ClosedAppWriter: Writer {
         try? await LibraryContext.load(environment, rescan: true, shown: shown).library
     }
 
-    // Nothing turns without the note: a command stopped halfway would leave changes the records never learn of.
-    private func begin(_ faces: [LibraryFace], turningOn: Bool) throws {
-        let journal = ActivationJournal(turningOn: turningOn, paths: faces.map(\.face.path))
-        guard (try? journal.write(support: environment.locations.support)) != nil else {
-            throw CommandError(.failed, "Couldn’t write a note in \(environment.locations.support.path) before the change, so nothing changed. Check that the disk has space and can be written to.")
-        }
-    }
-
     private func finish(_ change: ActivationResult) async -> ActivationResult {
         let result = change
         activated = true
@@ -252,12 +290,8 @@ final class ClosedAppWriter: Writer {
             data.records = result.records
             data.forgetInstalledAddedFiles()
         }
-        // Kept when the records couldn't be saved, so the next program to hold the lock repairs them.
-        if !saveFailed {
-            ActivationJournal.remove(support: environment.locations.support)
-            if hadMoves {
-                AppFolderMoves.remove(recorded: Set(data.records.appFolderOrigins.keys), support: environment.locations.support)
-            }
+        if !saveFailed, hadMoves {
+            AppFolderMoves.remove(recorded: Set(data.records.appFolderOrigins.keys), support: environment.locations.support)
         }
         return result
     }
