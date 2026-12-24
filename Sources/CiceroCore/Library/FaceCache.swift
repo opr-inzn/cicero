@@ -36,6 +36,7 @@ enum FaceCache {
 
     static func encode(_ files: [String: CachedFile]) -> Data {
         var writer = ByteWriter()
+        writer.data.reserveCapacity(files.count * 256 + 64)
         writer.write(magic)
         writer.write(version)
         writer.write(UInt32(files.count))

@@ -308,6 +308,7 @@ extension UserData {
                 sets[index].parentID = nil
             }
         }
+        let parentByID = Dictionary(sets.map { ($0.id, $0.parentID) }, uniquingKeysWith: { first, _ in first })
         for index in sets.indices {
             var seen: Set<UUID> = [sets[index].id]
             var current = sets[index].parentID
@@ -316,7 +317,7 @@ extension UserData {
                     sets[index].parentID = nil
                     break
                 }
-                current = sets.first { $0.id == parent }?.parentID
+                current = parentByID[parent] ?? nil
             }
         }
         let appFolders = Set(sets.filter { !$0.apps.isEmpty }.map(\.id))

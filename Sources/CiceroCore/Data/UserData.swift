@@ -472,6 +472,17 @@ public struct FontSet: Codable, Hashable, Identifiable, Sendable {
         styles[family] = list
     }
 
+    public mutating func add(styles newStyles: [String: [String]]) {
+        guard !newStyles.isEmpty else { return }
+        let whole = Set(families)
+        for (family, names) in newStyles where !whole.contains(family) {
+            var list = styles[family] ?? []
+            var existing = Set(list)
+            for name in names where existing.insert(name).inserted { list.append(name) }
+            if !list.isEmpty { styles[family] = list }
+        }
+    }
+
     public mutating func remove(style: String, of family: String, all: [String]) {
         let left: [String]
         if let index = families.firstIndex(of: family) {
