@@ -103,6 +103,7 @@ struct BrowserView: View {
     }
 
     static func subtitle(for model: AppModel) -> String {
+        if !model.hasScanned && model.shownLibrary.families.isEmpty { return String(localized: "Reading fonts…") }
         let families = model.visibleFamilies
         let count = families.count == 1 ? String(localized: "1 Family") : String(localized: "\(families.count.plain) Families")
         if let progress = model.coverageProgress, model.listDependsOnCoverage {

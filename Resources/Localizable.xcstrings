@@ -22377,6 +22377,22 @@
         }
       }
     },
+    "Reading fonts…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften werden gelesen…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lecture des polices…"
+          }
+        }
+      }
+    },
     "Ready": {
       "localizations": {
         "de": {
