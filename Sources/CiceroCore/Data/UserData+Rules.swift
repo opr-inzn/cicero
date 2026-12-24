@@ -308,13 +308,14 @@ extension UserData {
                 sets[index].parentID = nil
             }
         }
-        let parentByID = Dictionary(sets.map { ($0.id, $0.parentID) }, uniquingKeysWith: { first, _ in first })
+        var parentByID = Dictionary(sets.map { ($0.id, $0.parentID) }, uniquingKeysWith: { first, _ in first })
         for index in sets.indices {
             var seen: Set<UUID> = [sets[index].id]
             var current = sets[index].parentID
             while let parent = current {
                 if !seen.insert(parent).inserted {
                     sets[index].parentID = nil
+                    parentByID[sets[index].id] = nil
                     break
                 }
                 current = parentByID[parent] ?? nil
