@@ -21,7 +21,6 @@ Each version’s notes here become its release notes on the [releases page](http
 - **Cicero in French and German:** if French or German is your Mac’s language, Cicero’s menus, windows and messages are in that language. To pick a language for Cicero only, open System Settings → General → Language & Region → Applications.
 - **CLI & MCP in Preferences:** choose whether AI agents may use Cicero, copy the setup for Claude Code, Codex or Claude Desktop, and install the CLI, which was in the Cicero menu before. Agents work without the CLI installed.
 - **More for the CLI and AI agents:** find similar fonts, OpenType features and fonts for a language, check which fonts a document uses and turn on the missing ones, and turn on single styles or a tag’s families. Make smart folders, move folders, add locations, recolor tags and export fonts. Moving fonts to the Trash, importing and conflicts open in Cicero, where you decide. See [the CLI](help/command-line.md).
-- **`cicero compare --png` asks first:** it now asks before it replaces a picture. In a script, add `--yes`.
 - **Merge two Macs:** when you restore a backup, choose **Merge with this Mac’s setup** to add its folders, tags, ratings and notes to what you have. Where both differ, this Mac’s version stays.
 - **Better crash reports:** when Cicero crashes or stops responding, the note it sends now says where in Cicero’s code the problem happened, so it can be fixed faster. It never includes your files or fonts.
 - Performance improvements and bug fixes.
