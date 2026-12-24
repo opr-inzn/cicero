@@ -230,7 +230,8 @@ final class ClosedAppWriter: Writer {
 
     private func finish(_ change: ActivationResult) async -> ActivationResult {
         var result = change
-        let enabled = environment.defaults.bool(forKey: "office.enabled") && data.installsIntoFontLibrary
+        let choice = environment.defaults.object(forKey: "office.enabled") as? Bool ?? environment.defaults.bool(forKey: "office.initial")
+        let enabled = choice && data.installsIntoFontLibrary
         if enabled || !result.records.office.isEmpty {
             let paths = result.records.inPlace.symmetricDifference(data.records.inPlace)
             result.records = await engine.updateOffice(enabled, records: result.records, only: paths) { _, _ in }.records

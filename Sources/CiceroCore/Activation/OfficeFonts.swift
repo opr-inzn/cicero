@@ -1,6 +1,14 @@
 import Foundation
 
 public struct OfficeCopy: Codable, Equatable, Sendable {
+    public static func preference(_ defaults: UserDefaults, libraryOn: Bool, installed: Bool) -> Bool {
+        if let choice = defaults.object(forKey: "office.enabled") as? Bool { return choice }
+        if let initial = defaults.object(forKey: "office.initial") as? Bool { return initial }
+        let initial = !libraryOn && installed
+        defaults.set(initial, forKey: "office.initial")
+        return initial
+    }
+
     public let path: String
     let inode: UInt64
     let volume: Int64

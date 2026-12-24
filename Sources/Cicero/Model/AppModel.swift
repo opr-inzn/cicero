@@ -440,7 +440,9 @@ final class AppModel {
         guessesClassifications = !asks && defaults.object(forKey: Self.guessesClassificationsKey) as? Bool ?? true
         let modified = try? locations.support.appendingPathComponent("user-data.json").resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         data = store.load()
-        officeEnabled = UserDefaults.standard.object(forKey: "office.enabled") as? Bool ?? (!data.installsIntoFontLibrary && Self.officeInstalled)
+        if appLock != nil && !store.isReadOnly {
+            officeEnabled = OfficeCopy.preference(defaults, libraryOn: data.installsIntoFontLibrary, installed: Self.officeInstalled)
+        }
         let whole = store.hasSavedData
         // Only with the lock: without it, the command may still be at work. `data`'s observer doesn't run in init.
         if appLock != nil, !store.isReadOnly, let journal = ActivationJournal.read(support: locations.support) {
