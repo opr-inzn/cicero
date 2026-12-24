@@ -64,6 +64,12 @@ extension UserData {
     public private(set) var retry = false
     public private(set) var blocked = false
     public var lastExchange: Date?
+    private var showingProgress = false
+    private var waitingForUpload = false
+    @ObservationIgnored private var progressTask: Task<Void, Never>?
+    @ObservationIgnored private var hideAfter: ContinuousClock.Instant?
+    @ObservationIgnored private var uploadTask: Task<Void, Never>?
+    @ObservationIgnored private var upload = UploadWait()
     @ObservationIgnored public private(set) var service: LibrarySync?
     @ObservationIgnored private var edited: Date?
     @ObservationIgnored private var incoming: UserData?
@@ -74,6 +80,72 @@ extension UserData {
 
     public init(appPath: @escaping @Sendable (String, String) -> String = SyncSession.usualAppPath) {
         self.appPath = appPath
+    }
+
+    public enum Indicator {
+        case synced, syncing, waiting, upload, problem
+    }
+
+    public func indicator(waiting: Bool) -> Indicator? {
+        if waiting { return .syncing }
+        guard on else { return nil }
+        if case .problem = status { return .problem }
+        if showingProgress { return .syncing }
+        if waitingForUpload { return .upload }
+        return lastExchange == nil ? .waiting : .synced
+    }
+
+    func beginProgress() {
+        progressTask?.cancel()
+        guard !showingProgress else { return }
+        progressTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, let self else { return }
+            showingProgress = true
+            hideAfter = .now + .seconds(1)
+        }
+    }
+
+    func endProgress() {
+        progressTask?.cancel()
+        guard let hideAfter, hideAfter > .now else { showingProgress = false; return }
+        progressTask = Task { [weak self] in
+            try? await Task.sleep(until: hideAfter, clock: .continuous)
+            if !Task.isCancelled { self?.showingProgress = false }
+        }
+    }
+
+    struct UploadWait {
+        private var file: URL?
+        private(set) var deadline: ContinuousClock.Instant?
+
+        mutating func observe(_ url: URL, uploaded: Bool?, at now: ContinuousClock.Instant) -> Bool {
+            guard uploaded == false else { self = UploadWait(); return false }
+            if file != url {
+                file = url
+                deadline = now + .seconds(60)
+            }
+            return deadline.map { now >= $0 } ?? false
+        }
+    }
+
+    @concurrent private static func uploaded(_ file: URL) async -> Bool? {
+        guard let values = try? URL(fileURLWithPath: file.path, isDirectory: false).resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemIsUploadedKey]),
+              values.isUbiquitousItem == true else { return nil }
+        return values.ubiquitousItemIsUploaded
+    }
+
+    private func checkUpload(_ file: URL, host: any SyncHost, library: URL) {
+        uploadTask?.cancel()
+        uploadTask = Task { [weak self, weak host] in
+            for pass in 0...1 {
+                let uploaded = await Self.uploaded(file)
+                guard !Task.isCancelled, let self, ready, on, host?.data.fontLibrary?.url == library else { return }
+                waitingForUpload = upload.observe(file, uploaded: uploaded, at: .now)
+                guard pass == 0, !waitingForUpload, let deadline = upload.deadline else { return }
+                do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+            }
+        }
     }
 
     public func open(_ service: LibrarySync, data: UserData, modified: Date, whole: Bool, expectsRecord: Bool = false) async {
@@ -106,6 +178,8 @@ extension UserData {
 
     public func quit(support: URL) {
         ready = false
+        progressTask?.cancel()
+        uploadTask?.cancel()
         if service != nil, let edited { SyncStore.rememberEdit(edited, support: support) }
     }
 
@@ -159,6 +233,11 @@ extension UserData {
         guard await finish(host, service) else { return }
         if request == .stop || request == .leave || request == .replace {
             guard await service.stop(replacing: request == .replace, leavingFrom: request == .leave ? host.data.fontLibrary?.path : nil) else { status = .problem(.cantWrite); return }
+            uploadTask?.cancel()
+            upload = UploadWait()
+            waitingForUpload = false
+            progressTask?.cancel()
+            showingProgress = false
             (on, status, question, macs, damaged, lastExchange) = (false, .off, nil, [], [:], nil)
             return
         }
@@ -195,6 +274,8 @@ extension UserData {
             question = nil
             result = await service.recover(current, in: url, at: date, appPath: appPath)
         case .exchange:
+            beginProgress()
+            defer { endProgress() }
             let exchange = await service.exchange(current, in: url, sendsLargeDeletion: choice == true, at: date, appPath: appPath)
             guard ready else { return }
             macs = await service.otherMacs
@@ -213,7 +294,10 @@ extension UserData {
             status = next
             if next == .on {
                 if exchange.recovered { retry = true }
-                else { lastExchange = Date() }
+                else {
+                    lastExchange = Date()
+                    if let file = await service.uploadFile(in: url) { checkUpload(file, host: host, library: url) }
+                }
                 if revision == version { edited = nil }
                 deletion = nil
             }

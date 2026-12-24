@@ -61,6 +61,11 @@ public actor LibrarySync {
         }).sorted()
     }
 
+    func uploadFile(in library: URL) -> URL? {
+        guard let stored, stored.isOn else { return nil }
+        return SyncFolder(library: library).url.appendingPathComponent(stored.session.device + "." + SyncFolder.fileExtension)
+    }
+
     public var hasRecord: Bool { stored != nil }
     public var enabled: Bool { stored?.isOn == true }
     private let support: URL
