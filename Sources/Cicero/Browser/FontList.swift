@@ -652,8 +652,14 @@ struct FontList: View {
                              isPaneShown: showsPreviewPane)
             }
         }
-        .onDisappear { model.selectedStyle = nil }
+        .onDisappear {
+            model.selectedStyle = nil
+            pointer.reset()
+        }
+        .onChange(of: expandedIDs) { pointer.reset() }
+        .onChange(of: rowHeight) { pointer.reset() }
         .onChange(of: FamilyOrder(families)) {
+            pointer.reset()
             guard !model.selectedStyles.isEmpty else { return }
             let shown = Set(families.map(\.id))
             if model.selectedStyles.contains(where: { !shown.contains($0.familyID) }) {
@@ -1559,28 +1565,29 @@ struct FontListRow: View {
     }
 
     private func drawnCell(_ column: FontListColumn, style: LibraryFace, weight: Double, waits: Bool) -> RowCell {
-        func grey(_ text: String) -> RowCell { .text(Text(text).foregroundStyle(.secondary)) }
-        func digits(_ text: String) -> RowCell { .text(Text(text).monospacedDigit().foregroundStyle(.secondary), truncation: .tail, plain: text) }
+        func middle(_ text: String) -> RowCell { .text(Text(text).foregroundStyle(.secondary)) }
         switch column {
         case .status: return .toggle
         case .name: return .name(Text(row.name).foregroundStyle(.primary), count: Text("(\(row.styles.plain))").foregroundStyle(.secondary))
         case .preview:
             guard !waits else { return .empty }
             return .preview(RowPreview(family: row.family, style: style, weight: weight, model: model, preview: preview))
-        case .styles: return digits(row.styles.plain)
-        case .classification: return grey(row.classification)
+        case .styles: return .digits(row.styles.plain)
+        case .classification: return middle(row.classification)
         case .foundry: return .names(row.foundries)
-        case .location: return grey(row.location)
+        case .location: return middle(row.location)
         case .designer: return .names(row.designers)
-        case .version: return digits(row.version)
-        case .year: return digits(row.yearText)
-        case .rating: return row.rating > 0 ? .text(Text(Rating.stars(row.rating)).foregroundStyle(.secondary)) : .empty
+        case .version: return .digits(row.version)
+        case .year: return .digits(row.yearText)
+        case .rating: return row.rating > 0 ? .grey(Rating.stars(row.rating)) : .empty
         case .series, .characterSet: return .coverage(model.coverageCell(column, of: row))
         case .added:
             guard row.added != .distantPast else { return .empty }
-            let day = Text(row.added, format: .dateTime.day(.twoDigits).month(.twoDigits).year()).monospacedDigit().foregroundStyle(.secondary)
-            return .text(row.hasMultipleAddedDates ? Text("\(day)\(Text("+").foregroundStyle(Color.accentColor))") : day)
-        case .format: return .format(Text(row.format).foregroundStyle(.secondary), isVariable: row.family.isVariable)
+            let day = row.added.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year())
+            guard row.hasMultipleAddedDates else { return .digits(day) }
+            let shown = Text("\(Text(day))\(Text("+").foregroundStyle(Color.accentColor))").monospacedDigit().foregroundStyle(.secondary)
+            return .ending(shown, plain: day + "+", isMonospaced: true)
+        case .format: return .format(row.format, isVariable: row.family.isVariable)
         }
     }
 
@@ -1768,21 +1775,20 @@ private struct FontStyleRow: View {
     }
 
     private func drawnCell(_ column: FontListColumn, waits: Bool) -> RowCell {
-        func grey(_ text: String) -> RowCell { .text(Text(text).foregroundStyle(.secondary)) }
-        func digits(_ text: String) -> RowCell { .text(Text(text).monospacedDigit().foregroundStyle(.secondary), truncation: .tail, plain: text) }
+        func middle(_ text: String) -> RowCell { .text(Text(text).foregroundStyle(.secondary)) }
         switch column {
         case .status: return .toggle
         case .styles, .classification, .location, .rating: return .empty
         case .name: return .text(Text("\(family.name) \(style.face.styleName)").foregroundStyle(.primary), indent: 34)
         case .preview: return waits ? .empty : .preview(RowPreview(family: family, style: style, weight: style.face.styleWeight, model: model, preview: preview))
-        case .foundry: return grey(model.foundryName(of: style.face, in: family) ?? "")
+        case .foundry: return middle(model.foundryName(of: style.face, in: family) ?? "")
         case .designer: return .names(style.face.designer.map(FontRow.names) ?? [])
-        case .version: return digits(style.face.version.map(FontFace.displayVersion) ?? "")
-        case .year: return digits(style.face.year.map(String.init) ?? "")
+        case .version: return .digits(style.face.version.map(FontFace.displayVersion) ?? "")
+        case .year: return .digits(style.face.year.map(String.init) ?? "")
         case .series, .characterSet: return .coverage(model.coverageCell(column, for: style.id))
         case .added:
-            return style.dateAdded.map { .text(Text($0, format: .dateTime.day(.twoDigits).month(.twoDigits).year()).monospacedDigit().foregroundStyle(.secondary)) } ?? .empty
-        case .format: return grey(style.face.kind)
+            return style.dateAdded.map { .digits($0.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year())) } ?? .empty
+        case .format: return .grey(style.face.kind)
         }
     }
 

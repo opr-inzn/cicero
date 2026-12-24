@@ -161,10 +161,10 @@ struct FontLine: View {
         return (top, line, top + ascent)
     }
 
-    static func draw(_ text: String, font: CTFont, in context: inout GraphicsContext, at origin: CGPoint, width: CGFloat, height: CGFloat, scale: CGFloat) {
-        let baseline = line(of: font, text: text, in: height, scale: scale).baseline
-        context.translateBy(x: origin.x, y: origin.y)
-        draw(text, font: font, in: &context, size: CGSize(width: width, height: height), left: 0, right: 0, baseline: baseline)
+    static func draw(_ text: String, font: CTFont, in context: inout GraphicsContext, rect: CGRect, lineHeight: CGFloat, scale: CGFloat) {
+        let baseline = (rect.height - lineHeight) / 2 + line(of: font, text: text, in: lineHeight, scale: scale).baseline
+        context.translateBy(x: rect.minX, y: rect.minY)
+        draw(text, font: font, in: &context, size: rect.size, left: 0, right: 0, baseline: baseline)
     }
 
     private static func draw(_ text: String, font: CTFont, in context: inout GraphicsContext, size: CGSize, left: CGFloat, right: CGFloat, baseline: CGFloat) {

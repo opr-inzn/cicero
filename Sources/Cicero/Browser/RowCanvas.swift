@@ -18,18 +18,22 @@ struct RowPreview {
 enum RowCell {
     case empty
     case toggle
-    case text(Text, truncation: Text.TruncationMode = .middle, plain: String = "", indent: CGFloat = 0)
+    case text(Text, indent: CGFloat = 0)
+    case ending(Text, plain: String, isMonospaced: Bool = false)
     case name(Text, count: Text)
     case names([String])
-    case format(Text, isVariable: Bool)
+    case format(String, isVariable: Bool)
     case checkmark
     case preview(RowPreview)
+
+    static func grey(_ text: String) -> RowCell { .ending(Text(text).foregroundStyle(.secondary), plain: text) }
+    static func digits(_ text: String) -> RowCell { .ending(Text(text).monospacedDigit().foregroundStyle(.secondary), plain: text, isMonospaced: true) }
 
     static func coverage(_ cell: CoverageCell?) -> RowCell {
         switch cell {
         case .largest(let name, _): .text(Text(name).foregroundStyle(.secondary))
         case .missing(0, _): .checkmark
-        case .missing(let missing, _): .text(Text("\(missing.plain) missing").foregroundStyle(.secondary))
+        case .missing(let missing, _): .grey(String(localized: "\(missing.plain) missing"))
         case nil: .empty
         }
     }
@@ -59,20 +63,44 @@ struct RowSwitch: Equatable {
     let isEnabled: Bool
 }
 
-@Observable
 final class RestingPointer {
-    private(set) var row: AnyHashable?
-    @ObservationIgnored private var waiting: Task<Void, Never>?
+    @Observable
+    final class Row {
+        fileprivate(set) var isResting = false
+    }
 
-    func moved(to row: @escaping () -> AnyHashable?) {
+    private var rows: [AnyHashable: Row] = [:]
+    private var current: Row?
+    private var waiting: Task<Void, Never>?
+
+    func row(_ id: AnyHashable) -> Row {
+        if let row = rows[id] { return row }
+        let row = Row()
+        rows[id] = row
+        return row
+    }
+
+    func moved(to id: @escaping () -> AnyHashable?) {
         waiting?.cancel()
         waiting = Task { [weak self] in
-            // A change of the row between press and release would lose the click.
-            repeat { try? await Task.sleep(for: .milliseconds(150)) } while !Task.isCancelled && NSEvent.pressedMouseButtons != 0
-            guard !Task.isCancelled, let self else { return }
-            let row = row()
-            if self.row != row { self.row = row }
+            try? await Task.sleep(for: .milliseconds(150))
+            // Never while a button is down: a row that changes between press and release loses the click.
+            guard !Task.isCancelled, NSEvent.pressedMouseButtons == 0 else { return }
+            self?.rest(on: id())
         }
+    }
+
+    func reset() {
+        waiting?.cancel()
+        rest(on: nil)
+    }
+
+    private func rest(on id: AnyHashable?) {
+        let next = id.map(row)
+        guard next !== current else { return }
+        current?.isResting = false
+        next?.isResting = true
+        current = next
     }
 }
 
@@ -99,14 +127,14 @@ struct DrawnRow<Parts: View, Waiting: View>: View {
 
     var body: some View {
         // The real parts, for their tooltips, only under a pointer at rest.
-        if pointer.row == id || Self.alwaysParts {
+        if pointer.row(id).isResting || Self.alwaysParts {
             parts()
                 .padding(.leading, FontListRow.inset)
                 .padding(.trailing, FontListRow.spacing)
         } else {
             let sizes = columns.map { widths[$0] ?? $0.defaultWidth }
             RowCanvas(cells: columns.map(cell), toggle: toggle, hasArrow: isExpanded != nil, dots: dots, tag: tag, height: height,
-                      values: RowWidths(values: sizes + [toggle.position.knob, isExpanded == true ? 90 : 0]))
+                      widths: RowWidths(values: sizes), knob: toggle.position.knob, angle: isExpanded == true ? 90 : 0)
                 .animation(.snappy(duration: 0.15), value: toggle.position)
                 .overlay(alignment: .leading) {
                     if waits, let x = Self.start(of: .preview, columns: columns, widths: widths) {
@@ -151,7 +179,9 @@ struct RowCanvas: View, Animatable {
     let dots: [TagDot]
     let tag: StatusTag?
     let height: CGFloat
-    nonisolated var values: RowWidths
+    nonisolated var widths: RowWidths
+    nonisolated var knob: CGFloat
+    nonisolated var angle: Double
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
 
@@ -161,9 +191,13 @@ struct RowCanvas: View, Animatable {
 
     private enum Symbol { case dots, tag }
 
-    nonisolated var animatableData: RowWidths {
-        get { values }
-        set { values = newValue }
+    nonisolated var animatableData: AnimatablePair<RowWidths, AnimatablePair<CGFloat, Double>> {
+        get { AnimatablePair(widths, AnimatablePair(knob, angle)) }
+        set {
+            widths = newValue.first
+            knob = newValue.second.first
+            angle = newValue.second.second
+        }
     }
 
     var body: some View {
@@ -171,7 +205,7 @@ struct RowCanvas: View, Animatable {
         Canvas { context, _ in
             _ = scheme
             var x = FontListRow.inset
-            for (cell, width) in zip(cells, values.values) {
+            for (cell, width) in zip(cells, widths.values) {
                 draw(cell, in: CGRect(x: x, y: 0, width: width, height: height), context, scale: scale)
                 x += width + FontListRow.spacing
             }
@@ -192,20 +226,20 @@ struct RowCanvas: View, Animatable {
         switch cell {
         case .empty: break
         case .toggle: drawSwitch(in: CGRect(origin: CGPoint(x: rect.minX, y: (height - Self.switchSize.height) / 2), size: Self.switchSize), context)
-        case .text(let text, .tail, let plain, let indent):
-            func style(_ string: String) -> Text { Text(string).monospacedDigit().foregroundStyle(.secondary) }
-            let shown = Self.shortened(plain, to: rect.width - indent) { context.resolve(style($0)).measure(in: Self.unlimited).width }
-            draw(shown == plain ? text : style(shown), at: rect.minX + indent, width: rect.width - indent, context, scale: scale)
-        case .text(let text, _, _, let indent):
-            draw(text, at: rect.minX + indent, width: rect.width - indent, context, scale: scale)
+        case .text(let text, let indent): draw(text, at: rect.minX + indent, width: rect.width - indent, context, scale: scale)
+        case .ending(let text, let plain, let isMonospaced):
+            func style(_ string: String) -> Text { (isMonospaced ? Text(string).monospacedDigit() : Text(string)).foregroundStyle(.secondary) }
+            let shown = Self.shortened(plain, to: rect.width) { context.resolve(style($0)).measure(in: Self.unlimited).width }
+            draw(shown == plain ? text : style(shown), at: rect.minX, width: rect.width, context, scale: scale)
         case .name(let name, let count): drawName(name, count: count, in: rect, context, scale: scale)
         case .names(let names): drawNames(names, in: rect, context, scale: scale)
-        case .format(let text, let isVariable):
+        case .format(let plain, let isVariable):
             var room = rect.width
             let icon = isVariable ? context.resolve(Text(Image(systemName: "slider.horizontal.3")).foregroundStyle(.secondary)) : nil
             let iconSize = icon?.measure(in: Self.unlimited) ?? .zero
             if icon != nil { room -= iconSize.width + 4 }
-            let shown = context.resolve(text)
+            func style(_ string: String) -> Text { Text(string).foregroundStyle(.secondary) }
+            let shown = context.resolve(style(Self.shortened(plain, to: max(0, room)) { context.resolve(style($0)).measure(in: Self.unlimited).width }))
             let size = shown.measure(in: CGSize(width: max(0, room), height: height))
             let baseline = max(shown.firstBaseline(in: size), icon?.firstBaseline(in: iconSize) ?? 0)
             let below = max(size.height - shown.firstBaseline(in: size), iconSize.height - (icon?.firstBaseline(in: iconSize) ?? 0))
@@ -219,7 +253,7 @@ struct RowCanvas: View, Animatable {
             image.shading = .style(.secondary)
             context.draw(image, in: CGRect(x: rect.minX, y: Self.top(image.size.height, in: height, scale: scale), width: image.size.width, height: image.size.height))
         case .preview(let preview):
-            FontLine.draw(preview.text, font: preview.font, in: &context, at: CGPoint(x: rect.minX, y: (height - preview.lineHeight) / 2), width: rect.width, height: preview.lineHeight, scale: scale)
+            FontLine.draw(preview.text, font: preview.font, in: &context, rect: rect, lineHeight: preview.lineHeight, scale: scale)
         }
     }
 
@@ -235,7 +269,7 @@ struct RowCanvas: View, Animatable {
         let shown = context.resolve(text)
         let size = shown.measure(in: CGSize(width: width, height: height))
         context.draw(shown, in: CGRect(x: x, y: Self.top(size.height, in: height, scale: scale), width: min(width, size.width), height: size.height))
-        return size.width
+        return min(width, size.width)
     }
 
     private static func shortened(_ text: String, to width: CGFloat, fits: (String) -> CGFloat) -> String {
@@ -251,7 +285,7 @@ struct RowCanvas: View, Animatable {
     }
 
     private func drawSwitch(in rect: CGRect, _ context: GraphicsContext) {
-        let knob = values.values[cells.count], alpha = toggle.isEnabled ? 1 : 0.45
+        let alpha = toggle.isEnabled ? 1 : 0.45
         let capsule = Path(roundedRect: rect, cornerRadius: rect.height / 2, style: .continuous)
         var context = context
         if knob < 0.5 {
@@ -276,7 +310,7 @@ struct RowCanvas: View, Animatable {
         let arrow = context.resolve(Text(Image(systemName: "chevron.right")).font(.caption2.weight(.semibold)).foregroundStyle(.secondary))
         let size = arrow.measure(in: Self.unlimited)
         context.translateBy(x: rect.minX + Self.arrowWidth / 2, y: height / 2)
-        context.rotate(by: .degrees(values.values[cells.count + 1]))
+        context.rotate(by: .degrees(angle))
         context.draw(arrow, in: CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height))
     }
 
