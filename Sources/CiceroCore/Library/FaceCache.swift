@@ -34,7 +34,7 @@ enum FaceCache {
     static let withoutFigures: UInt32 = 11
     static let readable: Set<UInt32> = [version, withoutOutlines, withoutColorAndFigures, withoutSymbols, withoutFigures]
 
-    static func encode(_ files: [String: CachedFile]) -> Data {
+    static func encode(_ files: [String: CachedFile], version: UInt32 = Self.version) -> Data {
         var writer = ByteWriter()
         writer.data.reserveCapacity(files.count * 256 + 64)
         writer.write(magic)
@@ -47,7 +47,7 @@ enum FaceCache {
             // Reference-date intervals round-trip exactly, so cached dates hash like fresh ones.
             writer.write(file.dateAdded?.timeIntervalSinceReferenceDate)
             writer.write(UInt32(file.faces.count))
-            for face in file.faces { writer.write(face) }
+            for face in file.faces { writer.write(face, faceVersion: version) }
         }
         return writer.data
     }
@@ -157,7 +157,7 @@ struct ByteWriter {
         write(UInt8(classification.flatMap { Classification.saved.firstIndex(of: $0) }.map { $0 + 1 } ?? 0))
     }
 
-    mutating func write(_ face: FontFace) {
+    mutating func write(_ face: FontFace, faceVersion: UInt32 = FaceCache.version) {
         write(UInt32(face.id.index))
         write(face.postScriptName)
         write(face.familyName)
@@ -190,7 +190,9 @@ struct ByteWriter {
             write(language)
             write(name)
         }
-        write(UInt8(face.outlines?.rawValue ?? 0) | (face.isInCollection ? 0x80 : 0))
+        if faceVersion == FaceCache.version {
+            write(UInt8(face.outlines?.rawValue ?? 0) | (face.isInCollection ? 0x80 : 0))
+        }
     }
 }
 
