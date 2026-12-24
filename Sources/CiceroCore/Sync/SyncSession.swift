@@ -273,17 +273,27 @@ public struct SyncSession: Sendable {
             apps = Dictionary(data.sets.map { ($0.id.uuidString, $0.apps.map(\.name)) }, uniquingKeysWith: { first, _ in first })
         }
 
+        func folderPath(_ id: String, smart: Bool = false) -> String? {
+            guard let name = values[SyncKey(smart ? .smartName : .setName, id)] else { return nil }
+            var names = [name], seen: Set<String> = [id]
+            var parent = values[SyncKey(smart ? .smartParent : .setParent, id)]
+            while let next = parent, seen.insert(next).inserted, let name = values[SyncKey(.setName, next)] {
+                names.append(name)
+                parent = values[SyncKey(.setParent, next)]
+            }
+            return names.reversed().joined(separator: " › ")
+        }
+
         func value(_ key: SyncKey, _ id: String) -> Differences.Value {
-            guard let text = values[key] else { return .init(text: "") }
+            guard let text = values[key] else { return .init(text: key.kind == .classificationName ? Classification.localizedName(id) : "") }
             switch key.kind {
             case .setName, .smartName:
-                let parent = values[SyncKey(key.kind == .setName ? .setParent : .smartParent, id)]
-                let path = [parent.flatMap { values[SyncKey(.setName, $0)] }, text].compactMap { $0 }.joined(separator: " › ")
+                let path = folderPath(id, smart: key.kind == .smartName) ?? text
                 guard key.kind == .smartName, var set = smart[id] else {
                     return .init(text: ([path] + (apps[id] ?? [])).joined(separator: " · "))
                 }
                 set.updateRules { rule in
-                    if rule.field == .set { rule.value = values[SyncKey(.setName, rule.value)] ?? "–" }
+                    if rule.field == .set { rule.value = folderPath(rule.value) ?? "–" }
                     if rule.field == .characterSet, rule.value.hasPrefix("custom.") {
                         rule.value = coverage[String(rule.value.dropFirst(7))]?.name ?? "–"
                     }
