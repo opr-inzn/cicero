@@ -174,6 +174,11 @@ struct CiceroCommands: Commands {
             .disabled(model.job != nil || model.isShowingPrompt)
         }
         CommandGroup(after: .pasteboard) {
+            Button("Deselect All", systemImage: "circle.dashed") {
+                if LibraryFocus.shared.isKey, model.openFamilyID == nil { model.deselectAll() }
+            }
+                .keyboardShortcut("a", modifiers: [.command, .shift])
+                .disabled(!opensSelection)
             Divider()
             let search = LibraryFocus.shared.isKey && !model.quickLook.isOpen ? focusSearch : nil
             Button("Find", systemImage: "magnifyingglass") {
