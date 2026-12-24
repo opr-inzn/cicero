@@ -19,24 +19,27 @@ import CiceroCore
     private(set) var manual: SyncPlace?
     var share = true
     var fonts = Set<String>()
+    var counted = false
+    @ObservationIgnored private var search: Task<Void, Never>?
+    private var remote: Row?
+    private static let serverQueue = DispatchQueue(label: "Cicero chosen sync folder", qos: .utility)
     var message: String?
     var working: String?
     var loaded = false
     private(set) var picks = 0
-    var answerID: UUID?
-    var own = false
-    var questionMacs = [String]()
     private var chosen = false
     private var generation = 0
 
     func select(_ row: Row) {
+        search?.cancel()
         generation += 1
+        if row.id != manual?.url.path { manual = nil; remote = nil }
         chosen = true
         selected = row
         message = nil
     }
 
-    func choose(_ model: AppModel) {
+    func choose() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
@@ -46,26 +49,81 @@ import CiceroCore
         let place = SyncPlace(name: url.lastPathComponent, url: url)
         manual = place
         select(Row(place: place, library: false, service: false))
-        working = String(localized: "Looking for your library")
-        Task {
-            await refresh(model, details: false)
-            working = nil
-        }
+        remote = nil
+        loaded = false
     }
 
-    func refresh(_ model: AppModel, details: Bool = true) async {
+    func countFonts(_ model: AppModel) async {
+        counted = false
+        guard model.hasScanned, !model.syncOn else { return }
+        let paths = await model.personalFonts()
+        guard !Task.isCancelled else { return }
+        fonts = paths
+        counted = true
+    }
+
+    private func checkServer(_ place: SyncPlace, current: URL) async -> Row? {
+        let (stream, continuation) = AsyncStream<Row>.makeStream()
+        Self.serverQueue.async {
+            defer { continuation.finish() }
+            guard SyncPlace.directory(place.url) else { return }
+            if let found = SyncPlace.libraries(in: [place], depth: 1, limit: 256).first {
+                continuation.yield(Row(place: found, library: true, service: false))
+            } else {
+                continuation.yield(Row(place: place, library: false, service: false, target: place.library(current: current, service: false)))
+            }
+        }
+        let timeout = Task {
+            try? await Task.sleep(for: .seconds(5))
+            continuation.finish()
+        }
+        defer { timeout.cancel() }
+        for await row in stream { return row }
+        return nil
+    }
+
+    func refresh(_ model: AppModel, details: Bool = true, quick: Bool = false) async {
+        let previous = search
+        previous?.cancel()
+        let next = Task {
+            await previous?.value
+            guard !Task.isCancelled else { return }
+            await find(model, details: details, quick: quick)
+        }
+        search = next
+        await withTaskCancellationHandler { await next.value } onCancel: { next.cancel() }
+    }
+
+    private func find(_ model: AppModel, details: Bool, quick: Bool) async {
         generation += 1
         let ticket = generation
+        if model.syncOn { manual = nil; remote = nil; chosen = false }
         let current = model.data.fontLibrary?.url
         let recorded = !model.syncOn && UserDefaults.standard.bool(forKey: "sync.hasRecord")
         let manual = manual, on = model.syncOn, selected = chosen ? selected : nil
         let previous = rows
         let base = current ?? model.locations.defaultFontLibrary
-        let result = await Task.detached(priority: .utility) {
+        if let manual, !quick, !Reachability.isOnLocalDisk(manual.url.path) {
+            let item = await checkServer(manual, current: base)
+            guard !Task.isCancelled, generation == ticket else { return }
+            remote = item
+            if item == nil {
+                self.manual = nil
+                message = String(localized: "The folder didn’t respond. Check the connection and choose it again.")
+            }
+        }
+        let remote = remote
+        let task = Task.detached(priority: .utility) { () -> [Row] in
+            let localBase = Reachability.isOnLocalDisk(base.path)
+            let current = localBase ? current : nil
             let resume = recorded && current.map(SyncPlace.hasMarker) == true
             let services = SyncPlace.services()
             var roots = services
-            if let manual { roots.append(manual) }
+            if let manual, remote == nil, Reachability.isOnLocalDisk(manual.url.path) { roots.insert(manual, at: 0) }
+            if quick {
+                roots += previous.filter(\.library).map(\.place)
+                roots += services.map { SyncPlace(name: $0.name, url: $0.url.appendingPathComponent("Cicero Library", isDirectory: true)) }
+            }
             if let current {
                 let parent = current.deletingLastPathComponent()
                 if on, parent.path != NSHomeDirectory(), parent.path != "/", parent.path != "/Volumes" {
@@ -73,7 +131,7 @@ import CiceroCore
                 }
                 if !on && !resume { roots.append(SyncPlace(name: current.lastPathComponent, url: current)) }
             }
-            let found = SyncPlace.libraries(in: roots)
+            let found = SyncPlace.libraries(in: roots, depth: quick ? 1 : 2, limit: quick ? 100 : 600, local: true)
             let currentPath = current?.resolvingSymlinksInPath().path
             var list = [Row]()
             func add(_ place: SyncPlace, library: Bool) {
@@ -82,7 +140,7 @@ import CiceroCore
                 let service = services.contains { $0.url.path == place.url.path }
                 var row = Row(place: place, library: library, service: service)
                 if let old = previous.first(where: { $0.id == row.id && $0.library == library }) { row = old }
-                if !library { row.target = place.library(current: base, service: service) }
+                if !library { row.target = localBase ? place.library(current: base, service: service) : place.destination(service: service) }
                 row.resuming = resume && row.folder.path == current?.path
                 list.append(row)
             }
@@ -94,18 +152,21 @@ import CiceroCore
                 if list.isEmpty || resume {
                     for place in services where !list.contains(where: { $0.id.hasPrefix(place.url.path + "/") }) { add(place, library: false) }
                 }
+                if let remote { list.append(remote) }
                 for place in [manual, selected?.place].compactMap({ $0 }) {
+                    guard Reachability.isOnLocalDisk(place.url.path), SyncPlace.directory(place.url) else { continue }
+                    if selected?.id == place.url.path && selected?.library == true { continue }
                     let path = place.url.resolvingSymlinksInPath().path
                     if !found.contains(where: { $0.url.resolvingSymlinksInPath().path.hasPrefix(path + "/") }) {
-                        add(place, library: selected?.id == place.url.path && selected?.library == true)
+                        add(place, library: false)
                     }
                 }
             }
             return list
-        }.value
-        let personal: Set<String> = on ? [] : await model.personalFonts()
+        }
+        let result = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
         guard !Task.isCancelled, generation == ticket, current == model.data.fontLibrary?.url, on == model.syncOn else { return }
-        if !on { fonts = personal }
+
         let wanted = chosen ? self.selected?.id : nil
         var list = result
         if let wanted, let index = list.firstIndex(where: { $0.id == wanted || $0.id.hasPrefix(wanted + "/") }),
@@ -113,12 +174,16 @@ import CiceroCore
             let item = list.remove(at: index)
             list.insert(item, at: min(old, list.count))
         }
+        if let wanted, !list.contains(where: { $0.id == wanted || $0.id.hasPrefix(wanted + "/") }) {
+            chosen = false
+            self.manual = nil
+        }
         rows = list
         self.selected = list.first { row in wanted.map { row.id == $0 || row.id.hasPrefix($0 + "/") } ?? false } ?? list.first
         loaded = true
         guard details else { return }
-        for row in list where row.library && (row.macs.isEmpty || !on) {
-            let info = await Task.detached(priority: .utility) { await row.place.details() }.value
+        for row in list where row.library && row.id != remote?.id && (row.detail.isEmpty || !quick) {
+            let info = await row.place.details()
             guard !Task.isCancelled, generation == ticket, let i = rows.firstIndex(where: { $0.id == row.id }) else { return }
             let count = info.count == 1 ? String(localized: "1 font") : String(localized: "\(info.count.plain) fonts")
             rows[i].detail = info.macs.isEmpty ? count : String(localized: "\(count) from \(info.macs.listed())")
@@ -128,10 +193,10 @@ import CiceroCore
     }
 
     func begin(_ row: Row, on model: AppModel) {
-        guard working == nil, model.canStartSync else { return }
+        guard working == nil, model.canStartSync, row.library || counted else { return }
+        search?.cancel()
         generation += 1
         message = nil
-        questionMacs = row.macs
         working = row.library ? String(localized: "Joining your library in \(row.place.name)") : String(localized: "Moving your fonts to \(row.place.name)")
         Task {
             defer { working = nil }

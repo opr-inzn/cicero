@@ -9,14 +9,21 @@ public struct SyncPlace: Hashable, Sendable {
         self.url = url
     }
 
-    private static func directories(_ root: URL) -> [URL] {
+    private static func directories(_ root: URL, limit: Int = .max, local: Bool = false) -> [URL] {
+        guard limit > 0, !Task.isCancelled else { return [] }
         let children = try? Reachability.listing {
             try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
         }
-        return (children ?? []).filter { directory($0) }.map { root.appendingPathComponent($0.lastPathComponent, isDirectory: true) }
+        var result = [URL]()
+        for child in (children ?? []).prefix(limit) {
+            if Task.isCancelled { break }
+            if local && !Reachability.isOnLocalDisk(child.path) { continue }
+            if directory(child) { result.append(root.appendingPathComponent(child.lastPathComponent, isDirectory: true)) }
+        }
+        return result
     }
 
-    private static func directory(_ url: URL) -> Bool {
+    public static func directory(_ url: URL) -> Bool {
         var info = stat()
         return lstat(url.path, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR
     }
@@ -54,22 +61,33 @@ public struct SyncPlace: Hashable, Sendable {
         return places
     }
 
-    public static func libraries(in places: [Self]) -> [Self] {
+    public static func libraries(in places: [Self], depth: Int = 2, limit: Int = .max, local: Bool = false) -> [Self] {
         var found: [Self] = []
         var visited = [String: Int]()
+        var remaining = limit
         func visit(_ folder: URL, name: String, depth: Int) {
             guard !Task.isCancelled else { return }
-            let key = folder.resolvingSymlinksInPath().path
+            let key = folder.path
             guard visited[key, default: -1] < depth else { return }
             visited[key] = depth
             if directory(SyncFolder(library: folder).url) {
                 visited[key] = Int.max
                 found.append(Self(name: name, url: folder))
             } else if depth > 0 && !Reachability.isOnlineOnly(folder.path) {
-                for child in directories(folder) { visit(child, name: name, depth: depth - 1) }
+                let children = directories(folder, limit: remaining, local: local)
+                remaining -= children.count
+                for child in children {
+                    if Task.isCancelled { break }
+                    visit(child, name: name, depth: depth - 1)
+                }
             }
         }
-        for place in places { visit(place.url, name: place.name, depth: 2) }
+        for place in places {
+            if Task.isCancelled { break }
+            if local && !Reachability.isOnLocalDisk(place.url.path) { continue }
+            remaining = limit
+            visit(place.url, name: place.name, depth: depth)
+        }
         return found.sorted { $0.url.path < $1.url.path }
     }
 
@@ -112,11 +130,13 @@ public struct SyncPlace: Hashable, Sendable {
         return start.path == current.path ? start : destination(service: service)
     }
 
+    @concurrent
     public func details() async -> (count: Int, macs: [String]) {
         let folder = SyncFolder(library: url)
         guard Self.directory(folder.url) else { return (0, []) }
         var macs: [String] = []
         for name in (try? folder.names()) ?? [] where !Reachability.isOnlineOnly(folder.path(name)) {
+            if Task.isCancelled { break }
             if case .file(let file) = await folder.read(name)?.contents { macs.append(file.name) }
         }
         let files = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants])

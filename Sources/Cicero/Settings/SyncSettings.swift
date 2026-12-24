@@ -6,6 +6,12 @@ struct SyncSettings: View {
     @Environment(AppModel.self) private var model
     @AppStorage("sync.dismissed") private var dismissed = ""
 
+    private struct Search: Equatable {
+        let picks: Int
+        let on: Bool
+        let ready: Bool
+    }
+
     private var flow: SyncFlow { model.sync }
     private var setup: SyncOptions { model.syncOptions }
     private var waiting: Bool { setup.working != nil || !model.canStartSync }
@@ -50,20 +56,19 @@ struct SyncSettings: View {
             SyncChoice(question: question)
                 .id(question.id)
                 .interactiveDismissDisabled()
-                .onAppear {
-                    if setup.answerID != question.id {
-                        setup.own = false
-                        setup.answerID = question.id
-                    }
-                }
         }
-        .task(id: [flow.on, model.syncReady, setup.working != nil, model.waitingForLibrary != nil]) {
+        .task(id: [model.hasScanned, flow.on, model.syncReady]) {
+            if model.syncReady { await setup.countFonts(model) }
+        }
+        .task(id: Search(picks: setup.picks, on: flow.on, ready: model.syncReady && setup.working == nil && model.waitingForLibrary == nil)) {
             guard model.syncReady, setup.working == nil, model.waitingForLibrary == nil else { return }
+            var quick = false
             while !Task.isCancelled {
                 if model.syncReady && setup.working == nil && flow.question == nil && model.waitingForLibrary == nil {
-                    await setup.refresh(model)
+                    await setup.refresh(model, quick: quick)
+                    quick = true
                 }
-                do { try await Task.sleep(for: .seconds(8)) } catch { return }
+                do { try await Task.sleep(for: .seconds(60)) } catch { return }
             }
         }
     }
@@ -78,7 +83,7 @@ struct SyncSettings: View {
                     Button(setup.selected?.library == true ? String(localized: "Join") : String(localized: "Turn On")) {
                         if let row = setup.selected { setup.begin(row, on: model) }
                     }
-                    .disabled(waiting || setup.selected == nil)
+                    .disabled(waiting || !setup.loaded || setup.selected == nil || setup.selected?.library != true && !setup.counted)
                 } label: {
                     Text("Sync across Macs")
                     if let row = setup.selected, row.library {
@@ -94,7 +99,7 @@ struct SyncSettings: View {
                     LabeledContent {
                         PopUpPicker(options: setup.rows.map { (title: title($0), value: Optional($0.id)) } + [(title: String(localized: "Another Folder"), value: nil)],
                                     selection: Binding(get: { setup.selected?.id }, set: { id in
-                                        if let row = setup.rows.first(where: { $0.id == id }) { setup.select(row) } else { setup.choose(model) }
+                                        if let row = setup.rows.first(where: { $0.id == id }) { setup.select(row) } else { setup.choose() }
                                     }))
                             .id(setup.picks)
                     } label: {
@@ -137,7 +142,10 @@ struct SyncSettings: View {
                     Text(state == .synced ? model.syncDetail ?? state.title(in: model.data.fontLibraryPath) : state.title(in: model.data.fontLibraryPath))
                     if let failure = model.sharedFailure { Text(failure) }
                 } else if let date = flow.lastExchange { Text("Last synced: \(time(date))") }
-                if flow.blocked { Text("Sync continues once you finish editing in the main window.") }
+                if flow.blocked {
+                    Text(flow.automatic ? "Sync continues once you finish editing in the main window."
+                        : "Something is still open or running in the main window. Finish it, then try again.")
+                }
             }
             if problem == nil, model.syncIndicator == .fonts {
                 LabeledContent("Fonts not downloaded") {
@@ -186,7 +194,7 @@ struct SyncSettings: View {
                     Button("Choose Folder") { model.changeFontLibrary(reconnect: flow.on) }
                 case .damagedFile:
                     Button("Start Fresh") { run(.fresh) }
-                    if let file = flow.damaged.keys.sorted().first, let root = model.data.fontLibrary?.url {
+                    if let file = flow.damaged.keys.sorted().first, let root = flow.groupFolder ?? model.data.fontLibrary?.url {
                         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([root.appendingPathComponent("Cicero Sync").appendingPathComponent(file)]) }
                     }
                 case .needsJoin: Button("Join Again") { model.retrySync() }
@@ -202,6 +210,8 @@ struct SyncSettings: View {
                     Text(model.officeEnabled
                         ? String(localized: "It was in \(path). Open \(provider), or choose the folder if it moved. Your active fonts keep working.")
                         : String(localized: "It was in \(path). Open \(provider), or choose the folder if it moved."))
+                } else if case .largeDeletion = issue {
+                    Text("Sync paused. Review the deletions before continuing.").foregroundStyle(.orange)
                 } else {
                     Label(model.syncMessage(for: issue), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 }
@@ -210,7 +220,6 @@ struct SyncSettings: View {
                 ForEach(flow.groups.keys.sorted(by: { $0.uuidString < $1.uuidString }), id: \.self) { id in
                     LabeledContent {
                         Button("Join") {
-                            setup.questionMacs = flow.groups[id, default: []]
                             if let folder = flow.groupFolder, folder.path != model.data.fontLibrary?.path {
                                 run(.join(folder, selected: id))
                             } else { run(.other(id)) }
@@ -281,8 +290,8 @@ struct SyncChoice: View {
     }
 
     var body: some View {
-        @Bindable var setup = model.syncOptions
-        let other = setup.questionMacs.count > 1 || model.sync.macs.count > 1 ? String(localized: "Other Macs") : String(localized: "Other Mac")
+        @Bindable var flow = model.sync
+        let other = flow.multiplePeers ? String(localized: "Other Macs") : String(localized: "Other Mac")
         VStack(alignment: .leading, spacing: 14) {
             if question.fresh {
                 Text("Start fresh with this Mac?").font(.headline)
@@ -291,13 +300,13 @@ struct SyncChoice: View {
                 Text("Remove \(amount(question.removed)) on all Macs?").font(.headline)
                 Text("Keep the synced version to bring them back on this Mac.")
                 let removals = question.removed.keys.sorted().map { amount([$0: question.removed[$0, default: 0]]) }.filter { !$0.isEmpty }
-                JoinTable(rows: [], removals: removals, other: other, own: $setup.own)
+                JoinTable(rows: [], removals: removals, other: other, own: $flow.keepOwn)
             } else if question.differences.any {
                 let rows = question.differences.rows
                 Text("Which version do you want to keep?").font(.headline)
                 Text(rows.count == 1 ? String(localized: "One thing is different on this Mac. Everything else is kept from both. Cicero saves a backup first.")
                     : String(localized: "\(rows.count.plain) things are different on this Mac. Everything else is kept from both. Cicero saves a backup first."))
-                JoinTable(rows: rows, other: other, own: $setup.own)
+                JoinTable(rows: rows, other: other, own: $flow.keepOwn)
             } else {
                 Text("Join the other library in this folder?").font(.headline)
                 Text("Everything only one Mac has is kept. Cicero saves a backup of this Mac’s setup first.")
@@ -309,8 +318,8 @@ struct SyncChoice: View {
                 if question.fresh {
                     Button("Start Fresh") { answer(true) }
                 } else if question.removed.isEmpty {
-                    Button("Join") { answer(setup.own) }.keyboardShortcut(.defaultAction)
-                } else if setup.own {
+                    Button("Join") { answer(flow.keepOwn) }.keyboardShortcut(.defaultAction)
+                } else if flow.keepOwn {
                     Button("Remove on All Macs", role: .destructive) { answer(true) }
                 } else {
                     Button("Keep Synced Version") { answer(false) }

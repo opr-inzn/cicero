@@ -810,7 +810,7 @@ private struct NoteRow: View {
             save()
             load()
         }
-        .onChange(of: model.note(of: family)) { if editing == family.id, !isFocused || text == loaded { load() } }
+        .onChange(of: model.note(of: family)) { if editing == family.id, !isComposing, !isFocused || text == loaded { load() } }
         .onChange(of: isFocused) { if !isFocused { save(); load() } }
         .onChange(of: text != loaded) {
             if text != loaded { model.syncEditors.insert(editor) } else { model.syncEditors.remove(editor) }
