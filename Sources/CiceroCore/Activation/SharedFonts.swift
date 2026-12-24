@@ -223,7 +223,15 @@ extension ActivationEngine {
 
 extension SharedFontStamp.Attributes {
     func sameVersion(as other: Self) -> Bool {
-        modified == other.modified && size == other.size && inode == other.inode
+        sameVersion(seconds: other.modified / 1_000_000_000, size: other.size)
+    }
+
+    func sameVersion(as stamp: FaceStamp) -> Bool {
+        sameVersion(seconds: stamp.modified / 1000, size: stamp.size)
+    }
+
+    private func sameVersion(seconds: Int64, size: Int64) -> Bool {
+        modified / 1_000_000_000 == seconds && self.size == size
     }
 }
 
@@ -240,6 +248,6 @@ public struct SharedDownloads {
     }
 
     public static func needsPermission(bytes: Int64, free: Int64) -> Bool {
-        free - bytes < 10_000_000_000
+        free - bytes < 1_000_000_000 || bytes > 100_000_000 && free - bytes < 10_000_000_000
     }
 }

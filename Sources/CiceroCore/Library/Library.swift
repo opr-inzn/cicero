@@ -603,7 +603,7 @@ public final class LibraryScanner: Sendable {
                 guard let current = SharedFontStamp.Attributes(path, online: true) else { continue }
                 if let old = previous[path] {
                     if !old.attributes.sameVersion(as: current) || cached[path] == nil { unreadShared.insert(path) }
-                } else if cached[path] == nil {
+                } else if cached[path].map({ current.sameVersion(as: $0.stamp) }) != true {
                     unreadShared.insert(path)
                 }
             }

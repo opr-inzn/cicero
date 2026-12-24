@@ -811,8 +811,9 @@ extension AppModel {
         let shared = syncOn ? data.fontLibrary?.path : nil
         enqueue { model in
             guard shared == (model.syncOn ? model.data.fontLibrary?.path : nil) else { return }
-            if !plan.officeSources.isEmpty {
-                guard await model.downloadFirst(Array(plan.officeSources.keys), to: .trash),
+            let required = Set(plan.sharedPlaceholders).union(plan.officeSources.keys)
+            if !required.isEmpty {
+                guard await model.downloadFirst(Array(required), to: .trash),
                       shared == (model.syncOn ? model.data.fontLibrary?.path : nil) else { return }
             }
             let before = TrashUndo(plan: plan, data: model.data, library: model.library, shared: shared)

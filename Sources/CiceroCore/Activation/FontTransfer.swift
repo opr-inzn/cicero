@@ -36,7 +36,7 @@ private struct FontTransfer: Codable {
         for folder in (created ?? []).reversed() {
             var info = stat()
             if lstat(folder.path, &info) == 0, info.st_dev == folder.device, info.st_ino == folder.inode {
-                _ = rmdir(folder.path)
+                _ = ActivationEngine.removeIfEmpty(folder.path)
             }
         }
     }

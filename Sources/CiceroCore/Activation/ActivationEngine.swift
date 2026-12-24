@@ -274,7 +274,14 @@ public struct TrashPlan: Sendable, Identifiable {
 
     public var officeSources: [String: OfficeCopy] = [:]
 
+    public var sharedPlaceholders: [String] { Array(placeholders.keys) }
+
     mutating func verifyOfficeSources(_ current: [String: OfficeCopy]) -> Bool {
+        for (path, placeholder) in placeholders where officeSources[path] == nil {
+            guard let stamp = SharedFontStamp(path), placeholder.sameVersion(as: stamp.attributes) else { return false }
+            stamps[path] = stamp
+            placeholders[path] = nil
+        }
         for (path, copy) in officeSources {
             guard current[path] == copy, let stamp = SharedFontStamp(path), stamp.digest == copy.digest else { return false }
             placeholders[path] = nil
@@ -822,9 +829,17 @@ public struct ActivationEngine: Sendable {
         }
         var plan = TrashPlan(title: title, paths: paths, otherFamilies: otherFamilies, protectedCount: protectedCount, removedFamilies: removed,
                              includesCopies: includesCopies)
-        for path in paths { plan.stamps[path] = library.sharedStamps[path] }
-        for path in onlineOnly where syncing && isInFontLibrary(path) { plan.placeholders[path] = SharedFontStamp.Attributes(path, online: true) }
+        prepareTrash(&plan, in: library)
         return plan
+    }
+
+    private func prepareTrash(_ plan: inout TrashPlan, in library: Library) {
+        for path in plan.paths {
+            plan.stamps[path] = library.sharedStamps[path]
+            if syncing && isInFontLibrary(path), plan.stamps[path] == nil {
+                plan.placeholders[path] = SharedFontStamp.Attributes(path, online: true)
+            }
+        }
     }
 
     public func spareCopiesTrashPlan(_ paths: [String], families: Set<String>, in library: Library) -> TrashPlan? {
@@ -839,7 +854,7 @@ public struct ActivationEngine: Sendable {
             paths: allowed, otherFamilies: otherFamilies, protectedCount: paths.count - allowed.count, removedFamilies: [],
             includesCopies: false, spareCopiesOf: library
         )
-        for path in allowed { plan.stamps[path] = library.sharedStamps[path] }
+        prepareTrash(&plan, in: library)
         return plan
     }
 
