@@ -57,10 +57,9 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
         return id
     }
 
-    static func marked(_ staged: String, path: String, stamp: SharedFontStamp, support: URL? = nil, source: String? = nil, sourceInode: UInt64? = nil) throws -> Self {
+    static func marked(_ staged: String, path: String, stamp: SharedFontStamp, support: URL? = nil, source: String? = nil, sourceInode: UInt64? = nil, officeID: UUID? = nil) throws -> Self {
         var mark = UUID().uuidString
-        if let support, let source {
-            let id = try identity(support)
+        if let source, let id = try officeID ?? support.map(identity) {
             let inode = sourceInode ?? SharedFontStamp.Attributes(source)?.inode ?? 0
             mark += ":\(id):\(stamp.attributes.inode):\(stamp.digest.base64EncodedString()):\(inode):\(source)"
         }
@@ -145,16 +144,28 @@ extension ActivationEngine {
         try await takeOfficeCopy(copy, original: source)
     }
 
-    func completingOffice(_ change: ActivationResult, only: Set<String>) async -> ActivationResult {
+    func completingOffice(_ change: ActivationResult, only: Set<String>, deferred: Set<String> = [], paused: Bool? = nil) async -> ActivationResult {
         guard !only.isEmpty, officeEnabled || !change.records.office.isEmpty else { return change }
-        let paused = officeEnabled && change.records.inPlace.count >= 500 && pauseOffice(change.records.inPlace.count {
-            isInFontLibrary($0) && change.records.temporary[$0] == nil
-        })
-        let updated = await updateOffice(officeEnabled && !paused, records: change.records, only: paused ? nil : only) { _, _ in }
+        let isPaused: Bool
+        if let paused {
+            isPaused = paused
+        } else {
+            isPaused = officeEnabled && change.records.inPlace.count >= 500 && pauseOffice(change.records.inPlace.count {
+                isInFontLibrary($0) && change.records.temporary[$0] == nil
+            })
+        }
+        let updated = await updateOffice(officeEnabled && !isPaused, records: change.records, only: isPaused ? nil : only) { _, _ in }
         var result = change
         result.records = updated.records
         result.officeConflicts = updated.officeConflicts
         result.failed += updated.failed
+        if !deferred.isEmpty, !updated.failed.isEmpty {
+            for path in updated.failed where deferred.contains(path) {
+                if result.records.office[path] == nil && !registrar.isActive(Self.url(path)) {
+                    if result.records.inPlace.remove(path) != nil { result.succeeded = max(0, result.succeeded - 1) }
+                }
+            }
+        }
         if !updated.failed.isEmpty {
             result.message = String(localized: "Some fonts couldn’t be updated for Office. Check your Fonts folder and try again.")
         }
@@ -213,6 +224,81 @@ extension ActivationEngine {
         }
     }
 
+    private struct InspectedOfficeSource: Sendable {
+        let source: String
+        let stamp: SharedFontStamp?
+        let copy: OfficeCopy?
+        let ownsCopy: Bool
+        let originalActive: Bool
+        let copyActive: Bool
+    }
+
+    private struct RemovedOfficeItem: Sendable {
+        let source: String
+        let copy: OfficeCopy
+        let wasOn: Bool
+        let replacing: Bool
+    }
+
+    private struct StagedOfficeItem: Sendable {
+        let source: String
+        let destination: URL
+        let staged: URL
+        let copy: OfficeCopy
+        let originalActive: Bool
+    }
+
+    private struct RemovalResult: Sendable {
+        let item: RemovedOfficeItem
+        let removed: Bool
+        let restoreRegistration: Bool
+    }
+
+    private func removeOfficeBatch(_ items: [RemovedOfficeItem]) async -> [RemovalResult] {
+        guard !items.isEmpty else { return [] }
+        let urls = items.map { Self.url($0.copy.path) }
+        for url in urls { Self.unlock(url) }
+        let stuck = await registrar.unregister(urls, scope: .persistent)
+        let userFonts = locations.userFonts
+        let recoveredDir = recoveredFonts
+        let outcomes = items.concurrentMap { item -> RemovalResult in
+            let path = item.copy.path
+            if stuck.contains(path) {
+                return RemovalResult(item: item, removed: false, restoreRegistration: false)
+            }
+            let url = Self.url(path)
+            let fm = FileManager.default
+            let holding = userFonts.appendingPathComponent(".office-\(UUID()).tmp", isDirectory: false)
+            do {
+                try fm.moveItem(at: url, to: holding)
+                // A file can be replaced while macOS unregisters it. Never delete its replacement.
+                guard item.copy.owns(holding.path) else { throw CocoaError(.fileReadUnknown) }
+                guard let stamp = SharedFontStamp(item.source) else { throw CocoaError(.fileReadUnknown) }
+                if stamp.digest == item.copy.digest {
+                    try fm.removeItem(at: holding)
+                } else {
+                    try Self.recoverFontFile(holding.path, named: url.lastPathComponent, into: recoveredDir)
+                }
+                return RemovalResult(item: item, removed: true, restoreRegistration: false)
+            } catch {
+                try? fm.moveItem(at: holding, to: url)
+                let restore = item.wasOn && item.copy.owns(path)
+                return RemovalResult(item: item, removed: false, restoreRegistration: restore)
+            }
+        }
+        let restorePaths = outcomes.filter(\.restoreRegistration).map(\.item.copy.path)
+        if !restorePaths.isEmpty { _ = await registerAndConfirm(restorePaths, scope: .persistent) }
+        return outcomes
+    }
+
+    private static func recoverFontFile(_ path: String, named name: String, into folder: URL) throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let target = Self.uniqueURL(for: name, in: folder)
+        try fm.moveItem(atPath: path, toPath: target.path)
+        OfficeCopy.unmark(target.path)
+    }
+
     @concurrent
     public func updateOffice(_ enabled: Bool, records: ActivationRecords, only: Set<String>? = nil,
                              progress: @escaping @Sendable (Int, Int) -> Void) async -> ActivationResult {
@@ -227,93 +313,322 @@ extension ActivationEngine {
         var claimed = Set(result.office.values.map { $0.path.lowercased() })
         let all = wanted.union(result.office.keys)
         let paths = (only.map { all.intersection($0) } ?? all).sorted()
+        guard !paths.isEmpty else {
+            progress(0, 0)
+            return ActivationResult(records: result, succeeded: 0, failed: [], message: "")
+        }
+
         var conflicts: [String: String] = [:]
-        var failed: [String] = []
+        var failedSet = Set<String>()
         var done = 0
-        for (index, source) in paths.enumerated() {
-            if Task.isCancelled { break }
-            progress(index, paths.count)
-            let original = Self.url(source)
-            var destination = locations.userFonts.appendingPathComponent(original.lastPathComponent, isDirectory: false)
-            if let copy = result.office[source] {
-                destination = Self.url(copy.path)
-            } else if claimed.contains(destination.path.lowercased()) {
-                destination = Self.uniqueURL(for: original.lastPathComponent, in: locations.userFonts)
-            }
-            let active = records.inPlace.contains(source)
-            do {
-                let stamp = SharedFontStamp(source)
-                if let copy = result.office[source] {
-                    guard destination.deletingLastPathComponent().path == locations.userFonts.path else { throw CocoaError(.fileReadUnknown) }
-                    if !copy.owns(copy.path) {
-                        claimed.remove(copy.path.lowercased())
-                        result.office[source] = nil
-                        if active, stamp != nil, !registrar.isActive(original) {
-                            guard await registerAndConfirm([source], scope: .persistent).isEmpty else { throw CocoaError(.fileReadUnknown) }
-                        }
-                    } else {
-                        if stamp == nil || wanted.contains(source) && stamp?.digest == copy.digest {
-                            if active && registrar.isActive(original) { _ = await registrar.unregister([original], scope: .persistent) }
-                            if registrar.isActive(destination) != active {
-                                let failed = active ? await registerAndConfirm([copy.path], scope: .persistent) : await registrar.setEnabled([destination], false)
-                                guard failed.isEmpty else { throw CocoaError(.fileWriteUnknown) }
-                            }
-                            continue
-                        }
-                        try await takeOfficeCopy(copy, original: source)
-                        claimed.remove(copy.path.lowercased())
-                        result.office[source] = nil
-                        if !wanted.contains(source) {
-                            if active, !(await registerAndConfirm([source], scope: .persistent)).isEmpty { throw CocoaError(.fileReadUnknown) }
-                            done += 1
-                            continue
-                        }
-                    }
-                }
-                guard wanted.contains(source) else { continue }
-                guard let stamp else { continue }
-                if fm.fileExists(atPath: destination.path) {
-                    guard !claimed.contains(destination.path.lowercased()), SharedFontStamp(destination.path) == stamp else {
-                        conflicts[source] = destination.path
-                        continue
-                    }
-                    if !registrar.isActive(destination) {
-                        guard await registerAndConfirm([destination.path], scope: .persistent).isEmpty else { throw CocoaError(.fileWriteUnknown) }
-                    }
-                    if registrar.isActive(original) {
-                        guard await registrar.unregister([original], scope: .persistent).isEmpty else { throw CocoaError(.fileWriteUnknown) }
-                    }
-                    result.inPlace.remove(source)
+        var processed = 0
+        let total = paths.count
+        progress(0, total)
+
+        func fail(_ source: String) {
+            failedSet.insert(source)
+        }
+
+        let officeSnapshot = result.office
+        let registrar = self.registrar
+        let inspected = paths.concurrentMap { source -> InspectedOfficeSource in
+            let copy = officeSnapshot[source]
+            let stamp = SharedFontStamp(source)
+            let owns = copy.map { $0.owns($0.path) } ?? false
+            let originalActive = registrar.isActive(Self.url(source))
+            let copyActive = copy.map { registrar.isActive(Self.url($0.path)) } ?? false
+            return InspectedOfficeSource(source: source, stamp: stamp, copy: copy, ownsCopy: owns,
+                                         originalActive: originalActive, copyActive: copyActive)
+        }
+        guard !Task.isCancelled else {
+            var outcome = ActivationResult(records: result, succeeded: 0, failed: [], message: "")
+            outcome.officeConflicts = conflicts
+            return outcome
+        }
+
+        var disableExisting: [(source: String, copy: OfficeCopy)] = []
+        var enableExisting: [(source: String, copy: OfficeCopy)] = []
+        var toRemove: [RemovedOfficeItem] = []
+        var unregisterOriginals: [String] = []
+        var registerOriginals: [String] = []
+        var wantPlace: [InspectedOfficeSource] = []
+        var bySource: [String: InspectedOfficeSource] = [:]
+        bySource.reserveCapacity(inspected.count)
+
+        for info in inspected {
+            bySource[info.source] = info
+            let active = records.inPlace.contains(info.source)
+            let isWanted = wanted.contains(info.source)
+            if let copy = info.copy {
+                let destination = Self.url(copy.path)
+                guard destination.deletingLastPathComponent().path == locations.userFonts.path else {
+                    fail(info.source)
                     continue
                 }
-                try fm.createDirectory(at: locations.userFonts, withIntermediateDirectories: true)
-                let staged = locations.userFonts.appendingPathComponent(".office-\(UUID()).tmp", isDirectory: false)
-                try fm.copyItem(at: original, to: staged)
-                Self.unlock(staged)
-                defer { try? fm.removeItem(at: staged) }
-                guard let made = SharedFontStamp(staged.path), made == stamp else { throw CocoaError(.fileWriteUnknown) }
-                let copy = try OfficeCopy.marked(staged.path, path: destination.path, stamp: made, support: locations.support, source: source)
-                guard await registrar.unregister([original], scope: .persistent).isEmpty else { throw CocoaError(.fileWriteUnknown) }
-                try fm.moveItem(at: staged, to: destination)
-                result.office[source] = copy
-                claimed.insert(copy.path.lowercased())
-                if !(await registerAndConfirm([destination.path], scope: .persistent)).isEmpty {
-                    try await takeOfficeCopy(copy, original: source)
-                    result.office[source] = nil
-                    throw CocoaError(.fileWriteUnknown)
+                if !info.ownsCopy {
+                    claimed.remove(copy.path.lowercased())
+                    result.office[info.source] = nil
+                    if isWanted {
+                        wantPlace.append(info)
+                    } else if active, info.stamp != nil, !info.originalActive {
+                        registerOriginals.append(info.source)
+                    }
+                    continue
                 }
-                done += 1
-            } catch {
-                if let copy = result.office[source], copy.owns(copy.path), registrar.isActive(Self.url(copy.path)) {
-                    result.inPlace.insert(source)
-                } else if active, result.office[source] == nil, !registrar.isActive(original), SharedFontStamp.Attributes(source) != nil {
-                    _ = await registerAndConfirm([source], scope: .persistent)
+                if info.stamp == nil || (isWanted && info.stamp?.digest == copy.digest) {
+                    if active && info.originalActive { unregisterOriginals.append(info.source) }
+                    if info.copyActive != active {
+                        if active { enableExisting.append((info.source, copy)) }
+                        else { disableExisting.append((info.source, copy)) }
+                    } else {
+                        processed += 1
+                    }
+                    continue
                 }
-                failed.append(source)
+                toRemove.append(RemovedOfficeItem(source: info.source, copy: copy, wasOn: info.copyActive, replacing: isWanted))
+            } else if isWanted {
+                wantPlace.append(info)
             }
         }
-        progress(paths.count, paths.count)
-        var outcome = ActivationResult(records: result, succeeded: done, failed: failed, message: "")
+
+        if !disableExisting.isEmpty, !Task.isCancelled {
+            let stuck = await registrar.setEnabled(disableExisting.map { Self.url($0.copy.path) }, false)
+            for item in disableExisting {
+                if stuck.contains(item.copy.path) {
+                    fail(item.source)
+                    if item.copy.owns(item.copy.path), registrar.isActive(Self.url(item.copy.path)) {
+                        result.inPlace.insert(item.source)
+                    }
+                }
+                processed += 1
+            }
+            progress(processed, total)
+        }
+
+        if !enableExisting.isEmpty, !Task.isCancelled {
+            let stuck = await registerAndConfirm(enableExisting.map(\.copy.path), scope: .persistent)
+            for item in enableExisting {
+                if stuck.contains(item.copy.path) {
+                    fail(item.source)
+                }
+                processed += 1
+            }
+            progress(processed, total)
+        }
+
+        if !toRemove.isEmpty, !Task.isCancelled {
+            let outcomes = await removeOfficeBatch(toRemove)
+            for outcome in outcomes {
+                let source = outcome.item.source
+                if outcome.removed {
+                    claimed.remove(outcome.item.copy.path.lowercased())
+                    result.office[source] = nil
+                    if outcome.item.replacing, let info = bySource[source] {
+                        wantPlace.append(info)
+                    } else {
+                        if records.inPlace.contains(source) {
+                            registerOriginals.append(source)
+                        } else {
+                            done += 1
+                        }
+                        processed += 1
+                    }
+                } else {
+                    fail(source)
+                    if outcome.item.copy.owns(outcome.item.copy.path), registrar.isActive(Self.url(outcome.item.copy.path)) {
+                        result.inPlace.insert(source)
+                    }
+                    processed += 1
+                }
+            }
+            progress(processed, total)
+        }
+
+        var toStage: [(info: InspectedOfficeSource, stamp: SharedFontStamp, destination: URL)] = []
+        var takeOver: [(info: InspectedOfficeSource, destination: URL)] = []
+
+        for info in wantPlace {
+            if Task.isCancelled { break }
+            guard let stamp = info.stamp else {
+                processed += 1
+                continue
+            }
+            let original = Self.url(info.source)
+            var destination = locations.userFonts.appendingPathComponent(original.lastPathComponent, isDirectory: false)
+            if claimed.contains(destination.path.lowercased()) {
+                destination = Self.uniqueURL(for: original.lastPathComponent, in: locations.userFonts, taken: claimed)
+            }
+            if fm.fileExists(atPath: destination.path) {
+                if !claimed.contains(destination.path.lowercased()), SharedFontStamp(destination.path) == stamp {
+                    takeOver.append((info, destination))
+                } else {
+                    conflicts[info.source] = destination.path
+                    if records.inPlace.contains(info.source), !info.originalActive { registerOriginals.append(info.source) }
+                    processed += 1
+                }
+                continue
+            }
+            claimed.insert(destination.path.lowercased())
+            toStage.append((info, stamp, destination))
+        }
+
+        if !toStage.isEmpty, !Task.isCancelled {
+            let support = locations.support
+            let userFonts = locations.userFonts
+            let officeID: UUID?
+            do {
+                try fm.createDirectory(at: userFonts, withIntermediateDirectories: true)
+                officeID = try OfficeCopy.identity(support)
+            } catch {
+                officeID = nil
+                for item in toStage {
+                    claimed.remove(item.destination.path.lowercased())
+                    fail(item.info.source)
+                    if records.inPlace.contains(item.info.source), !item.info.originalActive {
+                        registerOriginals.append(item.info.source)
+                    }
+                }
+            }
+
+            if let officeID {
+                var stagedItems: [StagedOfficeItem] = []
+                stagedItems.reserveCapacity(toStage.count)
+                let chunkSize = 64
+                for start in stride(from: 0, to: toStage.count, by: chunkSize) {
+                    if Task.isCancelled {
+                        for item in toStage[start..<toStage.count] { claimed.remove(item.destination.path.lowercased()) }
+                        break
+                    }
+                    let chunk = Array(toStage[start..<min(start + chunkSize, toStage.count)])
+                    let results = chunk.concurrentMap { item -> (source: String, staged: StagedOfficeItem?) in
+                        let fm = FileManager.default
+                        let staged = userFonts.appendingPathComponent(".office-\(UUID()).tmp", isDirectory: false)
+                        do {
+                            try fm.copyItem(at: Self.url(item.info.source), to: staged)
+                            Self.unlock(staged)
+                            guard let made = SharedFontStamp(staged.path), made == item.stamp else {
+                                try? fm.removeItem(at: staged)
+                                return (item.info.source, nil)
+                            }
+                            let copy = try OfficeCopy.marked(staged.path, path: item.destination.path, stamp: made,
+                                                             source: item.info.source, sourceInode: item.stamp.attributes.inode, officeID: officeID)
+                            return (item.info.source, StagedOfficeItem(source: item.info.source, destination: item.destination,
+                                                                       staged: staged, copy: copy, originalActive: item.info.originalActive))
+                        } catch {
+                            try? fm.removeItem(at: staged)
+                            return (item.info.source, nil)
+                        }
+                    }
+                    for (item, stagedResult) in zip(chunk, results) {
+                        if let staged = stagedResult.staged {
+                            stagedItems.append(staged)
+                        } else {
+                            claimed.remove(item.destination.path.lowercased())
+                            fail(item.info.source)
+                            if records.inPlace.contains(item.info.source), !item.info.originalActive {
+                                registerOriginals.append(item.info.source)
+                            }
+                        }
+                    }
+                    progress(min(total, processed + stagedItems.count / 2), total)
+                }
+
+                if Task.isCancelled {
+                    for item in stagedItems {
+                        try? fm.removeItem(at: item.staged)
+                        claimed.remove(item.destination.path.lowercased())
+                    }
+                } else if !stagedItems.isEmpty {
+                    let activeOrigs = stagedItems.filter(\.originalActive).map { Self.url($0.source) }
+                    let stuckOrigs = activeOrigs.isEmpty ? Set<String>() : await registrar.unregister(activeOrigs, scope: .persistent)
+                    var movedItems: [StagedOfficeItem] = []
+                    movedItems.reserveCapacity(stagedItems.count)
+                    for item in stagedItems {
+                        if stuckOrigs.contains(item.source) {
+                            try? fm.removeItem(at: item.staged)
+                            claimed.remove(item.destination.path.lowercased())
+                            fail(item.source)
+                            continue
+                        }
+                        if Self.renameExclusively(item.staged.path, to: item.destination.path) {
+                            result.office[item.source] = item.copy
+                            movedItems.append(item)
+                        } else {
+                            try? fm.removeItem(at: item.staged)
+                            claimed.remove(item.destination.path.lowercased())
+                            fail(item.source)
+                            if records.inPlace.contains(item.source) { registerOriginals.append(item.source) }
+                        }
+                    }
+                    if !movedItems.isEmpty {
+                        let stuckCopies = await registerAndConfirm(movedItems.map(\.destination.path), scope: .persistent)
+                        var rollback: [RemovedOfficeItem] = []
+                        for item in movedItems {
+                            if stuckCopies.contains(item.destination.path) {
+                                rollback.append(RemovedOfficeItem(source: item.source, copy: item.copy, wasOn: false, replacing: false))
+                                fail(item.source)
+                            } else {
+                                done += 1
+                            }
+                            processed += 1
+                        }
+                        if !rollback.isEmpty {
+                            let rolled = await removeOfficeBatch(rollback)
+                            for item in rolled {
+                                if item.removed {
+                                    result.office[item.item.source] = nil
+                                    claimed.remove(item.item.copy.path.lowercased())
+                                    if records.inPlace.contains(item.item.source), SharedFontStamp.Attributes(item.item.source) != nil {
+                                        registerOriginals.append(item.item.source)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    progress(processed, total)
+                }
+            }
+        }
+
+        if !takeOver.isEmpty, !Task.isCancelled {
+            let toRegister = takeOver.filter { !registrar.isActive($0.destination) }.map(\.destination.path)
+            let stuckRegister = toRegister.isEmpty ? Set<String>() : await registerAndConfirm(toRegister, scope: .persistent)
+            let okTakeOver = takeOver.filter { !stuckRegister.contains($0.destination.path) }
+            let toUnregister = okTakeOver.filter(\.info.originalActive).map { Self.url($0.info.source) }
+            let stuckUnregister = toUnregister.isEmpty ? Set<String>() : await registrar.unregister(toUnregister, scope: .persistent)
+            for item in takeOver {
+                if stuckRegister.contains(item.destination.path) || stuckUnregister.contains(item.info.source) {
+                    fail(item.info.source)
+                    if records.inPlace.contains(item.info.source), !registrar.isActive(Self.url(item.info.source)) {
+                        registerOriginals.append(item.info.source)
+                    }
+                } else {
+                    result.inPlace.remove(item.info.source)
+                }
+                processed += 1
+            }
+        }
+
+        if !unregisterOriginals.isEmpty {
+            _ = await registrar.unregister(unregisterOriginals.map(Self.url), scope: .persistent)
+        }
+
+        let uniqueRegisterOriginals = Array(Set(registerOriginals)).sorted().filter {
+            result.office[$0] == nil && SharedFontStamp.Attributes($0) != nil && !registrar.isActive(Self.url($0))
+        }
+        if !uniqueRegisterOriginals.isEmpty {
+            let stuck = await registerAndConfirm(uniqueRegisterOriginals, scope: .persistent)
+            for source in uniqueRegisterOriginals {
+                if stuck.contains(source) {
+                    fail(source)
+                } else if !failedSet.contains(source), records.inPlace.contains(source), !wanted.contains(source) {
+                    done += 1
+                }
+            }
+        }
+
+        progress(total, total)
+        var outcome = ActivationResult(records: result, succeeded: done, failed: paths.filter(failedSet.contains), message: "")
         outcome.officeConflicts = conflicts
         return outcome
     }

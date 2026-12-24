@@ -437,11 +437,12 @@ public struct ActivationEngine: Sendable {
 
     @concurrent
     public func activate(_ faces: [LibraryFace], method: InstallMethod, records: ActivationRecords) async -> ActivationResult {
-        let result = await turnOn(faces, method: method, records: records)
-        return await completingOffice(result, only: records.inPlace.symmetricDifference(result.records.inPlace))
+        let (result, deferredOffice, pausedOffice) = await turnOn(faces, method: method, records: records)
+        return await completingOffice(result, only: records.inPlace.symmetricDifference(result.records.inPlace),
+                                      deferred: deferredOffice, paused: pausedOffice)
     }
 
-    private func turnOn(_ faces: [LibraryFace], method: InstallMethod, records: ActivationRecords) async -> ActivationResult {
+    private func turnOn(_ faces: [LibraryFace], method: InstallMethod, records: ActivationRecords) async -> (ActivationResult, Set<String>, Bool?) {
         let signpost = Signposts.activation.beginInterval("Activate", "\(faces.count) faces")
         defer { Signposts.activation.endInterval("Activate", signpost) }
         var records = records
@@ -507,8 +508,20 @@ public struct ActivationEngine: Sendable {
             }
         }
         let enabled = Set(inFontsFolders).subtracting(stillOff).subtracting(stuckSession)
-        let registering = (toRegister.map(\.path) + copies.map(\.destination)).filter { !enabled.contains($0) && !stuckSession.contains($0) }
-        var stuck = await registerAndConfirm(registering, scope: .persistent)
+        let allRegistering = (toRegister.map(\.path) + copies.map(\.destination)).filter { !enabled.contains($0) && !stuckSession.contains($0) }
+        var officeDeferred = Set<String>()
+        var officePaused: Bool?
+        if officeEnabled {
+            let candidates = allRegistering.filter { isInFontLibrary($0) && records.office[$0] == nil && records.temporary[$0] == nil }
+            if !candidates.isEmpty {
+                let prospective = records.inPlace.union(candidates).count { isInFontLibrary($0) && records.temporary[$0] == nil }
+                let paused = prospective >= 500 && pauseOffice(prospective)
+                officePaused = paused
+                if !paused { officeDeferred = Set(candidates) }
+            }
+        }
+        let registering = officeDeferred.isEmpty ? allRegistering : allRegistering.filter { !officeDeferred.contains($0) }
+        var stuck = registering.isEmpty ? Set<String>() : await registerAndConfirm(registering, scope: .persistent)
         stuck.formUnion(stuckSession)
         for path in temporary where isInsideFontsFolder(path) && !stuck.contains(path) {
             records.temporary[path] = nil
@@ -536,7 +549,7 @@ public struct ActivationEngine: Sendable {
         }
         var result = ActivationResult(records: records, succeeded: succeeded, failed: failed, message: message)
         result.switched = Self.switches(chosen)
-        return result
+        return (result, officeDeferred, officePaused)
     }
 
     @concurrent
