@@ -1223,7 +1223,7 @@ extension AppModel {
             guard !online.paths.isEmpty else { return work() }
             Task { if await download(online, files: kind, to: reason) { work() } else { otherwise?() } }
         }
-        guard paths.count > 200 else { return go(Reachability.onlineOnly(among: paths)) }
+        guard paths.count > 20 else { return go(Reachability.onlineOnly(among: paths)) }
         Task { go(await Task.detached { Reachability.onlineOnly(among: paths) }.value) }
     }
 

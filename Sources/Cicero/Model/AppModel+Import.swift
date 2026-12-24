@@ -2,9 +2,107 @@ import AppKit
 import CiceroCore
 import UniformTypeIdentifiers
 
-struct ImportPrompt: Identifiable {
+struct ImportDisplay: Sendable {
+    let plainSets: [ImportedSet]
+    let plainSetIDs: [String]
+    let applicationSets: [ImportedSet]
+    let applicationSetIDs: [String]
+    let selectableSmartSetIDs: [String]
+    let setDetails: [String: String]
+    let smartSetDetails: [String: String]
+    let tagsDetail: String
+    let classificationsDetail: String
+    let leftoverFolder: String
+    let estimatedRows: Int
+
+    nonisolated init(library: ImportedLibrary) {
+        let plain = library.sets.filter { !$0.isApplicationSet && !$0.isFolder }
+        let appSets = library.sets.filter { $0.isApplicationSet && !$0.isFolder }
+        plainSets = plain
+        plainSetIDs = plain.map(\.id)
+        applicationSets = appSets
+        applicationSetIDs = appSets.map(\.id)
+        selectableSmartSetIDs = library.smartSets.filter(\.unsupported.isEmpty).map(\.id)
+
+        var details: [String: String] = [:]
+        details.reserveCapacity(plain.count + appSets.count)
+        for set in plain + appSets {
+            var parts: [String] = []
+            if !set.families.isEmpty {
+                parts.append(set.families.count == 1 ? String(localized: "1 family") : String(localized: "\(set.families.count.plain) families"))
+            }
+            if !set.fonts.isEmpty {
+                parts.append(set.fonts.count == 1 ? String(localized: "1 style") : String(localized: "\(set.fonts.count.plain) styles"))
+            }
+            let contents = parts.isEmpty ? String(localized: "Empty") : parts.listed()
+            if set.apps.isEmpty {
+                details[set.id] = contents
+            } else {
+                let apps = set.apps.map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }
+                details[set.id] = String(localized: "For \(apps.listed()) · \(contents)")
+            }
+        }
+        setDetails = details
+
+        var smartDetails: [String: String] = [:]
+        smartDetails.reserveCapacity(library.smartSets.count)
+        for smart in library.smartSets {
+            if smart.unsupported.isEmpty {
+                smartDetails[smart.id] = switch smart.rules.count {
+                case 0: String(localized: "No rules")
+                case 1: String(localized: "1 rule")
+                default: smart.matchAll ? String(localized: "\(smart.rules.count.plain) rules, all of them") : String(localized: "\(smart.rules.count.plain) rules, any of them")
+                }
+            } else {
+                smartDetails[smart.id] = String(localized: "Cicero has no rule for \(smart.unsupported.listed()).")
+            }
+        }
+        smartSetDetails = smartDetails
+
+        if library.tags.isEmpty {
+            tagsDetail = ""
+        } else if library.source == .fontBase {
+            tagsDetail = String(localized: "\(library.tags.map(\.name).listed()), given to each family whose styles have the tag.")
+        } else {
+            tagsDetail = String(localized: "\(library.tags.map(\.name).listed()), given to each family whose styles have the label.")
+        }
+
+        if library.classifications.isEmpty {
+            classificationsDetail = ""
+        } else {
+            var ownNames = Set<String>()
+            for item in library.classifications where item.builtIn == nil { ownNames.insert(item.name) }
+            let own = ownNames.sorted()
+            let count = library.classifications.count
+            let first = count == 1
+                ? String(localized: "1 classified style. A family goes in the classification most of its styles have, unless you’ve chosen one for it.")
+                : String(localized: "\(count.plain) classified styles. A family goes in the classification most of its styles have, unless you’ve chosen one for it.")
+            classificationsDetail = own.isEmpty ? first : first + " " + String(localized: "Your own, \(own.map { String(localized: "“\($0)”") }.listed()), come along.")
+        }
+
+        let folder = ((library.leftoverCopies.first ?? "") as NSString).deletingLastPathComponent
+        leftoverFolder = (folder as NSString).abbreviatingWithTildeInPath
+
+        var rows = 0
+        if library.fontFolder != nil { rows += 1 }
+        if !library.otherFiles.isEmpty { rows += 1 }
+        rows += plain.count + appSets.count + library.smartSets.count
+        if !library.tags.isEmpty { rows += 1 }
+        if !library.classifications.isEmpty { rows += 1 }
+        if !library.ratings.isEmpty { rows += 1 }
+        if !library.comments.isEmpty { rows += 1 }
+        if !library.history.isEmpty { rows += 1 }
+        if !library.active.isEmpty { rows += 1 }
+        if !library.leftoverCopies.isEmpty { rows += 1 }
+        rows += library.notes.count
+        estimatedRows = rows
+    }
+}
+
+struct ImportPrompt: Identifiable, Sendable {
     let id = UUID()
     let library: ImportedLibrary
+    let display: ImportDisplay
     let origin: String
     var urls: [URL] = []
     var waitsForQuit = false
@@ -101,21 +199,27 @@ extension AppModel {
             guard await downloadFirst(files, files: .files, to: .importing) else { return }
             let read = await Self.read(urls, source: source)
             switch read {
-            case .success(let library) where job != nil:
-                library.discard()
+            case .success(let read) where job != nil:
+                read.library.discard()
                 showToast(job?.waitMessage ?? "")
-            case .success(let library) where library.isEmpty:
-                library.discard()
+            case .success(let read) where read.library.isEmpty:
+                read.library.discard()
                 showToast(source == .fontBook ? String(localized: "No collections Cicero can import") : String(localized: "Nothing found to import"))
-            case .success(let library):
+            case .success(let read):
                 let waits = source == .fontBase && urls.count == 1 && FontBaseImport.isThisMacs(urls[0])
-                let prompt = ImportPrompt(library: library, origin: origin, urls: urls, waitsForQuit: waits)
+                let prompt = ImportPrompt(library: read.library, display: read.display, origin: origin, urls: urls, waitsForQuit: waits)
                 ask { model in
                     if let job = model.job {
                         prompt.library.discard()
                         return model.showToast(job.waitMessage)
                     }
+                    #if CICERO_MEASURE
+                    let opening = Measurements.begin("import.open")
+                    #endif
                     model.importing = prompt
+                    #if CICERO_MEASURE
+                    opening.end(detail: "\(prompt.display.estimatedRows) rows")
+                    #endif
                 }
             case .failure:
                 switch source {
@@ -164,20 +268,22 @@ extension AppModel {
     }
 
     func reread(_ prompt: ImportPrompt) async -> ImportPrompt? {
-        guard case .success(let library) = await Self.read(prompt.urls, source: prompt.source) else { return nil }
-        return ImportPrompt(library: library, origin: prompt.origin, urls: prompt.urls, waitsForQuit: prompt.waitsForQuit)
+        guard case .success(let read) = await Self.read(prompt.urls, source: prompt.source) else { return nil }
+        return ImportPrompt(library: read.library, display: read.display, origin: prompt.origin, urls: prompt.urls, waitsForQuit: prompt.waitsForQuit)
     }
 
-    private nonisolated static func read(_ urls: [URL], source: ImportedLibrary.Source) async -> Result<ImportedLibrary, Error> {
-        await Task.detached(priority: .userInitiated) { () async -> Result<ImportedLibrary, Error> in
+    private nonisolated static func read(_ urls: [URL], source: ImportedLibrary.Source) async -> Result<(library: ImportedLibrary, display: ImportDisplay), Error> {
+        await Task.detached(priority: .userInitiated) { () async -> Result<(library: ImportedLibrary, display: ImportDisplay), Error> in
+            let library: ImportedLibrary
             switch source {
             case .fontExplorer:
-                do { return .success(try await FontExplorerImport.read(urls[0])) } catch { return .failure(error) }
+                do { library = try await FontExplorerImport.read(urls[0]) } catch { return .failure(error) }
             case .fontBook:
-                return .success(FontBookImport.read(urls))
+                library = FontBookImport.read(urls)
             case .fontBase:
-                do { return .success(try FontBaseImport.read(urls[0])) } catch { return .failure(error) }
+                do { library = try FontBaseImport.read(urls[0]) } catch { return .failure(error) }
             }
+            return .success((library, ImportDisplay(library: library)))
         }.value
     }
 
@@ -236,12 +342,24 @@ extension AppModel {
         holdScans()
         defer { releaseScans() }
         let files = prepared.files, on = prepared.on
-        let engine = importEngine
+        let baseEngine = engine, currentLibrary = library
+        let engine = await Task.detached(priority: .userInitiated) {
+            var copy = baseEngine
+            copy.appFontFolders = currentLibrary.appFontFolders
+            return copy
+        }.value
+        guard !Task.isCancelled else { return nil }
         let keepOn = imported.source == .fontBase
         let planToUse = downloaded ? nil : prepared.reusePlan
+        #if CICERO_MEASURE
+        let copyMeasure = Measurements.begin("import.copy")
+        #endif
         let installed = await engine.installOff(prepared.sources, on: on, keepOnWhenCancelled: keepOn, plan: planToUse) { done, total in
             stage(.copying(done: done, total: total))
         }
+        #if CICERO_MEASURE
+        copyMeasure.end(detail: "\(installed.new.count) copied")
+        #endif
         if Task.isCancelled {
             let onCount = keepOn ? await Task.detached {
                 Set(on.compactMap { installed.placed[$0] }).intersection(installed.new).count { engine.isOn($0) }
@@ -261,24 +379,44 @@ extension AppModel {
             if !onFromApp.isEmpty { model.data.records = await model.engine.deactivate(onFromApp, records: model.data.records).records }
             model.clearHeldScanScope()
             let input = model.scanInput
+            #if CICERO_MEASURE
+            let scanMeasure = Measurements.begin("import.scan")
+            #endif
             let scanned = try? await model.scanner.scan(input) { progress in
                 switch progress {
                 case .identifying(let done, let total), .updating(let done, let total): stage(.reading(done: done, total: total))
                 case .finding: break
                 }
             }
+            #if CICERO_MEASURE
+            scanMeasure.end(detail: "\(scanned?.families.count ?? 0) families")
+            #endif
             let found = scanned ?? model.library
+            let previousLibrary = model.library
             let baseData = model.data
+            let locations = model.locations
             let placed = installed.placed
             let newPaths = installed.new
+            let currentGroupRevision = model.groupRevision
+            let setsKey = SidebarSection.sets.key
+            let tagsKey = SidebarSection.tags.key
+            let classificationsKey = SidebarSection.classifications.key
+            #if CICERO_MEASURE
+            let applyMeasure = Measurements.begin("import.apply")
+            #endif
             let applied = await Task.detached(priority: .userInitiated) {
                 var copiedPaths: [String: String] = [:]
                 copiedPaths.reserveCapacity(placed.count)
                 for file in files { if let copy = placed[file.source] { copiedPaths[file.path] = copy } }
                 let copiedInOn = Set(on.compactMap { placed[$0] })
                 var updated = baseData
-                let (result, rawFaces) = LibraryImport.apply(imported, choices: choices, to: &updated, library: found,
+                var (result, rawFaces) = LibraryImport.apply(imported, choices: choices, to: &updated, library: found,
                                                              paths: copiedPaths, copiedInOn: copiedInOn)
+                result.fonts = newPaths.count
+                result.notCopied = installed.failed.count
+                if result.sets + result.applicationSets + result.smartSets > 0 { updated.sidebar.hidden.remove(setsKey) }
+                if result.tags > 0 { updated.sidebar.hidden.remove(tagsKey) }
+                if result.classifiedFamilies > 0 { updated.sidebar.hidden.remove(classificationsKey) }
                 let copies = Set(placed.values)
                 let faces = rawFaces.map { $0.copy(among: copies) }
                 let copiedInOnNow = copiedInOn.intersection(newPaths)
@@ -286,29 +424,38 @@ extension AppModel {
                 let takingOver = Set(stale.compactMap { placed[$0] }).subtracting(faces.map(\.face.path))
                 let more = takingOver.isEmpty ? []
                     : found.families.flatMap(\.faces).filter { takingOver.contains($0.face.path) && $0.canActivate }
-                return (updated: updated, result: result, faces: faces, turnedOn: turnedOn, more: more)
+                let hasGroupChange = updated.foundryOverrides != baseData.foundryOverrides
+                    || updated.foundryRenames != baseData.foundryRenames
+                    || updated.classifications != baseData.classifications
+                    || updated.classificationOverrides != baseData.classificationOverrides
+                    || updated.classificationRenames != baseData.classificationRenames
+                    || updated.showSystemFonts != baseData.showSystemFonts
+                    || updated.showCreativeCloudFonts != baseData.showCreativeCloudFonts
+                let tagDots = AppModel.computeTagDots(for: updated)
+                let changes = scanned.map { $0.activationChanges(since: previousLibrary, locations: locations) }
+                return (updated: updated, result: result, faces: faces, turnedOn: turnedOn, more: more,
+                        hasGroupChange: hasGroupChange, tagDots: tagDots, changes: changes)
             }.value
-            var updated = applied.updated
+            #if CICERO_MEASURE
+            applyMeasure.end(detail: "\(applied.result.sets) sets")
+            #endif
+            let nextGroupRevision = applied.hasGroupChange ? currentGroupRevision &+ 1 : currentGroupRevision
+            let preparedScan = if let scanned {
+                await model.prepare(scanned, data: applied.updated, nextGroupRevision: nextGroupRevision)
+            } else {
+                nil as AppModel.PreparedScan?
+            }
             var result = applied.result
             let faces = applied.faces, turnedOn = applied.turnedOn, more = applied.more
-            result.fonts = installed.new.count
-            result.notCopied = installed.failed.count
-            if result.sets + result.applicationSets + result.smartSets > 0 { updated.sidebar.hidden.remove(SidebarSection.sets.key) }
-            if result.tags > 0 { updated.sidebar.hidden.remove(SidebarSection.tags.key) }
-            if result.classifiedFamilies > 0 { updated.sidebar.hidden.remove(SidebarSection.classifications.key) }
-            model.data = updated
-            if let scanned {
-                let previous = model.library
-                let locations = model.locations
-                let rows = await model.prepare(scanned)
-                let changes = await Task.detached(priority: .userInitiated) {
-                    scanned.activationChanges(since: previous, locations: locations)
-                }.value
-                model.adoptScanned(scanned, rows: rows, changes: changes)
-            } else {
-                model.rescan()
-            }
+            #if CICERO_MEASURE
+            let publishMeasure = Measurements.begin("import.publish")
+            #endif
+            model.applyImported(data: applied.updated, scanned: scanned, prepared: preparedScan,
+                                changes: applied.changes, tagDots: applied.tagDots, hasGroupChange: applied.hasGroupChange)
             if !faces.isEmpty || !more.isEmpty { model.performActivation(faces + more, named: turnedOn + more) }
+            #if CICERO_MEASURE
+            publishMeasure.end(detail: "\(found.families.count) families")
+            #endif
             result.activated = turnedOn.count
             if choices.removeCopies, !imported.leftoverCopies.isEmpty {
                 result.removedCopies = await Task.detached(priority: .userInitiated) {
@@ -331,12 +478,16 @@ extension AppModel {
 }
 
 extension Library {
-    var appFontFolders: [URL] {
+    nonisolated var appFontFolders: [URL] {
         var folders = Set<String>()
-        for face in families.lazy.flatMap(\.faces) {
-            for (path, app) in [(face.face.path, face.app)] + face.copies.map({ ($0.face.path, $0.app) })
-            where app != nil && !ActiveSource.isAdobeFonts(path) {
-                folders.insert((path as NSString).deletingLastPathComponent)
+        for family in families {
+            for face in family.faces {
+                if face.app != nil, !ActiveSource.isAdobeFonts(face.face.path) {
+                    folders.insert((face.face.path as NSString).deletingLastPathComponent)
+                }
+                for copy in face.copies where copy.app != nil && !ActiveSource.isAdobeFonts(copy.face.path) {
+                    folders.insert((copy.face.path as NSString).deletingLastPathComponent)
+                }
             }
         }
         return folders.sorted().map { URL(fileURLWithPath: $0, isDirectory: true) }

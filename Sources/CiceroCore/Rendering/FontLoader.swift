@@ -45,6 +45,7 @@ public final class FontLoader: Sendable {
         var queue: [String] = []
         var lanes = 0
         var generations: [String: Int] = [:]
+        var loading: [String: Int] = [:]
         var drawn: Set<String> = []
         var changes: [String: Int] = [:]
         var axes: [String: [AxisRange]] = [:]
@@ -285,14 +286,25 @@ public final class FontLoader: Sendable {
     public func invalidate(paths: Set<String>) {
         guard !paths.isEmpty else { return }
         state.withLock { state in
-            for path in paths {
-                state.forget(path)
-                state.pending.remove(path)
-                state.changed(path)
+            let knownCount = state.descriptors.count + state.pending.count + state.drawn.count + state.loading.count
+            if paths.count <= knownCount {
+                for path in paths {
+                    state.forget(path)
+                    state.pending.remove(path)
+                    if state.loading[path] != nil || state.drawn.contains(path) { state.changed(path) }
+                }
+            } else {
+                for path in Array(state.descriptors.keys) where paths.contains(path) { state.forget(path) }
+                state.pending.subtract(paths)
+                for path in state.loading.keys where paths.contains(path) { state.generations[path, default: 0] += 1 }
+                for path in Array(state.drawn) where paths.contains(path) { state.changed(path) }
             }
-            state.queue.removeAll(where: paths.contains)
-            state.axes = state.axes.filter { key, _ in
-                !paths.contains { key.hasPrefix($0 + "#") }
+            if !state.queue.isEmpty { state.queue.removeAll(where: paths.contains) }
+            if !state.axes.isEmpty {
+                state.axes = state.axes.filter { key, _ in
+                    let path = key.firstIndex(of: "#").map { String(key[..<$0]) } ?? key
+                    return !paths.contains(path)
+                }
             }
         }
     }
@@ -303,11 +315,17 @@ public final class FontLoader: Sendable {
         let measuring = Thread.isMainThread ? Measurements.begin("mainThreadFileRead") : nil
         defer { measuring?.end(detail: path) }
         #endif
-        let generation = state.withLock { $0.generations[path] ?? 0 }
+        let generation = state.withLock { state -> Int in
+            state.loading[path, default: 0] += 1
+            return state.generations[path] ?? 0
+        }
         let descriptors = FileDescriptors(FontFiles.descriptors(at: path))
         // A file a cloud service took off the Mac reads as empty, which kept would stay after the file comes back.
         let keeps = !descriptors.list.isEmpty || !Reachability.isOnlineOnly(path)
         state.withLock { state in
+            if let count = state.loading[path] {
+                if count <= 1 { state.loading[path] = nil } else { state.loading[path] = count - 1 }
+            }
             guard state.generations[path] ?? 0 == generation else { return }
             if keeps { state.keep(descriptors, for: path) }
             state.pending.remove(path)

@@ -25,7 +25,10 @@ struct ImportSheet: View {
     }
 
     private var library: ImportedLibrary { prompt.library }
+    private var display: ImportDisplay { prompt.display }
     private var appName: String { prompt.source.appName }
+    private var usesLazyList: Bool { display.estimatedRows > 10 }
+    private var maxScrollHeight: CGFloat { max(0, 640 - (headerHeight > 0 ? headerHeight : 76) - 70) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -35,14 +38,24 @@ struct ImportSheet: View {
                 header
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
                 Divider()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) { sections }
-                        .padding(.vertical, 16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+                if usesLazyList {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 4) { sections }
+                            .padding(.vertical, 16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(height: maxScrollHeight)
+                    .disabled(progress != nil)
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 4) { sections }
+                            .padding(.vertical, 16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+                    }
+                    .frame(height: contentHeight.map { min($0, maxScrollHeight) })
+                    .disabled(progress != nil)
                 }
-                .frame(height: contentHeight.map { min($0, max(0, 640 - headerHeight - 70)) })
-                .disabled(progress != nil)
                 Divider()
                 footer
             }
@@ -143,119 +156,119 @@ struct ImportSheet: View {
 
     @ViewBuilder
     private var sections: some View {
-        if library.fontFolder != nil || !library.otherFiles.isEmpty {
-            section(String(localized: "Fonts")) {
-                Text(copySummary != nil && !hasAnythingToCopy ? "They’re in your library already. \(appName)’s own files stay where they are."
-                    : model.data.installsIntoFontLibrary ? "They’re copied into Cicero’s Library. \(appName)’s own files stay where they are."
-                    : "They’re copied into your Fonts folder. \(appName)’s own files stay where they are.")
+        let hasFonts = library.fontFolder != nil || !library.otherFiles.isEmpty
+        if hasFonts {
+            sectionHeader(String(localized: "Fonts"), first: true)
+            Text(copySummary != nil && !hasAnythingToCopy ? "They’re in your library already. \(appName)’s own files stay where they are."
+                : model.data.installsIntoFontLibrary ? "They’re copied into Cicero’s Library. \(appName)’s own files stay where they are."
+                : "They’re copied into your Fonts folder. \(appName)’s own files stay where they are.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 2)
+            if progress == nil, copySummary != nil, case let online = pickedOnlineCount, online > 0 {
+                Text(online == 1 ? "1 file is online only. Cicero downloads it first, so these numbers can change."
+                    : "\(online.plain) files are online only. Cicero downloads it first, so these numbers can change.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 20)
                     .padding(.bottom, 2)
-                if progress == nil, copySummary != nil, case let online = pickedOnlineCount, online > 0 {
-                    Text(online == 1 ? "1 file is online only. Cicero downloads it first, so these numbers can change."
-                        : "\(online.plain) files are online only. Cicero downloads it first, so these numbers can change.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 2)
-                }
-                if progress == nil, copySummary != nil, case let count = copyingCount,
-                   FontLibraryOffer.isShown(count: count, chose: choseFontLibrary, installsIntoFontLibrary: model.data.installsIntoFontLibrary) {
-                    FontLibraryOffer(count: count, chose: $choseFontLibrary)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 4)
-                }
-                if let folder = library.fontFolder {
-                    checkbox(fontFolderTitle, detail: fontLibraryDetail(folder), isOn: $choices.fontFolder)
-                }
-                if !library.otherFiles.isEmpty {
-                    checkbox(String(localized: "Fonts in other folders"), detail: otherFilesDetail, isOn: $choices.otherFiles)
-                }
+            }
+            if progress == nil, copySummary != nil, case let count = copyingCount,
+               FontLibraryOffer.isShown(count: count, chose: choseFontLibrary, installsIntoFontLibrary: model.data.installsIntoFontLibrary) {
+                FontLibraryOffer(count: count, chose: $choseFontLibrary)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 4)
+            }
+            if let folder = library.fontFolder {
+                checkbox(fontFolderTitle, detail: fontLibraryDetail(folder), isOn: $choices.fontFolder)
+            }
+            if !library.otherFiles.isEmpty {
+                checkbox(String(localized: "Fonts in other folders"), detail: otherFilesDetail, isOn: $choices.otherFiles)
             }
         }
-        let plain = library.sets.filter { !$0.isApplicationSet && !$0.isFolder }
-        if !plain.isEmpty {
-            section(prompt.source == .fontExplorer ? String(localized: "Sets") : String(localized: "Collections"), selecting: plain.map(\.id), in: \.sets) {
-                ForEach(plain) { set in checkbox(set.path ?? set.name, detail: detail(set), isOn: member(set.id, of: \.sets)) }
+        if !display.plainSets.isEmpty {
+            sectionHeader(prompt.source == .fontExplorer ? String(localized: "Sets") : String(localized: "Collections"),
+                          selecting: display.plainSetIDs, in: \.sets, first: !hasFonts)
+            ForEach(display.plainSets) { set in
+                checkbox(set.path ?? set.name, detail: display.setDetails[set.id] ?? "", isOn: member(set.id, of: \.sets))
             }
         }
-        let applicationSets = library.sets.filter { $0.isApplicationSet && !$0.isFolder }
-        if !applicationSets.isEmpty {
-            section(String(localized: "Application Sets"), selecting: applicationSets.map(\.id), in: \.sets) {
-                ForEach(applicationSets) { set in checkbox(set.path ?? set.name, detail: detail(set), isOn: member(set.id, of: \.sets)) }
+        let hasBeforeAppSets = hasFonts || !display.plainSets.isEmpty
+        if !display.applicationSets.isEmpty {
+            sectionHeader(String(localized: "Application Sets"), selecting: display.applicationSetIDs, in: \.sets, first: !hasBeforeAppSets)
+            ForEach(display.applicationSets) { set in
+                checkbox(set.path ?? set.name, detail: display.setDetails[set.id] ?? "", isOn: member(set.id, of: \.sets))
             }
         }
+        let hasBeforeSmart = hasBeforeAppSets || !display.applicationSets.isEmpty
         if !library.smartSets.isEmpty {
-            section(String(localized: "Smart Sets"), selecting: library.smartSets.filter(\.unsupported.isEmpty).map(\.id), in: \.smartSets) {
-                ForEach(library.smartSets) { smart in
-                    if smart.unsupported.isEmpty {
-                        checkbox(smart.path ?? smart.name, detail: rulesDetail(smart), isOn: member(smart.id, of: \.smartSets))
-                    } else {
-                        checkbox(smart.path ?? smart.name, detail: String(localized: "Cicero has no rule for \(smart.unsupported.listed())."),
-                                 isOn: .constant(false))
-                            .disabled(true)
-                    }
+            sectionHeader(String(localized: "Smart Sets"), selecting: display.selectableSmartSetIDs, in: \.smartSets, first: !hasBeforeSmart)
+            ForEach(library.smartSets) { smart in
+                if smart.unsupported.isEmpty {
+                    checkbox(smart.path ?? smart.name, detail: display.smartSetDetails[smart.id] ?? "", isOn: member(smart.id, of: \.smartSets))
+                } else {
+                    checkbox(smart.path ?? smart.name, detail: display.smartSetDetails[smart.id] ?? "", isOn: .constant(false))
+                        .disabled(true)
                 }
             }
         }
-        if !library.tags.isEmpty || !library.classifications.isEmpty || !library.ratings.isEmpty || !library.comments.isEmpty
-            || !library.history.isEmpty || !library.active.isEmpty || (!library.leftoverCopies.isEmpty && !isWaiting) {
-            section(prompt.source == .fontBase ? String(localized: "Tags and Activations") : String(localized: "Tags, Classifications, Ratings and Activations")) {
-                if !library.tags.isEmpty, prompt.source == .fontBase {
-                    checkbox(String(localized: "Tags"), detail: String(localized: "\(library.tags.map(\.name).listed()), given to each family whose styles have the tag."),
-                             isOn: $choices.tags)
-                } else if !library.tags.isEmpty {
-                    checkbox(String(localized: "Labels as tags"), detail: String(localized: "\(library.tags.map(\.name).listed()), given to each family whose styles have the label."),
-                             isOn: $choices.tags)
-                }
-                if !library.classifications.isEmpty {
-                    checkbox(String(localized: "Classifications"), detail: classificationsDetail, isOn: $choices.classifications)
-                }
-                if !library.ratings.isEmpty {
-                    checkbox(String(localized: "Ratings"), detail: library.ratings.count == 1
-                        ? String(localized: "1 rated style. A family gets its best style’s stars, unless it has a rating already.")
-                        : String(localized: "\(library.ratings.count.plain) rated styles. A family gets its best style’s stars, unless it has a rating already."),
-                             isOn: $choices.ratings)
-                }
-                if !library.comments.isEmpty {
-                    checkbox(String(localized: "Comments as notes"), detail: library.comments.count == 1
-                        ? String(localized: "1 comment, each in its family’s note, unless the family has a note already.")
-                        : String(localized: "\(library.comments.count.plain) comments, each in its family’s note, unless the family has a note already."),
-                             isOn: $choices.comments)
-                }
-                if !library.history.isEmpty {
-                    checkbox(String(localized: "Activation history"), detail: String(localized: "How often each family was activated, and when it was last activated. Smart folders can use this."),
-                             isOn: $choices.history)
-                }
-                if !library.active.isEmpty {
-                    checkbox(String(localized: "Activate previously active fonts"), detail: activateDetail, isOn: $choices.activate)
-                }
-                if !library.leftoverCopies.isEmpty, !isWaiting {
-                    let folder = commonFolder(library.leftoverCopies)
-                    checkbox(String(localized: "Remove \(appName)’s copies"), detail: library.leftoverCopies.count == 1
-                        ? String(localized: "Moves 1 copy left in \(folder) to the Trash so those fonts aren’t active twice.")
-                        : String(localized: "Moves \(library.leftoverCopies.count.plain) copies left in \(folder) to the Trash so those fonts aren’t active twice."),
-                             isOn: $choices.removeCopies)
-                }
+        let hasBeforeDetails = hasBeforeSmart || !library.smartSets.isEmpty
+        let hasDetails = !library.tags.isEmpty || !library.classifications.isEmpty || !library.ratings.isEmpty || !library.comments.isEmpty
+            || !library.history.isEmpty || !library.active.isEmpty || (!library.leftoverCopies.isEmpty && !isWaiting)
+        if hasDetails {
+            sectionHeader(prompt.source == .fontBase ? String(localized: "Tags and Activations") : String(localized: "Tags, Classifications, Ratings and Activations"),
+                          first: !hasBeforeDetails)
+            if !library.tags.isEmpty, prompt.source == .fontBase {
+                checkbox(String(localized: "Tags"), detail: display.tagsDetail, isOn: $choices.tags)
+            } else if !library.tags.isEmpty {
+                checkbox(String(localized: "Labels as tags"), detail: display.tagsDetail, isOn: $choices.tags)
+            }
+            if !library.classifications.isEmpty {
+                checkbox(String(localized: "Classifications"), detail: display.classificationsDetail, isOn: $choices.classifications)
+            }
+            if !library.ratings.isEmpty {
+                checkbox(String(localized: "Ratings"), detail: library.ratings.count == 1
+                    ? String(localized: "1 rated style. A family gets its best style’s stars, unless it has a rating already.")
+                    : String(localized: "\(library.ratings.count.plain) rated styles. A family gets its best style’s stars, unless it has a rating already."),
+                         isOn: $choices.ratings)
+            }
+            if !library.comments.isEmpty {
+                checkbox(String(localized: "Comments as notes"), detail: library.comments.count == 1
+                    ? String(localized: "1 comment, each in its family’s note, unless the family has a note already.")
+                    : String(localized: "\(library.comments.count.plain) comments, each in its family’s note, unless the family has a note already."),
+                         isOn: $choices.comments)
+            }
+            if !library.history.isEmpty {
+                checkbox(String(localized: "Activation history"), detail: String(localized: "How often each family was activated, and when it was last activated. Smart folders can use this."),
+                         isOn: $choices.history)
+            }
+            if !library.active.isEmpty {
+                checkbox(String(localized: "Activate previously active fonts"), detail: activateDetail, isOn: $choices.activate)
+            }
+            if !library.leftoverCopies.isEmpty, !isWaiting {
+                let folder = display.leftoverFolder
+                checkbox(String(localized: "Remove \(appName)’s copies"), detail: library.leftoverCopies.count == 1
+                    ? String(localized: "Moves 1 copy left in \(folder) to the Trash so those fonts aren’t active twice.")
+                    : String(localized: "Moves \(library.leftoverCopies.count.plain) copies left in \(folder) to the Trash so those fonts aren’t active twice."),
+                         isOn: $choices.removeCopies)
             }
         }
         if !library.notes.isEmpty {
-            section(String(localized: "Not Imported")) {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(library.notes, id: \.self) { note in
-                        Label { Text(note.prefix(1).uppercased() + note.dropFirst()).fixedSize(horizontal: false, vertical: true) }
-                            icon: { Image(systemName: "circle.fill").font(.system(size: 5)) }
-                            .labelStyle(BulletLabelStyle())
-                    }
+            sectionHeader(String(localized: "Not Imported"), first: !(hasBeforeDetails || hasDetails))
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(library.notes, id: \.self) { note in
+                    Label { Text(note.prefix(1).uppercased() + note.dropFirst()).fixedSize(horizontal: false, vertical: true) }
+                        icon: { Image(systemName: "circle.fill").font(.system(size: 5)) }
+                        .labelStyle(BulletLabelStyle())
                 }
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 20)
-                .padding(.top, 2)
             }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 20)
+            .padding(.top, 2)
         }
     }
 
@@ -352,24 +365,21 @@ struct ImportSheet: View {
 
     // MARK: Rows
 
-    private func section<Content: View>(_ title: String, selecting ids: [String] = [], in keyPath: WritableKeyPath<ImportChoices, Set<String>>? = nil,
-                                        @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(title).font(.headline)
-                Spacer()
-                if let keyPath, ids.count > 1 {
-                    let all = ids.allSatisfy(choices[keyPath: keyPath].contains)
-                    Button(all ? "Deselect All" : "Select All") {
-                        if all { choices[keyPath: keyPath].subtract(ids) } else { choices[keyPath: keyPath].formUnion(ids) }
-                    }
-                    .buttonStyle(.link)
-                    .font(.callout)
+    private func sectionHeader(_ title: String, selecting ids: [String] = [], in keyPath: WritableKeyPath<ImportChoices, Set<String>>? = nil, first: Bool = false) -> some View {
+        HStack {
+            Text(title).font(.headline)
+            Spacer()
+            if let keyPath, ids.count > 1 {
+                let all = ids.allSatisfy(choices[keyPath: keyPath].contains)
+                Button(all ? "Deselect All" : "Select All") {
+                    if all { choices[keyPath: keyPath].subtract(ids) } else { choices[keyPath: keyPath].formUnion(ids) }
                 }
+                .buttonStyle(.link)
+                .font(.callout)
             }
-            .padding(.horizontal, 20)
-            content()
         }
+        .padding(.horizontal, 20)
+        .padding(.top, first ? 0 : 14)
     }
 
     private func checkbox(_ title: String, detail: String, isOn: Binding<Bool>) -> some View {
@@ -443,20 +453,6 @@ struct ImportSheet: View {
         }
     }
 
-    private var classificationsDetail: String {
-        let own = Array(Set(library.classifications.filter { $0.builtIn == nil }.map(\.name))).sorted()
-        let count = library.classifications.count
-        let first = count == 1
-            ? String(localized: "1 classified style. A family goes in the classification most of its styles have, unless you’ve chosen one for it.")
-            : String(localized: "\(count.plain) classified styles. A family goes in the classification most of its styles have, unless you’ve chosen one for it.")
-        return own.isEmpty ? first : first + " " + String(localized: "Your own, \(own.map { String(localized: "“\($0)”") }.listed()), come along.")
-    }
-
-    private func commonFolder(_ paths: [String]) -> String {
-        let folder = ((paths.first ?? "") as NSString).deletingLastPathComponent
-        return (folder as NSString).abbreviatingWithTildeInPath
-    }
-
     private struct CopySummary: Sendable {
         let totalToCopy: Int
         let fontFolderCopying: Int
@@ -475,7 +471,8 @@ struct ImportSheet: View {
 
     private func findCopies() async {
         isLooking = true
-        let engine = model.importEngine
+        let baseEngine = model.engine
+        let currentLibrary = model.library
         let library = library
         let baseData = model.data
         let locations = model.locations
@@ -484,6 +481,8 @@ struct ImportSheet: View {
         all.fontFolder = true
         all.otherFiles = true
         let work = Task.detached(priority: .userInitiated) { () -> CopySummary in
+            var engine = baseEngine
+            engine.appFontFolders = currentLibrary.appFontFolders
             var data = baseData
             let files = LibraryImport.fontFiles(library, choices: all, data: &data, locations: locations)
             let sources = files.map(\.source)
@@ -595,24 +594,6 @@ struct ImportSheet: View {
         let same = copySummary?.otherFilesSame ?? 0
         let countText = fileCount(total: library.otherFiles.count, fromBackup: false, copying: copying, same: same)
         return named.isEmpty ? countText : "\(named.listed()) (\(countText))"
-    }
-
-    private func detail(_ set: ImportedSet) -> String {
-        var parts: [String] = []
-        if !set.families.isEmpty { parts.append(set.families.count == 1 ? String(localized: "1 family") : String(localized: "\(set.families.count.plain) families")) }
-        if !set.fonts.isEmpty { parts.append(set.fonts.count == 1 ? String(localized: "1 style") : String(localized: "\(set.fonts.count.plain) styles")) }
-        let contents = parts.isEmpty ? String(localized: "Empty") : parts.listed()
-        guard !set.apps.isEmpty else { return contents }
-        let apps = set.apps.map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }
-        return String(localized: "For \(apps.listed()) · \(contents)")
-    }
-
-    private func rulesDetail(_ smart: ImportedSmartSet) -> String {
-        switch smart.rules.count {
-        case 0: String(localized: "No rules")
-        case 1: String(localized: "1 rule")
-        default: smart.matchAll ? String(localized: "\(smart.rules.count.plain) rules, all of them") : String(localized: "\(smart.rules.count.plain) rules, any of them")
-        }
     }
 
     // MARK: Done

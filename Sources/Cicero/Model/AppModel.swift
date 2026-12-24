@@ -162,6 +162,7 @@ final class AppModel {
 
     var data: UserData {
         didSet {
+            if applyingImportData { return }
             guard data != oldValue else { return }
             // Kept as it was saved: a newer Cicero's data, written by this one, would lose what only the newer one knows.
             if store.isReadOnly {
@@ -208,6 +209,7 @@ final class AppModel {
     private(set) var groupRevision = 0
     private(set) var locationRevision = 0
     @ObservationIgnored private var revertingData = false
+    @ObservationIgnored private var applyingImportData = false
     var guessesClassifications: Bool {
         didSet {
             guard guessesClassifications != oldValue else { return }
@@ -780,7 +782,7 @@ final class AppModel {
         let show: @Sendable (Library) async -> Void = { [weak self] part in
             guard let whole = await MainActor.run(body: { self?.runningScan?.id == id ? self?.library : nil }) else { return }
             let shown = whole.showing(newIn: part)
-            let rows = await self?.prepare(shown)
+            let rows = (await self?.prepare(shown))?.rows
             await MainActor.run { self?.showPart(shown, rows: rows, scan: id) }
         }
         let restoring = restoring
@@ -803,7 +805,7 @@ final class AppModel {
                 }
                 try Task.checkCancellation()
                 let sharedRoot = input.syncing ? input.folders.first { $0.id == WatchedFolder.fontLibraryID }?.path : nil
-                let rows = await self?.prepare(library)
+                let prepared = await self?.prepare(library)
                 guard let self else { return }
                 var previous = await self.library
                 while true {
@@ -814,10 +816,11 @@ final class AppModel {
                         try Task.checkCancellation()
                         let current = self.library
                         guard current.hasSameSnapshot(as: previous) else { return current }
-                        self.adoptFontRowDetails(rows)
+                        self.adoptFontRowDetails(prepared?.rows)
                         self.finishScan(id)
                         if self.syncOn, let sharedRoot, sharedRoot == self.data.fontLibrary?.path { self.scannedShared = true }
-                        self.apply(library, scan: id, changes: changes)
+                        let groups = prepared.flatMap { $0.groupRevision == self.groupRevision && $0.guessRevision == self.guessRevision ? $0.groups : nil }
+                        self.apply(library, scan: id, changes: changes, preparedGroups: groups)
                         return nil
                     }
                     guard let retry else { break }
@@ -835,17 +838,24 @@ final class AppModel {
         return id
     }
 
-    func fontRowDetailsBuilder() -> FontRow.DetailsBuilder {
-        let key = FontRow.DetailsKey(
-            groupRevision: groupRevision, guessRevision: guessRevision, guesses: guessesClassifications,
-            locations: FontRow.Inputs.locations(of: self), calendar: .current
-        )
-        return FontRow.DetailsBuilder(data: data, classificationGuess: classificationGuess(), key: key)
+    struct PreparedScan: Sendable {
+        let rows: (key: FontRow.DetailsKey, details: [String: FontRow.Details])?
+        let groups: ScannedGroups
+        let groupRevision: Int
+        let guessRevision: Int
     }
 
-    private func fontRowPreparation(for count: Int) -> (builder: FontRow.DetailsBuilder, known: [String: FontRow.Details])? {
+    func fontRowDetailsBuilder(for overrideData: UserData? = nil, groupRevision: Int? = nil) -> FontRow.DetailsBuilder {
+        let key = FontRow.DetailsKey(
+            groupRevision: groupRevision ?? self.groupRevision, guessRevision: guessRevision, guesses: guessesClassifications,
+            locations: FontRow.Inputs.locations(of: self), calendar: .current
+        )
+        return FontRow.DetailsBuilder(data: overrideData ?? data, classificationGuess: classificationGuess(), key: key)
+    }
+
+    private func fontRowPreparation(for count: Int, data overrideData: UserData? = nil, groupRevision: Int? = nil) -> (builder: FontRow.DetailsBuilder, known: [String: FontRow.Details])? {
         guard UserDefaults.standard.string(forKey: "browser.mode") == BrowserMode.list.rawValue else { return nil }
-        let builder = fontRowDetailsBuilder()
+        let builder = fontRowDetailsBuilder(for: overrideData, groupRevision: groupRevision)
         let known = fontRowDetails.flatMap { $0.key == builder.key && $0.details.count <= max(500, count * 2) ? $0.details : nil } ?? [:]
         return (builder, known)
     }
@@ -856,11 +866,24 @@ final class AppModel {
     }
 
     @concurrent
-    nonisolated func prepare(_ library: Library) async -> (key: FontRow.DetailsKey, details: [String: FontRow.Details])? {
-        let (searches, trees, rows) = await MainActor.run { (!appliedSearch.isEmpty, folderTreePreparation(), fontRowPreparation(for: library.families.count)) }
-        if searches { library.prepareSearch() }
-        Self.prepareFolderTrees(in: library, folders: trees.folders, expanded: trees.expanded)
-        return rows.map { ($0.builder.key, FontRow.Details.prepare(for: library.families, builder: $0.builder, known: $0.known)) }
+    nonisolated func prepare(_ library: Library, data overrideData: UserData? = nil, nextGroupRevision: Int? = nil) async -> PreparedScan {
+        let snapshot = await MainActor.run {
+            let groupRev = nextGroupRevision ?? groupRevision
+            return (
+                searches: !appliedSearch.isEmpty,
+                trees: folderTreePreparation(),
+                rows: fontRowPreparation(for: library.families.count, data: overrideData, groupRevision: groupRev),
+                data: overrideData ?? data,
+                guess: classificationGuess(),
+                groupRevision: groupRev,
+                guessRevision: guessRevision
+            )
+        }
+        if snapshot.searches { library.prepareSearch() }
+        Self.prepareFolderTrees(in: library, folders: snapshot.trees.folders, expanded: snapshot.trees.expanded)
+        let rows = snapshot.rows.map { ($0.builder.key, FontRow.Details.prepare(for: library.families, builder: $0.builder, known: $0.known)) }
+        let groups = Self.computeGroups(for: library, data: snapshot.data, guess: snapshot.guess)
+        return PreparedScan(rows: rows, groups: groups, groupRevision: snapshot.groupRevision, guessRevision: snapshot.guessRevision)
     }
 
     private func prepareLater(_ library: Library) {
@@ -949,17 +972,41 @@ final class AppModel {
         pendingScope = nil
     }
 
-    func adoptScanned(_ scanned: Library, rows: (key: FontRow.DetailsKey, details: [String: FontRow.Details])?, changes: Library.ActivationChanges) {
-        guard runningScan == nil else {
-            rescan()
-            return
+    func applyImported(data updated: UserData, scanned: Library?, prepared: PreparedScan?, changes: Library.ActivationChanges?,
+                       tagDots precomputedDots: [String: [TagDot]], hasGroupChange: Bool) {
+        if !store.isReadOnly {
+            let oldValue = data
+            applyingImportData = true
+            data = updated
+            applyingImportData = false
+            store.save(data)
+            if syncOpening != nil { scheduleSync() }
+            keepListSettings()
+            if data.records != oldValue.records { store.flushAsync() }
+            if data.sidebar != oldValue.sidebar { unfilteredFontRowsCache = nil }
+            dataRevision &+= 1
+            if data.records != oldValue.records || data.folders != oldValue.folders || data.fontFiles != oldValue.fontFiles
+                || data.fontLibrary != oldValue.fontLibrary { locationRevision &+= 1 }
+            if hasGroupChange { groupRevision &+= 1 }
+            if data.customCharacterSets != oldValue.customCharacterSets { characterSetLookup.reset() }
+            if precomputedDots != tagDots {
+                tagDots = precomputedDots
+                unfilteredFontRowsCache = nil
+            }
+            if data.showAdobeAppFolders != oldValue.showAdobeAppFolders { rescan() }
+            if data.activatesDocumentFonts != oldValue.activatesDocumentFonts { openDocumentFonts.settingChanged() }
         }
-        scanCount += 1
-        let id = scanCount
-        lastScan = Date()
-        adoptFontRowDetails(rows)
-        if syncOn, data.fontLibrary != nil { scannedShared = true }
-        apply(scanned, scan: id, changes: changes)
+        if let scanned, let prepared, let changes, runningScan == nil {
+            scanCount += 1
+            let id = scanCount
+            lastScan = Date()
+            adoptFontRowDetails(prepared.rows)
+            if syncOn, data.fontLibrary != nil { scannedShared = true }
+            apply(scanned, scan: id, changes: changes, preparedGroups: prepared.groups)
+        } else {
+            if hasGroupChange { refreshGroups() }
+            rescan()
+        }
     }
 
     private func finishScan(_ id: Int) {
@@ -1066,7 +1113,7 @@ final class AppModel {
         rebuildScanID = rescan()
     }
 
-    private func apply(_ new: Library, scan id: Int, changes: Library.ActivationChanges) {
+    private func apply(_ new: Library, scan id: Int, changes: Library.ActivationChanges, preparedGroups: ScannedGroups? = nil) {
         let signpost = Signposts.library.beginInterval("Apply")
         defer { Signposts.library.endInterval("Apply", signpost) }
         #if CICERO_MEASURE
@@ -1122,7 +1169,9 @@ final class AppModel {
             offerEarlierImportCopy()
             openWaitingFiles()
         }
-        if first || rebuilding || !hasSameGroups(previous, new) { refreshGroups() }
+        if first || rebuilding || !hasSameGroups(previous, new) {
+            if let preparedGroups { applyGroups(preparedGroups) } else { refreshGroups() }
+        }
         if selectedIDs.contains(where: { new.family($0) == nil }) { selectedIDs = selectedIDs.filter { new.family($0) != nil } }
         let isGone = { (style: SelectedStyle) in
             let faces = self.family(style.familyID)?.faces ?? []
@@ -1639,13 +1688,30 @@ final class AppModel {
         if listsCreativeCloudFonts != data.showCreativeCloudFonts { listsCreativeCloudFonts = data.showCreativeCloudFonts }
     }
 
-    private func refreshTagDots() {
+    nonisolated static func computeTagDots(for data: UserData) -> [String: [TagDot]] {
+        guard !data.familyTags.isEmpty else { return [:] }
         var dots: [String: [TagDot]] = [:]
+        dots.reserveCapacity(data.familyTags.count)
         let order = data.orderedTags
-        for family in data.familyTags.keys {
-            let tags = data.tags(of: family, in: order).map { TagDot(color: data.tagColors[$0]) }
-            if !tags.isEmpty { dots[family] = tags }
+        var rank: [String: Int] = [:]
+        rank.reserveCapacity(order.count)
+        for (index, tag) in order.enumerated() { rank[tag] = index }
+        var dotByTag: [String: TagDot] = [:]
+        dotByTag.reserveCapacity(order.count)
+        for tag in order { dotByTag[tag] = TagDot(color: data.tagColors[tag]) }
+        for (family, names) in data.familyTags where !names.isEmpty {
+            if names.count == 1, let only = names.first {
+                if let dot = dotByTag[only] { dots[family] = [dot] }
+            } else {
+                let ordered = names.filter { rank[$0] != nil }.sorted { rank[$0]! < rank[$1]! }
+                if !ordered.isEmpty { dots[family] = ordered.map { dotByTag[$0]! } }
+            }
         }
+        return dots
+    }
+
+    private func refreshTagDots() {
+        let dots = Self.computeTagDots(for: data)
         guard dots != tagDots else { return }
         tagDots = dots
         unfilteredFontRowsCache = nil
@@ -1785,13 +1851,15 @@ final class AppModel {
         }
     }
 
-    private func refreshGroups() {
-        guard hasScanned else { return }
+    nonisolated static func computeGroups(
+        for library: Library, data: UserData,
+        guess: @Sendable @escaping (Family) -> (classification: Classification, source: ClassificationGuessSource)?
+    ) -> ScannedGroups {
         var names = Set<String>()
         var classifications = Set<String>()
         var ownFolders = Set<UUID>()
-        let foundryName = foundryNamer()
-        let classificationName = classificationNamer()
+        let foundryName = data.foundryNamer()
+        let classificationName = data.classificationNamer { guess($0)?.classification }
         for family in library.families {
             if family.folderIDs.contains(WatchedFolder.adobeAppsID) { ownFolders.insert(WatchedFolder.adobeAppsID) }
             if data.showCreativeCloudFonts, family.folderIDs.contains(WatchedFolder.adobeFontsID) { ownFolders.insert(WatchedFolder.adobeFontsID) }
@@ -1802,20 +1870,28 @@ final class AppModel {
         }
         if library.onlineOnlyFiles[WatchedFolder.addedFilesID] != nil { ownFolders.insert(WatchedFolder.addedFilesID) }
         let sorted = names.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-        if sorted != foundryNames { foundryNames = sorted }
-        let builtIn = Classification.allCases.filter { $0 != .unclassified }.map(name(of:)).filter(classifications.contains)
-        let present = builtIn + data.classifications + [name(of: .unclassified)].filter(classifications.contains)
-        if present != presentClassifications { presentClassifications = present }
-        if ownFolders != ownFoldersWithFonts {
-            let emptied = ownFoldersWithFonts.subtracting(ownFolders)
-            ownFoldersWithFonts = ownFolders
+        let builtIn = Classification.allCases.filter { $0 != .unclassified }.map(data.name(of:)).filter(classifications.contains)
+        let present = builtIn + data.classifications + [data.name(of: .unclassified)].filter(classifications.contains)
+        return ScannedGroups(ownFolders: ownFolders, foundries: sorted, classifications: present)
+    }
+
+    private func applyGroups(_ groups: ScannedGroups) {
+        if groups.foundries != foundryNames { foundryNames = groups.foundries }
+        if groups.classifications != presentClassifications { presentClassifications = groups.classifications }
+        if groups.ownFolders != ownFoldersWithFonts {
+            let emptied = ownFoldersWithFonts.subtracting(groups.ownFolders)
+            ownFoldersWithFonts = groups.ownFolders
             deselect { if case .folder(let id) = $0 { emptied.contains(id) } else { false } }
         }
-        let groups = ScannedGroups(ownFolders: ownFolders, foundries: sorted, classifications: present)
         if groups != savedGroups {
             savedGroups = groups
             UserDefaults.standard.set(try? JSONEncoder().encode(groups), forKey: ScannedGroups.defaultsKey)
         }
+    }
+
+    private func refreshGroups() {
+        guard hasScanned else { return }
+        applyGroups(Self.computeGroups(for: library, data: data, guess: classificationGuess()))
     }
 
     private func restoreGroups() {
@@ -1828,7 +1904,7 @@ final class AppModel {
     }
 }
 
-private struct ScannedGroups: Codable, Equatable {
+struct ScannedGroups: Codable, Equatable, Sendable {
     static let defaultsKey = "sidebar.scannedGroups"
     var ownFolders: Set<UUID>
     var foundries: [String]
