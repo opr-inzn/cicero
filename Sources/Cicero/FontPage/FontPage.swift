@@ -109,6 +109,7 @@ struct FontPage: View {
                 }
             }
             .focusedSceneValue(\.glyphTileSize, Binding { GlyphsSection.tile(tileSize) } set: { tileSize = $0 })
+            .modifier(OffersDeselect(glyphs: glyphSelection, styles: styleSelection))
             .onDisappear { [keeper] in
                 keeper.stop()
                 keeper.scrollTo = nil
@@ -1200,6 +1201,35 @@ private struct GlyphColumnsReader: ViewModifier {
     private func resting(_ width: CGFloat) -> Int {
         GlyphsSection.columns(fitting: width + InfoPanelOverlay.room(shown: infoShown, scale: scale) - SidebarRoom.shared.hiddenWidth, tile: tile)
     }
+}
+
+private struct OffersDeselect: ViewModifier {
+    let glyphs: GlyphSelection
+    let styles: StyleSelection
+
+    private var action: DeselectAction? {
+        guard !glyphs.isEmpty || !styles.isEmpty else { return nil }
+        return DeselectAction(id: ObjectIdentifier(glyphs)) {
+            glyphs.clear()
+            styles.clear()
+        }
+    }
+
+    func body(content: Content) -> some View {
+        content.focusedSceneValue(\.deselectOnPage, action)
+    }
+}
+
+struct DeselectAction: Equatable {
+    let id: ObjectIdentifier
+    let action: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+    func callAsFunction() { action() }
+}
+
+extension FocusedValues {
+    @Entry var deselectOnPage: DeselectAction?
 }
 
 @Observable

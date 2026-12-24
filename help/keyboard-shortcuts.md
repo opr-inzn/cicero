@@ -12,7 +12,7 @@
 | ⇧⌘N | **File → New Folder** |
 | ⌥⌘N | **File → New Smart Folder** |
 | ⇧⌘E | **File → Export Fonts** |
-| ⇧⌘A | **Edit → Deselect All** (the list and the grid) |
+| ⇧⌘A | **Edit → Deselect All** (the list, the grid, or a font page’s glyphs and styles) |
 | ⌘← | **View → Back** (a font page) |
 | ⌥⌘→ | **View → Expand All** (the list) |
 | ⌥⌘← | **View → Collapse All** (the list) |
@@ -81,6 +81,7 @@ In **Add Families**:
 | ⌘-click a glyph | Selects it too, or takes it out of the selection |
 | ⇧-click a glyph | Selects every glyph between it and the one you clicked before |
 | ⌘A | Selects every glyph the filter shows |
+| ⇧⌘A | Deselects the glyphs or styles |
 
 ## The sidebar
 

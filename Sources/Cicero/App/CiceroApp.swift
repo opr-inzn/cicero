@@ -102,6 +102,7 @@ struct CiceroCommands: Commands {
     @Environment(\.openSettings) private var openSettings
     @FocusedValue(\.compareSize) private var compareSize
     @FocusedValue(\.glyphTileSize) private var glyphTileSize
+    @FocusedValue(\.deselectOnPage) private var deselectOnPage
     @FocusedValue(\.focusSearch) private var focusSearch
     @FocusedValue(\.fitColumnsToWindow) private var fitColumnsToWindow
     @FocusedValue(\.previewPane) private var previewPane
@@ -116,7 +117,7 @@ struct CiceroCommands: Commands {
         let _ = promptWatcher.connect(openWindow: openWindow)
         let _ = updates.connect { openSettings() }
         // The actions read these, not the focused values of this copy of the menu, because SwiftUI can keep an earlier closure when a menu item's title and disabled state do not change.
-        let _ = MenuTargets.shared.keep(focusSearch: focusSearch, fitColumns: fitColumnsToWindow, expandFamilies: expandFamilies, previewPane: previewPane, compareSize: compareSize, glyphTileSize: glyphTileSize)
+        let _ = MenuTargets.shared.keep(focusSearch: focusSearch, fitColumns: fitColumnsToWindow, expandFamilies: expandFamilies, previewPane: previewPane, compareSize: compareSize, glyphTileSize: glyphTileSize, deselectOnPage: deselectOnPage)
         CommandGroup(replacing: .appInfo) {
             Button("About Cicero", systemImage: "info.circle") {
                 NSApp.orderFrontStandardAboutPanel(options: [.credits: Self.credits])
@@ -175,10 +176,11 @@ struct CiceroCommands: Commands {
         }
         CommandGroup(after: .pasteboard) {
             Button("Deselect All", systemImage: "circle.dashed") {
-                if LibraryFocus.shared.isKey, model.openFamilyID == nil { model.deselectAll() }
+                guard LibraryFocus.shared.isKey else { return }
+                if model.openFamilyID == nil { model.deselectAll() } else { MenuTargets.shared.deselectOnPage?() }
             }
                 .keyboardShortcut("a", modifiers: [.command, .shift])
-                .disabled(!opensSelection)
+                .disabled(!opensSelection && (!LibraryFocus.shared.isKey || model.openFamilyID == nil || deselectOnPage == nil))
             Divider()
             let search = LibraryFocus.shared.isKey && !model.quickLook.isOpen ? focusSearch : nil
             Button("Find", systemImage: "magnifyingglass") {
@@ -514,14 +516,16 @@ final class MenuTargets {
     private(set) var previewPane: PreviewPaneAction?
     private(set) var compareSize: Binding<Double>?
     private(set) var glyphTileSize: Binding<Double>?
+    private(set) var deselectOnPage: DeselectAction?
 
-    func keep(focusSearch: FocusSearchAction?, fitColumns: FitColumnsAction?, expandFamilies: ExpandFamiliesAction?, previewPane: PreviewPaneAction?, compareSize: Binding<Double>?, glyphTileSize: Binding<Double>?) {
+    func keep(focusSearch: FocusSearchAction?, fitColumns: FitColumnsAction?, expandFamilies: ExpandFamiliesAction?, previewPane: PreviewPaneAction?, compareSize: Binding<Double>?, glyphTileSize: Binding<Double>?, deselectOnPage: DeselectAction?) {
         self.focusSearch = focusSearch
         self.fitColumns = fitColumns
         self.expandFamilies = expandFamilies
         self.previewPane = previewPane
         self.compareSize = compareSize
         self.glyphTileSize = glyphTileSize
+        self.deselectOnPage = deselectOnPage
     }
 }
 
