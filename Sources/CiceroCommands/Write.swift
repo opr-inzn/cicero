@@ -367,7 +367,7 @@ public enum WriteRunner {
         if !unlisted.isEmpty {
             let cloud = Reachability.onlineOnly(among: unlisted + found.faces.map(\.face.path))
             if !request.confirmed, !cloud.paths.isEmpty {
-                let count = Set(found.faces.filter(canTurnOn).map(\.face.familyName)).union(found.onlineOnly.keys).count
+                let count = Set(found.faces.filter(canTurnOn).map(\.face.familyName)).union(found.onlineOnlyFamilies ?? Set(found.onlineOnly.keys)).count
                 throw onlineOnlyQuestion(cloud, also: writer.data.asksBeforeActivatingMany && count > UserData.manyFamilies ? manyNote(count) : "")
             }
             try await download(cloud.paths, writer: writer)

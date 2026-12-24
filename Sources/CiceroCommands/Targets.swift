@@ -31,6 +31,7 @@ public struct ActivationTargets: Codable, Sendable, Equatable {
         var faces: [LibraryFace] = []
         var title = ""
         var onlineOnly: [String: [String]] = [:]
+        var onlineOnlyFamilies: Set<String>?
         var missing: [String] = []
     }
 
@@ -62,6 +63,7 @@ public struct ActivationTargets: Codable, Sendable, Equatable {
         } else if let document {
             let matches = DocumentFonts.match(document.fonts, in: context.library)
             found.onlineOnly = DocumentFonts.onlineOnlyPaths(of: matches, in: context.library)
+            found.onlineOnlyFamilies = DocumentFonts.onlineOnlyFamilies(of: matches, in: context.library)
             var seen = Set<FaceID>()
             found.faces = matches.compactMap(\.face).filter { seen.insert($0.id).inserted }
             found.missing = matches.filter { $0.face == nil && !$0.isInstalled && found.onlineOnly[$0.id] == nil }.map(\.font.displayName)
