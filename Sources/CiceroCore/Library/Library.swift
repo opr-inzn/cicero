@@ -115,6 +115,7 @@ public struct Library: Sendable {
 
     public var invalidOfficeCopies: Set<String> = []
     public var missingOfficeSources: Set<String> = []
+    public var unavailableOfficeSources: Set<String> = []
     public var changedPaths: Set<String>
     public let unavailableFolders: [UUID: FolderAvailability]
     public let onlineOnlyFiles: [UUID: [String]]
@@ -453,7 +454,7 @@ public final class LibraryScanner: Sendable {
         }
         let pending = ActivationEngine(locations: locations, registrar: registrar).officeEntries(excluding: records)
         let copies = records.office.merging(pending) { saved, next in next.owns(next.path) ? next : saved }
-        for (source, copy) in copies where copy.owns(copy.path) {
+        for (source, copy) in copies where copy.matchesForScan() {
             if listed.contains(copy.path) || registrar.isActive(URL(fileURLWithPath: copy.path, isDirectory: false)) { listed.insert(source) }
         }
         let activeListed = listed
@@ -535,16 +536,18 @@ public final class LibraryScanner: Sendable {
         var (found, reach) = (find.found, find.reach)
         var invalidOfficeCopies = Set<String>()
         var missingOfficeSources = Set<String>()
+        var unavailableOfficeSources = Set<String>()
         for (source, copy) in input.records.office {
-            guard copy.owns(copy.path) else {
+            guard copy.matchesForScan() else {
                 invalidOfficeCopies.insert(source)
                 continue
             }
             var info = stat()
             if lstat(source, &info) != 0 && errno == ENOENT { missingOfficeSources.insert(source) }
-            let active = registrar.isActive(URL(fileURLWithPath: copy.path, isDirectory: false))
+            let active = (find.listed ? found[copy.path]?.isActive : nil) ?? registrar.isActive(URL(fileURLWithPath: copy.path, isDirectory: false))
             if (found[source] == nil || !FileManager.default.isReadableFile(atPath: source) || Reachability.isOnlineOnly(source)),
                var local = found[copy.path] {
+                unavailableOfficeSources.insert(source)
                 local.officePath = copy.path
                 local.isActive = active
                 local.folderIDs = [WatchedFolder.fontLibraryID]
@@ -619,6 +622,7 @@ public final class LibraryScanner: Sendable {
                 library.changedAtLaunch = replacements
                 library.invalidOfficeCopies = invalidOfficeCopies
                 library.missingOfficeSources = missingOfficeSources
+                library.unavailableOfficeSources = unavailableOfficeSources
                 library.sharedStamps = shared
                 state.built = true
                 state.lastStamps = found.mapValues(\.stamp)
@@ -663,6 +667,7 @@ public final class LibraryScanner: Sendable {
             library.changedAtLaunch = replacements
             library.invalidOfficeCopies = invalidOfficeCopies
             library.missingOfficeSources = missingOfficeSources
+            library.unavailableOfficeSources = unavailableOfficeSources
             library.sharedStamps = shared
             return library
         }
@@ -694,6 +699,7 @@ public final class LibraryScanner: Sendable {
             library.changedPaths = changed
             library.invalidOfficeCopies = invalidOfficeCopies
             library.missingOfficeSources = missingOfficeSources
+            library.unavailableOfficeSources = unavailableOfficeSources
             library.sharedStamps = shared
             state.lastBuiltScan = number
             state.last = (inputs, library)

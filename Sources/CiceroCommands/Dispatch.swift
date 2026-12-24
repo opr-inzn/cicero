@@ -146,7 +146,7 @@ extension WriteDispatcher {
             let enabled = environment.defaults.object(forKey: "office.enabled") as? Bool ?? environment.defaults.bool(forKey: "office.initial")
             let count = data.records.inPlace.count { $0.hasPrefix(data.fontLibraryPath + "/") && data.records.temporary[$0] == nil }
             let on = enabled && data.installsIntoFontLibrary && !OfficeCopy.pauseIfNeeded(environment.defaults, count: count)
-            let result = await engine.updateOffice(on, records: data.records) { _, _ in }
+            let result = await engine.repairOffice(on, records: data.records, journal: journal)
             if data.records != result.records { data.records = result.records; changed = true }
         }
         let store = UserDataStore(locations: environment.locations)

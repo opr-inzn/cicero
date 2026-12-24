@@ -350,7 +350,7 @@ public struct ActivationEngine: Sendable {
         for face in targets where !stuckInSession.contains(face.face.path) {
             let path = face.face.path
             if let copy = records.office[path], copy.owns(copy.path), SharedFontStamp(path) == nil {
-                if await registrar.setEnabled([Self.url(copy.path)], true).isEmpty {
+                if await registerAndConfirm([copy.path], scope: .persistent).isEmpty {
                     records.inPlace.insert(path)
                     succeeded += 1
                 } else { failed.append(path) }

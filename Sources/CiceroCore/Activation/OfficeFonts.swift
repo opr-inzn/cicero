@@ -33,6 +33,7 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
     let inode: UInt64
     let volume: Int64
     let modified: Int64
+    private let size: Int64?
     let digest: Data
     private let mark: String?
     private static let attribute = "com.maximilianinzinger.Cicero.copy"
@@ -43,6 +44,7 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
         inode = stamp.attributes.inode
         volume = stamp.attributes.volume
         modified = stamp.attributes.modified
+        size = stamp.size
         digest = stamp.digest
     }
 
@@ -89,11 +91,21 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
         return Self(path: path, stamp: stamp, mark: mark)
     }
 
+    func matchesForScan() -> Bool {
+        guard let current = SharedFontStamp.Attributes(path) else { return false }
+        guard current.inode == inode, current.modified == modified, current.size == size, let mark else { return owns(path) }
+        return hasMark(mark, at: path)
+    }
+
     func owns(_ file: String) -> Bool {
         guard let stamp = SharedFontStamp(file), digest == stamp.digest else { return false }
         guard let mark else {
             return inode == stamp.attributes.inode && modified == stamp.attributes.modified
         }
+        return hasMark(mark, at: file)
+    }
+
+    private func hasMark(_ mark: String, at file: String) -> Bool {
         var bytes = [UInt8](repeating: 0, count: mark.utf8.count)
         return getxattr(file, Self.attribute, &bytes, bytes.count, 0, XATTR_NOFOLLOW) == bytes.count && bytes.elementsEqual(mark.utf8)
     }
@@ -152,6 +164,7 @@ extension ActivationEngine {
     func takeOfficeCopy(_ copy: OfficeCopy, original: String) async throws {
         let url = Self.url(copy.path)
         guard url.deletingLastPathComponent().path == locations.userFonts.path, copy.owns(copy.path) else { throw CocoaError(.fileReadUnknown) }
+        Self.unlock(url)
         let wasOn = registrar.isActive(url)
         guard await registrar.unregister([url], scope: .persistent).isEmpty else { throw CocoaError(.fileWriteUnknown) }
         let holding = locations.userFonts.appendingPathComponent(".office-\(UUID()).tmp", isDirectory: false)
@@ -167,8 +180,36 @@ extension ActivationEngine {
             }
         } catch {
             try? FileManager.default.moveItem(at: holding, to: url)
-            if copy.owns(copy.path) { _ = await registrar.setEnabled([url], wasOn) }
+            if wasOn && copy.owns(copy.path) { _ = await registerAndConfirm([copy.path], scope: .persistent) }
             throw error
+        }
+    }
+
+    public func repairOffice(_ enabled: Bool, records: ActivationRecords, journal: ActivationJournal?) async -> ActivationResult {
+        var paths = Set(journal?.entries.map(\.path) ?? [])
+        if enabled {
+            paths.formUnion(records.inPlace.subtracting(records.office.keys))
+            for (source, copy) in records.office where !records.inPlace.contains(source) || !Self.exists(copy.path) {
+                paths.insert(source)
+            }
+        } else {
+            paths.formUnion(records.office.keys)
+        }
+        let pending = officeEntries(excluding: records, recovering: true)
+        var repaired = records
+        adopt(pending, into: &repaired)
+        paths.formUnion(pending.keys)
+        return await updateOffice(enabled, records: repaired, only: paths) { _, _ in }
+    }
+
+    private func adopt(_ pending: [String: OfficeCopy], into records: inout ActivationRecords) {
+        for (source, copy) in pending {
+            if isInFontLibrary(source), records.office[source] == nil,
+               records.inPlace.contains(source) || copy.matchesContents(source) {
+                records.office[source] = copy
+            } else {
+                try? copy.release()
+            }
         }
     }
 
@@ -179,14 +220,7 @@ extension ActivationEngine {
         var result = records
         if only == nil && !hasTransfer {
             try? fm.removeItem(at: locations.support.appendingPathComponent("office.json"))
-            for (source, copy) in officeEntries(excluding: records, recovering: true) {
-                if isInFontLibrary(source), records.office[source] == nil,
-                   (enabled && records.inPlace.contains(source) || copy.matchesContents(source)) {
-                    result.office[source] = copy
-                } else {
-                    try? copy.release()
-                }
-            }
+            adopt(officeEntries(excluding: records, recovering: true), into: &result)
         }
         let sources = Set(records.inPlace.filter { isInFontLibrary($0) && records.temporary[$0] == nil })
         let wanted = enabled ? sources : []
@@ -220,9 +254,9 @@ extension ActivationEngine {
                     } else {
                         if stamp == nil || wanted.contains(source) && stamp?.digest == copy.digest {
                             if active && registrar.isActive(original) { _ = await registrar.unregister([original], scope: .persistent) }
-                            let useCopy = active && enabled
-                            if registrar.isActive(destination) != useCopy {
-                                guard await registrar.setEnabled([destination], useCopy).isEmpty else { throw CocoaError(.fileWriteUnknown) }
+                            if registrar.isActive(destination) != active {
+                                let failed = active ? await registerAndConfirm([copy.path], scope: .persistent) : await registrar.setEnabled([destination], false)
+                                guard failed.isEmpty else { throw CocoaError(.fileWriteUnknown) }
                             }
                             continue
                         }
@@ -244,7 +278,7 @@ extension ActivationEngine {
                         continue
                     }
                     if !registrar.isActive(destination) {
-                        guard await registrar.setEnabled([destination], true).isEmpty else { throw CocoaError(.fileWriteUnknown) }
+                        guard await registerAndConfirm([destination.path], scope: .persistent).isEmpty else { throw CocoaError(.fileWriteUnknown) }
                     }
                     if registrar.isActive(original) {
                         guard await registrar.unregister([original], scope: .persistent).isEmpty else { throw CocoaError(.fileWriteUnknown) }

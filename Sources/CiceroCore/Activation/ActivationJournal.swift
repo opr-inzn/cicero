@@ -71,8 +71,8 @@ public struct ActivationJournal: Codable, Equatable, Sendable {
             }
             guard exists || records.office[path] != nil || pending[path] != nil else { continue }
             var on = registrar.isActive(URL(fileURLWithPath: path, isDirectory: false))
-            if turningOn, let copy = pending[path] ?? records.office[path], copy.owns(copy.path), registrar.isActive(URL(fileURLWithPath: copy.path, isDirectory: false)) {
-                records.office[path] = copy
+            if let copy = pending[path] ?? records.office[path], copy.owns(copy.path), registrar.isActive(URL(fileURLWithPath: copy.path, isDirectory: false)) {
+                if turningOn { records.office[path] = copy }
                 on = true
             }
             if turningOn, on {
