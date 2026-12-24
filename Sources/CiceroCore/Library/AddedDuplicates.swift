@@ -77,6 +77,20 @@ public struct AddedDuplicate: Identifiable, Hashable, Sendable {
     }
 }
 
+extension Library {
+    public func filesToCheck(for names: Set<String>) -> [String] {
+        var paths = names.flatMap { onlineOnlyFamilies[$0] ?? [] }
+        if !unavailableOfficeSources.isEmpty {
+            for name in names {
+                for style in family(name)?.faces ?? [] {
+                    paths += ([style.face.path] + style.otherCopies).filter(unavailableOfficeSources.contains)
+                }
+            }
+        }
+        return paths
+    }
+}
+
 public enum AddedDuplicates {
     public static func faces(of paths: [String]) -> [String: [FontFace]] {
         Dictionary(paths.map { ($0, FontFileReader.faces(atPath: $0)) }, uniquingKeysWith: { first, _ in first })

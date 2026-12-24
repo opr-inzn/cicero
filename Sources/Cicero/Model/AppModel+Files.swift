@@ -361,7 +361,7 @@ extension AppModel {
             if reads, !(await downloadFirst(new, to: .add)) { return }
             let added = await Task.detached(priority: .userInitiated) { AddedDuplicates.faces(of: new) }.value
             var checked = self.library
-            let offline = Set(added.values.joined().map(\.familyName)).flatMap { checked.onlineOnlyFamilies[$0] ?? [] }
+            let offline = checked.filesToCheck(for: Set(added.values.joined().map(\.familyName)))
             if !offline.isEmpty {
                 guard await downloadFirst(offline, to: .checkAdded) else { return }
                 await waitForScan(rescanQuietly())
