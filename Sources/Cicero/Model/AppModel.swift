@@ -390,6 +390,7 @@ final class AppModel {
     @ObservationIgnored var searchApplies: (() -> Void)?
     @ObservationIgnored private(set) var endedScans = 0
     @ObservationIgnored var lastTrashed: [String: String] = [:]
+    @ObservationIgnored private var showPartSettleTask: Task<Void, Never>?
     #endif
 
     init() {
@@ -711,8 +712,24 @@ final class AppModel {
 
     private func showPart(_ part: Library, scan id: Int) {
         guard runningScan?.id == id, part.fingerprint != library.fingerprint else { return }
+        #if CICERO_MEASURE
+        let count = part.families.count
+        showPartSettleTask?.cancel()
+        let settle = MainSettle.begin()
+        let measuring = Measurements.begin("showPart")
+        #endif
         if libraryBeforeReading == nil { libraryBeforeReading = library }
         library = part
+        #if CICERO_MEASURE
+        measuring.end(detail: "\(count) families")
+        showPartSettleTask = Task { @MainActor in
+            let settled = await settle.wait(quiet: .milliseconds(50), limit: .seconds(2))
+            guard !Task.isCancelled else { return }
+            Measurements.record("showPart.work", ms: settled.workMs, detail: "\(count) families")
+            Measurements.record("showPart.longest", ms: settled.longestMs, detail: "\(count) families")
+            Measurements.record("showPart.settle", ms: settled.ms, detail: "\(count) families")
+        }
+        #endif
     }
 
     func isStillReading(_ families: some Sequence<String>) -> Bool {
@@ -1178,10 +1195,17 @@ final class AppModel {
             self.searchApplies?()
             #endif
             self.appliedQuery = SearchQuery(self.searchText)
+            let families = self.visibleFamilies
             let name = self.appliedQuery.text
-            if let family = self.visibleFamilies.first(where: { $0.name.lowercased() == name }) {
+            #if CICERO_MEASURE
+            let exact = Measurements.begin("search.exactMatch")
+            #endif
+            if let family = families.first(where: { $0.name.lowercased() == name }) {
                 self.jumpTargets = [family.id]
             }
+            #if CICERO_MEASURE
+            exact.end(detail: "\(families.count) families")
+            #endif
         }
     }
 
