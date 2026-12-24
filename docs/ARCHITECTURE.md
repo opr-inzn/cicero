@@ -244,6 +244,10 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
 - Long lists of families are lazy stacks (`FontList`, `FamilyRowList`), never `Table` or `List`: AppKit's
   tables make every row whenever an accessibility client walks the window, which with a thousand
   families blocks the main thread for minutes. A lazy stack exposes only the rows on screen.
+- A row of the font list is one `Canvas` (`RowCanvas`): a view for each cell made fast scrolling drop to 30 frames a second, and
+  one drawing keeps 120. The switch and the arrow are drawn too, and the row's one tap finds them by place (`RowPart`). Only the row
+  under a pointer at rest (`RestingPointer`) has its real cells, for their tooltips. A live control on each row, or `onHover` for
+  each, halves the speed again.
 - No lazy stack or grid inside another one. The outer one guesses the height of what it hasn't placed
   from what it has; when that swings (a lazy grid of one row next to one of hundreds), every correction
   moves the content and changes what's placed, and the page can lay itself out again and again at full

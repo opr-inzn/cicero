@@ -161,6 +161,12 @@ struct FontLine: View {
         return (top, line, top + ascent)
     }
 
+    static func draw(_ text: String, font: CTFont, in context: inout GraphicsContext, rect: CGRect, lineHeight: CGFloat, scale: CGFloat) {
+        let baseline = (rect.height - lineHeight) / 2 + line(of: font, text: text, in: lineHeight, scale: scale).baseline
+        context.translateBy(x: rect.minX, y: rect.minY)
+        draw(text, font: font, in: &context, size: rect.size, left: 0, right: 0, baseline: baseline)
+    }
+
     private static func draw(_ text: String, font: CTFont, in context: inout GraphicsContext, size: CGSize, left: CGFloat, right: CGFloat, baseline: CGFloat) {
         var x = left
         let width = size.width - left - right
@@ -292,9 +298,7 @@ struct ActivationSwitch: View {
     let model: AppModel
 
     var body: some View {
-        let isEnabled = family.hasActivatable || family.hasDeactivatable
-            || (family.faces.allSatisfy(\.isMissingFile) && model.hasOnlineOnlyStyles([family]))
-        MiniSwitch(position: model.position(of: family, anyCopy: model.shownPlaces.isEmpty), isEnabled: isEnabled) { model.toggle(family) }
+        MiniSwitch(position: model.position(of: family, anyCopy: model.shownPlaces.isEmpty), isEnabled: model.canSwitch(family)) { model.toggle(family) }
             .help(help)
     }
 
@@ -363,6 +367,8 @@ struct VariableTag: View {
 
 struct StatusTag: View {
     let family: Family
+
+    var isShown: Bool { content != nil }
 
     var body: some View {
         if let (text, tint, symbol) = content {
