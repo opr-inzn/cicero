@@ -16,30 +16,33 @@ struct SidebarView: View {
         let indicator = model.syncIndicator
         let shown = pendingSelection ?? model.selectedItems
         // The rows are a view of their own: a list's selection updates whatever makes the list, and this way that's just this, not every section and row.
-        List(selection: Binding(get: { shown }, set: select)) {
-            SidebarContent(highlight: highlight, drag: drag, fit: fit)
-        }
-        .listStyle(.sidebar)
-        .outsideFileDrops(isOver: { if highlight.filesOver != $0 { highlight.filesOver = $0 } }) { urls in
-            highlight.filesOver = false
-            model.openOnSidebar(urls)
-        }
-        .overlay {
-            if highlight.filesOver {
-                RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(Color.accentColor, lineWidth: 3)
-                    .padding(4)
-                    .allowsHitTesting(false)
+        VStack(spacing: 0) {
+            List(selection: Binding(get: { shown }, set: select)) {
+                SidebarContent(highlight: highlight, drag: drag, fit: fit)
             }
-        }
-        .softBottomScrollEdge(updates.offeredVersion != nil || indicator != nil)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            ZStack(alignment: .bottom) {
-                if let indicator {
-                    SidebarSyncButton(state: indicator)
-                        .padding(.bottom, 8)
+            .listStyle(.sidebar)
+            .outsideFileDrops(isOver: { if highlight.filesOver != $0 { highlight.filesOver = $0 } }) { urls in
+                highlight.filesOver = false
+                model.openOnSidebar(urls)
+            }
+            .overlay {
+                if highlight.filesOver {
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(Color.accentColor, lineWidth: 3)
+                        .padding(4)
+                        .allowsHitTesting(false)
                 }
-                SidebarUpdateButton()
+            }
+            .softBottomScrollEdge(updates.offeredVersion != nil && indicator == nil)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if indicator == nil { SidebarUpdateButton() }
+            }
+            if let indicator {
+                ZStack(alignment: .bottom) {
+                    SidebarSyncButton(state: indicator)
+                        .padding(.vertical, 8)
+                    SidebarUpdateButton()
+                }
             }
         }
         .background { SidebarSnapReader(fit: fit) }
