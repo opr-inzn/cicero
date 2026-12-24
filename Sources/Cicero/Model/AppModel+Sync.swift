@@ -55,7 +55,7 @@ extension AppModel: SyncHost {
         let paths = recorded.filter { path in
             guard path.hasPrefix(root + "/"), !downloads.contains(path), !new.offlinePaths.contains(path) else { return false }
             if new.missingOfficeSources.contains(path) { return true }
-            guard shared else { return false }
+            guard shared, !new.unavailableOfficeSources.contains(path) else { return false }
             if !new.scannedSharedFile(path) { return !new.unreadableFiles.contains(path) }
             return active.contains(path) && !failedRegistrations.contains(path) && (!new.activePaths.contains(path) || deferredReplacements.contains(path))
         }

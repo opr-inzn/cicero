@@ -113,6 +113,7 @@ final class AppModel {
     }()
     var syncEditors = Set<UUID>() { didSet { resumeSync() } }
     var officeEnabled = false
+    private var unavailableOfficeSources = Set<String>()
     var officeConflicts: [String: String] = [:]
     var officeProgress: WorkProgress?
     var transferProgress: WorkProgress?
@@ -887,11 +888,13 @@ final class AppModel {
         // Looking for gone added files every time touches their folder, which may be one macOS asks about, like Downloads.
         if !store.isReadOnly, !new.goneFiles.isEmpty || !data.missingFontFiles.isEmpty { data.noteGoneFiles(new.goneFiles) }
         if syncOn || !data.records.office.isEmpty { refreshSharedFiles(new) }
+        let returned = unavailableOfficeSources.subtracting(new.unavailableOfficeSources)
+        unavailableOfficeSources = new.unavailableOfficeSources
         if !data.records.office.isEmpty {
-            var changed = new.invalidOfficeCopies
-            if !officeEnabled { changed.formUnion(data.records.office.keys) }
-            else { changed.formUnion(Set(data.records.office.keys).subtracting(data.records.inPlace)) }
-            if !syncOn { changed.formUnion(new.changedPaths.intersection(data.records.office.keys)) }
+            var changed = new.invalidOfficeCopies.union(returned.intersection(data.records.office.keys))
+            if !syncOn && officeEnabled {
+                changed.formUnion(new.changedPaths.intersection(data.records.office.keys).subtracting(unavailableOfficeSources))
+            }
             if !changed.isEmpty { enqueue { await $0.reconcileOffice(only: changed) } }
         }
         guard first || rebuilding || new.fingerprint != library.fingerprint else { return endScan(id) }

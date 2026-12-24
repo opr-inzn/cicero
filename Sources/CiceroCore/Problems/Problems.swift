@@ -134,7 +134,7 @@ public enum ProblemDetector {
         var context = Context(library: library, data: data, locations: locations, fileForName: fileForName)
         if syncing { context.copies.shared = data.fontLibrary?.path }
         var problems = installedTwice(&context) + sharedNames(&context) + duplicates(&context, syncing: syncing) + missing(&context, syncing: syncing) + unreadable(&context) + external(&context)
-        for (source, local) in officeConflicts {
+        for (source, local) in officeConflicts where library.activePaths.contains(source) && FileManager.default.fileExists(atPath: local) {
             let files = [local, source].map { ProblemFile(path: $0, version: nil, modified: nil, detail: ($0 as NSString).abbreviatingWithTildeInPath) }
             problems.append(Problem(id: "office:" + source, kind: .office, title: (source as NSString).lastPathComponent,
                                     summary: String(localized: "Cicero couldn’t copy this font for Microsoft Office."), files: files,
