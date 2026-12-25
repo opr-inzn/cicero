@@ -1,6 +1,6 @@
 import Foundation
 
-public struct NameTableFile {
+public struct NameTableFile: Sendable {
     public let isVariable: Bool
     private let names: NameTable
 
@@ -25,6 +25,8 @@ public struct NameTableFile {
         let count = Int(header[4]) << 8 | Int(header[5])
         guard count > 0, let directory = read(count * 16, at: 12) else { return nil }
         let entries = stride(from: 0, to: count * 16, by: 16)
+        // CoreText may refuse a file that was cut short, though its names are still there.
+        guard entries.allSatisfy({ number(directory, $0 + 8) + number(directory, $0 + 12) <= size }) else { return nil }
         guard let entry = entries.first(where: { number(directory, $0) == 0x6E61_6D65 }) else { return nil }
         let length = number(directory, entry + 12)
         guard length >= 6, length <= 1 << 20, let table = read(length, at: number(directory, entry + 8)) else { return nil }
