@@ -45,7 +45,7 @@ struct SharedFontStamp: Hashable, Sendable {
     var size: Int64 { attributes.size }
     var cacheKey: Int64 { digest.withUnsafeBytes { $0.loadUnaligned(as: Int64.self) } }
 
-    private init(attributes: Attributes, digest: Data) {
+    init(attributes: Attributes, digest: Data) {
         self.attributes = attributes
         self.digest = digest
     }

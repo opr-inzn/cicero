@@ -6,7 +6,17 @@ public struct JoinOffer: Codable, Equatable, Sendable {
 
     public let root: URL
     public let former: String?
-    public let paths: Set<String>
+    public private(set) var paths: Set<String>
+    private var skipped: Set<String>?
+    private var downloads: Set<String>?
+    private var completed: Int?
+    private var trashed: Int?
+    private var digests: [String: Data]?
+    public var leftOut: Set<String> { skipped ?? [] }
+    public var needed: Set<String> { downloads ?? [] }
+    public var maximumTrash: Int { paths.subtracting(active).count }
+    public var sharedCount: Int { completed ?? 0 }
+    public var movedToTrash: Int { trashed ?? 0 }
     public var paused = false
     public var approved = false
     public var libraryID: UUID?
@@ -47,7 +57,7 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         return result
     }
 
-    public init(paths: Set<String>, former: String?, root: URL, active: Set<String>, library: Library? = nil) throws {
+    public init(paths: Set<String>, former: String?, root: URL, active: Set<String>, library: Library? = nil, support: URL? = nil, previous: JoinOffer? = nil) throws {
         self.paths = paths
         self.former = former
         self.root = root
@@ -56,11 +66,29 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         folderID = id
         var pending: [Data: [String]] = [:]
         var sizes = Set<Int64>(), names = Set<String>()
-        for path in paths {
+        var excluded = Set<String>(), hashes = [String: Data]()
+        let saved = support.flatMap { Self.originals(in: $0, former: former, root: root) } ?? [:]
+        for path in paths.sorted() {
             try Task.checkCancellation()
-            guard let stamp = SharedFontStamp(path, previous: library?.sharedStamps[path]) else { throw CocoaError(.fileReadUnknown) }
-            reads += 1
-            bytesRead += stamp.size
+            var info = stat()
+            guard lstat(path, &info) == 0, info.st_flags & UInt32(UF_IMMUTABLE | UF_APPEND | SF_IMMUTABLE | SF_APPEND) == 0,
+                  access(path, R_OK) == 0, access((path as NSString).deletingLastPathComponent, W_OK) == 0,
+                  let attributes = SharedFontStamp.Attributes(path),
+                  previous == nil || previous?.sources[path] == attributes else { excluded.insert(path); continue }
+            let cached = library?.sharedStamps[path]
+            let stamp: SharedFontStamp
+            if let digest = previous?.digests?[path], digest.count == 32 {
+                stamp = SharedFontStamp(attributes: attributes, digest: digest)
+            } else {
+                guard let current = SharedFontStamp(path, previous: cached) else { excluded.insert(path); continue }
+                stamp = current
+                if cached?.attributes != stamp.attributes { reads += 1; bytesRead += stamp.size }
+            }
+            if active.contains(path), pending[stamp.digest]?.contains(where: active.contains) == true {
+                excluded.insert(path)
+                continue
+            }
+            hashes[path] = stamp.digest
             sources[path] = stamp.attributes
             sizes.insert(stamp.size)
             names.insert((path as NSString).lastPathComponent)
@@ -72,7 +100,13 @@ public struct JoinOffer: Codable, Equatable, Sendable {
             if relative.hasPrefix(SyncFolder.name + "/") { continue }
             let name = (relative as NSString).lastPathComponent
             let path = root.appendingPathComponent(relative, isDirectory: false).path
-            if name.hasSuffix(".icloud") || Reachability.isOnlineOnly(path) { waiting = true; continue }
+            if name.hasSuffix(".icloud") || Reachability.isOnlineOnly(path) {
+                let font = name.hasSuffix(".icloud") ? (path as NSString).deletingLastPathComponent + "/" + String(name.dropFirst().dropLast(7)) : path
+                if downloads == nil { downloads = [] }
+                downloads?.insert(font)
+                waiting = true
+                continue
+            }
             guard FontFormat.isFontFile(name), !name.hasPrefix(".") else { continue }
             if names.contains(name) { first.append(path) } else { rest.append(path) }
         }
@@ -90,7 +124,21 @@ public struct JoinOffer: Codable, Equatable, Sendable {
                 if !active.contains(source) { trashCount += 1 }
             }
         }
-        if pending.isEmpty { waiting = false }
+        if pending.isEmpty { waiting = false; downloads = nil }
+        if !waiting {
+            for (hash, paths) in pending {
+                let kept = paths.filter { saved[$0] != hash }
+                excluded.formUnion(Set(paths).subtracting(kept))
+                pending[hash] = kept
+            }
+        }
+        skipped = excluded.union(previous?.leftOut ?? [])
+        self.paths.subtract(excluded)
+        self.active.subtract(excluded)
+        sources = sources.filter { self.paths.contains($0.key) }
+        digests = hashes
+        completed = previous?.completed
+        trashed = previous?.trashed
         if !waiting {
             for group in pending.values where group.count > 1 {
                 let paths = group.sorted()
@@ -101,6 +149,55 @@ public struct JoinOffer: Codable, Equatable, Sendable {
                 }
             }
         }
+    }
+
+    struct OriginalFiles: Codable {
+        let folder: String
+        let root: String
+        let hashes: [String: Data]
+
+        static func file(_ support: URL) -> URL { support.appendingPathComponent("private-copy.json") }
+    }
+
+    private static func originals(in support: URL, former: String?, root: URL) -> [String: Data]? {
+        guard let former, let bytes = try? Data(contentsOf: OriginalFiles.file(support)),
+              let saved = try? JSONDecoder().decode(OriginalFiles.self, from: bytes),
+              saved.folder == StoredSync.identity(former), saved.root == root.path else { return nil }
+        return saved.hashes
+    }
+
+    public func batch() -> Self {
+        var next = self
+        let keys = paths.sorted { a, b in
+            if (aliases[a] == nil) != (aliases[b] == nil) { return aliases[a] == nil }
+            return a < b
+        }
+        next.restrict(to: Set(keys.prefix(200)))
+        return next
+    }
+
+    private mutating func restrict(to selected: Set<String>) {
+        paths = selected
+        sources = sources.filter { selected.contains($0.key) }
+        digests = digests?.filter { selected.contains($0.key) }
+        matches = matches.filter { selected.contains($0.key) }
+        aliases = aliases.filter { selected.contains($0.key) }
+        active.formIntersection(selected)
+        trashCount = Set(matches.keys).union(aliases.keys).subtracting(active).count
+    }
+
+    public func remaining(after batch: Self, placed: [String: String] = [:]) -> Self {
+        var rest = self
+        rest.restrict(to: paths.subtracting(batch.paths))
+        for (file, first) in rest.aliases {
+            if let target = placed[first] {
+                rest.matches[file] = target
+                rest.aliases[file] = nil
+            }
+        }
+        rest.completed = sharedCount + batch.paths.count
+        rest.trashed = movedToTrash + batch.trashCount
+        return rest
     }
 
     public static func identity(in root: URL) async -> UUID? {

@@ -251,6 +251,10 @@ extension ActivationEngine {
         }
         var info = stat()
         guard lstat(staging.path, &info) == 0 else { throw POSIXError(.ESTALE) }
+        let snapshot = JoinOffer.OriginalFiles(folder: "\(info.st_dev):\(info.st_ino)", root: fontLibrary.path,
+                                               hashes: Dictionary(uniqueKeysWithValues: originals.map { (destination.appendingPathComponent($0.key).path, $0.value.digest) }))
+        try fm.createDirectory(at: locations.support, withIntermediateDirectories: true)
+        try JSONEncoder().encode(snapshot).write(to: JoinOffer.OriginalFiles.file(locations.support), options: .atomic)
         try staged?(info.st_ino)
         try check()
         let existed = Self.exists(destination.path)
