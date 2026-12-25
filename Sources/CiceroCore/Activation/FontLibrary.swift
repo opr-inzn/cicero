@@ -428,6 +428,22 @@ extension ActivationEngine {
         return result.succeeded > 0 || result.failed.isEmpty ? result : nil
     }
 
+    public static func canStartLibrary(at folder: URL, folders: [WatchedFolder], locations: Locations) -> Bool {
+        let path = folder.standardizedFileURL.path
+        let root = folder.resolvingSymlinksInPath().path
+        guard diskIsThere(path), !folders.contains(where: {
+            let other = $0.url.resolvingSymlinksInPath().path
+            return other == root || root.hasPrefix(other + "/") || other.hasPrefix(root + "/")
+        }) else { return false }
+        if isAbsent(path) {
+            if path == locations.defaultFontLibrary.standardizedFileURL.path && root == path { return true }
+            return refusal(forFontLibraryAt: folder.deletingLastPathComponent(), current: nil, folders: folders, locations: locations) == nil
+        }
+        guard refusal(forFontLibraryAt: folder, current: nil, folders: folders, locations: locations) == nil,
+              let items = try? FileManager.default.contentsOfDirectory(atPath: path) else { return false }
+        return items.allSatisfy { $0 == ".DS_Store" }
+    }
+
     public static func refusal(forFontLibraryAt folder: URL, current: URL?, folders: [WatchedFolder], locations: Locations) -> String? {
         let fm = FileManager.default
         let path = folder.standardizedFileURL.path

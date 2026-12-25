@@ -714,6 +714,76 @@ extension AppModel {
         }
     }
 
+    struct ImportStart {
+        var engine: ActivationEngine
+        var plan: ActivationEngine.CopyPlan?
+        var first: String?
+    }
+
+    func prepareLibraryForImport(_ files: [String], bulk: Bool = false, plan: ActivationEngine.CopyPlan? = nil) async -> ImportStart? {
+        var start = ImportStart(engine: incomingEngine, plan: plan)
+        if bulk {
+            start.engine.appFontFolders = await Task.detached(priority: .userInitiated) { [library] in library.appFontFolders }.value
+        }
+        guard data.fontLibrary == nil, !files.isEmpty else { return start }
+        let folders = data.scannedFolders(), locations = locations
+        let proposed = URL(fileURLWithPath: data.fontLibraryPath, isDirectory: true)
+        var destination = proposed
+        if !(await Task.detached(operation: {
+            ActivationEngine.canStartLibrary(at: proposed, folders: folders, locations: locations)
+        }).value) {
+            let panel = NSOpenPanel()
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.canCreateDirectories = true
+            panel.prompt = String(localized: "Choose")
+            panel.message = String(localized: "Choose an empty folder for Cicero’s Library. Your existing folders will stay as they are.")
+            let checker = FontLibraryFolderCheck { url in
+                ActivationEngine.canStartLibrary(at: url, folders: folders, locations: locations) ? nil
+                    : String(localized: "Choose an empty folder outside your locations.")
+            }
+            panel.delegate = checker
+            defer { withExtendedLifetime(checker) {} }
+            guard panel.runModal() == .OK, let url = panel.url else { return nil }
+            destination = url
+        }
+        guard !Task.isCancelled, data.fontLibrary == nil, !syncBusy, await prepareActivation() else { return nil }
+        start.engine.fontLibrary = destination
+        let incoming = start.engine
+        if bulk {
+            start.plan = await Task.detached(priority: .userInitiated) {
+                plan.map { incoming.revalidatePlan($0, files: files) } ?? incoming.copyPlan(files)
+            }.value
+        }
+        guard let source = bulk ? start.plan?.toCopy.first?.path : files.first else { return start }
+        guard !Task.isCancelled else { return nil }
+        do {
+            let first = try await incoming.stageFirstImport(source)
+            let free = await Task.detached { [destination] in
+                ActivationEngine.canStartLibrary(at: destination, folders: folders, locations: locations)
+            }.value
+            guard free, !Task.isCancelled, !syncBusy, data.fontLibrary == nil, data.scannedFolders() == folders else {
+                await incoming.discardFirstImport(first)
+                return nil
+            }
+            var changed = data
+            changed.fontLibraryPath = destination.path
+            changed.installsIntoFontLibrary = true
+            data = changed
+            guard await store.flushDurably(), data.fontLibrary?.path == destination.path else {
+                await incoming.discardFirstImport(first)
+                store.markReadOnly(String(localized: "Couldn’t save the Library folder. Check the disk and reopen Cicero."))
+                showToast(store.readOnlyMessage)
+                return nil
+            }
+            start.first = try await incoming.publishFirstImport(first)
+            return start
+        } catch {
+            showToast(error.localizedDescription)
+            return nil
+        }
+    }
+
     func setInstallsIntoFontLibrary(_ on: Bool) {
         guard (!syncOn || on), !syncBusy, librarySettingsAvailable, on != data.installsIntoFontLibrary else { return }
         var changed = data

@@ -7,14 +7,8 @@ struct EarlierImportSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var stage: ImportStage?
     @State private var task: Task<Void, Never>?
-    @State private var estimate = CopyTimeEstimate(intoFontsFolder: true)
-    @State private var choseFontLibrary = false
-    @State private var copying: Int
-
-    init(prompt: EarlierImportPrompt) {
-        self.prompt = prompt
-        _copying = State(initialValue: prompt.copying)
-    }
+    @State private var estimate = CopyTimeEstimate()
+    private var copying: Int { prompt.copying }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -31,10 +25,6 @@ struct EarlierImportSheet: View {
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
-            if stage == nil, FontLibraryOffer.isShown(count: copying, chose: choseFontLibrary,
-                                                      installsIntoFontLibrary: model.data.installsIntoFontLibrary) {
-                FontLibraryOffer(count: copying, chose: $choseFontLibrary)
-            }
             HStack(spacing: 12) {
                 if let stage {
                     ImportProgress(stage: stage, starting: String(localized: "Activating fonts…"), estimate: estimate, stacked: true)
@@ -60,28 +50,19 @@ struct EarlierImportSheet: View {
         .padding(20)
         .frame(width: 520)
         .interactiveDismissDisabled(stage != nil)
-        .task(id: model.data.installsIntoFontLibrary) {
-            guard model.data.installsIntoFontLibrary != prompt.countedForFontLibrary else { return copying = prompt.copying }
-            let engine = model.importEngine
-            let files = prompt.files
-            let work = Task.detached(priority: .userInitiated) { engine.copyPlan(files).toCopy.count }
-            let count = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
-            if !Task.isCancelled { copying = count }
-        }
     }
 
     private var name: String { prompt.name }
 
     private var detail: String {
         let total = prompt.files.count
-        let library = model.data.installsIntoFontLibrary
         let files = switch copying {
-        case total where total == 1: library ? String(localized: "Cicero copies its font file into Cicero’s Library.") : String(localized: "Cicero copies its font file into your Fonts folder.")
-        case total: library ? String(localized: "Cicero copies its \(total.plain) font files into Cicero’s Library.") : String(localized: "Cicero copies its \(total.plain) font files into your Fonts folder.")
-        case 0 where total == 1: library ? String(localized: "Its font file is in Cicero’s Library already.") : String(localized: "Its font file is in your Fonts folder already.")
-        case 0: library ? String(localized: "Its \(total.plain) font files are in Cicero’s Library already.") : String(localized: "Its \(total.plain) font files are in your Fonts folder already.")
-        case total - 1: library ? String(localized: "Cicero copies \(copying.plain) of its \(total.plain) font files into Cicero’s Library. The other one is there already.") : String(localized: "Cicero copies \(copying.plain) of its \(total.plain) font files into your Fonts folder. The other one is there already.")
-        default: library ? String(localized: "Cicero copies \(copying.plain) of its \(total.plain) font files into Cicero’s Library. The others are there already.") : String(localized: "Cicero copies \(copying.plain) of its \(total.plain) font files into your Fonts folder. The others are there already.")
+        case total where total == 1: String(localized: "Cicero copies its font file into Cicero’s Library.")
+        case total: String(localized: "Cicero copies its \(total.plain) font files into Cicero’s Library.")
+        case 0 where total == 1: String(localized: "Its font file is in Cicero’s Library already.")
+        case 0: String(localized: "Its \(total.plain) font files are in Cicero’s Library already.")
+        case total - 1: String(localized: "Cicero copies \(copying.plain) of its \(total.plain) font files into Cicero’s Library. The other one is there already.")
+        default: String(localized: "Cicero copies \(copying.plain) of its \(total.plain) font files into Cicero’s Library. The others are there already.")
         }
         let state = switch prompt.onCount {
         case 0: total == 1 ? String(localized: "The copy is inactive, as the font is now.") : String(localized: "The copies are inactive, as the fonts are now.")
@@ -89,14 +70,13 @@ struct EarlierImportSheet: View {
         case 1: String(localized: "The 1 style that’s active now stays active. The others are added as inactive.")
         default: String(localized: "The \(prompt.onCount.plain) styles that are active now stay active. The others are added as inactive.")
         }
-        let office = library ? " " + String(localized: "Microsoft Office can’t use fonts in Cicero’s Library.") : ""
         let tail = String(localized: "Your folders, tags, ratings and notes stay as they are. Then the location is removed. FontExplorer X’s own files stay where they are.")
-        return "\(files) \(state)\(office) \(tail)"
+        return "\(files) \(state) \(tail)"
     }
 
     private func start() {
         stage = .copying(done: 0, total: copying)
-        estimate = CopyTimeEstimate(intoFontsFolder: !model.data.installsIntoFontLibrary)
+        estimate = CopyTimeEstimate()
         task = Task {
             let copied = await model.copyEarlierImport(prompt) { stage in
                 let now = ProcessInfo.processInfo.systemUptime
@@ -108,11 +88,10 @@ struct EarlierImportSheet: View {
             }
             task = nil
             if let copied {
-                let library = model.data.installsIntoFontLibrary
                 let message = switch copied {
-                case 0: library ? String(localized: "FontExplorer X’s fonts were in Cicero’s Library already") : String(localized: "FontExplorer X’s fonts were in your Fonts folder already")
-                case 1: library ? String(localized: "Copied 1 font file into Cicero’s Library") : String(localized: "Copied 1 font file into your Fonts folder")
-                default: library ? String(localized: "Copied \(copied.plain) font files into Cicero’s Library") : String(localized: "Copied \(copied.plain) font files into your Fonts folder")
+                case 0: String(localized: "FontExplorer X’s fonts were in Cicero’s Library already")
+                case 1: String(localized: "Copied 1 font file into Cicero’s Library")
+                default: String(localized: "Copied \(copied.plain) font files into Cicero’s Library")
                 }
                 model.showToast(message)
             }

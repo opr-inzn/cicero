@@ -325,7 +325,6 @@ extension AppModel {
         }), !Task.isCancelled else { return nil }
         guard await saveSetupSnapshot(named: "Before Import", nothingWas: "imported") else { return nil }
         guard await prepareActivation() else { return nil }
-        if prepared.showAdobe { data.showAdobeAppFolders = true }
         // Copied outside the queue, so only after what's in it: the launch's tidying trashes what it finds in Staging, where the copies wait.
         stage(.waiting)
         let (ready, barrier) = AsyncStream<Void>.makeStream()
@@ -336,19 +335,14 @@ extension AppModel {
         holdScans()
         defer { releaseScans() }
         let files = prepared.files, on = prepared.on
-        let baseEngine = engine, currentLibrary = library
-        let engine = await Task.detached(priority: .userInitiated) {
-            var copy = baseEngine
-            copy.appFontFolders = currentLibrary.appFontFolders
-            return copy
-        }.value
-        guard !Task.isCancelled else { return nil }
+        guard let start = await prepareLibraryForImport(prepared.sources, bulk: true, plan: downloaded ? nil : precomputedPlan) else { return nil }
+        if prepared.showAdobe { data.showAdobeAppFolders = true }
+        let engine = start.engine
         let keepOn = imported.source == .fontBase
-        let planToUse = downloaded ? nil : precomputedPlan
         #if CICERO_MEASURE
         let copyMeasure = Measurements.begin("import.copy")
         #endif
-        let installed = await engine.installOff(prepared.sources, plan: planToUse) { done, total in
+        let installed = await engine.installOff(prepared.sources, plan: start.plan, first: start.first) { done, total in
             stage(.copying(done: done, total: total))
         }
         #if CICERO_MEASURE

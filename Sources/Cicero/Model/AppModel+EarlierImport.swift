@@ -7,7 +7,6 @@ struct EarlierImportPrompt: Identifiable {
     let name: String
     let files: [String]
     let copying: Int
-    let countedForFontLibrary: Bool
     let onCount: Int
     let smartSets: [String]
 }
@@ -32,7 +31,6 @@ extension AppModel {
         guard !candidates.isEmpty else { return }
         let smartSets = data.smartSets.filter { $0.leafRules.contains { $0.field == .folder && $0.value == folder.id.uuidString } }.map(\.name)
         let engine = importEngine
-        let intoFontLibrary = data.installsIntoFontLibrary
         Task {
             let (files, copying) = await Task.detached(priority: .userInitiated) {
                 let existing = candidates.filter { FileManager.default.fileExists(atPath: $0) }
@@ -42,7 +40,7 @@ extension AppModel {
             guard !files.isEmpty, job == nil, importing == nil, FontExplorerImport.earlierImportLocation(in: data)?.id == folder.id else { return }
             let onCount = library.faces(inFiles: Set(files)).filter { isOnWhereItIs($0) }.count
             let prompt = EarlierImportPrompt(folder: folder, name: data.folderNames[folder.id.uuidString] ?? folder.localizedDisplayName,
-                                             files: files, copying: copying, countedForFontLibrary: intoFontLibrary,
+                                             files: files, copying: copying,
                                              onCount: onCount, smartSets: smartSets)
             ask { model in
                 guard model.job == nil else { return }
@@ -103,7 +101,8 @@ extension AppModel {
         }
         holdScans()
         defer { releaseScans() }
-        let installed = await importEngine.installOff(files) { done, total in stage(.copying(done: done, total: total)) }
+        guard let start = await prepareLibraryForImport(files, bulk: true) else { return nil }
+        let installed = await start.engine.installOff(files, plan: start.plan, first: start.first) { done, total in stage(.copying(done: done, total: total)) }
         if Task.isCancelled {
             if !installed.new.isEmpty { showToast(Self.stoppedCopying(installed.new.count, again: String(localized: "Cicero will offer the rest on the next launch"))) }
             return nil

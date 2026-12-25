@@ -51,16 +51,10 @@ extension AppModel {
     private func addPanelText(for target: SidebarItem?) -> (prompt: String, message: String) {
         let installs = installsAddedFiles ? String(localized: "Install") : String(localized: "Add")
         let byMethod = switch data.installMethod {
-        case .copy: data.installsIntoFontLibrary
-            ? String(localized: "They’re copied into Cicero’s Library and activated. Originals stay where they are.")
-            : String(localized: "They’re copied into your Fonts folder and activated. Originals stay where they are.")
-        case .move: data.installsIntoFontLibrary
-            ? String(localized: "They’re moved into Cicero’s Library and activated.")
-            : String(localized: "They’re moved into your Fonts folder and activated.")
+        case .copy: String(localized: "They’re copied into Cicero’s Library and activated. Originals stay where they are.")
+        case .move: String(localized: "They’re moved into Cicero’s Library and activated.")
         case .inPlace: String(localized: "They’re listed in your library where they are, without being activated.")
-        case .ask: data.installsIntoFontLibrary
-            ? String(localized: "Cicero asks whether to copy them into Cicero’s Library, move them there or leave them where they are.")
-            : String(localized: "Cicero asks whether to copy them into your Fonts folder, move them there or leave them where they are.")
+        case .ask: String(localized: "Cicero asks whether to copy them into Cicero’s Library, move them there or leave them where they are.")
         }
         switch target {
         case .set(let id):
@@ -453,6 +447,7 @@ extension AppModel {
                          otherwise: { [self] in if !new.isEmpty { rescan() } }) { [self] in
             let shown = Set(paths).subtracting(installing)
             enqueue { model in
+                if !installing.isEmpty, location == nil, await model.prepareLibraryForImport(installing) == nil { return }
                 let sources = installing + replacements.map(\.added)
                 let takesOriginal = moving && sources.contains(where: model.engine.isInFontLibrary)
                 if replacements.contains(where: { model.engine.isInFontLibrary($0.old) }),

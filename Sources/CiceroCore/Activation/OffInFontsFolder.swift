@@ -276,7 +276,7 @@ extension ActivationEngine {
         return plan
     }
 
-    private func revalidatePlan(_ precomputed: CopyPlan, files: [String]) -> CopyPlan {
+    public func revalidatePlan(_ precomputed: CopyPlan, files: [String]) -> CopyPlan {
         let currentDest = Self.destinationIdentity(for: copyDestinationRoot)
         guard precomputed.destinationRoot == currentDest.root,
               precomputed.destinationVolume == currentDest.volume else { return copyPlan(files) }
@@ -370,8 +370,69 @@ extension ActivationEngine {
         }
     }
 
+    public struct FirstImport: Sendable {
+        let file: URL
+        let source: String
+        let note: URL
+    }
+
     @concurrent
-    public func installOff(_ files: [String], plan precomputed: CopyPlan? = nil,
+    public func stageFirstImport(_ source: String) async throws -> FirstImport {
+        let token = UUID().uuidString
+        let file = locations.support.appendingPathComponent("Staging", isDirectory: true).appendingPathComponent(Self.movingPrefix + token)
+        let note = movingNotes.appendingPathComponent(token + ".json")
+        let fm = FileManager.default
+        try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Self.writeStagingNote(StagingNote(file: file.path, source: source, token: token), to: note, dir: movingNotes)
+        do {
+            try fm.copyItem(at: Self.realFile(Self.url(source)), to: file)
+            Self.unlock(file)
+            guard Self.writeXattr(file.path, name: Self.stagingSourceAttribute, value: "\(token):\(source)"),
+                  Self.isIdenticalCopy(file.path, of: source) else { throw CocoaError(.fileReadCorruptFile) }
+            try firstImportHook?(.staged)
+            return FirstImport(file: file, source: source, note: note)
+        } catch let stop as SettleHookAbort { throw stop }
+        catch {
+            try? fm.removeItem(at: file)
+            try? fm.removeItem(at: note)
+            throw error
+        }
+    }
+
+    @concurrent
+    public func discardFirstImport(_ first: FirstImport) async {
+        discardStagingCopy(first.file.path, keeping: first.source)
+        if Self.isAbsent(first.file.path) { try? FileManager.default.removeItem(at: first.note) }
+    }
+
+    @concurrent
+    public func publishFirstImport(_ first: FirstImport) async throws -> String {
+        try firstImportHook?(.saved)
+        do { return try publish(first) }
+        catch let stop as SettleHookAbort { throw stop }
+        catch {
+            await discardFirstImport(first)
+            throw error
+        }
+    }
+
+    private func publish(_ first: FirstImport) throws -> String {
+        guard installsIntoFontLibrary, fontLibrary != nil, Self.isIdenticalCopy(first.file.path, of: first.source) else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        let folder = installFolder(for: first.source, family: nil)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let destination = folder.appendingPathComponent(Self.url(first.source).lastPathComponent)
+        removexattr(first.file.path, "com.apple.quarantine", 0)
+        try move(first.file, to: destination, preservingDateAdded: false)
+        try firstImportHook?(.published)
+        removexattr(destination.path, Self.stagingSourceAttribute, XATTR_NOFOLLOW)
+        try? FileManager.default.removeItem(at: first.note)
+        return destination.path
+    }
+
+    @concurrent
+    public func installOff(_ files: [String], plan precomputed: CopyPlan? = nil, first: String? = nil,
                            progress: @escaping @Sendable (Int, Int) -> Void) async
         -> (placed: [String: String], new: [String], failed: [String]) {
         // Without it, macOS slows an app it can't see (App Nap) and lets the Mac sleep, and every wait for fontd here takes far longer.
@@ -379,10 +440,15 @@ extension ActivationEngine {
                                                              reason: "Copying fonts in")
         defer { ProcessInfo.processInfo.endActivity(activity) }
         let fm = FileManager.default
-        let plan = precomputed.map { revalidatePlan($0, files: files) } ?? copyPlan(files)
+        var plan = precomputed.map { revalidatePlan($0, files: files) } ?? copyPlan(files)
+        if let first, let source = precomputed?.toCopy.first?.path,
+           plan.toCopy.first?.path == source, Self.isIdenticalCopy(first, of: source) {
+            plan.toCopy.removeFirst()
+            plan.inAlready[source] = first
+        }
         let total = plan.toCopy.count
         var placed = plan.inAlready
-        var new: [String] = []
+        var new = first.map { [$0] } ?? []
         var intoFontsFolderSoFar: [TurningOffEntry] = []
         var lookedAt = TurnOffAgain()
         var lastLook = ContinuousClock.now

@@ -43,8 +43,17 @@ final class AppModel {
         return engine
     }
 
-    var importEngine: ActivationEngine {
+    var incomingEngine: ActivationEngine {
         var engine = engine
+        if engine.fontLibrary == nil {
+            engine.fontLibrary = URL(fileURLWithPath: data.fontLibraryPath, isDirectory: true)
+            engine.installsIntoFontLibrary = true
+        }
+        return engine
+    }
+
+    var importEngine: ActivationEngine {
+        var engine = incomingEngine
         engine.appFontFolders = library.appFontFolders
         return engine
     }

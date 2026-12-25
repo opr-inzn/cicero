@@ -410,6 +410,9 @@ public struct LibraryBackup: Sendable {
         let destination = target.flatMap { $0.isEmpty ? nil : $0 }
         guard !saved.isEmpty else { return ("", destination ?? "") }
         let backup = Self.move(saved, from: contents.manifest.home, to: home.path)
+        if !contents.userData.installsIntoFontLibrary, contents.userData.fontLibraryLocation != nil {
+            return ("", destination ?? backup)
+        }
         let current = backup == locations.formerDefaultFontLibrary.path ? locations.defaultFontLibrary.path : backup
         return (backup, destination ?? current)
     }
