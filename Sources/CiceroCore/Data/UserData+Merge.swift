@@ -21,7 +21,7 @@ extension UserData {
     }
 
     @discardableResult
-    public mutating func merge(_ other: UserData, prefersOther: Bool = false, exists: (String) -> Bool) -> MergeSummary {
+    public mutating func merge(_ other: UserData, prefersOther: Bool = false, joining: Bool = false, exists: (String) -> Bool) -> MergeSummary {
         let before = self
         let foundryNames = mergeFoundries(other, prefersOther)
         let classificationNames = mergeClassifications(other, prefersOther)
@@ -49,7 +49,20 @@ extension UserData {
             }
         }
         repairHierarchy()
-        mergeOrder(of: other, setIDs: setIDs, before: before)
+        if joining {
+            for (list, order) in other.sidebar.order where SyncState.syncs(order: list) {
+                func mapped(_ key: String) -> String {
+                    guard let dot = key.firstIndex(of: "."), ["set", "sets"].contains(String(key[..<dot])),
+                          let id = UUID(uuidString: String(key[key.index(after: dot)...])), let target = setIDs[id] else { return key }
+                    return String(key[...dot]) + target.uuidString
+                }
+                var seen = Set<String>()
+                let key = mapped(list)
+                sidebar.order[key] = (order.map(mapped) + (sidebar.order[key] ?? [])).filter { seen.insert($0).inserted }
+            }
+        } else {
+            mergeOrder(of: other, setIDs: setIDs, before: before)
+        }
         absorbNestedFolders()
 
         func added<ID: Hashable>(_ new: [ID], _ old: [ID]) -> Int { Set(new).subtracting(old).count }

@@ -207,7 +207,7 @@ public struct SyncSession: Sendable {
                 joined.sets[i].apps = apps[joined.sets[i].id] ?? []
             }
         }
-        joined.merge(local, prefersOther: prefersOwn, exists: { _ in false })
+        joined.merge(local, prefersOther: prefersOwn, joining: true, exists: { _ in false })
     }
 
     public static func differences(joining library: SyncState, data: UserData) -> Differences {
