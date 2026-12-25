@@ -317,6 +317,27 @@ extension Family {
         return Family(name: id, faces: projected, state: LibraryScanner.familyState(of: projected), folderIDs: folderIDs, manufacturer: manufacturer)
     }
 
+    public static func merged(_ families: [Family]) -> [Family] {
+        var order: [String] = []
+        var parts: [String: [Family]] = [:]
+        for family in families {
+            if parts[family.id] == nil { order.append(family.id) }
+            parts[family.id, default: []].append(family)
+        }
+        return order.compactMap { id in
+            guard let same = parts[id], let first = same.first, same.count > 1 else { return parts[id]?.first }
+            var claimed = Set<FaceID>()
+            let faces = same.flatMap(\.faces).filter { face in
+                let copies = [face.id] + face.copies.map(\.face.id)
+                guard claimed.isDisjoint(with: copies) else { return false }
+                claimed.formUnion(copies)
+                return true
+            }
+            guard faces.count > first.faces.count else { return first }
+            return Family(name: id, faces: faces, state: LibraryScanner.familyState(of: faces), folderIDs: first.folderIDs, manufacturer: first.manufacturer)
+        }
+    }
+
     public func inactiveWithoutFile() -> Family {
         let projected = faces.map { face in
             LibraryFace(
