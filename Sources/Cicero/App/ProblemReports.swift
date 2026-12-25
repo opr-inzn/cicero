@@ -145,8 +145,10 @@ final class ProblemReports: NSObject, MXMetricManagerSubscriber, NSSharingServic
     }
 
     private static func pending() -> [URL] {
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        return files.filter { ["ips", "json"].contains($0.pathExtension) }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isRegularFileKey])) ?? []
+        // Only files: a folder here would be deleted with everything in it when a report isn't sent.
+        return files.filter { ["ips", "json"].contains($0.pathExtension) && (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
     private static func takeOut(_ reports: [URL]) -> [URL] {

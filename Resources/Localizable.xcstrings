@@ -1833,12 +1833,12 @@
         }
       }
     },
-    "%lld Files": {
+    "%@ Files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Dateien"
+            "value": "%@ Dateien"
           }
         }
       }
@@ -1899,16 +1899,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld Minuten"
-          }
-        }
-      }
-    },
-    "%lld more": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld weitere"
           }
         }
       }
@@ -3163,22 +3153,22 @@
         }
       }
     },
-    "Activated %lld files": {
+    "Activated %@ files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Dateien aktiviert"
+            "value": "%@ Dateien aktiviert"
           }
         }
       }
     },
-    "Activated %lld files until Cicero quits": {
+    "Activated %@ files until Cicero quits": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Dateien bis zum Beenden von Cicero aktiviert"
+            "value": "%@ Dateien bis zum Beenden von Cicero aktiviert"
           }
         }
       }
@@ -5743,18 +5733,18 @@
         }
       }
     },
-    "Cicero wants to move %lld files to the Trash.": {
+    "Cicero wants to move %@ files to the Trash.": {
       "localizations": {
         "en-GB": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cicero wants to move %lld files to the Bin."
+            "value": "Cicero wants to move %@ files to the Bin."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cicero möchte %lld Dateien in den Papierkorb verschieben."
+            "value": "Cicero möchte %@ Dateien in den Papierkorb verschieben."
           }
         }
       }
@@ -6273,12 +6263,12 @@
         }
       }
     },
-    "Copied %lld files": {
+    "Copied %@ files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Dateien kopiert"
+            "value": "%@ Dateien kopiert"
           }
         }
       }
@@ -6933,22 +6923,12 @@
         }
       }
     },
-    "Couldn’t activate %lld files": {
+    "Couldn’t activate %@ files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Dateien konnten nicht aktiviert werden"
-          }
-        }
-      }
-    },
-    "Couldn’t activate %lld of %lld files": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld von %lld Dateien konnten nicht aktiviert werden"
+            "value": "%@ Dateien konnten nicht aktiviert werden"
           }
         }
       }
@@ -7023,22 +7003,22 @@
         }
       }
     },
-    "Couldn’t copy %lld files": {
+    "Couldn’t copy %@ files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Dateien konnten nicht kopiert werden"
+            "value": "%@ Dateien konnten nicht kopiert werden"
           }
         }
       }
     },
-    "Couldn’t copy %lld of %lld files": {
+    "Couldn’t copy %@ of %@ files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld von %lld Dateien konnten nicht kopiert werden"
+            "value": "%@ von %@ Dateien konnten nicht kopiert werden"
           }
         }
       }
@@ -7073,22 +7053,22 @@
         }
       }
     },
-    "Couldn’t deactivate %lld files": {
+    "Couldn’t deactivate %@ files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Dateien konnten nicht deaktiviert werden"
+            "value": "%@ Dateien konnten nicht deaktiviert werden"
           }
         }
       }
     },
-    "Couldn’t deactivate %lld of %lld files": {
+    "Couldn’t deactivate %@ of %@ files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld von %lld Dateien konnten nicht deaktiviert werden"
+            "value": "%@ von %@ Dateien konnten nicht deaktiviert werden"
           }
         }
       }
@@ -7173,22 +7153,22 @@
         }
       }
     },
-    "Couldn’t install %lld files": {
+    "Couldn’t install %@ files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Dateien konnten nicht installiert werden"
+            "value": "%@ Dateien konnten nicht installiert werden"
           }
         }
       }
     },
-    "Couldn’t install %lld of %lld files": {
+    "Couldn’t install %@ of %@ files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld von %lld Dateien konnten nicht installiert werden"
+            "value": "%@ von %@ Dateien konnten nicht installiert werden"
           }
         }
       }
@@ -7239,54 +7219,54 @@
         }
       }
     },
-    "Couldn’t move %lld files": {
+    "Couldn’t move %@ files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Dateien konnten nicht bewegt werden"
+            "value": "%@ Dateien konnten nicht bewegt werden"
           }
         }
       }
     },
-    "Couldn’t move %lld files to the Trash": {
+    "Couldn’t move %@ files to the Trash": {
       "localizations": {
         "en-GB": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn’t move %lld files to the Bin"
+            "value": "Couldn’t move %@ files to the Bin"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Dateien konnten nicht in den Papierkorb bewegt werden"
+            "value": "%@ Dateien konnten nicht in den Papierkorb bewegt werden"
           }
         }
       }
     },
-    "Couldn’t move %lld of %lld files": {
+    "Couldn’t move %@ of %@ files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld von %lld Dateien konnten nicht bewegt werden"
+            "value": "%@ von %@ Dateien konnten nicht bewegt werden"
           }
         }
       }
     },
-    "Couldn’t move %lld of %lld files to the Trash": {
+    "Couldn’t move %@ of %@ files to the Trash": {
       "localizations": {
         "en-GB": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn’t move %lld of %lld files to the Bin"
+            "value": "Couldn’t move %@ of %@ files to the Bin"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld von %lld Dateien konnten nicht in den Papierkorb bewegt werden"
+            "value": "%@ von %@ Dateien konnten nicht in den Papierkorb bewegt werden"
           }
         }
       }
@@ -7529,22 +7509,22 @@
         }
       }
     },
-    "Couldn’t replace %lld files": {
+    "Couldn’t replace %@ files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Dateien konnten nicht ersetzt werden"
+            "value": "%@ Dateien konnten nicht ersetzt werden"
           }
         }
       }
     },
-    "Couldn’t replace %lld of %lld files": {
+    "Couldn’t replace %@ of %@ files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld von %lld Dateien konnten nicht ersetzt werden"
+            "value": "%@ von %@ Dateien konnten nicht ersetzt werden"
           }
         }
       }
@@ -7639,22 +7619,22 @@
         }
       }
     },
-    "Couldn’t switch %lld files": {
+    "Couldn’t switch %@ files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Dateien konnten nicht gewechselt werden"
+            "value": "%@ Dateien konnten nicht gewechselt werden"
           }
         }
       }
     },
-    "Couldn’t switch %lld of %lld files": {
+    "Couldn’t switch %@ of %@ files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld von %lld Dateien konnten nicht gewechselt werden"
+            "value": "%@ von %@ Dateien konnten nicht gewechselt werden"
           }
         }
       }
@@ -7699,22 +7679,22 @@
         }
       }
     },
-    "Couldn’t update %lld files": {
+    "Couldn’t update %@ files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Dateien konnten nicht aktualisiert werden"
+            "value": "%@ Dateien konnten nicht aktualisiert werden"
           }
         }
       }
     },
-    "Couldn’t update %lld of %lld files": {
+    "Couldn’t update %@ of %@ files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld von %lld Dateien konnten nicht aktualisiert werden"
+            "value": "%@ von %@ Dateien konnten nicht aktualisiert werden"
           }
         }
       }
@@ -7979,12 +7959,12 @@
         }
       }
     },
-    "Deactivated %lld files": {
+    "Deactivated %@ files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Dateien deaktiviert"
+            "value": "%@ Dateien deaktiviert"
           }
         }
       }
@@ -10709,12 +10689,12 @@
         }
       }
     },
-    "Installed %lld files": {
+    "Installed %@ files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Dateien installiert"
+            "value": "%@ Dateien installiert"
           }
         }
       }
@@ -12067,28 +12047,28 @@
         }
       }
     },
-    "Moved %lld files": {
+    "Moved %@ files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Dateien bewegt"
+            "value": "%@ Dateien bewegt"
           }
         }
       }
     },
-    "Moved %lld files to the Trash": {
+    "Moved %@ files to the Trash": {
       "localizations": {
         "en-GB": {
           "stringUnit": {
             "state": "translated",
-            "value": "Moved %lld files to the Bin"
+            "value": "Moved %@ files to the Bin"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Dateien in den Papierkorb bewegt"
+            "value": "%@ Dateien in den Papierkorb bewegt"
           }
         }
       }
@@ -14745,12 +14725,12 @@
         }
       }
     },
-    "Replaced %lld files": {
+    "Replaced %@ files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Dateien ersetzt"
+            "value": "%@ Dateien ersetzt"
           }
         }
       }
@@ -16241,12 +16221,12 @@
         }
       }
     },
-    "Switched %lld files": {
+    "Switched %@ files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Dateien gewechselt"
+            "value": "%@ Dateien gewechselt"
           }
         }
       }
@@ -17957,12 +17937,12 @@
         }
       }
     },
-    "Updated %lld files": {
+    "Updated %@ files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Dateien aktualisiert"
+            "value": "%@ Dateien aktualisiert"
           }
         }
       }
