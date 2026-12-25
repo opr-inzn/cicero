@@ -809,9 +809,9 @@ private struct NoteRow: View {
     }
 
     private func save() {
-        guard text != loaded, let editing, let family = model.family(editing) else { return }
-        model.setNote(text, for: family)
-        loaded = model.note(of: family) ?? ""
+        guard text != loaded, let editing else { return }
+        model.setNote(text, forFamily: editing)
+        loaded = model.data.familyNotes[editing] ?? ""
     }
 }
 
