@@ -37,6 +37,11 @@ public actor LibrarySync {
                removed: stored?.session.removedKeys(in: data) ?? [])
     }
 
+    func review(_ data: UserData, in library: URL) async -> Review {
+        _ = await readFolder(in: library)
+        return review(data)
+    }
+
     public enum Join: Sendable {
         case changed
         case joined(UserData)

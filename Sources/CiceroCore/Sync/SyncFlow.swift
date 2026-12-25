@@ -444,10 +444,11 @@ extension UserData {
             else if q.action == .exchange {
                 guard let url = host.data.fontLibrary?.url else { return }
                 let version = revision
-                let removed = await service.removals(in: host.data)
+                let current = host.data
+                let removed = await service.removals(in: current)
                 guard host.data.fontLibrary?.url == url else { return }
                 if removed.isEmpty { question = nil; retry = true; return }
-                deletion = Question(revision: version, action: .exchange, snapshot: await service.review(host.data), removed: removed)
+                deletion = Question(revision: version, action: .exchange, snapshot: await service.review(current, in: url), removed: removed)
                 review()
                 return
             }
