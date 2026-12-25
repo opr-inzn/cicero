@@ -107,7 +107,7 @@ extension UserData {
         guard on else { return nil }
         if showingProgress { return .syncing }
         if waitingForUpload { return .upload }
-        if checking && !macs.isEmpty { return .checking }
+        if checking { return macs.isEmpty ? .waiting : .checking }
         return hasExchanged ? .synced : .waiting
     }
 
@@ -248,6 +248,7 @@ extension UserData {
     public func run(_ request: Action, on host: any SyncHost) async {
         guard ready, let service, !busy else { retry = true; return }
         if blocked && host.canApplySync { blocked = false }
+        if blocked && !automatic && request == .exchange && on { retry = false; return }
         if request == .exchange && !on && status == .problem(.needsJoin) { return }
         if request == .exchange && question != nil && !pending { retry = false; return }
         busy = true
