@@ -410,6 +410,15 @@ private struct Reader {
         if let newLibrary { library.fontFolderFiles = inLibrary.map { newLibrary + "/" + $0 } }
         if let backupFolder, newLibrary != nil {
             library.bundledFonts = bundled(in: backupFolder, files: inLibrary)
+            let absent = inLibrary.count - (library.bundledFonts?.files.count ?? 0)
+            if absent > 0 {
+                library.notes.append(absent == 1 ? String(localized: "1 font file missing from the backup")
+                    : String(localized: "\(absent.plain) font files missing from the backup"))
+            }
+            if library.bundledFonts == nil {
+                library.fontFolderFiles = library.fontFolderFiles.filter { fm.fileExists(atPath: $0) }
+                library.fontFolderCount = library.fontFolderFiles.count
+            }
         } else if let newLibrary, !fm.fileExists(atPath: newLibrary), library.fontFolderCount > 0 {
             absentLibrary = (newLibrary, library.fontFolderCount)
             library.fontFolderCount = 0
