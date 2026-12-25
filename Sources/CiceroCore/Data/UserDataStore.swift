@@ -80,7 +80,7 @@ public final class UserDataStore: Sendable {
         await withCheckedContinuation { continuation in
             queue.async { [self] in
                 let ready = !isReadOnly && writePending(for: nil, durably: true)
-                    && backUpBeforeFormatUpgradeIfNeeded(nextVersion: UserData.currentVersion)
+                    && backUpBeforeUpdateIfNeeded(nextVersion: UserData.currentVersion)
                 continuation.resume(returning: ready)
             }
         }
@@ -188,7 +188,7 @@ public final class UserDataStore: Sendable {
         guard !isReadOnly else { return false }
         var data = data
         let nextVersion = data.savedVersion
-        guard backUpBeforeFormatUpgradeIfNeeded(nextVersion: nextVersion) else { return false }
+        guard backUpBeforeUpdateIfNeeded(nextVersion: nextVersion) else { return false }
         data.version = nextVersion
         guard let encoded = try? Self.encoded(data) else { return false }
         do {
@@ -199,18 +199,16 @@ public final class UserDataStore: Sendable {
         } catch { return false }
     }
 
-    private func backUpBeforeFormatUpgradeIfNeeded(nextVersion: Int) -> Bool {
+    private func backUpBeforeUpdateIfNeeded(nextVersion: Int) -> Bool {
         guard nextVersion >= UserData.currentVersion else { return true }
         let backups = supportURL.appendingPathComponent("Backups", isDirectory: true)
-        let marker = supportURL.appendingPathComponent("upgraded-v6.backup", isDirectory: false)
+        let marker = supportURL.appendingPathComponent("before-library-copies.backup", isDirectory: false)
         if let saved = try? String(contentsOf: marker, encoding: .utf8), !saved.isEmpty, !saved.contains("/"),
            saved != ".", saved != "..",
            FileManager.default.fileExists(atPath: backups.appendingPathComponent(saved, isDirectory: false).path) { return true }
         var info = stat()
         if lstat(fileURL.path, &info) != 0 { return errno == ENOENT }
         guard let raw = try? Data(contentsOf: fileURL) else { return false }
-        struct SavedVersion: Decodable { var version: Int? }
-        guard ((try? JSONDecoder().decode(SavedVersion.self, from: raw))?.version ?? 0) < UserData.currentVersion else { return true }
         guard (try? FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)) != nil else { return false }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")

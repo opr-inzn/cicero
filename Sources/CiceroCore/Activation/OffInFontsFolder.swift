@@ -766,13 +766,15 @@ extension ActivationEngine {
 
     var inactiveFolderMovesList: URL { locations.support.appendingPathComponent("moving-inactive.json", isDirectory: false) }
 
+    public var hasInactiveFolderMoves: Bool { Self.exists(inactiveFolderMovesList.path) }
+
     public var hasFormerInactiveFolders: Bool {
         let fm = FileManager.default
         return fm.fileExists(atPath: inactiveFolderMovesList.path) || locations.formerInactiveFolders.contains { fm.fileExists(atPath: $0.path) }
     }
 
     @concurrent
-    public func moveFormerInactiveFolders(_ records: ActivationRecords) async -> (records: ActivationRecords, moves: [String: String]) {
+    public func moveFormerInactiveFolders(_ records: ActivationRecords, recoveringOnly: Bool = false) async -> (records: ActivationRecords, moves: [String: String]) {
         let fm = FileManager.default
         let folder = locations.inactiveFolder
         var moves: [String: String] = [:]
@@ -782,6 +784,7 @@ extension ActivationEngine {
                 moves[from] = to
             }
         }
+        if recoveringOnly { return (Self.records(records, following: moves), moves) }
         Self.removeHalfCopies(in: folder.path, except: [])
         for former in locations.formerInactiveFolders where Self.exists(former.path) {
             let names = ((try? Reachability.listing({ try fm.contentsOfDirectory(atPath: former.path) })) ?? []).filter { $0 != ".DS_Store" }.sorted()

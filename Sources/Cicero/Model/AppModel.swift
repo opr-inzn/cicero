@@ -504,10 +504,6 @@ final class AppModel {
         }
         let whole = store.hasSavedData
         if data.fontLibraryPath.isEmpty { data.fontLibraryPath = locations.defaultFontLibrary.path }
-        if appLock != nil, !store.isReadOnly, store.hasSavedData, data.version > data.savedVersion {
-            data.version = data.savedVersion
-            store.save(data)
-        }
         if guessesClassifications { classificationGuesses = guesser.guesses }
         keepListSettings()
         refreshTagDots()
@@ -578,8 +574,7 @@ final class AppModel {
             rescan(check: true)
             return
         }
-        let migrating = needsFontLibraryMigration
-        let renaming = launchEngine.hasFormerInactiveFolders
+        let renaming = launchEngine.hasInactiveFolderMoves
         let reassembling = launchEngine.hasLibraryMove
         enqueue { model in
             let support = model.locations.support, locs = model.locations
@@ -615,11 +610,6 @@ final class AppModel {
             if renaming { await model.moveFormerInactiveFolders() }
             await model.engine.finishTurningOff()
             model.engine.recoverStagingLeftovers()
-            let tidied = await model.engine.tidyInactiveFolder(model.data.records)
-            model.data.records = tidied.records
-            if migrating { await model.migrateFontLibrary() }
-            let emptied = await model.engine.emptyInactiveFolder(model.data.records)
-            model.data.records = emptied.records
             var settled = false
             if !model.data.records.unsettled.isEmpty || model.data.records.pendingOffice != nil || model.data.records.officePreference != nil {
                 settled = await model.settlePendingOnLaunch()
@@ -627,14 +617,13 @@ final class AppModel {
             }
             let renames = model.engine.renamesLater
             if !renames.isEmpty { model.renameBackLater(renames) }
-            if migrating || renaming || reassembling || tidied.removed > 0 || emptied.moved > 0 || settled || repairedLegacy { model.rescan(check: true) }
+            if renaming || reassembling || settled || repairedLegacy { model.rescan(check: true) }
         }
-        dropAdobeFolders()
-        if !migrating && !renaming && !reassembling { rescan(check: true) }
+        if !renaming && !reassembling { rescan(check: true) }
     }
 
     private func moveFormerInactiveFolders() async {
-        let moved = await engine.moveFormerInactiveFolders(data.records)
+        let moved = await engine.moveFormerInactiveFolders(data.records, recoveringOnly: true)
         var data = self.data
         data.records = moved.records
         data.fontFiles = ActivationEngine.paths(data.fontFiles, following: moved.moves)
@@ -644,31 +633,6 @@ final class AppModel {
         if await Task.detached(priority: .utility, operation: { store.flush(durably: true) }).value {
             engine.forgetInactiveFolderMoves()
         }
-    }
-
-    private var needsFontLibraryMigration: Bool {
-        guard !data.fontLibraryPath.isEmpty else { return false }
-        let path = URL(fileURLWithPath: data.fontLibraryPath).standardizedFileURL.path
-        let former = path == locations.formerDefaultFontLibrary.standardizedFileURL.path && FileManager.default.fileExists(atPath: path)
-        return former || !data.fontLibraryLocationChecked
-    }
-
-    private func migrateFontLibrary() async {
-        var engine = self.engine
-        engine.fontLibrary = data.fontLibraryLocation == nil ? URL(fileURLWithPath: data.fontLibraryPath, isDirectory: true) : nil
-        if let moved = await engine.moveFromFormerPlace(records: data.records) {
-            var data = self.data
-            data.records = moved.records
-            data.fontLibraryPath = locations.defaultFontLibrary.path
-            self.data = data
-            let store = store
-            if await Task.detached(priority: .utility, operation: { store.flush(durably: true) }).value {
-                engine.forgetLibraryMove()
-            }
-        }
-        var checked = data
-        checked.keepFormerFontLibraryAsLocation(hasFonts: fontLibraryHasFonts)
-        data = checked
     }
 
     func start() {
@@ -712,10 +676,6 @@ final class AppModel {
             guard let self else { return }
             FontLoader.shared.prefetch(self.visibleFamilies.prefix(Self.readAheadFirst).map(\.regular.face))
         }
-    }
-
-    private func dropAdobeFolders() {
-        data.folders.removeAll { WatchedFolder.detectAppName(forPath: $0.path) != nil }
     }
 
     private func prepareToQuit() {
