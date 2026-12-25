@@ -2,18 +2,20 @@ import CryptoKit
 import Foundation
 
 public struct SharedFileWait {
+    private var active = Set<String>()
     private var since: [String: SuspendingClock.Instant] = [:]
 
     public init() {}
 
-    public mutating func confirmed(_ missing: Set<String>, at now: SuspendingClock.Instant = .now) -> Set<String> {
-        since = since.filter { missing.contains($0.key) }
+    public mutating func confirmed(_ missing: Set<String>, active: Set<String> = [], at now: SuspendingClock.Instant = .now) -> Set<String> {
+        since = since.filter { missing.contains($0.key) && self.active.contains($0.key) == active.contains($0.key) }
+        self.active = active.intersection(missing)
         for path in missing where since[path] == nil { since[path] = now }
-        return missing.filter { now - (since[$0] ?? now) >= .seconds(15) }
+        return missing.filter { now - (since[$0] ?? now) >= .seconds(active.contains($0) ? 300 : 15) }
     }
 
     public func nextCheck(excluding confirmed: Set<String>) -> SuspendingClock.Instant? {
-        since.compactMap { confirmed.contains($0.key) ? nil : $0.value }.min().map { $0 + .seconds(15) }
+        since.compactMap { confirmed.contains($0.key) ? nil : $0.value + .seconds(active.contains($0.key) ? 300 : 15) }.min()
     }
 }
 
@@ -304,7 +306,11 @@ public struct SharedActivation: Codable, Equatable, Sendable {
     public var waitingDigest: String?
 
     public func candidate(_ files: [String: String], replacing old: String, at date: Date) -> String? {
-        if let waitingPath, let waitingDigest { return files[waitingPath] == waitingDigest ? waitingPath : nil }
+        if let waitingPath, let waitingDigest {
+            if files[waitingPath] == waitingDigest { return waitingPath }
+            let moved = files.filter { $0.value == waitingDigest }
+            return moved.count == 1 ? moved.keys.first : nil
+        }
         guard until > date else { return nil }
         if let digest {
             let same = files.filter { $0.value == digest && excluded?.contains($0.key) != true }

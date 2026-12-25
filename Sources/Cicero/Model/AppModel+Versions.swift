@@ -105,7 +105,7 @@ extension AppModel {
         return names
     }
 
-    private var linkedStyles: [(FontSet.Lookup, [String])] {
+    var linkedStyles: [(FontSet.Lookup, [String])] {
         data.sets.filter { !$0.apps.isEmpty }.map { (data.lookup(ofSetSubtree: $0.id), $0.apps.map(\.bundleID)) }
     }
 
@@ -141,10 +141,10 @@ extension AppModel {
         return true
     }
 
-    func blockedReplacements(_ paths: Set<String>, in new: Library) async -> Set<String> {
+    func blockedReplacements(_ paths: Set<String>, in new: Library, linked: [(FontSet.Lookup, [String])]? = nil) async -> Set<String> {
         guard !paths.isEmpty else { return [] }
         let items = await Task.detached { new.versionItems(at: paths) }.value
-        let apps = Self.runningApps(), links = linkedStyles
+        let apps = Self.runningApps(), links = linked ?? linkedStyles
         var blocked = Set<String>()
         for item in items {
             if waitForVersion(item.path, item, faces: item.faces, apps: apps, links: links) { blocked.insert(item.path) }

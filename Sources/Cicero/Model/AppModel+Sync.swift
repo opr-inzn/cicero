@@ -126,7 +126,7 @@ extension AppModel: SyncHost {
         sharedSession.formIntersection(memory.keys)
     }
 
-    private func restoreSharedFonts(_ new: Library, root: String, scan: Int) async {
+    private func restoreSharedFonts(_ new: Library, root: String, scan: Int, gone: Set<String>) async {
         let waiting = data.records.sharedActivations.filter { $0.value.until != .distantFuture }
         guard syncOn, !waiting.isEmpty else { return }
         let counts = Dictionary(grouping: waiting.values, by: \.faces)
@@ -137,14 +137,20 @@ extension AppModel: SyncHost {
                 candidates[path] = new.sharedDigest(path)
             }
             guard let path = item.candidate(candidates, replacing: old, at: Date()) else {
-                if let path = item.waitingPath, let digest = new.sharedDigest(path), digest != item.waitingDigest {
-                    data.records.sharedActivations[old]?.waitingPath = nil
-                    data.records.sharedActivations[old]?.waitingDigest = nil
+                if let path = item.waitingPath, let digest = item.waitingDigest, !candidates.values.contains(digest),
+                   gone.contains(path) || new.sharedDigest(path).map({ $0 != digest }) == true {
+                    versionBlocks[path] = nil
+                    versionOverrides[path] = nil
+                    data.records.sharedActivations[old] = nil
                 }
                 continue
             }
+            if let previous = item.waitingPath, previous != path {
+                versionBlocks[previous] = nil
+                versionOverrides[path] = versionOverrides.removeValue(forKey: previous)
+            }
             if await !blockedReplacements([path], in: new).isEmpty {
-                if sharedScan == scan, data.records.sharedActivations[old] == item, item.waitingPath == nil {
+                if sharedScan == scan, data.records.sharedActivations[old] == item, item.waitingPath != path {
                     data.records.sharedActivations[old]?.waitingPath = path
                     data.records.sharedActivations[old]?.waitingDigest = candidates[path]
                 }
@@ -154,16 +160,19 @@ extension AppModel: SyncHost {
             guard !faces.isEmpty, sharedScan == scan, syncOn, data.fontLibrary?.path == root,
                   data.records.sharedActivations[old] == item else { continue }
             if !data.records.inPlace.contains(path), data.records.temporary[path] == nil, !new.activePaths.contains(path) {
-                let result = if item.temporary != nil {
-                    await engine.activateTemporarily(faces, records: data.records)
+                if item.temporary != nil {
+                    let result = await engine.activateTemporarily(faces, records: data.records)
+                    guard result.failed.isEmpty, result.records.temporary[path] != nil else { failedRegistrations.insert(path); continue }
+                    data.records = result.records
                 } else {
-                    await runWantedActivation(faces)
+                    var wishes = await UnsettledEntry.capture([path], wantOn: true)
+                    wishes[path]?.useCopy = true
+                    guard sharedScan == scan, syncOn, data.records.sharedActivations[old] == item else { continue }
+                    guard await applySharedReplacement(wishes).isEmpty, data.records.inPlace.contains(path) else {
+                        failedRegistrations.insert(path)
+                        continue
+                    }
                 }
-                guard result.failed.isEmpty, result.records.inPlace.contains(path) || result.records.temporary[path] != nil else {
-                    failedRegistrations.insert(path)
-                    continue
-                }
-                if item.temporary != nil { data.records = result.records }
             }
             data.records.sharedActivations[old] = nil
             sharedSession.remove(old)
@@ -187,13 +196,14 @@ extension AppModel: SyncHost {
         deferredReplacements.formUnion(changed)
         failedRegistrations.formIntersection(active)
         failedRegistrations.subtract(changed)
-        scanner.acceptedSharedFiles(new, active: active, pending: deferredReplacements)
+        let updateBaseline = !deferredReplacements.isEmpty
+        if !updateBaseline { scanner.acceptedSharedFiles(new, active: active, pending: deferredReplacements) }
         let shared = libraryShared
         let recorded = shared ? active.union(data.records.installedCopies.keys).union(data.records.office.keys) : Set(data.records.office.keys)
         let downloads = Set(downloadingPaths.values.joined()).union(new.onlineOnlyFiles.values.joined())
         let paths = recorded.filter { path in
             guard path.hasPrefix(root + "/"), !downloads.contains(path), !new.offlinePaths.contains(path) else { return false }
-            if syncOn && !new.scannedSharedFile(path) && (!versionsExchanged || versions.protected.contains(path)) { return false }
+            if syncOn && !new.scannedSharedFile(path) && (syncStatus != .on || !versionsExchanged || versions.protected.contains(path)) { return false }
             if new.missingOfficeSources.contains(path) { return true }
             guard shared, !new.unavailableOfficeSources.contains(path) else { return false }
             if !new.scannedSharedFile(path) { return !new.unreadableFiles.contains(path) }
@@ -201,10 +211,14 @@ extension AppModel: SyncHost {
         }
         let missing = paths.filter { !new.scannedSharedFile($0) }
         rememberSharedFonts(new, root: root, active: active, missing: missing)
-        let confirmed = sharedWait.confirmed(missing)
-        let remaining = paths.subtracting(missing).union(confirmed)
+        let waiting = Set(data.records.sharedActivations.values.compactMap(\.waitingPath)).filter {
+            syncOn && syncStatus == .on && versionsExchanged && !new.scannedSharedFile($0) && !downloads.contains($0) && !new.offlinePaths.contains($0) && new.unreadShared.isEmpty
+        }
+        let absent = missing.union(waiting)
+        let confirmed = sharedWait.confirmed(absent, active: syncOn ? active : [])
+        let remaining = paths.subtracting(missing).union(confirmed.intersection(missing))
         if let deadline = sharedWait.nextCheck(excluding: confirmed) {
-            recheckSharedFiles(missing, root: root, at: deadline)
+            recheckSharedFiles(absent, root: root, at: deadline)
         }
         let renamed = versions.renamed
         if syncOn, !renamed.isEmpty {
@@ -219,16 +233,18 @@ extension AppModel: SyncHost {
         }
         guard !remaining.isEmpty || syncOn && data.records.sharedActivations.values.contains(where: { $0.until != .distantFuture }) else { return }
         enqueue { model in
-            guard model.sharedScan == scan, model.libraryShared == shared, model.data.fontLibrary?.path == root else { return }
+            guard model.sharedScan == scan, model.libraryShared == shared, model.data.fontLibrary?.path == root,
+                  confirmed.isEmpty || !model.syncOn || model.syncStatus == .on else { return }
             let single = model.syncOn ? remaining.intersection(model.deferredReplacements) : []
-            var again = missing.subtracting(confirmed)
+            let links = single.isEmpty ? [] : model.linkedStyles
+            var again = absent.subtracting(confirmed)
             for remaining in [remaining.subtracting(single)] + single.map({ Set([$0]) }) where !remaining.isEmpty {
                 guard model.sharedScan == scan, model.libraryShared == shared, model.data.fontLibrary?.path == root else { return }
                 let records = model.data.records
-                let current = records.inPlace.union(records.temporary.keys).union(records.installedCopies.keys)
-                let blocked = model.syncOn ? await model.blockedReplacements(remaining.intersection(model.deferredReplacements), in: new) : []
+                let blocked = model.syncOn ? await model.blockedReplacements(remaining.intersection(model.deferredReplacements), in: new, linked: links) : []
                 guard model.sharedScan == scan, model.data.records == records else { return }
-                let pending = remaining.subtracting(blocked).intersection(current.union(records.office.keys)).subtracting(model.downloadingPaths.values.joined())
+                if !blocked.isEmpty { continue }
+                let pending = remaining.filter { records.inPlace.contains($0) || records.temporary[$0] != nil || records.installedCopies[$0] != nil || records.office[$0] != nil }.subtracting(model.downloadingPaths.values.joined())
                 let replacements = pending.intersection(model.deferredReplacements)
                 let inPlace = pending.intersection(records.inPlace).subtracting(records.office.keys).subtracting(missing)
                 let wishes = await model.engine.sharedUpdates(inPlace, replacements: replacements, scanned: new)
@@ -262,8 +278,6 @@ extension AppModel: SyncHost {
                     } else { failedCopies = await model.reconcileOffice(only: copies) }
                 }
                 model.deferredReplacements.subtract(replacements.subtracting(result.recheck).subtracting(failed).subtracting(failedCopies))
-                let stillActive = result.records.inPlace.union(result.records.temporary.keys)
-                model.scanner.acceptedSharedFiles(new, active: stillActive, pending: model.deferredReplacements)
                 let retry = failed.intersection(replacements)
                 if !retry.isEmpty {
                     for item in new.versionItems(at: retry) {
@@ -275,7 +289,12 @@ extension AppModel: SyncHost {
                 if !failed.isEmpty { model.showToast(String(localized: "Some synced fonts couldn’t be reactivated.")) }
                 again.formUnion(result.recheck.union(unreadable).union(failedCopies.intersection(replacements)))
             }
-            await model.restoreSharedFonts(new, root: root, scan: scan)
+            guard model.sharedScan == scan else { return }
+            if updateBaseline {
+                let active = model.data.records.inPlace.union(model.data.records.temporary.keys)
+                model.scanner.acceptedSharedFiles(new, active: active, pending: model.deferredReplacements)
+            }
+            await model.restoreSharedFonts(new, root: root, scan: scan, gone: confirmed)
             if !again.isEmpty { model.recheckSharedFiles(again, root: root, at: model.sharedWait.nextCheck(excluding: confirmed) ?? .now + .seconds(15)) }
             else {
                 model.sharedRecheck?.cancel()
@@ -485,6 +504,8 @@ extension AppModel: SyncHost {
         let former = data.fontLibrary?.path
         let wasOn = syncOn, previous = syncStatus
         await sync.run(action, on: self, quiet: quiet)
+        if syncStatus != .on { sharedWait = SharedFileWait() }
+        else if previous != .on, wasOn { rescanQuietly() }
         await loadDecisions()
         if action != .exchange, sync.question == nil { discardShareOffer() }
         if wasOn && !syncOn { data.pendingShare = nil }
