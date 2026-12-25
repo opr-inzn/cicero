@@ -80,8 +80,7 @@ public struct FontExporter: Sendable {
     public func export(_ plan: FontExportPlan, to destination: URL, format: FontExportFormat, keeping kept: [String] = [],
                        appFolders: [WatchedFolder]? = nil) async throws -> URL {
         let fm = FileManager.default
-        // The exported files are kept too: replacing a folder that holds them would move the library's own fonts to the Trash.
-        let replacement = try ItemReplacement(for: destination, keeping: kept + plan.items.flatMap(\.paths),
+        let replacement = try ItemReplacement(for: destination, keeping: Self.keptPaths(kept, exporting: plan),
                                               appFolders: appFolders ?? WatchedFolder.appFontFolders())
         defer { replacement.discard() }
         switch format {
@@ -97,6 +96,15 @@ public struct FontExporter: Sendable {
         try Task.checkCancellation()
         try replacement.commit(trash: trash)
         return destination
+    }
+
+    public static func checkReplacing(_ destination: URL, with plan: FontExportPlan, keeping kept: [String], appFolders: [WatchedFolder]) throws {
+        try ItemReplacement.check(destination, keeping: keptPaths(kept, exporting: plan), appFolders: appFolders)
+    }
+
+    // The exported files are kept too: replacing a folder that holds them would move the library's own fonts to the Trash.
+    private static func keptPaths(_ kept: [String], exporting plan: FontExportPlan) -> [String] {
+        kept + plan.items.flatMap(\.paths)
     }
 
     // An export or backup must never move any of these to the Trash to make room.

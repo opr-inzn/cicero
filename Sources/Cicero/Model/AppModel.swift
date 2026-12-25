@@ -190,7 +190,7 @@ final class AppModel {
             if syncOpening != nil, sync.changed(from: oldValue, to: data) { scheduleSync() }
             keepListSettings()
             if !publishingActivation && data.records != oldValue.records { store.flushAsync() }
-            if data.sidebar != oldValue.sidebar { unfilteredFontRowsCache = nil }
+            if data.sidebar.order[SidebarSection.folders.rawValue] != oldValue.sidebar.order[SidebarSection.folders.rawValue] { fontRowsRevision &+= 1 }
             if data.sidebar == oldValue.sidebar || data.differs(besidesSidebar: oldValue) { dataRevision &+= 1 }
             if data.records != oldValue.records || data.folders != oldValue.folders || data.fontFiles != oldValue.fontFiles
                 || data.fontLibrary != oldValue.fontLibrary { locationRevision &+= 1 }
@@ -212,6 +212,7 @@ final class AppModel {
         }
     }
     private(set) var dataRevision = 0
+    private(set) var fontRowsRevision = 0
     private(set) var listsSystemFonts = true
     private(set) var listsCreativeCloudFonts = true
     private(set) var groupRevision = 0
@@ -1735,7 +1736,7 @@ final class AppModel {
         let dots = Self.computeTagDots(for: data)
         guard dots != tagDots else { return }
         tagDots = dots
-        unfilteredFontRowsCache = nil
+        fontRowsRevision &+= 1
     }
 
     private func guessClassifications() {

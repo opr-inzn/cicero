@@ -1,7 +1,7 @@
 import Foundation
 
-struct NameTable {
-    private struct Record {
+struct NameTable: Sendable {
+    private struct Record: Sendable {
         var platform, encoding, language, nameID, offset, length: Int
     }
 
