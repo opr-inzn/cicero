@@ -1807,12 +1807,11 @@ final class AppModel {
             }
             remoteChanges.removeAll()
             let valid = changes.filter { wishes[$0.path] != nil }
-            guard !valid.isEmpty else { return showHeldToast() }
-            presentRemote(valid, library: id, root: root)
+            presentRemote(valid.isEmpty ? changes : valid, library: id, root: root, canUndo: !valid.isEmpty)
         }
     }
 
-    private func presentRemote(_ changes: [ActiveFont.Match], library: UUID, root: String) {
+    private func presentRemote(_ changes: [ActiveFont.Match], library: UUID, root: String, canUndo: Bool) {
         let messages = [true, false].compactMap { on -> String? in
             let items = changes.filter { ($0.action == .turnOn) == on }
             guard !items.isEmpty else { return nil }
@@ -1821,12 +1820,15 @@ final class AppModel {
             if items.count == 1 { return on ? String(localized: "\(name) turned on from \(sender).") : String(localized: "\(name) turned off from \(sender).") }
             return on ? String(localized: "\(items.count.plain) fonts turned on from \(sender).") : String(localized: "\(items.count.plain) fonts turned off from \(sender).")
         }
-        presentToast(messages.joined(separator: " "), remote: true) { [weak self] in
+        let message = messages.joined(separator: " ")
+        guard canUndo else { return presentToast(message, remote: true, undo: nil) }
+        presentToast(message, remote: true) { [weak self] in
             self?.enqueue { model in
-                guard model.syncOn, model.sharedRoot == root, let service = model.sync.service else { return }
+                let changed = String(localized: "The font changed since then.")
+                guard model.syncOn, model.sharedRoot == root, let service = model.sync.service else { return model.showToast(changed) }
                 let records = model.data.records
                 let wishes = await service.undoable(changes, library: library, root: root, records: records, engine: model.engine)
-                guard !wishes.isEmpty, model.data.records == records, model.syncOn, model.sharedRoot == root else { return }
+                guard !wishes.isEmpty, model.data.records == records, model.syncOn, model.sharedRoot == root else { return model.showToast(changed) }
                 let faces = changes.filter { wishes[$0.path] != nil }.flatMap(\.faces)
                 if let result = await model.applyWanted(wishes, intent: model.activeIntent?.including(faces)) {
                     if !result.result.message.isEmpty { model.showToast(result.result.message) }

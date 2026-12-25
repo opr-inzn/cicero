@@ -16,29 +16,29 @@ struct SidebarView: View {
         let indicator = model.syncIndicator
         let shown = pendingSelection ?? model.selectedItems
         // The rows are a view of their own: a list's selection updates whatever makes the list, and this way that's just this, not every section and row.
+        let rows = List(selection: Binding(get: { shown }, set: select)) {
+            SidebarContent(highlight: highlight, drag: drag, fit: fit)
+        }
+        .listStyle(.sidebar)
+        .outsideFileDrops(isOver: { if highlight.filesOver != $0 { highlight.filesOver = $0 } }) { urls in
+            highlight.filesOver = false
+            model.openOnSidebar(urls)
+        }
+        .overlay {
+            if highlight.filesOver {
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(Color.accentColor, lineWidth: 3)
+                    .padding(4)
+                    .allowsHitTesting(false)
+            }
+        }
+        .softBottomScrollEdge(updates.offeredVersion != nil && indicator == nil)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if indicator == nil { SidebarUpdateButton() }
+        }
         VStack(spacing: 0) {
-            List(selection: Binding(get: { shown }, set: select)) {
-                SidebarContent(highlight: highlight, drag: drag, fit: fit)
-            }
-            .listStyle(.sidebar)
-            .outsideFileDrops(isOver: { if highlight.filesOver != $0 { highlight.filesOver = $0 } }) { urls in
-                highlight.filesOver = false
-                model.openOnSidebar(urls)
-            }
-            .overlay {
-                if highlight.filesOver {
-                    RoundedRectangle(cornerRadius: 12)
-                        .strokeBorder(Color.accentColor, lineWidth: 3)
-                        .padding(4)
-                        .allowsHitTesting(false)
-                }
-            }
-            .softBottomScrollEdge(updates.offeredVersion != nil && indicator == nil)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if indicator == nil { SidebarUpdateButton() }
-            }
-            .clipped()
             if let indicator {
+                rows.clipped()
                 ZStack(alignment: .bottom) {
                     SidebarSyncButton(state: indicator)
                         .padding(.vertical, 8)
@@ -47,6 +47,8 @@ struct SidebarView: View {
                 .contentShape(Rectangle())
                 .background { Color.clear.contentShape(Rectangle()).onTapGesture {} }
                 .contextMenu { EditSidebarButton(model: model) }
+            } else {
+                rows
             }
         }
         .background { SidebarSnapReader(fit: fit) }

@@ -316,7 +316,7 @@ private extension LibrarySync.DiscardFailure {
         case .exchange, .revision: String(localized: "Wait for Cicero to sync and try again.")
         case .upload: String(localized: "The choice is still uploading. Try again shortly.")
         case .file, .attributes: String(localized: "The file changed or hasn’t downloaded. Check it in Finder.")
-        case .records: String(localized: "An older copy of this font is still in your Fonts folder. Check it in Finder.")
+        case .records: String(localized: "A copy of this font is still in your Fonts folder. Check it in Finder.")
         case .active: String(localized: "Cicero couldn’t confirm the font is off. Check it in All Fonts.")
         case .save: String(localized: "Cicero couldn’t save the change. Check your disk space and try again.")
         case .move: String(localized: "macOS couldn’t move the file to the Trash. Check its permissions in Finder.")
