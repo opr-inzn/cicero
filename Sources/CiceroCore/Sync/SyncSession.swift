@@ -318,6 +318,10 @@ public struct SyncSession: Sendable {
         return true
     }
 
+    mutating func receiveLater(_ other: SyncState) {
+        if receive([other]) { needsApply = true }
+    }
+
     private mutating func apply(to data: UserData, appPath: (_ bundleID: String, _ name: String) -> String) -> UserData {
         let applied = state.applied(to: data, appPath: appPath)
         shown = SyncState.values(of: applied)

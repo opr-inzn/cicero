@@ -35,7 +35,7 @@ public actor LibrarySync {
         public var status: Status
         public var data: UserData?
         public var wrote = false
-        var previousUploaded = false
+        var deferred = false
         var recovered = false
         public var damaged: [String] = []
         public var notHere: [String] = []
@@ -454,7 +454,7 @@ public actor LibrarySync {
     // MARK: Reading and writing
 
     // When `data` comes back, the library is saved with it first and `commit` called then, or `discard` when it changed meanwhile.
-    public func exchange(_ data: UserData, in library: URL, sendsLargeDeletion: Bool = false, at date: Date = Date(),
+    public func exchange(_ data: UserData, in library: URL, canApply: Bool = true, sendsLargeDeletion: Bool = false, at date: Date = Date(),
                          appPath: @Sendable (_ bundleID: String, _ name: String) -> String = SyncSession.usualAppPath) async -> Exchange {
         let token = advance()
         guard before == nil, let stored, stored.isOn, !stored.needsJoin else { return Exchange(status: status) }
@@ -465,6 +465,7 @@ public actor LibrarySync {
             return Exchange(status: status)
         }
         if stored.heldRemovals != nil {
+            guard canApply else { return Exchange(status: .on, deferred: true) }
             switch await recover(data, in: library, reviewing: false, at: date, appPath: appPath) {
             case .failed(let issue): return failed(issue)
             case .joined(let joined): return Exchange(status: .on, data: joined, recovered: true)
@@ -493,8 +494,14 @@ public actor LibrarySync {
             status = .on
             return Exchange(status: .on, damaged: read.damaged, notHere: read.notHere)
         }
-        let arrived = next.session.sync(data, with: [there], at: date, appPath: appPath)
+        var arrived = next.session.sync(data, with: [there], at: date, appPath: appPath)
         var exchange = Exchange(status: .on, damaged: read.damaged, notHere: read.notHere)
+        if arrived != data && !canApply {
+            next.session = self.stored!.session
+            next.session.receiveLater(there)
+            exchange.deferred = true
+            arrived = data
+        }
         if arrived != data {
             if self.stored!.session.changes(in: arrived).isLargeDeletion, !saveSnapshot(data, at: date) { return failed(.cantWrite) }
             guard SyncStore.save(next, support: support, pending: true) else { removeSnapshot(); return failed(.cantWrite) }
@@ -503,14 +510,16 @@ public actor LibrarySync {
         }
         if there != next.session.state || seen[fileName]?.library != next.library, let folder {
             let file = SyncFile(library: next.library, device: next.session.device, name: name, state: next.session.state)
-            exchange.previousUploaded = SyncFolder.uploaded(folder.path(fileName)) == true
             let started = ContinuousClock.now
             if folder.stamp(fileName) == seen[fileName]?.stamp, folder.write(file, as: fileName, create: !next.hasWritten) {
                 let elapsed = started.duration(to: .now).description
                 Signposts.sync.notice("Sync file written in \(elapsed, privacy: .public)")
                 exchange.wrote = true
                 next.hasWritten = true
-                if before != nil { before?.stored?.hasWritten = true }
+                if before != nil {
+                    before?.stored?.hasWritten = true
+                    before?.stored?.session.receiveLater(there)
+                }
                 there = next.session.state
                 if let stamp = folder.stamp(fileName), !stamp.onlineOnly {
                     seen[fileName] = Seen(stamp: stamp, library: next.library, state: next.session.state)
@@ -519,7 +528,7 @@ public actor LibrarySync {
                 exchange.status = .problem(.cantWrite)
             }
         }
-        (self.stored, recorded, isSaved, isExchanged) = (next, arrived, false, exchange.status == .on)
+        (self.stored, recorded, isSaved, isExchanged) = (next, arrived, false, exchange.status == .on && !exchange.deferred)
         if exchange.data == nil {
             save()
             if !isSaved { exchange.status = .problem(.cantWrite) }

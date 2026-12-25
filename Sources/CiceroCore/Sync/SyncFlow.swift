@@ -106,6 +106,7 @@ extension UserData {
         await Task.detached(priority: .utility) { SyncFolder.uploaded(file.path) }.value
     }
     @ObservationIgnored public var didUpload: ((Date) -> Void)?
+    @ObservationIgnored private var acceptAfter: SuspendingClock.Instant?
     @ObservationIgnored private var upload = UploadWait()
     @ObservationIgnored public private(set) var service: LibrarySync?
     @ObservationIgnored private var edited: Date?
@@ -172,7 +173,7 @@ extension UserData {
 
     public func resetDetails() {
         uploadTask?.cancel()
-        uploadTask = nil
+        acceptAfter = nil
         showUntil = nil
         sending = false
         sendingTimeout?.cancel()
@@ -191,45 +192,47 @@ extension UserData {
         let deadline = SuspendingClock.now + providerDelay
         sendingTimeout = Task { [weak self] in
             do { try await Task.sleep(until: deadline, clock: .suspending) } catch { return }
-            guard let self, ready, on, sending else { return }
+            guard let self, ready, on, sending, !blocked, question == nil, status == .on else { return }
             waitingForUpload = true
         }
     }
 
-    private func checkUpload(_ file: URL, host: any SyncHost, library: URL, version: Int) async {
-        uploadTask?.cancel()
-        uploadTask = nil
-        let first = await uploadAnswer(file)
-        guard ready, on, revision == version, host.data.fontLibrary?.url == library else { return }
-        if first == false && !sending { showSending() }
-        if upload.observe(file, uploaded: first, at: uploadNow()) { waitingForUpload = true }
-        if first != false {
-            uploaded()
-            if !sending { return }
-        }
+    private func checkUpload(_ file: URL, host: any SyncHost, library: URL, version: Int, wrote: Bool) {
+        if wrote {
+            acceptAfter = uploadNow() + .seconds(10)
+            upload = UploadWait()
+            if !sending { showSending() }
+        } else if let uploadTask, !uploadTask.isCancelled { return }
+        let previous = uploadTask
+        previous?.cancel()
         uploadTask = Task { [weak self, weak host] in
+            await previous?.value
             var polls = 0
             while !Task.isCancelled, let self, ready, on, revision == version, host?.data.fontLibrary?.url == library {
+                let answer = await uploadAnswer(file)
+                guard !Task.isCancelled, ready, on, version == revision, host?.data.fontLibrary?.url == library else { return }
                 let now = uploadNow()
-                guard let deadline = upload.deadline else {
+                if answer == false {
+                    acceptAfter = nil
+                    if !sending { showSending() }
+                } else if acceptAfter == nil || now >= acceptAfter! {
+                    acceptAfter = nil
+                    upload = UploadWait()
+                    uploaded()
                     if let showUntil, showUntil > now {
                         do { try await uploadSleep(showUntil - now) } catch { return }
                     }
                     guard !Task.isCancelled, version == revision else { return }
                     sending = false
                     showUntil = nil
+                    uploadTask = nil
                     return
                 }
-                let interval = Duration.seconds(polls < 10 ? 1 : now < deadline ? 5 : 15)
-                let delay = deadline > now ? min(interval, deadline - now) : interval
-                do { try await uploadSleep(delay) } catch { return }
-                guard !Task.isCancelled, ready, on, version == revision, host?.data.fontLibrary?.url == library else { return }
-                let answer = await uploadAnswer(file)
-                guard !Task.isCancelled, ready, on, version == revision, host?.data.fontLibrary?.url == library else { return }
+                if upload.observe(file, uploaded: false, at: now) { waitingForUpload = true }
+                let interval = Duration.seconds(polls < 10 ? 1 : waitingForUpload ? 15 : 5)
+                let delay = upload.deadline.map { $0 > now ? min(interval, $0 - now) : interval } ?? interval
                 polls += 1
-                let waiting = upload.observe(file, uploaded: answer, at: uploadNow())
-                if waiting { waitingForUpload = true }
-                if answer != false { uploaded() }
+                do { try await uploadSleep(delay) } catch { return }
             }
         }
     }
@@ -238,9 +241,11 @@ extension UserData {
         sendingTimeout?.cancel()
         sendingTimeout = nil
         if waitingForUpload { waitingForUpload = false }
-        let date = Date()
-        lastExchange = date
-        didUpload?(date)
+        if !blocked, status == .on, question == nil {
+            let date = Date()
+            lastExchange = date
+            didUpload?(date)
+        }
         if let showUntil, uploadNow() >= showUntil {
             sending = false
             self.showUntil = nil
@@ -395,13 +400,12 @@ extension UserData {
             return
         }
         if blocked && host.canApplySync { blocked = false }
-        if blocked && !automatic && request == .exchange && on {
-            Signposts.sync.notice("Exchange skipped while busy or editing")
+        if request == .exchange && !on && status == .problem(.needsJoin) { return }
+        if request == .exchange && question != nil && !pending {
+            Signposts.sync.notice("Exchange skipped for a pending question")
             retry = false
             return
         }
-        if request == .exchange && !on && status == .problem(.needsJoin) { return }
-        if request == .exchange && question != nil && !pending { retry = false; return }
         busy = true
         retry = false
         if request != .exchange || on { blocked = false }
@@ -440,9 +444,10 @@ extension UserData {
         guard let url = joining ?? current.fontLibrary?.url else { status = .problem(.needsJoin); return }
         automatic = request == .exchange
         if action != .start && !host.canApplySync {
-            blocked = true
             guard automatic, host.canSendSync else {
-                if action == .exchange { Signposts.sync.notice("Exchange deferred while busy or editing") }
+                blocked = true
+                if !host.canSendSync { Signposts.sync.notice("Exchange deferred for library job or startup") }
+                else { Signposts.sync.notice("Manual change deferred for editor") }
                 return
             }
         }
@@ -460,8 +465,13 @@ extension UserData {
                 let elapsed = started.duration(to: .now).description
                 Signposts.sync.notice("Exchange ended after \(elapsed, privacy: .public)")
             }
-            let exchange = await service.exchange(current, in: url, sendsLargeDeletion: choice == true, at: date, appPath: appPath)
+            let exchange = await service.exchange(current, in: url, canApply: host.canApplySync, sendsLargeDeletion: choice == true, at: date, appPath: appPath)
             guard ready else { return }
+            if exchange.deferred {
+                blocked = !host.canApplySync
+                if !blocked { retry = true }
+                Signposts.sync.notice("Incoming changes waiting for editor")
+            }
             let others = await service.computers
             if exchange.status == .on && exchange.notHere.isEmpty && exchange.damaged.isEmpty {
                 if others.isEmpty || exchange.data != nil || !macs.isEmpty && others != macs { checking = false }
@@ -489,9 +499,7 @@ extension UserData {
             if next == .on {
                 if exchange.recovered { retry = true }
                 else if let file = await service.uploadFile(in: url), version == revision {
-                    if exchange.previousUploaded { upload = UploadWait() }
-                    if exchange.wrote && !quiet && hasExchanged && !sending { showSending() }
-                    await checkUpload(file, host: host, library: url, version: version)
+                    checkUpload(file, host: host, library: url, version: version, wrote: exchange.wrote)
                 }
                 if revision == version { edited = nil }
                 deletion = nil
