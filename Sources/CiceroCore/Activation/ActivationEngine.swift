@@ -824,7 +824,9 @@ public struct ActivationEngine: Sendable {
     @concurrent
     private func unregisterPersistent(_ paths: [String]) async -> Set<String> {
         let stuck = await registrar.unregister(paths.map(Self.url), scope: .persistent)
-        return stuck.isEmpty ? stuck : await registrar.unregister(stuck.sorted().map(Self.url), scope: .session)
+        guard !stuck.isEmpty else { return [] }
+        let refused = await registrar.unregister(stuck.sorted().map(Self.url), scope: .session)
+        return refused.union(stuck.filter { registrar.isActive(Self.url($0), scope: .persistent) })
     }
 
     public func deactivate(_ faces: [LibraryFace], records: ActivationRecords) async -> ActivationResult {
