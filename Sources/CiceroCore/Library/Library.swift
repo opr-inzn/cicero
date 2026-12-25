@@ -100,7 +100,7 @@ public struct Library: Sendable {
     public private(set) var sharedPaths = [String: Set<String>]()
     var sharedStamps: [String: SharedFontStamp] = [:] {
         didSet {
-            if sharedStamps.isEmpty { sharedNames = [:]; sharedPaths = [:]; missingStyles = [:]; return }
+            if sharedStamps.isEmpty && missingOfficeSources.isEmpty && unavailableOfficeSources.isEmpty { sharedNames = [:]; sharedPaths = [:]; missingStyles = [:]; return }
             if !sharedNames.isEmpty, oldValue.keys == sharedStamps.keys { return }
             missingStyles = [:]
             sharedNames = [:]
@@ -127,6 +127,9 @@ public struct Library: Sendable {
         if let old = previous.sharedStamps[path] { return current != old }
         return changedAtLaunch.contains(path)
     }
+
+    public func sharedDigest(_ path: String) -> String? { sharedStamps[path]?.digest.base64EncodedString() }
+    public func missingNames(_ path: String) -> Set<String>? { missingStyles[path] }
 
     public func scannedSharedFile(_ path: String) -> Bool { sharedStamps[path] != nil }
 
@@ -752,7 +755,7 @@ public final class LibraryScanner: Sendable {
             library.missingOfficeSources = missingOfficeSources
             library.unavailableOfficeSources = unavailableOfficeSources
             library.sharedStamps = shared
-            library.unreadShared = unreadShared.union(last.library.unreadableFiles.filter { shared[$0] != nil })
+            library.unreadShared = unreadShared.union(last.library.unreadableFiles.filter { path in input.syncing && input.folders.contains { $0.id == WatchedFolder.fontLibraryID && path.hasPrefix($0.path + "/") } })
             return library
         }
         let allRead = found.allSatisfy { files[$0.key]?.stamp == $0.value.stamp }

@@ -165,7 +165,7 @@ extension AppModel {
             }
         }
         let pending = versions.groups.filter { !$0.pending.isEmpty }
-        let ids = Set(pending.map(\.id)).union(deferredReplacements)
+        let ids = Set(pending.map(\.id)).union(deferredReplacements).union(data.records.sharedActivations.values.compactMap(\.waitingPath))
         versionBlocks = versionBlocks.filter { ids.contains($0.key) }
         versionOverrides = versionOverrides.filter { ids.contains($0.key) }
         versionRetries = versionRetries.filter { ids.contains($0.key) }

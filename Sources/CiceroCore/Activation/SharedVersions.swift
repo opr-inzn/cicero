@@ -66,6 +66,7 @@ public struct SharedVersions: Sendable {
     public private(set) var groups = [Group]()
     public private(set) var hidden = Set<String>()
     public private(set) var paths = Set<String>()
+    public private(set) var renamed = [String: String]()
     public private(set) var protected = Set<String>()
 
     public init() {}
@@ -75,9 +76,20 @@ public struct SharedVersions: Sendable {
         let missing = active.filter { library.sharedStamps[$0] == nil }
         var paths = Set(library.sharedPaths.values.lazy.filter { $0.count > 1 }.joined())
         var hold = Set<String>()
+        let absent = missing.intersection(records.office.keys).intersection(library.missingOfficeSources)
+        var renamed = [String: String]()
+        if !absent.isEmpty {
+            let origins = Dictionary(grouping: absent, by: { records.office[$0]!.digest })
+            let destinations = Dictionary(grouping: library.sharedStamps.keys.filter { origins[library.sharedStamps[$0]!.digest] != nil }, by: { library.sharedStamps[$0]!.digest })
+            for (digest, old) in origins where old.count == 1 {
+                guard let matches = destinations[digest], matches.count == 1, records.office[matches[0]] == nil, !active.contains(matches[0]) else { continue }
+                renamed[old[0]] = matches[0]
+                hold.insert(old[0])
+            }
+        }
         for path in missing {
             let keys = records.sharedActivations[path]?.faces ?? library.missingStyles[path] ?? previous.sharedNames[path] ?? []
-            if !library.unreadShared.isEmpty { hold.insert(path) }
+            if !library.unreadShared.isEmpty || keys.isEmpty && records.office[path] != nil { hold.insert(path) }
             for key in keys {
                 let peers = library.sharedPaths[key] ?? []
                 if !peers.isEmpty || library.unavailableStyles[key] != nil { hold.insert(path) }
@@ -87,6 +99,7 @@ public struct SharedVersions: Sendable {
         paths.formUnion(missing)
         self.init(faces: library.versionFaces(at: paths), stamps: library.sharedStamps, decisions: decisions, records: records, unavailable: library.unavailableStyles)
         protected.formUnion(hold)
+        self.renamed = renamed
     }
 
     init(faces: [LibraryFace], stamps: [String: SharedFontStamp], decisions: FontDecisions, records: ActivationRecords, prior: [String: Set<String>] = [:], unavailable: [String: Set<String>] = [:]) {
@@ -157,6 +170,25 @@ extension Library {
 }
 
 extension ActivationEngine {
+    @concurrent public func rebind(_ renamed: [String: String], records: ActivationRecords) async -> ActivationRecords {
+        var result = records
+        for (old, new) in renamed {
+            var info = stat()
+            guard let copy = records.office[old], records.inPlace.contains(old), records.office[new] == nil,
+                  lstat(old, &info) != 0, errno == ENOENT, SharedFontStamp(new)?.digest == copy.digest else { continue }
+            let moved = copy.relocatingSource(to: new, in: locations.userFonts)
+            guard moved.origin?.path == new else { continue }
+            result.office[old] = nil
+            result.office[new] = moved
+            result.inPlace.remove(old)
+            result.inPlace.insert(new)
+            result.installedCopies[new] = result.installedCopies.removeValue(forKey: old)
+            result.sharedActivations[new] = result.sharedActivations.removeValue(forKey: old)
+        }
+        return result
+    }
+
+
     func hasPermanentVersion(_ path: String, digest: String, records: ActivationRecords) -> Bool {
         guard records.inPlace.contains(path), records.temporary[path] == nil,
               SharedVersions.Item.digest(path) == digest else { return false }
@@ -173,6 +205,7 @@ extension ActivationEngine {
             let path = old.path
             guard records.inPlace.contains(path), records.temporary[path] == nil,
                   registrar.isActive(Self.url(records.office[path]?.path ?? path), scope: .persistent),
+                  FontFileReader.faces(atPath: records.office[path]?.path ?? path).count == 1,
                   SharedVersions.Item.digest(records.office[path]?.path ?? path) == old.digest,
                   old.available ? old.verified : !Self.exists(path) else { return failure }
         }

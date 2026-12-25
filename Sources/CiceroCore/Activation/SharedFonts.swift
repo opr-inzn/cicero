@@ -299,6 +299,19 @@ public struct SharedActivation: Codable, Equatable, Sendable {
     public let temporary: TemporaryRecord?
     public var until: Date
     public var excluded: Set<String>?
+    public var digest: String?
+    public var waitingPath: String?
+    public var waitingDigest: String?
+
+    public func candidate(_ files: [String: String], replacing old: String, at date: Date) -> String? {
+        if let waitingPath, let waitingDigest { return files[waitingPath] == waitingDigest ? waitingPath : nil }
+        guard until > date else { return nil }
+        if let digest {
+            let same = files.filter { $0.value == digest && excluded?.contains($0.key) != true }
+            if !same.isEmpty { return same.count == 1 ? same.keys.first : nil }
+        }
+        return matching(files.mapValues { _ in faces }, replacing: old, at: date)
+    }
 
     public init(faces: Set<String>, temporary: TemporaryRecord?, until: Date) {
         self.faces = faces

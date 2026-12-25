@@ -2,6 +2,7 @@ import Foundation
 import Synchronization
 
 public struct OfficeCopy: Codable, Equatable, Sendable {
+    public var sharedDigest: String { digest.base64EncodedString() }
     public static func transferMessage(single: Bool, active: Bool, installed: Bool, synced: Bool) -> String {
         guard active, synced || installed else { return "" }
         if installed {
