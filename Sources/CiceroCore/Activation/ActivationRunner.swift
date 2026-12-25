@@ -236,7 +236,7 @@ extension ActivationEngine {
         for face in faces where !face.isAdobeFonts {
             let path = face.face.path
             let moved = records.appFolderOrigins[path] != nil
-            if on ? moved : ((face.app != nil && !moved) || (face.state.temporaryScope != nil && !isInsideFontsFolder(path))) {
+            if on ? moved : ((face.app != nil && !moved) || face.state.temporaryScope != nil) {
                 separate.append(face)
             } else { permanent.append(face) }
         }
