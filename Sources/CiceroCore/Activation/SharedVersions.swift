@@ -69,7 +69,7 @@ public struct SharedVersions: Sendable {
         var paths = Set(library.sharedPaths.values.lazy.filter { $0.count > 1 }.joined())
         if !missing.isEmpty { paths.formUnion(library.sharedStamps.keys); paths.formUnion(missing) }
         self.init(faces: library.versionFaces(at: paths), stamps: library.sharedStamps, decisions: decisions, records: records)
-        if !library.unreadShared.isEmpty { protected.formUnion(missing); groups = []; hidden = [] }
+        if !library.unreadShared.isEmpty { protected.formUnion(missing); groups = []; hidden = []; self.paths = [] }
     }
 
     init(faces: [LibraryFace], stamps: [String: SharedFontStamp], decisions: FontDecisions, records: ActivationRecords) {
@@ -91,7 +91,7 @@ public struct SharedVersions: Sendable {
             let seen = Set(answer.dropFirst())
             let local = files.filter { $0.local != nil }
             let remote = files.filter { $0.local == nil }
-            for item in local where !remote.isEmpty || seen.contains(item.digest) { protected.insert(item.path) }
+            if !remote.isEmpty { protected.formUnion(local.map(\.path)) }
             let variants = Dictionary(grouping: files, by: \.digest)
             let items = variants.keys.sorted().compactMap { digest in
                 let copies = variants[digest]!.sorted { $0.path < $1.path }

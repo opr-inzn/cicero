@@ -103,7 +103,7 @@ extension AppModel {
         defer { releaseScans() }
         guard let start = await prepareLibraryForImport(files, bulk: true) else { return nil }
         let installed = await start.engine.installOff(files, plan: start.plan, first: start.first) { done, total in stage(.copying(done: done, total: total)) }
-        await noteOrigins(Set(installed.new))
+        if syncOn { await noteOrigins(Set(installed.new)) }
         if Task.isCancelled {
             if !installed.new.isEmpty { showToast(Self.stoppedCopying(installed.new.count, again: String(localized: "Cicero will offer the rest on the next launch"))) }
             return nil

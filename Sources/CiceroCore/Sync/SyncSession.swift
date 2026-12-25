@@ -394,9 +394,11 @@ extension SyncState {
 extension SyncSession {
     mutating func choose(_ answers: [String: String], at date: Date, origins: Set<String> = []) {
         var edits = SyncState()
-        let stamp = SyncStamp(time: Int64(date.timeIntervalSince1970 * 1000), count: 0, device: device)
+        var stamp = SyncStamp(time: Int64(min(max(0, date.timeIntervalSince1970 * 1000), Double(SyncFile.latestTime))), count: 0, device: device)
         for (key, answer) in answers {
-            edits.entries[SyncKey(text: "fontChoice/" + key)] = SyncEntry(value: answer, stamp: stamp)
+            let field = SyncKey(text: "fontChoice/" + key)
+            if let old = state.entries[field]?.stamp, old.time == stamp.time { stamp.count = min(old.count + 1, 1 << 30) }
+            edits.entries[field] = SyncEntry(value: answer, stamp: stamp)
         }
         for hash in origins {
             let key = SyncKey(text: "fontOrigin/" + hash)

@@ -119,7 +119,7 @@ extension AppModel {
                     return
                 }
                 engine.clearTransfer(&model.data.records)
-                if intoLibrary {
+                if model.syncOn, intoLibrary {
                     let existing = offer.map { Set($0.matches.values) } ?? []
                     await model.noteOrigins(Set(placed.values).subtracting(existing))
                 }

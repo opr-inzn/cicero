@@ -39,15 +39,17 @@ struct ProblemsView: View {
                 ScrollView {
                     // Not the group headings in a lazy stack: their much taller rows made SwiftUI swing its height guesses and lay the page out again and again at full CPU while scrolling.
                     VStack(alignment: .leading, spacing: 0) {
-                        if shared { VersionSections(query: query) }
+                        let versionWidths = shared ? sharedWidths(groups.first { $0.kind == .installedTwice }?.problems ?? []) : [:]
+                        if shared { VersionSections(query: query, widths: versionWidths) }
                         ForEach(groups, id: \.kind) { group in
                             let isFirst = !shared && group.kind == groups.first?.kind
                             GroupHeading(kind: group.kind, problems: group.problems, isFirst: isFirst)
                                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if isFirst { headerTop = $0 } }
                             let lines = ConflictLine.lines(of: group.problems)
                             let natural = Self.naturalWidths(of: lines)
-                            let columns = Self.columns(of: lines)
-                            let widths = fitted(self.widths(natural: natural), actions: FixButtons.width(of: lines), natural: natural, columns: columns)
+                            let aligned = shared && group.kind == .installedTwice
+                            let columns = aligned ? ConflictColumn.resizable : Self.columns(of: lines)
+                            let widths = aligned ? versionWidths : fitted(self.widths(natural: natural), actions: FixButtons.width(of: lines), natural: natural, columns: columns)
                             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
                                 Section {
                                     ForEach(lines) { line in
@@ -177,6 +179,13 @@ struct ProblemsView: View {
             return !row.details.isEmpty
         }
         return ConflictColumn.resizable.filter { $0 != .details || hasDetails }
+    }
+
+    private func sharedWidths(_ problems: [Problem]) -> [ConflictColumn: CGFloat] {
+        let lines = ConflictLine.lines(of: problems)
+        var natural = Self.naturalWidths(of: lines)
+        for column in ConflictColumn.resizable { natural[column] = max(natural[column] ?? 0, column.defaultWidth) }
+        return fitted(widths(natural: natural), actions: max(92, FixButtons.width(of: lines)), natural: natural, columns: ConflictColumn.resizable)
     }
 
     private func fitted(_ widths: [ConflictColumn: CGFloat], actions: CGFloat, natural: [ConflictColumn: CGFloat], columns: [ConflictColumn]) -> [ConflictColumn: CGFloat] {

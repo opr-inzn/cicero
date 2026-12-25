@@ -474,7 +474,7 @@ extension AppModel {
                     messages.append(result.message)
                     failed = !result.failed.isEmpty
                     copies = result.placed
-                    await model.noteOrigins(Set(copies.values))
+                    if model.syncOn { await model.noteOrigins(Set(copies.values)) }
                 }
                 if !replacements.isEmpty {
                     guard await model.prepareActivation() else { return }
@@ -482,7 +482,7 @@ extension AppModel {
                     model.data.records = result.records
                     messages.append(result.message)
                     let done = Set(replaced).subtracting(result.failed)
-                    await model.noteOrigins(Set(done.map { result.placed[$0] ?? $0 }))
+                    if model.syncOn { await model.noteOrigins(Set(done.map { result.placed[$0] ?? $0 })) }
                     replaced = replaced.map { result.placed[$0] ?? $0 }
                     if !result.renameLater.isEmpty { model.renameBackLater(result.renameLater) }
                 }

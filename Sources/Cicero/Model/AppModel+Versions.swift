@@ -19,7 +19,7 @@ extension AppModel {
             decisions = FontDecisions()
             versionsExchanged = false
         }
-        if before != decisions.choices || ready != versionsExchanged && !versions.protected.isEmpty { rescanQuietly() }
+        if before != decisions.choices || ready != versionsExchanged && !library.missingOfficeSources.isEmpty { rescanQuietly() }
     }
 
     func sourceMac(_ item: SharedVersions.Item) -> String {
@@ -28,15 +28,15 @@ extension AppModel {
         return sync.macs.first { $0.id == device + ".cicerosync" }?.name ?? String(localized: "Unknown")
     }
 
-    func chooseVersions(_ answers: [String: String], expected: [SharedVersions.Group]) {
+    func chooseVersions(_ answers: [String: String], expected: [SharedVersions.Group], all: Bool = false) {
         let click = Date(), before = decisions.choices
         guard syncOn, let root = sharedRoot, let service = sync.service else { return }
         enqueue { model in
             let valid = await Task.detached(priority: .utility) { expected.allSatisfy { $0.items.allSatisfy(\.verified) } }.value
-            let current = Dictionary(uniqueKeysWithValues: model.versions.groups.map { ($0.id, $0.items.map(\.path)) })
+            let current = Dictionary(uniqueKeysWithValues: model.versions.groups.map { ($0.id, $0.items.map(\.digest)) })
             let edits = Dictionary(uniqueKeysWithValues: expected.compactMap { group in answers[group.id].map { (group.id, group.answer($0)) } })
-            guard valid, model.syncOn, model.sharedRoot == root, model.decisions.choices == before,
-                  expected.allSatisfy({ current[$0.id] == $0.items.map(\.path) }),
+            guard valid, !all || model.versions.groups.count(where: { $0.chosen == nil }) == expected.count, model.syncOn, model.sharedRoot == root, model.decisions.choices == before,
+                  expected.allSatisfy({ current[$0.id] == $0.items.map(\.digest) }),
                   await service.decide(edits, at: click, in: root) else {
                 model.showToast(String(localized: "Couldn’t save the choice. Check the files and try again."))
                 model.rescanQuietly()
@@ -99,7 +99,15 @@ extension AppModel {
         "com.fontlab.FontLab8", "com.fontlab.FontLab7", "com.typemytype.robofont"
     ])
 
-    private func versionBlocker(_ faces: [LibraryFace], apps: [NSRunningApplication]) -> String? {
+    private static func runningApps() -> [String: String] {
+        var names = [String: String]()
+        for app in NSWorkspace.shared.runningApplications {
+            if let id = app.bundleIdentifier { names[id] = app.localizedName ?? id }
+        }
+        return names
+    }
+
+    private func versionBlocker(_ faces: [LibraryFace], apps: [String: String]) -> String? {
         var ids = Self.documentApps
         for set in data.sets where !set.apps.isEmpty {
             let members = data.members(ofSet: set.id)
@@ -110,24 +118,20 @@ extension AppModel {
         for folder in data.folders where faces.contains(where: { $0.face.path.hasPrefix(folder.path + "/") }) {
             ids.formUnion(folder.apps.map(\.bundleID))
         }
-        var names = Set<String>()
-        for app in apps {
-            guard let id = app.bundleIdentifier, ids.contains(id) else { continue }
-            names.insert(app.localizedName ?? id)
-        }
+        let names = Set(ids.compactMap { apps[$0] })
         guard let name = names.first else { return nil }
         return names.count == 1 ? String(localized: "Close \(name) to update") : String(localized: "Close the open apps to update")
     }
 
     func updateVersion(_ waiting: WaitingVersion) {
         guard versionBlocks[waiting.id]?.item.digest == waiting.item.digest else { return }
-        versionOverrides[waiting.id] = waiting.item.digest
+        if !waiting.failed { versionOverrides[waiting.id] = waiting.item.digest }
         versionRetries[waiting.id] = nil
         failedRegistrations.remove(waiting.item.path)
         rescanQuietly()
     }
 
-    private func waitForVersion(_ id: String, _ item: SharedVersions.Item, faces: [LibraryFace], apps: [NSRunningApplication]) -> Bool {
+    private func waitForVersion(_ id: String, _ item: SharedVersions.Item, faces: [LibraryFace], apps: [String: String]) -> Bool {
         if versionOverrides[id] == item.digest { return false }
         let failed = versionRetries[id] == item.digest
         let detail = failed ? String(localized: "Couldn’t update") : versionBlocker(faces, apps: apps)
@@ -138,7 +142,7 @@ extension AppModel {
 
     func blockedReplacements(_ paths: Set<String>, in new: Library) -> Set<String> {
         guard !paths.isEmpty else { return [] }
-        let apps = NSWorkspace.shared.runningApplications
+        let apps = Self.runningApps()
         var blocked = Set<String>()
         for item in new.versionItems(at: paths) {
             if waitForVersion(item.path, item, faces: item.faces, apps: apps) { blocked.insert(item.path) }
@@ -158,20 +162,25 @@ extension AppModel {
                 }
             }
         }
-        let apps = NSWorkspace.shared.runningApplications
         let pending = versions.groups.filter { !$0.pending.isEmpty }
         let ids = Set(pending.map(\.id)).union(deferredReplacements)
         versionBlocks = versionBlocks.filter { ids.contains($0.key) }
         versionOverrides = versionOverrides.filter { ids.contains($0.key) }
         versionRetries = versionRetries.filter { ids.contains($0.key) }
+        guard !pending.isEmpty else { return }
+        let apps = Self.runningApps()
         let scan = sharedScan, choices = decisions.choices
         let ready = pending.filter { !waitForVersion($0.id, $0.chosen!, faces: $0.pending.flatMap(\.faces), apps: apps) }
         guard !ready.isEmpty else { return }
         enqueue { model in
-            let apps = NSWorkspace.shared.runningApplications
+            let apps = Self.runningApps()
             for group in ready {
                 guard let target = group.chosen, model.syncOn, model.sharedScan == scan, model.sharedRoot == root, model.decisions.choices == choices else { break }
                 if model.waitForVersion(group.id, target, faces: group.pending.flatMap(\.faces), apps: apps) { continue }
+                if target.active && target.faces[0].state.temporaryScope == nil {
+                    let valid = await Task.detached { target.verified }.value
+                    guard valid, model.sharedScan == scan, model.decisions.choices == choices else { model.versionRetries[group.id] = target.digest; break }
+                }
                 model.versionOverrides[group.id] = nil
                 let result = await model.runWantedSwitch(group.switches, trashingCopies: false)
                 if !result.failed.isEmpty { model.versionRetries[group.id] = target.digest; model.showToast(result.message) }

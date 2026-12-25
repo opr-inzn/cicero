@@ -39,6 +39,7 @@ struct VersionSections: View {
     @Environment(AppModel.self) private var model
     @State private var sheet: Confirmation?
     let query: String
+    let widths: [ConflictColumn: CGFloat]
 
     private struct Row: Identifiable {
         let items: [Item]
@@ -163,12 +164,12 @@ struct VersionSections: View {
 
     private func columns<A: View, B: View, C: View, D: View, E: View, F: View>(_ name: A, _ source: B, _ version: C, _ modified: D, _ detail: E, _ action: F) -> some View {
         HStack(spacing: ConflictColumn.spacing) {
-            name.frame(maxWidth: .infinity, alignment: .leading)
-            source.frame(maxWidth: .infinity, alignment: .leading)
-            version.frame(width: 76, alignment: .leading)
-            modified.frame(width: 106, alignment: .leading)
-            detail.frame(maxWidth: .infinity, alignment: .leading)
-            action.frame(width: 74, alignment: .trailing)
+            name.frame(width: widths[.name], alignment: .leading)
+            source.frame(width: widths[.folder], alignment: .leading)
+            version.frame(width: widths[.version], alignment: .leading)
+            modified.frame(width: widths[.modified], alignment: .leading)
+            detail.frame(width: widths[.details], alignment: .leading)
+            action.frame(width: (widths[.actions] ?? 92) - ConflictColumn.spacing, alignment: .trailing)
         }
         .lineLimit(1)
         .padding(.horizontal, ConflictColumn.inset)
@@ -239,9 +240,12 @@ struct VersionSections: View {
                 }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
-                        ForEach(eligible) { family in
-                            preview(family)
-                        }
+                        VStack(spacing: 0) {
+                            ForEach(eligible) { family in
+                                if family.id != eligible.first?.id { Divider() }
+                                preview(family)
+                            }
+                        }.overlay { RoundedRectangle(cornerRadius: 6).stroke(.quaternary) }
                         ForEach(families.filter { !$0.eligible }) { family in
                             Text(exclusion(family)).foregroundStyle(.secondary)
                         }
@@ -252,7 +256,7 @@ struct VersionSections: View {
                     for family in eligible {
                         for group in family.groups { choices[group.id] = group.newest?.digest }
                     }
-                    model.chooseVersions(choices, expected: families.flatMap(\.groups))
+                    model.chooseVersions(choices, expected: families.flatMap(\.groups), all: true)
                 }
             case .trash(let items):
                 Text("Move all unused versions to the Trash on all your Macs?").font(.title2.bold())
@@ -264,7 +268,7 @@ struct VersionSections: View {
                 }.frame(height: min(240, CGFloat(items.count) * 22 + 12))
                 buttons("Move All to Trash", destructive: true) { model.trashUnused(items) }
             case .update(let waiting):
-                Text("Update “\(waiting.item.faces[0].face.familyName)” now?").font(.title2.bold())
+                Text("Update “\(waiting.item.faces[0].face.fullName)” now?").font(.title2.bold())
                 Text("Text in open documents can move.")
                 buttons("Update") { model.updateVersion(waiting) }
             }
@@ -293,7 +297,6 @@ struct VersionSections: View {
             }
         }
         .padding(10)
-        .overlay { RoundedRectangle(cornerRadius: 6).stroke(.quaternary) }
     }
 
     private func exclusion(_ family: FamilyRows) -> String {
