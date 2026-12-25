@@ -220,7 +220,7 @@ public struct LetterMeasurements: Equatable, Sendable {
         for character in stencilChars {
             guard let pixels = raster(character) else { continue }
             // Low ink threshold keeps ultra-thin Didot/Bodoni hairlines connected so they never read as stencil cuts.
-            let info = topology(pixels, size: size, inkThreshold: 20)
+            let info = topology(pixels, inkThreshold: 20)
             stencilTested += 1
             if info.majorBlobs >= 2 && info.majorBlobs <= 5 { split += 1 }
             if info.majorBlobs >= 6 { dotted += 1 }
@@ -233,7 +233,7 @@ public struct LetterMeasurements: Equatable, Sendable {
         var hollow = 0, simpleHollow = 0, solidTested = 0
         for character in solidChars {
             guard let pixels = raster(character) else { continue }
-            let info = topology(pixels, size: size, inkThreshold: 32)
+            let info = topology(pixels, inkThreshold: 32)
             solidTested += 1
             if info.holes >= 1 {
                 hollow += 1
@@ -309,72 +309,50 @@ public struct LetterMeasurements: Equatable, Sendable {
         return den > 1e-6 ? num / den : 0
     }
 
-    private static func topology(_ pixels: [UInt8], size: Int, inkThreshold: UInt8) -> (majorBlobs: Int, holes: Int) {
-        let count = size * size
-        var ink = [Bool](repeating: false, count: count)
-        var totalInk = 0
-        for index in 0..<count where pixels[index] >= inkThreshold {
-            ink[index] = true
-            totalInk += 1
+    private static func topology(_ pixels: [UInt8], inkThreshold: UInt8) -> (majorBlobs: Int, holes: Int) {
+        let ink = (0..<64).map { y in
+            (0..<64).reduce(UInt64(0)) { row, x in pixels[y * 64 + x] >= inkThreshold ? row | 1 << UInt64(x) : row }
         }
+        let totalInk = area(ink)
         guard totalInk > 0 else { return (0, 0) }
-        var visited = [Bool](repeating: false, count: count)
-        var blobSizes: [Int] = []
-        var queue: [Int] = []
-        queue.reserveCapacity(count)
-        for start in 0..<count where ink[start] && !visited[start] {
-            visited[start] = true
-            queue.removeAll(keepingCapacity: true)
-            queue.append(start)
-            var head = 0
-            while head < queue.count {
-                let current = queue[head]
-                head += 1
-                let x = current % size, y = current / size
-                for dy in -1...1 {
-                    let ny = y + dy
-                    guard ny >= 0, ny < size else { continue }
-                    for dx in -1...1 where dx != 0 || dy != 0 {
-                        let nx = x + dx
-                        guard nx >= 0, nx < size else { continue }
-                        let next = ny * size + nx
-                        if ink[next] && !visited[next] {
-                            visited[next] = true
-                            queue.append(next)
-                        }
-                    }
-                }
-            }
-            blobSizes.append(queue.count)
-        }
         let minimumBlob = max(8, Int(Double(totalInk) * 0.10))
-        let majorBlobs = blobSizes.count { $0 >= minimumBlob }
+        let sides: UInt64 = 1 << 63 | 1
+        return (parts(of: ink, diagonal: true).count { area($0) >= minimumBlob },
+                parts(of: ink.map { ~$0 }, diagonal: false).count { part in
+                    part[0] | part[63] == 0 && part.allSatisfy { $0 & sides == 0 } && area(part) >= 6
+                })
+    }
 
-        visited = [Bool](repeating: false, count: count)
-        var holes = 0
-        for start in 0..<count where !ink[start] && !visited[start] {
-            visited[start] = true
-            queue.removeAll(keepingCapacity: true)
-            queue.append(start)
-            var head = 0, touchesBorder = false
-            while head < queue.count {
-                let current = queue[head]
-                head += 1
-                let x = current % size, y = current / size
-                if x == 0 || y == 0 || x == size - 1 || y == size - 1 { touchesBorder = true }
-                for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
-                    let nx = x + dx, ny = y + dy
-                    guard nx >= 0, nx < size, ny >= 0, ny < size else { continue }
-                    let next = ny * size + nx
-                    if !ink[next] && !visited[next] {
-                        visited[next] = true
-                        queue.append(next)
-                    }
-                }
+    private static func area(_ rows: [UInt64]) -> Int { rows.reduce(0) { $0 + $1.nonzeroBitCount } }
+
+    private static func parts(of rows: [UInt64], diagonal: Bool) -> [[UInt64]] {
+        var left = rows, parts: [[UInt64]] = []
+        while let first = left.firstIndex(where: { $0 != 0 }) {
+            var part = [UInt64](repeating: 0, count: left.count)
+            part[first] = 1 << UInt64(left[first].trailingZeroBitCount)
+            var grew = true
+            func grow(_ y: Int) {
+                var row = part[y] | (y > 0 ? part[y - 1] : 0) | (y < left.count - 1 ? part[y + 1] : 0)
+                if diagonal { row |= row << 1 | row >> 1 }
+                row &= left[y]
+                var before: UInt64
+                repeat {
+                    before = row
+                    row |= (row << 1 | row >> 1) & left[y]
+                } while row != before
+                guard row != part[y] else { return }
+                part[y] = row
+                grew = true
             }
-            if !touchesBorder && queue.count >= 6 { holes += 1 }
+            while grew {
+                grew = false
+                for y in left.indices { grow(y) }
+                for y in left.indices.reversed() { grow(y) }
+            }
+            for y in left.indices { left[y] &= ~part[y] }
+            parts.append(part)
         }
-        return (majorBlobs, holes)
+        return parts
     }
 
     private static func positive(_ value: CGFloat) -> CGFloat? { value > 0 ? value : nil }
@@ -384,32 +362,27 @@ public struct LetterMeasurements: Equatable, Sendable {
     }
 }
 
-private struct Letter {
+private final class Letter {
     let box: CGRect
     let advance: CGFloat
-    private let horizontal: LetterShapes.Outline
-    private let vertical: LetterShapes.Outline
-    private let edges: [(CGPoint, CGPoint)]
-    private let path: CGPath
-    private let polygons: [[CGPoint]]
+    private let outline: CGPath
+    private lazy var path = outline.flattened(threshold: 1)
+    private lazy var horizontal = LetterShapes.Outline(path)
+    private lazy var vertical: LetterShapes.Outline = {
+        var swap = CGAffineTransform(a: 0, b: 1, c: 1, d: 0, tx: 0, ty: 0)
+        return LetterShapes.Outline(path.copy(using: &swap) ?? CGMutablePath())
+    }()
+    private lazy var edges = Self.edges(of: path)
+    private lazy var polygons = Self.polygons(of: path)
 
     init?(_ font: CTFont, _ character: Character, lookup: (Character) -> CGGlyph?) {
-        guard let glyph = lookup(character), let path = CTFontCreatePathForGlyph(font, glyph, nil) else { return nil }
-        let box = path.boundingBoxOfPath
+        guard var glyph = lookup(character), let path = CTFontCreatePathForGlyph(font, glyph, nil) else { return nil }
+        box = path.boundingBoxOfPath
         guard box.width > 1, box.height > 1 else { return nil }
-        let flat = path.flattened(threshold: 1)
-        var swap = CGAffineTransform(a: 0, b: 1, c: 1, d: 0, tx: 0, ty: 0)
-        guard let swapped = flat.copy(using: &swap) else { return nil }
-        var glyphs = [glyph]
-        var advance = CGSize.zero
-        CTFontGetAdvancesForGlyphs(font, .horizontal, &glyphs, &advance, 1)
-        self.box = box
-        self.advance = advance.width
-        horizontal = LetterShapes.Outline(flat)
-        vertical = LetterShapes.Outline(swapped)
-        edges = Self.edges(of: flat)
-        self.path = flat
-        polygons = Self.polygons(of: flat)
+        var size = CGSize.zero
+        CTFontGetAdvancesForGlyphs(font, .horizontal, &glyph, &size, 1)
+        advance = size.width
+        outline = path
     }
 
     var contours: Int { horizontal.contours }
