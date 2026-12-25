@@ -47,6 +47,8 @@ public actor LibrarySync {
         var name: String?
         var state: SyncState?
         var changed: Date?
+        var nextDownload: ContinuousClock.Instant?
+        var delay = 10
     }
 
     private struct Read {
@@ -285,7 +287,7 @@ public actor LibrarySync {
         if !seen.isEmpty {
             guard (try? folder.names()) == seen.keys.sorted(), seen.allSatisfy({ folder.stamp($0.key) == $0.value.stamp }) else { return .failed(.notDownloaded) }
             let file = SyncFile(library: fresh.library, device: fresh.session.device, name: name, state: fresh.session.state)
-            guard folder.write(file, as: fresh.session.device + ".cicerosync", create: false) else { return .failed(.cantWrite) }
+            guard await folder.replace(file, as: fresh.session.device + ".cicerosync", expected: nil, create: false) != nil, generation == token else { return .failed(.cantWrite) }
             fresh.hasWritten = true
         }
         guard SyncStore.save(fresh, support: support) else { return .failed(.cantWrite) }
@@ -511,7 +513,9 @@ public actor LibrarySync {
         if there != next.session.state || seen[fileName]?.library != next.library, let folder {
             let file = SyncFile(library: next.library, device: next.session.device, name: name, state: next.session.state)
             let started = ContinuousClock.now
-            if folder.stamp(fileName) == seen[fileName]?.stamp, folder.write(file, as: fileName, create: !next.hasWritten) {
+            let written = await folder.replace(file, as: fileName, expected: seen[fileName]?.stamp, create: !next.hasWritten)
+            guard generation == token else { return Exchange(status: status) }
+            if let written {
                 let elapsed = started.duration(to: .now).description
                 Signposts.sync.notice("Sync file written in \(elapsed, privacy: .public)")
                 exchange.wrote = true
@@ -521,9 +525,7 @@ public actor LibrarySync {
                     before?.stored?.session.receiveLater(there)
                 }
                 there = next.session.state
-                if let stamp = folder.stamp(fileName), !stamp.onlineOnly {
-                    seen[fileName] = Seen(stamp: stamp, library: next.library, state: next.session.state)
-                } else { seen[fileName] = nil }
+                seen[fileName] = Seen(stamp: written, library: next.library, state: next.session.state)
             } else {
                 exchange.status = .problem(.cantWrite)
             }
@@ -577,8 +579,18 @@ public actor LibrarySync {
     }
 
     public func filesChanged() -> Bool {
-        guard let folder else { return false }
-        return seen.contains { folder.stamp($0.key) != $0.value.stamp }
+        guard let folder, (try? folder.names()) == seen.keys.sorted() else { return true }
+        return seen.contains { name, item in
+            guard let stamp = folder.stamp(name) else { return true }
+            return needsRead(name, stamp, item)
+        }
+    }
+
+    private func needsRead(_ name: String, _ stamp: SyncFolder.Stamp, _ cached: Seen?) -> Bool {
+        guard let cached, stamp.sameVersion(as: cached.stamp) else { return true }
+        guard stamp.onlineOnly else { return false }
+        if name == ownFile, cached.library == stored?.library, cached.state != nil { return false }
+        return cached.nextDownload.map { $0 <= .now } ?? true
     }
 
     public func checkFolder(_ library: URL) async -> Problem? {
@@ -620,7 +632,9 @@ public actor LibrarySync {
                 read.notHere.append(name)
                 continue
             }
-            if stamp.onlineOnly || files[name]?.stamp != stamp {
+            if needsRead(name, stamp, files[name]) {
+                let evicted = stamp.onlineOnly
+                let previous = files[name]
                 changed = true
                 let result = await folder.read(name)
                 guard generation == token else { return .failure(.noAccess) }
@@ -636,7 +650,12 @@ public actor LibrarySync {
                 case .damaged: files[name] = Seen(stamp: stamp, name: files[name]?.name)
                 case .newer: return .failure(.newerVersion)
                 }
-            }
+                if evicted, stamp.sameVersion(as: previous?.stamp) {
+                    let delay = min(180, (previous?.delay ?? 10) * 2)
+                    files[name]?.nextDownload = .now + .seconds(delay)
+                    files[name]?.delay = delay
+                }
+            } else { files[name]?.stamp = stamp }
             current[name] = files[name]
             if let id = files[name]?.library {
                 if name != own { read.library.insert(id) }

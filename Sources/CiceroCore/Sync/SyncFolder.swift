@@ -14,6 +14,10 @@ struct SyncFolder {
         var size: Int64
         var file: UInt64
         var onlineOnly: Bool
+
+        func sameVersion(as other: Stamp?) -> Bool {
+            file == other?.file && modified == other?.modified && size == other?.size
+        }
     }
 
     enum Contents {
@@ -68,14 +72,50 @@ struct SyncFolder {
                      onlineOnly: info.st_flags & UInt32(SF_DATALESS) != 0)
     }
 
+    private func coordinate<T: Sendable>(_ name: String, replacing: Bool, access: @escaping @Sendable (URL) -> T?) async -> T? {
+        let target = URL(fileURLWithPath: path(name), isDirectory: false)
+        let info = Self.fileInfo
+        return await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                let coordinator = NSFileCoordinator()
+                var error: NSError?
+                var result: T?
+                func use(_ url: URL) {
+                    guard url.path == target.path else { return }
+                    result = Self.$fileInfo.withValue(info) { access(url) }
+                }
+                if replacing {
+                    coordinator.coordinate(writingItemAt: target, options: .forReplacing, error: &error, byAccessor: use)
+                } else {
+                    coordinator.coordinate(readingItemAt: target, options: [], error: &error, byAccessor: use)
+                }
+                continuation.resume(returning: result)
+            }
+        }
+    }
+
     func read(_ name: String) async -> (contents: Contents, stamp: Stamp)? {
-        let path = path(name)
-        if Reachability.isOnlineOnly(path), await !Reachability.download([path], progress: { _ in }).isEmpty { return nil }
-        guard let stamp = stamp(name), !stamp.onlineOnly, let contents = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return nil }
+        let result: (Data, Stamp)? = await coordinate(name, replacing: false) { url in
+            guard let data = try? Reachability.listing({ try Data(contentsOf: url) }),
+                  let stamp = stamp(name), !stamp.onlineOnly else { return nil }
+            return (data, stamp)
+        }
+        guard let (data, stamp) = result else { return nil }
         do {
-            return (.file(try SyncFile(contents)), stamp)
+            return (.file(try SyncFile(data)), stamp)
         } catch {
             return (error == .newer ? .newer : .damaged, stamp)
+        }
+    }
+
+    func replace(_ file: SyncFile, as name: String, expected: Stamp?, create: Bool) async -> Stamp? {
+        guard let contents = try? file.encoded() else { return nil }
+        if create { try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: false) }
+        return await coordinate(name, replacing: true) { target in
+            let current = stamp(name)
+            guard current == expected || current?.sameVersion(as: expected) == true else { return nil }
+            do { try contents.write(to: target, options: .atomic) } catch { return nil }
+            return stamp(name)
         }
     }
 
