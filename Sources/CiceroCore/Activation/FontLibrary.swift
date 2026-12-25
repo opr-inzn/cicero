@@ -123,7 +123,7 @@ extension ActivationEngine {
 
     public static func filesToMove(in library: URL, locations: Locations) -> [String] {
         let root = library.path
-        let names = (try? Reachability.listing({ try FileManager.default.subpathsOfDirectory(atPath: root) })) ?? []
+        let names = (try? Reachability.listing({ try FileManager.default.subpathsOfDirectory(atPath: library.resolvingSymlinksInPath().path) })) ?? []
         var info = stat()
         return names.compactMap { name in
             let path = (root as NSString).appendingPathComponent(name)
@@ -191,7 +191,7 @@ extension ActivationEngine {
         }
         func names() throws -> [String] {
             let sync = SyncFolder(library: fontLibrary).url.path
-            return try Reachability.listing { try fm.subpathsOfDirectory(atPath: fontLibrary.path) }.filter { name in
+            return try Reachability.listing { try fm.subpathsOfDirectory(atPath: fontLibrary.resolvingSymlinksInPath().path) }.filter { name in
                 try check()
                 let file = fontLibrary.appendingPathComponent(name)
                 guard file.path != sync, !file.path.hasPrefix(sync + "/"), !isInInactiveFolder(file.path) else { return false }
