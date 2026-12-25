@@ -430,7 +430,7 @@ extension AppModel: SyncHost {
         let former = data.fontLibrary?.path
         let wasOn = syncOn, previous = syncStatus
         await sync.run(action, on: self, quiet: quiet)
-        if sync.question == nil { syncOptions.offer = nil }
+        if action != .exchange, sync.question == nil { syncOptions.offer = nil }
         if wasOn && !syncOn { data.pendingShare = nil }
         if syncOn { resumeShare() }
         if action == .exchange, syncOn, !syncBusy, !sync.retry, !sync.blocked, syncStatus == .on {
@@ -471,7 +471,7 @@ extension AppModel: SyncHost {
                     changed.keepFontLibraryAsLocation(hasFonts: keepFormer || active.contains { $0.hasPrefix(former.path + "/") })
                 }
                 let offer = model.syncOptions.offer
-                changed.shareLocation = changed.folders.first { $0.path == offer?.former }?.id
+                changed.shareLocation = changed.folders.first { $0.path == (offer?.former ?? former?.path) }?.id
                 changed.pendingShare = offer?.root.path == target.path && offer?.approved == true ? offer : nil
                 changed.fontLibraryPath = target.path
                 changed.takeBackFontLibrary()
