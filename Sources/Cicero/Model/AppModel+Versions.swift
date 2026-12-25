@@ -13,9 +13,14 @@ extension AppModel {
     func loadDecisions() async {
         let before = decisions.choices, ready = versionsExchanged
         if syncOn, let service = sync.service {
+            activeSync = await service.activeEnabled
+            hasActiveChanges = await !service.activeChanges.isEmpty
             versionDevice = await service.deviceID
             (decisions, versionsExchanged, versionUpload) = await service.versionStatus
         } else {
+            hasActiveChanges = false
+            activePrompt = []
+            heldActive = []
             decisions = FontDecisions()
             versionsExchanged = false
         }
@@ -97,7 +102,7 @@ extension AppModel {
         "com.fontlab.FontLab8", "com.fontlab.FontLab7", "com.typemytype.robofont"
     ])
 
-    private static func runningApps() -> [String: String] {
+    static func runningApps() -> [String: String] {
         var names = [String: String]()
         for app in NSWorkspace.shared.runningApplications {
             if let id = app.bundleIdentifier { names[id] = app.localizedName ?? id }
@@ -109,7 +114,7 @@ extension AppModel {
         data.sets.filter { !$0.apps.isEmpty }.map { (data.lookup(ofSetSubtree: $0.id), $0.apps.map(\.bundleID)) }
     }
 
-    private func versionBlocker(_ faces: [LibraryFace], apps: [String: String], links: [(FontSet.Lookup, [String])]) -> String? {
+    func versionBlocker(_ faces: [LibraryFace], apps: [String: String], links: [(FontSet.Lookup, [String])]) -> String? {
         var ids = Self.documentApps
         for (members, idsForSet) in links {
             if faces.contains(where: { members.contains(style: $0.face.postScriptName, of: $0.face.familyName) }) {

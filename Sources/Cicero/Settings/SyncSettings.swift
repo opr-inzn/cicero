@@ -97,9 +97,9 @@ struct SyncSettings: View {
                     Text("Sync across Macs")
                     if let row = setup.selected, row.library {
                         let found = row.detail.isEmpty ? String(localized: "Cicero found your library.") : String(localized: "Cicero found your library with \(row.detail).")
-                        Text(found + " " + String(localized: "Nothing on this Mac gets lost. The new fonts are off at first, so you turn on what you need."))
+                        Text(found + " " + String(localized: "Nothing on this Mac gets lost, and no font turns on or off."))
                     } else {
-                        Text("The same fonts, folders, tags, ratings and notes on all your Macs. Each Mac keeps its own active fonts.")
+                        Text("The same fonts, folders, tags, ratings and notes on all your Macs. Turn a font on or off on one Mac and the others follow.")
                     }
                     if let message = setup.message { Text(message).foregroundStyle(.orange) }
                     if flow.blocked { Text("Something is still open or running in the main window. Finish it, then try again.").foregroundStyle(.orange) }
@@ -248,6 +248,19 @@ struct SyncSettings: View {
             }
             if problem != .folderMissing { LibrarySettingsRow() }
             personalFonts
+            Toggle(isOn: Binding(get: { model.activeSync }, set: { model.changeActiveSync($0) })) {
+                Text("Sync active fonts")
+                Text("Turn fonts on and off on this Mac when you change them on another Mac.")
+            }.disabled(waiting)
+            if !model.activePrompt.isEmpty {
+                LabeledContent {
+                    Button("Turn On") { model.followActive(approved: true) }
+                    Button { model.followActive(dismiss: true) } label: { Image(systemName: "xmark") }
+                } label: {
+                    Text("New active fonts")
+                    Text("\(model.activePrompt.count.plain) fonts were turned on on \(model.activeSender(model.activePrompt)).")
+                }.disabled(waiting)
+            }
         }
         if let problem { issue(problem) }
         Section("Macs") {

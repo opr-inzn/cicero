@@ -153,8 +153,9 @@ public enum ActivationRunner {
     public static func run(_ wishes: [String: UnsettledEntry], store: UserDataStore, engine: ActivationEngine,
                            current: () -> UserData, publish: (UserData) -> Void,
                            office: Bool? = nil, cleanup: [ActivationCleanup] = [],
-                           defaults: UserDefaults? = nil, recovering: Bool = false, staleOfficeOrigins: Set<String> = [], onlyInPlace: Bool = false,
+                           defaults: UserDefaults? = nil, recovering: Bool = false, intent: ActiveIntent? = nil, staleOfficeOrigins: Set<String> = [], onlyInPlace: Bool = false,
                            progress: (@Sendable (Int, Int) -> Void)? = nil) async -> ActivationOutcome {
+        let original = current().records
         var wishes = wishes
         var data = current()
         func failure() -> ActivationOutcome {
@@ -250,6 +251,12 @@ public enum ActivationRunner {
         }
         if latest.records != current().records, !(await save(latest)) { return failure() }
         result.records = latest.records
+        if let intent {
+            let paths = Set(wishes.keys).subtracting(result.failed)
+            let on = result.confirmedOn.intersection(paths).subtracting(original.inPlace)
+            let off = result.confirmedOff.intersection(paths).subtracting(original.temporary.keys)
+            await intent.record(on: on, off: off, engine: engine)
+        }
         return ActivationOutcome(result: result, saved: true, cleaned: cleaned)
     }
 }
@@ -316,11 +323,11 @@ extension ActivationEngine {
 
 extension ActivationRunner {
     @MainActor
-    public static func change(_ faces: [LibraryFace], on: Bool, named: [LibraryFace]? = nil, restoring earlier: ActivationRecords? = nil, store: UserDataStore, engine: ActivationEngine,
+    public static func change(_ faces: [LibraryFace], on: Bool, named: [LibraryFace]? = nil, restoring earlier: ActivationRecords? = nil, intent: ActiveIntent? = nil, store: UserDataStore, engine: ActivationEngine,
                               current: () -> UserData, publish: (UserData) -> Void) async -> ActivationResult {
         let before = current().records
         let plan = await engine.planChange(faces, on: on, records: before, restoring: earlier)
-        let outcome = await run(plan.wishes, store: store, engine: engine, current: current, publish: publish)
+        let outcome = await run(plan.wishes, store: store, engine: engine, current: current, publish: publish, intent: intent)
         let settled = outcome.result
         let done = on ? settled.confirmedOn : settled.confirmedOff
         var result = ActivationResult(records: current().records, succeeded: done.count, failed: settled.failed.sorted(), message: settled.message)

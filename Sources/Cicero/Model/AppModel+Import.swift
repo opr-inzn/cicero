@@ -449,7 +449,7 @@ extension AppModel {
                 let targets = Set((faces + more).map(\.face.path))
                 let leftovers = choices.removeCopies && scanned != nil ? imported.leftoverCopyOrigins : [:]
                 let plan = await ActivationRunner.importPlan(targets: targets, outgoing: activeOutgoing, placed: placed, leftovers: leftovers, known: Set(prepared.read))
-                let outcome = await model.applyWanted(plan.wishes, cleanup: plan.cleanup)
+                let outcome = await model.applyWanted(plan.wishes, cleanup: plan.cleanup, intent: model.activeIntent)
                 guard let outcome else { return }
                 if !outcome.result.failed.isEmpty || !plan.skipped.isEmpty {
                     model.showToast(String(localized: "Some fonts couldn’t be switched to the new copies. Their originals were kept."))

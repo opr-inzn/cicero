@@ -143,9 +143,9 @@ extension AppModel {
         return true
     }
 
-    func applyWanted(_ wishes: [String: UnsettledEntry], cleanup: [ActivationCleanup] = [], recovering: Bool = false) async -> ActivationOutcome? {
+    func applyWanted(_ wishes: [String: UnsettledEntry], cleanup: [ActivationCleanup] = [], recovering: Bool = false, intent: ActiveIntent? = nil) async -> ActivationOutcome? {
         let outcome = await ActivationRunner.run(wishes, store: store, engine: engine, current: { self.data },
-                                                 publish: publishActivation, cleanup: cleanup, defaults: .standard, recovering: recovering)
+                                                 publish: publishActivation, cleanup: cleanup, defaults: .standard, recovering: recovering, intent: intent)
         guard outcome.saved else {
             showToast(outcome.result.message)
             return nil
@@ -154,7 +154,7 @@ extension AppModel {
     }
 
     func runWantedActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil) async -> ActivationResult {
-        var result = await ActivationRunner.change(faces, on: true, named: named, store: store, engine: engine, current: { self.data }, publish: publishActivation)
+        var result = await ActivationRunner.change(faces, on: true, named: named, intent: activeIntent, store: store, engine: engine, current: { self.data }, publish: publishActivation)
         if result.failed.isEmpty {
             if let note { result.message += ". " + note }
         }
@@ -166,7 +166,7 @@ extension AppModel {
         if !data.records.sharedActivations.isEmpty {
             data.records.sharedActivations = data.records.sharedActivations.filter { $0.value.faces.isDisjoint(with: keys) }
         }
-        return await ActivationRunner.change(faces, on: false, store: store, engine: engine, current: { self.data }, publish: publishActivation)
+        return await ActivationRunner.change(faces, on: false, intent: activeIntent, store: store, engine: engine, current: { self.data }, publish: publishActivation)
     }
 
     func runWantedSwitch(_ switches: [CopySwitch], trashingCopies: Bool, temporarily: Bool = false) async -> ActivationResult {
@@ -184,7 +184,7 @@ extension AppModel {
             enqueue { model in
                 let records = model.data.records
                 let result = await model.runWantedActivation(faces, named: named, note: note)
-                model.finish(result, operation: operation, undo: model.undo(restoring: named ?? faces, result: result, records: records))
+                model.finish(result, operation: operation, undo: model.undo(restoring: named ?? faces, result: result, records: records, syncActive: true))
             }
         }
     }
@@ -331,7 +331,7 @@ extension AppModel {
         enqueue { model in
             let records = model.data.records
             let result = await model.runWantedDeactivation(faces)
-            model.finish(result, operation: operation, undo: model.undo(restoring: changing, result: result, records: records))
+            model.finish(result, operation: operation, undo: model.undo(restoring: changing, result: result, records: records, syncActive: true))
         }
     }
 
@@ -427,14 +427,14 @@ extension AppModel {
         }
     }
 
-    func undo(restoring faces: [LibraryFace], result: ActivationResult, records: ActivationRecords) -> (() -> Void)? {
+    func undo(restoring faces: [LibraryFace], result: ActivationResult, records: ActivationRecords, syncActive: Bool = false) -> (() -> Void)? {
         let failedFiles = FailedFiles(result, faces: faces, records: records)
         let changed = faces.filter { failedFiles.paths(of: $0).isEmpty }
         guard !changed.isEmpty else { return nil }
-        return { [weak self] in self?.restore(changed, records: records) }
+        return { [weak self] in self?.restore(changed, records: records, syncActive: syncActive) }
     }
 
-    func restore(_ earlier: [LibraryFace], records: ActivationRecords) {
+    func restore(_ earlier: [LibraryFace], records: ActivationRecords, syncActive: Bool) {
         let found = findAgain(earlier)
         guard !found.isEmpty else { return showToast(String(localized: "Couldn’t undo: these fonts are no longer in your library")) }
         var off: [LibraryFace] = [], app: [LibraryFace] = [], on: [LibraryFace] = [], untilQuit: [LibraryFace] = []
@@ -489,7 +489,7 @@ extension AppModel {
                         let key = face.face.familyName + "\u{0}" + face.face.postScriptName
                         wishes[face.face.path]?.after.append(contentsOf: onByStyle[key] ?? [])
                     }
-                    if let outcome = await model.applyWanted(wishes) {
+                    if let outcome = await model.applyWanted(wishes, intent: syncActive ? model.activeIntent : nil) {
                         failed += outcome.result.failed.sorted()
                         if !outcome.result.message.isEmpty, failure == nil { failure = outcome.result.message }
                     } else {

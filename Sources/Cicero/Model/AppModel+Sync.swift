@@ -509,6 +509,7 @@ extension AppModel: SyncHost {
         if syncStatus != .on { sharedWait = SharedFileWait() }
         else if previous != .on, wasOn { rescanQuietly() }
         await loadDecisions()
+        if hasActiveChanges && syncStatus == .on { followActive() }
         if action != .exchange, sync.question == nil { discardShareOffer() }
         if wasOn && !syncOn { data.pendingShare = nil }
         if syncOn { resumeShare() }

@@ -216,7 +216,11 @@ final class ClosedAppWriter: Writer {
     }
 
     private func change(_ faces: [LibraryFace], on: Bool) async throws -> ActivationResult {
-        let result = await ActivationRunner.change(faces, on: on, store: store, engine: engine, current: { self.data },
+        let support = environment.locations.support
+        let intent = SyncStore.isOn(support: support, data: data) ? ActiveIntent { edits, date in
+            if !SyncStore.publishActive(edits, at: date, data: self.data, support: support) { self.saveFailed = true }
+        } : nil
+        let result = await ActivationRunner.change(faces, on: on, intent: intent, store: store, engine: engine, current: { self.data },
                                                    publish: { self.data = $0 })
         guard !store.isReadOnly else { throw CommandError(.failed, store.readOnlyMessage) }
         activated = true

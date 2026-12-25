@@ -87,6 +87,11 @@ final class AppModel {
     @ObservationIgnored var downloadedToTurnOn = Set<String>()
     private(set) var hasScanned = false
     private(set) var scanProgress: ScanProgress?
+    var activeSync = true
+    var activePrompt = [ActiveFont]()
+    @ObservationIgnored var heldActive = Set<ActiveFont>()
+    @ObservationIgnored var checkingActive = false
+    @ObservationIgnored var hasActiveChanges = false
     var versions = SharedVersions()
     var versionDevice: String?
     var decisions = FontDecisions()
@@ -1174,6 +1179,7 @@ final class AppModel {
         versions = preparedVersions
         if libraryShared || !data.records.office.isEmpty { refreshSharedFiles(new) }
         checkVersions()
+        if hasActiveChanges { followActive() }
         if syncOn {
             unreadFonts = new.unreadShared
             heldFonts.formIntersection(unreadFonts)

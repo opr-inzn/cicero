@@ -74,7 +74,7 @@ final class AppSetWatcher {
         let changed = now.symmetricDifference(running)
         let opened = now.subtracting(running)
         running = now
-        if model.syncOn, !model.versionBlocks.isEmpty, !changed.isSubset(of: opened) { model.rescanQuietly() }
+        if model.syncOn, !model.versionBlocks.isEmpty || model.hasActiveChanges, !changed.isSubset(of: opened) { model.rescanQuietly() }
         let linked = Set((model.data.sets.flatMap(\.apps) + model.data.folders.flatMap(\.apps)).map(\.bundleID)).union(requested.keys)
         requested = requested.filter { now.contains($0.key) }
         if !opened.isDisjoint(with: linked) { untoldOnlineOnly.formUnion(onlineOnlyPaths(for: opened)) }
