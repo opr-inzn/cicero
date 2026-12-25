@@ -225,13 +225,13 @@ extension ActivationEngine {
                             try? fm.removeItem(at: copy)
                             throw CopyChange(name: name)
                         }
-                        originals[name] = stamp
                         guard SharedFontStamp(copy.path) == stamp else {
                             originals[name] = nil
                             try fm.removeItem(at: copy)
                             throw CopyChange(name: name)
                         }
                     }
+                    originals[name] = stamp
                     if index % 50 == 49 || index + 1 == files.count { report?(index + 1, files.count) }
                 }
                 try check()
@@ -239,7 +239,9 @@ extension ActivationEngine {
                 for (name, stamp) in originals {
                     try check()
                     let path = fontLibrary.appendingPathComponent(name).path
-                    guard SharedFontStamp(path, previous: stamp) == stamp else { throw CopyChange(name: name) }
+                    guard let checked = SharedFontStamp(path, previous: stamp), checked == stamp,
+                          checked.attributes.inode == stamp.attributes.inode,
+                          checked.attributes.modified == stamp.attributes.modified else { throw CopyChange(name: name) }
                 }
                 break
             } catch let change as CopyChange {
