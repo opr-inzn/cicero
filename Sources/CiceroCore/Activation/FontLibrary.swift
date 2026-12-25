@@ -490,9 +490,7 @@ extension ActivationEngine {
     }
 
     public static func sharedLibrary(in folder: URL) -> URL? {
-        func shared(_ url: URL) -> Bool {
-            (try? FileManager.default.attributesOfItem(atPath: SyncFolder(library: url).url.path)[.type] as? FileAttributeType) == .typeDirectory
-        }
+        func shared(_ url: URL) -> Bool { SyncPlace.hasMarker(url) }
         if shared(folder) { return folder }
         let children = (try? Reachability.listing { try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles) }) ?? []
         let matches = children.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true && shared($0) }.map { folder.appendingPathComponent($0.lastPathComponent, isDirectory: true) }

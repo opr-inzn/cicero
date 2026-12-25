@@ -12,6 +12,12 @@ public struct StoredSync: Codable, Sendable {
     var chosenLibrary: UUID?
     var heldRemovals: Set<String>?
     var leavingFrom: String?
+    var lastFolder: String?
+
+    func ownFile(in folder: URL) -> String? {
+        guard UUID(uuidString: session.device) != nil, lastFolder == nil || lastFolder == folder.path else { return nil }
+        return session.device + "." + SyncFolder.fileExtension
+    }
     var session: SyncSession
 }
 
@@ -98,6 +104,14 @@ public enum SyncStore {
 
     public static func hasRecord(support: URL) -> Bool {
         [fileName, pendingName].contains { FileManager.default.fileExists(atPath: url($0, support).path) }
+    }
+
+    public static func isShared(support: URL, data: UserData) -> Bool {
+        guard let root = data.fontLibrary?.url else { return false }
+        if isOn(support: support, data: data) { return true }
+        var own: String?
+        if case .session(_, let record) = read(fileName, support: support) { own = record.ownFile(in: root) }
+        return SyncPlace.isShared(root, ownFile: own)
     }
 
     public static func isOn(support: URL, data: UserData? = nil) -> Bool {

@@ -42,10 +42,10 @@ extension ActivationEngine {
             if damaged && fetch { return .problem(.damagedFile) }
             return .waiting
         }
-        func hasMarker(_ url: URL) -> Bool { isFolder(SyncFolder(library: url).url.path) }
+        func hasMarker(_ url: URL) -> Bool { SyncPlace.hasMarker(url) }
         func possible(_ url: URL) -> Bool {
-            url.lastPathComponent == "Cicero Library" || url.pathExtension == "icloud" ||
-            FontFormat.fileExtensions.contains(url.pathExtension.lowercased()) || Reachability.isOnlineOnly(url.path)
+            let file = url.pathExtension == "icloud" ? url.deletingPathExtension() : url
+            return file.lastPathComponent == "Cicero Library" || FontFormat.fileExtensions.contains(file.pathExtension.lowercased())
         }
         var info = stat()
         guard lstat(folder.path, &info) == 0 else { return .problem(errno == ENOENT ? .folderMissing : .noAccess) }
@@ -58,7 +58,7 @@ extension ActivationEngine {
         if let match = matches.first { return ready(folder.appendingPathComponent(match.lastPathComponent, isDirectory: true)) }
         if possible(folder) || items.contains(where: possible) { return .possible }
         for child in folders {
-            guard let contents = children(child), !contents.contains(where: possible) else { return .possible }
+            if let contents = children(child), contents.contains(where: possible) { return .possible }
         }
         return .ordinary
     }

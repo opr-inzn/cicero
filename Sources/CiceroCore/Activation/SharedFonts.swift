@@ -148,7 +148,7 @@ extension ActivationEngine {
     public func refreshSharedFiles(_ paths: Set<String>, records: ActivationRecords, scanned: Library? = nil, replacements: Set<String> = [], confirmed: Set<String> = []) async -> (records: ActivationRecords, failed: Set<String>, recheck: Set<String>) {
         guard let fontLibrary else { return (records, [], []) }
         let folder = SyncFolder(library: fontLibrary)
-        let shared = syncing || Self.isFolder(folder.url.path)
+        let shared = syncing || SyncPlace.isShared(fontLibrary, ownFile: ownSyncFile)
         func present() -> Bool {
             Self.diskIsThere(fontLibrary.path) && Self.isFolder(fontLibrary.path) && (!shared || Self.isFolder(folder.url.path))
         }

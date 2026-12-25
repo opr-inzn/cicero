@@ -82,6 +82,8 @@ public actor LibrarySync {
         return stored.session.device + "." + SyncFolder.fileExtension
     }
 
+    public func ownFile(in folder: URL) -> String? { stored?.ownFile(in: folder) }
+
     public var hasRecord: Bool { stored != nil }
     public var enabled: Bool { stored?.isOn == true }
     private let support: URL
@@ -202,6 +204,7 @@ public actor LibrarySync {
         if replacing {
             stored?.needsJoin = true
         }
+        stored?.lastFolder = leavingFrom ?? recorded?.fontLibrary?.path ?? old.lastFolder
         if old.heldRemovals != nil { recorded = nil }
         stored?.heldRemovals = nil
         stored?.isOn = false
@@ -437,6 +440,7 @@ public actor LibrarySync {
         case .failure(let problem): return failed(problem)
         }
         guard self.stored?.isOn == true, before == nil, var next = self.stored else { return Exchange(status: status) }
+        next.lastFolder = library.path
         guard !read.isEmpty || !next.hasWritten else { return failed(.folderMissing) }
         guard read.library.isEmpty || read.library == [next.library] else { return failed(.otherLibrary) }
 

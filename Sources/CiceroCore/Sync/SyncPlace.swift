@@ -28,21 +28,27 @@ public struct SyncPlace: Hashable, Sendable {
         return lstat(url.path, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR
     }
 
-    public static func hasMarker(_ url: URL) -> Bool { directory(SyncFolder(library: url).url) }
+    public static func hasMarker(_ url: URL) -> Bool {
+        directory(SyncFolder(library: url).url) && isShared(url, ownFile: nil)
+    }
 
     public static func isShared(_ library: URL, ownFile: String?) -> Bool {
-        let folder = SyncFolder(library: library)
-        var info = stat()
-        guard lstat(folder.url.path, &info) == 0 else {
-            return errno != ENOENT || !directory(library.resolvingSymlinksInPath())
+        Reachability.listing {
+            let folder = SyncFolder(library: library)
+            var info = stat()
+            guard lstat(folder.url.path, &info) == 0 else {
+                guard ownFile != nil else { return false }
+                return errno != ENOENT || !directory(library.resolvingSymlinksInPath()) || Reachability.isOnlineOnly(library.path)
+            }
+            guard info.st_mode & S_IFMT == S_IFDIR else { return true }
+            guard !Reachability.isOnlineOnly(folder.url.path),
+                  let entries = try? FileManager.default.contentsOfDirectory(atPath: folder.url.path) else { return ownFile != nil }
+            for entry in entries {
+                guard entry == ownFile || entry == ".DS_Store",
+                      lstat(folder.path(entry), &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return true }
+            }
+            return false
         }
-        guard info.st_mode & S_IFMT == S_IFDIR, !Reachability.isOnlineOnly(folder.url.path),
-              let entries = try? Reachability.listing({ try FileManager.default.contentsOfDirectory(atPath: folder.url.path) }) else { return true }
-        for entry in entries {
-            guard entry == ownFile || entry == ".DS_Store",
-                  lstat(folder.path(entry), &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return true }
-        }
-        return false
     }
 
     public static func displayPath(_ path: String, home: String = NSHomeDirectory()) -> String {
