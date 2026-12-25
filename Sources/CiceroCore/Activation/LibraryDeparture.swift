@@ -22,7 +22,8 @@ extension ActivationEngine {
         let folders = data.scannedFolders(appFolders: [])
         var destination = locations.defaultFontLibrary
         if roots.contains(destination.path) || !Self.canCopyToDefault(folders: folders, locations: locations) {
-            destination = Self.uniqueURL(for: destination.lastPathComponent, in: destination.deletingLastPathComponent())
+            destination = Self.uniqueURL(for: destination.lastPathComponent, in: destination.deletingLastPathComponent(),
+                                         taken: Set(roots.map { $0.lowercased() }))
             guard !roots.contains(destination.path), Self.canStartLibrary(at: destination, folders: folders, locations: locations) else {
                 throw CocoaError(.fileWriteUnknown)
             }

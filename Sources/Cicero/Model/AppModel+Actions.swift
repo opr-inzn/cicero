@@ -758,6 +758,10 @@ extension AppModel {
 
     func prepareLibraryForImport(_ files: [String], bulk: Bool = false, plan: ActivationEngine.CopyPlan? = nil,
                                  proposedFolder: URL? = nil) async -> ImportStart? {
+        guard !awaitingPrivateLibrary else {
+            showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done"))
+            return nil
+        }
         var start = ImportStart(engine: incomingEngine, plan: plan)
         if bulk {
             start.engine.appFontFolders = await Task.detached(priority: .userInitiated) { [library] in library.appFontFolders }.value
