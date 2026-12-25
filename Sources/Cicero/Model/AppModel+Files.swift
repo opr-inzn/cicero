@@ -618,39 +618,72 @@ extension AppModel {
             opened.note.installedAll ? self.showToast(String(localized: "\(names) installed and added to “\(place)”")) : say(String(localized: "\(names) added to “\(place)”"))
         }
         if !opened.folderAssignments.isEmpty {
-            let installedCopies = data.records.installedCopies
-            func matchingFamilies(_ originalPaths: Set<String>, names: Set<String>) -> [Family] {
-                let copyPaths = Set(installedCopies.filter { originalPaths.contains($0.value) }.keys)
-                let wanted = originalPaths.union(copyPaths)
-                return families.filter { family in
-                    family.faces.contains {
-                        wanted.contains($0.face.path) || $0.otherCopies.contains(where: wanted.contains) || names.contains($0.face.postScriptName)
+            var data = self.data
+            var matching = opened.folderAssignments.map { $0.groups.map { _ in [String]() } }
+            let groups = opened.folderAssignments.flatMap(\.groups)
+            var byPath = [String: [(Int, Int)]](minimumCapacity: groups.reduce(0) { $0 + $1.paths.count })
+            var byName = [String: [(Int, Int)]](minimumCapacity: groups.reduce(0) { $0 + $1.names.count })
+            var byCopy: [String: [(Int, Int)]] = [:]
+            for (index, assignment) in opened.folderAssignments.enumerated() {
+                for (group, found) in assignment.groups.enumerated() {
+                    let place = [(index, group)]
+                    byPath.merge(found.paths.lazy.map { ($0, place) }) { $0 + $1 }
+                    byName.merge(found.names.lazy.map { ($0, place) }) { $0 + $1 }
+                }
+            }
+            for (copy, original) in data.records.installedCopies {
+                if let places = byPath[original] { byCopy[copy] = places }
+            }
+            for family in families {
+                func match(_ places: [(Int, Int)]?) {
+                    for (index, group) in places ?? [] where matching[index][group].last != family.id { matching[index][group].append(family.id) }
+                }
+                for face in family.faces {
+                    match(byName[face.face.postScriptName])
+                    for path in [face.face.path] + face.otherCopies {
+                        match(byPath[path])
+                        match(byCopy[path])
                     }
                 }
             }
-            func ensureChildSet(named name: String, parentID: UUID) -> UUID {
-                if let existing = data.sets.first(where: { $0.parentID == parentID && $0.name == name }) {
-                    data.sidebar.collapsed.remove("set.\(parentID)")
-                    return existing.id
-                }
-                return data.addSet(named: name, parentID: parentID) ?? parentID
+            var children: [UUID: [String: UUID]] = [:]
+            for set in data.sets.reversed() {
+                if let parentID = set.parentID { children[parentID, default: [:]][set.name] = set.id }
             }
+            var holdsFolders: [UUID: Bool] = [:]
+            func ensureChildSet(named name: String, parentID: UUID) -> UUID {
+                if let existing = children[parentID]?[name] {
+                    data.sidebar.collapsed.remove("set.\(parentID)")
+                    return existing
+                }
+                let canHold = holdsFolders[parentID] ?? data.canHoldFolders(parentID)
+                holdsFolders[parentID] = canHold
+                guard canHold, let added = data.addSet(named: name) else { return parentID }
+                let index = data.sets.count - 1
+                data.sets[index].parentID = parentID
+                data.sidebar.collapsed.remove("set.\(parentID)")
+                children[parentID, default: [:]].merge([data.sets[index].name: added]) { first, _ in first }
+                return added
+            }
+            var members: [UUID: [String]] = [:]
             var firstCreated: UUID?
-            for assignment in opened.folderAssignments where data.sets.contains(where: { $0.id == assignment.parentID }) {
+            for (assignment, matching) in zip(opened.folderAssignments, matching) where data.sets.contains(where: { $0.id == assignment.parentID }) {
                 let rootID = assignment.rootName.map { ensureChildSet(named: $0, parentID: assignment.parentID) } ?? assignment.parentID
                 if firstCreated == nil { firstCreated = rootID }
-                for group in assignment.groups {
-                    let groupFamilies = matchingFamilies(group.paths, names: group.names)
-                    guard !groupFamilies.isEmpty else { continue }
+                for (group, groupFamilies) in zip(assignment.groups, matching) where !groupFamilies.isEmpty {
                     var targetID = rootID
                     if assignment.rootName != nil, !group.relativePath.isEmpty {
                         for part in group.relativePath.split(separator: "/") {
                             targetID = ensureChildSet(named: String(part), parentID: targetID)
                         }
                     }
-                    setMembership(true, for: groupFamilies, in: targetID)
+                    members[targetID, default: []] += groupFamilies
                 }
             }
+            for index in data.sets.indices {
+                if let families = members.removeValue(forKey: data.sets[index].id) { data.sets[index].add(families: families) }
+            }
+            if firstCreated != nil { self.data = data }
             if let firstCreated, let targetName = data.sets.first(where: { $0.id == opened.folderAssignments[0].parentID })?.name {
                 joins(targetName)
                 clearSearch()
