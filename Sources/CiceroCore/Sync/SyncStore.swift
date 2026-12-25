@@ -150,6 +150,35 @@ public enum SyncStore {
         return record.isOn
     }
 
+    public static func prepareSyncFolder(_ root: URL, support: URL, data: UserData) -> Bool {
+        let folder = SyncFolder(library: root).url
+        let madeRoot = mkdir(root.path, 0o755) == 0
+        defer { if madeRoot { _ = rmdir(root.path) } }
+        let madeFolder = mkdir(folder.path, 0o755) == 0
+        defer { if madeFolder { _ = rmdir(folder.path) } }
+        var info = stat()
+        guard lstat(folder.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
+              (try? SyncFolder(library: root).names()) == [] else { return false }
+        let record = url(fileName, support)
+        if lstat(record.path, &info) == 0 && info.st_mode & S_IFMT != S_IFREG { return false }
+        if case .newer = read(fileName, support: support) { return false }
+        var trial = StoredSync(library: UUID(), session: SyncSession())
+        trial.lastFolder = root.path
+        trial.session.record(data)
+        do {
+            let bytes = try SyncFile.packed(JSONEncoder().encode(trial))
+            let probe = ".check-" + UUID().uuidString
+            let local = url(probe, support)
+            try bytes.write(to: local, options: .withoutOverwriting)
+            defer { try? FileManager.default.removeItem(at: local) }
+            guard UserDataStore.syncToDisk(local) else { return false }
+            let remote = url(probe, folder)
+            try Data(count: bytes.count).write(to: remote, options: .withoutOverwriting)
+            defer { try? FileManager.default.removeItem(at: remote) }
+            return UserDataStore.syncToDisk(remote)
+        } catch { return false }
+    }
+
     public static func prepareForReplace(_ data: UserData, support: URL) -> Bool {
         switch load(for: data, support: support) {
         case .none, .damaged: return true

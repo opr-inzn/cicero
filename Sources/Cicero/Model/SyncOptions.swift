@@ -299,6 +299,14 @@ import CiceroCore
                         message = found.isEmpty ? String(localized: "Couldn’t turn on sync. Try again.") : String(localized: "Choose one of the libraries inside this folder.")
                         return
                     }
+                    let data = model.data
+                    guard let writable: Bool = await check({
+                        SyncStore.prepareSyncFolder(root, support: locations.support, data: data)
+                    }) else { return }
+                    guard writable, model.canStartSync, model.data == data, !model.syncOn else {
+                        message = model.syncMessage(for: .cantWrite)
+                        return
+                    }
                     guard await model.transfer(paths, intoLibrary: true, destination: root) else {
                         if !model.transferCancelled { message = String(localized: "Couldn’t move the fonts. Check both folders and the free space, then try again.") }
                         return
