@@ -71,7 +71,7 @@ extension AppModel {
                 var placed: [String: String] = [:]
                 if !paths.isEmpty {
                     let task = Task { [engine, records, active] in
-                        try await engine.transferFonts(paths, intoLibrary: intoLibrary, active: active, office: true, records: records, returning: returning, offer: offer) { done, total in
+                        try await engine.transferFonts(paths, intoLibrary: intoLibrary, active: active, office: true, records: records, returning: returning, offer: offer, leaving: { await model.sync.removing }) { done, total in
                             Task { @MainActor in
                                 if model.transferProgress != nil, sharing == nil || model.data.pendingShare == sharing {
                                     model.transferProgress = WorkProgress(done: done, total: total)
@@ -109,10 +109,11 @@ extension AppModel {
                     model.data.fontFiles = before.fontFiles
                     model.data.fontLibraryPath = before.fontLibraryPath
                     model.data.installsIntoFontLibrary = before.installsIntoFontLibrary
-                    if await model.saveSync() { _ = await engine.finishTransfer(records: before.records) }
+                    if await model.saveSync(), !model.sync.removing { _ = await engine.finishTransfer(records: before.records) }
                     model.showToast(String(localized: "Couldn’t save the move. Check the disk and reopen Cicero."))
                     return
                 }
+                guard !model.sync.removing else { return }
                 guard await engine.finishTransfer(records: records) else {
                     model.data.pendingShare?.paused = true
                     model.showToast(String(localized: "Couldn’t finish saving the move. Check the disk and reopen Cicero."))
@@ -147,7 +148,7 @@ extension AppModel {
                 }
                 succeeded = true
             } catch {
-                if await engine.finishTransfer(records: model.data.records), destination != nil, let root, engine.hasLibraryMove {
+                if !model.sync.removing, await engine.finishTransfer(records: model.data.records), destination != nil, let root, engine.hasLibraryMove {
                     _ = await engine.finishLibraryMove(libraryPath: root.path, records: model.data.records)
                 }
                 if (error as? CocoaError)?.code == .fileWriteNoPermission,
@@ -193,6 +194,7 @@ extension AppModel {
 
     private func presentTransfer(_ paths: Set<String>, title: String, intoLibrary: Bool, returning: [String: String], offer: JoinOffer?) {
         let alert = NSAlert()
+        let libraryRoot = data.fontLibrary?.path
         let approvedRoot = sharedRoot
         let shared = approvedRoot != nil
         if shared {
@@ -224,7 +226,10 @@ extension AppModel {
         alert.addButton(withTitle: syncOn ? button : String(localized: "Move"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         if alert.runModal() == .alertFirstButtonReturn {
-            Task { _ = await transfer(paths, intoLibrary: intoLibrary, approvedRoot: approvedRoot, returning: returning, offer: offer) }
+            Task {
+                guard libraryRoot == data.fontLibrary?.path else { return sharingChanged() }
+                _ = await transfer(paths, intoLibrary: intoLibrary, approvedRoot: approvedRoot, returning: returning, offer: offer)
+            }
         }
     }
 }

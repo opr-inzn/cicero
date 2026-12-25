@@ -450,6 +450,7 @@ public struct ActivationResult: Sendable {
 }
 
 public struct TrashPlan: Sendable, Identifiable {
+    public fileprivate(set) var libraryRoot: String?
     public let id = UUID()
     public var title: String
     public var paths: [String]
@@ -1026,6 +1027,7 @@ public struct ActivationEngine: Sendable {
     }
 
     private func prepareTrash(_ plan: inout TrashPlan, in library: Library, office: [String: OfficeCopy]) {
+        plan.libraryRoot = fontLibrary?.path
         for path in plan.paths {
             if library.unavailableOfficeSources.contains(path) { plan.officeSources[path] = office[path] }
             plan.stamps[path] = library.sharedStamps[path]
@@ -1056,6 +1058,10 @@ public struct ActivationEngine: Sendable {
     public func moveToTrash(_ plan: TrashPlan, records: ActivationRecords) async -> ActivationResult {
         var records = records
         var plan = plan
+        guard plan.libraryRoot == fontLibrary?.path else {
+            return ActivationResult(records: records, succeeded: 0, failed: plan.paths,
+                                    message: String(localized: "The library’s sharing status changed. Try again."))
+        }
         if !syncing, let fontLibrary, plan.paths.contains(where: isInFontLibrary), SyncPlace.isShared(fontLibrary, ownFile: ownSyncFile) {
             return ActivationResult(records: records, succeeded: 0, failed: plan.paths,
                                     message: String(localized: "The library is now shared. Check it before moving files to the Trash."))

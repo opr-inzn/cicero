@@ -179,7 +179,8 @@ extension AppModel {
     }
 
     func runWantedSwitch(_ switches: [CopySwitch], trashingCopies: Bool, temporarily: Bool = false) async -> ActivationResult {
-        await ActivationRunner.switchVersions(switches, trashingCopies: trashingCopies, store: store, engine: engine,
+        guard !awaitingPrivateLibrary else { return removalInProgress(switches.flatMap { $0.others + [$0.target].compactMap { $0 } }) }
+        return await ActivationRunner.switchVersions(switches, trashingCopies: trashingCopies, store: store, engine: engine,
                                               current: { self.data }, publish: publishActivation, temporarily: temporarily)
     }
 
@@ -244,9 +245,14 @@ extension AppModel {
     }
 
     private func performTemporaryActivation(_ faces: [LibraryFace], note: String? = nil) {
+        let root = data.fontLibrary?.path
         afterDownloading(faces.map(\.face.path), to: .turnOn) { [self] in
             let operation = expect(faces, at: .on)
             enqueue { model in
+                guard !model.awaitingPrivateLibrary, root == model.data.fontLibrary?.path else {
+                    model.finish(model.removalInProgress(faces), operation: operation)
+                    return
+                }
                 let records = model.data.records
                 var result = await model.engine.activateTemporarily(faces, records: records)
                 if let note, result.failed.isEmpty, !result.message.isEmpty {
@@ -263,17 +269,23 @@ extension AppModel {
             guard !plan.styles.isEmpty else { return showToast(note) }
             return performActivation(plan.styles, note: note)
         }
-        ask { $0.locationSwitchPrompt = LocationSwitchRequest(source: source, plan: plan) }
+        let request = LocationSwitchRequest(libraryRoot: data.fontLibrary?.path, source: source, plan: plan)
+        ask { $0.locationSwitchPrompt = request }
     }
 
     func confirmLocationSwitch(_ request: LocationSwitchRequest) {
         afterDownloading(request.plan.switches.compactMap(\.target?.face.path), to: .turnOn) { [self] in
+            guard request.libraryRoot == data.fontLibrary?.path else { return sharingChanged() }
             let operation = expect(request.plan.styles, at: .on)
             let restoring = request.plan.styles + request.plan.others
             let lockedNote = request.plan.locked.isEmpty
                 ? nil
                 : activeCopyMessage(for: request.plan.locked.map(\.face), copies: request.plan.locked.flatMap(\.copies))
             enqueue { model in
+                guard request.libraryRoot == model.data.fontLibrary?.path else {
+                    model.finish(model.removalInProgress(request.plan.styles), operation: operation)
+                    return
+                }
                 let records = model.data.records
                 var result = await model.runWantedSwitch(request.plan.switches, trashingCopies: false)
                 if result.failed.isEmpty, result.message.isEmpty {
@@ -581,7 +593,7 @@ extension AppModel {
         guard !refusesWhileReading() else { return }
         let plan = CopyChooser.plan(source, records: data.records, library: library)
         guard !plan.isEmpty else { return showToast(String(localized: "Already using the copies from \(source.name)")) }
-        let request = CopySwitchRequest(source: source.name, plan: plan)
+        let request = CopySwitchRequest(libraryRoot: data.fontLibrary?.path, source: source.name, plan: plan)
         if plan.alsoTurnsOff.isEmpty {
             confirmCopySwitch(request)
         } else {
@@ -591,8 +603,13 @@ extension AppModel {
 
     func confirmCopySwitch(_ request: CopySwitchRequest) {
         afterDownloading(request.plan.switches.compactMap(\.target?.face.path), to: .turnOn) { [self] in
+            guard request.libraryRoot == data.fontLibrary?.path else { return sharingChanged() }
             let operation = expect(request.plan.styles, at: .on)
             enqueue { model in
+                guard request.libraryRoot == model.data.fontLibrary?.path else {
+                    model.finish(model.removalInProgress(request.plan.styles), operation: operation)
+                    return
+                }
                 var result = await model.runWantedSwitch(request.plan.switches, trashingCopies: true, temporarily: model.data.activatesTemporarily)
                 if result.failed.isEmpty, result.message.isEmpty {
                     result.message = request.plan.leavesOtherCopiesOn
@@ -1161,6 +1178,7 @@ extension AppModel {
         guard !store.isReadOnly, !refusesWhileReading() else { return }
         let shared = trashSharedRoot
         enqueue { model in
+            guard !model.sync.removing, model.data.fontLibrary?.path == plan.libraryRoot else { return model.sharingChanged() }
             let touchesLibrary = plan.paths.contains(where: model.engine.isInFontLibrary)
             let required = Set(plan.sharedPlaceholders).union(plan.officeSources.keys)
             if !required.isEmpty {

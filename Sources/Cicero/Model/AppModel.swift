@@ -2124,12 +2124,14 @@ struct DropLocation: Equatable {
 }
 
 struct CopySwitchRequest: Identifiable {
+    let libraryRoot: String?
     let id = UUID()
     var source: String
     var plan: CopySwitchPlan
 }
 
 struct LocationSwitchRequest: Identifiable {
+    let libraryRoot: String?
     let id = UUID()
     var source: String
     var plan: LocationSwitchPlan
@@ -2142,6 +2144,7 @@ struct OpenAppsReplacePrompt: Identifiable {
 }
 
 struct DuplicatePrompt: Identifiable {
+    let libraryRoot: String?
     let id = UUID()
     var paths: [String]
     var duplicates: [AddedDuplicate]

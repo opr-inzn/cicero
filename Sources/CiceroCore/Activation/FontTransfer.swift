@@ -83,6 +83,7 @@ extension ActivationEngine {
     @concurrent
     public func transferFonts(_ paths: Set<String>, intoLibrary: Bool, active: Set<String>, office: Bool,
                               records: ActivationRecords, returning: [String: String] = [:], offer: JoinOffer? = nil,
+                              leaving: @escaping @Sendable () async -> Bool = { false },
                               progress: @escaping @Sendable (Int, Int) -> Void) async throws -> ActivationResult {
         guard let fontLibrary, await finishTransfer(records: records) else { throw CocoaError(.fileWriteUnknown) }
         try? FileManager.default.removeItem(at: locations.support.appendingPathComponent("office.json"))
@@ -320,7 +321,7 @@ extension ActivationEngine {
             result.records.transfer = plan.id
             return result
         } catch is JoinOffer.Interrupted { throw JoinOffer.Interrupted() } catch {
-            _ = await finishTransfer(records: records)
+            if !(await leaving()) { _ = await finishTransfer(records: records) }
             throw error
         }
     }
@@ -364,7 +365,9 @@ extension ActivationEngine {
         guard Self.exists(transferNote.path) else { return true }
         guard let data = try? Data(contentsOf: transferNote) else { return false }
         guard let plan = try? JSONDecoder().decode(FontTransfer.self, from: data) else {
-            return !departing && (try? recoverTransfer()) != nil
+            if !departing { return (try? recoverTransfer()) != nil }
+            let damaged = Self.uniqueURL(for: "Damaged font-transfer.json", in: locations.support)
+            return Self.renameExclusively(transferNote.path, to: damaged.path)
         }
         if let staging = plan.staging {
             guard let owner = try? OfficeCopy.identity(locations.support) else { return false }
