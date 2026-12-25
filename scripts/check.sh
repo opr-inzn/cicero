@@ -74,8 +74,12 @@ else
     echo "No baseline yet: run with --save to make one."
 fi
 if [[ -n "$SAVE" ]]; then
-    cp "$PROBES" "$BASELINE"
-    echo "Saved the baseline: $BASELINE"
+    if grep -q "^perf " "$PROBES" && cp "$PROBES" "$BASELINE"; then
+        echo "Saved the baseline: $BASELINE"
+    else
+        echo "FAIL: couldn't save the baseline (the probes: $PROBES)"
+        STATUS=1
+    fi
 fi
 
 if [[ -n "$APP" ]]; then

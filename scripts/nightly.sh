@@ -50,7 +50,11 @@ if [[ -n "$LAST_NIGHTLY" ]]; then
     fi
 fi
 LAST=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD)
-if git diff --quiet "$LAST" HEAD -- . ':!Resources/Info.plist' ':!CHANGELOG.md' ':!help/version-history.md'; then
+without_version() { git show "$1:Resources/Info.plist" | plutil -convert xml1 -o - - | awk '/<key>CFBundle(ShortVersionString|Version)<\/key>/ { getline; next } { print }'; }
+PLIST_BEFORE=$(without_version "$LAST")
+PLIST_NOW=$(without_version HEAD)
+if git diff --quiet "$LAST" HEAD -- . ':!Resources/Info.plist' ':!CHANGELOG.md' ':!help/version-history.md' &&
+    [[ "$PLIST_BEFORE" == "$PLIST_NOW" ]]; then
     echo "No nightly: since $LAST, only the version, the notes or the version history changed."
     exit 0
 fi
@@ -90,8 +94,8 @@ for TAG in $OLD; do
     SAVED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
     if ROWS=$(gh release view "$TAG" --json assets --jq ".assets[] | [\"$SAVED\", \"$TAG\", .name, .downloadCount] | @tsv") &&
         { [[ -f "$COUNTS" ]] || printf 'saved\trelease\tfile\tdownloads\n' > "$COUNTS"; } &&
-        { [[ -z "$ROWS" ]] || printf '%s\n' "$ROWS" >> "$COUNTS"; } &&
         gh release delete "$TAG" --yes; then
+        [[ -z "$ROWS" ]] || printf '%s\n' "$ROWS" >> "$COUNTS" || printf 'Not saved in %s:\n%s\n' "$COUNTS" "$ROWS" >&2
         echo "Deleted the GitHub release of $TAG. Its tag stays."
     else
         echo "Couldn't delete the GitHub release of $TAG." >&2
