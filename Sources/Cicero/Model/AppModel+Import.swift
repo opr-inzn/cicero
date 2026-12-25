@@ -437,20 +437,23 @@ extension AppModel {
                 } else {
                     nil as AppModel.PreparedScan?
                 }
+                let targets = Set((applied.faces + applied.more).map(\.face.path))
+                let leftovers = choices.removeCopies && scanned != nil ? imported.leftoverCopyOrigins : [:]
+                let plan = await ActivationRunner.importPlan(targets: targets, outgoing: activeOutgoing, placed: placed, leftovers: leftovers, known: Set(prepared.read))
+                guard var updated = await ActivationRunner.prepareImport(plan.wishes, in: applied.updated, store: model.store, engine: model.engine, intent: intent) else {
+                    model.showToast(String(localized: "Couldn’t back up the setup. Check disk space and permissions."))
+                    return
+                }
                 guard model.dataRevision == revision else { continue }
+                guard !model.store.isReadOnly else { return }
                 var result = applied.result
-                let faces = applied.faces, more = applied.more
                 #if CICERO_MEASURE
                 let publishMeasure = Measurements.begin("import.publish")
                 #endif
-                var updated = applied.updated
                 updated.sidebar.mergeImportChanges(from: baseData.sidebar, current: model.data.sidebar)
                 model.applyImported(data: updated, scanned: applied.visible, versions: applied.versions ?? SharedVersions(), prepared: preparedScan,
                                     changes: applied.changes, tagDots: applied.tagDots, hasGroupChange: applied.hasGroupChange)
-                let targets = Set((faces + more).map(\.face.path))
-                let leftovers = choices.removeCopies && scanned != nil ? imported.leftoverCopyOrigins : [:]
-                let plan = await ActivationRunner.importPlan(targets: targets, outgoing: activeOutgoing, placed: placed, leftovers: leftovers, known: Set(prepared.read))
-                let outcome = await model.applyWanted(plan.wishes, cleanup: plan.cleanup, intent: intent)
+                let outcome = await model.applyWanted(plan.wishes, cleanup: plan.cleanup, intent: intent, publishedImport: true)
                 guard let outcome else { return }
                 if !outcome.result.failed.isEmpty || !plan.skipped.isEmpty {
                     model.showToast(String(localized: "Some fonts couldn’t be switched to the new copies. Their originals were kept."))

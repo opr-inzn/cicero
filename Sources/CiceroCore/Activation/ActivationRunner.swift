@@ -149,11 +149,37 @@ public enum ActivationRunner {
         return failed.subtracting(candidates)
     }
 
+    private static func stage(_ wishes: [String: UnsettledEntry], in data: inout UserData, engine: ActivationEngine, office: Bool?) {
+        let previous = data.records
+        data.records.unsettled.merge(wishes) { _, latest in latest }
+        if let office { data.records.pendingOffice = office }
+        for path in wishes.keys where data.records.unsettled[path]?.wantOn == true {
+            let copied = previous.office[path] != nil
+            let new = !previous.inPlace.contains(path) && !copied
+            let wantsCopy = engine.forcedOffice ?? (copied || (new && engine.isInFontLibrary(path)))
+            let useCopy = wishes[path]?.useCopy ?? office ?? wantsCopy
+            data.records.unsettled[path]?.useCopy = useCopy
+            if new, useCopy, office == nil, engine.forcedOffice == nil {
+                data.records.unsettled[path]?.allowInPlace = true
+            }
+        }
+    }
+
+    @concurrent public static func prepareImport(_ wishes: [String: UnsettledEntry], in imported: UserData,
+                                                 store: UserDataStore, engine: ActivationEngine, intent: ActiveIntent?) async -> UserData? {
+        guard !wishes.isEmpty else { return imported }
+        guard await store.prepareForActivation() else { return nil }
+        var data = imported
+        let captured = await intent?.capture(wishes, records: data.records, engine: engine) ?? wishes
+        stage(captured, in: &data, engine: engine, office: nil)
+        return data
+    }
+
     @MainActor
     public static func run(_ wishes: [String: UnsettledEntry], store: UserDataStore, engine: ActivationEngine,
                            current: () -> UserData, publish: (UserData) -> Void,
                            office: Bool? = nil, cleanup: [ActivationCleanup] = [],
-                           defaults: UserDefaults? = nil, recovering: Bool = false, intent: ActiveIntent? = nil, staleOfficeOrigins: Set<String> = [], onlyInPlace: Bool = false,
+                           defaults: UserDefaults? = nil, recovering: Bool = false, intent: ActiveIntent? = nil, publishedImport: Bool = false, staleOfficeOrigins: Set<String> = [], onlyInPlace: Bool = false,
                            progress: (@Sendable (Int, Int) -> Void)? = nil) async -> ActivationOutcome {
         var wishes = wishes
         var data = current()
@@ -188,7 +214,12 @@ public enum ActivationRunner {
             guard await save(data) else { return failure() }
             data = current()
         }
-        if !wishes.isEmpty || office != nil {
+        if publishedImport {
+            guard await store.flushDurably() else {
+                store.markReadOnly(String(localized: "Cicero couldn’t confirm the save. Check the disk and reopen Cicero before making more changes."))
+                return failure()
+            }
+        } else if !wishes.isEmpty || office != nil {
             guard await store.prepareForActivation() else { return failure() }
             data = current()
             if onlyInPlace {
@@ -200,18 +231,7 @@ public enum ActivationRunner {
                 data = current()
             }
             let previous = data.records
-            data.records.unsettled.merge(wishes) { _, latest in latest }
-            if let office { data.records.pendingOffice = office }
-            for path in wishes.keys where data.records.unsettled[path]?.wantOn == true {
-                let copied = previous.office[path] != nil
-                let new = !previous.inPlace.contains(path) && !copied
-                let wantsCopy = engine.forcedOffice ?? (copied || (new && engine.isInFontLibrary(path)))
-                let useCopy = wishes[path]?.useCopy ?? office ?? wantsCopy
-                data.records.unsettled[path]?.useCopy = useCopy
-                if new, useCopy, office == nil, engine.forcedOffice == nil {
-                    data.records.unsettled[path]?.allowInPlace = true
-                }
-            }
+            stage(wishes, in: &data, engine: engine, office: office)
             guard await save(data, previous: previous) else { return failure() }
         }
         let pending = recovering ? data.records.unsettled : data.records.unsettled.filter { wishes[$0.key] != nil }
