@@ -94,7 +94,11 @@ struct ImportSheet: View {
             let fresh = await model.reread(prompt)
             guard !Task.isCancelled else { return }
             isRereading = false
-            guard let fresh else { return }
+            guard let fresh else {
+                model.showToast(String(localized: "Couldn’t read FontBase’s library again. Try importing it again"))
+                dismiss()
+                return
+            }
             let before = prompt.library
             let defaults = ImportChoices(for: fresh.library)
             let oldSets = Set(before.sets.map(\.id))
