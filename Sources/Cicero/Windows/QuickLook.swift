@@ -158,7 +158,6 @@ final class QuickLook {
         content.sizingOptions = []
         panel.contentView = content
         let center = NotificationCenter.default
-        for observer in panelObservers { center.removeObserver(observer) }
         panelObservers = [
             center.addObserver(forName: NSWindow.willCloseNotification, object: panel, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.close() }

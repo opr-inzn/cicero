@@ -1066,8 +1066,7 @@ struct FlowLayout: Layout {
     private func lines(of children: [Child], width: CGFloat) -> [Line] {
         var lines: [Line] = []
         for (index, child) in children.enumerated() {
-            let gap = lines.last.map { $0.children.isEmpty ? 0 : spacing } ?? 0
-            if lines.isEmpty || (lines[lines.count - 1].width > 0 && lines[lines.count - 1].width + gap + child.size.width > width) {
+            if lines.isEmpty || (lines[lines.count - 1].width > 0 && lines[lines.count - 1].width + spacing + child.size.width > width) {
                 lines.append(Line())
             }
             var line = lines.removeLast()

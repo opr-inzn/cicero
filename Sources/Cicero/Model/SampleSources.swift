@@ -50,7 +50,7 @@ final class SampleSources {
     func article(in language: String) async throws -> WikipediaArticle {
         let article = try await Wikipedia.randomArticle(in: language)
         if !macLanguages.contains(language) {
-            recent = Array(([language] + recent.filter { $0 != language && !macLanguages.contains($0) }).prefix(3))
+            recent = Array(([language] + recent.filter { $0 != language }).prefix(3))
         }
         fetched = Array(([(article, article.opening)] + fetched).prefix(16))
         return article

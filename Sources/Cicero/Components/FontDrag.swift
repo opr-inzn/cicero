@@ -110,7 +110,7 @@ private struct Flock {
 
     func gatherState(for flight: Flight, elapsed: CFTimeInterval) -> (progress: CGFloat, alpha: CGFloat, scale: CGFloat) {
         let delay = min(Double(flight.order) * 0.011, 0.055)
-        let span = max(Self.liftDuration - delay, 0.01)
+        let span = Self.liftDuration - delay
         let raw = CGFloat(min(max((elapsed - delay) / span, 0), 1))
         let eased = Self.springEase(raw)
         let fadeIn = Self.smoothstep(raw / 0.22)
@@ -245,12 +245,11 @@ final class FontDragSource: NSObject, NSDraggingSource {
         draggedPaths.contains(url.path)
     }
 
-    func begin(_ entries: [Entry], front: Int = 0, from start: CGPoint, leftOut: (() -> Int)? = nil, report: @escaping (Int) -> Void = { _ in }) {
+    func begin(_ entries: [Entry], front: Int, from start: CGPoint, leftOut: (() -> Int)? = nil, report: @escaping (Int) -> Void = { _ in }) {
         guard start != started, !entries.isEmpty, let event = NSApp.currentEvent, event.type == .leftMouseDragged,
               let window = event.window, let view = window.contentView else { return }
         let isDark = view.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let point = event.locationInWindow
-        let front = entries.indices.contains(front) ? front : 0
         guard let flock = flock(entries, front: front, grabbedAt: start, pointer: point, in: window, dark: isDark),
               let rest = flock.rest() else { return }
         let corner = view.convert(NSRect(x: point.x + flock.frontSize.width / 2 - 1, y: point.y + flock.frontSize.height / 2 - 1, width: 1, height: 1), from: nil)
@@ -481,7 +480,7 @@ final class FontDragSource: NSObject, NSDraggingSource {
         for (item, start) in zip(back.stage.layers, back.from) {
             item.container.isHidden = false
             let delay = item.flight.isFront ? 0 : min(Double(item.flight.order + 1) * 0.009, 0.045)
-            let span = max(back.duration - delay, 0.01)
+            let span = back.duration - delay
             let raw = CGFloat(min(max((elapsed - delay) / span, 0), 1))
             let eased = Flock.springEase(raw)
             let p = start.progress * (1 - eased)
@@ -489,7 +488,7 @@ final class FontDragSource: NSObject, NSDraggingSource {
             let landX = item.flight.row.midX + shiftX
             let center = CGPoint(x: landX + (target.x - landX) * p,
                                  y: item.flight.row.midY + (target.y - item.flight.row.midY) * p)
-            let fadeT = Flock.smoothstep((raw - back.fadeStart) / max(1 - back.fadeStart, 0.01))
+            let fadeT = Flock.smoothstep((raw - back.fadeStart) / (1 - back.fadeStart))
             let settleAlpha = 1 - fadeT
             let settleScale = 1 - 0.04 * fadeT
             item.container.position = back.stage.position(of: center, in: back.window)

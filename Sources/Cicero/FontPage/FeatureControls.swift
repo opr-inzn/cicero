@@ -496,8 +496,6 @@ final class FeatureSampleStore {
     }
 
     func wait(for face: FontFace, shown: [FeatureSamples.Shown], timeout: Duration) async {
-        let key = FileFace(face)
-        if ready[key] != nil { return }
         guard let task = start(for: face, shown: shown) else { return }
         let (ended, end) = AsyncStream.makeStream(of: Void.self)
         let done = Task {

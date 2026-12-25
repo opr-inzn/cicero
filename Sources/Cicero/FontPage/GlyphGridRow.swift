@@ -231,7 +231,7 @@ final class CellPopover: NSObject, NSPopoverDelegate {
                 self?.close(animated: false)
             }
         })
-        monitor = monitor ?? NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel, .leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel, .leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
             guard let self, let shown = self.shown else { return event }
             if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) {
                 if event.window != nil, event.window === shown.host.view.window { return event }

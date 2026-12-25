@@ -115,12 +115,6 @@ final class Updates {
         }
         track = Channels.getsNightlies ? .nightly : .stable
         channels.owner = self
-        #if CICERO_DEV
-        if let preview = ProcessInfo.processInfo.environment["CICERO_PREVIEW_UPDATE"], !preview.isEmpty {
-            readyVersion = preview
-            readyNotes = ReleaseNotes.bundled?.first?.notes
-        }
-        #endif
         guard isAvailable else { return }
         controller.startUpdater()
         if checksAutomatically, controller.updater.canCheckForUpdates {

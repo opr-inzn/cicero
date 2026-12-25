@@ -565,7 +565,7 @@ private final class TintMenuView: NSView {
             item.state = index == chosen ? .on : .off
             menu.addItem(item)
         }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: isFlipped ? bounds.maxY + 4 : -4), in: self)
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: -4), in: self)
     }
 
     @objc private func chooseTint(_ item: NSMenuItem) {

@@ -121,7 +121,6 @@ extension AppModel {
         listReturn = nil
         listReturnPage = nil
         selectSidebarItems(items.isEmpty ? [.all] : items)
-        if selection == nil { selection = .all }
         similarFamilyID = nil
         documentList = nil
         externalSimilar = nil

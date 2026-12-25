@@ -37,7 +37,7 @@ extension TagColor {
 
     private static let menuImages: [TagColor: NSImage] = Dictionary(uniqueKeysWithValues: allCases.map { ($0, .menuDot(NSColor($0.color))) })
 
-    var menuImage: NSImage { Self.menuImages[self] ?? .menuDot(NSColor(color)) }
+    var menuImage: NSImage { Self.menuImages[self]! }
 }
 
 extension NSImage {

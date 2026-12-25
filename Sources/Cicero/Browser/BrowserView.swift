@@ -46,7 +46,7 @@ struct BrowserView: View {
             if isEmpty || emptyFocused {
                 // Focusable on the canvas instead of EmptyBrowser so switching empty-state branches never tears down the focused view and hands the cursor to search.
                 Color.canvas
-                    .focusable(isEmpty || emptyFocused)
+                    .focusable()
                     .focused($emptyFocused)
                     .focusEffectDisabled()
                     .modifier(TakesStartFocus(focused: $emptyFocused, isEmptyState: true))

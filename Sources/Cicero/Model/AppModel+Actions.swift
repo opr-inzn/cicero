@@ -2182,10 +2182,8 @@ extension AppModel {
 
     private func unorderedRows(for section: SidebarSection) -> [SidebarRow] {
         switch section {
-        case .folders:
-            return topLevelLocationRows
-        case .sets:
-            return folderRows(expandedOnly: false)
+        case .folders, .sets:
+            return []
         case .tags:
             return data.tags.map { SidebarRow(key: "tag.\($0)", title: $0, icon: SidebarSection.tags.icon, item: .tag($0), color: data.tagColors[$0]) }
         case .foundries:
@@ -2401,8 +2399,6 @@ extension AppModel {
 
     private func isShown(_ row: SidebarRow) -> Bool {
         switch row.item {
-        case .subfolder(let id, _):
-            return isVisible("folder.\(id)")
         case .set(let id):
             return isVisible(row.key) && data.ancestorIDs(ofSet: id).allSatisfy { isVisible("set.\($0)") }
         case .smartSet(let id):

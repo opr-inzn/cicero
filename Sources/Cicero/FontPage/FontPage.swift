@@ -1257,7 +1257,6 @@ private final class StyleSelection {
         clicks += 1
         let modifiers = NSEvent.modifierFlags
         if modifiers.contains(.shift), !ids.isEmpty, let anchor, let start = order.firstIndex(of: anchor), let end = order.firstIndex(of: id) {
-            if !base.isSubset(of: ids) { base = [] }
             ids = base.union(order[min(start, end)...max(start, end)])
         } else if modifiers.contains(.command) || modifiers.contains(.shift) {
             var next = ids

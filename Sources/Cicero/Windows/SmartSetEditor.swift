@@ -406,10 +406,10 @@ private struct RuleRow: View {
                 options = SearchToken.allWidths.filter { extra.value == $0.value || options.contains($0) }
             }
             var result = options.map { (id: $0.value, title: $0.title) }
-            if current == "condensed", !result.contains(where: { $0.id == "condensed" }) {
+            if current == "condensed" {
                 result.append(("condensed", String(localized: "Any Condensed")))
             }
-            if current == "extended", !result.contains(where: { $0.id == "extended" }) {
+            if current == "extended" {
                 result.append(("extended", String(localized: "Any Extended")))
             }
             return result

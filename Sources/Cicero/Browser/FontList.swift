@@ -1060,11 +1060,9 @@ struct FontList: View {
                 .offset(x: isMoving ? moving?.offset ?? 0 : 0)
                 .zIndex(isMoving ? 1 : 0)
                 if column == .status {
-                    if index + 1 < columns.count {
-                        Rectangle().fill(.separator).frame(width: 1, height: 16)
-                            .frame(width: FontListRow.spacing)
-                            .frame(maxHeight: .infinity)
-                    }
+                    Rectangle().fill(.separator).frame(width: 1, height: 16)
+                        .frame(width: FontListRow.spacing)
+                        .frame(maxHeight: .infinity)
                 } else {
                     divider(for: column, in: columns, widths: widths)
                 }
@@ -1222,10 +1220,6 @@ struct FontList: View {
 
     private func startFitAll(_ columns: [FontListColumn]) {
         let targets = columns.filter { $0 != .status && $0 != .preview }
-        guard !targets.isEmpty else {
-            columnWidths = ""
-            return
-        }
         measuredWidths = [:]
         fitting = targets
     }
@@ -1272,7 +1266,6 @@ struct FontList: View {
         let pinned = columns.filter { $0 == .status || $0 == .format }
         let fixed = pinned.reduce(0) { $0 + $1.minimumWidth }
         let resizable = columns.filter { !pinned.contains($0) }
-        guard !resizable.isEmpty else { return [:] }
         let available = max(0, room - fixed)
         let minSum = resizable.reduce(0) { $0 + $1.minimumWidth }
         var fitted: [FontListColumn: CGFloat] = [:]
@@ -1296,7 +1289,7 @@ struct FontList: View {
             let used = resizable.reduce(0) { $0 + (fitted[$1] ?? 0) }
             let extra = (available - used).rounded(.down)
             if extra > 0 {
-                let primary: FontListColumn = resizable.contains(.preview) ? .preview : (resizable.contains(.name) ? .name : resizable[0])
+                let primary: FontListColumn = resizable.contains(.preview) ? .preview : .name
                 fitted[primary, default: primary.minimumWidth] += extra
             }
         }

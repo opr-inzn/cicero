@@ -42,12 +42,12 @@ nonisolated struct SampleGlyph: Codable, Hashable, Sendable {
         let settings = features.map { [kCTFontOpenTypeFeatureTag: $0, kCTFontOpenTypeFeatureValue: 1] as CFDictionary }
         let descriptor = CTFontDescriptorCreateWithAttributes([kCTFontFeatureSettingsAttribute: settings] as CFDictionary)
         let featured = CTFontCreateCopyWithAttributes(font, 0, nil, descriptor)
-        guard let glyphs = Self.glyphs(of: characters, in: featured), glyphs.count == 1,
-              glyphs != Self.glyphs(of: characters, in: font) else { return nil }
+        let glyphs = Self.glyphs(of: characters, in: featured)
+        guard glyphs.count == 1, glyphs != Self.glyphs(of: characters, in: font) else { return nil }
         return glyphs[0]
     }
 
-    private static func glyphs(of text: String, in font: CTFont) -> [CGGlyph]? {
+    private static func glyphs(of text: String, in font: CTFont) -> [CGGlyph] {
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
         let runs = CTLineGetGlyphRuns(line) as? [CTRun] ?? []
         return runs.flatMap { run in

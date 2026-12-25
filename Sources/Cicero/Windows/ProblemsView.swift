@@ -141,7 +141,7 @@ struct ProblemsView: View {
 
     private func widths(natural: [ConflictColumn: CGFloat]) -> [ConflictColumn: CGFloat] {
         var widths: [ConflictColumn: CGFloat] = [:]
-        for column in ConflictColumn.resizable { widths[column] = natural[column].map { min(column.widestNatural, $0) } ?? column.defaultWidth }
+        for column in ConflictColumn.resizable { widths[column] = min(column.widestNatural, natural[column]!) }
         for (column, width) in saved { widths[column] = width }
         for (column, width) in dragWidths ?? [:] where ConflictColumn.resizable.contains(column) { widths[column] = max(column.minimumWidth, width) }
         return widths
@@ -257,16 +257,6 @@ private enum ConflictColumn: String, Hashable {
         case .modified: String(localized: "Modified")
         case .details: String(localized: "Details")
         case .actions: ""
-        }
-    }
-
-    var defaultWidth: CGFloat {
-        switch self {
-        case .name, .actions: 0
-        case .folder: 280
-        case .version: 70
-        case .modified: 100
-        case .details: 240
         }
     }
 

@@ -521,7 +521,6 @@ final class ReadAhead {
     }
 
     private static func place(of id: String, in families: [Family], from start: Int) -> Int? {
-        guard !families.isEmpty, start >= 0 else { return nil }
         var step = 0
         while start - step >= 0 || start + step < families.count {
             if start + step < families.count, families[start + step].id == id { return start + step }
