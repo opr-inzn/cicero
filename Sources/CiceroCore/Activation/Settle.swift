@@ -214,12 +214,18 @@ extension ActivationEngine {
         return stuck
     }
 
+    private static func missingTrashSource(_ path: String, entry: UnsettledEntry) -> Bool {
+        guard entry.trashRollback == true, let volume = entry.volumeUUID, diskIsThere(path), isAbsent(path) else { return false }
+        var folder = url(path).deletingLastPathComponent()
+        while folder.path != "/", isAbsent(folder.path) { folder.deleteLastPathComponent() }
+        return OfficeCopy.volumeUUID(for: folder.path) == volume
+    }
+
     private func settleOn(_ items: [(path: String, entry: UnsettledEntry)], records: inout ActivationRecords,
                           confirmedOn: inout Set<String>, failed: inout Set<String>) async throws {
         var fontsFolder: [(path: String, entry: UnsettledEntry)] = [], wantOffice: [(path: String, entry: UnsettledEntry)] = [], wantInPlace: [(path: String, entry: UnsettledEntry)] = []
         for item in items {
-            if item.entry.trashRollback == true, Self.diskIsThere(item.path), Self.isAbsent(item.path),
-               let volume = item.entry.volumeUUID, OfficeCopy.volumeUUID(for: Self.url(item.path).deletingLastPathComponent().path) == volume,
+            if Self.missingTrashSource(item.path, entry: item.entry),
                records.office[item.path].map({ Self.diskIsThere($0.path) && Self.isAbsent($0.path) }) ?? true {
                 records.inPlace.remove(item.path)
                 records.office[item.path] = nil
