@@ -52,9 +52,9 @@ extension AppModel {
     }
 
     private func earlierImportCandidates(in folder: WatchedFolder) -> [String] {
-        let prefix = folder.path + "/"
-        return Set(faces(in: [folder]).flatMap { [$0.face.path] + $0.otherCopies })
-            .filter { $0.hasPrefix(prefix) }.sorted()
+        let prefixes = FolderPath.prefixes(of: folder)
+        return Set(library.families.flatMap(\.faces).flatMap { [$0.face.path] + $0.otherCopies })
+            .filter { prefixes.contains(where: $0.hasPrefix) }.sorted()
     }
 
     private func earlierImportFiles(in folder: WatchedFolder) -> [String] {
