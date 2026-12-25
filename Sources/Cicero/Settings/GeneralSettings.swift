@@ -30,10 +30,7 @@ struct GeneralSettings: View {
                         Spacer()
                         Button("Star on GitHub") { NSWorkspace.shared.open(URL(string: "https://github.com/opr-inzn/cicero")!) }
                         Button("Hide", systemImage: "xmark") { hidesStarBanner = true }
-                            .labelStyle(.iconOnly)
-                            .imageScale(.small)
-                            .buttonStyle(.borderless)
-                            .foregroundStyle(.secondary)
+                            .closeButtonStyle()
                             .help("Hide")
                     }
                 }
@@ -141,10 +138,7 @@ struct GeneralSettings: View {
                     HStack {
                         Button("Back Up") { isBackingUp = true }
                         Button("Restore") {
-                            Task {
-                                guard let contents = await model.chooseBackupToRestore() else { return }
-                                model.ask { $0.restorePrompt = contents }
-                            }
+                            model.restoreBackup()
                         }
                     }
                     .disabled(model.job != nil)

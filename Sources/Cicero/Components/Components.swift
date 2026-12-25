@@ -255,6 +255,30 @@ nonisolated struct UnclippedText: TextRenderer {
     }
 }
 
+func styleSwitch(_ style: LibraryFace, in family: Family, model: AppModel) -> some View {
+    MiniSwitch(position: model.position(of: style, anyCopy: model.shownPlaces.isEmpty),
+               isEnabled: style.canActivate || style.canDeactivate) {
+        model.toggle(style, in: family)
+    }
+}
+
+extension View {
+    func toolbarCover(_ solidTop: Bool) -> some View {
+        overlay(alignment: .top) {
+            if solidTop {
+                Color.canvas.frame(height: 2).background(Color.canvas.ignoresSafeArea(edges: .top))
+            }
+        }
+    }
+
+    func closeButtonStyle() -> some View {
+        self.labelStyle(.iconOnly)
+            .imageScale(.small)
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+    }
+}
+
 struct MiniSwitch: View {
     let position: SwitchPosition
     let isEnabled: Bool

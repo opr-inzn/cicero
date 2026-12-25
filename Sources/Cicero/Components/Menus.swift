@@ -197,9 +197,7 @@ struct StyleMenu: View {
     var body: some View {
         let faces = styles.map(\.face)
         let one = styles.count == 1 ? styles[0] : nil
-        let families = styles.reduce(into: [Family]()) { list, style in
-            if !list.contains(where: { $0.id == style.family.id }) { list.append(style.family) }
-        }
+        let families = model.families(of: styles)
         let family = families.count == 1 ? families[0] : nil
         let names = faces.map(\.face.postScriptName)
         let present = styles.filter { !$0.face.isMissingFile }
@@ -254,8 +252,7 @@ struct StyleMenu: View {
         Button("Reveal in Finder", systemImage: "finder") { model.reveal(paths: present.map(\.face.face.path)) }
             .disabled(present.isEmpty)
         Button(one == nil ? "Export Styles" : "Export Style", systemImage: "square.and.arrow.up") {
-            let chosen = Set(styles.map { SelectedStyle(familyID: $0.family.id, faceID: $0.face.id) })
-            model.exportFonts(families, named: title, including: { chosen.contains(SelectedStyle(familyID: $0.id, faceID: $1.id)) })
+            model.exportStyles(styles, families: families, named: title)
         }
         .disabled(present.isEmpty)
         Button(one == nil ? "Copy PostScript Names" : "Copy PostScript Name", systemImage: "doc.on.doc") {

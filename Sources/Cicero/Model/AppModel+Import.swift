@@ -185,6 +185,15 @@ extension AppModel {
         return String(localized: "Stopped. The \(count.plain) font files copied so far stay in your library (\(on.plain) active, as in \(appName)). \(again)")
     }
 
+    func scanImport(stage: @escaping @Sendable (ImportStage) -> Void) async -> Library? {
+        try? await scanner.scan(scanInput) { progress in
+            switch progress {
+            case .identifying(let done, let total), .updating(let done, let total): stage(.reading(done: done, total: total))
+            case .finding: break
+            }
+        }
+    }
+
     func performImport(_ prompt: ImportPrompt, choices: ImportChoices, stage: @escaping @Sendable (ImportStage) -> Void) async -> ImportSummary? {
         let imported = prompt.library
         guard startJob(.importing) else { return nil }
@@ -224,13 +233,7 @@ extension AppModel {
             let copiedFrom = Set(files.map(\.source).filter { installed.placed[$0] != nil })
             let onFromApp = choices.activate ? model.library.faces(inFiles: copiedFrom).filter { $0.state.source == .otherApp } : []
             if !onFromApp.isEmpty { model.data.records = await model.engine.deactivate(onFromApp, records: model.data.records).records }
-            let input = model.scanInput
-            let scanned = try? await model.scanner.scan(input) { progress in
-                switch progress {
-                case .identifying(let done, let total), .updating(let done, let total): stage(.reading(done: done, total: total))
-                case .finding: break
-                }
-            }
+            let scanned = await model.scanImport(stage: stage)
             let found = scanned ?? model.library
             let copiedInOn = Set(on.compactMap { installed.placed[$0] })
             let copiedPaths = paths

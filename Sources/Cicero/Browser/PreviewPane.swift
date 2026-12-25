@@ -31,12 +31,16 @@ struct PaneStyle {
 }
 
 extension AppModel {
+    func selectedStyles(in families: [Family]) -> [(family: Family, face: LibraryFace)] {
+        let chosen = Set(selectedStyles)
+        return families.flatMap { family in
+            family.faces.filter { chosen.contains(SelectedStyle(familyID: family.id, faceID: $0.id)) }.map { (family, $0) }
+        }
+    }
+
     func previewPaneStyles(in families: [Family]) -> [PaneStyle] {
         if !selectedStyles.isEmpty {
-            let chosen = Set(selectedStyles)
-            return families.flatMap { family in
-                family.faces.filter { chosen.contains(SelectedStyle(familyID: family.id, faceID: $0.id)) }.map { PaneStyle(family: family, face: $0) }
-            }
+            return selectedStyles(in: families).map { PaneStyle(family: $0.family, face: $0.face) }
         }
         let shown = shownSelection
         guard !shown.isEmpty else { return [] }

@@ -893,10 +893,7 @@ struct FontList: View {
 
     private func selectedStyleTargets(including style: SelectedStyle, in families: [Family], or single: (family: Family, face: LibraryFace)? = nil) -> [(family: Family, face: LibraryFace)] {
         guard model.selectedStyles.count > 1, model.selectedStyles.contains(style) else { return single.map { [$0] } ?? [] }
-        let chosen = Set(model.selectedStyles)
-        return families.flatMap { family in
-            family.faces.filter { chosen.contains(SelectedStyle(familyID: family.id, faceID: $0.id)) }.map { (family, $0) }
-        }
+        return model.selectedStyles(in: families)
     }
 
     private var allColumns: [FontListColumn] {
@@ -1765,10 +1762,7 @@ private struct FontStyleRow: View {
     private func cell(_ column: FontListColumn) -> some View {
         switch column {
         case .status:
-            MiniSwitch(position: model.position(of: style, anyCopy: model.shownPlaces.isEmpty),
-                       isEnabled: style.canActivate || style.canDeactivate) {
-                model.toggle(style, in: family)
-            }
+            styleSwitch(style, in: family, model: model)
             .help(style.state.label)
         case .name:
             Text("\(family.name) \(style.face.styleName)")

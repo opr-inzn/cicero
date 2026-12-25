@@ -79,11 +79,7 @@ struct FontPage: View {
             }
             .onScrollGeometryChange(for: Bool.self) { [titleY = title.y] geometry in titleY.map { geometry.contentOffset.y >= $0 - GlyphsSection.titleGap + 2 } ?? false } action: { solidTop = $1 }
             .hardTopScrollEdge(solidTop)
-            .overlay(alignment: .top) {
-                if solidTop {
-                    Color.canvas.frame(height: 2).background(Color.canvas.ignoresSafeArea(edges: .top))
-                }
-            }
+            .toolbarCover(solidTop)
             // The scroll view itself, not .scrollPosition, whose scrollTo(y:) SwiftUI ignored while the rows changed size, so the page jumped as the info panel slid.
             .onAppear { [keeper, scrollView] in
                 // From the scroll view itself, not onScrollGeometryChange, which missed the page's own scrolls during a zoom and kept an old place.
@@ -463,10 +459,7 @@ private struct TypeTester: View {
                                             })
                                 .fixedSize(horizontal: true, vertical: false)
                                 Button("Remove", systemImage: "xmark") { removeTester(at: index) }
-                                    .labelStyle(.iconOnly)
-                                    .imageScale(.small)
-                                    .buttonStyle(.borderless)
-                                    .foregroundStyle(.secondary)
+                                    .closeButtonStyle()
                                     .help("Remove this style")
                             }
                             .padding(.top, 16)
@@ -1399,9 +1392,7 @@ private struct StyleRows: View {
                         }
                     } status: {
                         HStack(spacing: 8) {
-                            MiniSwitch(position: model.position(of: style, anyCopy: model.shownPlaces.isEmpty), isEnabled: style.canActivate || style.canDeactivate) {
-                                model.toggle(style, in: family)
-                            }
+                            styleSwitch(style, in: family, model: model)
                             Text(style.state.label).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                         }
                     }

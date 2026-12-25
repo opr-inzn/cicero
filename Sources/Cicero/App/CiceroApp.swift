@@ -168,10 +168,7 @@ struct CiceroCommands: Commands {
             Button("Back Up Library", systemImage: "externaldrive") { model.ask { $0.showsBackupSheet = true } }
                 .disabled(model.job != nil || model.isShowingPrompt)
             Button("Restore Library", systemImage: "clock.arrow.circlepath") {
-                Task {
-                    guard let contents = await model.chooseBackupToRestore() else { return }
-                    model.ask { $0.restorePrompt = contents }
-                }
+                model.restoreBackup()
             }
             .disabled(model.job != nil || model.isShowingPrompt)
         }

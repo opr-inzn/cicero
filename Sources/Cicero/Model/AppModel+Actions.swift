@@ -681,9 +681,7 @@ extension AppModel {
     func requestTrash(styles: [(family: Family, face: LibraryFace)]) {
         let present = styles.filter { !$0.face.isMissingFile }
         guard !present.isEmpty else { return }
-        let families = present.reduce(into: [Family]()) { list, style in
-            if !list.contains(where: { $0.id == style.family.id }) { list.append(style.family) }
-        }
+        let families = families(of: present)
         let whole = families.filter { family in family.faces.allSatisfy { face in present.contains { $0.family.id == family.id && $0.face.id == face.id } } }
         let title: String = if present.count == 1 {
             String(localized: "“\(present[0].family.name + " " + present[0].face.face.styleName)”")
@@ -1944,9 +1942,7 @@ extension AppModel {
         data.sidebar.rename("foundry.\(old)", to: "foundry.\(trimmed)")
         if !store.isReadOnly { renameSearchPlace(.foundry(old), to: .foundry(trimmed)) }
         self.data = data
-        if selectedItems.contains(.foundry(old)) {
-            selectSidebarItems(Set(selectedItems.map { $0 == .foundry(old) ? .foundry(trimmed) : $0 }))
-        }
+        renameSelection(.foundry(old), to: .foundry(trimmed))
     }
 
     // MARK: Character sets
@@ -2294,6 +2290,12 @@ extension AppModel {
         }
     }
 
+    func renameSelection(_ old: SidebarItem, to new: SidebarItem) {
+        if selectedItems.contains(old) {
+            selectSidebarItems(Set(selectedItems.map { $0 == old ? new : $0 }))
+        }
+    }
+
     func selectSidebarItems(_ items: Set<SidebarItem>) {
         let items = sidebarSelection(items, from: selectedItems)
         guard let any = items.first else { selection = nil; return }
@@ -2380,22 +2382,10 @@ extension AppModel {
         }
         for section in SidebarSection.allCases {
             if let row = allRows(for: section).first(where: { $0.item == item }) {
-                return isVisible(section.key) && isShown(row)
+                return isVisible(section.key) && isVisible(row.key) && hasVisibleAncestors(row, parents: section == .sets ? setParents() : [:])
             }
         }
         return true
-    }
-
-    private func isShown(_ row: SidebarRow) -> Bool {
-        switch row.item {
-        case .set(let id):
-            return isVisible(row.key) && data.ancestorIDs(ofSet: id).allSatisfy { isVisible("set.\($0)") }
-        case .smartSet(let id):
-            guard let parent = data.smartSets.first(where: { $0.id == id })?.parentID else { return isVisible(row.key) }
-            return isVisible(row.key) && isVisible("set.\(parent)") && data.ancestorIDs(ofSet: parent).allSatisfy { isVisible("set.\($0)") }
-        default:
-            return isVisible(row.key)
-        }
     }
 
     func isExpanded(_ section: SidebarSection) -> Bool { !data.sidebar.collapsed.contains(section.rawValue) }

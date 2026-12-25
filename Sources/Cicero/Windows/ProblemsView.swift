@@ -65,11 +65,7 @@ struct ProblemsView: View {
                 }
                 .onScrollGeometryChange(for: Bool.self) { [headerTop] in $0.contentOffset.y + $0.contentInsets.top >= headerTop } action: { solidTop = $1 }
                 .hardTopScrollEdge(!isCovered && solidTop)
-                .overlay(alignment: .top) {
-                    if solidTop {
-                        Color.canvas.frame(height: 2).background(Color.canvas.ignoresSafeArea(edges: .top))
-                    }
-                }
+                .toolbarCover(solidTop)
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if !trashing.isEmpty {
                         TrashBar(problems: trashing, marked: marked, marks: $marks)

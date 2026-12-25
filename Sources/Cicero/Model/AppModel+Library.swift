@@ -468,14 +468,12 @@ extension AppModel {
         #else
         var families = computeVisibleFamilies()
         #endif
+        var ids: Set<String>?
         if let former = visibleCache, Family.areIdentical(former.families, families) {
             families = former.families
-            let entry = (key, families, former.ids)
-            visibleCache = entry
-            if key.search.isEmpty, key.rules.isEmpty, !selectionDependsOnTime { unfilteredVisibleCache = entry }
-            return families
+            ids = former.ids
         }
-        let entry: (key: VisibleKey, families: [Family], ids: Set<String>?) = (key, families, nil)
+        let entry = (key, families, ids)
         visibleCache = entry
         if key.search.isEmpty, key.rules.isEmpty, !selectionDependsOnTime { unfilteredVisibleCache = entry }
         return families

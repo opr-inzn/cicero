@@ -378,7 +378,7 @@ struct GlyphsSection: View {
                 Text(GlyphSection.shownName(of: scalar) ?? String(localized: "Unnamed")).font(.callout).multilineTextAlignment(.center)
                 CharacterCodesGrid(scalar: scalar)
                 VStack {
-                    Button("Copy Character", systemImage: "doc.on.doc") { copy(Self.text(scalar), shown: Self.shown(scalar)) }
+                    Button("Copy Character", systemImage: "doc.on.doc") { Self.copy(Self.text(scalar), shown: Self.shown(scalar), model: model) }
                         .help("Copy \(Self.shown(scalar))")
                     copyVectorButton(cell, style: style)
                 }
@@ -491,8 +491,8 @@ struct GlyphsSection: View {
         return [
             GridMenuItem(title: String(localized: "Copy Character")) { copyCharacter(cell, style: style) },
             vector,
-            GridMenuItem(title: String(localized: "Copy Unicode")) { copy(CharacterCodes.unicode(scalar), shown: CharacterCodes.unicode(scalar)) },
-            GridMenuItem(title: String(localized: "Copy HTML Entity")) { copy(CharacterCodes.htmlEntity(scalar), shown: CharacterCodes.htmlEntity(scalar)) },
+            GridMenuItem(title: String(localized: "Copy Unicode")) { Self.copy(CharacterCodes.unicode(scalar), shown: CharacterCodes.unicode(scalar), model: model) },
+            GridMenuItem(title: String(localized: "Copy HTML Entity")) { Self.copy(CharacterCodes.htmlEntity(scalar), shown: CharacterCodes.htmlEntity(scalar), model: model) },
         ]
     }
 
@@ -502,7 +502,7 @@ struct GlyphsSection: View {
             .help("Copy the glyph’s outline as an editable vector shape or SVG code")
     }
 
-    private func copy(_ text: String, shown: String) {
+    static func copy(_ text: String, shown: String, model: AppModel) {
         Self.copy(text)
         CellPopover.shared.close()
         model.showToast(String(localized: "\(shown) copied to clipboard"))

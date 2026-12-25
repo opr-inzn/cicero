@@ -301,6 +301,13 @@ struct TakesStartFocus: ViewModifier {
             }
     }
 
+    private func claim(_ startFocus: StartFocus?) {
+        startFocus?.isPending = false
+        startFocus?.owner = id
+        startFocus?.ownerIsEmpty = isEmptyState
+        focused.wrappedValue = true
+    }
+
     private func take(onlyIfNothingFocused: Bool = false) {
         guard LibraryFocus.shared.isKey, !isSearchFocused, !isCovered, !ignoresStartFocus, let startFocus, startFocus.isPending else { return }
         // A turn later: as the window becomes key, the sidebar's outline takes the cursor.
@@ -312,10 +319,7 @@ struct TakesStartFocus: ViewModifier {
                 return
             }
             guard !onlyIfNothingFocused || responder === window else { return }
-            startFocus.isPending = false
-            startFocus.owner = id
-            startFocus.ownerIsEmpty = isEmptyState
-            focused.wrappedValue = true
+            claim(startFocus)
         }
     }
 
@@ -329,10 +333,7 @@ struct TakesStartFocus: ViewModifier {
                   let window = TextEditingKeys.mainWindow, window.isKeyWindow else { return }
             let responder = window.firstResponder
             guard !(responder is NSText), !(responder is NSOutlineView) else { return }
-            startFocus.isPending = false
-            startFocus.owner = id
-            startFocus.ownerIsEmpty = isEmptyState
-            focused.wrappedValue = true
+            claim(startFocus)
         }
     }
 
@@ -353,10 +354,7 @@ struct TakesStartFocus: ViewModifier {
             guard window?.isKeyWindow == true, !(responder is NSText) else { return }
             // SwiftUI leaves the window's hosting view first responder when the focused font page goes away.
             guard responder === window || afterPage && responder === window?.contentView else { return }
-            startFocus?.isPending = false
-            startFocus?.owner = id
-            startFocus?.ownerIsEmpty = isEmptyState
-            focused.wrappedValue = true
+            claim(startFocus)
         }
     }
 }
@@ -680,6 +678,13 @@ extension EnvironmentValues {
     @Entry var isCovered = false
 }
 
+var fileDropFrame: some View {
+    RoundedRectangle(cornerRadius: 12)
+        .strokeBorder(Color.accentColor, lineWidth: 3)
+        .padding(4)
+        .allowsHitTesting(false)
+}
+
 private struct FileDrop: ViewModifier {
     var isCovered: Bool
     @Environment(AppModel.self) private var model
@@ -711,15 +716,22 @@ private struct FileDrop: ViewModifier {
             .onPasteCommand(of: [.fileURL]) { _ in model.pasteFiles() }
             .overlay {
                 if isTargeted, !isCovered {
-                    RoundedRectangle(cornerRadius: 12)
-                        .strokeBorder(Color.accentColor, lineWidth: 3)
-                        .padding(4)
-                        .allowsHitTesting(false)
+                    fileDropFrame
                 }
             }
     }
 }
 
+
+extension DownloadProgress {
+    @ViewBuilder var bar: some View {
+        if totalBytes > 0 {
+            ProgressView(value: Double(bytes), total: Double(totalBytes))
+        } else {
+            ProgressView(value: Double(files), total: Double(max(totalFiles, 1)))
+        }
+    }
+}
 
 private struct DownloadBar: View {
     @Environment(AppModel.self) private var model
@@ -737,11 +749,7 @@ private struct DownloadBar: View {
                     Text(total == 1 ? "Downloading 1 file…" : "Downloading \(done.plain) of \(total.plain) files…")
                     Spacer()
                     Group {
-                        if totalBytes > 0 {
-                            ProgressView(value: Double(bytes), total: Double(totalBytes))
-                        } else {
-                            ProgressView(value: Double(done), total: Double(max(total, 1)))
-                        }
+                        DownloadProgress(files: done, totalFiles: total, bytes: bytes, totalBytes: totalBytes).bar
                     }
                     .frame(width: 120)
                     Button("Stop") { model.stopFileDownloads() }

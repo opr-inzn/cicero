@@ -25,10 +25,7 @@ struct SidebarView: View {
         }
         .overlay {
             if highlight.filesOver {
-                RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(Color.accentColor, lineWidth: 3)
-                    .padding(4)
-                    .allowsHitTesting(false)
+                fileDropFrame
             }
         }
         .softBottomScrollEdge(updates.offeredVersion != nil)
@@ -1839,12 +1836,6 @@ private enum SidebarDataSource {
         }
         answering.insert(ObjectIdentifier(type))
         return true
-    }
-
-    private static func replace(_ type: AnyClass, _ selector: Selector, method: Method, with implementation: IMP) {
-        if !class_addMethod(type, selector, implementation, method_getTypeEncoding(method)) {
-            method_setImplementation(method, implementation)
-        }
     }
 
     private static func followMoves(of outline: NSOutlineView) {

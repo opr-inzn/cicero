@@ -461,10 +461,7 @@ private struct FamilyQuickLook: View {
                 .help(summary)
             Spacer(minLength: 8)
             if let style {
-                MiniSwitch(position: model.position(of: style, anyCopy: model.shownPlaces.isEmpty),
-                           isEnabled: style.canActivate || style.canDeactivate) {
-                    model.toggle(style, in: family)
-                }
+                styleSwitch(style, in: family, model: model)
                 .help(style.state.label)
             } else {
                 ActivationSwitch(family: family, model: model)

@@ -71,7 +71,7 @@ struct LigaturesSection: View {
             GridMenuItem(title: String(localized: "Copy as Vector"), isEnabled: outline(ligature) != nil) { copyVector(ligature, in: group) },
         ]
         if let character = characters[ligature.glyph] {
-            items.append(GridMenuItem(title: String(localized: "Copy Unicode")) { copy(CharacterCodes.unicode(character), shown: CharacterCodes.unicode(character)) })
+            items.append(GridMenuItem(title: String(localized: "Copy Unicode")) { GlyphsSection.copy(CharacterCodes.unicode(character), shown: CharacterCodes.unicode(character), model: model) })
         }
         return items
     }
@@ -108,12 +108,6 @@ struct LigaturesSection: View {
         .multilineTextAlignment(.center)
         .padding(GlyphsSection.popoverPadding)
         .frame(width: GlyphMetrics.popoverWidth(face: face, glyph: ligature.glyph, weight: weight, variations: variations))
-    }
-
-    private func copy(_ text: String, shown: String) {
-        GlyphsSection.copy(text)
-        CellPopover.shared.close()
-        model.showToast(String(localized: "\(shown) copied to clipboard"))
     }
 
     private func copyCharacters(_ ligature: Ligature, in group: LigatureGroup) {

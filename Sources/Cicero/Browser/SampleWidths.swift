@@ -63,19 +63,19 @@ final class SampleWidths {
         var filledText: String { PreviewVariable.filled(text, family: family, face: face) }
 
         func key(text: String) -> String {
-            var key = "\(face.id)|\(FontLoader.shared.generation(of: face.path))|"
-            if face.weightAxis != nil { key += "w\(weight)" }
-            for (tag, value) in variations.sorted(by: { $0.key < $1.key }) { key += "|\(tag)=\(value)" }
-            for feature in features.sorted(by: { $0.key < $1.key }) { key += "|\(feature.key)" }
-            return key + "|" + text
+            "\(face.id)|\(FontLoader.shared.generation(of: face.path))|" + styleKey + "|" + text
         }
 
         func savedKey(_ file: stat) -> String {
-            var key = "\(face.id.path)|\(face.id.index)|\(file.st_mtimespec.tv_sec).\(file.st_mtimespec.tv_nsec)|\(file.st_size)|"
+            "\(face.id.path)|\(face.id.index)|\(file.st_mtimespec.tv_sec).\(file.st_mtimespec.tv_nsec)|\(file.st_size)|" + styleKey + "|" + filledText
+        }
+
+        private var styleKey: String {
+            var key = ""
             if face.weightAxis != nil { key += "w\(weight)" }
             for (tag, value) in variations.sorted(by: { $0.key < $1.key }) { key += "|\(tag)=\(value)" }
             for feature in features.sorted(by: { $0.key < $1.key }) { key += "|\(feature.key)" }
-            return key + "|" + filledText
+            return key
         }
     }
 
