@@ -1,70 +1,6 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    " and activates it": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": " und aktiviert sie"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": " et l’active"
-          }
-        }
-      }
-    },
-    " and activates them": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": " und aktiviert sie"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": " et les active"
-          }
-        }
-      }
-    },
-    " without activating it": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": " ohne sie zu aktivieren"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": " sans l’activer"
-          }
-        }
-      }
-    },
-    " without activating them": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": " ohne sie zu aktivieren"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": " sans les activer"
-          }
-        }
-      }
-    },
     "%@ %@ fonts you haven’t downloaded": {
       "localizations": {
         "de": {
@@ -77,22 +13,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ polices %@ que vous n’avez pas téléchargées"
-          }
-        }
-      }
-    },
-    "%@ %@ partly covered": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ %@ teilweise abgedeckt"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ %@ partiellement couverts"
           }
         }
       }
@@ -1491,70 +1411,6 @@
         }
       }
     },
-    "%@ fonts %@ aren’t downloaded from Dropbox yet.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Schriften %@ wurden noch nicht aus Dropbox heruntergeladen."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ polices %@ n’ont pas encore été téléchargées depuis Dropbox."
-          }
-        }
-      }
-    },
-    "%@ fonts %@ aren’t downloaded from Google Drive yet.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Schriften %@ wurden noch nicht aus Google Drive heruntergeladen."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ polices %@ n’ont pas encore été téléchargées depuis Google Drive."
-          }
-        }
-      }
-    },
-    "%@ fonts %@ aren’t downloaded from iCloud Drive yet.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Schriften %@ wurden noch nicht aus iCloud Drive heruntergeladen."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ polices %@ n’ont pas encore été téléchargées depuis iCloud Drive."
-          }
-        }
-      }
-    },
-    "%@ fonts %@ aren’t downloaded from the cloud yet.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Schriften %@ wurden noch nicht aus der Cloud heruntergeladen."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ polices %@ n’ont pas encore été téléchargées depuis le cloud."
-          }
-        }
-      }
-    },
     "%@ fonts aren’t downloaded from Dropbox yet.": {
       "localizations": {
         "de": {
@@ -2133,22 +1989,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ autres"
-          }
-        }
-      }
-    },
-    "%@ more %@ partly covered": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ weitere %@ teilweise abgedeckt"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ autres %@ partiellement couverts"
           }
         }
       }
@@ -2971,22 +2811,6 @@
         }
       }
     },
-    "%lld collections": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Sammlungen"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld collections"
-          }
-        }
-      }
-    },
     "%lld files": {
       "localizations": {
         "de": {
@@ -3127,86 +2951,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Années %lld"
-          }
-        }
-      }
-    },
-    "+%@ more": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "+%@ weitere"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "+%@ autres"
-          }
-        }
-      }
-    },
-    ", where %@ uses it": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": ", wo %@ sie verwendet"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": ", où %@ l’utilise"
-          }
-        }
-      }
-    },
-    ", where %@ uses them": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": ", wo %@ sie verwendet"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": ", où %@ les utilise"
-          }
-        }
-      }
-    },
-    ", where Adobe apps use it": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": ", wo Adobe-Apps sie verwenden"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": ", où les apps Adobe l’utilisent"
-          }
-        }
-      }
-    },
-    ", where Adobe apps use them": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": ", wo Adobe-Apps sie verwenden"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": ", où les apps Adobe les utilisent"
           }
         }
       }
@@ -5045,22 +4789,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld fichiers activés jusqu’à la fermeture de Cicero"
-          }
-        }
-      }
-    },
-    "Activated 1 file": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 Datei aktiviert"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 fichier activé"
           }
         }
       }
@@ -6991,22 +6719,6 @@
         }
       }
     },
-    "Backup": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sicherung"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sauvegarde"
-          }
-        }
-      }
-    },
     "Base Characters Only (%@)": {
       "localizations": {
         "de": {
@@ -7039,22 +6751,6 @@
         }
       }
     },
-    "Black": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Black"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Black"
-          }
-        }
-      }
-    },
     "Blue": {
       "localizations": {
         "de": {
@@ -7067,38 +6763,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bleu"
-          }
-        }
-      }
-    },
-    "Bold": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bold"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bold"
-          }
-        }
-      }
-    },
-    "Book": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Book"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Book"
           }
         }
       }
@@ -8017,22 +7681,6 @@
         }
       }
     },
-    "Choose font files. Cicero copies them into “%@”%@. Originals stay where they are.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wählen Sie Schriftdateien. Cicero kopiert sie in „%@“%@. Die Originale bleiben an ihrem Ort."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choisissez des fichiers de police. Cicero les copie dans « %@ »%@. Les originaux restent à leur emplacement."
-          }
-        }
-      }
-    },
     "Choose font files. Cicero copies them into “%@”, where %@ uses them. Originals stay where they are.": {
       "localizations": {
         "de": {
@@ -8093,22 +7741,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choisissez des fichiers de police. Cicero les déplace dans « %@ » sans les activer. Leurs dossiers d’origine restent en place."
-          }
-        }
-      }
-    },
-    "Choose font files. Cicero moves them into “%@”%@. The folders they were in stay.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wählen Sie Schriftdateien. Cicero bewegt sie in „%@“%@. Die bisherigen Ordner bleiben erhalten."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choisissez des fichiers de police. Cicero les déplace dans « %@ »%@. Leurs dossiers d’origine restent en place."
           }
         }
       }
@@ -8417,22 +8049,6 @@
         }
       }
     },
-    "Cicero asks whether to copy them into %@, move them there or leave them where they are.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero fragt, ob sie in %@ kopiert, dorthin bewegt oder an ihrem Ort belassen werden sollen."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero demande s’il faut les copier dans %@, les y déplacer ou les laisser à leur emplacement."
-          }
-        }
-      }
-    },
     "Cicero asks whether to copy them into Cicero’s Library, move them there or leave them where they are.": {
       "localizations": {
         "de": {
@@ -8545,38 +8161,6 @@
         }
       }
     },
-    "Cicero copies %@ of its %@ font files into %@. The other one is there already.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero kopiert %@ von %@ Schriftdateien in %@. Die andere befindet sich bereits dort."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero copie %@ de ses %@ fichiers de police dans %@. L’autre s’y trouve déjà."
-          }
-        }
-      }
-    },
-    "Cicero copies %@ of its %@ font files into %@. The others are there already.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero kopiert %@ von %@ Schriftdateien in %@. Die anderen befinden sich bereits dort."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero copie %@ de ses %@ fichiers de police dans %@. Les autres s’y trouvent déjà."
-          }
-        }
-      }
-    },
     "Cicero copies %@ of its %@ font files into Cicero’s Library. The other one is there already.": {
       "localizations": {
         "de": {
@@ -8641,22 +8225,6 @@
         }
       }
     },
-    "Cicero copies its %@ font files into %@.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero kopiert die %@ Schriftdateien in %@."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero copie ses %@ fichiers de police dans %@."
-          }
-        }
-      }
-    },
     "Cicero copies its %@ font files into Cicero’s Library.": {
       "localizations": {
         "de": {
@@ -8685,22 +8253,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cicero copie ses %@ fichiers de police dans votre dossier Polices."
-          }
-        }
-      }
-    },
-    "Cicero copies its font file into %@.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero kopiert die Schriftdatei in %@."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero copie son fichier de police dans %@."
           }
         }
       }
@@ -9605,22 +9157,6 @@
         }
       }
     },
-    "Compact": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Compact"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Compact"
-          }
-        }
-      }
-    },
     "Compare": {
       "localizations": {
         "de": {
@@ -9697,22 +9233,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Complet : %@"
-          }
-        }
-      }
-    },
-    "Compressed": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Compressed"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Compressed"
           }
         }
       }
@@ -10229,22 +9749,6 @@
         }
       }
     },
-    "Copy %@ (keeps this form in the preview above, and in other apps %@)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ kopieren (behält diese Form in der Vorschau oben sowie in anderen Apps %@)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copier %@ (conserve cette forme dans l’aperçu ci-dessus et dans d’autres apps %@)"
-          }
-        }
-      }
-    },
     "Copy %@ (keeps this form in the preview above, and in other apps in %@ text)": {
       "localizations": {
         "de": {
@@ -10517,22 +10021,6 @@
         }
       }
     },
-    "Copy missing from %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kopie fehlt in %@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copie manquante dans %@"
-          }
-        }
-      }
-    },
     "Copy missing from %@.": {
       "localizations": {
         "de": {
@@ -10673,22 +10161,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copier dans ~/Library/Fonts"
-          }
-        }
-      }
-    },
-    "Copy “%@” (appears as this ligature in the preview above, and in other apps %@)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "„%@“ kopieren (erscheint als diese Ligatur in der Vorschau oben und in anderen Apps %@)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copier « %@ » (apparaît sous cette ligature dans l’aperçu ci-dessus et dans d’autres apps %@)"
           }
         }
       }
@@ -12329,22 +11801,6 @@
         }
       }
     },
-    "Currently unavailable": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Derzeit nicht verfügbar"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Actuellement indisponible"
-          }
-        }
-      }
-    },
     "Custom": {
       "localizations": {
         "de": {
@@ -12633,22 +12089,6 @@
         }
       }
     },
-    "Delete %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ löschen"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Supprimer %@"
-          }
-        }
-      }
-    },
     "Delete %@ Classifications": {
       "localizations": {
         "de": {
@@ -12901,22 +12341,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Supprimer les tags"
-          }
-        }
-      }
-    },
-    "Demi Bold": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Demi Bold"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Demi Bold"
           }
         }
       }
@@ -13785,38 +13209,6 @@
         }
       }
     },
-    "Drag fonts onto %@ classification in the sidebar, or\nright-click a font and choose Classification.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ziehen Sie Schriften auf die Klassifizierung %@ in der Seitenleiste\noder klicken Sie mit der rechten Maustaste auf eine Schrift und wählen Sie „Klassifizierung“."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Faites glisser des polices sur la classification %@ dans la barre latérale,\nou faites un clic droit sur une police et choisissez Classification."
-          }
-        }
-      }
-    },
-    "Drag fonts onto %@ tag in the sidebar,\nor right-click a font and choose Tags.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ziehen Sie Schriften auf das Tag %@ in der Seitenleiste\noder klicken Sie mit der rechten Maustaste auf eine Schrift und wählen Sie „Tags“."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Faites glisser des polices sur le tag %@ dans la barre latérale,\nou faites un clic droit sur une police et choisissez Tags."
-          }
-        }
-      }
-    },
     "Drag fonts onto a classification in the sidebar, or\nright-click a font and choose Classification.": {
       "localizations": {
         "de": {
@@ -14239,22 +13631,6 @@
         }
       }
     },
-    "Expanded": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Expanded"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Expanded"
-          }
-        }
-      }
-    },
     "Export": {
       "localizations": {
         "de": {
@@ -14383,54 +13759,6 @@
         }
       }
     },
-    "Extra Black": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Black"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Black"
-          }
-        }
-      }
-    },
-    "Extra Bold": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Bold"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Bold"
-          }
-        }
-      }
-    },
-    "Extra Condensed": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Condensed"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Condensed"
-          }
-        }
-      }
-    },
     "Extra Copies": {
       "localizations": {
         "de": {
@@ -14443,102 +13771,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copies supplémentaires"
-          }
-        }
-      }
-    },
-    "Extra Expanded": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Expanded"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Expanded"
-          }
-        }
-      }
-    },
-    "Extra Extended": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Extended"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Extended"
-          }
-        }
-      }
-    },
-    "Extra Light": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Light"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Light"
-          }
-        }
-      }
-    },
-    "Extra Narrow": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Narrow"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Narrow"
-          }
-        }
-      }
-    },
-    "Extra Thin": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Thin"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Thin"
-          }
-        }
-      }
-    },
-    "Extra Wide": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Wide"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Wide"
           }
         }
       }
@@ -14651,22 +13883,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nom de la famille"
-          }
-        }
-      }
-    },
-    "Fat": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fat"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fat"
           }
         }
       }
@@ -16011,22 +15227,6 @@
         }
       }
     },
-    "Hairline": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hairline"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hairline"
-          }
-        }
-      }
-    },
     "Has Active Styles": {
       "localizations": {
         "de": {
@@ -16087,22 +15287,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Plus gras que %@"
-          }
-        }
-      }
-    },
-    "Heavy": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Heavy"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Heavy"
           }
         }
       }
@@ -17015,22 +16199,6 @@
         }
       }
     },
-    "Installed from its own folder, now missing": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aus eigenem Ordner installiert, jetzt fehlend"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Installée depuis son propre dossier, maintenant manquante"
-          }
-        }
-      }
-    },
     "Installed from its own folder, now missing.": {
       "localizations": {
         "de": {
@@ -17255,22 +16423,6 @@
         }
       }
     },
-    "Its %@ font files are in %@ already.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die %@ Schriftdateien befinden sich bereits in %@."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ses %@ fichiers de police se trouvent déjà dans %@."
-          }
-        }
-      }
-    },
     "Its %@ font files are in Cicero’s Library already.": {
       "localizations": {
         "de": {
@@ -17299,22 +16451,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ses %@ fichiers de police se trouvent déjà dans votre dossier Polices."
-          }
-        }
-      }
-    },
-    "Its font file is in %@ already.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Schriftdatei befindet sich bereits in %@."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Son fichier de police se trouve déjà dans %@."
           }
         }
       }
@@ -18557,22 +17693,6 @@
         }
       }
     },
-    "Medium": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Medium"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Medium"
-          }
-        }
-      }
-    },
     "Merge": {
       "localizations": {
         "de": {
@@ -19415,22 +18535,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nom"
-          }
-        }
-      }
-    },
-    "Narrow": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Narrow"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Narrow"
           }
         }
       }
@@ -20557,38 +19661,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aucune des polices utilisées dans « %@ » ne se trouve dans votre bibliothèque."
-          }
-        }
-      }
-    },
-    "Nord": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nord"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nord"
-          }
-        }
-      }
-    },
-    "Normal": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Normal"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Normal"
           }
         }
       }
@@ -22597,22 +21669,6 @@
         }
       }
     },
-    "Regular": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Regular"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Regular"
-          }
-        }
-      }
-    },
     "Remember this choice (you can change it later)": {
       "localizations": {
         "de": {
@@ -23763,22 +22819,6 @@
         }
       }
     },
-    "Roman": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Roman"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Roman"
-          }
-        }
-      }
-    },
     "Roman Numerals": {
       "localizations": {
         "de": {
@@ -24133,102 +23173,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sélectionnez des polices pour les voir ici."
-          }
-        }
-      }
-    },
-    "Semi Condensed": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Semi Condensed"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Semi Condensed"
-          }
-        }
-      }
-    },
-    "Semi Expanded": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Semi Expanded"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Semi Expanded"
-          }
-        }
-      }
-    },
-    "Semi Extended": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Semi Extended"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Semi Extended"
-          }
-        }
-      }
-    },
-    "Semi Light": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Semi Light"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Semi Light"
-          }
-        }
-      }
-    },
-    "Semi Wide": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Semi Wide"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Semi Wide"
-          }
-        }
-      }
-    },
-    "Semibold": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Semibold"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Semibold"
           }
         }
       }
@@ -24857,22 +23801,6 @@
         }
       }
     },
-    "Slim": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Slim"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Slim"
-          }
-        }
-      }
-    },
     "Small Capitals": {
       "localizations": {
         "de": {
@@ -25477,22 +24405,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Indice"
-          }
-        }
-      }
-    },
-    "Super": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Super"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Super"
           }
         }
       }
@@ -26313,22 +25225,6 @@
         }
       }
     },
-    "The file being deactivated also contains %@. %@ too.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die zu deaktivierende Datei enthält auch %@. %@ ebenfalls."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Le fichier en cours de désactivation contient aussi %@. %@ également."
-          }
-        }
-      }
-    },
     "The file being deactivated also contains %@. It will be deactivated too.": {
       "localizations": {
         "de": {
@@ -27005,38 +25901,6 @@
         }
       }
     },
-    "They’re copied into %@ and activated. Originals stay where they are.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sie werden in %@ kopiert und aktiviert. Die Originale bleiben an ihrem Ort."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Elles sont copiées dans %@ et activées. Les originaux restent à leur emplacement."
-          }
-        }
-      }
-    },
-    "They’re copied into %@. %@’s own files stay where they are.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sie werden in %@ kopiert. Die eigenen Dateien von %@ bleiben an ihrem Ort."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Elles sont copiées dans %@. Les propres fichiers de %@ restent à leur emplacement."
-          }
-        }
-      }
-    },
     "They’re copied into Cicero’s Library and activated. Originals stay where they are.": {
       "localizations": {
         "de": {
@@ -27129,22 +25993,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Elles sont répertoriées dans votre bibliothèque à leur emplacement actuel, sans être activées."
-          }
-        }
-      }
-    },
-    "They’re moved into %@ and activated.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sie werden in %@ bewegt und aktiviert."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Elles sont déplacées dans %@ et activées."
           }
         }
       }
@@ -27353,22 +26201,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ces fichiers sont en ligne uniquement et ne se trouvent donc pas sur ce Mac. Pour les activer, Cicero télécharge %@."
-          }
-        }
-      }
-    },
-    "Thin": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Thin"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Thin"
           }
         }
       }
@@ -27849,182 +26681,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Style typographique (ID 17)"
-          }
-        }
-      }
-    },
-    "Ultra": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra"
-          }
-        }
-      }
-    },
-    "Ultra Black": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Black"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Black"
-          }
-        }
-      }
-    },
-    "Ultra Bold": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Bold"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Bold"
-          }
-        }
-      }
-    },
-    "Ultra Compressed": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Compressed"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Compressed"
-          }
-        }
-      }
-    },
-    "Ultra Condensed": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Condensed"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Condensed"
-          }
-        }
-      }
-    },
-    "Ultra Expanded": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Expanded"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Expanded"
-          }
-        }
-      }
-    },
-    "Ultra Extended": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Extended"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Extended"
-          }
-        }
-      }
-    },
-    "Ultra Light": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Light"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Light"
-          }
-        }
-      }
-    },
-    "Ultra Narrow": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Narrow"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Narrow"
-          }
-        }
-      }
-    },
-    "Ultra Thin": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Thin"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Thin"
-          }
-        }
-      }
-    },
-    "Ultra Wide": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Wide"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Wide"
           }
         }
       }
@@ -29021,22 +27677,6 @@
         }
       }
     },
-    "When one of these apps opens, Cicero activates this %@’s inactive fonts and deactivates them when the app quits. Fonts you activated yourself stay active. This works while Cicero is open.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wenn eine dieser Apps geöffnet wird, aktiviert Cicero die inaktiven Schriften (%@) und deaktiviert sie beim Beenden der App wieder. Selbst aktivierte Schriften bleiben aktiv. Dies funktioniert, solange Cicero geöffnet ist."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "À l’ouverture d’une de ces apps, Cicero active les polices inactives (%@) et les désactive à la fermeture de l’app. Les polices que vous avez activées vous-même restent actives. Cela fonctionne tant que Cicero est ouvert."
-          }
-        }
-      }
-    },
     "When one of these apps opens, Cicero activates this folder’s inactive fonts and deactivates them when the app quits. Fonts you activated yourself stay active. This works while Cicero is open.": {
       "localizations": {
         "de": {
@@ -29113,22 +27753,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lors de l’importation depuis FontExplorer X, Cicero a ajouté sa Font Library comme emplacement « %@ ». Les importations copient désormais les polices afin qu’elles continuent de fonctionner si FontExplorer X déplace ou supprime ses fichiers."
-          }
-        }
-      }
-    },
-    "Wide": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wide"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wide"
           }
         }
       }
@@ -29513,22 +28137,6 @@
         }
       }
     },
-    "active": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "aktiv"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "active"
-          }
-        }
-      }
-    },
     "active %@": {
       "localizations": {
         "de": {
@@ -29897,22 +28505,6 @@
         }
       }
     },
-    "folder": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ordner"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "dossier"
-          }
-        }
-      }
-    },
     "for all users": {
       "localizations": {
         "de": {
@@ -29977,38 +28569,6 @@
         }
       }
     },
-    "in Dropbox": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "in Dropbox"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "dans Dropbox"
-          }
-        }
-      }
-    },
-    "in Google Drive": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "in Google Drive"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "dans Google Drive"
-          }
-        }
-      }
-    },
     "in another app": {
       "localizations": {
         "de": {
@@ -30037,22 +28597,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "dans un autre gestionnaire de polices"
-          }
-        }
-      }
-    },
-    "in iCloud": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "in iCloud"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "dans iCloud"
           }
         }
       }
@@ -30101,22 +28645,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "dans « %@ »"
-          }
-        }
-      }
-    },
-    "inactive": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "inaktiv"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "inactive"
           }
         }
       }
@@ -30517,22 +29045,6 @@
         }
       }
     },
-    "location": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Speicherort"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "emplacement"
-          }
-        }
-      }
-    },
     "macOS (all users)": {
       "localizations": {
         "de": {
@@ -30747,22 +29259,6 @@
         }
       }
     },
-    "online only": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "nur online"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "en ligne uniquement"
-          }
-        }
-      }
-    },
     "or": {
       "localizations": {
         "de": {
@@ -30807,22 +29303,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "voire beaucoup plus sur un Mac sollicité"
-          }
-        }
-      }
-    },
-    "partly active": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "teilweise aktiv"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "partiellement active"
           }
         }
       }
@@ -31095,22 +29575,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hauteur d’x"
-          }
-        }
-      }
-    },
-    "your Fonts folder": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ihr Schriften-Ordner"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "votre dossier Polices"
           }
         }
       }
