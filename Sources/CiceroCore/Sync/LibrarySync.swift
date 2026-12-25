@@ -39,7 +39,7 @@ public actor LibrarySync {
     }
 
     func review(_ data: UserData, in library: URL) async -> Review {
-        _ = await readFolder(in: library)
+        _ = await readFolder(in: library, current: data.fontLibrary?.url)
         return review(data)
     }
 
@@ -472,7 +472,7 @@ public actor LibrarySync {
         } catch {
             return .failed(.noAccess)
         }
-        let result = await readFolder(in: library)
+        let result = await readFolder(in: library, current: data.fontLibrary?.url)
         guard generation == token else { return .failed(.noAccess) }
         let read: Read
         switch result {
@@ -536,7 +536,7 @@ public actor LibrarySync {
         guard before == nil else { return .failed(.cantWrite) }
         if status == .problem(.newerVersion), stored == nil { return .failed(.newerVersion) }
         let token = advance()
-        let result = await readFolder(in: library)
+        let result = await readFolder(in: library, current: data.fontLibrary?.url)
         guard generation == token else { return .failed(.noAccess) }
         let read: Read
         switch result {
@@ -824,7 +824,7 @@ public actor LibrarySync {
         }
     }
 
-    private func readFolder(in library: URL, retries: Int = 2) async -> Result<Read, Problem> {
+    private func readFolder(in library: URL, current local: URL? = nil, retries: Int = 2) async -> Result<Read, Problem> {
         let token = generation
         let folder = SyncFolder(library: library)
         var files = self.folder?.url == folder.url ? seen : [:]
@@ -888,7 +888,7 @@ public actor LibrarySync {
             guard let latest = try? folder.names() else { return .failure(.folderMissing) }
             if latest != names || !current.allSatisfy({ $0.value.stamp.sameVersion(as: folder.stamp($0.key)) }) {
                 guard retries > 0 else { return .failure(.notDownloaded) }
-                return await readFolder(in: library, retries: retries - 1)
+                return await readFolder(in: library, current: local, retries: retries - 1)
             }
         }
         if read.library.isEmpty, let own, let id = current[own]?.library { read.library.insert(id) }
@@ -909,17 +909,27 @@ public actor LibrarySync {
                 }
                 removedByLibrary[id] = removed
                 if var next = stored, next.library == id, next.removedHere != true, removed.contains(next.session.device) {
-                    next.removedHere = true
-                    next.lastFolder = next.lastFolder ?? library.path
-                    next.isOn = false
-                    next.needsJoin = true
-                    next.resetActive()
-                    self.stored = next
-                    isSaved = false
-                    save()
-                    forgetFolder()
-                    status = .problem(.removed)
-                    return .failure(.removed)
+                    if !next.isOn, let local, !SyncPlace.sameFolder(local, library) {
+                        next.session.leave()
+                        next.hasWritten = false
+                        next.pendingUpload = nil
+                        next.resetActive()
+                        guard SyncStore.save(next, support: support) else { return .failure(.cantWrite) }
+                        self.stored = next
+                        isSaved = true
+                    } else {
+                        next.removedHere = true
+                        next.lastFolder = next.lastFolder ?? library.path
+                        next.isOn = false
+                        next.needsJoin = true
+                        next.resetActive()
+                        self.stored = next
+                        isSaved = false
+                        save()
+                        forgetFolder()
+                        status = .problem(.removed)
+                        return .failure(.removed)
+                    }
                 }
                 for (name, item) in current where item.library == id {
                     guard let file = item.file else { continue }
