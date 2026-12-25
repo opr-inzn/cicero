@@ -410,7 +410,7 @@ extension ActivationEngine {
                         if !registrar.isActive(Self.url(path), scope: .session), !(await registerAndConfirm([path], scope: .session)).isEmpty { throw CocoaError(.fileWriteUnknown) }
                         guard await registrar.unregister([Self.url(file.target.path)], scope: .session).isEmpty else { throw CocoaError(.fileWriteUnknown) }
                     }
-                } else if (held || file.active && file.adopted != true && (file.shared == true || Self.exists(file.target.path))), (file.staged != nil || file.shared == true && file.active) && file.previousCopy == nil && (file.active || isInsideUserFonts(path)) {
+                } else if (held || file.active && file.adopted != true && (file.shared == true || Self.exists(file.target.path))), (file.staged != nil || file.shared == true) && file.previousCopy == nil && (file.active || isInsideUserFonts(path)) {
                     if !registrar.isActive(Self.url(path), scope: .persistent), !(await registerAndConfirm([path], scope: .persistent)).isEmpty { throw CocoaError(.fileWriteUnknown) }
                     if !file.active, !(await registrar.setEnabled([Self.url(path)], false)).isEmpty { throw CocoaError(.fileWriteUnknown) }
                 }
