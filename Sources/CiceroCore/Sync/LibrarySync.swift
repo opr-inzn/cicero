@@ -434,6 +434,8 @@ public actor LibrarySync {
             return .started
         }
         if let stored, !stored.needsJoin, read.library == [stored.library], stored.heldRemovals != nil || !stored.isOn || !stored.session.changes(in: data).isLargeDeletion {
+            if !stored.isOn, !saveSnapshot(data, at: date) { return .failed(.cantWrite) }
+            snapshot = nil
             recordUnlessLarge(data, at: date)
             self.stored?.lastFolder = library.path
             self.stored?.isOn = true
