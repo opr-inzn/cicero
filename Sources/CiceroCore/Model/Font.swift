@@ -304,7 +304,6 @@ public struct FontFace: Hashable, Codable, Sendable, Identifiable {
     }
 
     public var path: String { id.path }
-    public var url: URL { URL(fileURLWithPath: id.path, isDirectory: false) }
 
     public static func displayVersion(_ version: String) -> String {
         var value = version.trimmingCharacters(in: .whitespaces)

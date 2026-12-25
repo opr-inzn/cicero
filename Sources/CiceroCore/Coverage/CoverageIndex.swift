@@ -7,16 +7,6 @@ public struct FaceCoverage: Sendable {
     let order: LanguageOrder
     let bits: LanguageBits
 
-    public init(scalars: ScalarRanges, languageSupport: [String: LanguageSupport]) {
-        let order = LanguageOrder(ids: languageSupport.keys.sorted())
-        var bits = LanguageBits(count: order.ids.count)
-        for (position, id) in order.ids.enumerated() {
-            LanguageBits.set(&bits.base, position)
-            if languageSupport[id] == .full { LanguageBits.set(&bits.full, position) }
-        }
-        self.init(scalars: scalars, order: order, bits: bits)
-    }
-
     init(scalars: ScalarRanges, order: LanguageOrder, bits: LanguageBits) {
         self.scalars = scalars
         self.order = order
@@ -30,10 +20,6 @@ public struct FaceCoverage: Sendable {
 
     public var supportedLanguages: [String] {
         order.ids.indices.filter { LanguageBits.isSet(bits.base, $0) }.map { order.ids[$0] }
-    }
-
-    public var supportedLanguageCount: Int {
-        bits.base.reduce(0) { $0 + $1.nonzeroBitCount }
     }
 }
 

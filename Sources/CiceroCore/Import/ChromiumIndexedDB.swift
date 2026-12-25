@@ -96,25 +96,13 @@ enum ChromiumIndexedDB {
     }
 }
 
-public indirect enum JSValue: Equatable, Sendable {
+public indirect enum JSValue: Sendable {
     case null
     case bool(Bool)
     case number(Double)
     case string(String)
     case array([JSValue])
     case object([(key: String, value: JSValue)])
-
-    public static func == (lhs: JSValue, rhs: JSValue) -> Bool {
-        switch (lhs, rhs) {
-        case (.null, .null): true
-        case let (.bool(a), .bool(b)): a == b
-        case let (.number(a), .number(b)): a == b
-        case let (.string(a), .string(b)): a == b
-        case let (.array(a), .array(b)): a == b
-        case let (.object(a), .object(b)): a.count == b.count && zip(a, b).allSatisfy { $0.key == $1.key && $0.value == $1.value }
-        default: false
-        }
-    }
 
     public subscript(key: String) -> JSValue? {
         if case .object(let properties) = self { return properties.first { $0.key == key }?.value }

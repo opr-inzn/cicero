@@ -1,11 +1,9 @@
 import Foundation
 import Synchronization
 
-public enum LanguageSupport: Int, Comparable, Sendable {
+public enum LanguageSupport: Sendable {
     case base
     case full
-
-    public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
 }
 
 public struct Language: Identifiable, Hashable, Sendable {
@@ -51,7 +49,6 @@ public final class LanguageCatalog: Sendable {
     }
 
     public var languages: [Language] { store.languages }
-    public var version: String? { store.version }
     var currentBySpeakers: [Language] { store.currentBySpeakers }
 
     public func language(_ id: String) -> Language? {

@@ -236,15 +236,13 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
     var words: [String] {
         switch self {
         case .italic: ["italic", "italics", "oblique", "slanted", "slant"]
-        case .weight(let weight): [title.lowercased(), "weight"] + (Self.canonicalWeights.first { $0.rank == weight }?.searchWords ?? [])
-        case .width(let width): [title.lowercased(), "width"] + (Self.canonicalWidths.first { $0.rank == width }?.searchWords ?? [])
-        case .widthNarrowerThan(5, _): ["condensed", "narrow", "compressed", "width"]
-        case .widthWiderThan(5, _): ["extended", "expanded", "wide", "width"]
+        case .weight(let weight): [title.lowercased()] + (Self.canonicalWeights.first { $0.rank == weight }?.searchWords ?? [])
+        case .width(let width): [title.lowercased()] + (Self.canonicalWidths.first { $0.rank == width }?.searchWords ?? [])
         case .weightNamed, .weightLighterThan, .weightHeavierThan, .widthNamed, .widthNarrowerThan, .widthWiderThan: []
-        case .tabularFigures: ["tabular figures", "tabular", "tnum", "numbers", "numerals"]
-        case .proportionalFigures: ["proportional figures", "proportional", "pnum", "numbers", "numerals"]
-        case .liningFigures: ["lining figures", "lining", "lnum", "numbers", "numerals"]
-        case .oldStyleFigures: ["oldstyle figures", "old-style figures", "old style figures", "oldstyle", "old-style", "onum", "numbers", "numerals"]
+        case .tabularFigures: ["tabular figures", "tabular", "tnum"]
+        case .proportionalFigures: ["proportional figures", "proportional", "pnum"]
+        case .liningFigures: ["lining figures", "lining", "lnum"]
+        case .oldStyleFigures: ["oldstyle figures", "old-style figures", "old style figures", "oldstyle", "old-style", "onum"]
         case .variable: ["variable"]
         case .opticalSize: ["optical size", "opticalsize", "opsz"]
         case .color: ["color", "colour", "emoji"]
@@ -256,8 +254,6 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
         if let weight = Int(word), canonicalWeights.contains(where: { $0.rank == weight }) { return .weight(weight) }
         if word == "condensed" { return .condensed }
         if word == "extended" { return .extended }
-        let kinds: Set<String> = ["weight", "width", "numbers", "numerals"]
-        guard !kinds.contains(word) else { return nil }
         if let found = all.first(where: { $0.words.contains(word) }) { return found }
         if let option = allWeights.first(where: { $0.name.lowercased() == word || $0.searchWords.contains(word) }) {
             return option.isClass ? .weight(option.rank) : .weightNamed(option.value, option.rank)
@@ -356,27 +352,6 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
             title = nil
         }
         return title.map { negated ? String(localized: "Not \($0)") : $0 }
-    }
-
-    public var rule: SmartRule {
-        switch self {
-        case .italic: SmartRule(field: .kind, comparison: .is, value: "italics")
-        case .variable: SmartRule(field: .kind, comparison: .is, value: "variable")
-        case .opticalSize: SmartRule(field: .kind, comparison: .is, value: "opticalSize")
-        case .color: SmartRule(field: .kind, comparison: .is, value: "color")
-        case .weight(let weight): SmartRule(field: .weight, comparison: .is, value: String(weight))
-        case .weightNamed(let key, _): SmartRule(field: .weight, comparison: .is, value: key)
-        case .weightLighterThan(let weight, let key): SmartRule(field: .weight, comparison: .lessThan, value: key ?? String(weight))
-        case .weightHeavierThan(let weight, let key): SmartRule(field: .weight, comparison: .greaterThan, value: key ?? String(weight))
-        case .width(let width): SmartRule(field: .width, comparison: .is, value: String(width))
-        case .widthNamed(let key, _): SmartRule(field: .width, comparison: .is, value: key)
-        case .widthNarrowerThan(let width, let key): SmartRule(field: .width, comparison: .lessThan, value: key ?? String(width))
-        case .widthWiderThan(let width, let key): SmartRule(field: .width, comparison: .greaterThan, value: key ?? String(width))
-        case .tabularFigures: SmartRule(field: .figures, comparison: .is, value: "tabular")
-        case .proportionalFigures: SmartRule(field: .figures, comparison: .is, value: "proportional")
-        case .liningFigures: SmartRule(field: .figures, comparison: .is, value: "lining")
-        case .oldStyleFigures: SmartRule(field: .figures, comparison: .is, value: "oldStyle")
-        }
     }
 
     public static func tokens(in rules: [SmartRule]) -> [SearchToken] {

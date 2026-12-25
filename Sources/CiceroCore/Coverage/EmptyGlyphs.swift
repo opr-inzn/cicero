@@ -23,10 +23,6 @@ public struct EmptyGlyphs {
         return CTFontCreatePathForGlyph(font, glyph, nil)?.isEmpty ?? true
     }
 
-    public func contains(character scalar: UInt32) -> Bool {
-        font.glyph(for: scalar).map { contains($0) } ?? false
-    }
-
     public func drawsNothing(for scalar: UInt32) -> Bool {
         // A font with variation sequences lists their selectors without a glyph for them.
         font.glyph(for: scalar).map { contains($0) } ?? true

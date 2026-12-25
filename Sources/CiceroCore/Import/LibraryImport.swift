@@ -29,7 +29,6 @@ public struct ImportSummary: Equatable, Sendable {
     public var tags = 0
     public var ratedFamilies = 0
     public var classifiedFamilies = 0
-    public var classifications = 0
     public var notedFamilies = 0
     public var activated = 0
     public var removedCopies = 0
@@ -358,7 +357,6 @@ public enum LibraryImport {
                 if custom.contains(name), !data.classifications.contains(name),
                    !Classification.allCases.contains(where: { (data.classificationRenames[$0.rawValue] ?? $0.rawValue) == name }) {
                     data.classifications.append(name)
-                    summary.classifications += 1
                 }
                 data.classificationOverrides[id] = name
                 summary.classifiedFamilies += 1

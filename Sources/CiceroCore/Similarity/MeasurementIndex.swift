@@ -200,16 +200,6 @@ public final class MeasurementIndex: Sendable {
         if done { embedder?.unload { self.state.withLock { $0.active == 0 } } }
     }
 
-    public func classifications(of face: FaceID) -> [Float]? {
-        state.withLock { $0.entries[face]?.classification }
-    }
-
-    public func classification(of face: FaceID) -> (classification: Classification, likelihood: Float)? {
-        guard let chances = classifications(of: face),
-              let best = chances.indices.max(by: { chances[$0] < chances[$1] }) else { return nil }
-        return (LetterEmbedding.classifications[best], chances[best])
-    }
-
     public func hasMeasured(_ faces: [FaceID]) -> Bool {
         state.withLock { state in faces.allSatisfy { state.entries[$0] != nil } }
     }

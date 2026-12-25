@@ -579,10 +579,6 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                 (typeName, nil)
             } else {
                 switch type {
-                case Int(kNumberCaseType): (String(localized: "Style"), 0)
-                case Int(kNumberSpacingType): (String(localized: "Width"), 1)
-                case Int(kVerticalPositionType): (String(localized: "Position"), 2)
-                case Int(kFractionsType): (String(localized: "Fractions"), 3)
                 case Int(kLowerCaseType): (String(localized: "Lowercase"), 0)
                 case Int(kUpperCaseType): (String(localized: "Capitals"), 1)
                 default: (typeName, nil)
@@ -591,7 +587,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
             name = named.0
             rank = named.1
             let fallback = defaultOption?.selector
-            let defaultName = kindOverride == nil && type == Int(kFractionsType) ? String(localized: "Off") : String(localized: "Default")
+            let defaultName = String(localized: "Default")
             let listed = options.map { option in
                 option.selector == fallback
                     ? Choice(name: defaultName, tag: nil, setting: nil)

@@ -71,8 +71,6 @@ public enum GlyphGroup: Hashable, Comparable, Sendable {
         }
     }
 
-    public var title: String { category == name ? name : "\(category) › \(name)" }
-
     public var category: String {
         switch self {
         case .uppercase, .lowercase, .uppercaseAccents, .lowercaseAccents, .smallCaps, .phoneticLetters, .ligatures, .localizedForms: String(localized: "Latin")
@@ -393,7 +391,6 @@ public struct GlyphSection: Identifiable, Sendable {
     public let scalars: [UInt32]
     public let glyphs: [FeatureGlyph]
     public let others: [CGGlyph]
-    public var title: String { group.title }
     public var category: String { group.category }
     public var name: String { group.name }
     public var kind: String? { group.kind }

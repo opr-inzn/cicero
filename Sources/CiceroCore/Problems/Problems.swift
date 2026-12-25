@@ -644,7 +644,7 @@ public enum ProblemDetector {
             problems.append(Problem(
                 id: "missing.inplace.\(path)", kind: .missing, title: (path as NSString).lastPathComponent,
                 summary: String(localized: "Installed from its own folder, now missing."),
-                files: [ProblemFile(path: path, version: nil, modified: nil, detail: String(localized: "Installed from its own folder, now missing"))],
+                files: [ProblemFile(path: path, version: nil, modified: nil, detail: "")],
                 fixes: [.forgetInPlace(path)], fileFixes: [:]
             ))
         }
@@ -654,7 +654,7 @@ public enum ProblemDetector {
             problems.append(Problem(
                 id: "missing.copy.\(path)", kind: .missing, title: (path as NSString).lastPathComponent,
                 summary: String(localized: "Copy missing from \(place)."),
-                files: [ProblemFile(path: path, version: nil, modified: nil, detail: String(localized: "Copy missing from \(place)"))],
+                files: [ProblemFile(path: path, version: nil, modified: nil, detail: "")],
                 fixes: [.forgetInstalledCopy(path)], fileFixes: [:]
             ))
         }
@@ -695,7 +695,7 @@ public enum ProblemDetector {
             return Problem(
                 id: "external.\(path)", kind: .external, title: (path as NSString).lastPathComponent,
                 summary: "\(place).",
-                files: [ProblemFile(path: path, version: nil, modified: nil, detail: String(localized: "Currently unavailable"))],
+                files: [ProblemFile(path: path, version: nil, modified: nil, detail: "")],
                 fixes: [.forgetInPlace(path)], fileFixes: [:]
             )
         }

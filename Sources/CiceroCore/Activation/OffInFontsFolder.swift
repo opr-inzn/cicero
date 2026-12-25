@@ -1,4 +1,3 @@
-import CoreText
 import Foundation
 import Synchronization
 
@@ -26,8 +25,6 @@ extension ActivationEngine {
     static func isKeptOff(_ path: String) -> Bool {
         keptOff.withLock { $0[path] != nil }
     }
-
-    var turningOffList: URL { locations.support.appendingPathComponent("turning-off.json", isDirectory: false) }
 
     // One for each call: an import, a Replace and a Put Back can move files in at the same time.
     private func newTurningOffList() -> URL {

@@ -43,10 +43,6 @@ public final class LetterEmbedding: Sendable {
         loadedTagNames.withLock { $0 }
     }
 
-    public func embedding(of font: CTFont) -> [Float]? {
-        read(font)?.embedding
-    }
-
     enum Outcome {
         case read(Reading)
         case undrawable
