@@ -436,6 +436,7 @@ public struct ActivationResult: Sendable {
     public var failed: [String]
     public var message: String
     public var placed: [String: String] = [:]
+    public var retainedSources = Set<String>()
     public var renameLater: [String: String] = [:]
     public var trashed: [String: String] = [:]
     public var switched: [FaceID: String] = [:]

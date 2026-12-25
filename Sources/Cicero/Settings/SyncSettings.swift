@@ -385,6 +385,7 @@ struct SyncSettings: View {
             ForEach(flow.macs) { mac in
                 LabeledContent {
                     Button("Remove") { model.afterExchange { model.removeMac(mac) } }
+                        .buttonStyle(SyncDestructiveButtonStyle())
                         .disabled(waiting || flow.status != .on)
                 } label: {
                     Text(mac.name)
@@ -500,8 +501,7 @@ struct SyncDestructiveButtonStyle: ButtonStyle {
             button.hidden()
                 .background {
                     let fill = red.opacity(configuration.isPressed ? 0.4 : 0.28)
-                    if #available(macOS 26, *) { Capsule().fill(fill) }
-                    else { RoundedRectangle(cornerRadius: 6).fill(fill) }
+                    RoundedRectangle(cornerRadius: 6).fill(fill)
                 }
                 .overlay { configuration.label.foregroundStyle(red) }
                 .contentShape(.rect)

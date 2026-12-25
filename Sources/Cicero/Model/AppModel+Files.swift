@@ -488,7 +488,7 @@ extension AppModel {
                     }
                     if location != nil { model.data.records = result.records }
                     messages.append(result.message)
-                    failed = Set(result.failed)
+                    failed = Set(result.failed).union(result.retainedSources)
                     copies = result.placed
                     if model.syncOn { await model.noteOrigins(Set(copies.values)) }
                 }

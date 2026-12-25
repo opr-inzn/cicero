@@ -558,12 +558,11 @@ extension ActivationRunner {
         let outcome = await run(wishes, store: store, engine: engine, current: current, publish: publish, cleanup: cleanup, intent: intent)
         let placed = placement.placed.filter { outcome.result.confirmedOn.contains($0.value) }
         let retained = moving ? retainedSources(placed, cleaned: outcome.cleaned) : []
-        let failed = paths.filter { placed[$0] == nil || retained.contains($0) }
+        let failed = paths.filter { placed[$0] == nil }
         let message = await Task.detached {
             let installed = placed.filter { !retained.contains($0.key) }.map(\.value)
-            let missing = failed.filter { !retained.contains($0) }
             var detail = outcome.saved && outcome.result.message.isEmpty
-                ? installed.isEmpty && missing.isEmpty ? "" : ActivationEngine.installMessage(placed: installed, failed: missing)
+                ? installed.isEmpty && failed.isEmpty ? "" : ActivationEngine.installMessage(placed: installed, failed: failed)
                 : outcome.result.message
             if !retained.isEmpty {
                 let copies = ActivationEngine.message("Copied", "copy", succeeded: retained.count, failed: 0,
@@ -575,6 +574,7 @@ extension ActivationRunner {
         }.value
         var result = ActivationResult(records: current().records, succeeded: placed.count - retained.count, failed: failed, message: message)
         result.placed = placed
+        result.retainedSources = retained
         return result
     }
 }

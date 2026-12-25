@@ -106,14 +106,32 @@ public struct AppFolderMoves: Codable, Sendable {
         support.appendingPathComponent("moved-out-of-app-folders.json", isDirectory: false)
     }
 
+    private static func read(_ url: URL) throws -> AppFolderMoves {
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch CocoaError.fileReadNoSuchFile { return AppFolderMoves() }
+        do {
+            return try JSONDecoder().decode(AppFolderMoves.self, from: data)
+        } catch is DecodingError {
+            let folder = url.deletingLastPathComponent()
+            let name = url.deletingPathExtension().lastPathComponent
+            var number = 1
+            while true {
+                let kept = folder.appendingPathComponent("\(name).unreadable-\(number).json")
+                do {
+                    try FileManager.default.moveItem(at: url, to: kept)
+                    return AppFolderMoves()
+                } catch CocoaError.fileWriteFileExists { number += 1 }
+            }
+        }
+    }
+
     static func note(_ entries: [(moved: String, origin: String)], support: URL) throws {
         guard !entries.isEmpty else { return }
         try lock.withLock { _ in
             let url = url(support: support)
-            var list = AppFolderMoves()
-            do {
-                list = try JSONDecoder().decode(AppFolderMoves.self, from: Data(contentsOf: url))
-            } catch CocoaError.fileReadNoSuchFile {}
+            var list = try read(url)
             for entry in entries {
                 list.moves.append(Move(moved: entry.moved, origin: entry.origin, digest: ActivationJournal.digest(of: entry.origin)))
             }
@@ -128,8 +146,7 @@ public struct AppFolderMoves: Codable, Sendable {
     }
 
     public static func recover(_ records: ActivationRecords, support: URL) -> ActivationRecords {
-        guard let data = try? Data(contentsOf: url(support: support)),
-              let list = try? JSONDecoder().decode(AppFolderMoves.self, from: data) else { return records }
+        guard let list = lock.withLock({ _ in try? read(url(support: support)) }) else { return records }
         var records = records
         let fm = FileManager.default
         for move in list.moves where records.appFolderOrigins[move.moved] == nil && fm.fileExists(atPath: move.moved) {
@@ -143,8 +160,7 @@ public struct AppFolderMoves: Codable, Sendable {
     public static func remove(recorded: [String: String], support: URL) {
         lock.withLock { _ in
             let url = url(support: support)
-            guard let data = try? Data(contentsOf: url),
-                  var list = try? JSONDecoder().decode(AppFolderMoves.self, from: data) else { return }
+            guard var list = try? read(url) else { return }
             let count = list.moves.count
             list.moves.removeAll { recorded[$0.moved] == $0.origin }
             guard list.moves.count != count else { return }

@@ -409,7 +409,7 @@ extension AppModel: SyncHost {
         let alert = NSAlert()
         alert.messageText = String(localized: "Remove “\(mac.name)” from sync?")
         alert.informativeText = String(localized: "Your fonts, tags and notes stay. If \(mac.name) opens Cicero again, fonts that are on there stay on, and it has to join again. \(access)")
-        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\r"
+        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\u{1b}"
         alert.addButton(withTitle: String(localized: "Remove")).hasDestructiveAction = true
         guard alert.runModal() == .alertSecondButtonReturn else { return }
         guard let current = await removalTarget(mac, root: root), sync.service === service else { return }
