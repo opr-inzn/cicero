@@ -547,11 +547,27 @@ extension ActivationEngine {
         if let entries = try? JSONDecoder().decode([TurningOffEntry].self, from: data) { return entries }
         guard let paths = try? JSONDecoder().decode([String].self, from: data) else { return nil }
         var entries = [TurningOffEntry]()
+        var unreadable = [String]()
         for path in Set(paths) where isInsideFontsFolder(path) {
             var info = stat()
-            if lstat(path, &info) != 0 && errno == ENOENT { continue }
-            guard let entry = TurningOffEntry.capture(path) else { return nil }
-            entries.append(entry)
+            guard lstat(path, &info) == 0 else {
+                if errno != ENOENT { unreadable.append(path) }
+                continue
+            }
+            guard info.st_mode & S_IFMT == S_IFREG else { continue }
+            if let entry = TurningOffEntry.capture(path) { entries.append(entry) }
+            else { unreadable.append(path) }
+        }
+        if !unreadable.isEmpty {
+            guard let encoded = try? JSONEncoder().encode(unreadable) else { return nil }
+            if entries.isEmpty {
+                if unreadable.count != paths.count {
+                    _ = UserDataStore.writeAtomically(encoded, to: list, in: locations.support, syncDirectory: true)
+                }
+                return nil
+            }
+            let pending = newTurningOffList()
+            guard UserDataStore.writeAtomically(encoded, to: pending, in: locations.support, syncDirectory: true) else { return nil }
         }
         guard (try? noteTurningOff(entries, in: list)) != nil else { return nil }
         return entries
