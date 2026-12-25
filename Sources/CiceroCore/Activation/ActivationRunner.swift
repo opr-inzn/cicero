@@ -11,6 +11,7 @@ public struct ActivationOutcome: Sendable {
     public var result: SettleResult
     public var saved: Bool
     public var cleaned: Set<ActivationCleanup> = []
+    public var activatedByImport = 0
 }
 
 extension ActivationRecords {
@@ -244,6 +245,7 @@ public enum ActivationRunner {
         for (path, entry) in pending where entry.refresh == true && wishes[path] == nil {
             settling.unsettled[path]?.retry = true
         }
+        let inactive = publishedImport ? await engine.inactiveImportTargets(settling) : []
         var result = await engine.settle(records: settling, progress: progress)
         if let intent, !(await intent.record(pending, result: result)) { return failure() }
         var merged = current()
@@ -276,7 +278,8 @@ public enum ActivationRunner {
         }
         if latest.records != current().records, !(await save(latest)) { return failure() }
         result.records = latest.records
-        return ActivationOutcome(result: result, saved: true, cleaned: cleaned)
+        return ActivationOutcome(result: result, saved: true, cleaned: cleaned,
+                                 activatedByImport: inactive.intersection(result.confirmedOn).count)
     }
 }
 
@@ -597,6 +600,15 @@ extension ActivationRunner {
 }
 
 extension ActivationEngine {
+    @concurrent
+    fileprivate func inactiveImportTargets(_ records: ActivationRecords) async -> Set<String> {
+        Set(records.unsettled.compactMap { path, entry in
+            guard entry.wantOn, !isOn(path) else { return nil }
+            if let copy = records.office[path], isOn(copy.path) { return nil }
+            return path
+        })
+    }
+
     @concurrent
     public func verifiedImport(_ placed: [String: String], active: Set<String>, outcome: ActivationOutcome?) async -> Bool {
         guard let outcome, outcome.saved, outcome.result.failed.isEmpty else { return false }

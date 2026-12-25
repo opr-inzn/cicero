@@ -465,7 +465,7 @@ extension AppModel {
                 }
                 #endif
                 result.activationNote = outcome.result.message
-                result.activated = outcome.result.confirmedOn.count
+                result.activated = outcome.activatedByImport
                 result.removedCopies = outcome.cleaned.count
                 summary = result
                 break
