@@ -40,6 +40,7 @@ struct MainWindow: View {
         .background { QuickLookHost() }
         .background { WindowReader { TextEditingKeys.mainWindow = $0 } }
         .onAppear {
+            model.releaseFocus = { [startFocus] in startFocus.release() }
             TextEditingKeys.clearSearchRules = { [model] in
                 guard !model.searchRules.isEmpty, model.openFamilyID == nil else { return false }
                 model.searchRules = []
@@ -223,6 +224,14 @@ final class StartFocus {
     @ObservationIgnored var owner: UUID?
     @ObservationIgnored var ownerIsEmpty = false
     @ObservationIgnored var shown: Set<UUID> = []
+
+    // Before the focused view is torn down, or AppKit hands the cursor to the toolbar's search field.
+    func release() {
+        guard let window = TextEditingKeys.mainWindow,
+              !(window.firstResponder is NSText), !(window.firstResponder is NSOutlineView),
+              window.makeFirstResponder(nil) else { return }
+        isPending = true
+    }
 }
 
 extension EnvironmentValues {

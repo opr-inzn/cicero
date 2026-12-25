@@ -204,13 +204,7 @@ private struct BrowserModePicker: View {
         let selection = Binding {
             mode
         } set: { next in
-            // Release focus before the old browser view is torn down, or AppKit hands the cursor to the toolbar's search field.
-            if next != mode, let startFocus, startFocus.owner != nil, !startFocus.ownerIsEmpty,
-               let window = TextEditingKeys.mainWindow,
-               !(window.firstResponder is NSText), !(window.firstResponder is NSOutlineView),
-               window.makeFirstResponder(nil) {
-                startFocus.isPending = true
-            }
+            if next != mode, let startFocus, startFocus.owner != nil, !startFocus.ownerIsEmpty { startFocus.release() }
             mode = next
         }
         ToolbarPicker(String(localized: "View"), values: BrowserMode.allCases, selection: selection, title: \.title, symbol: \.icon,

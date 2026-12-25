@@ -175,7 +175,11 @@ final class AppModel {
 
     // MARK: Navigation
 
+    @ObservationIgnored var releaseFocus: (() -> Void)?
     var selection: SidebarItem? = .all {
+        willSet {
+            if (newValue == .problems) != (selection == .problems) { releaseFocus?() }
+        }
         didSet {
             if selection != nil, similarFamilyID != nil { similarFamilyID = nil }
             if selection != nil, documentList != nil { documentList = nil }
