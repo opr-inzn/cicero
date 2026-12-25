@@ -16,7 +16,8 @@ public struct StoredSync: Codable, Sendable {
     var session: SyncSession
 
     func ownFile(in folder: URL) -> String? {
-        guard UUID(uuidString: session.device) != nil, lastFolder == nil || lastFolder == folder.path else { return nil }
+        guard UUID(uuidString: session.device) != nil else { return nil }
+        if let lastFolder, !SyncPlace.sameFolder(URL(fileURLWithPath: lastFolder, isDirectory: true), folder) { return nil }
         return session.device + "." + SyncFolder.fileExtension
     }
 }

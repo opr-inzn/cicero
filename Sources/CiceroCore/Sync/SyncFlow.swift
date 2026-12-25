@@ -257,7 +257,7 @@ extension UserData {
         defer { busy = false }
         guard await finish(host, service) else { return }
         if request == .stop || request == .leave || request == .replace {
-            guard await service.stop(replacing: request == .replace, leavingFrom: request == .leave ? host.data.fontLibrary?.path : nil) else { status = .problem(.cantWrite); return }
+            guard await service.stop(replacing: request == .replace, leavingFrom: request == .leave ? host.data.fontLibrary?.path : nil, folder: host.data.fontLibrary?.path) else { status = .problem(.cantWrite); return }
             resetDetails()
             progressTask?.cancel()
             if showingProgress { showingProgress = false }

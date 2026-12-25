@@ -846,6 +846,7 @@ extension AppModel {
                     }
                     model.data.installsIntoFontLibrary = true
                     model.data.fontLibraryPath = shared.path
+                    if reconnect, await model.sync.service?.rememberFolder(shared) != true { model.showToast(model.syncMessage(for: .cantWrite)) }
                     model.watchSync()
                     model.scheduleSync()
                     await model.reconcileOffice()
@@ -881,6 +882,7 @@ extension AppModel {
                         }
                     }
                     model.data.fontLibraryPath = destination.path
+                    if sharedMove, await model.sync.service?.rememberFolder(destination) != true { model.showToast(model.syncMessage(for: .cantWrite)) }
                     if !sharedMove { model.sync.status = .off }
                     model.watchSync()
                     model.scheduleSync()
