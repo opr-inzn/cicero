@@ -616,7 +616,50 @@ extension ActivationEngine {
         }
     }
 
+    private func recoverTransferStages() {
+        let fm = FileManager.default
+        let identity = locations.support.appendingPathComponent("office-id")
+        guard Self.isAbsent(locations.support.appendingPathComponent("font-transfer.json").path),
+              let text = try? String(contentsOf: identity, encoding: .utf8), let owner = UUID(uuidString: text) else { return }
+        let prefix = ".cicero-\(owner)-"
+        let roots = [locations.userFonts, fontLibrary].compactMap { $0 }
+        var stages = [URL: String]()
+        for root in roots {
+            guard let files = try? Reachability.listing({ try fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) }) else { continue }
+            for file in files where file.lastPathComponent.hasPrefix(prefix) {
+                let base = ["copy", "new"].contains(file.pathExtension) ? file.deletingPathExtension() : file
+                let original = base.deletingPathExtension()
+                guard base.pathExtension == "tmp", FontFormat.isFontFile(original.path),
+                      UUID(uuidString: String(original.deletingPathExtension().lastPathComponent.dropFirst(prefix.count))) != nil,
+                      SharedFontStamp.Attributes(file.path) != nil else { continue }
+                stages[file] = original.pathExtension
+            }
+        }
+        guard !stages.isEmpty else { return }
+        let sizes = Set(stages.keys.compactMap { SharedFontStamp.Attributes($0.path)?.size })
+        var visible = [Data: String]()
+        for root in roots {
+            guard let files = fm.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { continue }
+            for case let file as URL in files where FontFormat.isFontFile(file.path) {
+                guard let attributes = SharedFontStamp.Attributes(file.path), sizes.contains(attributes.size),
+                      let stamp = SharedFontStamp(file.path) else { continue }
+                visible[stamp.digest] = file.path
+            }
+        }
+        for (stage, ext) in stages {
+            guard let stamp = SharedFontStamp(stage.path), !hasTransfer else { continue }
+            if let source = visible[stamp.digest], Self.isIdenticalCopy(source, of: stage.path),
+               SharedFontStamp.Attributes(stage.path) == stamp.attributes {
+                try? fm.removeItem(at: stage)
+            } else {
+                let title = (FontFileReader.faces(atPath: stage.path).first?.postScriptName ?? "Font").replacingOccurrences(of: "/", with: "-")
+                if SharedFontStamp.Attributes(stage.path) == stamp.attributes { try? recoverFont(stage.path, named: title + "." + ext) }
+            }
+        }
+    }
+
     public func recoverStagingLeftovers() {
+        recoverTransferStages()
         finishReplacing()
         removeHalfCopiesOfMoves()
         let fm = FileManager.default
