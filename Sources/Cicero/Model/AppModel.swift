@@ -996,7 +996,7 @@ final class AppModel {
         if next.isEmpty { selection = .all } else { selectSidebarItems(next) }
     }
 
-    func endDownload(_ id: UUID, failed: [String], holding: Bool = true) {
+    func endDownload(_ id: UUID, failed: [String], holding: Bool) {
         guard let paths = downloadingPaths.removeValue(forKey: id), holding else { return }
         for path in paths.subtracting(failed) { downloadedBefore[path] = scanCount + 1 }
     }
@@ -1599,7 +1599,7 @@ final class AppModel {
         var names = Set<String>()
         var classifications = Set<String>()
         var ownFolders = Set<UUID>()
-        let foundryName = foundryNamer()
+        let foundryName = data.foundryNamer()
         let classificationName = classificationNamer()
         for family in library.families {
             if family.folderIDs.contains(WatchedFolder.adobeAppsID) { ownFolders.insert(WatchedFolder.adobeAppsID) }
@@ -1795,7 +1795,6 @@ struct TextPrompt: Identifiable {
     var title: String
     var initialText: String
     var confirmTitle: String
-    var requiresText = false
     var action: (String) -> Void
 }
 

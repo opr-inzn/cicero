@@ -396,7 +396,7 @@ private struct RuleRow: View {
         }
     }
 
-    private func styleOptions(for field: SmartRule.Field, including current: String = "") -> [(id: String, title: String)] {
+    private func styleOptions(for field: SmartRule.Field, including current: String) -> [(id: String, title: String)] {
         switch field {
         case .weight:
             var options = model.libraryWeightOptions

@@ -69,8 +69,8 @@ struct MainWindow: View {
         .sheet(isPresented: Binding(get: { model.editingApps != nil }, set: { if !$0 { model.editingApps = nil } })) {
             if let id = model.editingApps { AppSetEditor(id: id) }
         }
-        .backupSheet(isPresented: $model.showsBackupSheet)
-        .restoreSheet(contents: $model.restorePrompt)
+        .sheet(isPresented: $model.showsBackupSheet) { BackupSheet() }
+        .sheet(item: $model.restorePrompt) { RestoreSheet(contents: $0) }
         .alert(
             "Deactivate Other Styles Too?",
             isPresented: Binding(get: { model.copySwitchPrompt != nil }, set: { if !$0 { model.copySwitchPrompt = nil } }),
@@ -116,7 +116,6 @@ struct MainWindow: View {
             TextField("Name", text: $promptText)
                 .noAutoFill()
             Button(prompt.confirmTitle) { prompt.action(promptText) }
-                .disabled(prompt.requiresText && promptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Cancel", role: .cancel) {}
         }
         .onChange(of: model.textPrompt?.id) { promptText = model.textPrompt?.initialText ?? "" }
@@ -688,7 +687,7 @@ extension EnvironmentValues {
 }
 
 private struct FileDrop: ViewModifier {
-    var isCovered = false
+    var isCovered: Bool
     @Environment(AppModel.self) private var model
     @AppStorage(PreviewPaneSettings.isShownKey) private var showsPreviewPane = false
     @State private var isTargeted = false
@@ -696,7 +695,7 @@ private struct FileDrop: ViewModifier {
 
     func body(content: Content) -> some View {
         let zone = PaneDropZone.shared
-        let takesPaneDrops = !isCovered && model.openFamilyID == nil && zone.rect != nil
+        let takesPaneDrops = model.openFamilyID == nil && zone.rect != nil
         content
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
             .overlay {

@@ -179,10 +179,6 @@ extension AppModel {
         return { copy in matchers.contains { $0(copy) } }
     }
 
-    func onlyIn(_ place: SidebarItem) -> [String: Family] {
-        onlyIn([place])
-    }
-
     func onlyIn(_ places: Set<SidebarItem>) -> [String: Family] {
         guard !places.isEmpty else { return [:] }
         let fingerprint = shownLibrary.fingerprint, revision = locationRevision
@@ -243,14 +239,12 @@ extension AppModel {
     }
 
     func foundryName(of family: Family) -> String? {
-        foundryNamer()(family)
+        data.foundryNamer()(family)
     }
 
     func foundryName(of face: FontFace, in family: Family) -> String? {
         data.foundryName(of: face, in: family)
     }
-
-    func foundryNamer() -> (Family) -> String? { data.foundryNamer() }
 
     func features(for family: Family, face: FontFace, former: Bool = false) -> [FeatureSetting] {
         let flashed = former ? featureFlash.flatMap { $0.family == family.id ? $0.former : nil } : nil
@@ -633,7 +627,7 @@ extension AppModel {
     }
 
     private func finishListed(_ base: [Family], matching query: SearchQuery = SearchQuery(""), rules: ((Family) -> Bool)? = nil) -> [Family] {
-        let search = query.isEmpty ? nil : searchMatcher(query)
+        let search = query.isEmpty ? nil : familyFilters.searchMatcher(query)
         let afterSearch = search.map { base.concurrentFilter($0) } ?? base
         let listed = rules.map { afterSearch.filter($0) } ?? afterSearch
         guard documentList == nil, externalSimilar == nil, similarFamilyID == nil else { return listed }
@@ -691,8 +685,8 @@ extension AppModel {
         let query = SearchQuery(typed)
         let listed = shownLibrary.families.filter(data.lists)
         guard !query.isEmpty else { return listed }
-        var found = listed.concurrentFilter(searchMatcher(query))
-        if found.isEmpty { found = listed.concurrentFilter(searchMatcher(query.anywhereInNames)) }
+        var found = listed.concurrentFilter(familyFilters.searchMatcher(query))
+        if found.isEmpty { found = listed.concurrentFilter(familyFilters.searchMatcher(query.anywhereInNames)) }
         let ranks = found.map { query.suggestionRank(of: $0.name.lowercased()) ?? 3 }
         return (0...3).flatMap { rank in zip(found, ranks).filter { $0.1 == rank }.map(\.0) }
     }
@@ -715,10 +709,6 @@ extension AppModel {
                 supports: { family, id in snapshot.coverage(of: family.regular.id).map { $0.support(for: id) != nil } }
             )
         )
-    }
-
-    private func searchMatcher(_ search: SearchQuery) -> @Sendable (Family) -> Bool {
-        familyFilters.searchMatcher(search)
     }
 
     func filter(for item: SidebarItem) -> (Family) -> Bool {

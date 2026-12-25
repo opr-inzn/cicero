@@ -1503,12 +1503,6 @@ struct WindowTitleTint: ViewModifier {
     }
 }
 
-struct WindowSubtitleTint: ViewModifier {
-    func body(content: Content) -> some View {
-        content.foregroundStyle(.secondary)
-    }
-}
-
 struct InfoButton: View {
     @Environment(AppModel.self) private var model
 

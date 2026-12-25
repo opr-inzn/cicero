@@ -2,12 +2,6 @@ import AppKit
 import CiceroCore
 import SwiftUI
 
-extension View {
-    func backupSheet(isPresented: Binding<Bool>) -> some View {
-        sheet(isPresented: isPresented) { BackupSheet() }
-    }
-}
-
 struct BackupSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss

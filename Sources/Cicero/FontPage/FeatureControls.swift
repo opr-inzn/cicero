@@ -279,7 +279,7 @@ private struct FeatureList: View {
         .fixedSize()
     }
 
-    private func label(_ name: String, tag: String?, sample: SamplePair.Images? = nil, column: SamplePair.Columns? = nil, isDefault: Bool = false) -> some View {
+    private func label(_ name: String, tag: String?, sample: SamplePair.Images?, column: SamplePair.Columns?, isDefault: Bool = false) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             if let column {
                 Color.clear

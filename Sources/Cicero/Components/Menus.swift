@@ -8,7 +8,7 @@ struct ActivationTitles {
     let deactivate: String
     let activateInAppOnly: String?
 
-    init(_ families: [Family], canActivateMore: Bool = true, temporarily: Bool = false) {
+    init(_ families: [Family], canActivateMore: Bool = true, temporarily: Bool) {
         let apps = Set(families.compactMap(\.app))
         app = families.allSatisfy { $0.app != nil } && apps.count == 1 ? apps.first : nil
         let temporary = !temporarily && families.allSatisfy { $0.temporaryScope != nil }

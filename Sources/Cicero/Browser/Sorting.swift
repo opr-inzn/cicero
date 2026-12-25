@@ -116,7 +116,7 @@ struct FamilyGroupHeader: View {
                     .modifier(WindowTitleTint())
                 Text(count == 1 ? "1 Family" : "\(count.plain) Families")
                     .font(.subheadline)
-                    .modifier(WindowSubtitleTint())
+                    .foregroundStyle(.secondary)
             }
             .padding(.leading, 2)
         }

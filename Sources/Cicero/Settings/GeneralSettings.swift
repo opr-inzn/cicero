@@ -202,7 +202,7 @@ struct GeneralSettings: View {
             UsageStatistics.forgetID()
         }
         .fontCacheSheet(isPresented: $isClearingCaches)
-        .backupSheet(isPresented: $isBackingUp)
+        .sheet(isPresented: $isBackingUp) { BackupSheet() }
         .onAppear { loginItem = LoginItem.status }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             loginItem = LoginItem.status

@@ -120,7 +120,7 @@ extension AppModel {
         guard !refusesWhileReading(faces) else { return }
         let targets = faces.filter(\.canActivate)
         guard !targets.isEmpty else { return showToast(String(localized: "Already active")) }
-        let source = inShownLocation ? source ?? shownLocationName() : ""
+        let source = inShownLocation ? source ?? locationName(of: shownPlaces) : ""
         if !confirmed, let prompt = manyActivationPrompt(for: targets, title: title, temporarily: false) {
             if inShownLocation {
                 afterManyConfirmed[prompt.id] = { [weak self] in self?.activate(targets, title: title, confirmed: true, inShownLocation: true, source: source) }
@@ -513,10 +513,6 @@ extension AppModel {
                 model.finish(result, operation: operation)
             }
         }
-    }
-
-    func shownLocationName() -> String {
-        locationName(of: shownPlaces)
     }
 
     func locationName(of places: Set<SidebarItem>) -> String {
@@ -991,10 +987,6 @@ extension AppModel {
         }
     }
 
-    func removeFolder(_ id: UUID) {
-        removeFolders([id])
-    }
-
     func removeFolders(_ ids: Set<UUID>) {
         let removed = data.folders.filter { ids.contains($0.id) }
         guard !removed.isEmpty else { return }
@@ -1106,12 +1098,12 @@ extension AppModel {
         }
     }
 
-    func afterDownloading(_ paths: some Sequence<String>, files kind: DownloadedFiles = .fontFiles, to reason: DownloadReason,
+    func afterDownloading(_ paths: some Sequence<String>, to reason: DownloadReason,
                           otherwise: (() -> Void)? = nil, then work: @escaping () -> Void) {
         let paths = Array(paths)
         func go(_ online: (paths: [String], bytes: Int64)) {
             guard !online.paths.isEmpty else { return work() }
-            Task { if await download(online, files: kind, to: reason) { work() } else { otherwise?() } }
+            Task { if await download(online, to: reason) { work() } else { otherwise?() } }
         }
         guard paths.count > 200 else { return go(Reachability.onlineOnly(among: paths)) }
         Task { go(await Task.detached { Reachability.onlineOnly(among: paths) }.value) }
@@ -1523,7 +1515,7 @@ extension AppModel {
         let families = library.families.filter { data.lists($0) && test($0) }
         switch item {
         case .folder, .subfolder:
-            let only = onlyIn(item)
+            let only = onlyIn([item])
             return families.map { only[$0.id] ?? $0 }
         default:
             return families
@@ -2030,7 +2022,7 @@ extension AppModel {
             SidebarRow(key: "library.all", title: String(localized: "All Fonts"), icon: "books.vertical", item: .all),
             SidebarRow(key: "library.active", title: String(localized: "Active"), icon: "checkmark.seal", item: .active),
             SidebarRow(key: "library.inactive", title: String(localized: "Inactive"), icon: "xmark.seal", item: .inactive),
-            hasTemporaryFonts || selectedItems.contains(.temporary)
+            library.hasFacesOnUntilQuit || selectedItems.contains(.temporary)
                 ? SidebarRow(key: "library.temporary", title: String(localized: "Temporary"), icon: "clock", item: .temporary) : nil,
             SidebarRow(key: "library.recent", title: String(localized: "Recents"), icon: "tray.and.arrow.down", item: .recent),
             data.showSystemFonts ? SidebarRow(key: "library.system", title: String(localized: "System Fonts"), icon: "apple.logo", item: .system) : nil,
@@ -2038,8 +2030,6 @@ extension AppModel {
         ].compactMap { $0 }
         return data.sidebar.ordered(rows, in: "library", key: \.key)
     }
-
-    var hasTemporaryFonts: Bool { library.hasFacesOnUntilQuit }
 
     func rows(for section: SidebarSection) -> [SidebarRow] {
         switch section {
@@ -2435,8 +2425,8 @@ extension AppModel {
 
     // MARK: Prompts
 
-    func prompt(_ title: String, text: String = "", confirm: String, requiresText: Bool = false, action: @escaping (String) -> Void) {
-        ask { $0.textPrompt = TextPrompt(title: title, initialText: text, confirmTitle: confirm, requiresText: requiresText, action: action) }
+    func prompt(_ title: String, text: String = "", confirm: String, action: @escaping (String) -> Void) {
+        ask { $0.textPrompt = TextPrompt(title: title, initialText: text, confirmTitle: confirm, action: action) }
     }
 
     // MARK: Compare
@@ -2626,10 +2616,10 @@ extension AppModel {
         }
     }
 
-    func trashExtraCopies(of problems: [Problem], paths chosen: [String]? = nil) {
+    func trashExtraCopies(of problems: [Problem], paths chosen: [String]) {
         guard !refusesWhileReading() else { return }
         var seen = Set<String>()
-        let paths = (chosen ?? problems.flatMap(\.extraCopies)).filter { seen.insert($0).inserted }
+        let paths = chosen.filter { seen.insert($0).inserted }
         guard var plan = engine.spareCopiesTrashPlan(paths, families: Set(problems.compactMap(\.family)), in: library) else { return }
         plan.leavesOnlyAdobeFonts = problems.contains { !$0.leavesAdobeFonts.isDisjoint(with: plan.paths) }
         if !problems.contains(where: { $0.kind == .unreadable }) {

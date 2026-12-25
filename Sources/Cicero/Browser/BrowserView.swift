@@ -535,7 +535,7 @@ private struct FolderOutOfReach: View {
             EmptyState("Can’t Find “\(name)”", systemImage: "questionmark.folder",
                        description: Text("Nothing is at \(((folder?.path ?? "") as NSString).abbreviatingWithTildeInPath) now. If it’s on a disk or a server, connect it. If it moved, remove it from the library and add it again.")) {
                 Button("Try Again") { model.rescan() }
-                Button("Remove Location from Library") { model.removeFolder(folderID) }
+                Button("Remove Location from Library") { model.removeFolders([folderID]) }
             }
         case nil:
             FolderOnlineOnly(scope: DownloadScope(folder: folderID))

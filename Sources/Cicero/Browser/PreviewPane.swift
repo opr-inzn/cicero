@@ -43,7 +43,6 @@ extension AppModel {
         return families.filter { shown.contains($0.id) }.flatMap { family in family.faces.map { PaneStyle(family: family, face: $0) } }
     }
 
-    @discardableResult
     func select(_ drags: [FontDrag]) -> Bool {
         let shown = Set(visibleFamilies.map(\.id))
         var styles: [SelectedStyle] = []
@@ -123,7 +122,6 @@ struct PaneDropArea: View {
 }
 
 struct PreviewPane: View {
-    @Environment(AppModel.self) private var model
     @AppStorage(PreviewPaneSettings.isShownKey) private var isShown = false
     @AppStorage(PreviewPaneSettings.heightKey) private var savedHeight = PreviewPaneSettings.defaultHeight
     @Environment(PaneDrag.self) private var paneDrag: PaneDrag?

@@ -117,7 +117,8 @@ struct FontGrid: View {
                 .onGeometryChange(for: GridRoom.self) { [infoShown] in GridRoom(width: $0.size.width, infoShown: infoShown) } action: { room in
                     if room.width > 0, room != gridRoom { gridRoom = room }
                 }
-                .cardsPadding(infoShown: infoShown, scale: scale, top: pinned == nil)
+                .padding(pinned == nil ? [.leading, .vertical] : [.leading, .bottom], InfoPanelOverlay.top)
+                .padding(.trailing, FontGrid.cardsTrailing(infoShown: infoShown, scale: scale))
                 .scrollTopAnchor()
                 .modifier(DeselectsOnEmptyClick(model: model, height: visibleHeight) { focused = true })
             }
@@ -556,12 +557,5 @@ struct FamilyCard: ViewModifier {
             .overlay {
                 if isSelected { RoundedRectangle(cornerRadius: 14).strokeBorder(Color.accentColor, lineWidth: 2) }
             }
-    }
-}
-
-extension View {
-    func cardsPadding(infoShown: CGFloat, scale: CGFloat, top: Bool = true) -> some View {
-        padding(top ? [.leading, .vertical] : [.leading, .bottom], InfoPanelOverlay.top)
-            .padding(.trailing, FontGrid.cardsTrailing(infoShown: infoShown, scale: scale))
     }
 }

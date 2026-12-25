@@ -1,12 +1,6 @@
 import CiceroCore
 import SwiftUI
 
-extension View {
-    func restoreSheet(contents: Binding<BackupContents?>) -> some View {
-        sheet(item: contents) { RestoreSheet(contents: $0) }
-    }
-}
-
 struct RestoreSheet: View {
     let contents: BackupContents
     @Environment(AppModel.self) private var model

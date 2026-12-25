@@ -536,11 +536,11 @@ struct FontList: View {
                                     previous: previousExpanded ? nil : (row.position > 0 ? rows[row.position - 1].id : nil),
                                     next: isExpanded ? nil : (row.position + 1 < rows.count ? rows[row.position + 1].id : nil),
                                     isExpanded: isExpanded,
-                                    toggleExpand: { toggleExpand(row.family, all: rows) })
+                                    toggleExpand: { toggleExpand(row.family) })
                             .modifier(FamilyItem(family: row.family, order: FamilyOrder(families), model: model, anchor: $anchor, focus: { focused = true }) { place in
                                 switch RowPart.at(place.x, place.y, columns: columns, widths: widths, height: rowHeight, hasArrow: row.family.faces.count > 1) {
                                 case .toggle: if model.canSwitch(row.family) { model.toggle(row.family) }
-                                case .arrow: toggleExpand(row.family, all: rows)
+                                case .arrow: toggleExpand(row.family)
                                 case nil: return false
                                 }
                                 return true
@@ -718,7 +718,7 @@ struct FontList: View {
         return SceneActions(previewPane: pane, fitColumns: fitColumnsAction(columns), expandFamilies: expand)
     }
 
-    private func toggleExpand(_ family: Family, all rows: [FontRow]) {
+    private func toggleExpand(_ family: Family) {
         let expand = !expandedIDs.contains(family.id)
         if NSEvent.modifierFlags.contains(.option) {
             if expand { expandAll() } else { collapseAll() }
@@ -1642,7 +1642,7 @@ struct FontListRow: View {
             }
         case .added:
             if row.added != .distantPast {
-                HStack(spacing: 0) {
+                let date = HStack(spacing: 0) {
                     Text(row.added, format: .dateTime.day(.twoDigits).month(.twoDigits).year())
                     if row.hasMultipleAddedDates {
                         Text("+").foregroundStyle(Color.accentColor)
@@ -1651,7 +1651,7 @@ struct FontListRow: View {
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .optionalHelp(row.addedDatesTooltip)
+                if let text = row.addedDatesTooltip { date.help(text) } else { date }
             }
         case .format:
             HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -1833,17 +1833,6 @@ private struct FontStyleRow: View {
             }
         case .format:
             Text(style.face.kind).foregroundStyle(.secondary).lineLimit(1)
-        }
-    }
-}
-
-private extension View {
-    @ViewBuilder
-    func optionalHelp(_ text: String?) -> some View {
-        if let text {
-            help(text)
-        } else {
-            self
         }
     }
 }
