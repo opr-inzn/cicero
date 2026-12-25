@@ -35,8 +35,10 @@ extension AppModel {
             guard !model.transferCancelled, await model.prepareActivation() else { return }
             if destination == nil, !(await model.sharingStillMatches(approvedRoot)) { return model.sharingChanged() }
             guard model.data.fontLibrary?.url == root else { return model.sharingChanged() }
-            if offer != nil {
-                guard model.syncOn, model.data.pendingShare?.paused == false, !Task.isCancelled else { return }
+            if let offer {
+                guard model.syncOn, model.data.pendingShare?.paused != true, !Task.isCancelled,
+                      let id = await model.sync.service?.libraryID, id == offer.libraryID,
+                      await JoinOffer.identity(in: offer.root) == id else { return }
             }
             var engine = model.engine
             var records = model.data.records
@@ -137,10 +139,28 @@ extension AppModel {
 
     func requestTransfer(_ paths: Set<String>, title: String, intoLibrary: Bool, returning: [String: String] = [:]) {
         guard !refusesWhileReading() else { return }
-        afterSharingCheck { $0.presentTransfer(paths, title: title, intoLibrary: intoLibrary, returning: returning) }
+        afterSharingCheck { model in
+            Task {
+                var offer: JoinOffer?
+                if intoLibrary, model.syncOn, returning.isEmpty, let root = model.data.fontLibrary?.url {
+                    guard model.data.pendingShare == nil else {
+                        return model.showToast(String(localized: "Finish sharing this Mac’s fonts in Sync settings first."))
+                    }
+                    let active = model.shareActive, library = model.library
+                    offer = await Task.detached(priority: .utility) {
+                        try? JoinOffer(paths: paths, former: nil, root: root, active: active, library: library)
+                    }.value
+                    guard model.syncOn, model.data.fontLibrary?.url == root, offer?.waiting == false else {
+                        return model.showToast(String(localized: "Wait for the fonts to download and try again."))
+                    }
+                    offer?.libraryID = await model.sync.service?.libraryID
+                }
+                model.presentTransfer(paths, title: title, intoLibrary: intoLibrary, returning: returning, offer: offer)
+            }
+        }
     }
 
-    private func presentTransfer(_ paths: Set<String>, title: String, intoLibrary: Bool, returning: [String: String]) {
+    private func presentTransfer(_ paths: Set<String>, title: String, intoLibrary: Bool, returning: [String: String], offer: JoinOffer?) {
         let alert = NSAlert()
         let approvedRoot = sharedRoot
         let shared = approvedRoot != nil
@@ -166,11 +186,14 @@ extension AppModel {
             let note = OfficeCopy.transferMessage(single: paths.count == 1, active: active, installed: Self.officeInstalled, synced: shared)
             alert.informativeText = [alert.informativeText, note].filter { !$0.isEmpty }.joined(separator: " ")
         }
+        if let offer, offer.trashCount > 0 {
+            alert.informativeText += " " + (offer.trashCount == 1 ? String(localized: "One identical inactive font goes to the Trash.") : String(localized: "\(offer.trashCount.plain) identical inactive fonts go to the Trash together."))
+        }
         let button = intoLibrary ? String(localized: "Share") : String(localized: "Move to Fonts Folder")
         alert.addButton(withTitle: syncOn ? button : String(localized: "Move"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         if alert.runModal() == .alertFirstButtonReturn {
-            Task { _ = await transfer(paths, intoLibrary: intoLibrary, approvedRoot: approvedRoot, returning: returning) }
+            Task { _ = await transfer(paths, intoLibrary: intoLibrary, approvedRoot: approvedRoot, returning: returning, offer: offer) }
         }
     }
 }
