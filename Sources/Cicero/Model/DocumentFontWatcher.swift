@@ -107,8 +107,7 @@ final class DocumentFontWatcher {
                 if let file = cached[path], file.saved == saved {
                     updated[path] = file
                     fonts += file.fonts
-                } else {
-                    let read = (try? DocumentFonts.read(URL(fileURLWithPath: path))) ?? []
+                } else if let read = try? DocumentFonts.read(URL(fileURLWithPath: path)) {
                     updated[path] = (saved, read)
                     fonts += read
                 }
