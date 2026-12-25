@@ -46,9 +46,9 @@ struct VersionSections: View {
         let answers: [String: String]
         let newest: Bool
         let waiting: WaitingVersion?
-        var id: String { items[0].path }
+        var id: String { waiting?.id ?? items[0].path }
         var name: String {
-            items.count == 1 ? (id as NSString).lastPathComponent : String(localized: "\(items.count.plain) styles")
+            items.count == 1 ? (items[0].path as NSString).lastPathComponent : String(localized: "\(items.count.plain) styles")
         }
     }
 
@@ -105,7 +105,10 @@ struct VersionSections: View {
             }
             rows.sort { $0.newest != $1.newest ? $0.newest : $0.id < $1.id }
             return FamilyRows(name: name, groups: groups, rows: rows)
-        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }.sorted {
+            let comparison = $0.name.localizedStandardCompare($1.name)
+            return comparison == .orderedSame ? $0.name < $1.name : comparison == .orderedAscending
+        }
     }
 
     private var updates: [FamilyRows] {
@@ -113,7 +116,10 @@ struct VersionSections: View {
             FamilyRows(name: name, groups: [], rows: updates.sorted { $0.item.path < $1.item.path }.map {
                 Row(items: [$0.item], answers: [:], newest: false, waiting: $0)
             })
-        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }.sorted {
+            let comparison = $0.name.localizedStandardCompare($1.name)
+            return comparison == .orderedSame ? $0.name < $1.name : comparison == .orderedAscending
+        }
     }
 
     private func matches(_ family: FamilyRows) -> Bool {
@@ -139,12 +145,11 @@ struct VersionSections: View {
             }
             if !unused.isEmpty {
                 heading("Unused Versions", "You chose another version of these fonts. They stay in the shared library until you move them to the Trash on all your Macs.") {
-                    if query.isEmpty { Button("Move All to Trash") { sheet = .trash(unused, model.decisions.choices) }.disabled(!model.canTrashVersions).help(model.canTrashVersions ? Text("") : Text("Available once your choice is uploaded.")) }
+                    if query.isEmpty { Button("Move All to Trash") { sheet = .trash(unused, model.decisions.choices) }.disabled(!model.canTrashVersions || model.busyConflicts.contains("trashVersions")).help(model.canTrashVersions ? Text("") : Text("Available once your choice is uploaded.")) }
                 }
                 table(unused, unused: true)
             }
         }
-        .disabled(model.isWorking)
         .sheet(item: $sheet) { choice in confirmation(choice) }
     }
 
@@ -191,7 +196,7 @@ struct VersionSections: View {
                         if !unused && !family.groups.isEmpty && family.groups.allSatisfy(\.canKeepBoth) {
                             Button("Keep Both") {
                                 model.chooseVersions(Dictionary(uniqueKeysWithValues: family.groups.map { ($0.id, "both") }), expected: family.groups)
-                            }
+                            }.disabled(family.groups.contains { model.busyConflicts.contains($0.id) })
                         }
                     }
                     .padding(.horizontal, ConflictColumn.inset)
@@ -218,13 +223,14 @@ struct VersionSections: View {
             Text(row.name).truncationMode(.middle)
             if row.newest { Text("Newest").font(.caption).foregroundStyle(.green).padding(.horizontal, 6).background(.green.opacity(0.12), in: Capsule()) }
         }
+        let busy = row.waiting.map { model.busyConflicts.contains($0.id) } ?? !model.busyConflicts.isDisjoint(with: row.answers.keys)
         let action = Button(row.waiting.map { $0.failed ? String(localized: "Retry") : String(localized: "Update") } ?? String(localized: "Use")) {
             if let waiting = row.waiting, waiting.failed { model.updateVersion(waiting) }
             else if let waiting = row.waiting { sheet = .update(waiting) }
             else { model.chooseVersions(row.answers, expected: model.versions.groups.filter { row.answers[$0.id] != nil }) }
         }
         return columns(name.help(paths), Label(source, systemImage: "desktopcomputer").help(source), Text(item.version ?? String(localized: "Unknown")),
-                       Text(date, format: .dateTime.month().day().year()), Text(detail).foregroundStyle(.secondary).help(detail), action.disabled(!item.available))
+                       Text(date, format: .dateTime.month().day().year()), Text(detail).foregroundStyle(.secondary).help(detail), action.disabled(!item.available || busy))
     }
 
     @ViewBuilder private func confirmation(_ choice: Confirmation) -> some View {

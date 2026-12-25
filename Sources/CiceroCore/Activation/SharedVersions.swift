@@ -1,7 +1,7 @@
 import Foundation
 
-public struct SharedVersions: Sendable {
-    public struct Item: Sendable {
+public struct SharedVersions: Equatable, Sendable {
+    public struct Item: Equatable, Sendable {
         public let faces: [LibraryFace]
         public let digest: String
         public let modified: Date
@@ -29,7 +29,7 @@ public struct SharedVersions: Sendable {
         }
     }
 
-    public struct Group: Sendable, Identifiable {
+    public struct Group: Equatable, Sendable, Identifiable {
         public let id: String
         public let family: String
         public let items: [Item]
@@ -124,7 +124,7 @@ public struct SharedVersions: Sendable {
         for (key, files) in styles where !collections.contains(key) {
             let answer = decisions.choices[key]?.components(separatedBy: ",") ?? []
             let seen = Set(answer.dropFirst())
-            let remote = files.filter { $0.local == nil }
+            let remote = files.filter { $0.local == nil }.sorted { $0.path < $1.path }
             let variants = Dictionary(grouping: files, by: \.digest)
             let items = variants.keys.sorted().compactMap { digest in
                 let copies = variants[digest]!.sorted { $0.path < $1.path }

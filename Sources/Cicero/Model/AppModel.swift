@@ -1200,7 +1200,7 @@ final class AppModel {
         defer { guessClassifications() }
         // Looking for gone added files every time touches their folder, which may be one macOS asks about, like Downloads.
         if !store.isReadOnly, !new.goneFiles.isEmpty || !data.missingFontFiles.isEmpty { data.noteGoneFiles(new.goneFiles) }
-        versions = preparedVersions
+        if versions != preparedVersions { versions = preparedVersions }
         if libraryShared || !data.records.office.isEmpty { refreshSharedFiles(new) }
         checkVersions()
         if hasActiveChanges { followActive() }
@@ -1623,6 +1623,31 @@ final class AppModel {
             self.endOperation()
         }
         return true
+    }
+
+    @ObservationIgnored private var conflictActions = Set<String>()
+    private(set) var busyConflicts = Set<String>()
+
+    func conflictAction(_ ids: Set<String>, perform: () -> Int?) {
+        guard !ids.isEmpty, conflictActions.isDisjoint(with: ids) else { return }
+        conflictActions.formUnion(ids)
+        let previous = operation
+        let scan = perform()
+        let work = operation == previous ? nil : operation
+        let delay = Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            if !Task.isCancelled { busyConflicts.formUnion(ids) }
+        }
+        Task {
+            await work?.value
+            if let scan {
+                _ = await waitForScan(scan)
+                await operation?.value
+            }
+            delay.cancel()
+            conflictActions.subtract(ids)
+            if !busyConflicts.isDisjoint(with: ids) { busyConflicts.subtract(ids) }
+        }
     }
 
     private(set) var isWorking = false

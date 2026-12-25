@@ -45,6 +45,13 @@ extension AppModel {
     }
 
     func chooseVersions(_ answers: [String: String], expected: [SharedVersions.Group], all: Bool = false) {
+        conflictAction(Set(answers.keys)) {
+            saveVersions(answers, expected: expected, all: all)
+            return nil
+        }
+    }
+
+    private func saveVersions(_ answers: [String: String], expected: [SharedVersions.Group], all: Bool) {
         let click = Date(), before = decisions.choices
         guard syncOn, let root = sharedRoot, let service = sync.service else { return }
         enqueue { model in
@@ -71,6 +78,13 @@ extension AppModel {
     }
 
     func trashUnused(_ items: [SharedVersions.Item], before: [String: String]) {
+        conflictAction(["trashVersions"]) {
+            discardUnused(items, before: before)
+            return nil
+        }
+    }
+
+    private func discardUnused(_ items: [SharedVersions.Item], before: [String: String]) {
         guard let root = sharedRoot, let service = sync.service, before == decisions.choices else {
             LibrarySync.DiscardFailure.choice.report()
             return showToast(LibrarySync.DiscardFailure.choice.message)
@@ -111,7 +125,7 @@ extension AppModel {
     }
 }
 
-struct WaitingVersion: Identifiable {
+struct WaitingVersion: Equatable, Identifiable {
     let id: String
     let item: SharedVersions.Item
     let detail: String
@@ -158,11 +172,13 @@ extension AppModel {
     }
 
     func updateVersion(_ waiting: WaitingVersion) {
-        guard versionBlocks[waiting.id]?.item.digest == waiting.item.digest else { return }
-        if !waiting.failed { versionOverrides[waiting.id] = waiting.item.digest }
-        versionRetries[waiting.id] = nil
-        failedRegistrations.remove(waiting.item.path)
-        rescanQuietly()
+        guard versionBlocks[waiting.id] == waiting else { return }
+        conflictAction([waiting.id]) {
+            if !waiting.failed { versionOverrides[waiting.id] = waiting.item.digest }
+            versionRetries[waiting.id] = nil
+            failedRegistrations.remove(waiting.item.path)
+            return rescanQuietly()
+        }
     }
 
     private func waitForVersion(_ id: String, _ item: SharedVersions.Item, faces: [LibraryFace], apps: [String: String], links: [(FontSet.Lookup, [String])]) -> Bool {
@@ -170,7 +186,8 @@ extension AppModel {
         let failed = versionRetries[id] == item.digest
         let detail = failed ? String(localized: "Couldn’t update") : versionBlocker(faces, apps: apps, links: links)
         guard let detail else { return false }
-        versionBlocks[id] = WaitingVersion(id: id, item: item, detail: detail, failed: failed)
+        let waiting = WaitingVersion(id: id, item: item, detail: detail, failed: failed)
+        if versionBlocks[id] != waiting { versionBlocks[id] = waiting }
         return true
     }
 
@@ -221,7 +238,7 @@ extension AppModel {
         }
         let pending = versions.groups.filter { !$0.pending.isEmpty }
         let ids = Set(pending.map(\.id)).union(deferredReplacements).union(data.records.sharedActivations.values.compactMap(\.waitingPath))
-        versionBlocks = versionBlocks.filter { ids.contains($0.key) }
+        if !ids.isSuperset(of: versionBlocks.keys) { versionBlocks = versionBlocks.filter { ids.contains($0.key) } }
         versionOverrides = versionOverrides.filter { ids.contains($0.key) }
         versionRetries = versionRetries.filter { ids.contains($0.key) }
         guard !pending.isEmpty else { return }

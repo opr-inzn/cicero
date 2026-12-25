@@ -574,7 +574,7 @@ private struct ConflictRowView: View {
                     .frame(width: widths[column]! + ConflictColumn.spacing + (column == .details && row.fixes.isEmpty ? widths[.actions] ?? 0 : 0), alignment: .leading)
             }
             if let actions = widths[.actions], actions > 0, !row.fixes.isEmpty {
-                FixButtons(fixes: row.fixes, family: row.problem.family)
+                FixButtons(fixes: row.fixes, family: row.problem.family, id: row.problem.id + "." + row.id)
                     .controlSize(.small)
                     .frame(width: actions, alignment: .trailing)
             }
@@ -681,6 +681,7 @@ private struct FixButtons: View {
     @Environment(AppModel.self) private var model
     let fixes: [ProblemFix]
     let family: String?
+    let id: String
 
     static func width(of lines: [ConflictLine]) -> CGFloat {
         let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
@@ -699,7 +700,12 @@ private struct FixButtons: View {
     var body: some View {
         HStack(spacing: 6) {
             ForEach(fixes, id: \.self) { fix in
-                Button(Self.title(fix)) { model.apply(fix, family: family) }
+                Button(Self.title(fix)) {
+                    model.conflictAction([id]) {
+                        model.apply(fix, family: family)
+                        return nil
+                    }
+                }.disabled(model.busyConflicts.contains(id))
             }
         }
     }
