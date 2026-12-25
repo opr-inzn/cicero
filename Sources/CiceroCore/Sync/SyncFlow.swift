@@ -88,6 +88,8 @@ extension UserData {
     public private(set) var blocked = false
     public private(set) var automatic = false
     public var checking = false
+    @ObservationIgnored private var firstSecond = false
+    @ObservationIgnored private var checked = false
     private var hasExchanged = false
     public var lastExchange: Date? {
         didSet { if (lastExchange == nil) != (oldValue == nil) { hasExchanged = lastExchange != nil } }
@@ -393,9 +395,16 @@ extension UserData {
     public func checkForChanges(waitUntil: (Int) async throws -> Void, exchange: () -> Void) async {
         guard on, !Task.isCancelled else { return }
         checking = true
-        for seconds in [0, 5, 15, 30, 45, 60] {
+        firstSecond = true
+        checked = false
+        for seconds in [0, 1, 5, 15, 30, 45, 60] {
             do { try await waitUntil(seconds) } catch { return }
             guard !Task.isCancelled, on else { return }
+            if seconds == 1 {
+                firstSecond = false
+                if checked { checking = false }
+                continue
+            }
             if seconds == 15 { checking = false }
             exchange()
         }
@@ -523,7 +532,6 @@ extension UserData {
             }
             let others = await service.computers
             if exchange.status == .on && exchange.notHere.isEmpty && exchange.damaged.isEmpty {
-                if others.isEmpty || exchange.data != nil || !macs.isEmpty && others != macs { checking = false }
                 if others != macs { macs = others }
             }
             await readDetails(service, in: url)
@@ -539,6 +547,10 @@ extension UserData {
                     await service.discard()
                 } else if !(await apply(data, basedOn: current, to: host, revision: version, service: service)) { return }
                 else if !exchange.recovered && next == .on { recordExchange() }
+            }
+            if checking {
+                checked = next == .on && exchange.damaged.isEmpty && !exchange.deferred && !exchange.recovered && !blocked
+                if checked && !firstSecond { checking = false }
             }
             if [.problem(.folderMissing), .problem(.notDownloaded), .problem(.noAccess), .problem(.otherLibrary)].contains(next), next != status {
                 if firstFailure?.0 != next { firstFailure = (next, Date()) }
