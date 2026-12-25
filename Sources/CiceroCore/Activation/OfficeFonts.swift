@@ -313,7 +313,7 @@ extension ActivationEngine {
         userFonts: URL, recoveredDir: URL, isLibrary: Bool, hook: (@Sendable (SettleFileAction, Bool) throws -> Void)?
     ) throws -> RemovalResult {
         let path = item.copy.path, url = Self.url(path), fm = FileManager.default
-        guard isOwned, !stuck.contains(path), !registrar.isActive(url, scope: .persistent) else {
+        guard isOwned, !stuck.contains(path), !registrar.isActive(url) else {
             return RemovalResult(item: item, removed: false, restoreRegistration: false)
         }
         let alreadyHeld = url.lastPathComponent.hasPrefix(".office-") && url.lastPathComponent.hasSuffix(".tmp")

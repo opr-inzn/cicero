@@ -59,7 +59,7 @@ extension ActivationEngine {
         var done = 0
         progress?(0, total)
         var updated = records, confirmedOn = Set<String>(), confirmedOff = Set<String>(), failed = Set<String>()
-        var skipped = Set<String>()
+        var skipped = Set<String>(), waiting = Set<String>()
         var newlyActivated = Set<String>(), aborted = false
 
         do {
@@ -112,7 +112,7 @@ extension ActivationEngine {
                 }
                 if !waveOff.isEmpty {
                     let beforeFailed = failed
-                    try await settleOff(waveOff, records: &updated, confirmedOff: &confirmedOff, failed: &failed)
+                    waiting.formUnion(try await settleOff(waveOff, records: &updated, confirmedOff: &confirmedOff, failed: &failed))
                     let newlyFailedOff = failed.subtracting(beforeFailed)
                     var takeBack = Set<String>()
                     for item in waveOff where newlyFailedOff.contains(item.path) && !item.entry.after.isEmpty {
@@ -151,7 +151,7 @@ extension ActivationEngine {
             await restoreSessions(prior, records: &updated)
             for key in processedKeys {
                 guard var entry = records.unsettled[key] else { continue }
-                if failed.contains(key), entry.refresh == true, !entry.retry {
+                if waiting.contains(key) || (failed.contains(key) && entry.refresh == true && !entry.retry) {
                     entry.retry = true
                     updated.unsettled[key] = entry
                 } else if failed.contains(key), !entry.wantOn, !entry.retry, entry.after.isEmpty, isInsideFontsFolder(key),
@@ -385,11 +385,20 @@ extension ActivationEngine {
         }
     }
 
+    @discardableResult
     private func settleOff(_ items: [(path: String, entry: UnsettledEntry)], records: inout ActivationRecords,
-                           confirmedOff: inout Set<String>, failed: inout Set<String>) async throws {
+                           confirmedOff: inout Set<String>, failed: inout Set<String>) async throws -> Set<String> {
+        var waiting = Set<String>()
         var fontsFolder: [String] = [], withOffice: [(source: String, copy: OfficeCopy, entry: UnsettledEntry)] = [], plain: [String] = []
         let (publishedOrphans, tempOrphans) = untrackedOfficeCopies(for: Set(items.map(\.path)), records: records)
         for item in items {
+            if item.entry.retry, !isInsideFontsFolder(item.path) {
+                guard Self.matchesUnsettledSource(item.path, entry: item.entry) else { continue }
+                if registrar.isActive(Self.url(item.path), scope: .session) {
+                    waiting.insert(item.path)
+                    continue
+                }
+            }
             if item.entry.handoff {
                 guard Self.matchesUnsettledSource(item.path, entry: item.entry),
                       !item.entry.after.isEmpty, item.entry.after.allSatisfy({ target in
@@ -438,9 +447,10 @@ extension ActivationEngine {
                 let stillOn = await registrar.setEnabled(active.map(Self.url), false)
                 let off = registrar.offFontPaths()
                 for path in active {
-                    if !stillOn.contains(path), !registrar.isActive(Self.url(path), scope: .persistent),
-                       isListedOff(path, in: off, prefix: prefix, aliases: aliases) { confirmedOff.insert(path) }
-                    else { failed.insert(path) }
+                    if !stillOn.contains(path), !isOn(path),
+                       isListedOff(path, in: off, prefix: prefix, aliases: aliases) {
+                        confirmedOff.insert(path)
+                    } else { failed.insert(path) }
                 }
             }
         }
@@ -463,7 +473,7 @@ extension ActivationEngine {
                 let activeCopies = disableInPlace.filter { registrar.isActive(Self.url($0.copy.path), scope: .persistent) }
                 let stuck = activeCopies.isEmpty ? Set<String>() : await registrar.setEnabled(activeCopies.map { Self.url($0.copy.path) }, false)
                 for (source, copy) in disableInPlace {
-                    if stuck.contains(copy.path) || registrar.isActive(Self.url(copy.path), scope: .persistent) { copyFailed.insert(source) }
+                    if stuck.contains(copy.path) || isOn(copy.path) { copyFailed.insert(source) }
                     else { checkOriginals.insert(source) }
                 }
             }
@@ -480,13 +490,27 @@ extension ActivationEngine {
             toUnregister.append(contentsOf: checkOriginals.subtracting(copyFailed).sorted())
         }
         if !toUnregister.isEmpty {
-            let active = toUnregister.filter { registrar.isActive(Self.url($0), scope: .persistent) }
+            // A session can hide a permanent registration until the session ends.
+            let active = toUnregister.filter(isOn)
             let stuck = active.isEmpty ? Set<String>() : await registrar.unregister(active.map(Self.url), scope: .persistent)
+            let sessions = records.temporary.isEmpty ? Set<String>() : await endSessionRegistrations(for: toUnregister, records: &records, failed: &failed)
             for path in toUnregister {
-                if !stuck.contains(path) && !registrar.isActive(Self.url(path), scope: .persistent) {
-                    records.inPlace.remove(path); confirmedOff.insert(path)
-                } else { failed.insert(path) }
+                if stuck.contains(path) || sessions.contains(path) {
+                    if records.unsettled[path]?.retry == true { waiting.insert(path) }
+                    failed.insert(path)
+                } else if !isOn(path) {
+                    records.inPlace.remove(path)
+                    confirmedOff.insert(path)
+                } else {
+                    failed.insert(path)
+                    if let entry = records.unsettled[path], !entry.wantOn, entry.after.isEmpty,
+                       registrar.isActive(Self.url(path), scope: .session), Self.matchesUnsettledSource(path, entry: entry) {
+                        records.inPlace.remove(path)
+                        waiting.insert(path)
+                    }
+                }
             }
         }
+        return waiting
     }
 }

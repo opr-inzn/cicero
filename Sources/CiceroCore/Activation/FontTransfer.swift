@@ -175,7 +175,7 @@ extension ActivationEngine {
                 if file.office?.path != source {
                     if file.active && file.staged != nil && file.previousCopy == nil {
                         guard await registrar.unregister([Self.url(source)], scope: .persistent).isEmpty,
-                              !registrar.isActive(Self.url(source), scope: .persistent) else { throw CocoaError(.fileWriteUnknown) }
+                              !isOn(source) else { throw CocoaError(.fileWriteUnknown) }
                     }
                     guard file.source.owns(source), Self.renameExclusively(source, to: file.holding),
                           file.source.matchesContents(file.holding) else { throw CocoaError(.fileWriteUnknown) }
