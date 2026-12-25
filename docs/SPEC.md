@@ -22,7 +22,7 @@ capsule on every side, that slides to the next one chosen.
 ## Windows
 
 1. **Main window** — sidebar | browser (or a font page pushed over it) | optional Info panel.
-2. **Settings** — tabs General, Locations, Sidebar, Coverage (the character sets; a short name keeps the tabs evenly spaced). General's sections: Appearance, Installation (where activated fonts' files go, added duplicates), Activation (asking before many, Open at login, Dock and menu bar, Adobe documents' fonts), Library (what's listed, Adobe apps' test fonts included, guessed classifications), Maintenance, Updates.
+2. **Settings** — tabs General, Locations, Sidebar, Coverage (the character sets; a short name keeps the tabs evenly spaced). General's sections: an untitled one (Appearance, Dock and menu bar, Open at login), Installation (where activated fonts' files go, added duplicates), Activation (Default activation, asking before many, Adobe documents' fonts), Library (what's listed, Adobe apps' test fonts included, guessed classifications), Maintenance, Updates.
 3. **Character Toolbox** (⌥⌘T) — tabs Text and Languages.
 4. **Compare** (⌥⌘C, or Window → Compare).
 5. **Quick Look** (Space in the browser, ⌘Y) — a floating panel with the selected family.
