@@ -55,6 +55,18 @@ struct SyncSettings: View {
                     }
                     if let p = model.transferProgress { ProgressView(value: Double(p.done), total: Double(max(1, p.total))) }
                 }
+            } else if flow.frozen {
+                Section {
+                    LabeledContent {
+                        Button("Keep a Copy") { model.afterExchange { model.turnOffSync() } }
+                        Button("Join Again") { model.afterExchange { model.retrySync() } }
+                    } label: {
+                        Text("This Mac was removed from sync.")
+                        Text("Your fonts stay as they are. Join again, or keep a copy of the library on this Mac only.")
+                    }
+                    .disabled(waiting)
+                    if problem != .removed, let message = model.syncMessage { Text(message) }
+                }
             } else if flow.on {
                 connected
             } else {
@@ -67,7 +79,7 @@ struct SyncSettings: View {
                 model.enqueue { model in
                     guard model.syncOn, let root = model.sharedRoot,
                           await model.sync.service?.removeMac(mac.id, root: root) == true else {
-                        model.showToast(String(localized: "Couldn’t remove this Mac. Sync again and retry."))
+                        model.showToast(String(localized: "Couldn’t remove this Mac. Try again."))
                         model.scheduleSync()
                         return
                     }
@@ -77,7 +89,10 @@ struct SyncSettings: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { mac in
-            Text("Your fonts, tags and notes stay. If \(mac.name) opens Cicero again, it has to join again. To cut its access to the files, sign it out of Dropbox too.")
+            let provider = ActivationEngine.cloudService(ofPath: model.data.fontLibraryPath) == .iCloudDrive ? "iCloud" : SyncPlace.providerName(for: model.data.fontLibraryPath)
+            let instruction = provider.map { String(localized: "To cut its access to the files, sign it out of \($0) too.") }
+                ?? String(localized: "To cut its access to the files, stop sharing this folder with it.")
+            Text("Your fonts, tags and notes stay. If \(mac.name) opens Cicero again, it has to join again. \(instruction)")
         }
         .sheet(item: Binding(get: { flow.question }, set: { _ in })) { question in
             SyncChoice(question: question)
@@ -85,13 +100,13 @@ struct SyncSettings: View {
                 .interactiveDismissDisabled()
         }
         .task(id: Count(fingerprint: model.library.fingerprint, root: model.sharedRoot, sharing: model.data.pendingShare != nil, on: flow.on, ready: model.syncReady && model.hasScanned)) {
-            if model.syncReady && model.hasScanned && model.data.pendingShare == nil { await setup.countFonts(model) }
+            if !flow.frozen && model.syncReady && model.hasScanned && model.data.pendingShare == nil { await setup.countFonts(model) }
         }
         .task(id: Search(picks: setup.picks, on: flow.on, ready: model.syncReady && setup.working == nil && model.waitingForLibrary == nil)) {
             guard model.syncReady, setup.working == nil, model.waitingForLibrary == nil else { return }
             var quick = false
             while !Task.isCancelled {
-                if model.syncReady && setup.working == nil && flow.question == nil && model.waitingForLibrary == nil {
+                if !flow.frozen && model.syncReady && setup.working == nil && flow.question == nil && model.waitingForLibrary == nil {
                     await setup.refresh(model, quick: quick)
                     quick = true
                 }
@@ -276,7 +291,7 @@ struct SyncSettings: View {
                     Button { model.followActive(dismiss: true) } label: { Image(systemName: "xmark") }
                 } label: {
                     Text("New active fonts")
-                    Text("\(model.activePrompt.count.plain) fonts were turned on on \(model.activeSender(model.activePrompt)).")
+                    Text("\(ActiveFont.families(model.activePrompt).plain) fonts were turned on on \(model.activeSender(model.activePrompt)).")
                 }.disabled(waiting)
             }
         }
