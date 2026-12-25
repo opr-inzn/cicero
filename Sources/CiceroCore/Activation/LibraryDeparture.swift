@@ -1,0 +1,150 @@
+import CoreText
+import Foundation
+
+public struct LibraryDeparture: Codable, Equatable, Sendable {
+    public struct Incomplete: Error {
+        public let data: UserData
+    }
+
+    let roots: Set<String>
+    let records: ActivationRecords
+    var destinations: [String: URL]
+    public let offer: JoinOffer?
+    public fileprivate(set) var finished = false
+}
+
+extension ActivationEngine {
+    @concurrent public func beginDeparture(_ data: UserData, from root: String) async throws -> UserData {
+        guard data.departure == nil else { return data }
+        let paths = [root, data.fontLibraryPath].filter { !$0.isEmpty }
+        let roots = Set(paths + paths.map(LibraryScanner.realPath))
+        func shared(_ path: String) -> Bool { roots.contains { path.hasPrefix($0 + "/") } }
+        let folders = data.scannedFolders(appFolders: [])
+        var destination = locations.defaultFontLibrary
+        if roots.contains(destination.path) || !Self.canCopyToDefault(folders: folders, locations: locations) {
+            destination = Self.uniqueURL(for: destination.lastPathComponent, in: destination.deletingLastPathComponent())
+            guard !roots.contains(destination.path), Self.canStartLibrary(at: destination, folders: folders, locations: locations) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+        }
+        var result = data
+        var records = data.records
+        let fonts = URL(fileURLWithPath: LibraryScanner.realPath(locations.userFonts.path), isDirectory: true)
+        var reserved = Set<String>()
+        var destinations = [String: URL]()
+        for path in records.inPlace.union(records.temporary.keys) where shared(path) {
+            let folder = records.temporary[path] == nil ? fonts : locations.support.appendingPathComponent("Temporary Fonts")
+            let source = Self.url(path)
+            let target = folder.appendingPathComponent(source.lastPathComponent)
+            destinations[path] = Self.exists(target.path) || !reserved.insert(target.path.lowercased()).inserted
+                ? folder.appendingPathComponent(UUID().uuidString).appendingPathExtension(source.pathExtension) : target
+        }
+        var pending = ActivationRecords()
+        pending.transfer = records.transfer
+        pending.office = records.office.filter { shared($0.key) || data.pendingShare != nil }
+        pending.temporary = records.temporary.filter { shared($0.key) }
+        result.departure = LibraryDeparture(roots: roots, records: pending, destinations: destinations, offer: data.pendingShare)
+        records.transfer = nil
+        records.office = records.office.filter { !shared($0.key) }
+        records.inPlace = records.inPlace.filter { !shared($0) }
+        records.temporary = records.temporary.filter { !shared($0.key) }
+        records.copiedSources = records.copiedSources?.intersection(records.inPlace)
+        records.installedCopies = records.installedCopies.filter { !shared($0.key) && !shared($0.value) }
+        records.appFolderOrigins = records.appFolderOrigins.filter { !shared($0.key) && !shared($0.value) }
+        records.sharedActivations.removeAll()
+        records.unsettled = records.unsettled.filter { !shared($0.key) && $0.value.activeClick == nil && !$0.value.after.contains(where: shared) }
+        result.records = records
+        result.pendingShare = nil
+        result.shareLocation = nil
+        result.fontLibraryPath = destination.path
+        result.installsIntoFontLibrary = true
+        result.syncCommit = nil
+        return result
+    }
+
+    @concurrent public func detaching(_ data: UserData, from root: String) async throws -> UserData {
+        var result = try await beginDeparture(data, from: root)
+        guard let plan = result.departure, !plan.finished else { return result }
+        guard await finishTransfer(records: plan.records, departing: plan.roots) else { throw CocoaError(.fileWriteUnknown) }
+        if let offer = plan.offer {
+            guard await finishSharing(offer, records: plan.records) != nil else { throw CocoaError(.fileWriteUnknown) }
+        }
+        try JoinOffer.checkpoint("transfer")
+        if let folder = result.fontLibrary?.url {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        for path in plan.roots {
+            try OfficeCopy.releaseShared(in: locations, root: path, records: plan.records)
+        }
+        let session = Self.currentSession()
+        var pending = [String: URL]()
+        for (path, target) in plan.destinations {
+            let temporary = plan.records.temporary[path]
+            if let temporary, temporary.session != session { continue }
+            let scope: CTFontManagerScope = temporary == nil ? .persistent : .session
+            let original = Self.url(path)
+            if temporary != nil && !registrar.isActive(original, scope: scope) && !registrar.isActive(target, scope: scope) { continue }
+            do {
+                let local: URL
+                if temporary == nil, let copy = plan.records.office[path], isInsideUserFonts(copy.path), copy.matchesContents(copy.path) {
+                    local = Self.url(copy.path)
+                } else {
+                    try keepCopy(original, at: target)
+                    local = target
+                }
+                if !registrar.isActive(local, scope: scope) {
+                    guard await registerAndConfirm([local.path], scope: scope).isEmpty else { throw CocoaError(.fileWriteUnknown) }
+                }
+                guard registrar.isActive(local, scope: scope) else { throw CocoaError(.fileWriteUnknown) }
+                if registrar.isActive(original, scope: scope) {
+                    _ = await registrar.unregister([original], scope: scope)
+                    guard !registrar.isActive(original, scope: scope) else { throw CocoaError(.fileWriteUnknown) }
+                }
+                if let temporary { result.records.temporary[local.path] = temporary }
+            } catch { pending[path] = target }
+        }
+        result.departure?.destinations = pending
+        guard pending.isEmpty else { throw LibraryDeparture.Incomplete(data: result) }
+        result.departure?.finished = true
+        return result
+    }
+
+    private func keepCopy(_ source: URL, at target: URL) throws {
+        let fm = FileManager.default
+        let folder = target.deletingLastPathComponent()
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        if !Self.exists(target.path) {
+            guard SharedFontStamp.Attributes(source.path) != nil else { throw CocoaError(.fileReadUnknown) }
+            let stage = folder.appendingPathComponent(".\(UUID().uuidString)")
+            try fm.copyItem(at: source, to: stage)
+            defer { try? fm.removeItem(at: stage) }
+            guard Self.isIdenticalCopy(source.path, of: stage.path), UserDataStore.syncToDisk(stage),
+                  Self.renameExclusively(stage.path, to: target.path) else { throw CocoaError(.fileWriteUnknown) }
+        }
+        guard Self.isIdenticalCopy(source.path, of: target.path), UserDataStore.syncDirectory(folder) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+    }
+
+    public func endDepartingFonts(_ departure: LibraryDeparture) {
+        var records = ActivationRecords()
+        for (path, target) in departure.destinations {
+            guard let temporary = departure.records.temporary[path], temporary.scope == .untilQuit else { continue }
+            records.temporary[path] = temporary
+            records.temporary[target.path] = temporary
+        }
+        _ = endUntilQuit(records)
+    }
+}
+
+extension UserData {
+    public mutating func applyRemoval(_ detached: UserData) {
+        records = detached.records
+        departure = detached.departure
+        pendingShare = detached.pendingShare
+        shareLocation = detached.shareLocation
+        fontLibraryPath = detached.fontLibraryPath
+        installsIntoFontLibrary = detached.installsIntoFontLibrary
+        syncCommit = nil
+    }
+}

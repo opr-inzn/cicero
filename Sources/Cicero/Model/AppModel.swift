@@ -169,6 +169,7 @@ final class AppModel {
     var officeCancelled = false
     var officeAvailable: Bool { appLock != nil && !store.isReadOnly }
     var librarySettingsAvailable: Bool { !store.isReadOnly && (appLock == nil || syncReady) }
+    var awaitingPrivateLibrary: Bool { sync.removing && data.departure == nil }
     var syncReady: Bool { appLock != nil && !store.isReadOnly && !sync.removing && (sync.ready || syncOpening == nil) }
     var syncOn: Bool { sync.on }
     var libraryShared: Bool { !sync.removing && data.fontLibrary != nil && sync.libraryShared }
@@ -737,7 +738,10 @@ final class AppModel {
         let measuring = Measurements.begin("quit.endUntilQuit")
         let untilQuit = data.records.temporary.values.count { $0.scope == .untilQuit }
         #endif
-        if !store.isReadOnly { data.records = engine.endUntilQuit(data.records) }
+        if !store.isReadOnly {
+            if let departure = data.departure { engine.endDepartingFonts(departure) }
+            data.records = engine.endUntilQuit(data.records)
+        }
         #if CICERO_MEASURE
         measuring.end(detail: "\(untilQuit) files")
         Measurements.flush()
@@ -754,7 +758,7 @@ final class AppModel {
 
     var scanInput: ScanInput {
         var input = ScanInput(folders: data.scannedFolders(), files: data.fontFiles, records: data.records)
-        if sync.removing { input.folders.removeAll { $0.id == WatchedFolder.fontLibraryID } }
+        if awaitingPrivateLibrary { input.folders.removeAll { $0.id == WatchedFolder.fontLibraryID } }
         input.syncing = libraryShared
         return input
     }
@@ -846,7 +850,7 @@ final class AppModel {
             var input = input
             await opening?.value
             await self?.waitForSharing()
-            if await self?.sync.removing == true { input.folders.removeAll { $0.id == WatchedFolder.fontLibraryID } }
+            if await self?.awaitingPrivateLibrary == true { input.folders.removeAll { $0.id == WatchedFolder.fontLibraryID } }
             input.syncing = await self?.libraryShared == true
             do {
                 let scanned = switch scope {

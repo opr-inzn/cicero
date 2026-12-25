@@ -137,7 +137,7 @@ extension AppModel {
     }
 
     func prepareActivation() async -> Bool {
-        guard !sync.removing else { return false }
+        guard !awaitingPrivateLibrary else { return false }
         guard await store.prepareForActivation() else {
             showToast(String(localized: "Couldn’t back up the setup. Check disk space and permissions."))
             return false
@@ -146,7 +146,7 @@ extension AppModel {
     }
 
     func applyWanted(_ wishes: [String: UnsettledEntry], cleanup: [ActivationCleanup] = [], recovering: Bool = false, intent: ActiveIntent? = nil, publishedImport: Bool = false) async -> ActivationOutcome? {
-        guard !sync.removing else { return nil }
+        guard !awaitingPrivateLibrary else { return nil }
         let outcome = await ActivationRunner.run(wishes, store: store, engine: engine, current: { self.data },
                                                  publish: publishActivation, cleanup: cleanup, defaults: .standard, recovering: recovering, intent: intent, publishedImport: publishedImport)
         guard outcome.saved else {
@@ -157,7 +157,7 @@ extension AppModel {
     }
 
     func runWantedActivation(_ faces: [LibraryFace], intent: ActiveIntent?, named: [LibraryFace]? = nil, note: String? = nil) async -> ActivationResult {
-        if sync.removing { return removalInProgress(faces) }
+        if awaitingPrivateLibrary { return removalInProgress(faces) }
         var result = await ActivationRunner.change(faces, on: true, named: named, intent: intent, store: store, engine: engine, current: { self.data }, publish: publishActivation)
         if result.failed.isEmpty {
             if let note { result.message += ". " + note }
@@ -170,7 +170,7 @@ extension AppModel {
     }
 
     func runWantedDeactivation(_ faces: [LibraryFace], intent: ActiveIntent?) async -> ActivationResult {
-        if sync.removing { return removalInProgress(faces) }
+        if awaitingPrivateLibrary { return removalInProgress(faces) }
         let keys = Set(faces.map { SharedActivation.key($0.face) })
         if !data.records.sharedActivations.isEmpty {
             data.records.sharedActivations = data.records.sharedActivations.filter { $0.value.faces.isDisjoint(with: keys) }

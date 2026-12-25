@@ -357,16 +357,19 @@ extension ActivationEngine {
     }
 
     @concurrent
-    public func finishTransfer(records: ActivationRecords) async -> Bool {
+    public func finishTransfer(records: ActivationRecords, departing roots: Set<String> = []) async -> Bool {
+        let departing = !roots.isEmpty
+        func shared(_ path: String) -> Bool { roots.contains { path.hasPrefix($0 + "/") } }
         let fm = FileManager.default
         guard Self.exists(transferNote.path) else { return true }
         guard let data = try? Data(contentsOf: transferNote) else { return false }
         guard let plan = try? JSONDecoder().decode(FontTransfer.self, from: data) else {
-            return (try? recoverTransfer()) != nil
+            return !departing && (try? recoverTransfer()) != nil
         }
         if let staging = plan.staging {
             guard let owner = try? OfficeCopy.identity(locations.support) else { return false }
             for (temp, source) in staging where Self.exists(temp) {
+                if shared(temp) { continue }
                 guard Self.url(temp).lastPathComponent.hasPrefix(".cicero-\(owner)-"),
                       isInsideUserFonts(temp) || isInFontLibrary(temp) else { return false }
                 if let original = plan.stageSources?[source], SharedFontStamp.Attributes(source) == original,
@@ -381,10 +384,11 @@ extension ActivationEngine {
         for file in plan.files.reversed() {
             do {
                 let path = file.source.path
+                if shared(path) { continue }
                 let sourceRoot = plan.former.flatMap { path.hasPrefix($0 + "/") ? $0 : nil } ?? (isInFontLibrary(path) ? fontLibrary?.path : locations.userFonts.path)
                 guard let sourceRoot, Self.diskIsThere(path), fm.isReadableFile(atPath: sourceRoot) else { throw CocoaError(.fileReadUnknown) }
                 if committed {
-                    if file.shared != true { try? file.target.release() }
+                    if !departing, file.shared != true { try? file.target.release() }
                     if let copy = file.previousCopy, records.office[file.target.path]?.path != copy.path, copy.owns(copy.path) {
                         try await takeOfficeCopy(copy, original: file.target.path)
                     }
@@ -422,7 +426,7 @@ extension ActivationEngine {
                         }
                         try recoverFont(file.holding, named: Self.url(path).lastPathComponent)
                     }
-                    removeEmptyFolders(around: path)
+                    if !departing { removeEmptyFolders(around: path) }
                     continue
                 }
                 let held = Self.exists(file.holding)
@@ -446,6 +450,7 @@ extension ActivationEngine {
                     _ = current.relocatingSource(to: path, in: locations.userFonts)
                 }
                 for temp in [file.staged, file.office == nil ? nil : file.localStage].compactMap({ $0 }) where file.source.matchesContents(temp) {
+                    if shared(temp) { continue }
                     if restored { discardStagingCopy(temp, keeping: path) }
                     else { try recoverFont(temp, named: Self.url(path).lastPathComponent) }
                 }
@@ -462,14 +467,14 @@ extension ActivationEngine {
                 if let copy = file.office, copy.owns(copy.path) {
                     try await takeOfficeCopy(copy, original: path)
                 }
-                if file.staged != nil && file.target.owns(file.target.path) {
+                if !departing, file.staged != nil && file.target.owns(file.target.path) {
                     if file.temporary != true { _ = await registrar.unregister([Self.url(file.target.path)], scope: .persistent) }
                     guard file.target.owns(file.target.path), file.source.matchesContents(path),
                           Self.removeVerifiedDuplicate(file.target.path, keeping: path) else { throw CocoaError(.fileWriteUnknown) }
                 }
             } catch is JoinOffer.Interrupted { return false } catch { finished = false }
         }
-        if !committed { plan.removeEmptyFolders() }
+        if !departing && !committed { plan.removeEmptyFolders() }
         guard finished else { return false }
         do {
             if committed, plan.shareID == nil, let group = plan.group, Self.exists(group.path) {
@@ -507,51 +512,5 @@ extension ActivationEngine {
             if Self.exists(receipt.path) { return try JSONDecoder().decode(Int.self, from: Data(contentsOf: receipt)) }
             return 0
         } catch { return nil }
-    }
-}
-
-extension ActivationEngine {
-    @concurrent public func detaching(_ data: UserData, from root: String) async throws -> UserData {
-        guard data.fontLibraryPath == root else { return data }
-        if let offer = data.pendingShare {
-            guard await finishSharing(offer, records: data.records) != nil else { throw CocoaError(.fileWriteUnknown) }
-        } else if !(await finishTransfer(records: data.records)) { throw CocoaError(.fileWriteUnknown) }
-        try JoinOffer.checkpoint("transfer")
-        let folders = data.scannedFolders(appFolders: [])
-        var destination = locations.defaultFontLibrary
-        if !Self.canCopyToDefault(folders: folders, locations: locations) {
-            destination = Self.uniqueURL(for: destination.lastPathComponent, in: destination.deletingLastPathComponent())
-            guard Self.canStartLibrary(at: destination, folders: folders, locations: locations) else { throw CocoaError(.fileWriteUnknown) }
-        }
-        try OfficeCopy.releaseShared(in: locations, root: root, records: data.records)
-        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
-        guard Self.canStartLibrary(at: destination, folders: folders, locations: locations) else { throw CocoaError(.fileWriteUnknown) }
-        func shared(_ path: String) -> Bool { path.hasPrefix(root + "/") }
-        var result = data
-        var records = data.records
-        clearTransfer(&records)
-        records.office = records.office.filter { !shared($0.key) }
-        records.inPlace = records.inPlace.filter { !shared($0) }
-        records.copiedSources = records.copiedSources?.intersection(records.inPlace)
-        records.installedCopies = records.installedCopies.filter { !shared($0.key) && !shared($0.value) }
-        records.sharedActivations.removeAll()
-        records.unsettled = records.unsettled.filter { !shared($0.key) && $0.value.activeClick == nil && !$0.value.after.contains(where: shared) }
-        result.records = records
-        result.pendingShare = nil
-        result.shareLocation = nil
-        result.fontLibraryPath = destination.path
-        result.installsIntoFontLibrary = true
-        return result
-    }
-}
-
-extension UserData {
-    public mutating func applyRemoval(_ detached: UserData) {
-        records = detached.records
-        pendingShare = detached.pendingShare
-        shareLocation = detached.shareLocation
-        fontLibraryPath = detached.fontLibraryPath
-        installsIntoFontLibrary = detached.installsIntoFontLibrary
-        syncCommit = nil
     }
 }
