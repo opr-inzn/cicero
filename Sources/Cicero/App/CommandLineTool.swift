@@ -30,7 +30,13 @@ enum CommandLineTool {
     nonisolated struct Link: Sendable {
         let at: URL
         let to: URL
-        var isMade: Bool { (try? FileManager.default.destinationOfSymbolicLink(atPath: at.path)) == to.path }
+        var linked: String? { try? FileManager.default.destinationOfSymbolicLink(atPath: at.path) }
+        var isMade: Bool { linked == to.path }
+        var replacesAnother: Bool {
+            guard !isMade, linked != nil || FileManager.default.fileExists(atPath: at.path) else { return false }
+            let isTool = at == CommandLineTool.link
+            return isTool || linked.map { !$0.contains(".app/Contents/Resources/") || !$0.hasSuffix(to.lastPathComponent) } ?? true
+        }
     }
 
     nonisolated static let prefix = URL(fileURLWithPath: ProcessInfo.processInfo.environment["CICERO_INSTALL_PREFIX"].flatMap { $0.isEmpty ? nil : $0 } ?? "/usr/local")
@@ -64,16 +70,17 @@ enum CommandLineTool {
 
     static func install(model: AppModel) {
         guard !State.shared.isWorking else { return }
-        guard let tool, let links else { return model.showToast(String(localized: "This build of Cicero doesn’t include the CLI")) }
+        guard let links else { return model.showToast(String(localized: "This build of Cicero doesn’t include the CLI")) }
         guard ApplicationsFolder.isInApplicationsFolder else {
             return ApplicationsFolder.offerToMove(forOpenAtLogin: false)
         }
-        if linked != tool.path, FileManager.default.fileExists(atPath: link.path) || linked != nil {
+        for link in links where link.replacesAnother {
+            let linked = link.linked
             let alert = NSAlert()
             alert.messageText = String(localized: "Replace the Cicero CLI?")
             alert.informativeText = linked.map {
-                String(localized: "\(link.path) already exists (linked to \($0)). Replace it with this copy of Cicero’s CLI?")
-            } ?? String(localized: "\(link.path) already exists. Replace it with this copy of Cicero’s CLI?")
+                String(localized: "\(link.at.path) already exists (linked to \($0)). Replace it with this copy of Cicero’s CLI?")
+            } ?? String(localized: "\(link.at.path) already exists. Replace it with this copy of Cicero’s CLI?")
             alert.addButton(withTitle: String(localized: "Replace"))
             alert.addButton(withTitle: String(localized: "Cancel"))
             guard alert.runModal() == .alertFirstButtonReturn else { return }
@@ -116,8 +123,10 @@ enum CommandLineTool {
             let folder = link.at.deletingLastPathComponent()
             try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
             if fm.isWritableFile(atPath: folder.path) {
-                try? fm.removeItem(at: link.at)
-                try? fm.createSymbolicLink(at: link.at, withDestinationURL: link.to)
+                let new = folder.appendingPathComponent(".cicero-\(UUID().uuidString)")
+                try? fm.createSymbolicLink(at: new, withDestinationURL: link.to)
+                // rename replaces a file in one step and refuses a folder, so nothing is lost when it fails.
+                if rename(new.path, link.at.path) != 0 { try? fm.removeItem(at: new) }
             }
             if !link.isMade {
                 needPassword.append(link)
