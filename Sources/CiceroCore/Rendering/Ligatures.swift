@@ -127,21 +127,11 @@ public struct LigatureGroup: Identifiable, Sendable {
     }
 
     static func characterGlyphs(of font: CTFont, needed: Set<CGGlyph>) -> [CGGlyph: UInt32] {
-        var result: [CGGlyph: UInt32] = [:]
-        forEachCharacter(of: font) { scalar, glyph in
-            if needed.contains(glyph), result[glyph] == nil { result[glyph] = scalar }
-            return result.count < needed.count
-        }
-        return result
+        characterMaps(of: font, firstNeeded: needed, allNeeded: []).first
     }
 
     static func allCharacters(of font: CTFont, needed: Set<CGGlyph>) -> [CGGlyph: [UInt32]] {
-        var result: [CGGlyph: [UInt32]] = [:]
-        forEachCharacter(of: font) { scalar, glyph in
-            if needed.contains(glyph) { result[glyph, default: []].append(scalar) }
-            return true
-        }
-        return result
+        characterMaps(of: font, firstNeeded: [], allNeeded: needed).all
     }
 
     static func characterMaps(of font: CTFont, firstNeeded: Set<CGGlyph>, allNeeded: Set<CGGlyph>) -> (first: [CGGlyph: UInt32], all: [CGGlyph: [UInt32]]) {
@@ -180,7 +170,7 @@ public struct LigatureGroup: Identifiable, Sendable {
                 var glyph = glyphs[index]
                 index += scalar < 0x10000 ? 1 : 2
                 // Right after another character, CoreText reads a variation selector as part of a variation sequence and gives it no glyph of its own (0xFFFF). Alone, it gets the font's, as Cambria Math has for U+FE00.
-                if isVariationSelector(scalar) { glyph = self.glyph(for: scalar, in: font) }
+                if isVariationSelector(scalar) { glyph = font.glyph(for: scalar) ?? 0 }
                 if glyph != 0, !body(scalar, glyph) { return false }
             }
             return true
@@ -196,14 +186,6 @@ public struct LigatureGroup: Identifiable, Sendable {
 
     private static func isVariationSelector(_ scalar: UInt32) -> Bool {
         (0x180B...0x180D).contains(scalar) || scalar == 0x180F || (0xFE00...0xFE0F).contains(scalar) || (0xE0100...0xE01EF).contains(scalar)
-    }
-
-    private static func glyph(for scalar: UInt32, in font: CTFont) -> CGGlyph {
-        var units: [UniChar] = scalar < 0x10000 ? [UniChar(scalar)]
-            : [UniChar(0xD800 + ((scalar - 0x10000) >> 10)), UniChar(0xDC00 + ((scalar - 0x10000) & 0x3FF))]
-        var glyphs: [CGGlyph] = [0, 0]
-        guard CTFontGetGlyphsForCharacters(font, &units, &glyphs, units.count) else { return 0 }
-        return glyphs[0]
     }
 }
 

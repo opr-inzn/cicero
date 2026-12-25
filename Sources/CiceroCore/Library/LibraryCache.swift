@@ -225,11 +225,7 @@ enum LibraryCache {
         guard rerank, !copies.isEmpty else {
             return LibraryFace(face: face, state: state, copies: copies, dateAdded: dateAdded, app: app, folderIDs: folderIDs)
         }
-        let all = ([FaceCopy(face: face, state: state, app: app)] + copies).sorted { a, b in
-            let rankA = LibraryScanner.copyRank(a.state, path: a.face.path)
-            let rankB = LibraryScanner.copyRank(b.state, path: b.face.path)
-            return rankA != rankB ? rankA < rankB : a.face.id < b.face.id
-        }
+        let all = ([FaceCopy(face: face, state: state, app: app)] + copies).sorted(by: LibraryFace.precedes)
         let winner = all[0]
         return LibraryFace(face: winner.face, state: winner.state, copies: Array(all.dropFirst()), dateAdded: dateAdded, app: winner.app, folderIDs: folderIDs)
     }
@@ -335,11 +331,6 @@ enum LibraryCache {
 }
 
 private extension ByteWriter {
-    mutating func write(_ strings: [String]) {
-        write(UInt32(strings.count))
-        for string in strings { write(string) }
-    }
-
     mutating func write(_ state: FaceState) {
         switch state {
         case .inactive:
@@ -366,14 +357,6 @@ private extension ByteWriter {
 }
 
 private extension ByteReader {
-    mutating func strings() throws -> [String] {
-        let count = Int(try u32())
-        var strings: [String] = []
-        strings.reserveCapacity(min(count, remaining / 4))
-        for _ in 0..<count { strings.append(try string()) }
-        return strings
-    }
-
     mutating func state() throws -> FaceState {
         switch try u8() {
         case 0: return .inactive

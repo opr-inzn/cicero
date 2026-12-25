@@ -2,6 +2,14 @@ import CoreText
 import Foundation
 
 enum FontFiles {
+    static func ownFont(for face: FontFace, in list: [CTFontDescriptor]) -> (CTFont, CTFontDescriptor)? {
+        let fromFile = FontFiles.descriptor(for: face, in: list)
+        let descriptor = fromFile ?? FontFiles.installedDescriptor(named: face.postScriptName)
+        let font = CTFontCreateWithFontDescriptor(descriptor, 0, nil)
+        guard FontFiles.isOwn(font, for: face, file: FontFiles.ownFile(of: fromFile, for: face, in: list)) else { return nil }
+        return (font, descriptor)
+    }
+
     static func descriptors(at path: String) -> [CTFontDescriptor] {
         CTFontManagerCreateFontDescriptorsFromURL(URL(fileURLWithPath: path, isDirectory: false) as CFURL) as? [CTFontDescriptor] ?? []
     }

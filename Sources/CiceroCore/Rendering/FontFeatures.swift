@@ -735,6 +735,14 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         let list = candidates(for: figure)
         guard !list.isEmpty else { return nil }
         let controlName = figure.type == Int(kNumberCaseType) ? "Style" : "Width"
+        func control(_ choices: [Choice], defaultID: String? = nil, resting: FeatureSetting? = nil) -> Control {
+            var control = Control(id: "\(figure.type)", name: controlName,
+                                  choices: [Choice(name: "Default", tag: nil, setting: nil)] + choices, isSwitch: false).owning([.type(figure.type)])
+            control.isFigurePair = true
+            control.defaultChoice = defaultID
+            control.resting = resting
+            return control
+        }
         if digits.text.isEmpty {
             let real = list.filter { $0.option.map { !Menu.isUndoing($0.name) } == true }
             let plain = list.first { $0.option == nil || Menu.isUndoing($0.option!.name) }
@@ -743,22 +751,13 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                 let (plainName, altName) = fallbackPairNames(type: figure.type, first: plain?.option, second: real[0].option)
                 let plainChoice = Choice(name: plainName, tag: plain?.option?.tag, setting: plain?.setting)
                 let altChoice = Choice(name: altName, tag: real[0].option?.tag, setting: real[0].setting)
-                var control = Control(id: "\(figure.type)", name: controlName,
-                                      choices: [Choice(name: "Default", tag: nil, setting: nil), plainChoice, altChoice], isSwitch: false).owning([.type(figure.type)])
-                control.isFigurePair = true
-                control.defaultChoice = plainChoice.id
-                control.resting = plain?.setting
-                return control
+                return control([plainChoice, altChoice], defaultID: plainChoice.id, resting: plain?.setting)
             }
             let names = uniqueFigureNames(real.map { figureClass(type: figure.type, sample: nil, option: $0.option) })
             let choices = zip(real, names).map { candidate, name in
                 Choice(name: name, tag: candidate.option?.tag, setting: candidate.setting)
             }
-            var control = Control(id: "\(figure.type)", name: controlName,
-                                  choices: [Choice(name: "Default", tag: nil, setting: nil)] + choices, isSwitch: false).owning([.type(figure.type)])
-            control.isFigurePair = true
-            control.resting = plain?.setting
-            return control
+            return control(choices, resting: plain?.setting)
         }
 
         let plainHasInk = digits.layout([]).hasInk
@@ -804,12 +803,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                 : namePair(type: figure.type, first: (found.plain, found.base), second: (alt.candidate, alt.sample))
             let plainChoice = Choice(name: plainName, tag: found.plain?.option?.tag, setting: found.plain?.setting)
             let altChoice = Choice(name: altName, tag: alt.candidate.option?.tag, setting: alt.candidate.setting)
-            var control = Control(id: "\(figure.type)", name: controlName,
-                                  choices: [Choice(name: "Default", tag: nil, setting: nil), plainChoice, altChoice], isSwitch: false).owning([.type(figure.type)])
-            control.isFigurePair = true
-            control.defaultChoice = plainChoice.id
-            control.resting = found.plain?.setting
-            return control
+            return control([plainChoice, altChoice], defaultID: plainChoice.id, resting: found.plain?.setting)
         }
 
         if found.alternates.count == 2, found.plain == nil {
@@ -819,10 +813,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                 : namePair(type: figure.type, first: (first.candidate, first.sample), second: (second.candidate, second.sample))
             let firstChoice = Choice(name: firstName, tag: first.candidate.option?.tag, setting: first.candidate.setting)
             let secondChoice = Choice(name: secondName, tag: second.candidate.option?.tag, setting: second.candidate.setting)
-            var control = Control(id: "\(figure.type)", name: controlName,
-                                  choices: [Choice(name: "Default", tag: nil, setting: nil), firstChoice, secondChoice], isSwitch: false).owning([.type(figure.type)])
-            control.isFigurePair = true
-            return control
+            return control([firstChoice, secondChoice])
         }
 
         var entries: [(candidate: FigureCandidate, sample: Digits.Sample, isPlain: Bool)] = []
@@ -844,12 +835,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
             listed.append(choice)
             if entry.isPlain { defaultID = choice.id }
         }
-        var control = Control(id: "\(figure.type)", name: controlName,
-                              choices: [Choice(name: "Default", tag: nil, setting: nil)] + listed, isSwitch: false).owning([.type(figure.type)])
-        control.isFigurePair = true
-        control.defaultChoice = defaultID
-        control.resting = found.plain?.setting
-        return control
+        return control(listed, defaultID: defaultID, resting: found.plain?.setting)
     }
 
     private static func figureChoiceClasses(for control: Control, type: Int, digits: Digits) -> [String: String] {
@@ -1105,11 +1091,10 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         }
     }
 
-    private static func positionChoices(for options: [AATOption]) -> (choices: [Choice], off: FeatureSetting?, defaultID: String?, resting: FeatureSetting?) {
-        let offOption = options.first { positionName(for: $0) == nil }
+    private static func namedOptions(_ options: [AATOption], using nameOf: (AATOption) -> String?) -> [(option: AATOption, name: String)] {
         var onOptions: [(option: AATOption, name: String)] = []
         for option in options {
-            guard let name = positionName(for: option) else { continue }
+            guard let name = nameOf(option) else { continue }
             if let existing = onOptions.firstIndex(where: { $0.name == name }) {
                 if option.isDefault || (option.tag != nil && onOptions[existing].option.tag == nil) {
                     onOptions[existing] = (option, name)
@@ -1118,6 +1103,12 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                 onOptions.append((option, name))
             }
         }
+        return onOptions
+    }
+
+    private static func positionChoices(for options: [AATOption]) -> (choices: [Choice], off: FeatureSetting?, defaultID: String?, resting: FeatureSetting?) {
+        let offOption = options.first { positionName(for: $0) == nil }
+        let onOptions = namedOptions(options, using: positionName)
         let defaultOn = onOptions.first { $0.option.isDefault }?.option
         let offSetting = offOption.map { FeatureSetting(type: Int(kVerticalPositionType), selector: $0.selector) }
         let choices = onOptions.map { entry -> Choice in
@@ -1145,17 +1136,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
 
     private static func fractionControl(for options: [AATOption]) -> Control? {
         let offOption = options.first { fractionName(for: $0) == nil }
-        var onOptions: [(option: AATOption, name: String)] = []
-        for option in options {
-            guard let name = fractionName(for: option) else { continue }
-            if let existing = onOptions.firstIndex(where: { $0.name == name }) {
-                if option.isDefault || (option.tag != nil && onOptions[existing].option.tag == nil) {
-                    onOptions[existing] = (option, name)
-                }
-            } else {
-                onOptions.append((option, name))
-            }
-        }
+        var onOptions = namedOptions(options, using: fractionName)
         guard !onOptions.isEmpty else { return nil }
         let order = ["Fractions", "Stacked Fractions"]
         onOptions.sort { (order.firstIndex(of: $0.name) ?? order.count) < (order.firstIndex(of: $1.name) ?? order.count) }

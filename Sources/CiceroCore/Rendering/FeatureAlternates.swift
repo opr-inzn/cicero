@@ -164,17 +164,15 @@ public enum FeatureAlternates {
             if tag.hasPrefix("ss") { return String(localized: "Stylistic Set \(number)") }
             if tag.hasPrefix("cv") { return String(localized: "Character Variant \(number)") }
         }
-        return standardNames[tag] ?? tag
+        return standardNames[tag] ?? FeatureGlyph.features.first { $0.tag == tag }?.name ?? tag
     }
 
     private static let standardNames: [String: String] = [
             "salt": String(localized: "Stylistic Alternates"),
             "swsh": String(localized: "Swash"),
             "cswh": String(localized: "Contextual Swash"),
-            "smcp": String(localized: "Small Capitals"),
             "pcap": String(localized: "Petite Capitals"),
             "unic": String(localized: "Unicase"),
-            "c2sc": String(localized: "Capitals to Small Capitals"),
             "c2pc": String(localized: "Capitals to Petite Capitals"),
             "onum": String(localized: "Old-Style Figures"),
             "lnum": String(localized: "Lining Figures"),
@@ -187,18 +185,6 @@ public enum FeatureAlternates {
             "nalt": String(localized: "Alternate Annotation Forms"),
             "ornm": String(localized: "Ornaments"),
             "jalt": String(localized: "Justification Alternates"),
-            "locl": String(localized: "Localized Forms"),
-            "tnum": String(localized: "Tabular Figures"),
-            "init": String(localized: "Initial Forms"),
-            "medi": String(localized: "Medial Forms"),
             "fina": String(localized: "Terminal Forms"),
-            "isol": String(localized: "Isolated Forms"),
-            "case": String(localized: "Case-Sensitive Forms"),
-            "sups": String(localized: "Superscript"),
-            "subs": String(localized: "Subscript"),
-            "sinf": String(localized: "Scientific Inferiors"),
-            "numr": String(localized: "Numerators"),
-            "dnom": String(localized: "Denominators"),
-            "ordn": String(localized: "Ordinals"),
         ]
 }

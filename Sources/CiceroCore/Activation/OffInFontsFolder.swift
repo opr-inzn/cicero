@@ -137,6 +137,19 @@ extension ActivationEngine {
         var again: [String: (destination: String, source: String)] = [:]
         var stagedFiles: [URL] = []
         defer { for staged in stagedFiles { _ = Self.removeIfEmpty(staged.deletingLastPathComponent().path) } }
+        func record(_ destinations: [String: String], sourceFor: (String) -> String?) {
+            for (staged, destination) in destinations {
+                guard let source = sourceFor(staged) else { continue }
+                placed[source] = destination
+                new.append(destination)
+                if stagedOn.contains(staged) {
+                    onSoFar.append(destination)
+                } else {
+                    intoFontsFolderSoFar.append(destination)
+                    Self.keepOff([destination])
+                }
+            }
+        }
         for start in stride(from: 0, to: total, by: Self.offBatchSize) {
             if Task.isCancelled { break }
             if ContinuousClock.now - lastLook > Self.lookAgainEvery {
@@ -181,17 +194,7 @@ extension ActivationEngine {
                 }
             }
             let moved = await moveIntoFontsFolderOff(intoFontsFolder, staysOn: stagedOn)
-            for (staged, destination) in moved.placed {
-                guard let source = sources[staged] else { continue }
-                placed[source] = destination
-                new.append(destination)
-                if stagedOn.contains(staged) {
-                    onSoFar.append(destination)
-                } else {
-                    intoFontsFolderSoFar.append(destination)
-                    Self.keepOff([destination])
-                }
-            }
+            record(moved.placed) { sources[$0] }
             for staged in moved.failed {
                 if let source = sources[staged], let destination = intoFontsFolder[staged] { again[staged] = (destination, source) }
             }
@@ -200,17 +203,7 @@ extension ActivationEngine {
             var patient = self
             patient.confirmationWait = max(confirmationWait, Self.retryWait)
             let moved = await patient.moveIntoFontsFolderOff(again.mapValues(\.destination), staysOn: stagedOn)
-            for (staged, destination) in moved.placed {
-                guard let source = again[staged]?.source else { continue }
-                placed[source] = destination
-                new.append(destination)
-                if stagedOn.contains(staged) {
-                    onSoFar.append(destination)
-                } else {
-                    intoFontsFolderSoFar.append(destination)
-                    Self.keepOff([destination])
-                }
-            }
+            record(moved.placed) { again[$0]?.source }
         }
         for staged in again.keys { Self.removeStaged(Self.url(staged)) }
         // In a task of its own, also once cancelled, as the copies stay: in a cancelled task the waits would be cut short.

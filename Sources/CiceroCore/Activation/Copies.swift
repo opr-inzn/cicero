@@ -390,7 +390,7 @@ extension LibraryFace {
         }.map { $0.face.path == face.path ? self : $0.libraryFace(among: all) }
     }
 
-    private static func precedes(_ a: FaceCopy, _ b: FaceCopy) -> Bool {
+    static func precedes(_ a: FaceCopy, _ b: FaceCopy) -> Bool {
         let rankA = LibraryScanner.copyRank(a.state, path: a.face.path)
         let rankB = LibraryScanner.copyRank(b.state, path: b.face.path)
         return rankA != rankB ? rankA < rankB : a.face.id < b.face.id

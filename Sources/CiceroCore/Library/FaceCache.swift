@@ -133,6 +133,11 @@ struct ByteWriter {
         write(value)
     }
 
+    mutating func write(_ strings: [String]) {
+        write(UInt32(strings.count))
+        for string in strings { write(string) }
+    }
+
     mutating func write(_ string: String) {
         var string = string
         string.withUTF8 { bytes in
@@ -254,6 +259,14 @@ struct ByteReader {
 
     mutating func optionalDouble() throws -> Double? {
         try u8() == 1 ? try double() : nil
+    }
+
+    mutating func strings() throws -> [String] {
+        let count = Int(try u32())
+        var strings: [String] = []
+        strings.reserveCapacity(min(count, remaining / 4))
+        for _ in 0..<count { strings.append(try string()) }
+        return strings
     }
 
     mutating func string() throws -> String {

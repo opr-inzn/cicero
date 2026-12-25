@@ -334,23 +334,31 @@ public enum DocumentFonts {
 
 // MARK: - Readers
 
-private enum PDFFontCollector {
-    static func font(_ font: CGPDFDictionaryRef) -> DocumentFont? {
+enum PDFFontCollector {
+    static func details(_ font: CGPDFDictionaryRef) -> (String, CGPDFDictionaryRef, Bool, CGPDFDictionaryRef?)? {
         var name: UnsafePointer<CChar>?
         guard CGPDFDictionaryGetName(font, "BaseFont", &name), let name else { return nil }  // Type 3 fonts have none
         var base = DocumentFonts.withoutSubsetTag(String(cString: name))
         var descriptorOwner = font
+        var isCID = false
         var descendants: CGPDFArrayRef?
         var descendant: CGPDFDictionaryRef?
         if CGPDFDictionaryGetArray(font, "DescendantFonts", &descendants), let descendants,
            CGPDFArrayGetDictionary(descendants, 0, &descendant), let descendant {
             descriptorOwner = descendant
+            isCID = true
             // A composite font's name may end in its encoding: "MinionPro-Regular-Identity-H".
             for suffix in ["-Identity-H", "-Identity-V"] where base.hasSuffix(suffix) { base = String(base.dropLast(suffix.count)) }
         }
         var descriptor: CGPDFDictionaryRef?
+        let found = CGPDFDictionaryGetDictionary(descriptorOwner, "FontDescriptor", &descriptor)
+        return (base, descriptorOwner, isCID, found ? descriptor : nil)
+    }
+
+    static func font(_ font: CGPDFDictionaryRef) -> DocumentFont? {
+        guard let (base, _, _, descriptor) = details(font) else { return nil }
         var embedded = false
-        if CGPDFDictionaryGetDictionary(descriptorOwner, "FontDescriptor", &descriptor), let descriptor {
+        if let descriptor {
             var file: CGPDFStreamRef?
             for key in ["FontFile", "FontFile2", "FontFile3"] where CGPDFDictionaryGetStream(descriptor, key, &file) { embedded = true }
         }
