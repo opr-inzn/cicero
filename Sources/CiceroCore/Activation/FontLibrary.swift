@@ -439,11 +439,6 @@ extension ActivationEngine {
             var info = stat()
             // A folder created by somebody else before the exclusive rename is never ours to undo.
             ownsDestination = lstat(new, &info) == 0 && info.st_ino == move.copyInode && info.st_mode & S_IFMT == S_IFDIR
-            if move.copyInode != nil {
-                for (path, office) in records.office where path.hasPrefix(old + "/") {
-                    _ = office.relocatingSource(to: path, in: locations.userFonts)
-                }
-            }
         }
         if ownsDestination {
             let persistent = move.persistent.map(moved).filter(isOn), session = move.session.map(moved).filter(isOn)
