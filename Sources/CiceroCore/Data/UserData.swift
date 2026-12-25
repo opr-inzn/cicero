@@ -793,6 +793,7 @@ public struct UnsettledEntry: Codable, Equatable, Sendable {
     public var after: [String]
     public var handoff = false
     public var useCopy: Bool?
+    var latePromotion: Bool?
     var allowInPlace: Bool?
     var trashRollback: Bool?
     var refresh: Bool?

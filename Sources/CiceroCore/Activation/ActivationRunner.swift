@@ -25,6 +25,7 @@ public enum ActivationRunner {
             if let previous, !sessions.isEmpty || store.publicationCount == count {
                 var data = current()
                 for path in wishes.keys where data.records.unsettled[path] == snapshot.records.unsettled[path] {
+                    if wishes[path]?.latePromotion == true { data.records.inPlace.remove(path) }
                     data.records.unsettled[path] = previous.unsettled[path]
                 }
                 for path in sessions {
@@ -70,6 +71,46 @@ public enum ActivationRunner {
             result.message = store.readOnlyMessage
         }
         return result
+    }
+
+    @MainActor
+    public static func reconcileLate(_ paths: Set<String>, activeInFonts: Set<String>, store: UserDataStore, engine: ActivationEngine,
+                                     current: () -> UserData, publish: (UserData) -> Void) async -> Set<String> {
+        let before = current().records
+        let failed = await engine.reconcileLate(paths, records: before, activeInFonts: activeInFonts)
+        let candidates = paths.filter {
+            before.temporary[$0] != nil && !before.inPlace.contains($0) && before.office[$0] == nil
+                && before.unsettled[$0] == nil && (failed.contains($0) || engine.isInsideFontsFolder($0))
+        }
+        guard !candidates.isEmpty else { return failed }
+        let wishes = await engine.latePromotions(candidates)
+        guard !wishes.isEmpty, await store.prepareForActivation() else { return failed.subtracting(candidates) }
+        var data = current()
+        var pending: [String: UnsettledEntry] = [:]
+        for (path, entry) in wishes where data.records.temporary[path] == before.temporary[path]
+            && !data.records.inPlace.contains(path) && data.records.office[path] == nil && data.records.unsettled[path] == nil {
+            if !engine.isInsideFontsFolder(path) { data.records.inPlace.insert(path) }
+            pending[path] = entry
+            data.records.unsettled[path] = entry
+        }
+        guard !pending.isEmpty, await persist(data, store: store, current: current, publish: publish, previous: before, wishes: pending) else {
+            return failed.subtracting(candidates)
+        }
+        func matches(_ path: String, _ records: ActivationRecords) -> Bool {
+            records.temporary[path] == before.temporary[path] && records.unsettled[path] == pending[path]
+                && records.inPlace.contains(path) == data.records.inPlace.contains(path) && records.office[path] == nil
+        }
+        var settling = current().records
+        settling.unsettled = pending.filter { matches($0.key, settling) }
+        let result = await engine.settle(records: settling)
+        var latest = current()
+        for path in settling.unsettled.keys where matches(path, latest.records) {
+            latest.records.temporary[path] = result.records.temporary[path]
+            if !result.records.inPlace.contains(path) { latest.records.inPlace.remove(path) }
+            latest.records.unsettled[path] = result.records.unsettled[path]
+        }
+        _ = await persist(latest, store: store, current: current, publish: publish)
+        return failed.subtracting(candidates)
     }
 
     @MainActor

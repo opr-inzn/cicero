@@ -196,7 +196,7 @@ extension ActivationEngine {
         }
         let timedOut = (registrar as? CoreTextRegistrar)?.finishWaiting(paths, fallback: activeInFonts) ?? activeInFonts.intersection(paths)
         let owned = Set(records.office.values.map(\.path))
-        wantedPersistent.formUnion(timedOut.filter { isInsideFontsFolder($0) && !owned.contains($0) && records.unsettled[$0] == nil })
+        wantedPersistent.formUnion(timedOut.filter { isInsideFontsFolder($0) && !owned.contains($0) && records.unsettled[$0] == nil && records.temporary[$0] == nil })
         let missing = paths.intersection(wantedPersistent).filter { !registrar.isActive(Self.url($0), scope: .persistent) && Self.exists($0) }
         var failed = await registerAndConfirm(Array(missing), scope: .persistent)
         // A late permanent registration may be hidden by a newer session. Unregister only the permanent scope.
@@ -209,6 +209,20 @@ extension ActivationEngine {
         if !unregister.isEmpty { failed.formUnion(await registrar.unregister(unregister.map(Self.url), scope: .persistent)) }
         failed.formUnion(unwanted.filter { registrar.isActive(Self.url($0), scope: .persistent) })
         return failed
+    }
+
+    @concurrent
+    func latePromotions(_ paths: Set<String>) async -> [String: UnsettledEntry] {
+        let disabled = listedOff(paths.filter(isInsideFontsFolder).sorted())
+        var wishes: [String: UnsettledEntry] = [:]
+        for path in paths where !disabled.contains(path) && registrar.isActive(Self.url(path), scope: .session) {
+            var entry = UnsettledEntry.capture(path, wantOn: true)
+            guard Self.matchesUnsettledSource(path, entry: entry) else { continue }
+            entry.useCopy = false
+            entry.latePromotion = true
+            wishes[path] = entry
+        }
+        return wishes
     }
 
     static func matchesUnsettledSource(_ path: String, entry: UnsettledEntry) -> Bool {
@@ -288,6 +302,21 @@ extension ActivationEngine {
                           confirmedOn: inout Set<String>, failed: inout Set<String>, fallback: inout Set<String>, reason: inout String) async throws {
         var fontsFolder: [(path: String, entry: UnsettledEntry)] = [], wantOffice: [(path: String, entry: UnsettledEntry)] = [], wantInPlace: [(path: String, entry: UnsettledEntry)] = []
         for item in items {
+            if item.entry.latePromotion == true {
+                let path = item.path
+                guard Self.matchesUnsettledSource(path, entry: item.entry) else {
+                    records.inPlace.remove(path)
+                    failed.insert(path)
+                    continue
+                }
+                if records.temporary[path] != nil {
+                    let retained = await endSessionRegistrations(for: [path], records: &records, failed: &failed)
+                    if !retained.isEmpty { continue }
+                }
+                if registrar.isActive(Self.url(path), scope: .persistent) { confirmedOn.insert(path) }
+                else { records.inPlace.remove(path); failed.insert(path) }
+                continue
+            }
             if Self.missingTrashSource(item.path, entry: item.entry),
                records.office[item.path].map({ Self.diskIsThere($0.path) && Self.isAbsent($0.path) }) ?? true {
                 records.inPlace.remove(item.path)
