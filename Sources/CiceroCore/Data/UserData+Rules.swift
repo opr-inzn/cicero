@@ -427,6 +427,10 @@ extension UserData {
 
     // MARK: After an activation
 
+    public mutating func forgetPlacedFiles(_ copies: [String: String], retaining failed: Set<String>) {
+        fontFiles.removeAll { copies[$0] != nil && !failed.contains($0) }
+    }
+
     public mutating func forgetInstalledAddedFiles() {
         let installed = Set(records.installedCopies.values)
         guard fontFiles.contains(where: installed.contains) else { return }

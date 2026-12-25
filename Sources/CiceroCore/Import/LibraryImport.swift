@@ -97,7 +97,8 @@ public enum LibraryImport {
     }
 
     public static func apply(_ imported: ImportedLibrary, choices: ImportChoices, to data: inout UserData, library: Library,
-                             paths: [String: String] = [:], appFolders: [URL] = AppFinder.defaultFolders, copiedInOn: Set<String> = [])
+                             paths: [String: String] = [:], appFolders: [URL] = AppFinder.defaultFolders, copiedInOn: Set<String> = [],
+                             requestedCopies: Set<String> = [])
         -> (summary: ImportSummary, activate: [LibraryFace]) {
         let matcher = FontMatcher(library)
         var summary = ImportSummary()
@@ -409,7 +410,14 @@ public enum LibraryImport {
         var activate: [LibraryFace] = []
         if choices.activate {
             var seen = Set<FaceID>()
-            activate = faces(imported.active).map(\.face)
+            activate = imported.active.flatMap { font -> [LibraryFace] in
+                guard let path = font.path, requestedCopies.contains(path) else { return faces([font]).map(\.face) }
+                guard let destination = paths[path] else { return [] }
+                return faces([font]).compactMap { match in
+                    if match.face.face.path == destination { return match.face }
+                    return match.face.copies.first { $0.face.path == destination }?.libraryFace
+                }
+            }
                 .filter { ($0.canActivate || copiedInOn.contains($0.face.path)) && seen.insert($0.face.id).inserted }
         }
         summary.notFound = notFound.count

@@ -477,7 +477,7 @@ extension AppModel {
                     moveFiles = await model.sharingStillMatches(nil)
                 }
                 var messages: [String] = []
-                var failed = false
+                var failed = Set<String>()
                 var replaced = replacements.map(\.old)
                 var copies: [String: String] = [:]
                 if !installing.isEmpty {
@@ -488,7 +488,7 @@ extension AppModel {
                     }
                     if location != nil { model.data.records = result.records }
                     messages.append(result.message)
-                    failed = !result.failed.isEmpty
+                    failed = Set(result.failed)
                     copies = result.placed
                     if model.syncOn { await model.noteOrigins(Set(copies.values)) }
                 }
@@ -504,7 +504,7 @@ extension AppModel {
                     replaced = replaced.map { result.placed[$0] ?? $0 }
                     if !result.renameLater.isEmpty { model.renameBackLater(result.renameLater) }
                 }
-                model.data.fontFiles.removeAll { copies[$0] != nil }
+                model.data.forgetPlacedFiles(copies, retaining: failed)
                 model.data.forgetInstalledAddedFiles()
                 let message = (messages + [skipNote]).filter { !$0.isEmpty }.map(\.withFullStop).joined(separator: " ")
                 let found = shown.union(copies.values).union(existing).union(replaced)
@@ -513,7 +513,7 @@ extension AppModel {
                     model.rescan()
                     return
                 }
-                then(model, found, AddNote(message: message, installedAll: location == nil && !installing.isEmpty && !failed
+                then(model, found, AddNote(message: message, installedAll: location == nil && !installing.isEmpty && failed.isEmpty
                                                                            && replacements.isEmpty && skipNote.isEmpty))
             }
         }

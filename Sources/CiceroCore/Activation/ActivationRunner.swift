@@ -536,6 +536,12 @@ extension ActivationRunner {
         }
     }
 
+    static func retainedSources(_ placed: [String: String], cleaned: Set<ActivationCleanup>) -> Set<String> {
+        Set(placed.compactMap { source, destination in
+            source == destination || cleaned.contains(.move(source: source, destination: destination)) ? nil : source
+        })
+    }
+
     @MainActor
     public static func install(_ paths: [String], moving: Bool, first: String? = nil, intent: ActiveIntent? = nil, store: UserDataStore, engine: ActivationEngine,
                                current: () -> UserData, publish: (UserData) -> Void) async -> ActivationResult {
@@ -551,12 +557,23 @@ extension ActivationRunner {
         }
         let outcome = await run(wishes, store: store, engine: engine, current: current, publish: publish, cleanup: cleanup, intent: intent)
         let placed = placement.placed.filter { outcome.result.confirmedOn.contains($0.value) }
-        let failed = paths.filter { placed[$0] == nil }
+        let retained = moving ? retainedSources(placed, cleaned: outcome.cleaned) : []
+        let failed = paths.filter { placed[$0] == nil || retained.contains($0) }
         let message = await Task.detached {
-            ActivationEngine.installMessage(placed: Array(placed.values), failed: failed)
+            let installed = placed.filter { !retained.contains($0.key) }.map(\.value)
+            let missing = failed.filter { !retained.contains($0) }
+            var detail = outcome.saved && outcome.result.message.isEmpty
+                ? installed.isEmpty && missing.isEmpty ? "" : ActivationEngine.installMessage(placed: installed, failed: missing)
+                : outcome.result.message
+            if !retained.isEmpty {
+                let copies = ActivationEngine.message("Copied", "copy", succeeded: retained.count, failed: 0,
+                                                       done: FontNames.describe(FontNames.fonts(inFiles: Array(retained))))
+                let reason = ActivationEngine.message("Moved", "move", succeeded: 0, failed: retained.count)
+                detail = [detail, copies, reason].filter { !$0.isEmpty }.joined(separator: ". ")
+            }
+            return detail
         }.value
-        var result = ActivationResult(records: current().records, succeeded: placed.count, failed: failed,
-                                      message: outcome.saved && outcome.result.message.isEmpty ? message : outcome.result.message)
+        var result = ActivationResult(records: current().records, succeeded: placed.count - retained.count, failed: failed, message: message)
         result.placed = placed
         return result
     }

@@ -405,14 +405,14 @@ extension AppModel {
                     let copiedInOn = Set(on.compactMap { placed[$0] })
                     var updated = baseData
                     var (result, rawFaces) = LibraryImport.apply(imported, choices: choices, to: &updated, library: found,
-                                                                 paths: copiedPaths, copiedInOn: copiedInOn)
+                                                                 paths: copiedPaths, copiedInOn: copiedInOn, requestedCopies: Set(files.map(\.path)))
                     result.fonts = newPaths.count
                     result.notCopied = installed.failed.count
                     if result.sets + result.applicationSets + result.smartSets > 0 { updated.sidebar.hidden.remove(setsKey) }
                     if result.tags > 0 { updated.sidebar.hidden.remove(tagsKey) }
                     if result.classifiedFamilies > 0 { updated.sidebar.hidden.remove(classificationsKey) }
                     let copies = Set(placed.values)
-                    let faces = rawFaces.map { $0.copy(among: copies) }
+                    let faces = scanned == nil ? [] : rawFaces.map { $0.copy(among: copies) }
                     let hasGroupChange = updated.foundryOverrides != baseData.foundryOverrides
                         || updated.foundryRenames != baseData.foundryRenames
                         || updated.classifications != baseData.classifications
@@ -438,7 +438,7 @@ extension AppModel {
                 }
                 let targets = Set(applied.faces.map(\.face.path))
                 let leftovers = choices.removeCopies && scanned != nil ? imported.leftoverCopyOrigins : [:]
-                let plan = await ActivationRunner.importPlan(targets: targets, outgoing: activeOutgoing, placed: placed, leftovers: leftovers, known: Set(prepared.read), library: found)
+                let plan = await ActivationRunner.importPlan(targets: targets, outgoing: activeOutgoing, placed: placed, leftovers: leftovers, known: Set(prepared.read), library: scanned)
                 guard var updated = await ActivationRunner.prepareImport(plan.wishes, in: applied.updated, store: model.store, engine: model.engine, intent: intent) else {
                     model.showToast(String(localized: "Couldn’t back up the setup. Check disk space and permissions."))
                     return
@@ -452,10 +452,10 @@ extension AppModel {
                 updated.sidebar.mergeImportChanges(from: baseData.sidebar, current: model.data.sidebar)
                 model.applyImported(data: updated, scanned: applied.visible, versions: applied.versions ?? SharedVersions(), prepared: preparedScan,
                                     changes: applied.changes, tagDots: applied.tagDots, hasGroupChange: applied.hasGroupChange)
-                let outcome = await model.applyWanted(plan.wishes, cleanup: plan.cleanup, intent: intent, publishedImport: true)
+                let outcome = await model.applyWanted(plan.wishes, cleanup: plan.cleanup, intent: intent, publishedImport: true, summarizing: true)
                 guard let outcome else { return }
-                if !outcome.result.failed.isEmpty || !plan.skipped.isEmpty {
-                    model.showToast(String(localized: "Some fonts couldn’t be switched to the new copies. Their originals were kept."))
+                if !plan.skipped.isEmpty || !outcome.result.failed.isEmpty && outcome.result.message.isEmpty || scanned == nil && choices.activate {
+                    result.activationWarnings.append(String(localized: "Some fonts couldn’t be switched to the new copies. Their originals were kept."))
                 }
                 if !plan.wishes.isEmpty { model.rescanQuietly() }
                 #if CICERO_MEASURE
