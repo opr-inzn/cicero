@@ -258,12 +258,14 @@ extension UserData {
         }
     }
 
+    private func recordExchange() {
+        let date = Date()
+        lastExchange = date
+        didUpload?(date)
+    }
+
     private func exchanged() {
-        if !blocked, damaged.isEmpty, status == .on, question == nil {
-            let date = Date()
-            lastExchange = date
-            didUpload?(date)
-        }
+        if !blocked, damaged.isEmpty, status == .on, question == nil { recordExchange() }
         if let showUntil, uploadNow() >= showUntil {
             sending = false
             self.showUntil = nil
@@ -536,7 +538,7 @@ extension UserData {
                     blocked = true
                     await service.discard()
                 } else if !(await apply(data, basedOn: current, to: host, revision: version, service: service)) { return }
-                else if !exchange.recovered && next == .on { exchanged() }
+                else if !exchange.recovered && next == .on { recordExchange() }
             }
             if [.problem(.folderMissing), .problem(.notDownloaded), .problem(.noAccess), .problem(.otherLibrary)].contains(next), next != status {
                 if firstFailure?.0 != next { firstFailure = (next, Date()) }
@@ -627,7 +629,13 @@ extension UserData {
                 blocked = !pending && !host.canApplySync
                 return
             }
-            if action != .exchange { resetDetails() }
+            if action != .exchange {
+                resetDetails()
+                var received = current
+                received.takeSyncedFields(from: joined)
+                received.syncCommit = current.syncCommit
+                if received != current { recordExchange() }
+            }
             (on, status, question, retry) = (true, .on, nil, true)
         }
     }
