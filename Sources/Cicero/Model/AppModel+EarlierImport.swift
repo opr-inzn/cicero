@@ -122,6 +122,7 @@ extension AppModel {
         }
         stage(.starting)
         let folder = prompt.folder
+        var reportCount = false
         let copied = Set(files)
         await enqueued { model in
             let on = model.library.faces(inFiles: copied).filter { model.isOnWhereItIs($0) }
@@ -145,13 +146,17 @@ extension AppModel {
             let plan = await ActivationRunner.importPlan(targets: wantedOn, outgoing: outgoing, placed: installed.placed)
             let outcome = await model.applyWanted(plan.wishes)
             let allVerified = await model.engine.verifiedImport(installed.placed, active: outgoing, outcome: outcome)
+            var note = outcome?.result.message ?? ""
             if plan.skipped.isEmpty && allVerified {
                 model.forgetFolders([folder.id])
-            } else {
-                model.showToast(String(localized: "Some fonts couldn’t switch to the new copies, so the earlier location was kept"))
+                reportCount = note.isEmpty
+            } else if outcome != nil {
+                let kept = String(localized: "Some fonts couldn’t switch to the new copies, so the earlier location was kept")
+                note = [kept, note].filter { !$0.isEmpty }.joined(separator: ". ")
             }
+            if !note.isEmpty { model.showToast(note) }
             model.rescan()
         }
-        return installed.new.count
+        return reportCount ? installed.new.count : nil
     }
 }

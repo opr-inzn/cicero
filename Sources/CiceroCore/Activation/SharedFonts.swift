@@ -128,6 +128,15 @@ extension SharedFontStamp {
     }
 }
 
+extension Library {
+    public func copiesToRefresh(records: ActivationRecords, returned: Set<String>) -> Set<String> {
+        changedPaths.union(returned).filter {
+            records.office[$0] != nil && records.inPlace.contains($0) && activePaths.contains($0)
+                && !unavailableOfficeSources.contains($0) && !invalidOfficeCopies.contains($0)
+        }
+    }
+}
+
 extension ActivationEngine {
     @concurrent
     public func sharedUpdates(_ paths: Set<String>, replacements: Set<String>, scanned: Library) async -> [String: UnsettledEntry] {

@@ -263,7 +263,7 @@ extension AppModel {
             enqueue { model in
                 let records = model.data.records
                 var result = await model.runWantedSwitch(request.plan.switches, trashingCopies: false)
-                if result.failed.isEmpty {
+                if result.failed.isEmpty, result.message.isEmpty {
                     let count = Set(request.plan.styles.map(\.face.familyName)).count
                     result.message = (count == 1 ? String(localized: "Using copy in \(request.source)") : String(localized: "Using copies in \(request.source)"))
                         + (lockedNote.map { ". \($0)" } ?? "")
@@ -579,7 +579,7 @@ extension AppModel {
             let operation = expect(request.plan.styles, at: .on)
             enqueue { model in
                 var result = await model.runWantedSwitch(request.plan.switches, trashingCopies: true, temporarily: model.data.activatesTemporarily)
-                if result.failed.isEmpty {
+                if result.failed.isEmpty, result.message.isEmpty {
                     result.message = request.plan.leavesOtherCopiesOn
                         ? String(localized: "Using copies from \(request.source). Another copy is still active outside Cicero, so apps may use it instead")
                         : String(localized: "Using copies from \(request.source)")
@@ -720,14 +720,15 @@ extension AppModel {
         var first: String?
     }
 
-    func prepareLibraryForImport(_ files: [String], bulk: Bool = false, plan: ActivationEngine.CopyPlan? = nil) async -> ImportStart? {
+    func prepareLibraryForImport(_ files: [String], bulk: Bool = false, plan: ActivationEngine.CopyPlan? = nil,
+                                 proposedFolder: URL? = nil) async -> ImportStart? {
         var start = ImportStart(engine: incomingEngine, plan: plan)
         if bulk {
             start.engine.appFontFolders = await Task.detached(priority: .userInitiated) { [library] in library.appFontFolders }.value
         }
         guard data.fontLibrary == nil, !files.isEmpty else { return start }
         let folders = data.scannedFolders(), locations = locations
-        let proposed = URL(fileURLWithPath: data.fontLibraryPath, isDirectory: true)
+        let proposed = proposedFolder ?? URL(fileURLWithPath: data.fontLibraryPath, isDirectory: true)
         var destination = proposed
         if !(await Task.detached(operation: {
             ActivationEngine.canStartLibrary(at: proposed, folders: folders, locations: locations)
@@ -747,7 +748,15 @@ extension AppModel {
             guard panel.runModal() == .OK, let url = panel.url else { return nil }
             destination = url
         }
-        guard !Task.isCancelled, data.fontLibrary == nil, !syncBusy, await prepareActivation() else { return nil }
+        func canContinue() -> Bool {
+            guard !Task.isCancelled else { return false }
+            guard !syncBusy, data.fontLibrary == nil else {
+                showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done"))
+                return false
+            }
+            return true
+        }
+        guard canContinue(), await prepareActivation() else { return nil }
         start.engine.fontLibrary = destination
         let incoming = start.engine
         if bulk {
@@ -764,7 +773,8 @@ extension AppModel {
             }.value
             guard free, !Task.isCancelled, !syncBusy, data.fontLibrary == nil, data.scannedFolders() == folders else {
                 await incoming.discardFirstImport(first)
-                return nil
+                guard canContinue() else { return nil }
+                return await prepareLibraryForImport(files, bulk: bulk, plan: plan, proposedFolder: destination)
             }
             var changed = data
             changed.fontLibraryPath = destination.path

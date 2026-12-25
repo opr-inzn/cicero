@@ -1151,16 +1151,7 @@ final class AppModel {
         unavailableOfficeSources = new.unavailableOfficeSources
         if !store.isReadOnly, !data.records.office.isEmpty {
             let returnedOff = returned.filter { data.records.office[$0] != nil && !data.records.inPlace.contains($0) }
-            var refreshActive = Set<String>()
-            if !libraryShared && officeEnabled {
-                let candidates = new.changedPaths.union(returned)
-                    .intersection(data.records.office.keys)
-                    .subtracting(unavailableOfficeSources)
-                    .subtracting(new.invalidOfficeCopies)
-                for path in candidates where data.records.inPlace.contains(path) && new.activePaths.contains(path) {
-                    refreshActive.insert(path)
-                }
-            }
+            let refreshActive: Set<String> = libraryShared ? [] : new.copiesToRefresh(records: data.records, returned: returned)
             if !returnedOff.isEmpty || !refreshActive.isEmpty {
                 enqueue { model in
                     let records = model.data.records

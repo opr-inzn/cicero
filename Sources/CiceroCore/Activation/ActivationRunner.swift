@@ -365,7 +365,7 @@ extension ActivationRunner {
                                         failed: Array(failed.union(untilQuit).union(sessions.keys)), message: store.readOnlyMessage)
             }
         } else if !outcome.saved { failed.formUnion(untilQuit); failed.formUnion(sessions.keys) }
-        let message = outcome.saved && result.message.isEmpty ? ActivationEngine.message("Switched", "switch", succeeded: on.count, failed: failed.count) : result.message
+        let message = outcome.saved && !failed.isEmpty && result.message.isEmpty ? ActivationEngine.message("Switched", "switch", succeeded: on.count, failed: failed.count) : result.message
         return ActivationResult(records: current().records, succeeded: on.count, failed: failed.sorted(), message: message)
     }
 

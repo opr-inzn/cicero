@@ -459,6 +459,7 @@ extension AppModel {
                     Measurements.flush()
                 }
                 #endif
+                result.activationNote = outcome.result.message
                 result.activated = outcome.result.confirmedOn.count
                 result.removedCopies = outcome.cleaned.count
                 summary = result

@@ -31,6 +31,7 @@ public struct ImportSummary: Equatable, Sendable {
     public var classifiedFamilies = 0
     public var classifications = 0
     public var notedFamilies = 0
+    public var activationNote = ""
     public var activated = 0
     public var removedCopies = 0
     public var notFound = 0

@@ -13,14 +13,9 @@ extension AppModel {
         }.value
     }
 
-    var setupOffice: Bool {
-        UserDefaults.standard.object(forKey: "office.enabled") as? Bool ?? Self.officeInstalled
-    }
-
     func transfer(_ paths: Set<String>, intoLibrary: Bool, destination: URL? = nil, approvedRoot: String? = nil, returning: [String: String] = [:]) async -> Bool {
         guard syncReady, !syncBusy, !isWorking, startJob(.movingFonts) else { return false }
         let root = data.fontLibraryPath
-        let setting = destination == nil ? officeEnabled : setupOffice
         var succeeded = false
         transferProgress = WorkProgress(done: 0, total: 1)
         transferCancelled = false
@@ -52,7 +47,7 @@ extension AppModel {
                 var placed: [String: String] = [:]
                 if !paths.isEmpty {
                     let task = Task { [engine, records] in
-                        try await engine.transferFonts(paths, intoLibrary: intoLibrary, active: active, office: setting, records: records, returning: returning) { done, total in
+                        try await engine.transferFonts(paths, intoLibrary: intoLibrary, active: active, office: true, records: records, returning: returning) { done, total in
                             Task { @MainActor in
                                 if model.transferProgress != nil { model.transferProgress = WorkProgress(done: done, total: total) }
                             }
@@ -82,9 +77,6 @@ extension AppModel {
                 engine.clearTransfer(&model.data.records)
                 if destination != nil {
                     engine.forgetLibraryMove()
-                    model.officeEnabled = setting
-                    UserDefaults.standard.set(setting, forKey: "office.enabled")
-                    await model.reconcileOffice()
                 } else if returning.isEmpty {
                     let back = Dictionary(uniqueKeysWithValues: placed.map { ($0.value, $0.key) })
                     model.showToast(intoLibrary ? String(localized: "Moved to Cicero’s Library") : String(localized: "Moved to Fonts Folder")) { [weak model] in
@@ -148,10 +140,8 @@ extension AppModel {
         }
         let active = !library.activePaths.isDisjoint(with: paths)
         if intoLibrary {
-            let note = OfficeCopy.transferMessage(single: paths.count == 1, active: active, installed: Self.officeInstalled, enabled: officeEnabled, synced: shared)
+            let note = OfficeCopy.transferMessage(single: paths.count == 1, active: active, installed: Self.officeInstalled, synced: shared)
             alert.informativeText = [alert.informativeText, note].filter { !$0.isEmpty }.joined(separator: " ")
-        } else if !shared && active && Self.officeInstalled && !officeEnabled {
-            alert.informativeText = paths.count == 1 ? String(localized: "Microsoft Office on this Mac can use it in your Fonts folder.") : String(localized: "Microsoft Office on this Mac can use them in your Fonts folder.")
         }
         let button = intoLibrary ? String(localized: "Share") : String(localized: "Move to Fonts Folder")
         alert.addButton(withTitle: syncOn ? button : String(localized: "Move"))
