@@ -1414,12 +1414,7 @@ private struct StyleRows: View {
                     .contentShape(.rect)
                     .onTapGesture { selection.click(style.id, in: ids) }
                     .contextMenu { StyleMenu(family: family, faces: selection.faces(for: style, of: family), model: model) }
-                    .styleDrag(of: family, grabbing: style, { selection.faces(for: style, of: family) }) { style in
-                        FontText(text: "\(family.name) \(style.face.styleName)", face: style.face, size: 20, weight: style.face.styleWeight)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(.background, in: .rect(cornerRadius: 8))
-                    }
+                    .styleDrag(grabbing: style) { selection.faces(for: style, of: family).map { (family, $0) } }
                 }
             }
             // SwiftUI’s height estimates can move the glyphs below the table as new rows appear.

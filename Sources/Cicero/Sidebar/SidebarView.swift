@@ -635,7 +635,7 @@ private struct SidebarRowMenu: View {
             }
         case .edit:
             switch row.item {
-            case .folder, .subfolder: return rows.count == 1 && !locationIDs(rows).isEmpty
+            case .folder, .subfolder: return rows.count == 1 && !rows.compactMap(\.folderID).isEmpty
             case .set, .smartSet: return rows.count == 1 || canMoveFolders(rows)
             case .tag: return true
             case .foundry, .classification: return rows.count == 1
@@ -730,7 +730,7 @@ private struct SidebarRowMenu: View {
     private func editItems(_ rows: [SidebarRow]) -> some View {
         switch row.item {
         case .folder, .subfolder:
-            if let id = locationIDs(rows).first {
+            if let id = rows.compactMap(\.folderID).first {
                 Button("Rename", systemImage: "pencil") { highlight.renaming = .folder(id) }
             }
         case .set, .smartSet:
@@ -748,7 +748,7 @@ private struct SidebarRowMenu: View {
             }
             moveToMenu(rows)
         case .tag:
-            let names = tagNames(rows)
+            let names = rows.compactMap(\.tagName)
             if names.count == 1, let name = names.first {
                 Button("Rename", systemImage: "pencil") { highlight.renaming = .tag(name) }
             }
@@ -783,8 +783,8 @@ private struct SidebarRowMenu: View {
                 model.removeFolders(Set(removable))
             }
         case .set, .smartSet:
-            let sets = Set(rows.compactMap { if case .set(let id) = $0.item { id } else { nil } })
-            let smartSets = Set(rows.compactMap { if case .smartSet(let id) = $0.item { id } else { nil } })
+            let sets = Set(rows.compactMap(\.setID))
+            let smartSets = Set(rows.compactMap(\.smartSetID))
             let title = sets.isEmpty
                 ? rows.count == 1 ? String(localized: "Delete Smart Folder") : String(localized: "Delete Smart Folders")
                 : rows.count == 1 ? String(localized: "Delete Folder") : String(localized: "Delete Folders")
@@ -793,7 +793,7 @@ private struct SidebarRowMenu: View {
                 if !smartSets.isEmpty { model.deleteSmartSets(smartSets) }
             }
         case .tag:
-            let names = tagNames(rows)
+            let names = rows.compactMap(\.tagName)
             Button(names.count == 1 ? "Delete Tag" : "Delete Tags", systemImage: "trash") { model.deleteTags(Set(names)) }
         case .classification:
             let own = ownClassifications(rows)
@@ -816,26 +816,22 @@ private struct SidebarRowMenu: View {
         count < total ? count == 1 ? someOne : someMany : count == 1 ? one : many
     }
 
-    private func locationIDs(_ rows: [SidebarRow]) -> [UUID] {
-        rows.compactMap { if case .folder(let id) = $0.item { id } else { nil } }
-    }
-
     private func ownLocations(_ rows: [SidebarRow]) -> [SidebarRow] {
         rows.filter { if case .folder(let id) = $0.item { model.data.folders.contains { $0.id == id } } else { false } }
     }
 
     private func isAdobeFontsLocation(_ rows: [SidebarRow]) -> Bool {
-        rows.count == 1 && locationIDs(rows).first == WatchedFolder.adobeFontsID
+        rows.count == 1 && rows.compactMap(\.folderID).first == WatchedFolder.adobeFontsID
     }
 
     private func removableLocations(_ rows: [SidebarRow]) -> [UUID] {
-        locationIDs(rows).filter(model.isRemovableFolder)
+        rows.compactMap(\.folderID).filter(model.isRemovableFolder)
     }
 
     private func revealed(_ rows: [SidebarRow]) -> [SidebarItem] {
         switch row.item {
         case .folder, .subfolder:
-            if rows.count == 1, let id = locationIDs(rows).first {
+            if rows.count == 1, let id = rows.compactMap(\.folderID).first {
                 switch id {
                 case WatchedFolder.adobeFontsID: return []
                 case WatchedFolder.adobeAppsID, WatchedFolder.addedFilesID: return [.folder(id)]
@@ -884,10 +880,6 @@ private struct SidebarRowMenu: View {
                 }
             }
         }
-    }
-
-    private func tagNames(_ rows: [SidebarRow]) -> [String] {
-        rows.compactMap { if case .tag(let name) = $0.item { name } else { nil } }
     }
 
     private func ownClassifications(_ rows: [SidebarRow]) -> [String] {

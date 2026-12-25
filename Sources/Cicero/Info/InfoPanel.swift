@@ -502,22 +502,12 @@ private final class ScrollOrderTracker {
     }
 
     func first(among ids: [String], in order: FamilyOrder, library: Library?, ascending: Bool) -> String? {
-        if let library {
-            var bestID: String?
-            var bestIndex = Int.max
-            for id in ids {
-                if let index = Self.libraryOrderIndex(of: id, in: order.families, library: library, ascending: ascending), index < bestIndex {
-                    bestIndex = index
-                    bestID = id
-                }
-            }
-            return bestID
-        }
-        let positions = map(for: order)
+        let positions = library == nil ? map(for: order) : nil
         var bestID: String?
         var bestIndex = Int.max
         for id in ids {
-            if let index = positions[id], index < bestIndex {
+            let index = if let library { Self.libraryOrderIndex(of: id, in: order.families, library: library, ascending: ascending) } else { positions?[id] }
+            if let index, index < bestIndex {
                 bestIndex = index
                 bestID = id
             }
@@ -679,21 +669,25 @@ private struct InfoRows: View {
     }
 }
 
+private func changeHeader(_ title: LocalizedStringKey, @ViewBuilder items: () -> some View) -> some View {
+    HStack {
+        Text(title).font(.caption).foregroundStyle(.secondary)
+        Spacer()
+        Menu("Change", content: items)
+            .menuStyle(.button)
+            .buttonStyle(.borderless)
+            .controlSize(.small)
+            .fixedSize()
+    }
+}
+
 private struct ClassificationRow: View {
     @Environment(AppModel.self) private var model
     let family: Family
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("Classification").font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                Menu("Change") { ClassificationMenuItems(families: [family], model: model) }
-                    .menuStyle(.button)
-                    .buttonStyle(.borderless)
-                    .controlSize(.small)
-                    .fixedSize()
-            }
+            changeHeader("Classification") { ClassificationMenuItems(families: [family], model: model) }
             Text(Classification.localizedName(model.classificationName(of: family))).font(.callout)
             if model.data.classificationOverrides[family.id] == nil, let guess = model.guessedClassification(of: family) {
                 Text(guess.source == .name ? "Recognized from its name by Apple Intelligence" : "Recognized from the shapes of its letters")
@@ -710,15 +704,7 @@ private struct TagsRow: View {
     var body: some View {
         let tags = model.data.tags(of: family.id)
         VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("Tags").font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                Menu("Change") { TagMenuItems(families: [family], model: model) }
-                    .menuStyle(.button)
-                    .buttonStyle(.borderless)
-                    .controlSize(.small)
-                    .fixedSize()
-            }
+            changeHeader("Tags") { TagMenuItems(families: [family], model: model) }
             if tags.isEmpty {
                 Text("None").font(.callout).foregroundStyle(.secondary)
             } else {

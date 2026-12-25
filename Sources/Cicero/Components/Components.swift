@@ -801,6 +801,16 @@ extension View {
     }
 }
 
+private extension NSPopUpButton {
+    func setTitles(_ titles: [String]) {
+        guard itemTitles != titles else { return }
+        removeAllItems()
+        for title in titles {
+            menu?.addItem(NSMenuItem(title: title, action: nil, keyEquivalent: ""))
+        }
+    }
+}
+
 struct PopUpPicker<Value: Hashable>: NSViewRepresentable {
     let options: [(title: String, value: Value)]
     @Binding var selection: Value
@@ -815,12 +825,7 @@ struct PopUpPicker<Value: Hashable>: NSViewRepresentable {
 
     func updateNSView(_ button: NSPopUpButton, context: Context) {
         let titles = options.map(\.title)
-        if button.itemTitles != titles {
-            button.removeAllItems()
-            for title in titles {
-                button.menu?.addItem(NSMenuItem(title: title, action: nil, keyEquivalent: ""))
-            }
-        }
+        button.setTitles(titles)
         button.selectItem(at: options.firstIndex { $0.value == selection } ?? -1)
         button.isEnabled = context.environment.isEnabled
         context.coordinator.onChoose = { index in
@@ -853,12 +858,7 @@ struct PullDownButton: NSViewRepresentable {
     func updateNSView(_ button: NSPopUpButton, context: Context) {
         // A pull-down button shows its first item as its title and leaves it out of the menu.
         let titles = [title] + options
-        if button.itemTitles != titles {
-            button.removeAllItems()
-            for title in titles {
-                button.menu?.addItem(NSMenuItem(title: title, action: nil, keyEquivalent: ""))
-            }
-        }
+        button.setTitles(titles)
         button.isEnabled = context.environment.isEnabled
         context.coordinator.onChoose = { index in
             guard options.indices.contains(index - 1) else { return }

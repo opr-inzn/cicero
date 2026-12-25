@@ -577,11 +577,8 @@ struct FontList: View {
                                             StyleMenu(family: row.family, faces: [style], model: model)
                                         }
                                     }
-                                    .styleDrag(grabbing: style, { selectedStyleTargets(including: SelectedStyle(familyID: row.id, faceID: style.id), in: families, or: (row.family, style)) }) { family, style in
-                                        FontText(text: "\(family.name) \(style.face.styleName)", face: style.face, size: 20, weight: style.face.styleWeight)
-                                            .padding(.horizontal, 12)
-                                            .padding(.vertical, 6)
-                                            .background(.background, in: .rect(cornerRadius: 8))
+                                    .styleDrag(grabbing: style) {
+                                        selectedStyleTargets(including: SelectedStyle(familyID: row.id, faceID: style.id), in: families, or: (row.family, style))
                                     }
                             }
                         }
@@ -593,7 +590,7 @@ struct FontList: View {
                     pointer.moved { Self.rowID(at: place.y, in: rows, starts: visualStarts, height: rowHeight) }
                 }
                 // A new stack for each row height: a lazy stack keeps the old height of every row it hasn't drawn again, so rows above the top would no longer be one height and the scroll place couldn't be kept.
-                .id(FontListRow.height(preview.listSize, columns: columns))
+                .id(rowHeight)
                 .padding(.bottom, 8)
                 .scrollTopAnchor()
                 // Explicit width, not .containerRelativeFrame: in a two-axis ScrollView that scrolls vertically, containerRelativeFrame ignores safeAreaPadding changes until a scroll.
@@ -625,7 +622,7 @@ struct FontList: View {
             }
             .modifier(HardTopEdgeUncovered(isOn: !isEmpty))
             .visibleHeight($visibleHeight)
-            .modifier(KeepsTopOnResize(proxy: proxy, order: FamilyOrder(families), reflowsOnResize: false, rowHeight: FontListRow.height(preview.listSize, columns: columns)))
+            .modifier(KeepsTopOnResize(proxy: proxy, order: FamilyOrder(families), reflowsOnResize: false, rowHeight: rowHeight))
             .background(Color.canvas)
             .focusable(!isEmpty || focused)
             .focused($focused)
@@ -1514,15 +1511,7 @@ struct FontListRow: View {
     }
 
     private func parts(_ height: CGFloat) -> some View {
-        HStack(spacing: Self.spacing) {
-            ForEach(columns) { column in
-                let isMoving = moving?.column == column
-                ZStack(alignment: .leading) { cell(column) }.frame(width: widths[column] ?? (fillsWidth ? column.defaultWidth : nil), height: height, alignment: .leading).clipped().geometryGroup()
-                    .opacity(isMoving ? 0.5 : 1)
-                    .offset(x: isMoving ? moving?.offset ?? 0 : 0)
-                    .zIndex(isMoving ? 1 : 0)
-            }
-        }
+        listParts(columns, widths: widths, height: height, moving: moving, fillsWidth: fillsWidth, cell: cell)
     }
 
     private func drawn(_ height: CGFloat) -> some View {
@@ -1554,7 +1543,6 @@ struct FontListRow: View {
     }
 
     private func drawnCell(_ column: FontListColumn, style: LibraryFace, weight: Double, waits: Bool) -> RowCell {
-        func middle(_ text: String) -> RowCell { .text(Text(text).foregroundStyle(.secondary)) }
         switch column {
         case .status: return .toggle
         case .name: return .name(Text(row.name).foregroundStyle(.primary), count: Text("(\(row.styles.plain))").foregroundStyle(.secondary))
@@ -1599,7 +1587,8 @@ struct FontListRow: View {
                 StatusTag(family: family)
             }
         case .preview:
-            PreviewCell(family: family, model: model)
+            let (style, weight) = model.previewStyle(of: family)
+            PreviewCell(family: family, style: style, weight: weight, model: model)
         case .styles:
             Text(row.styles.plain).monospacedDigit().foregroundStyle(.secondary)
         case .classification:
@@ -1620,19 +1609,8 @@ struct FontListRow: View {
             if row.rating > 0 {
                 Text(Rating.stars(row.rating)).foregroundStyle(.secondary).lineLimit(1)
             }
-        case .series:
-            if case .largest(let name, _) = model.coverageCell(column, of: row) {
-                Text(name).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-            }
-        case .characterSet:
-            switch model.coverageCell(column, of: row) {
-            case .missing(0, _):
-                Image(systemName: "checkmark").foregroundStyle(.secondary)
-            case .missing(let missing, _):
-                Text("\(missing.plain) missing").foregroundStyle(.secondary).lineLimit(1)
-            default:
-                EmptyView()
-            }
+        case .series, .characterSet:
+            coverageCell(model.coverageCell(column, of: row))
         case .added:
             if row.added != .distantPast {
                 let date = HStack(spacing: 0) {
@@ -1673,33 +1651,46 @@ private struct RowSelectionBackground: View {
     }
 }
 
-private struct PreviewCell: View {
-    @Environment(PreviewSettings.self) private var preview
-    let family: Family
-    let model: AppModel
+private func middle(_ text: String) -> RowCell { .text(Text(text).foregroundStyle(.secondary)) }
 
-    var body: some View {
-        let (style, weight) = model.previewStyle(of: family)
-        FontLine(
-            text: model.scriptSamples.text(preview.text(for: family, face: style.face), for: style.face), face: style.face,
-            size: preview.listSize, weight: weight, variations: model.variations(for: family, face: style.id), features: model.searchFeatures,
-            resolvesFigures: true, height: FontListRow.lineHeight(preview.listSize), showsPlaceholder: true
-        )
-        .frame(height: FontListRow.height(preview.listSize, columns: [.preview]))
-        .clipped()
+@ViewBuilder
+private func coverageCell(_ cell: CoverageCell?) -> some View {
+    switch cell {
+    case .largest(let name, _):
+        Text(name).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+    case .missing(0, _):
+        Image(systemName: "checkmark").foregroundStyle(.secondary)
+    case .missing(let missing, _):
+        Text("\(missing.plain) missing").foregroundStyle(.secondary).lineLimit(1)
+    default:
+        EmptyView()
     }
 }
 
-private struct StylePreviewCell: View {
+private func listParts<Cell: View>(_ columns: [FontListColumn], widths: [FontListColumn: CGFloat], height: CGFloat,
+                       moving: MovingColumn?, fillsWidth: Bool, cell: @escaping (FontListColumn) -> Cell) -> some View {
+    HStack(spacing: FontListRow.spacing) {
+        ForEach(columns) { column in
+            let isMoving = moving?.column == column
+            ZStack(alignment: .leading) { cell(column) }.frame(width: widths[column] ?? (fillsWidth ? column.defaultWidth : nil), height: height, alignment: .leading).clipped().geometryGroup()
+                .opacity(isMoving ? 0.5 : 1)
+                .offset(x: isMoving ? moving?.offset ?? 0 : 0)
+                .zIndex(isMoving ? 1 : 0)
+        }
+    }
+}
+
+private struct PreviewCell: View {
     @Environment(PreviewSettings.self) private var preview
     let family: Family
     let style: LibraryFace
+    let weight: Double
     let model: AppModel
 
     var body: some View {
         FontLine(
             text: model.scriptSamples.text(preview.text(for: family, face: style.face), for: style.face), face: style.face,
-            size: preview.listSize, weight: style.face.styleWeight, variations: model.variations(for: family, face: style.id), features: model.searchFeatures,
+            size: preview.listSize, weight: weight, variations: model.variations(for: family, face: style.id), features: model.searchFeatures,
             resolvesFigures: true, height: FontListRow.lineHeight(preview.listSize), showsPlaceholder: true
         )
         .frame(height: FontListRow.height(preview.listSize, columns: [.preview]))
@@ -1737,15 +1728,7 @@ private struct FontStyleRow: View {
     }
 
     private func parts(_ height: CGFloat) -> some View {
-        HStack(spacing: FontListRow.spacing) {
-            ForEach(columns) { column in
-                let isMoving = moving?.column == column
-                ZStack(alignment: .leading) { cell(column) }.frame(width: widths[column] ?? column.defaultWidth, height: height, alignment: .leading).clipped().geometryGroup()
-                    .opacity(isMoving ? 0.5 : 1)
-                    .offset(x: isMoving ? moving?.offset ?? 0 : 0)
-                    .zIndex(isMoving ? 1 : 0)
-            }
-        }
+        listParts(columns, widths: widths, height: height, moving: moving, fillsWidth: true, cell: cell)
     }
 
     private func drawn(_ height: CGFloat) -> some View {
@@ -1762,7 +1745,6 @@ private struct FontStyleRow: View {
     }
 
     private func drawnCell(_ column: FontListColumn, waits: Bool) -> RowCell {
-        func middle(_ text: String) -> RowCell { .text(Text(text).foregroundStyle(.secondary)) }
         switch column {
         case .status: return .toggle
         case .styles, .classification, .location, .rating: return .empty
@@ -1794,7 +1776,7 @@ private struct FontStyleRow: View {
                 .truncationMode(.middle)
                 .padding(.leading, 34)
         case .preview:
-            StylePreviewCell(family: family, style: style, model: model)
+            PreviewCell(family: family, style: style, weight: style.face.styleWeight, model: model)
         case .styles, .classification, .location, .rating:
             EmptyView()
         case .foundry:
@@ -1807,19 +1789,8 @@ private struct FontStyleRow: View {
             if let year = style.face.year {
                 Text(String(year)).monospacedDigit().foregroundStyle(.secondary)
             }
-        case .series:
-            if case .largest(let name, _) = model.coverageCell(column, for: style.id) {
-                Text(name).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-            }
-        case .characterSet:
-            switch model.coverageCell(column, for: style.id) {
-            case .missing(0, _):
-                Image(systemName: "checkmark").foregroundStyle(.secondary)
-            case .missing(let missing, _):
-                Text("\(missing.plain) missing").foregroundStyle(.secondary).lineLimit(1)
-            default:
-                EmptyView()
-            }
+        case .series, .characterSet:
+            coverageCell(model.coverageCell(column, for: style.id))
         case .added:
             if let added = style.dateAdded {
                 Text(added, format: .dateTime.day(.twoDigits).month(.twoDigits).year()).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)

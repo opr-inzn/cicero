@@ -605,16 +605,17 @@ extension View {
         modifier(DragWindowRoot())
     }
 
-    func styleDrag(of family: Family, grabbing grabbed: LibraryFace, _ faces: @escaping () -> [LibraryFace], @ViewBuilder preview: @escaping (LibraryFace) -> some View) -> some View {
-        styleDrag(grabbing: grabbed, { faces().map { (family, $0) } }, preview: { preview($1) })
-    }
-
-    func styleDrag(grabbing grabbed: LibraryFace, _ styles: @escaping () -> [(family: Family, face: LibraryFace)], @ViewBuilder preview: @escaping (Family, LibraryFace) -> some View) -> some View {
+    func styleDrag(grabbing grabbed: LibraryFace, _ styles: @escaping () -> [(family: Family, face: LibraryFace)]) -> some View {
         modifier(DragRow(key: grabbed.id)).simultaneousGesture(DragGesture(minimumDistance: 3, coordinateSpace: .global).onChanged { value in
             let styles = styles()
             let entries = styles.map { family, face in
                 FontDragSource.Entry(key: face.id, drag: FontDrag(family: family.id, style: face.face.postScriptName),
-                                     paths: { FontDragSource.paths(of: family) { $0.id == face.id } }, preview: { AnyView(preview(family, face)) })
+                                     paths: { FontDragSource.paths(of: family) { $0.id == face.id } }, preview: {
+                                         AnyView(FontText(text: "\(family.name) \(face.face.styleName)", face: face.face, size: 20, weight: face.face.styleWeight)
+                                             .padding(.horizontal, 12)
+                                             .padding(.vertical, 6)
+                                             .background(.background, in: .rect(cornerRadius: 8)))
+                                     })
             }
             FontDragSource.shared.begin(entries, front: styles.firstIndex { $0.face.id == grabbed.id } ?? 0, from: value.startLocation)
         })

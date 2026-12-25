@@ -236,19 +236,9 @@ private struct LanguageList: View {
     }
 
     private func gapRow(_ language: Language, help: String, missing: @escaping () -> [UInt32], @ViewBuilder trailing: () -> some View) -> some View {
-        let shows = Binding(get: { showsMissing == language.id }, set: { if !$0, showsMissing == language.id { showsMissing = nil } })
-        return Button { showsMissing = language.id } label: {
-            HStack {
-                names(language)
-                trailing()
-                MissingArrow()
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(StillButtonStyle())
-        .help(help)
-        .popover(isPresented: shows, arrowEdge: .trailing) {
-            MissingCharacterList(missing: missing())
+        missingRow(language.id, selection: $showsMissing, missing: missing, help: Text(help)) {
+            names(language)
+            trailing()
         }
     }
 }
@@ -373,20 +363,10 @@ private struct MissingSetList: View {
     }
 
     private func row(_ set: CharacterSetDefinition, missing: Int) -> some View {
-        let shows = Binding(get: { showsMissing == set.id }, set: { if !$0, showsMissing == set.id { showsMissing = nil } })
-        return Button { showsMissing = set.id } label: {
-            HStack {
-                Text(set.name).lineLimit(1)
-                Spacer(minLength: 0)
-                Text("\(missing.plain) missing").foregroundStyle(.secondary).fixedSize()
-                MissingArrow()
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(StillButtonStyle())
-        .help("Show the characters \(set.name) needs")
-        .popover(isPresented: shows, arrowEdge: .trailing) {
-            MissingCharacterList(missing: ranges.missing(sorted: set.scalars))
+        missingRow(set.id, selection: $showsMissing, missing: { ranges.missing(sorted: set.scalars) }, help: Text("Show the characters \(set.name) needs")) {
+            Text(set.name).lineLimit(1)
+            Spacer(minLength: 0)
+            Text("\(missing.plain) missing").foregroundStyle(.secondary).fixedSize()
         }
     }
 }
@@ -397,6 +377,23 @@ private struct PopoverSectionHeader: View {
 
     var body: some View {
         Text(title).padding(.top, isFirst ? 0 : 12)
+    }
+}
+
+private func missingRow(_ id: String, selection: Binding<String?>, missing: @escaping () -> [UInt32],
+                        help: Text, @ViewBuilder label: () -> some View) -> some View {
+    let shows = Binding(get: { selection.wrappedValue == id }, set: { if !$0, selection.wrappedValue == id { selection.wrappedValue = nil } })
+    return Button { selection.wrappedValue = id } label: {
+        HStack {
+            label()
+            MissingArrow()
+        }
+        .contentShape(.rect)
+    }
+    .buttonStyle(StillButtonStyle())
+    .help(help)
+    .popover(isPresented: shows, arrowEdge: .trailing) {
+        MissingCharacterList(missing: missing())
     }
 }
 

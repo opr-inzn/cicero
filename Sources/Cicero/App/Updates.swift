@@ -510,14 +510,7 @@ final class Updates {
     }
 
     nonisolated private static func launchctl(_ arguments: String...) -> Bool {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-        process.arguments = arguments
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        guard (try? process.run()) != nil else { return false }
-        process.waitUntilExit()
-        return process.terminationStatus == 0
+        VersionSwitch.runSilently("/bin/launchctl", arguments)
     }
 
     // MARK: Switching

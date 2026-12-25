@@ -51,6 +51,10 @@ struct SidebarRow: Identifiable, Hashable {
     var parentKey: String?
 
     var id: String { key }
+    var setID: UUID? { if case .set(let id) = item { id } else { nil } }
+    var smartSetID: UUID? { if case .smartSet(let id) = item { id } else { nil } }
+    var folderID: UUID? { if case .folder(let id) = item { id } else { nil } }
+    var tagName: String? { if case .tag(let name) = item { name } else { nil } }
 
     static let alwaysShown: Set<String> = ["library.all", "library.active", "library.inactive"]
 

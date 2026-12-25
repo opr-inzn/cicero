@@ -133,12 +133,16 @@ extension AppModel {
         performActivation(targets)
     }
 
-    func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil) {
+    func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil, temporarily: Bool = false) {
         afterDownloading(faces.map(\.face.path), to: .turnOn) { [self] in
             let operation = expect(faces, at: .on)
             enqueue { model in
                 let records = model.data.records
-                var result = await model.engine.activate(faces, method: .inPlace, records: records)
+                var result = if temporarily {
+                    await model.engine.activateTemporarily(faces, records: records)
+                } else {
+                    await model.engine.activate(faces, method: .inPlace, records: records)
+                }
                 if let named, result.failed.isEmpty { result.message = FontNames.describe(named).map { String(localized: "\($0) activated") } ?? "" }
                 if let note, result.failed.isEmpty, !result.message.isEmpty {
                     result.message += ". " + note
@@ -186,24 +190,10 @@ extension AppModel {
             if !blocked.isEmpty {
                 let note = activeCopyMessage(for: blocked.map(\.face), copies: blocked.flatMap(\.copies))
                 guard !free.isEmpty else { return showToast(note) }
-                return performTemporaryActivation(free, note: note)
+                return performActivation(free, note: note, temporarily: true)
             }
         }
-        performTemporaryActivation(targets)
-    }
-
-    private func performTemporaryActivation(_ faces: [LibraryFace], note: String? = nil) {
-        afterDownloading(faces.map(\.face.path), to: .turnOn) { [self] in
-            let operation = expect(faces, at: .on)
-            enqueue { model in
-                let records = model.data.records
-                var result = await model.engine.activateTemporarily(faces, records: records)
-                if let note, result.failed.isEmpty, !result.message.isEmpty {
-                    result.message += ". " + note
-                }
-                model.finish(result, operation: operation, undo: model.undo(restoring: faces, result: result, records: records))
-            }
-        }
+        performActivation(targets, temporarily: true)
     }
 
     private func handleLocationSwitch(_ plan: LocationSwitchPlan, source: String) {
@@ -1421,7 +1411,7 @@ extension AppModel {
 
     func moveFolderRows(_ source: IndexSet, to destination: Int, shown: [SidebarRow]) {
         let rawMoving = source.map { shown[$0] }
-        let rawSetIDs = Set(rawMoving.compactMap { if case .set(let id) = $0.item { id } else { nil } })
+        let rawSetIDs = Set(rawMoving.compactMap(\.setID))
         let moving = rawMoving.filter { row in
             switch row.item {
             case .set(let id):
@@ -1444,8 +1434,8 @@ extension AppModel {
             key.hasPrefix("set.") ? UUID(uuidString: String(key.dropFirst(4))) : nil
         }
         let movingKeys = moving.map(\.key)
-        let movingSetIDs = Set(moving.compactMap { if case .set(let id) = $0.item { id } else { nil } })
-        let movingSmartIDs = Set(moving.compactMap { if case .smartSet(let id) = $0.item { id } else { nil } })
+        let movingSetIDs = Set(moving.compactMap(\.setID))
+        let movingSmartIDs = Set(moving.compactMap(\.smartSetID))
         guard movingSetIDs.allSatisfy({ data.canMove(set: $0, into: targetParentID) }),
               movingSmartIDs.isEmpty || targetParentID.map(data.canHoldFolders) ?? true else { return }
         var updated = data
@@ -2267,12 +2257,12 @@ extension AppModel {
             default: hidden.append(row)
             }
         }
-        let keptOn = locations.isEmpty ? [] : removingFolders(Set(locations.compactMap { if case .folder(let id) = $0.item { id } else { nil } }))
-        let sets = Set(deleted.compactMap { if case .set(let id) = $0.item { id } else { nil } })
+        let keptOn = locations.isEmpty ? [] : removingFolders(Set(locations.compactMap(\.folderID)))
+        let sets = Set(deleted.compactMap(\.setID))
         if !sets.isEmpty { deleteSets(sets, undoable: false) }
-        let smartSets = Set(deleted.compactMap { if case .smartSet(let id) = $0.item { id } else { nil } })
+        let smartSets = Set(deleted.compactMap(\.smartSetID))
         if !smartSets.isEmpty { deleteSmartSets(smartSets) }
-        let tags = Set(deleted.compactMap { if case .tag(let name) = $0.item { name } else { nil } })
+        let tags = Set(deleted.compactMap(\.tagName))
         if !tags.isEmpty { deleteTags(tags) }
         if !hidden.isEmpty { hide(hidden.map(\.key)) }
 
@@ -2298,7 +2288,7 @@ extension AppModel {
             guard let self else { return }
             self.data.undoChange(from: before, to: after)
             if !locations.isEmpty {
-                self.rescanQuietly(locations.compactMap { if case .folder(let id) = $0.item { id } else { nil } })
+                self.rescanQuietly(locations.compactMap(\.folderID))
                 self.turnOnAgain(keptOn)
             }
         }

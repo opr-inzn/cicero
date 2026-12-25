@@ -344,6 +344,22 @@ struct GlyphsSection: View {
                             weight: style.weight, variations: style.variations, selected: selected, marked: marked, actions: actions)
     }
 
+    private func metrics(_ glyph: CGGlyph, cell: Cell, style: Style) -> some View {
+        GlyphMetrics(face: style.face, glyph: glyph, weight: style.weight, variations: style.variations)
+            .frame(maxWidth: .infinity)
+            .contentShape(.rect)
+            .onDrag { dragItem(cell, style: style) }
+    }
+
+    private func caption(_ scalar: UInt32, names: [String], tags: [String]) -> some View {
+        VStack(spacing: 0) {
+            Text(GlyphSection.shownName(of: scalar) ?? String(localized: "Unnamed"))
+            Text(zip(names, tags).map { "\($0) (\($1))" }.joined(separator: "\n"))
+                .foregroundStyle(.secondary)
+        }
+        .font(.callout).multilineTextAlignment(.center)
+    }
+
     private func details(_ cell: Cell, style: Style) -> some View {
         VStack(spacing: 10) {
             switch cell {
@@ -368,16 +384,8 @@ struct GlyphsSection: View {
                 }
                 .buttonStyle(StillPushButtonStyle())
             case .feature(let glyph):
-                GlyphMetrics(face: style.face, glyph: glyph.glyph, weight: style.weight, variations: style.variations)
-                    .frame(maxWidth: .infinity)
-                    .contentShape(.rect)
-                    .onDrag { dragItem(cell, style: style) }
-                VStack(spacing: 0) {
-                    Text(GlyphSection.shownName(of: glyph.character) ?? String(localized: "Unnamed"))
-                    Text(zip(glyph.featureNames, glyph.featureTags).map { "\($0) (\($1))" }.joined(separator: "\n"))
-                        .foregroundStyle(.secondary)
-                }
-                .font(.callout).multilineTextAlignment(.center)
+                metrics(glyph.glyph, cell: cell, style: style)
+                caption(glyph.character, names: glyph.featureNames, tags: glyph.featureTags)
                 CharacterCodesGrid(scalar: glyph.character)
                 VStack {
                     let shown = Self.shown(glyph.character)
@@ -390,16 +398,8 @@ struct GlyphsSection: View {
                 .buttonStyle(StillPushButtonStyle())
             case .alternate(let alternate):
                 let names = alternate.listedNames
-                GlyphMetrics(face: style.face, glyph: alternate.glyph, weight: style.weight, variations: style.variations)
-                    .frame(maxWidth: .infinity)
-                    .contentShape(.rect)
-                    .onDrag { dragItem(cell, style: style) }
-                VStack(spacing: 0) {
-                    Text(GlyphSection.shownName(of: alternate.character) ?? String(localized: "Unnamed"))
-                    Text(zip(alternate.allFeatureNames, alternate.allFeatures).map { "\($0) (\($1))" }.joined(separator: "\n"))
-                        .foregroundStyle(.secondary)
-                }
-                .font(.callout).multilineTextAlignment(.center)
+                metrics(alternate.glyph, cell: cell, style: style)
+                caption(alternate.character, names: alternate.allFeatureNames, tags: alternate.allFeatures)
                 CharacterCodesGrid(scalar: alternate.character)
                 VStack {
                     Button("Copy Character", systemImage: "doc.on.doc") { copyCharacter(cell, style: style) }
@@ -408,10 +408,7 @@ struct GlyphsSection: View {
                 }
                 .buttonStyle(StillPushButtonStyle())
             case .glyph(let glyph):
-                GlyphMetrics(face: style.face, glyph: glyph, weight: style.weight, variations: style.variations)
-                    .frame(maxWidth: .infinity)
-                    .contentShape(.rect)
-                    .onDrag { dragItem(cell, style: style) }
+                metrics(glyph, cell: cell, style: style)
                 VStack(spacing: 0) {
                     Text(Self.name(of: glyph, style: style) ?? String(localized: "Unnamed"))
                     Text("Glyph \(glyph.plain)")
