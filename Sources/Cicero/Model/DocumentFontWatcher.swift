@@ -152,8 +152,8 @@ final class DocumentFontWatcher {
                     continuation.resume(returning: true)
                     return
                 }
-                let allowed = AEDeterminePermissionToAutomateTarget(address, AEEventClass(kAECoreSuite), AEEventID(kAEGetData), prompt) == noErr
-                continuation.resume(returning: allowed)
+                let status = AEDeterminePermissionToAutomateTarget(address, AEEventClass(kAECoreSuite), AEEventID(kAEGetData), prompt)
+                continuation.resume(returning: prompt ? status != errAEEventNotPermitted : status == noErr)
             }
         }
     }

@@ -34,6 +34,7 @@ public struct SharedVersions: Sendable {
         public let items: [Item]
         public let chosen: Item?
         public var newest: Item? {
+            guard items.count > 1 else { return nil }
             let first = items[0]
             guard items.allSatisfy({ item in
                 item.number != nil && item.faces.count == first.faces.count &&
@@ -68,9 +69,22 @@ public struct SharedVersions: Sendable {
 
     public init(_ library: Library, data: UserData) {
         guard !library.sharedStamps.isEmpty else { self.init(); return }
-        let paths = Set(library.sharedPaths.values.lazy.filter { $0.count > 1 }.joined())
+        var paths = Set(library.sharedPaths.values.lazy.filter { $0.count > 1 }.joined())
+        let missing = Self.missingChoices(data)
+        if !missing.isEmpty {
+            let remaining = Set(missing.flatMap { $0.split(separator: ",").map(String.init) })
+            for (path, stamp) in library.sharedStamps where remaining.contains(stamp.digest.base64EncodedString()) {
+                paths.insert(path)
+            }
+        }
         let faces = library.versionFaces(at: paths)
         self.init(faces: faces, stamps: library.sharedStamps, data: data)
+    }
+
+    private static func missingChoices(_ data: UserData) -> [String] {
+        data.fontChoices.compactMap { key, digest in
+            key.contains(",") && data.fontChoices["deleted/" + digest] != nil ? key : nil
+        }
     }
 
     init(faces: [LibraryFace], stamps: [String: SharedFontStamp], data: UserData) {
@@ -104,6 +118,16 @@ public struct SharedVersions: Sendable {
             guard choice != "both", seen.insert(id).inserted,
                   let face = items[0].faces.first(where: { SharedActivation.key($0.face) == key }) else { continue }
             groups.append(Group(id: id, family: face.face.familyName, items: items, chosen: chosen))
+        }
+        let missing = Self.missingChoices(data)
+        if !missing.isEmpty {
+            let all = Dictionary(grouping: styles.values.joined(), by: \.digest)
+            for id in missing.sorted() where !seen.contains(id) {
+                guard let choice = data.fontChoices[id], all[choice] == nil else { continue }
+                let available = id.split(separator: ",").compactMap { all[String($0)]?.min { $0.path < $1.path } }
+                guard let first = available.first, available.count == 1, paths.insert(first.path).inserted else { continue }
+                groups.append(Group(id: id, family: first.faces[0].face.familyName, items: available, chosen: nil))
+            }
         }
         hidden.subtract(used)
         groups.sort { ($0.family, $0.id) < ($1.family, $1.id) }

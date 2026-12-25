@@ -15,6 +15,7 @@ struct ProblemsView: View {
 
     var body: some View {
         let query = model.appliedSearch.trimmingCharacters(in: .whitespaces)
+        let shared = model.showsVersions(matching: query)
         let shown = Self.filtered(model.problems, by: query)
         let groups = ProblemKind.allCases.compactMap { kind -> (kind: ProblemKind, problems: [Problem])? in
             guard kind != .duplicates else { return nil }
@@ -24,8 +25,8 @@ struct ProblemsView: View {
         let trashing = shown.filter { $0.kind.trashesFromTable && !$0.trashable.isEmpty }
         let marked = TrashSelection.marked(in: trashing, overrides: marks)
         Group {
-            if groups.isEmpty {
-                if !query.isEmpty && !model.problems.isEmpty {
+            if groups.isEmpty && !shared {
+                if !query.isEmpty && (!model.problems.isEmpty || model.showsVersions(matching: "")) {
                     EmptyState.search(text: query)
                 } else if model.hasScanned {
                     EmptyState("No Conflicts", systemImage: "checkmark.circle",
@@ -38,8 +39,9 @@ struct ProblemsView: View {
                 ScrollView {
                     // Not the group headings in a lazy stack: their much taller rows made SwiftUI swing its height guesses and lay the page out again and again at full CPU while scrolling.
                     VStack(alignment: .leading, spacing: 0) {
+                        if shared { VersionSections(query: query) }
                         ForEach(groups, id: \.kind) { group in
-                            let isFirst = group.kind == groups.first?.kind
+                            let isFirst = !shared && group.kind == groups.first?.kind
                             GroupHeading(kind: group.kind, problems: group.problems, isFirst: isFirst)
                                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if isFirst { headerTop = $0 } }
                             let lines = ConflictLine.lines(of: group.problems)
@@ -118,8 +120,8 @@ struct ProblemsView: View {
         }
     }
 
-    static func subtitle(for problems: [Problem]) -> String {
-        switch problems.count(where: { !$0.kind.isMinor }) {
+    static func subtitle(for problems: [Problem], extra: Int = 0) -> String {
+        switch problems.count(where: { !$0.kind.isMinor }) + extra {
         case 0: ""
         case 1: String(localized: "1 conflict")
         case let count: String(localized: "\(count.plain) conflicts")
@@ -242,7 +244,7 @@ struct ProblemsView: View {
     }
 }
 
-private enum ConflictColumn: String, Hashable {
+enum ConflictColumn: String, Hashable {
     case name, folder, version, modified, details, actions
 
     static let resizable: [ConflictColumn] = [.folder, .version, .modified, .details]
@@ -416,6 +418,7 @@ private struct GroupHeading: View {
                 Text(kind.groupTitle)
                     .font(.title2.bold())
                     .alignmentGuide(VerticalAlignment.center) { $0[.firstTextBaseline] - NSFont.preferredFont(forTextStyle: .title2).capHeight / 2 }
+                if model.libraryShared { ConflictScope(shared: false) }
                 Spacer(minLength: 0)
                 let forgettable = problems.filter { $0.fixes.contains(where: \.isForget) }
                 if kind == .missing && forgettable.count > 1 {

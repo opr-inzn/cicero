@@ -57,11 +57,13 @@ extension AppModel {
 
     func trashUnused(_ items: [SharedVersions.Item]) {
         guard let root = sharedRoot, !items.isEmpty else { return }
-        let choices = data.fontChoices
+        let before = data.fontChoices
         enqueue { model in
+            var choices = before
+            var seen = Set<String>()
             var failed = false
             let engine = model.engine
-            for item in items {
+            for item in items where seen.insert(item.path).inserted {
                 let path = item.path
                 guard model.sharedRoot == root, model.data.fontChoices == choices,
                       model.versions.hidden.contains(path), path.hasPrefix(root + "/"),
@@ -69,11 +71,15 @@ extension AppModel {
                       model.data.records.temporary[path] == nil, !model.data.records.inPlace.contains(path) else { failed = true; continue }
                 let winners = model.versions.groups.filter { $0.items.contains { $0.path == path } }.compactMap(\.chosen)
                 let moved = await Task.detached(priority: .utility) {
-                    guard !winners.isEmpty, winners.allSatisfy(\.verified), item.verified, !engine.isOn(path) else { return false }
+                    let directory = URL(fileURLWithPath: root).resolvingSymlinksInPath().path
+                    guard URL(fileURLWithPath: path).resolvingSymlinksInPath().path.hasPrefix(directory + "/"),
+                          !winners.isEmpty, winners.allSatisfy(\.verified), item.verified, !engine.isOn(path) else { return false }
                     do { try Trash.move(URL(fileURLWithPath: path)); return true } catch { return false }
                 }.value
-                if moved { model.data.fontChoices["deleted/" + item.digest] = item.digest }
-                else { failed = true }
+                if moved {
+                    choices["deleted/" + item.digest] = item.digest
+                    model.data.fontChoices["deleted/" + item.digest] = item.digest
+                } else { failed = true }
             }
             if failed { model.showToast(String(localized: "Some versions couldn’t be moved to the Trash. Check the files and try again.")) }
             model.rescanQuietly()

@@ -656,7 +656,7 @@ private struct DetailTitle: ViewModifier {
 
     private var subtitle: String {
         if model.openFamilyID != nil { return "" }
-        if model.selection == .problems { return ProblemsView.subtitle(for: model.problems) }
+        if model.selection == .problems { return ProblemsView.subtitle(for: model.problems, extra: model.versionConflictCount) }
         return BrowserView.subtitle(for: model)
     }
 }
