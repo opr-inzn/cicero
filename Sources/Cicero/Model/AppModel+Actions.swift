@@ -145,11 +145,11 @@ extension AppModel {
         return true
     }
 
-    func applyWanted(_ wishes: [String: UnsettledEntry], cleanup: [ActivationCleanup] = [], recovering: Bool = false, intent: ActiveIntent? = nil, publishedImport: Bool = false) async -> ActivationOutcome? {
+    func applyWanted(_ wishes: [String: UnsettledEntry], cleanup: [ActivationCleanup] = [], recovering: Bool = false, intent: ActiveIntent? = nil, publishedImport: Bool = false, summarizing: Bool = false) async -> ActivationOutcome? {
         guard !awaitingPrivateLibrary else { return nil }
         let outcome = await ActivationRunner.run(wishes, store: store, engine: engine, current: { self.data },
                                                  publish: publishActivation, cleanup: cleanup, defaults: .standard, recovering: recovering, intent: intent, publishedImport: publishedImport)
-        guard outcome.saved else {
+        guard outcome.saved || summarizing else {
             showToast(outcome.result.message)
             return nil
         }
@@ -1248,11 +1248,9 @@ extension AppModel {
                 let wishes = await model.engine.putBackWishes(on: back.intersection(before.on), off: back.intersection(before.off),
                                                               earlier: before.data.records, current: model.data.records)
                 if !wishes.isEmpty {
-                    guard let change = await model.applyWanted(wishes), change.result.failed.isEmpty else {
-                        model.rescan()
-                        return model.showToast(String(localized: "Files were put back, but some font states couldn’t be restored."))
-                    }
-                    note = change.result.message
+                    let change = await model.applyWanted(wishes, summarizing: true)
+                    let fallback = String(localized: "Files were put back, but some font states couldn’t be restored.")
+                    note = change?.result.restoreNote(wanted: [], fallback: fallback) ?? fallback
                 }
                 let forNow = faces.filter { before.onForNow.contains($0.face.path) && $0.canActivateTemporarily }
                 if !forNow.isEmpty {
@@ -1263,7 +1261,7 @@ extension AppModel {
             }
             model.rescan()
             let message = Self.putBackMessage(back: back.count, problems: outcome.problems, unknown: unknown)
-            model.showToast(note.isEmpty ? message : message + ". " + note)
+            model.showToast(note.isEmpty ? message : message.withFullStop + " " + note)
         }
     }
 
@@ -1495,7 +1493,7 @@ extension AppModel {
             : String(localized: "\(removed.map { data.named($0).localizedDisplayName }.listed()) removed from the library")
         showToast(message) { [weak self, after = data] in
             guard let self else { return }
-            data.putBack(from: before, removedIn: after)
+            data.undoChange(from: before, to: after)
             self.rescanQuietly(removed.map(\.id))
             self.turnOnAgain(keptOn, records: before.records)
         }

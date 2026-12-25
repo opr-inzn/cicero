@@ -1979,22 +1979,28 @@ final class AppModel {
 
     func warnAboutDamagedFile() {
         guard let file = store.keptDamagedFile else { return }
+        let readOnly = store.isReadOnly
         Task {
             while NSApp.modalWindow != nil { try? await Task.sleep(for: .seconds(1)) }
             // Not from the task itself: a modal alert there holds up all other work on the main actor until it closes.
-            RunLoop.main.perform { MainActor.assumeIsolated { Self.showDamagedFile(file) } }
+            RunLoop.main.perform { MainActor.assumeIsolated { Self.showDamagedFile(file, readOnly: readOnly) } }
         }
     }
 
-    private static func showDamagedFile(_ file: URL) {
+    private static func showDamagedFile(_ file: URL, readOnly: Bool) {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = String(localized: "Couldn’t Read Your Library")
-        alert.informativeText = String(localized: "The file with your folders, tags and settings is damaged, so Cicero started without them. It kept the damaged file as “\(file.lastPathComponent)”. If you have a backup, choose File → Restore Library.")
+        alert.informativeText = readOnly
+            ? String(localized: "The file with your folders, tags and settings is damaged. Cicero opened it without changing anything. Quit Cicero, then put back a backup of the file.")
+            : String(localized: "The file with your folders, tags and settings is damaged, so Cicero started without them. It kept the damaged file as “\(file.lastPathComponent)”. If you have a backup, choose File → Restore Library.")
         alert.addButton(withTitle: String(localized: "OK"))
         alert.addButton(withTitle: String(localized: "Reveal in Finder"))
         NSApp.bringForward()
-        if alert.runModal() == .alertSecondButtonReturn { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+        if alert.runModal() == .alertSecondButtonReturn {
+            let original = file.deletingLastPathComponent().appendingPathComponent("user-data.json")
+            NSWorkspace.shared.activateFileViewerSelecting([readOnly ? original : file])
+        }
     }
 
     func ask(overActivationSheets: Bool = false, next: Bool = false, _ show: @escaping (AppModel) -> Void) {

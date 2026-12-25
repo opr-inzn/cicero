@@ -185,8 +185,9 @@ public struct CoreTextRegistrar: FontRegistrar {
         var pending = urls.filter { Self.isActive($0, parentLinks: parentLinks) != enabled }
         let deadline = ContinuousClock.now + .seconds(1)
         while !pending.isEmpty, ContinuousClock.now < deadline {
-            do { try await Task.sleep(for: .milliseconds(50)) } catch { break }
+            try? await Task.sleep(for: .milliseconds(50))
             pending = pending.filter { Self.isActive($0, parentLinks: parentLinks) != enabled }
+            if Task.isCancelled { break }
         }
         return Set(pending.map { $0.path(percentEncoded: false) })
     }
@@ -1377,8 +1378,9 @@ public struct ActivationEngine: Sendable {
         // A file CoreText took without an error can show as on only a moment later.
         let deadline = ContinuousClock.now + confirmationWait
         while !pending.isEmpty, ContinuousClock.now < deadline {
-            do { try await Task.sleep(for: .milliseconds(50)) } catch { break }
+            try? await Task.sleep(for: .milliseconds(50))
             pending = pending.concurrentFilter { !registrar.isActive(Self.url($0), scope: scope) }
+            if Task.isCancelled { break }
         }
         Signposts.activation.endInterval("Confirm", confirming)
         var failed = stuck.union(pending)

@@ -20,6 +20,11 @@ public struct SettleResult: Equatable, Sendable {
     var skipped = Set<String>()
     public var message: String
 
+    public func restoreNote(wanted: Set<String>, fallback: String) -> String {
+        if message.isEmpty && (!failed.isEmpty || !wanted.isSubset(of: confirmedOn)) { return fallback }
+        return message
+    }
+
     public init(records: ActivationRecords, confirmedOn: Set<String> = [], confirmedOff: Set<String> = [],
                 failed: Set<String> = [], message: String = "") {
         self.records = records
