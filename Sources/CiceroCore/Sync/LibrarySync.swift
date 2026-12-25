@@ -26,7 +26,19 @@ public actor LibrarySync {
         case failed(Problem)
     }
 
+    public struct Review: Equatable, Sendable {
+        let states: [String: SyncState]
+        let libraries: [String: UUID]
+        let removed: Set<String>
+    }
+
+    func review(_ data: UserData) -> Review {
+        Review(states: seen.compactMapValues(\.state), libraries: seen.compactMapValues(\.library),
+               removed: stored?.session.removedKeys(in: data) ?? [])
+    }
+
     public enum Join: Sendable {
+        case changed
         case joined(UserData)
         case failed(Problem)
     }
@@ -310,18 +322,8 @@ public actor LibrarySync {
         return .started
     }
 
-    public func recover(_ data: UserData, in library: URL, reviewing: Bool = true, at date: Date = Date(), appPath: @Sendable (String, String) -> String) async -> Join {
+    public func recover(_ data: UserData, in library: URL, reviewing: Bool = true, expected: Review? = nil, at date: Date = Date(), appPath: @Sendable (String, String) -> String) async -> Join {
         guard before == nil, var old = stored, !old.needsJoin else { return .failed(.needsJoin) }
-        if reviewing || old.heldRemovals == nil {
-            old.heldRemovals = old.session.removedKeys(in: data)
-            stored = old
-            isSaved = false
-        }
-        recordNow(data, at: date)
-        guard let current = stored else { return .failed(.needsJoin) }
-        old = current
-        save()
-        guard isSaved else { return .failed(.cantWrite) }
         let token = advance()
         let read = await readFolder(in: library)
         guard token == generation else { return .failed(.notDownloaded) }
@@ -334,6 +336,17 @@ public actor LibrarySync {
         if files.library.isEmpty && !files.damaged.isEmpty { return .failed(.damagedFile) }
         if files.isEmpty && old.hasWritten { return .failed(.folderMissing) }
         guard files.library == [old.library] || files.isEmpty && !old.hasWritten else { return .failed(.otherLibrary) }
+        if let expected, expected != review(data) { return .changed }
+        if reviewing || old.heldRemovals == nil {
+            old.heldRemovals = old.session.removedKeys(in: data)
+            stored = old
+            isSaved = false
+        }
+        recordNow(data, at: date)
+        guard let current = stored else { return .failed(.needsJoin) }
+        old = current
+        save()
+        guard isSaved else { return .failed(.cantWrite) }
         var recovering = old
         recovering.heldRemovals = nil
         let restored = recovering.session.recover(data, keeping: old.heldRemovals ?? [], from: there, at: date, appPath: appPath)
@@ -410,7 +423,7 @@ public actor LibrarySync {
         return .joins(SyncSession.differences(joining: there, data: data))
     }
 
-    public func join(in library: URL, data: UserData, prefersOwn: Bool, replacingLibrary: Bool = false, selected: UUID? = nil, at date: Date = Date(),
+    public func join(in library: URL, data: UserData, prefersOwn: Bool, replacingLibrary: Bool = false, selected: UUID? = nil, expected: Review? = nil, at date: Date = Date(),
                      appPath: @Sendable (_ bundleID: String, _ name: String) -> String = SyncSession.usualAppPath) async -> Join {
         guard before == nil else { return .failed(.cantWrite) }
         if status == .problem(.newerVersion), stored == nil { return .failed(.newerVersion) }
@@ -425,6 +438,7 @@ public actor LibrarySync {
         guard read.notHere.isEmpty else { return .failed(.notDownloaded) }
         guard let id = selected ?? read.library.first, read.library.contains(id), read.library.count == 1 || selected != nil else { return .failed(.otherLibrary) }
         if !replacingLibrary, let stored, !stored.needsJoin, stored.library != id { return .failed(.otherLibrary) }
+        if let expected, expected != review(data) { return .changed }
         let state = selected == nil ? there : combined(id)
         if replacingLibrary, var previous = stored, !previous.needsJoin, previous.library == id {
             previous.lastFolder = library.path
@@ -478,12 +492,26 @@ public actor LibrarySync {
     // MARK: Reading and writing
 
     // When `data` comes back, the library is saved with it first and `commit` called then, or `discard` when it changed meanwhile.
-    public func exchange(_ data: UserData, in library: URL, canApply: Bool = true, sendsLargeDeletion: Bool = false, at date: Date = Date(),
+    public func exchange(_ data: UserData, in library: URL, canApply: Bool = true, sendsLargeDeletion: Bool = false, expected: Review? = nil, at date: Date = Date(),
                          appPath: @Sendable (_ bundleID: String, _ name: String) -> String = SyncSession.usualAppPath) async -> Exchange {
         let token = advance()
         guard before == nil, let stored, stored.isOn, !stored.needsJoin else { return Exchange(status: status) }
         let changes = recorded == data ? SyncSession.Changes() : stored.session.changes(in: data, excluding: stored.heldRemovals ?? [])
-        if !sendsLargeDeletion, changes.isLargeDeletion || stored.pausedRemovals != nil && stored.needsReview(data) {
+        var inspected: Result<Read, Problem>?
+        if expected != nil || changes.isLargeDeletion || stored.pausedRemovals != nil {
+            inspected = await readFolder(in: library)
+            guard token == generation else { return Exchange(status: status) }
+            if expected != nil {
+                if case .failure(let issue) = inspected { return failed(issue) }
+                if case .success(let read) = inspected {
+                    guard read.notHere.isEmpty else { return failed(.notDownloaded) }
+                    guard !read.isEmpty || !stored.hasWritten else { return failed(.folderMissing) }
+                    guard read.library.isEmpty || read.library == [stored.library] else { return failed(.otherLibrary) }
+                }
+            }
+        }
+        let stale = expected.map { $0 != review(data) } ?? false
+        if stale || !sendsLargeDeletion && (changes.isLargeDeletion || stored.pausedRemovals != nil && stored.needsReview(data)) {
             pause(data)
             removals = stored.session.removals(in: data, excluding: stored.heldRemovals ?? [])
             status = .problem(.largeDeletion(max(changes.removed, changes.removedMembers)))
@@ -493,6 +521,7 @@ public actor LibrarySync {
             guard canApply else { return Exchange(status: .on, deferred: true) }
             switch await recover(data, in: library, reviewing: false, at: date, appPath: appPath) {
             case .failed(let issue): return failed(issue)
+            case .changed: return failed(.notDownloaded)
             case .joined(let joined): return Exchange(status: .on, data: joined, recovered: true)
             }
         }
@@ -500,7 +529,7 @@ public actor LibrarySync {
         save()
 
         guard isSaved else { return failed(.cantWrite) }
-        let result = await readFolder(in: library)
+        let result = if let inspected { inspected } else { await readFolder(in: library) }
         guard generation == token else { return Exchange(status: status) }
         let read: Read
         switch result {

@@ -42,6 +42,7 @@ extension UserData {
         public let id = UUID()
         let revision: Int
         let action: Action
+        var snapshot: LibrarySync.Review?
         public var differences = SyncSession.Differences()
         public var removed: [String: Int] = [:]
         public var fresh: Bool { action == .fresh }
@@ -439,15 +440,14 @@ extension UserData {
         if case .answer(let own) = request {
             guard let q = question else { return }
             action = q.action
-            if q.action == .exchange && !own { choice = false }
-            else if q.revision == revision { choice = own }
+            if q.revision == revision { choice = own }
             else if q.action == .exchange {
                 guard let url = host.data.fontLibrary?.url else { return }
                 let version = revision
                 let removed = await service.removals(in: host.data)
                 guard host.data.fontLibrary?.url == url else { return }
                 if removed.isEmpty { question = nil; retry = true; return }
-                deletion = Question(revision: version, action: .exchange, removed: removed)
+                deletion = Question(revision: version, action: .exchange, snapshot: await service.review(host.data), removed: removed)
                 review()
                 return
             }
@@ -473,7 +473,7 @@ extension UserData {
         switch action {
         case .exchange where choice == false:
             question = nil
-            result = await service.recover(current, in: url, at: date, appPath: appPath)
+            result = await service.recover(current, in: url, expected: question?.snapshot, at: date, appPath: appPath)
         case .exchange:
             if choice != nil { beginProgress() }
             defer { if choice != nil { endProgress() } }
@@ -483,7 +483,7 @@ extension UserData {
                 let elapsed = started.duration(to: .now).description
                 Signposts.sync.notice("Exchange ended after \(elapsed, privacy: .public)")
             }
-            let exchange = await service.exchange(current, in: url, canApply: host.canApplySync, sendsLargeDeletion: choice == true, at: date, appPath: appPath)
+            let exchange = await service.exchange(current, in: url, canApply: host.canApplySync, sendsLargeDeletion: choice == true, expected: question?.snapshot, at: date, appPath: appPath)
             guard ready else { return }
             if exchange.wrote {
                 uploadTask?.cancel()
@@ -504,7 +504,7 @@ extension UserData {
             await readDetails(service, in: url)
             let next = exchange.status == .on && !exchange.notHere.isEmpty ? LibrarySync.Status.problem(.notDownloaded) : exchange.status
             if case .problem(.largeDeletion) = next {
-                deletion = Question(revision: version, action: .exchange, removed: await service.removals)
+                deletion = Question(revision: version, action: .exchange, snapshot: await service.review(current), removed: await service.removals)
                 if question != nil { review() }
             } else { question = nil }
             if let data = exchange.data {
@@ -574,16 +574,26 @@ extension UserData {
                     await run(action, on: host)
                     return
                 }
-                if (differences.any || other) && (choice == nil || question?.differences != differences) {
-                    question = Question(revision: version, action: action, differences: differences)
+                let snapshot = await service.review(current)
+                if (differences.any || other || choice != nil) && (choice == nil || question?.differences != differences || question?.snapshot != snapshot) {
+                    question = Question(revision: version, action: action, snapshot: snapshot, differences: differences)
                     return
                 }
                 guard host.canApplySync else { blocked = true; return }
-                result = await service.join(in: url, data: current, prefersOwn: choice ?? false, replacingLibrary: other || joining != nil, selected: id, at: date, appPath: appPath)
+                result = await service.join(in: url, data: current, prefersOwn: choice ?? false, replacingLibrary: other || joining != nil, selected: id, expected: snapshot, at: date, appPath: appPath)
             }
         default: return
         }
         switch result {
+        case .changed:
+            if action == .exchange {
+                deletion = Question(revision: version, action: action, snapshot: await service.review(current), removed: await service.removals(in: current))
+                review()
+            } else {
+                question = nil
+                busy = false
+                await run(action, on: host)
+            }
         case .failed(let issue): question = nil; status = .problem(issue)
         case .joined(let joined):
             if let joining, let old = current.fontLibrary?.url, old.path != joining.path { departure = old }
