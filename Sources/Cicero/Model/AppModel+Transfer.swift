@@ -13,7 +13,7 @@ extension AppModel {
         }.value
     }
 
-    func transfer(_ paths: Set<String>, intoLibrary: Bool, destination: URL? = nil, approvedRoot: String? = nil, returning: [String: String] = [:], offer: JoinOffer? = nil) async -> Bool {
+    func transfer(_ paths: Set<String>, intoLibrary: Bool, destination: URL? = nil, approvedRoot: String? = nil, returning: [String: String] = [:], offer: JoinOffer? = nil, sharing: JoinOffer? = nil) async -> Bool {
         guard syncReady, !syncBusy, !isWorking, startJob(.movingFonts) else { return false }
         let root = data.fontLibrary?.url
         let firstMove = intoLibrary && root == nil && destination == nil
@@ -36,13 +36,17 @@ extension AppModel {
             if destination == nil, !(await model.sharingStillMatches(approvedRoot)) { return model.sharingChanged() }
             guard model.data.fontLibrary?.url == root else { return model.sharingChanged() }
             if let offer {
-                guard model.syncOn, model.data.pendingShare?.paused != true, !Task.isCancelled,
+                guard model.syncOn, sharing == nil || sharing == model.data.pendingShare, !Task.isCancelled,
                       let id = await model.sync.service?.libraryID, id == offer.libraryID,
                       await JoinOffer.identity(in: offer.root) == id else { return }
             }
             var engine = model.engine
             var records = model.data.records
-            let active = model.library.activePaths.union(records.inPlace).union(records.temporary.keys)
+            var active = model.shareActive
+            if offer != nil {
+                let on = await Task.detached(priority: .utility) { [engine] in paths.filter { engine.isOn($0) } }.value
+                active.formUnion(on)
+            }
             do {
                 if let destination = target {
                     if root == nil {
@@ -64,7 +68,7 @@ extension AppModel {
                 guard !model.transferCancelled else { throw CancellationError() }
                 var placed: [String: String] = [:]
                 if !paths.isEmpty {
-                    let task = Task { [engine, records] in
+                    let task = Task { [engine, records, active] in
                         try await engine.transferFonts(paths, intoLibrary: intoLibrary, active: active, office: true, records: records, returning: returning, offer: offer) { done, total in
                             Task { @MainActor in
                                 if model.transferProgress != nil { model.transferProgress = WorkProgress(done: done, total: total) }
@@ -85,10 +89,23 @@ extension AppModel {
                     changed.installsIntoFontLibrary = true
                 }
                 changed.records = records
-                if offer != nil { changed.pendingShare = nil }
-                changed.fontFiles = changed.fontFiles.map { placed[$0] ?? $0 }
+                if let sharing, let offer { changed.pendingShare = sharing.remaining(after: offer, placed: placed) }
+                var seen = Set<String>()
+                changed.fontFiles = changed.fontFiles.map { placed[$0] ?? $0 }.filter { seen.insert($0).inserted }
+                let before = model.data
                 model.data = changed
-                guard await model.saveSync(), await engine.finishTransfer(records: records) else {
+                guard await model.saveSync() else {
+                    model.data.records = before.records
+                    model.data.pendingShare = before.pendingShare
+                    model.data.fontFiles = before.fontFiles
+                    model.data.fontLibraryPath = before.fontLibraryPath
+                    model.data.installsIntoFontLibrary = before.installsIntoFontLibrary
+                    if await model.saveSync() { _ = await engine.finishTransfer(records: before.records) }
+                    model.showToast(String(localized: "Couldn’t save the move. Check the disk and reopen Cicero."))
+                    return
+                }
+                guard await engine.finishTransfer(records: records) else {
+                    model.data.pendingShare?.paused = true
                     model.showToast(String(localized: "Couldn’t finish saving the move. Check the disk and reopen Cicero."))
                     return
                 }
@@ -96,6 +113,7 @@ extension AppModel {
                 if destination != nil {
                     engine.forgetLibraryMove()
                 } else if let offer {
+                    if sharing != nil { succeeded = true; model.rescanQuietly(); return }
                     if let former = offer.former, let id = changed.shareLocation,
                        await Task.detached(operation: { !ActivationEngine.hasFontFiles(in: URL(fileURLWithPath: former)) }).value {
                         model.data.folders.removeAll { $0.id == id && $0.path == former }
@@ -143,9 +161,6 @@ extension AppModel {
             Task {
                 var offer: JoinOffer?
                 if intoLibrary, model.syncOn, returning.isEmpty, let root = model.data.fontLibrary?.url {
-                    guard model.data.pendingShare == nil else {
-                        return model.showToast(String(localized: "Finish sharing this Mac’s fonts in Sync settings first."))
-                    }
                     let active = model.shareActive, library = model.library
                     offer = await Task.detached(priority: .utility) {
                         try? JoinOffer(paths: paths, former: nil, root: root, active: active, library: library)

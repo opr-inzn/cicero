@@ -209,6 +209,8 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         return nil
     }
 
+    public var sameFolder: Bool { folderID == StoredSync.identity(root.path) }
+
     public func stillCurrent(active: Set<String>) -> Bool {
         folderID == StoredSync.identity(root.path) && self.active == paths.intersection(active)
             && sources.allSatisfy { SharedFontStamp.Attributes($0.key) == $0.value }

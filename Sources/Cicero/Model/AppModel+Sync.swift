@@ -23,6 +23,7 @@ extension AppModel: SyncHost {
     var syncIndicator: SyncFlow.Indicator? {
         let state = sync.indicator(waiting: waitingForLibrary != nil)
         if syncOn, !failedRegistrations.isEmpty { return .problem }
+        if syncOn, state == .synced, let pending = data.pendingShare { return pending.paused ? .waiting : .syncing }
         if syncOn, state == .synced, !scannedShared || isShowingPart || !deferredReplacements.isEmpty { return .syncing }
         guard syncOn, state != .problem, !unreadFonts.isEmpty else { return state }
         return sharedDownloads.stopped || sharedFailure != nil || (!normalNetwork && !sharedManual) ? .fonts : .syncing
@@ -35,6 +36,7 @@ extension AppModel: SyncHost {
         if sync.question != nil { return String(localized: "Open Sync settings to review the changes.") }
         if let syncMessage { return syncMessage }
         if let sharedFailure { return sharedFailure }
+        if data.pendingShare?.paused == true { return String(localized: "Sharing is paused. Resume it in Sync settings.") }
         guard let last = sync.lastExchange else { return nil }
         return String(localized: "Last synced: \(Self.syncTime(last))")
     }

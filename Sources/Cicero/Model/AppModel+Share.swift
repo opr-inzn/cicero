@@ -14,7 +14,7 @@ extension AppModel {
         syncOptions.offer = nil
         let previous = data.fontLibrary?.path
         let old = joining ? (syncOn ? nil : previous) : data.shareLocation.flatMap { id in data.folders.first { $0.id == id }?.path }
-        let active = shareActive, locations = locations, engine = engine
+        let active = shareActive, locations = locations, engine = engine, current = library
         let copies = Set(data.records.office.values.map(\.path))
         let known = await sync.service?.libraryID
         let result = await Task.detached(priority: .utility) { () -> JoinOffer? in
@@ -34,7 +34,7 @@ extension AppModel {
             }
             guard !paths.isEmpty else { return nil }
             let on = active.union(paths.filter { engine.isOn($0) })
-            return try? JoinOffer(paths: paths, former: former, root: root, active: on)
+            return try? JoinOffer(paths: paths, former: former, root: root, active: on, library: current, support: locations.support)
         }.value
         guard !Task.isCancelled, previous == data.fontLibrary?.path, syncReady, !syncBusy else { return false }
         guard var offer = result else {
@@ -43,11 +43,11 @@ extension AppModel {
         }
         let id = await JoinOffer.identity(in: root)
         guard !Task.isCancelled, previous == data.fontLibrary?.path, !syncBusy else { return false }
-        let returning = joining && known != nil && (id == nil || known == id)
+        let returning = joining ? known != nil && (id == nil || known == id) : old != nil
         offer.libraryID = id
         let alert = NSAlert()
         alert.messageText = joining ? String(localized: "Share this Mac’s fonts too?") : String(localized: "Share this Mac’s fonts?")
-        let count = offer.paths.count
+        let count = offer.paths.count + offer.leftOut.count
         let personal = offer.paths.contains { $0.hasPrefix(locations.userFonts.path + "/") }
         let own = offer.former.map { path in offer.paths.contains { $0.hasPrefix(path + "/") } } ?? false
         let place = own && personal ? String(localized: "your Fonts folder and this Mac’s Cicero Library") : own ? String(localized: "this Mac’s Cicero Library") : String(localized: "your Fonts folder")
@@ -56,10 +56,12 @@ extension AppModel {
         alert.suppressionButton?.state = returning ? .off : .on
         var lines = [String(localized: "Fonts move to the shared library. Fonts that are on stay on, and fonts that are off stay off.")]
         if returning { lines.append(String(localized: "Sharing this copy could bring back fonts deleted on your other Macs.")) }
-        if offer.trashCount > 0 {
+        if offer.waiting && offer.maximumTrash > 0 {
+            lines.append(String(localized: "Up to \(offer.maximumTrash.plain) identical inactive fonts may go to the Trash after downloads finish."))
+        } else if offer.trashCount > 0 {
             lines.append(offer.trashCount == 1 ? String(localized: "One identical inactive font goes to the Trash.") : String(localized: "\(offer.trashCount.plain) identical inactive fonts go to the Trash together."))
         }
-        if offer.waiting { lines.append(String(localized: "Sharing continues after downloads finish. Cicero asks again if more copies would go to the Trash.")) }
+        if !offer.leftOut.isEmpty { lines.append(String(localized: "Unavailable fonts and unchanged copies of deleted fonts stay on this Mac.")) }
         alert.informativeText = lines.joined(separator: "\n\n")
         alert.addButton(withTitle: joining ? String(localized: "Join") : String(localized: "Share"))
         alert.addButton(withTitle: String(localized: "Cancel"))
@@ -78,45 +80,71 @@ extension AppModel {
         syncOptions.sharing = Task { [weak self] in
             guard let self else { return }
             defer { syncOptions.sharing = nil }
-            while !Task.isCancelled, syncOn, data.pendingShare == offer, offer.root.path == data.fontLibrary?.path {
+            var pending = offer
+            let support = locations.support
+            while !Task.isCancelled, syncOn, data.pendingShare == pending, pending.root.path == data.fontLibrary?.path {
                 if !scannedShared || isWorking || syncBusy || job != nil || sync.question != nil {
                     try? await Task.sleep(for: .seconds(2))
                     continue
                 }
-                if offer.waiting && !unreadFonts.isEmpty {
-                    fetchSharedFonts()
-                    try? await Task.sleep(for: .seconds(10))
-                    continue
-                }
-                let active = shareActive, current = library
+                let active = shareActive, current = library, snapshot = pending, engine = engine
                 let id = await sync.service?.libraryID
-                let check = await Task.detached(priority: .utility) { () -> JoinOffer? in
-                    guard let id, offer.libraryID == id, await JoinOffer.identity(in: offer.root) == id,
-                          offer.stillCurrent(active: active) else { return nil }
-                    if let former = offer.former, SyncPlace.isShared(URL(fileURLWithPath: former), ownFile: nil) { return nil }
-                    return try? JoinOffer(paths: offer.paths, former: offer.former, root: offer.root, active: active, library: current)
-                }.value
-                guard !Task.isCancelled, data.pendingShare == offer, syncOn else { return }
-                guard let check, check.sameSources(as: offer), offer.covers(check) else {
+                let verification = Task.detached(priority: .utility) { () -> JoinOffer? in
+                    guard let id, snapshot.libraryID == id, await JoinOffer.identity(in: snapshot.root) == id,
+                          snapshot.sameFolder else { return nil }
+                    if let former = snapshot.former, SyncPlace.isShared(URL(fileURLWithPath: former), ownFile: nil) { return nil }
+                    let paths = snapshot.paths
+                    let on = active.union(paths.filter { engine.isOn($0) })
+                    return try? JoinOffer(paths: paths, former: snapshot.former, root: snapshot.root, active: on,
+                                          library: current, support: support, previous: snapshot)
+                }
+                let check = await withTaskCancellationHandler { await verification.value } onCancel: { verification.cancel() }
+                guard !Task.isCancelled, data.pendingShare == pending, syncOn else { return }
+                guard var check else {
                     data.pendingShare?.paused = true
                     syncOptions.message = String(localized: "The files changed. Check the fonts before sharing again.")
                     return
                 }
+                check.libraryID = id
+                check.approved = true
                 if check.waiting {
-                    fetchSharedFonts()
-                    try? await Task.sleep(for: .seconds(15))
+                    let needed = check.needed
+                    guard !needed.isEmpty else {
+                        data.pendingShare?.paused = true
+                        syncOptions.message = String(localized: "Some shared fonts couldn’t be read. Check the folder and resume sharing.")
+                        return
+                    }
+                    fetchSharedFonts(manual: Array(needed))
+                    let scan = sharedScan
+                    while !Task.isCancelled, sharedScan == scan, syncOn, data.pendingShare == pending {
+                        try? await Task.sleep(for: .seconds(2))
+                    }
                     continue
                 }
-                guard !syncBusy, !isWorking, job == nil else {
+                pending = check
+                data.pendingShare = pending
+                break
+            }
+            while !Task.isCancelled, syncOn, data.pendingShare == pending, !pending.paused {
+                if pending.paths.isEmpty {
+                    data.pendingShare = nil
+                    let names = pending.leftOut.sorted().map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
+                    let summary = String(localized: "Shared \\(pending.sharedCount.plain). Moved to the Trash: \\(pending.movedToTrash.plain). Left out: \\(pending.leftOut.count.plain).")
+                    syncOptions.message = names.isEmpty ? summary : summary + " " + names
+                    showToast(summary)
+                    return
+                }
+                if syncBusy || isWorking || job != nil || sync.question != nil {
                     try? await Task.sleep(for: .seconds(2))
                     continue
                 }
-                var verified = check
-                verified.libraryID = id
-                if !(await transfer(check.paths, intoLibrary: true, approvedRoot: offer.root.path, offer: verified)), data.pendingShare == offer {
-                    data.pendingShare?.paused = true
+                let batch = pending.batch()
+                guard await transfer(batch.paths, intoLibrary: true, approvedRoot: pending.root.path, offer: batch, sharing: pending),
+                      let next = data.pendingShare else {
+                    if data.pendingShare == pending { data.pendingShare?.paused = true }
+                    return
                 }
-                return
+                pending = next
             }
         }
     }
