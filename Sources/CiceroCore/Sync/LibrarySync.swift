@@ -197,14 +197,25 @@ public actor LibrarySync {
     }
 
     @discardableResult
-    public func stop(replacing: Bool = false, leavingFrom: String? = nil) -> Bool {
+    public func rememberFolder(_ library: URL) -> Bool {
+        guard stored?.isOn == true, before == nil else { return false }
+        if stored?.lastFolder != library.path {
+            stored?.lastFolder = library.path
+            isSaved = false
+        }
+        save()
+        return isSaved
+    }
+
+    @discardableResult
+    public func stop(replacing: Bool = false, leavingFrom: String? = nil, folder: String? = nil) -> Bool {
         generation &+= 1
         guard before == nil else { return false }
         guard let old = stored, old.isOn || replacing else { return true }
         if replacing {
             stored?.needsJoin = true
         }
-        stored?.lastFolder = leavingFrom ?? recorded?.fontLibrary?.path ?? old.lastFolder
+        stored?.lastFolder = leavingFrom ?? folder ?? old.lastFolder ?? recorded?.fontLibrary?.path
         if old.heldRemovals != nil { recorded = nil }
         stored?.heldRemovals = nil
         stored?.isOn = false
@@ -242,6 +253,7 @@ public actor LibrarySync {
         guard FileManager.default.fileExists(atPath: library.path) else { return .failed(.folderMissing) }
         if departing != nil && (stored?.isOn == true || !seen.isEmpty) { return .failed(.otherLibrary) }
         var fresh = StoredSync(library: UUID(), session: SyncSession(hardware: hardware))
+        fresh.lastFolder = library.path
         fresh.session.record(data, at: date)
         if !seen.isEmpty {
             guard (try? folder.names()) == seen.keys.sorted(), seen.allSatisfy({ folder.stamp($0.key) == $0.value.stamp }) else { return .failed(.notDownloaded) }
@@ -333,6 +345,7 @@ public actor LibrarySync {
             if status == .problem(.needsJoin) || stored?.needsJoin == true { return .failed(.folderMissing) }
             if stored == nil { stored = StoredSync(library: UUID(), session: SyncSession(hardware: hardware)) }
             recordUnlessLarge(data, at: date)
+            stored?.lastFolder = library.path
             stored?.isOn = true
             stored?.hasWritten = false
             isSaved = false
@@ -343,6 +356,7 @@ public actor LibrarySync {
         }
         if let stored, !stored.needsJoin, read.library == [stored.library], stored.heldRemovals != nil || !stored.isOn || !stored.session.changes(in: data).isLargeDeletion {
             recordUnlessLarge(data, at: date)
+            self.stored?.lastFolder = library.path
             self.stored?.isOn = true
             isSaved = false
             save()
@@ -369,7 +383,7 @@ public actor LibrarySync {
         guard read.notHere.isEmpty else { return .failed(.notDownloaded) }
         guard let id = selected ?? read.library.first, read.library.contains(id), read.library.count == 1 || selected != nil else { return .failed(.otherLibrary) }
         if !replacingLibrary, let stored, !stored.needsJoin, stored.library != id { return .failed(.otherLibrary) }
-        return stage(data, id: id, state: selected == nil ? there : combined(id), prefersOwn: prefersOwn, written: true, date: date, appPath: appPath)
+        return stage(data, in: library, id: id, state: selected == nil ? there : combined(id), prefersOwn: prefersOwn, written: true, date: date, appPath: appPath)
     }
 
     private func combined(_ id: UUID) -> SyncState {
@@ -380,8 +394,9 @@ public actor LibrarySync {
         return state
     }
 
-    private func stage(_ data: UserData, id: UUID, state: SyncState, prefersOwn: Bool, written: Bool, date: Date, appPath: @Sendable (String, String) -> String) -> Join {
+    private func stage(_ data: UserData, in library: URL, id: UUID, state: SyncState, prefersOwn: Bool, written: Bool, date: Date, appPath: @Sendable (String, String) -> String) -> Join {
         var joining = StoredSync(library: id, session: stored?.session ?? SyncSession(hardware: hardware))
+        joining.lastFolder = library.path
         joining.hasWritten = written
         joining.chosenLibrary = groups.count > 1 ? id : nil
         let joined = joining.session.join(state, data: data, prefersOwn: prefersOwn, at: date, appPath: appPath)

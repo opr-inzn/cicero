@@ -141,11 +141,10 @@ final class AppModel {
     var librarySettingsAvailable: Bool { !store.isReadOnly && (appLock == nil || syncReady) }
     var syncReady: Bool { appLock != nil && !store.isReadOnly && (sync.ready || syncOpening == nil) }
     var syncOn: Bool { sync.on }
-    var libraryShared: Bool { data.fontLibrary != nil && (syncOn || (folderShared ?? (ownSyncFile != nil))) }
+    var libraryShared: Bool { data.fontLibrary != nil && sync.libraryShared }
     var sharedRoot: String? { libraryShared ? data.fontLibrary?.path : nil }
     @ObservationIgnored var sharingPath: String?
-    var folderShared: Bool?
-    var ownSyncFile: String?
+    var ownSyncFile: String? { sync.ownSyncFile }
     @ObservationIgnored var sharingCheck: Task<Void, Never>?
     var syncBusy: Bool { sync.busy }
     var syncStatus: LibrarySync.Status { sync.status }
@@ -841,11 +840,9 @@ final class AppModel {
         scanTask = Task.detached(priority: priority) { [weak self] in
             await restoring?.finished()
             var input = input
-            if let opening {
-                await opening.value
-                await self?.waitForSharing()
-                input.syncing = await self?.libraryShared == true
-            }
+            await opening?.value
+            await self?.waitForSharing()
+            input.syncing = await self?.libraryShared == true
             do {
                 let library = switch scope {
                 case .everything: try await scanner.scan(input, progress: report, showingParts: show)

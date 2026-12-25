@@ -64,6 +64,16 @@ extension UserData {
     public var busy = false
     public private(set) var ready = false
     public private(set) var on = false
+    public var folderShared: Bool?
+    public var ownSyncFile: String?
+    public var libraryShared: Bool { on || (folderShared ?? (ownSyncFile != nil)) }
+
+    public func confirmSharing(_ shared: Bool) -> Bool {
+        let previous = libraryShared
+        folderShared = shared
+        return previous != libraryShared
+    }
+
     public private(set) var revision = 0
     public private(set) var macs: [LibrarySync.Mac] = []
     public private(set) var groupFolder: URL?
@@ -257,10 +267,11 @@ extension UserData {
         defer { busy = false }
         guard await finish(host, service) else { return }
         if request == .stop || request == .leave || request == .replace {
-            guard await service.stop(replacing: request == .replace, leavingFrom: request == .leave ? host.data.fontLibrary?.path : nil) else { status = .problem(.cantWrite); return }
+            guard await service.stop(replacing: request == .replace, leavingFrom: request == .leave ? host.data.fontLibrary?.path : nil, folder: host.data.fontLibrary?.path) else { status = .problem(.cantWrite); return }
             resetDetails()
             progressTask?.cancel()
             if showingProgress { showingProgress = false }
+            if on { folderShared = true }
             (on, status, question, damaged) = (false, .off, nil, [:])
             return
         }

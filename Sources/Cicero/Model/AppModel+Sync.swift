@@ -189,8 +189,8 @@ extension AppModel: SyncHost {
         let changed = sharingPath != data.fontLibrary?.path
         sharingPath = data.fontLibrary?.path
         if changed || syncOn {
-            folderShared = nil
-            ownSyncFile = nil
+            sync.folderShared = nil
+            sync.ownSyncFile = nil
         }
         guard officeAvailable, let url = data.fontLibrary?.url else { return }
         syncWatcher = FolderWatcher(syncFiles: true) { [weak self] _ in
@@ -204,16 +204,14 @@ extension AppModel: SyncHost {
     func checkSharing() {
         guard !syncOn, let root = data.fontLibrary?.url else { return }
         sharingCheck?.cancel()
-        let previous = libraryShared
         sharingCheck = Task { [weak self, service = sync.service] in
             let own = await service?.ownFile(in: root)
             guard !Task.isCancelled else { return }
-            self?.ownSyncFile = own
+            self?.sync.ownSyncFile = own
             let shared = await Task.detached(priority: .utility) { SyncPlace.isShared(root, ownFile: own) }.value
             guard !Task.isCancelled, let self, !syncOn, data.fontLibrary?.url == root else { return }
-            folderShared = shared
             sharingCheck = nil
-            if previous != shared {
+            if sync.confirmSharing(shared) {
                 updateProblems()
                 if hasScanned { rescanQuietly() }
             }
@@ -221,7 +219,9 @@ extension AppModel: SyncHost {
     }
 
     private var checkingPreviousLibrary: Bool {
-        !syncOn && sync.service != nil && folderShared == nil && sharingCheck != nil && UserDefaults.standard.bool(forKey: "sync.hasRecord")
+        guard !syncOn, syncOpening != nil else { return false }
+        if !sync.ready || sharingPath != data.fontLibrary?.path { return true }
+        return sharingCheck != nil && UserDefaults.standard.bool(forKey: "sync.hasRecord")
     }
 
     func afterSharingCheck(_ action: @escaping @MainActor (AppModel) -> Void) {
@@ -236,6 +236,7 @@ extension AppModel: SyncHost {
 
     func waitForSharing() async {
         guard checkingPreviousLibrary else { return }
+        await syncOpening?.value
         let deadline = ContinuousClock.now + .milliseconds(300)
         while sharingCheck != nil, !Task.isCancelled, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(15))
@@ -310,7 +311,7 @@ extension AppModel: SyncHost {
         if syncOn && (!wasOn || former != data.fontLibrary?.path) { enqueue { await $0.reconcileOffice() } }
         if wasOn != syncOn || syncOn && former != data.fontLibrary?.path {
             watchSync()
-            rescanQuietly()
+            if syncOn || former != data.fontLibrary?.path { rescanQuietly() }
             updateProblems()
         }
         if syncOn { UserDefaults.standard.set(true, forKey: "sync.hasRecord") }

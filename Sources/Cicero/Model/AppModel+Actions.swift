@@ -696,7 +696,7 @@ extension AppModel {
         let detail = replacementDetails(duplicate)
         guard replacesSharedFile(duplicate) else { return detail }
         let warning = String(localized: "Replacing files in Cicero’s Library affects every Mac using this folder.")
-        return duplicate.replacesSeveralCopies || !spareCopies(duplicate).isEmpty ? warning + " " + detail : warning
+        return duplicate.replacesSeveralCopies || !spareCopies(duplicate).isEmpty || duplicate.replacements.contains(where: { !engine.isInFontLibrary($0.old) }) ? warning + " " + detail : warning
     }
 
     private func replacementDetails(_ duplicate: AddedDuplicate) -> String {
@@ -792,6 +792,9 @@ extension AppModel {
             case .ambiguous:
                 return showToast(String(localized: "Choose one of the libraries inside this folder."))
             case .ready(let root): shared = root
+            case .downloadFolder:
+                if waiting != nil { stopWaitingForLibrary() }
+                return showToast(String(localized: "Download this folder in the Finder, then try again."))
             case .waiting:
                 if sharing { return showToast(String(localized: "Wait for this folder to download, then try again.")) }
                 if waiting == nil { waitForLibrary(url) }
@@ -846,6 +849,7 @@ extension AppModel {
                     }
                     model.data.installsIntoFontLibrary = true
                     model.data.fontLibraryPath = shared.path
+                    if reconnect, await model.sync.service?.rememberFolder(shared) != true { model.showToast(model.syncMessage(for: .cantWrite)) }
                     model.watchSync()
                     model.scheduleSync()
                     await model.reconcileOffice()
@@ -881,6 +885,7 @@ extension AppModel {
                         }
                     }
                     model.data.fontLibraryPath = destination.path
+                    if sharedMove, await model.sync.service?.rememberFolder(destination) != true { model.showToast(model.syncMessage(for: .cantWrite)) }
                     if !sharedMove { model.sync.status = .off }
                     model.watchSync()
                     model.scheduleSync()
@@ -946,7 +951,7 @@ extension AppModel {
                 guard await model.downloadFirst(Array(required), to: .trash) else { return }
             }
             if touchesLibrary, !(await model.sharingStillMatches(shared)) { return model.sharingChanged() }
-            let before = TrashUndo(plan: plan, data: model.data, library: model.library, shared: model.syncOn || touchesLibrary ? shared : nil)
+            let before = TrashUndo(plan: plan, data: model.data, library: model.library, shared: model.syncOn ? shared : nil)
             let result = await ActivationRunner.moveToTrash(plan, store: model.store, engine: model.engine,
                                                              current: { model.data }, publish: model.publishActivation)
             if result.failed.isEmpty && !model.store.isReadOnly {
