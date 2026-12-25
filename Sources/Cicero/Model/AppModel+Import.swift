@@ -348,6 +348,7 @@ extension AppModel {
         #if CICERO_MEASURE
         copyMeasure.end(detail: "\(installed.new.count) copied")
         #endif
+        await noteOrigins(Set(installed.new))
         if Task.isCancelled {
             let onCount = keepOn ? await Task.detached {
                 Set(on.compactMap { installed.placed[$0] }).intersection(installed.new).count { engine.isOn($0) }

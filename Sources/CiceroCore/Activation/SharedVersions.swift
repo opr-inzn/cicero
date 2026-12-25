@@ -1,5 +1,4 @@
 import Foundation
-import CryptoKit
 
 public struct SharedVersions: Sendable {
     public struct Item: Sendable {
@@ -69,7 +68,8 @@ public struct SharedVersions: Sendable {
 
     public init(_ library: Library, data: UserData) {
         guard !library.sharedStamps.isEmpty else { self.init(); return }
-        let faces = library.families.flatMap { $0.faces.flatMap { [$0] + $0.copies.map(\.libraryFace) } }
+        let paths = Set(library.sharedPaths.values.lazy.filter { $0.count > 1 }.joined())
+        let faces = library.versionFaces(at: paths)
         self.init(faces: faces, stamps: library.sharedStamps, data: data)
     }
 
@@ -93,7 +93,7 @@ public struct SharedVersions: Sendable {
             }
             items.sort { $0.digest < $1.digest }
             guard items.count > 1 else { used.formUnion(files.map(\.path)); continue }
-            let id = Data(SHA256.hash(data: Data(items.map(\.digest).joined().utf8))).base64EncodedString()
+            let id = items.map(\.digest).joined(separator: ",")
             let choice = data.fontChoices[id]
             let chosen = items.first { $0.digest == choice }
             for item in files {
@@ -107,5 +107,28 @@ public struct SharedVersions: Sendable {
         }
         hidden.subtract(used)
         groups.sort { ($0.family, $0.id) < ($1.family, $1.id) }
+    }
+}
+
+extension Library {
+    func versionFaces(at paths: Set<String>) -> [LibraryFace] {
+        guard !paths.isEmpty else { return [] }
+        var result = [LibraryFace]()
+        for family in families {
+            for face in family.faces {
+                if paths.contains(face.face.path) { result.append(face) }
+                for copy in face.copies where paths.contains(copy.face.path) { result.append(copy.libraryFace) }
+            }
+        }
+        return result
+    }
+
+    public func versionItems(at paths: Set<String>) -> [SharedVersions.Item] {
+        let files = Dictionary(grouping: versionFaces(at: paths), by: { $0.face.path })
+        return files.compactMap { path, faces in
+            guard let stamp = sharedStamps[path] else { return nil }
+            return SharedVersions.Item(faces: faces, digest: stamp.digest.base64EncodedString(),
+                                       modified: Date(timeIntervalSince1970: Double(stamp.attributes.modified) / 1e9))
+        }
     }
 }

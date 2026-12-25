@@ -87,6 +87,13 @@ final class AppModel {
     @ObservationIgnored var downloadedToTurnOn = Set<String>()
     private(set) var hasScanned = false
     private(set) var scanProgress: ScanProgress?
+    var versions = SharedVersions()
+    var versionDevice: String?
+    var pendingOrigins = [String: Set<String>]()
+    var versionBlocks = [String: WaitingVersion]()
+    var versionOverrides = [String: String]()
+    var versionRetries = Set<String>()
+    @ObservationIgnored var versionCheck: Task<Void, Never>?
     private(set) var problems: [Problem] = []
     private(set) var coverageRevision = 0
     private(set) var coverageClears = 0
@@ -189,6 +196,7 @@ final class AppModel {
                 return showToast(store.readOnlyMessage)
             }
             if !publishingActivation { store.save(data) }
+            if libraryShared, data.fontChoices != oldValue.fontChoices { rescanQuietly() }
             if data.fontLibrary?.path != oldValue.fontLibrary?.path { watchSync() }
             if syncOn, data.fontLibrary?.path != oldValue.fontLibrary?.path {
                 sync.resetDetails()
@@ -820,15 +828,18 @@ final class AppModel {
             await self?.waitForSharing()
             input.syncing = await self?.libraryShared == true
             do {
-                let library = switch scope {
+                let scanned = switch scope {
                 case .everything: try await scanner.scan(input, progress: report, showingParts: show)
                 case .files(let changes): try await scanner.scan(input, changes: changes, progress: report, showingParts: show)
                 case .fontd(let except): try await scanner.scan(input, keepingWalksExcept: except, progress: report, showingParts: show)
                 }
                 try Task.checkCancellation()
                 let sharedRoot = input.syncing ? input.folders.first { $0.id == WatchedFolder.fontLibraryID }?.path : nil
-                let prepared = await self?.prepare(library)
                 guard let self else { return }
+                let snapshot = await self.data
+                let versions = input.syncing ? SharedVersions(scanned, data: snapshot) : SharedVersions()
+                let library = scanned.excludingVersions(versions.hidden, folders: input.folders)
+                let prepared = await self.prepare(library)
                 var previous = await self.library
                 while true {
                     try Task.checkCancellation()
@@ -838,11 +849,11 @@ final class AppModel {
                         try Task.checkCancellation()
                         let current = self.library
                         guard current.hasSameSnapshot(as: previous) else { return current }
-                        self.adoptFontRowDetails(prepared?.rows)
+                        self.adoptFontRowDetails(prepared.rows)
                         self.finishScan(id)
                         if self.syncOn, let sharedRoot, sharedRoot == self.data.fontLibrary?.path { self.scannedShared = true }
-                        let groups = prepared.flatMap { $0.groupRevision == self.groupRevision && $0.guessRevision == self.guessRevision ? $0.groups : nil }
-                        self.apply(library, scan: id, changes: changes, preparedGroups: groups)
+                        let groups = prepared.groupRevision == self.groupRevision && prepared.guessRevision == self.guessRevision ? prepared.groups : nil
+                        self.apply(library, scan: id, changes: changes, preparedGroups: groups, preparedVersions: versions)
                         return nil
                     }
                     guard let retry else { break }
@@ -1135,7 +1146,7 @@ final class AppModel {
         rebuildScanID = rescan()
     }
 
-    private func apply(_ new: Library, scan id: Int, changes: Library.ActivationChanges, preparedGroups: ScannedGroups? = nil) {
+    private func apply(_ new: Library, scan id: Int, changes: Library.ActivationChanges, preparedGroups: ScannedGroups? = nil, preparedVersions: SharedVersions? = nil) {
         let signpost = Signposts.library.beginInterval("Apply")
         defer { Signposts.library.endInterval("Apply", signpost) }
         #if CICERO_MEASURE
@@ -1150,7 +1161,10 @@ final class AppModel {
         defer { guessClassifications() }
         // Looking for gone added files every time touches their folder, which may be one macOS asks about, like Downloads.
         if !store.isReadOnly, !new.goneFiles.isEmpty || !data.missingFontFiles.isEmpty { data.noteGoneFiles(new.goneFiles) }
+        versions = preparedVersions ?? (libraryShared ? SharedVersions(new, data: data) : SharedVersions())
+        let new = preparedVersions == nil ? new.excludingVersions(versions.hidden, folders: data.scannedFolders()) : new
         if libraryShared || !data.records.office.isEmpty { refreshSharedFiles(new) }
+        checkVersions(new)
         if syncOn {
             unreadFonts = new.unreadShared
             heldFonts.formIntersection(unreadFonts)
@@ -1207,7 +1221,7 @@ final class AppModel {
             openWaitingFiles()
         }
         if first || rebuilding || !hasSameGroups(previous, new) {
-            if let preparedGroups { applyGroups(preparedGroups) } else { refreshGroups() }
+            if let preparedGroups, versions.hidden.isEmpty { applyGroups(preparedGroups) } else { refreshGroups() }
         }
         if selectedIDs.contains(where: { new.family($0) == nil }) { selectedIDs = selectedIDs.filter { new.family($0) != nil } }
         let isGone = { (style: SelectedStyle) in
@@ -1434,9 +1448,13 @@ final class AppModel {
         let data = data
         let locations = locations
         let syncing = libraryShared
+        let versions = versions.paths
         problemsTask = Task { [weak self] in
             let found = await Task.detached(priority: .utility) {
-                ProblemDetector.detect(in: library, data: data, locations: locations, syncing: syncing)
+                ProblemDetector.detect(in: library, data: data, locations: locations, syncing: syncing).filter { problem in
+                    guard [.installedTwice, .duplicates, .sharedNames].contains(problem.kind) else { return true }
+                    return !problem.files.contains { versions.contains($0.path) }
+                }
             }.value
             guard !Task.isCancelled, let self, found != self.problems else { return }
             self.problems = found

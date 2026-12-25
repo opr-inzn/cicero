@@ -26,7 +26,7 @@ public struct JoinOffer: Codable, Equatable, Sendable {
     private var sources: [String: SharedFontStamp.Attributes] = [:]
     private var active: Set<String>
     var aliases: [String: String] = [:]
-    var matches: [String: String] = [:]
+    public internal(set) var matches: [String: String] = [:]
     var reads = 0
     var bytesRead: Int64 = 0
 

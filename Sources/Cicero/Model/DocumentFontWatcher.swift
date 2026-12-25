@@ -63,6 +63,24 @@ final class DocumentFontWatcher {
 
     // MARK: Asking
 
+    func canUpdate(_ running: NSRunningApplication, faces: [LibraryFace]) async -> Bool {
+        guard let id = running.bundleIdentifier, let app = App(rawValue: id),
+              await Self.mayAsk(running.processIdentifier, prompt: false) else { return false }
+        let fonts: [DocumentFont]
+        switch await Self.ask(app, running.processIdentifier) {
+        case nil, .busy?: return false
+        case .fonts(let found)?: fonts = found
+        case .files(let paths)?:
+            fonts = await self.fonts(inFiles: paths)
+            if !paths.isEmpty && fonts.isEmpty { return false }
+        }
+        let names = Set(faces.map(\.face.postScriptName)), families = Set(faces.map(\.face.familyName))
+        return !fonts.contains { font in
+            if let name = font.postScriptName { return names.contains(name) }
+            return font.family.map(families.contains) ?? true
+        }
+    }
+
     private func ask(_ app: App, _ pid: pid_t) async -> Bool {
         let answer: [DocumentFont]
         switch await Self.ask(app, pid) {
@@ -126,7 +144,7 @@ final class DocumentFontWatcher {
         case busy
     }
 
-    nonisolated private static func mayAsk(_ pid: pid_t) async -> Bool {
+    nonisolated private static func mayAsk(_ pid: pid_t, prompt: Bool = true) async -> Bool {
         await withCheckedContinuation { continuation in
             eventQueue.async {
                 // The first time, macOS asks the user whether Cicero may, and this waits for the answer: the event itself would give up after its timeout and take the question away with it.
@@ -134,7 +152,7 @@ final class DocumentFontWatcher {
                     continuation.resume(returning: true)
                     return
                 }
-                let allowed = AEDeterminePermissionToAutomateTarget(address, AEEventClass(kAECoreSuite), AEEventID(kAEGetData), true) != errAEEventNotPermitted
+                let allowed = AEDeterminePermissionToAutomateTarget(address, AEEventClass(kAECoreSuite), AEEventID(kAEGetData), prompt) == noErr
                 continuation.resume(returning: allowed)
             }
         }

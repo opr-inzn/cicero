@@ -114,6 +114,10 @@ extension AppModel {
                     return
                 }
                 engine.clearTransfer(&model.data.records)
+                if intoLibrary {
+                    let existing = offer.map { Set($0.matches.values) } ?? []
+                    await model.noteOrigins(Set(placed.values).subtracting(existing))
+                }
                 if destination != nil {
                     engine.forgetLibraryMove()
                 } else if let offer {

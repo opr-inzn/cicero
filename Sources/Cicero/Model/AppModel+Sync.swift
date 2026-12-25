@@ -57,6 +57,7 @@ extension AppModel: SyncHost {
         sync.didUpload = { UserDefaults.standard.set($0, forKey: "sync.lastExchange") }
         syncOpening = Task { [self, data] in
             await sync.open(service, data: data, modified: modified ?? .distantPast, whole: whole, expectsRecord: UserDefaults.standard.bool(forKey: "sync.hasRecord"))
+            versionDevice = await service.deviceID
             if await service.hasRecord { UserDefaults.standard.set(true, forKey: "sync.hasRecord") }
             if syncOn { sync.lastExchange = UserDefaults.standard.object(forKey: "sync.lastExchange") as? Date }
             if let message = syncMessage { showToast(message) }
@@ -130,7 +131,7 @@ extension AppModel: SyncHost {
         for (old, item) in waiting {
             guard counts[item.faces]?.count == 1, let first = item.faces.first else { continue }
             var candidates = [String: Set<String>]()
-            for path in new.sharedPaths[first] ?? [] where path.hasPrefix(root + "/") { candidates[path] = new.sharedNames[path] }
+            for path in new.sharedPaths[first] ?? [] where path.hasPrefix(root + "/") && !versions.hidden.contains(path) { candidates[path] = new.sharedNames[path] }
             guard let path = item.matching(candidates, replacing: old, at: Date()) else { continue }
             let faces = await item.verified(path, in: new)
             guard !faces.isEmpty, sharedScan == scan, syncOn, data.fontLibrary?.path == root,
@@ -192,7 +193,9 @@ extension AppModel: SyncHost {
             guard model.sharedScan == scan, model.libraryShared == shared, model.data.fontLibrary?.path == root else { return }
             let records = model.data.records
             let current = records.inPlace.union(records.temporary.keys).union(records.installedCopies.keys)
-            let pending = remaining.intersection(current.union(records.office.keys)).subtracting(model.downloadingPaths.values.joined())
+            let blocked = await model.blockedReplacements(remaining.intersection(model.deferredReplacements), in: new)
+            guard model.sharedScan == scan, model.data.records == records else { return }
+            let pending = remaining.subtracting(blocked).intersection(current.union(records.office.keys)).subtracting(model.downloadingPaths.values.joined())
             let replacements = pending.intersection(model.deferredReplacements)
             let inPlace = pending.intersection(records.inPlace).subtracting(records.office.keys).subtracting(missing)
             let wishes = await model.engine.sharedUpdates(inPlace, replacements: replacements, scanned: new)
@@ -414,6 +417,10 @@ extension AppModel: SyncHost {
         let former = data.fontLibrary?.path
         let wasOn = syncOn, previous = syncStatus
         await sync.run(action, on: self, quiet: quiet)
+        if syncOn {
+            versionDevice = await sync.service?.deviceID
+            publishOrigins()
+        }
         if action != .exchange, sync.question == nil { syncOptions.offer = nil }
         if wasOn && !syncOn { data.pendingShare = nil }
         if syncOn { resumeShare() }
