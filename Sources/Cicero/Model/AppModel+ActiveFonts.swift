@@ -137,7 +137,7 @@ extension AppModel {
             if !applied.isEmpty {
                 done += applied.flatMap(\.edits)
                 model.rescanQuietly()
-                model.reportActive(applied, records: records)
+                if let id = await service.libraryID { model.reportActive(applied, root: root, library: id) }
             }
             let released = Set(applied.filter { $0.action == .turnOff }.map(\.path))
             let incomplete = Set(off.filter { !released.contains($0.path) }.flatMap(\.edits))

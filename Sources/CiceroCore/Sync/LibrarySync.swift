@@ -1136,6 +1136,20 @@ extension LibrarySync {
         }
     }
 
+    public func undoable(_ changes: [ActiveFont.Match], library: UUID, root: String,
+                         records: ActivationRecords, engine: ActivationEngine) -> [String: UnsettledEntry] {
+        guard before == nil, let stored, stored.library == library, stored.followsActive, stored.lastFolder == root else { return [:] }
+        var wishes = [String: UnsettledEntry]()
+        for change in changes {
+            guard change.edits.allSatisfy({ stored.session.state.entries[SyncKey(text: "active/" + $0.style)]?.stamp == $0.stamp }) else { continue }
+            var wish = UnsettledEntry.capture(change.path, wantOn: change.action == .turnOff)
+            guard wish.inode != nil, change.canUndo(records: records, engine: engine) else { continue }
+            if wish.wantOn { wish.useCopy = change.usedCopy }
+            wishes[change.path] = wish
+        }
+        return wishes
+    }
+
     public func currentActive(_ batch: [ActiveFont], root: String) -> Bool {
         guard freshActive, before == nil, let stored, stored.followsActive, stored.lastFolder == root else { return false }
         return batch.allSatisfy {

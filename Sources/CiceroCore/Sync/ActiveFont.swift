@@ -235,7 +235,21 @@ extension ActiveFont {
         public let edits: [ActiveFont]
         public let faces: [LibraryFace]
         public let action: Action
+        let digest: Data?
+        var usedCopy = false
         public var path: String { faces[0].face.path }
+
+        public func cancels(_ earlier: Self) -> Bool {
+            path == earlier.path && digest == earlier.digest && action != earlier.action
+        }
+
+        func canUndo(records: ActivationRecords, engine: ActivationEngine) -> Bool {
+            guard let digest, records.temporary[path] == nil, records.unsettled[path] == nil,
+                  SharedFontStamp(path)?.digest == digest else { return false }
+            let active = records.office[path]?.path ?? path
+            guard active == path || SharedFontStamp(active)?.digest == digest else { return false }
+            return engine.isOn(active) == (action == .turnOn)
+        }
     }
 
     @concurrent public static func matches(_ edits: [ActiveFont], library: Library, versions: SharedVersions,
@@ -308,7 +322,9 @@ extension ActiveFont {
             }
             let registered = engine.isOn(records.office[path]?.path ?? path)
             let action = edit.action(active: registered || !edit.on && active.contains(path), temporary: records.temporary[path] != nil, blocked: false)
-            matches.append(Match(edits: changes, faces: rows, action: action))
+            let digest = action == .done ? nil : SharedFontStamp(records.office[path]?.path ?? path)?.digest
+            matches.append(Match(edits: changes, faces: rows, action: action, digest: digest,
+                                 usedCopy: records.office[path] != nil || records.copiedSources?.contains(path) == true))
         }
         return matches
     }

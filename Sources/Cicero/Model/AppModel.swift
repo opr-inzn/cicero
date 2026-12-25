@@ -440,8 +440,9 @@ final class AppModel {
     private(set) var toastUndo: (() -> Void)?
     @ObservationIgnored private var heldToasts: [(message: String, undo: (() -> Void)?)] = []
     @ObservationIgnored private var remoteChanges = [String: ActiveFont.Match]()
-    @ObservationIgnored private var earlierFaces = [String: [LibraryFace]]()
-    @ObservationIgnored private var earlierRecords: ActivationRecords?
+    @ObservationIgnored private var remoteLibrary: UUID?
+    @ObservationIgnored private var remoteRoot: String?
+    @ObservationIgnored private var checkingRemote = false
     @ObservationIgnored private var protectingToast = false
 
     // MARK: Compare
@@ -1777,32 +1778,61 @@ final class AppModel {
 
     static let undoTime = Duration.seconds(6)
 
-    func reportActive(_ changes: [ActiveFont.Match], records: ActivationRecords) {
-        if earlierRecords == nil { earlierRecords = records }
+    func reportActive(_ changes: [ActiveFont.Match], root: String, library: UUID) {
+        if remoteLibrary != library || remoteRoot != root { remoteChanges.removeAll() }
+        remoteRoot = root
+        remoteLibrary = library
         for change in changes {
-            if earlierFaces[change.path] == nil { earlierFaces[change.path] = change.faces }
-            remoteChanges[change.path] = change
+            if let old = remoteChanges[change.path], change.cancels(old) { remoteChanges[change.path] = nil }
+            else { remoteChanges[change.path] = change }
         }
         showRemoteChanges()
     }
 
     private func showRemoteChanges() {
-        guard NSApp.isActive, !protectingToast, importing == nil, earlierImportPrompt == nil,
-              let records = earlierRecords, !remoteChanges.isEmpty else { return }
-        let faces = earlierFaces.values.flatMap { $0 }
+        guard NSApp.isActive, !protectingToast, !checkingRemote, importing == nil, earlierImportPrompt == nil,
+              let id = remoteLibrary, let root = remoteRoot, !remoteChanges.isEmpty else { return }
+        guard syncOn, sharedRoot == root, let service = sync.service else { remoteChanges.removeAll(); return }
+        let changes = Array(remoteChanges.values)
+        let records = data.records
+        checkingRemote = true
+        Task {
+            let wishes = await service.undoable(changes, library: id, root: root, records: records, engine: engine)
+            checkingRemote = false
+            guard remoteLibrary == id, remoteRoot == root, remoteChanges.count == changes.count,
+                  changes.allSatisfy({ remoteChanges[$0.path]?.edits == $0.edits }), data.records == records,
+                  NSApp.isActive, syncOn, sharedRoot == root, importing == nil, earlierImportPrompt == nil else {
+                showRemoteChanges()
+                return
+            }
+            remoteChanges.removeAll()
+            let valid = changes.filter { wishes[$0.path] != nil }
+            guard !valid.isEmpty else { return showHeldToast() }
+            presentRemote(valid, library: id, root: root)
+        }
+    }
+
+    private func presentRemote(_ changes: [ActiveFont.Match], library: UUID, root: String) {
         let messages = [true, false].compactMap { on -> String? in
-            let items = remoteChanges.values.filter { ($0.action == .turnOn) == on }
+            let items = changes.filter { ($0.action == .turnOn) == on }
             guard !items.isEmpty else { return nil }
             let sender = activeSender(items.flatMap(\.edits))
             let name = items[0].faces[0].face.familyName
             if items.count == 1 { return on ? String(localized: "\(name) turned on from \(sender).") : String(localized: "\(name) turned off from \(sender).") }
             return on ? String(localized: "\(items.count.plain) fonts turned on from \(sender).") : String(localized: "\(items.count.plain) fonts turned off from \(sender).")
         }
-        earlierRecords = nil
-        earlierFaces.removeAll()
-        remoteChanges.removeAll()
         presentToast(messages.joined(separator: " "), remote: true) { [weak self] in
-            self?.restore(faces, records: records, syncActive: true)
+            self?.enqueue { model in
+                guard model.syncOn, model.sharedRoot == root, let service = model.sync.service else { return }
+                let records = model.data.records
+                let wishes = await service.undoable(changes, library: library, root: root, records: records, engine: model.engine)
+                guard !wishes.isEmpty, model.data.records == records, model.syncOn, model.sharedRoot == root else { return }
+                let faces = changes.filter { wishes[$0.path] != nil }.flatMap(\.faces)
+                if let result = await model.applyWanted(wishes, intent: model.activeIntent?.including(faces)) {
+                    if !result.result.message.isEmpty { model.showToast(result.result.message) }
+                    model.rescanQuietly()
+                }
+            }
         }
     }
 
