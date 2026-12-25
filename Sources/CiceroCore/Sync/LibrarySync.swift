@@ -694,7 +694,7 @@ public actor LibrarySync {
         }
     }
 
-    private func readFolder(in library: URL) async -> Result<Read, Problem> {
+    private func readFolder(in library: URL, retries: Int = 2) async -> Result<Read, Problem> {
         let token = generation
         let folder = SyncFolder(library: library)
         var files = self.folder?.url == folder.url ? seen : [:]
@@ -750,8 +750,11 @@ public actor LibrarySync {
             }
         }
         if changed {
-            guard (try? folder.names()) == names else { return .failure(.folderMissing) }
-            guard current.allSatisfy({ folder.stamp($0.key) == $0.value.stamp }) else { return .failure(.notDownloaded) }
+            guard let latest = try? folder.names() else { return .failure(.folderMissing) }
+            if latest != names || !current.allSatisfy({ $0.value.stamp.sameVersion(as: folder.stamp($0.key)) }) {
+                guard retries > 0 else { return .failure(.notDownloaded) }
+                return await readFolder(in: library, retries: retries - 1)
+            }
         }
         if read.library.isEmpty, let own, let id = current[own]?.library { read.library.insert(id) }
         if let id = stored?.chosenLibrary, read.library.contains(id) {
