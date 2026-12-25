@@ -185,6 +185,7 @@ extension UserData {
         if waitingForUpload { waitingForUpload = false }
         checking = false
         if !macs.isEmpty { macs = [] }
+        hasExchanged = false
         if lastExchange != nil { lastExchange = nil }
     }
 
