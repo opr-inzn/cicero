@@ -10,13 +10,13 @@ extension ActivationEngine {
               replacements.allSatisfy({ $0.stamp == nil || SharedFontStamp($0.old, previous: $0.stamp) == $0.stamp }) else {
             return ActivationResult(records: records, succeeded: 0, failed: olds, message: String(localized: "A font file changed. Check it before replacing it."))
         }
-        let persistent = olds.filter { records.inPlace.contains($0) && records.office[$0] == nil || isInsideUserFonts($0) && registrar.isActive(Self.url($0), scope: .persistent) }
-        let session = olds.filter { records.temporary[$0] != nil }
-        let off = Set(olds.filter { isInsideFontsFolder($0) && records.temporary[$0] == nil && !registrar.isActive(Self.url($0)) })
         let spareCopies = spareCopies(among: replacements, records: records)
+        let session = olds.filter { records.temporary[$0] != nil }
+        if !session.isEmpty { _ = await endSessionRegistrations(session, records: records) }
+        let off = Set(olds.filter { isInsideFontsFolder($0) && !registrar.isActive(Self.url($0), scope: .persistent) })
+        let persistent = olds.filter { records.inPlace.contains($0) && records.office[$0] == nil || isInsideUserFonts($0) && !off.contains($0) }
         var records = records
         if !persistent.isEmpty { _ = await registrar.unregister(persistent.map(Self.url), scope: .persistent) }
-        if !session.isEmpty { _ = await endSessionRegistrations(session) }
 
         var stagedFiles: [URL] = []
         defer { for staged in stagedFiles { Self.removeStaged(staged) } }
@@ -101,7 +101,9 @@ extension ActivationEngine {
         }
         let persistentBack = back(persistent)
         let refreshCopies = Set(done.filter { copied.contains($0.old) }.map { placed[$0.old] ?? $0.old })
-        let sessionBack = back(session)
+        let permanent = Set(persistentBack)
+        for path in permanent { records.temporary[path] = nil }
+        let sessionBack = back(session).filter { !permanent.contains($0) }
         var notReactivated: [String] = []
         if !persistentBack.isEmpty {
             let stuck = await registerAndConfirm(persistentBack, scope: .persistent)

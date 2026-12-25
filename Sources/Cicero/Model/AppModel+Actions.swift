@@ -976,7 +976,7 @@ extension AppModel {
                 return model.showToast(String(localized: "Cicero’s Library moved. Put the files back from the Trash in Finder."))
             }
             guard await model.prepareActivation() else { return }
-            let outcome = await model.engine.putBack(trashed, off: before.off)
+            let outcome = await model.engine.putBack(trashed, off: before.off.union(before.onForNow))
             let back = Set(outcome.back)
             var records = model.data.records
             for path in back {

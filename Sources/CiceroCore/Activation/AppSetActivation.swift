@@ -22,7 +22,7 @@ extension ActivationEngine {
         let register = candidates.filter { !online.contains($0) }
 
         if !release.isEmpty {
-            let stuck = await endSessionRegistrations(release)
+            let stuck = await endSessionRegistrations(release, records: records)
             for path in release where !stuck.contains(path) { records.temporary[path] = nil }
         }
         var failed: [String] = []

@@ -1054,7 +1054,7 @@ public struct ActivationEngine: Sendable {
             _ = await registrar.unregister(persistent.map(Self.url), scope: .persistent)
         }
         let session = plan.paths.filter { records.temporary[$0] != nil }
-        if !session.isEmpty { _ = await endSessionRegistrations(session) }
+        if !session.isEmpty { _ = await endSessionRegistrations(session, records: records) }
         var inTrash: [String: String] = [:]
         func trashed(_ path: String) {
             records.installedCopies[path] = nil
@@ -1195,7 +1195,7 @@ public struct ActivationEngine: Sendable {
             }
         }
         if !leftovers.isEmpty {
-            let stillOn = await endSessionRegistrations(leftovers)
+            let stillOn = await endSessionRegistrations(leftovers, records: records)
             for path in leftovers where !stillOn.contains(path) { records.temporary[path] = nil }
         }
         let stillOn = earlier.filter { isInsideFontsFolder($0) && registrar.isActive(Self.url($0)) }
@@ -1217,20 +1217,31 @@ public struct ActivationEngine: Sendable {
 
     func verifyDisabledSessions(_ paths: [String], records: inout ActivationRecords) {
         let fonts = paths.filter { records.temporary[$0] != nil && isInsideFontsFolder($0) }
-        guard !fonts.isEmpty else { return }
-        let off = registrar.offFontPaths()
-        let prefix = locations.userFonts.path + "/"
-        let aliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
+        let disabled = listedOff(fonts)
         for path in fonts {
-            let verified = isListedOff(path, in: off, prefix: prefix, aliases: aliases) && registrar.isActive(Self.url(path), scope: .session)
+            let verified = disabled.contains(path) && registrar.isActive(Self.url(path), scope: .session)
             records.temporary[path]?.disabledDuringSession = verified ? true : nil
         }
     }
 
-    func endSessionRegistrations(_ paths: [String]) async -> Set<String> {
-        // Unregistering a file in a Fonts folder would take it off macOS's list of fonts it has off, and macOS would turn it on again later.
-        let inFontsFolders = paths.filter(isInsideFontsFolder)
-        let elsewhere = paths.filter { !isInsideFontsFolder($0) }
+    private func listedOff(_ paths: [String]) -> Set<String> {
+        guard !paths.isEmpty else { return [] }
+        let off = registrar.offFontPaths()
+        let prefix = locations.userFonts.path + "/"
+        let aliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
+        return Set(paths.filter { isListedOff($0, in: off, prefix: prefix, aliases: aliases) })
+    }
+
+    private func sessionCleanup(_ paths: [String], records: ActivationRecords?) -> (disable: [String], unregister: [String]) {
+        let fonts = paths.filter(isInsideFontsFolder)
+        let verified = fonts.filter { records?.temporary[$0]?.disabledDuringSession == true }
+        // Unregistering erases the disabled entry. If it already disappeared during a verified session, disabling would undo a later activation in Font Book.
+        let enabled = Set(verified).subtracting(listedOff(verified))
+        return (fonts.filter { !enabled.contains($0) }, paths.filter { !isInsideFontsFolder($0) || enabled.contains($0) })
+    }
+
+    func endSessionRegistrations(_ paths: [String], records: ActivationRecords? = nil) async -> Set<String> {
+        let (inFontsFolders, elsewhere) = sessionCleanup(paths, records: records)
         var stillOn = inFontsFolders.isEmpty ? [] : await registrar.setEnabled(inFontsFolders.map(Self.url), false)
         if !elsewhere.isEmpty { stillOn.formUnion(await registrar.unregister(elsewhere.map(Self.url), scope: .session)) }
         return stillOn
@@ -1256,8 +1267,7 @@ public struct ActivationEngine: Sendable {
         var records = records
         let paths = records.temporary.filter { $0.value.scope == .untilQuit }.map(\.key)
         guard !paths.isEmpty else { return records }
-        let inFontsFolders = paths.filter(isInsideFontsFolder)
-        let elsewhere = paths.filter { !isInsideFontsFolder($0) }
+        let (inFontsFolders, elsewhere) = sessionCleanup(paths, records: records)
         if !inFontsFolders.isEmpty { registrar.disableNow(inFontsFolders.map(Self.url)) }
         if !elsewhere.isEmpty { registrar.unregisterNow(elsewhere.map(Self.url), scope: .session) }
         for path in paths where !registrar.isActive(Self.url(path), scope: .session) { records.temporary[path] = nil }
