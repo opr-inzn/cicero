@@ -114,7 +114,6 @@ extension ActivationEngine {
             return (volume == stamp.attributes.volume && inode == stamp.attributes.inode) ? .matches : .replaced
         }
 
-        func matchesOnDisk() -> Bool { diskMatch() == .matches }
     }
 
     public func moveIntoFontsFolderOff(_ moves: [String: String], exactly: Bool = false, staysOn: Set<String> = [],
@@ -633,14 +632,6 @@ extension ActivationEngine {
         let stillOn = await registrar.setEnabled(turningOff.map { Self.url($0.path) }, false)
         state.settled.formUnion(stillMatchingUnreg.map(\.path).filter { taken.contains($0) && !stillOn.contains($0) })
         return on.count + stillMatchingUnreg.count
-    }
-
-    public func installedAlready(_ path: String, into folder: URL? = nil) -> String? {
-        let folder = folder ?? installFolder(for: path, family: nil)
-        let name = (path as NSString).lastPathComponent
-        let installed = folder == locations.userFonts ? [folder] : [folder, locations.userFonts]
-        let looked = installed + locations.inactiveFolders + appFontFolders
-        return looked.lazy.compactMap { Self.identicalFile(to: path, named: name, in: $0) }.first
     }
 
     static func identicalFile(to path: String, named name: String, in folder: URL) -> String? {

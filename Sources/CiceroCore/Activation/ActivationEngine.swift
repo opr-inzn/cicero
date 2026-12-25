@@ -796,13 +796,6 @@ public struct ActivationEngine: Sendable {
     }
 
     public func deactivate(_ faces: [LibraryFace], records: ActivationRecords) async -> ActivationResult {
-        var moved: [String: String] = [:]
-        let result = await deactivate(faces, records: records, moved: &moved)
-        return result
-    }
-
-    private func deactivate(_ faces: [LibraryFace], records: ActivationRecords, trashingCopies: Bool = false,
-                            moved: inout [String: String]) async -> ActivationResult {
         // Moving a file out of a shared folder would take it away from everyone who shares it, so it stays and only its app keeps it on.
         let kept = Self.inSharedAppFolders(faces, records: records)
         var records = records
@@ -813,8 +806,6 @@ public struct ActivationEngine: Sendable {
         var persistent: [String] = []
         var session: [String] = []
         var leaving: [String] = []
-        var listed: [String: Set<String>] = [:]
-        for face in faces { listed[face.face.path, default: []].formUnion(face.otherCopies) }
         for face in Self.uniqueByPath(faces) {
             let path = face.face.path
             if face.isAdobeFonts {
@@ -846,32 +837,13 @@ public struct ActivationEngine: Sendable {
                 locked.append(path)
             }
         }
-        // Unregistered before they go to the Trash: turned off, they'd be on macOS's list of fonts it has off, which turns a new file of the same name there off too, until fontd notices the old one went.
-        let spares = trashingCopies
-            ? inFontsFolder.filter { records.temporary[$0] == nil && isSpareInstalledCopy($0, listed: listed[$0] ?? [], records: records) }
-            : []
-        var offThere = inFontsFolder.filter { !spares.contains($0) }
-        if !spares.isEmpty {
-            _ = await registrar.unregister(spares.map(Self.url), scope: .persistent)
-            for path in spares {
-                if didTrash(Self.url(path)) {
-                    records.installedCopies[path] = nil
-                    removeEmptyFolders(around: path)
-                    succeeded += 1
-                } else {
-                    _ = await registrar.register([Self.url(path)], scope: .persistent)
-                    offThere.append(path)
-                }
-            }
-        }
-        if !offThere.isEmpty {
-            let stillOn = await registrar.setEnabled(offThere.map(Self.url), false)
-            for path in offThere {
+        if !inFontsFolder.isEmpty {
+            let stillOn = await registrar.setEnabled(inFontsFolder.map(Self.url), false)
+            for path in inFontsFolder {
                 if stillOn.contains(path) {
                     failed.append(path)
                 } else {
                     records.temporary[path] = nil
-                    moved[path] = path
                     succeeded += 1
                 }
             }
@@ -1482,11 +1454,6 @@ public struct ActivationEngine: Sendable {
         try move(Self.url(path), to: destination)
         records.appFolderOrigins[path] = nil
         return destination.path
-    }
-
-    private func isSpareInstalledCopy(_ path: String, listed: Set<String>, records: ActivationRecords) -> Bool {
-        guard let origin = records.installedCopies[path] else { return false }
-        return listed.contains(origin) && Self.isIdenticalCopy(path, of: origin)
     }
 
     public static func isIdenticalCopy(_ path: String, of original: String) -> Bool {

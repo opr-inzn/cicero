@@ -439,15 +439,12 @@ extension AppModel {
                     if !result.failed.isEmpty, failure == nil { failure = result.message }
                     kept = kept ?? result.keptNote
                 }
-                let appOff = off.filter { $0.app != nil && model.data.records.appFolderOrigins[$0.face.path] == nil }
-                let sessionOff = off.filter { $0.app == nil && $0.state.temporaryScope != nil && !$0.face.path.hasPrefix(model.locations.userFonts.path + "/") && !$0.face.path.hasPrefix(model.locations.allUsersFonts.path + "/") }
-                let appOn = on.filter { model.data.records.appFolderOrigins[$0.face.path] != nil }
-                let wantedOn = on.filter { model.data.records.appFolderOrigins[$0.face.path] == nil }
-                let wantedOff = off.filter { !($0.app != nil && model.data.records.appFolderOrigins[$0.face.path] == nil) && !($0.app == nil && $0.state.temporaryScope != nil && !$0.face.path.hasPrefix(model.locations.userFonts.path + "/") && !$0.face.path.hasPrefix(model.locations.allUsersFonts.path + "/")) }
+                let (wantedOn, appOn) = model.engine.splitActivation(on, on: true, records: model.data.records)
+                let (wantedOff, separateOff) = model.engine.splitActivation(off, on: false, records: model.data.records)
                 if !wantedOn.isEmpty || !wantedOff.isEmpty {
                     var onByStyle: [String: [String]] = [:]
                     let turningOn = Set(wantedOn.map(\.face.path))
-                    let turningOff = Set(wantedOff.filter { !$0.isAdobeFonts }.map(\.face.path)).subtracting(turningOn)
+                    let turningOff = Set(wantedOff.map(\.face.path)).subtracting(turningOn)
                     var wishes = await UnsettledEntry.capture(turningOn, wantOn: true)
                     wishes.merge(await UnsettledEntry.capture(turningOff, wantOn: false)) { first, _ in first }
                     for face in wantedOn {
@@ -467,13 +464,8 @@ extension AppModel {
                         return
                     }
                 }
-                if !sessionOff.isEmpty {
-                    let res = await model.engine.deactivate(sessionOff, records: model.data.records)
-                    model.data.records = res.records
-                    take(res)
-                }
-                if !appOff.isEmpty {
-                    let res = await model.engine.deactivate(appOff, records: model.data.records)
+                if !separateOff.isEmpty {
+                    let res = await model.engine.deactivate(separateOff, records: model.data.records)
                     model.data.records = res.records
                     take(res)
                 }

@@ -224,21 +224,26 @@ extension ActivationRunner {
 }
 
 extension ActivationEngine {
+    public func splitActivation(_ faces: [LibraryFace], on: Bool, records: ActivationRecords)
+        -> (permanent: [LibraryFace], separate: [LibraryFace]) {
+        var permanent: [LibraryFace] = [], separate: [LibraryFace] = []
+        for face in faces where !face.isAdobeFonts {
+            let path = face.face.path
+            let moved = records.appFolderOrigins[path] != nil
+            if on ? moved : ((face.app != nil && !moved) || (face.state.temporaryScope != nil && !isInsideFontsFolder(path))) {
+                separate.append(face)
+            } else { permanent.append(face) }
+        }
+        return (permanent, separate)
+    }
+
     @concurrent
     fileprivate func planChange(_ faces: [LibraryFace], on: Bool, records: ActivationRecords) async
         -> (wishes: [String: UnsettledEntry], separate: [LibraryFace], switched: [FaceID: String], origins: [String: String]) {
         var resolved = records
         let plan = on ? resolveActivationTargets(faces, records: &resolved) : (targets: faces, versions: faces, switched: [:])
-        var wishes: [String: UnsettledEntry] = [:], separate: [LibraryFace] = []
-        for face in plan.targets where !face.isAdobeFonts {
-            let path = face.face.path
-            let moved = resolved.appFolderOrigins[path] != nil
-            if on ? moved : ((face.app != nil && !moved) || (face.state.temporaryScope != nil && !isInsideFontsFolder(path))) {
-                separate.append(face)
-            } else if wishes[path] == nil {
-                wishes[path] = .capture(path, wantOn: on)
-            }
-        }
+        let (permanent, separate) = splitActivation(plan.targets, on: on, records: resolved)
+        let wishes = await UnsettledEntry.capture(Set(permanent.map(\.face.path)), wantOn: on)
         let origins = resolved.installedCopies.filter { records.installedCopies[$0.key] != $0.value }
         return (wishes, separate, plan.switched, origins)
     }

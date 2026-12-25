@@ -572,7 +572,7 @@ extension ActivationEngine {
             let stuck = await registerAndConfirm(restoredToEnable.map(\.copy.path), scope: .persistent)
             for item in restoredToEnable {
                 if stuck.contains(item.copy.path) || !registrar.isActive(Self.url(item.copy.path), scope: .persistent) || !item.copy.owns(item.copy.path, in: userFonts) {
-                    claimed.remove(item.copy.path.lowercased()); fail(item.source)
+                    fail(item.source)
                 } else {
                     result.office[item.source] = item.copy
                     if item.originalActive { unregisterOriginals.append(item.source) }
@@ -593,7 +593,7 @@ extension ActivationEngine {
             } catch {
                 officeID = nil
                 for item in toStage {
-                    claimed.remove(item.destination.path.lowercased()); fail(item.info.source)
+                    fail(item.info.source)
                 }
             }
 
@@ -622,19 +622,12 @@ extension ActivationEngine {
                     }
                 }
                 for start in stride(from: 0, to: toStage.count, by: 64) {
-                    if Task.isCancelled {
-                        for item in toStage[start..<toStage.count] { claimed.remove(item.destination.path.lowercased()) }
-                        break
-                    }
+                    if Task.isCancelled { break }
                     let chunk = Array(toStage[start..<min(start + 64, toStage.count)])
-                    let results: [(source: String, staged: StagedOfficeItem?)] = hook != nil
-                        ? try chunk.map { ($0.info.source, try stageOne($0)) }
-                        : chunk.concurrentMap { ($0.info.source, try? stageOne($0)) }
-                    for (item, stagedResult) in zip(chunk, results) {
-                        if let staged = stagedResult.staged { stagedItems.append(staged) }
-                        else {
-                            claimed.remove(item.destination.path.lowercased()); fail(item.info.source)
-                        }
+                    let results = hook != nil ? try chunk.map(stageOne) : chunk.concurrentMap { try? stageOne($0) }
+                    for (item, staged) in zip(chunk, results) {
+                        if let staged { stagedItems.append(staged) }
+                        else { fail(item.info.source) }
                     }
                     progress(min(total, processed + stagedItems.count / 2), total)
                 }
@@ -642,7 +635,6 @@ extension ActivationEngine {
                 if Task.isCancelled {
                     for item in stagedItems {
                         discardStagingCopy(item.staged.path, keeping: item.source)
-                        claimed.remove(item.destination.path.lowercased())
                     }
                 } else if !stagedItems.isEmpty {
                     // Register and verify the Office copy before unregistering the original so open apps never fall back to a substitute font.
@@ -655,7 +647,6 @@ extension ActivationEngine {
                             movedItems.append(item)
                         } else {
                             discardStagingCopy(item.staged.path, keeping: item.source)
-                            claimed.remove(item.destination.path.lowercased())
                             fail(item.source)
                         }
                     }
@@ -687,11 +678,7 @@ extension ActivationEngine {
                                 fail(item.source)
                             }
                         }
-                        if !rollback.isEmpty {
-                            for item in try await removeOfficeBatch(rollback) where item.removed {
-                                claimed.remove(item.item.copy.path.lowercased())
-                            }
-                        }
+                        if !rollback.isEmpty { _ = try await removeOfficeBatch(rollback) }
                     }
                     progress(processed, total)
                 }
@@ -710,9 +697,7 @@ extension ActivationEngine {
                 item.trashedOriginal = replacedOriginals[item.source]
                 return item
             }
-            for outcome in try await removeOfficeBatch(retiring) {
-                if outcome.removed { claimed.remove(outcome.item.copy.path.lowercased()) } else { fail(outcome.item.source) }
-            }
+            for outcome in try await removeOfficeBatch(retiring) where !outcome.removed { fail(outcome.item.source) }
         }
 
         if !unregisterOriginals.isEmpty {
