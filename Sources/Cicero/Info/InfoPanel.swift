@@ -661,7 +661,7 @@ private struct InfoRows: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .loading($info, for: FileFace(face.face), cached: { [face = face.face] in
+        .loading($info, for: model.fileFace(face.face), cached: { [face = face.face] in
             CiceroCore.FontInfo.cached(face) ?? (FontLoader.shared.wouldWait(for: face.path) ? nil : CiceroCore.FontInfo.read(face))
         }) { [face = face.face] in
             await Task.detached(priority: .userInitiated) { CiceroCore.FontInfo.read(face) }.value

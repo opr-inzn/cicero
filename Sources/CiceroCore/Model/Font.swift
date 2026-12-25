@@ -294,6 +294,11 @@ public struct FontFace: Hashable, Codable, Sendable, Identifiable {
         axes.first { $0.tag == "wght" }?.value ?? Double(weight)
     }
 
+    public func drawnWeight(_ weight: Double) -> Double {
+        // Where the style sits on its own axis when the weight is above all of it: one font's weight axis runs from 0.48 to 3.2, with its Regular at 1.
+        weightAxis.map { $0.maximum < weight } == true ? styleWeight : weight
+    }
+
     public var styleWidth: Double {
         if let value = axes.first(where: { $0.tag == "wdth" })?.value { return value }
         return [50, 62.5, 75, 87.5, 100, 112.5, 125, 150, 200][min(max(width, 1), 9) - 1]

@@ -275,24 +275,22 @@ extension Family {
         let variable = tokens.contains(.variable)
         let opticalSize = tokens.contains(.opticalSize)
         let color = tokens.contains(.color)
-        // Where the style sits on its own axis when the weight is above all of it: one font's weight axis runs from 0.48 to 3.2, with its Regular at 1.
-        let onAxis = { (face: LibraryFace) in face.face.weightAxis.map { $0.maximum < weight } == true ? face.face.styleWeight : weight }
         guard let style = SearchToken.style(of: tokens, over: typed) else {
             let nearest = face(nearestWeight: weight)
             let mismatch = (variable && nearest.face.axes.isEmpty)
                 || (opticalSize && !nearest.face.hasOpticalSize)
                 || (color && !nearest.face.isColor)
             let face = mismatch ? face(for: SearchQuery.Style(), weight: weight, variable: variable, opticalSize: opticalSize, color: color) : nearest
-            return (face, onAxis(face))
+            return (face, face.face.drawnWeight(weight))
         }
         guard let named = style.weight else {
             let face = face(for: style, weight: weight, variable: variable, opticalSize: opticalSize, color: color)
-            return (face, onAxis(face))
+            return (face, face.face.drawnWeight(weight))
         }
         let face = face(for: style, weight: Double(named), variable: variable, opticalSize: opticalSize, color: color)
         // Where a variable style of the named weight sits on its axis, as not every font's weight axis is on the OS/2 scale (one has its Light at 450).
         let isNamed = face.face.weightAxis != nil && FontFace.weightBucket(face.face.namedWeight) == FontFace.weightBucket(Double(named))
-        return (face, isNamed ? face.face.styleWeight : Double(named))
+        return (face, isNamed ? face.face.styleWeight : face.face.drawnWeight(Double(named)))
     }
 
     public func kind(of face: LibraryFace) -> SearchQuery.Style {

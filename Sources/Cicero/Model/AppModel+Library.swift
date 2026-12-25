@@ -287,7 +287,8 @@ extension AppModel {
     func unchosenStyle(of family: Family) -> (face: LibraryFace, weight: Double) {
         if let style = similarStyle, let source = similarFamilyID.flatMap(library.family), appliedSearch.isEmpty, searchTokens.isEmpty {
             if family.id == source.id { return (style, style.face.styleWeight) }
-            return (family.face(for: source.kind(of: style), weight: style.face.styleWeight), style.face.styleWeight)
+            let face = family.face(for: source.kind(of: style), weight: style.face.styleWeight)
+            return (face, face.face.drawnWeight(style.face.styleWeight))
         }
         return automaticStyle(of: family)
     }
@@ -752,8 +753,9 @@ extension AppModel {
     }
 
     func missingCount(_ set: CharacterSetDefinition, _ family: Family) -> Int? {
-        let face = coverage.coverage(of: family.regular.id) != nil ? family.regular.id : (shownLibrary.family(family.id)?.regular.id ?? family.regular.id)
-        return missingCount(set, face: face)
+        let regular = family.regular.id
+        let face = coverage.coverage(of: regular) != nil ? regular : shownLibrary.family(family.id)?.face(matching: regular)?.id
+        return missingCount(set, face: face ?? regular)
     }
 
     func missingCount(_ set: CharacterSetDefinition, face: FaceID) -> Int? {

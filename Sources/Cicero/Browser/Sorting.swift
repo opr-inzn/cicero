@@ -18,7 +18,7 @@ extension AppModel {
     }
 
     var sortedFamilies: [Family] {
-        guard let column = shownSort, column != .name || !sortsAscending || hasOwnOrder else { return visibleFamilies }
+        guard let column = shownSort, column != .name || !sortsAscending || !listsInLibraryOrder else { return visibleFamilies }
         let coverage = column.isSeries || column.isSingleSet ? [column] : []
         return fontRows(sortedBy: sortOrder(column), coverageColumns: coverage).families
     }

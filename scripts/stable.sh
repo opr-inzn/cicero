@@ -118,7 +118,7 @@ for attempt in 1 2 3 4 5; do
     KEPT=$(awk 'BEGIN { RS = "\036" } FILENAME == ARGV[1] { shipped[$0]; next }
             !($0 in shipped) { if (prev != "" && (prev !~ /^- / || $0 !~ /^- /)) print ""; print; prev = $0 }' \
         <(blocks <<<"$NOTES") <(section "## Unreleased" < CHANGELOG.md | blocks))
-    WITH_VERSION=$(mktemp -t cicero-changelog)
+    WITH_NOTES=$(mktemp -t cicero-changelog)
     VERSION="$VERSION" NOTES="$NOTES" KEPT="$KEPT" awk '
         !done && ($0 == "## Unreleased" || /^## [0-9]/) {
             if (ENVIRON["KEPT"] != "") print "## Unreleased\n\n" ENVIRON["KEPT"] "\n"
@@ -127,9 +127,9 @@ for attempt in 1 2 3 4 5; do
             if ($0 == "## Unreleased") { skip = 1; next }
         }
         skip && /^## / { skip = 0 }
-        !skip { print }' CHANGELOG.md | cat -s > "$WITH_VERSION"
-    cat "$WITH_VERSION" > CHANGELOG.md
-    rm "$WITH_VERSION"
+        !skip { print }' CHANGELOG.md | cat -s > "$WITH_NOTES"
+    cat "$WITH_NOTES" > CHANGELOG.md
+    rm "$WITH_NOTES"
     plutil -replace CFBundleShortVersionString -string "$VERSION" Resources/Info.plist
     plutil -replace CFBundleVersion -string "$BUILD" Resources/Info.plist
     ./scripts/make-version-history.sh

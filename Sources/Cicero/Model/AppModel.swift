@@ -886,6 +886,12 @@ final class AppModel {
         }
     }
 
+    func fileFace(_ face: FontFace) -> FileFace {
+        // Read here, or a view whose font keeps its names in a new file isn't updated: the loader's generations aren't observable.
+        _ = library
+        return FileFace(face)
+    }
+
     func currentCoverage(of face: FaceID) -> FaceCoverage? {
         coverage.coverage(of: face, stamp: scanner.knownStamps()[face.path])
     }
@@ -897,7 +903,10 @@ final class AppModel {
     func loadCoverageInPlaces(_ families: [Family]) {
         guard !shownPlaces.isEmpty else { return }
         let whole = shownLibrary
-        loadCoverage(of: families.map(\.regular.face).enumerated().filter { whole.family(families[$0.offset].id)?.regular.id != $0.element.id }.map(\.element))
+        loadCoverage(of: families.compactMap { family in
+            guard let all = whole.family(family.id), let style = all.face(matching: family.regular.id), style.id != all.regular.id else { return nil }
+            return style.face
+        })
     }
 
     private func loadCoverage(of faces: [FontFace]) {
@@ -907,10 +916,11 @@ final class AppModel {
         let index = coverage, clears = coverageClears
         loadingCoverage.formUnion(missing.map(\.id))
         Task {
-            for face in missing {
+            for (number, face) in missing.enumerated() {
                 _ = await index.coverage(computing: face)
                 guard self.coverageClears == clears else { return }
                 self.loadingCoverage.remove(face.id)
+                if number % 200 == 199 { self.coverageRevision &+= 1 }
             }
             if missing.contains(where: { index.coverage(of: $0.id) != nil }) { self.coverageRevision &+= 1 }
         }

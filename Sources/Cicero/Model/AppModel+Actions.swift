@@ -2509,7 +2509,9 @@ extension AppModel {
     private func addToCompare(_ wanted: [(family: String, style: FaceID?)]) -> Bool {
         let before = compareEntries.count
         for (name, style) in wanted {
-            guard family(name) != nil, !compareEntries.contains(where: { $0.familyID == name && (style == nil || $0.style == style) }) else { continue }
+            guard let family = family(name) else { continue }
+            let shown = { (style: FaceID?) in (style.flatMap(family.face(matching:)) ?? family.regular).id }
+            guard !compareEntries.contains(where: { $0.familyID == name && (style == nil || shown($0.style) == shown(style)) }) else { continue }
             guard !isCompareFull else {
                 showToast(String(localized: "Compare holds up to \(Self.compareLimit.plain) styles"))
                 break
@@ -2530,12 +2532,7 @@ extension AppModel {
     }
 
     func addStyleToCompare(_ family: Family, style: FaceID) {
-        guard !compareEntries.contains(where: { $0.familyID == family.id && $0.style == style }) else { return }
-        guard !isCompareFull else {
-            showToast(String(localized: "Compare holds up to \(Self.compareLimit.plain) styles"))
-            return
-        }
-        compareEntries.append(CompareEntry(familyID: family.id, style: style, tint: nextCompareTint))
+        _ = addToCompare([(family: family.id, style: style)])
     }
 
     func compareAnotherStyle(of id: UUID, besides shown: Set<FaceID>) {
