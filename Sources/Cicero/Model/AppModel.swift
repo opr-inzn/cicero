@@ -166,6 +166,8 @@ final class AppModel {
     @ObservationIgnored var sharedRecheck: Task<Void, Never>?
     @ObservationIgnored var syncDelay: Task<Void, Never>?
     @ObservationIgnored var syncCheck: Task<Void, Never>?
+    @ObservationIgnored var syncPoll: Task<Void, Never>?
+    @ObservationIgnored var lastSyncCheck: ContinuousClock.Instant?
     @ObservationIgnored var syncTimer: Task<Void, Never>?
     @ObservationIgnored var syncWatcher: FolderWatcher?
     @ObservationIgnored var network: NWPathMonitor?
@@ -554,10 +556,13 @@ final class AppModel {
                 self.fetchSharedFonts()
             }
         }
+        center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.syncPoll?.cancel() }
+        }
         center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 if self?.syncOn == true {
-                    Task { [weak self] in await self?.runSync(.exchange, quiet: true) }
+                    self?.pollSync(activated: true)
                 } else { self?.scheduleSync() }
                 if let self, self.officeAvailable, self.engine.hasTransfer, self.runningOperations == 0 {
                     self.enqueue { model in
@@ -697,6 +702,7 @@ final class AppModel {
         syncCheck?.cancel()
         sharingCheck?.cancel()
         syncTimer?.cancel()
+        syncPoll?.cancel()
         sharedRecheck?.cancel()
         syncWatcher = nil
         commandRequests?.stop()

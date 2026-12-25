@@ -83,17 +83,10 @@ extension AppModel: SyncHost {
                 }
             }
             syncTimer = Task { [weak self] in
-                var next = ContinuousClock.now + .seconds(180)
                 while !Task.isCancelled {
-                    do { try await Task.sleep(for: .seconds(10)) } catch { return }
-                    guard let self else { return }
-                    if ContinuousClock.now >= next {
-                        next = .now + .seconds(180)
-                        scheduleSync()
-                        fetchSharedFonts(retry: true)
-                    } else if syncOn, !syncBusy, NSApp.isActive, await service.filesChanged() {
-                        await runSync(.exchange, quiet: true)
-                    }
+                    do { try await Task.sleep(for: .seconds(180)) } catch { return }
+                    self?.scheduleSync()
+                    self?.fetchSharedFonts(retry: true)
                 }
             }
         }
@@ -182,7 +175,30 @@ extension AppModel: SyncHost {
         }
     }
 
+    func pollSync(activated: Bool) {
+        syncPoll?.cancel()
+        guard syncOn, NSApp.isActive, let service = sync.service else { return }
+        syncPoll = Task { [weak self] in
+            var returning = activated
+            while !Task.isCancelled {
+                if !returning {
+                    do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                }
+                guard let self, syncOn, NSApp.isActive else { return }
+                let overdue = returning && lastSyncCheck.map { $0.duration(to: .now) > .seconds(10) } != false
+                returning = false
+                guard !syncBusy else { continue }
+                if !overdue {
+                    guard await service.filesChanged() else { continue }
+                }
+                guard !Task.isCancelled, syncOn, NSApp.isActive, !syncBusy else { continue }
+                await runSync(.exchange, quiet: true)
+            }
+        }
+    }
+
     func watchSync() {
+        pollSync(activated: false)
         let root = syncOn ? data.fontLibrary?.path : nil
         if recheckRoot != root {
             scannedShared = false
@@ -274,7 +290,7 @@ extension AppModel: SyncHost {
     }
 
     func resumeSync() {
-        if sync.blocked && canApplySync { scheduleSync() }
+        if sync.blocked && canSendSync { scheduleSync() }
     }
 
     private func checkForSyncChanges() {
@@ -322,6 +338,9 @@ extension AppModel: SyncHost {
         let former = data.fontLibrary?.path
         let wasOn = syncOn, previous = syncStatus
         await sync.run(action, on: self, quiet: quiet)
+        if action == .exchange, syncOn, !syncBusy, !sync.retry, !sync.blocked, syncStatus == .on {
+            lastSyncCheck = .now
+        }
         if wasOn != syncOn || syncOn && former != data.fontLibrary?.path {
             watchSync()
             if syncOn || former != data.fontLibrary?.path { rescanQuietly() }

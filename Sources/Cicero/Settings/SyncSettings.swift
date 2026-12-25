@@ -328,7 +328,10 @@ struct SyncChoice: View {
             }
             if model.sync.blocked { Text("Something is still open or running in the main window. Finish it, then try again.") }
             HStack {
-                Button("Cancel") { model.sync.question = nil }.keyboardShortcut(.cancelAction)
+                Button("Cancel") {
+                    model.sync.question = nil
+                    model.scheduleSync()
+                }.keyboardShortcut(.cancelAction)
                 Spacer()
                 if question.fresh {
                     Button("Start Fresh") { answer(true) }

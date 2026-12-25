@@ -837,6 +837,7 @@ private struct NoteRow: View {
     }
 
     private func save() {
+        defer { model.syncEditors.remove(editor) }
         guard text != loaded, let editing, let family = model.family(editing) else { return }
         model.setNote(text, for: family)
         loaded = text
