@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 struct SyncFolder {
     static let name = "Cicero Sync"
@@ -76,12 +77,22 @@ struct SyncFolder {
         let target = URL(fileURLWithPath: path(name), isDirectory: false)
         let info = Self.fileInfo
         return await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .utility).async {
+            let waiting = Mutex<CheckedContinuation<T?, Never>?>(continuation)
+            let queue = DispatchQueue.global(qos: .utility)
+            queue.asyncAfter(deadline: .now() + 2) {
+                waiting.withLock { pending in
+                    pending?.resume(returning: nil)
+                    pending = nil
+                }
+            }
+            queue.async {
                 let coordinator = NSFileCoordinator()
                 var error: NSError?
                 var result: T?
                 func use(_ url: URL) {
-                    guard url.path == target.path else { return }
+                    guard url.lastPathComponent == target.lastPathComponent,
+                          SyncPlace.sameFolder(url.deletingLastPathComponent(), target.deletingLastPathComponent()),
+                          waiting.withLock({ $0 != nil }) else { return }
                     result = Self.$fileInfo.withValue(info) { access(url) }
                 }
                 if replacing {
@@ -89,7 +100,10 @@ struct SyncFolder {
                 } else {
                     coordinator.coordinate(readingItemAt: target, options: [], error: &error, byAccessor: use)
                 }
-                continuation.resume(returning: result)
+                waiting.withLock { pending in
+                    pending?.resume(returning: result)
+                    pending = nil
+                }
             }
         }
     }
