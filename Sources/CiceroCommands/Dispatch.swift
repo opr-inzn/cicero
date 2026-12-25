@@ -177,6 +177,11 @@ final class ClosedAppWriter: Writer {
 
     var isApp: Bool { false }
 
+    func renameTag(_ old: String, to new: String) {
+        let recording = SyncStore.hasRecord(support: environment.locations.support)
+        update { $0.renameTag(old, to: new, recording: recording) }
+    }
+
     func update(_ change: (inout UserData) -> Void) {
         let before = data
         let modified = try? environment.locations.support.appendingPathComponent("user-data.json").resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate

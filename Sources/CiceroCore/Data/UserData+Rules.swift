@@ -96,14 +96,14 @@ extension UserData {
     }
 
     @discardableResult
-    public mutating func renameTag(_ old: String, to new: String) -> Bool {
+    public mutating func renameTag(_ old: String, to new: String, recording: Bool = true) -> Bool {
         let trimmed = new.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed != old, !tags.contains(trimmed), let index = tags.firstIndex(of: old) else { return false }
         var renames = tagRenames ?? [:]
         renames[trimmed] = nil
         for (original, target) in renames where target == old { renames[original] = trimmed }
         renames[old] = trimmed
-        tagRenames = renames
+        tagRenames = recording ? renames : nil
         tags[index] = trimmed
         let color = tagColors.removeValue(forKey: old)
         tagColors[trimmed] = color
