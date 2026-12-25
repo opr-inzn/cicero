@@ -123,7 +123,7 @@ extension ActivationEngine {
                         try fm.copyItem(atPath: path, toPath: holding + ".copy")
                         Self.unlock(Self.url(holding + ".copy"))
                         guard let made = SharedFontStamp(holding + ".copy"), made == original else { throw CocoaError(.fileWriteUnknown) }
-                        copy = try OfficeCopy.marked(holding + ".copy", path: local.path, stamp: made, support: locations.support, source: target.path, sourceInode: target.inode)
+                        copy = try OfficeCopy.marked(holding + ".copy", path: local.path, stamp: made, support: locations.support, source: target.path, stagedSource: temp.path)
                     }
                 } catch {
                     discardStagingCopy(temp.path, keeping: path)

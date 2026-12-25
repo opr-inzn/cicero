@@ -66,9 +66,10 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
         return id
     }
 
-    static func marked(_ staged: String, path: String, stamp: SharedFontStamp, support: URL? = nil, source: String? = nil, sourceInode: UInt64? = nil, officeID: UUID? = nil) throws -> Self {
+    static func marked(_ staged: String, path: String, stamp: SharedFontStamp, support: URL? = nil, source: String? = nil, sourceInode: UInt64? = nil, stagedSource: String? = nil, officeID: UUID? = nil) throws -> Self {
         var mark = UUID().uuidString
-        let srcAttrs = source.flatMap { SharedFontStamp.Attributes($0) }
+        let file = stagedSource ?? source
+        let srcAttrs = file.flatMap { SharedFontStamp.Attributes($0) }
         let resolvedSourceInode = sourceInode ?? srcAttrs?.inode
         if let source, let id = try officeID ?? support.map(identity) {
             mark += ":\(id):\(stamp.attributes.inode):\(stamp.digest.base64EncodedString()):\(resolvedSourceInode ?? 0):\(source)"
@@ -78,7 +79,7 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
         return Self(path: path, stamp: stamp, mark: mark,
                     sourceInode: resolvedSourceInode,
                     sourceVolume: srcAttrs?.volume,
-                    sourceVolumeUUID: source.flatMap(volumeUUID(for:)),
+                    sourceVolumeUUID: file.flatMap(volumeUUID(for:)),
                     sourceModified: srcAttrs?.modified,
                     sourceDigest: source != nil ? stamp.digest : nil)
     }
