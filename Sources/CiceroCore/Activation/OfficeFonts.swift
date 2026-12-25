@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 public struct OfficeCopy: Codable, Equatable, Sendable {
     public static func transferMessage(single: Bool, active: Bool, installed: Bool, enabled: Bool, synced: Bool) -> String {
@@ -395,6 +396,7 @@ extension ActivationEngine {
             return ActivationResult(records: result, succeeded: 0, failed: [], message: "")
         }
 
+        let copyError = Mutex<String?>(nil)
         var failedSet = Set<String>()
         var done = 0
         var processed = 0
@@ -591,6 +593,7 @@ extension ActivationEngine {
                 try fm.createDirectory(at: userFonts, withIntermediateDirectories: true)
                 officeID = try OfficeCopy.identity(support)
             } catch {
+                copyError.withLock { $0 = error.localizedDescription }
                 officeID = nil
                 for item in toStage {
                     fail(item.info.source)
@@ -617,6 +620,7 @@ extension ActivationEngine {
                                                 originalActive: item.info.originalActive, replacedCopy: item.replacedCopy)
                     } catch let stop as SettleHookAbort { throw stop }
                     catch {
+                        copyError.withLock { if $0 == nil { $0 = error.localizedDescription } }
                         if created { self.discardStagingCopy(staged.path, keeping: item.info.source) }
                         return nil
                     }
@@ -729,7 +733,7 @@ extension ActivationEngine {
         }
 
         progress(total, total)
-        let outcome = ActivationResult(records: result, succeeded: done, failed: paths.filter(failedSet.contains), message: "")
+        let outcome = ActivationResult(records: result, succeeded: done, failed: paths.filter(failedSet.contains), message: copyError.withLock { $0 ?? "" })
         return outcome
     }
 }

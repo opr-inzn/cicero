@@ -155,9 +155,8 @@ extension AppModel {
     }
 
     func runWantedActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil) async -> ActivationResult {
-        var result = await ActivationRunner.change(faces, on: true, store: store, engine: engine, current: { self.data }, publish: publishActivation)
+        var result = await ActivationRunner.change(faces, on: true, named: named, store: store, engine: engine, current: { self.data }, publish: publishActivation)
         if result.failed.isEmpty {
-            if let named, let names = FontNames.describe(named) { result.message = String(localized: "\(names) activated") }
             if let note { result.message += ". " + note }
         }
         return result

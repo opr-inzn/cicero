@@ -37,11 +37,9 @@ final class AppModel {
 
     var engine: ActivationEngine {
         var engine = launchEngine
-        engine.fontLibrary = data.fontLibrary?.url
+        engine.configureLibrary(data)
         engine.syncing = libraryShared
         engine.ownSyncFile = ownSyncFile
-        engine.officeEnabled = officeEnabled && data.installsIntoFontLibrary && officeAvailable
-        engine.installsIntoFontLibrary = data.installsIntoFontLibrary
         return engine
     }
 

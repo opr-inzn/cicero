@@ -513,7 +513,17 @@ public struct ActivationEngine: Sendable {
     public var fontLibrary: URL?
     public var syncing = false
     public var ownSyncFile: String?
-    public var officeEnabled = false
+    public mutating func configureLibrary(_ data: UserData) {
+        fontLibrary = data.fontLibrary?.url
+        installsIntoFontLibrary = fontLibrary != nil
+        forcedOffice = nil
+    }
+
+    private(set) var forcedOffice: Bool? = false
+    var officeEnabled: Bool {
+        get { forcedOffice ?? (fontLibrary != nil && installsIntoFontLibrary) }
+        set { forcedOffice = newValue }
+    }
     public var installsIntoFontLibrary = false
     public var appFontFolders: [URL] = []
     public var confirmationWait: Duration = .seconds(2)

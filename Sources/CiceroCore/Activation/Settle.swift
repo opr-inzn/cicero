@@ -54,6 +54,7 @@ extension ActivationEngine {
             progress?(0, 0)
             return SettleResult(records: records)
         }
+        var fallback = Set<String>(), reason = ""
         let processedKeys = Set(remaining.keys), total = remaining.count
         var done = 0
         progress?(0, total)
@@ -95,7 +96,7 @@ extension ActivationEngine {
                         return registrar.isActive(Self.url(path), scope: .persistent) ? item.path : nil
                     })
                     let beforeOn = confirmedOn
-                    try await settleOn(waveOn, records: &updated, confirmedOn: &confirmedOn, failed: &failed)
+                    try await settleOn(waveOn, records: &updated, confirmedOn: &confirmedOn, failed: &failed, fallback: &fallback, reason: &reason)
                     let promoted = waveOn.map(\.path).filter { confirmedOn.contains($0) && updated.temporary[$0] != nil }
                     let stuck = await endSessionRegistrations(for: promoted, records: &updated, failed: &failed)
                     confirmedOn.subtract(stuck)
@@ -174,6 +175,12 @@ extension ActivationEngine {
         (registrar as? CoreTextRegistrar)?.confirmed(on: confirmedOn, off: confirmedOff)
         var result = SettleResult(records: updated, confirmedOn: confirmedOn, confirmedOff: confirmedOff,
                                   failed: failed, message: message)
+        fallback.formIntersection(confirmedOn)
+        if !fallback.isEmpty {
+            let names = FontNames.describe(FontNames.fonts(inFiles: Array(fallback))) ?? String(localized: "Some fonts")
+            let note = String(localized: "Activated \(names), but Cicero couldn’t make a copy for Microsoft Office.")
+            result.message = [message, note, reason].filter { !$0.isEmpty }.joined(separator: " ")
+        }
         result.skipped = skipped
         return result
     }
@@ -254,7 +261,7 @@ extension ActivationEngine {
     }
 
     private func settleOn(_ items: [(path: String, entry: UnsettledEntry)], records: inout ActivationRecords,
-                          confirmedOn: inout Set<String>, failed: inout Set<String>) async throws {
+                          confirmedOn: inout Set<String>, failed: inout Set<String>, fallback: inout Set<String>, reason: inout String) async throws {
         var fontsFolder: [(path: String, entry: UnsettledEntry)] = [], wantOffice: [(path: String, entry: UnsettledEntry)] = [], wantInPlace: [(path: String, entry: UnsettledEntry)] = []
         for item in items {
             if Self.missingTrashSource(item.path, entry: item.entry),
@@ -275,7 +282,7 @@ extension ActivationEngine {
             let paths = fontsFolder.map(\.path)
             if !(await cancelTurningOff(paths)) {
                 failed.formUnion(paths)
-                try await settleOn(wantInPlace + wantOffice, records: &records, confirmedOn: &confirmedOn, failed: &failed)
+                try await settleOn(wantInPlace + wantOffice, records: &records, confirmedOn: &confirmedOn, failed: &failed, fallback: &fallback, reason: &reason)
                 return
             }
             let needEnable = paths.filter { !registrar.isActive(Self.url($0), scope: .persistent) }
@@ -339,8 +346,23 @@ extension ActivationEngine {
             }
             let officeResult = try await updateOfficeThrowing(useCopy, records: stagedRecords, only: Set(ready.map(\.path)), anyLocation: true) { _, _ in }
             let officeFailed = Set(officeResult.failed), userFonts = locations.userFonts
+            let retry = ready.filter {
+                $0.entry.allowInPlace == true && officeFailed.contains($0.path) && officeResult.records.office[$0.path] == nil
+                    && records.office[$0.path] == nil && records.temporary[$0.path] == nil
+                    && Self.matchesUnsettledSource($0.path, entry: $0.entry)
+            }
+            if !retry.isEmpty, !Task.isCancelled {
+                let refused = await registerAndConfirm(retry.map(\.path), scope: .persistent)
+                for item in retry where !refused.contains(item.path) && Self.matchesUnsettledSource(item.path, entry: item.entry) {
+                    records.inPlace.insert(item.path)
+                    confirmedOn.insert(item.path)
+                    fallback.insert(item.path)
+                    reason = officeResult.message
+                }
+            }
             for item in ready {
                 let path = item.path, newCopy = officeResult.records.office[path]
+                if fallback.contains(path) { continue }
                 if useCopy && WatchedFolder.detectAppName(forPath: path) == nil {
                     if !officeFailed.contains(path), let copy = newCopy, copy.owns(copy.path, in: userFonts),
                        registrar.isActive(Self.url(copy.path), scope: .persistent), !registrar.isActive(Self.url(path), scope: .persistent),

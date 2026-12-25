@@ -793,6 +793,7 @@ public struct UnsettledEntry: Codable, Equatable, Sendable {
     public var after: [String]
     public var handoff = false
     public var useCopy: Bool?
+    var allowInPlace: Bool?
     var trashRollback: Bool?
     var refresh: Bool?
     public var retry = false
@@ -822,6 +823,7 @@ public struct UnsettledEntry: Codable, Equatable, Sendable {
         volumeUUID = try c.decodeIfPresent(String.self, forKey: .volumeUUID)
         handoff = try c.decodeIfPresent(Bool.self, forKey: .handoff) ?? false
         useCopy = try c.decodeIfPresent(Bool.self, forKey: .useCopy)
+        allowInPlace = try c.decodeIfPresent(Bool.self, forKey: .allowInPlace)
         trashRollback = try c.decodeIfPresent(Bool.self, forKey: .trashRollback)
         refresh = try c.decodeIfPresent(Bool.self, forKey: .refresh)
         retry = try c.decodeIfPresent(Bool.self, forKey: .retry) ?? false

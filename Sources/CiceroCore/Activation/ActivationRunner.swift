@@ -103,8 +103,14 @@ public enum ActivationRunner {
             data.records.unsettled.merge(wishes) { _, latest in latest }
             if let office { data.records.pendingOffice = office }
             for path in wishes.keys where data.records.unsettled[path]?.wantOn == true {
-                let useCopy = office ?? wishes[path]?.useCopy ?? (engine.officeEnabled && engine.installsIntoFontLibrary)
+                let copied = previous.office[path] != nil
+                let new = !previous.inPlace.contains(path) && !copied
+                let wantsCopy = engine.forcedOffice ?? (copied || (new && engine.isInFontLibrary(path)))
+                let useCopy = office ?? wishes[path]?.useCopy ?? wantsCopy
                 data.records.unsettled[path]?.useCopy = useCopy
+                if new, useCopy, office == nil, engine.forcedOffice == nil, previous.temporary[path] == nil {
+                    data.records.unsettled[path]?.allowInPlace = true
+                }
             }
             guard await save(data, previous: previous) else { return failure() }
         }
@@ -207,7 +213,7 @@ extension ActivationEngine {
 
 extension ActivationRunner {
     @MainActor
-    public static func change(_ faces: [LibraryFace], on: Bool, store: UserDataStore, engine: ActivationEngine,
+    public static func change(_ faces: [LibraryFace], on: Bool, named: [LibraryFace]? = nil, store: UserDataStore, engine: ActivationEngine,
                               current: () -> UserData, publish: (UserData) -> Void) async -> ActivationResult {
         let before = current().records
         let plan = await engine.planChange(faces, on: on, records: before)
@@ -227,8 +233,8 @@ extension ActivationRunner {
             result.keptNote = other.keptNote
             if result.message.isEmpty { result.message = other.message }
         }
-        if result.failed.isEmpty {
-            if let names = FontNames.describe(faces) {
+        if result.failed.isEmpty && settled.message.isEmpty {
+            if let names = FontNames.describe(named ?? faces) {
                 result.message = on ? String(localized: "\(names) activated") : String(localized: "\(names) deactivated")
             } else {
                 result.message = on ? String(localized: "Activated") : String(localized: "Deactivated")
@@ -344,7 +350,7 @@ extension ActivationRunner {
                                         failed: Array(failed.union(untilQuit).union(sessions.keys)), message: store.readOnlyMessage)
             }
         } else if !outcome.saved { failed.formUnion(untilQuit); failed.formUnion(sessions.keys) }
-        let message = outcome.saved ? ActivationEngine.message("Switched", "switch", succeeded: on.count, failed: failed.count) : result.message
+        let message = outcome.saved && result.message.isEmpty ? ActivationEngine.message("Switched", "switch", succeeded: on.count, failed: failed.count) : result.message
         return ActivationResult(records: current().records, succeeded: on.count, failed: failed.sorted(), message: message)
     }
 
@@ -368,7 +374,7 @@ extension ActivationRunner {
             ActivationEngine.installMessage(placed: Array(placed.values), failed: failed)
         }.value
         var result = ActivationResult(records: current().records, succeeded: placed.count, failed: failed,
-                                      message: outcome.saved ? message : outcome.result.message)
+                                      message: outcome.saved && outcome.result.message.isEmpty ? message : outcome.result.message)
         result.placed = placed
         return result
     }
