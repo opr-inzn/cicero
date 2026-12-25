@@ -596,13 +596,12 @@ extension UserData {
             case .started: resetDetails(); (on, status, question, retry) = (true, .on, nil, true); return
             case .joins(let differences):
                 if version != revision {
-                    question = nil
                     busy = false
-                    await run(action, on: host)
+                    await run(request, on: host)
                     return
                 }
                 let snapshot = await service.review(current)
-                if (differences.any || other || choice != nil) && (choice == nil || question?.differences != differences || question?.snapshot != snapshot) {
+                if (differences.any || other || choice != nil) && (choice == nil || question?.differences != differences || question?.snapshot?.states != snapshot.states || question?.snapshot?.libraries != snapshot.libraries) {
                     question = Question(revision: version, action: action, snapshot: snapshot, differences: differences)
                     return
                 }
