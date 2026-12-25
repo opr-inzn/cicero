@@ -1144,24 +1144,30 @@ public final class LibraryScanner: Sendable {
         var rootSubdirs: [(resolved: String, chosen: String)] = []
         var rootFiles: [(String, FaceStamp, Double)] = []
         var rootOnline: [String] = []
-        let supported: Bool = Reachability.listing {
-            var buffer = [UInt8](repeating: 0, count: 65_536)
-            return scanDirectoryBulk(
-                dirPath: resolved, chosenDirPath: chosen, sameRoot: sameRoot,
-                includingHidden: includingHidden, skipping: skipping, checkOnlineOnly: checkOnline,
-                buffer: &buffer, subdirs: &rootSubdirs, files: &rootFiles, onlineOnly: &rootOnline
-            )
+        let slots = Reachability.isOnLocalDisk(folder.path) ? nil : serverSlots(of: resolved)
+        let supported: Bool? = withSlot(slots) {
+            Reachability.listing {
+                var buffer = [UInt8](repeating: 0, count: 65_536)
+                return scanDirectoryBulk(
+                    dirPath: resolved, chosenDirPath: chosen, sameRoot: sameRoot,
+                    includingHidden: includingHidden, skipping: skipping, checkOnlineOnly: checkOnline,
+                    buffer: &buffer, subdirs: &rootSubdirs, files: &rootFiles, onlineOnly: &rootOnline
+                )
+            }
         }
+        guard let supported else { return }
         guard supported else {
-            enumerateWithFileManager(chosen: chosen, resolved: resolved, includingHidden: includingHidden,
-                                     skipping: skipping, onlineOnly: onlineOnly, body)
+            withSlot(slots) {
+                enumerateWithFileManager(chosen: chosen, resolved: resolved, includingHidden: includingHidden,
+                                         skipping: skipping, onlineOnly: onlineOnly, body)
+            }
             return
         }
         for file in rootFiles { body(file.0, file.1, file.2) }
         if let onlineOnly { for path in rootOnline { onlineOnly(path) } }
         guard !rootSubdirs.isEmpty else { return }
-        if !Reachability.isOnLocalDisk(folder.path) {
-            var walked = walkServer(rootSubdirs, on: resolved) { next, buffer in
+        if let slots {
+            var walked = walkServer(rootSubdirs, slots) { next, buffer in
                 var folder = ServerFolder()
                 folder.isSupported = scanDirectoryBulk(
                     dirPath: next.resolved, chosenDirPath: next.chosen, sameRoot: sameRoot,
@@ -1181,8 +1187,10 @@ public final class LibraryScanner: Sendable {
             }
             if let onlineOnly { online.forEach(onlineOnly) }
             for sub in fallback {
-                enumerateWithFileManager(chosen: sub.chosen, resolved: sub.resolved, includingHidden: includingHidden,
-                                         skipping: skipping, onlineOnly: onlineOnly, body)
+                withSlot(slots) {
+                    enumerateWithFileManager(chosen: sub.chosen, resolved: sub.resolved, includingHidden: includingHidden,
+                                             skipping: skipping, onlineOnly: onlineOnly, body)
+                }
             }
             return
         }
@@ -1237,7 +1245,28 @@ public final class LibraryScanner: Sendable {
 
     private static let serverSlots = Mutex<[String: DispatchSemaphore]>([:])
 
-    private static func walkServer(_ roots: [(resolved: String, chosen: String)], on root: String,
+    // For each volume, not for all: one that stopped answering would keep the slots from the others.
+    private static func serverSlots(of root: String) -> DispatchSemaphore {
+        let volume = Reachability.mountPoint(of: root)
+        return serverSlots.withLock { slots in
+            let own = slots[volume] ?? DispatchSemaphore(value: 16)
+            slots[volume] = own
+            return own
+        }
+    }
+
+    @discardableResult
+    private static func withSlot<T>(_ slots: DispatchSemaphore?, unless isCanceled: () -> Bool = { Task.isCancelled }, _ body: () -> T) -> T? {
+        guard let slots else { return body() }
+        while !isCanceled() {
+            guard slots.wait(timeout: .now() + .milliseconds(200)) == .success else { continue }
+            defer { slots.signal() }
+            return isCanceled() ? nil : body()
+        }
+        return nil
+    }
+
+    private static func walkServer(_ roots: [(resolved: String, chosen: String)], _ slots: DispatchSemaphore,
                                    _ read: @escaping @Sendable ((resolved: String, chosen: String), inout [UInt8]) -> ServerFolder) -> [[UInt8]: ServerFolder] {
         final class Shared: @unchecked Sendable {
             let condition = NSCondition()
@@ -1250,13 +1279,6 @@ public final class LibraryScanner: Sendable {
         guard !Task.isCancelled else { return [:] }
         let shared = Shared(), lanes = DispatchGroup()
         shared.waiting = roots
-        // For each volume, not for all: one that stopped answering would keep the slots from the others.
-        let volume = Reachability.mountPoint(of: root)
-        let slots = serverSlots.withLock { slots in
-            let own = slots[volume] ?? DispatchSemaphore(value: 16)
-            slots[volume] = own
-            return own
-        }
         for _ in 0..<16 {
             lanes.enter()
             // Threads of their own: they only wait for the server, and Swift and Dispatch have few to give away.
@@ -1275,10 +1297,9 @@ public final class LibraryScanner: Sendable {
                         }
                         shared.reading += 1
                         shared.condition.unlock()
-                        var hasSlot = false
-                        while !hasSlot, !shared.condition.withLock({ shared.isCanceled }) { hasSlot = slots.wait(timeout: .now() + .milliseconds(200)) == .success }
-                        let folder = hasSlot ? autoreleasepool { read(next, &buffer) } : ServerFolder()
-                        if hasSlot { slots.signal() }
+                        let folder = withSlot(slots, unless: { shared.condition.withLock { shared.isCanceled } }) {
+                            autoreleasepool { read(next, &buffer) }
+                        } ?? ServerFolder()
                         shared.condition.lock()
                         shared.reading -= 1
                         shared.walked[Array(next.resolved.utf8)] = folder
@@ -1446,7 +1467,7 @@ public final class LibraryScanner: Sendable {
                 // Hidden files skipped, as AppleDouble "._" files look like fonts.
                 options: includingHidden ? [.skipsPackageDescendants] : [.skipsHiddenFiles, .skipsPackageDescendants]
             ) else { return }
-            while let next = enumerator.nextObject() {
+            while !Task.isCancelled, let next = enumerator.nextObject() {
                 guard let url = next as? URL, FontFormat.fileExtensions.contains(url.pathExtension.lowercased()),
                       let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true,
                       let modified = values.contentModificationDate, let size = values.fileSize

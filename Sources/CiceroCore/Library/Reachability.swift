@@ -176,7 +176,8 @@ public enum Reachability {
     }
 
     private static func mounts(above path: String) -> [(mount: Mount, isExact: Bool)] {
-        let path = path.hasSuffix("/") ? path : path + "/", lowercased = path.lowercased()
+        // Put together again: /Volumes//Server is /Volumes/Server too.
+        let path = path.split(separator: "/").reduce(into: "/") { $0 += $1 + "/" }, lowercased = path.lowercased()
         // Small letters too: /Volumes/server is /Volumes/Server, as a typed path may have it.
         return mounts().filter { lowercased.hasPrefix($0.lowercased) }.map { ($0, path.hasPrefix($0.point)) }
     }
