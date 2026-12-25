@@ -165,7 +165,8 @@ public struct CoreTextRegistrar: FontRegistrar {
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.fontdTimeout(for: urls.count)) { _ = resume(true) }
         }
         if timedOut {
-            let failed = await Self.boundedPending(urls, enabled: enabled, timeout: 5)
+            var failed = await Self.boundedPending(urls, enabled: enabled, timeout: 5)
+            if enabled { failed.formUnion(urls.filter { Self.isActive($0, scope: .session) }.map { $0.path(percentEncoded: false) }) }
             self.timedOut(allPaths, enabling: enabled, failed: failed)
             return failed
         }
@@ -1240,7 +1241,7 @@ public struct ActivationEngine: Sendable {
         }
     }
 
-    private func listedOff(_ paths: [String]) -> Set<String> {
+    func listedOff(_ paths: [String]) -> Set<String> {
         guard !paths.isEmpty else { return [] }
         let off = registrar.offFontPaths()
         let prefix = locations.userFonts.path + "/"

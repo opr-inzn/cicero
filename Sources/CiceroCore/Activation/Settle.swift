@@ -235,6 +235,30 @@ extension ActivationEngine {
         return stuck
     }
 
+    private func registerOriginals(_ paths: [String], records: inout ActivationRecords) async -> Set<String> {
+        var failed = await registerAndConfirm(paths, scope: .persistent, originals: true)
+        guard !records.temporary.isEmpty else { return failed }
+        let accepted = paths.filter { records.temporary[$0] != nil && !failed.contains($0) }
+        guard !accepted.isEmpty else { return failed }
+        let retained = await endSessionRegistrations(for: accepted, records: &records, failed: &failed)
+        var rollback = retained
+        var retry: [String] = []
+        for path in accepted where !retained.contains(path) {
+            guard let entry = records.unsettled[path], Self.matchesUnsettledSource(path, entry: entry) else {
+                rollback.insert(path)
+                failed.insert(path)
+                continue
+            }
+            if !registrar.isActive(Self.url(path), scope: .persistent) { retry.append(path) }
+        }
+        if !rollback.isEmpty {
+            let stuck = await registrar.unregister(rollback.map(Self.url), scope: .persistent)
+            records.inPlace.formUnion(stuck.intersection(retained))
+        }
+        if !retry.isEmpty { failed.formUnion(await registerAndConfirm(retry, scope: .persistent)) }
+        return failed
+    }
+
     func restoreSessions(_ prior: [String: (TemporaryRecord, UnsettledEntry)], records: inout ActivationRecords) async {
         let eligible = prior.filter { path, previous in
             records.temporary[path] == nil && !records.inPlace.contains(path) && Self.matchesUnsettledSource(path, entry: previous.1)
@@ -286,16 +310,17 @@ extension ActivationEngine {
                 return
             }
             let needEnable = paths.filter { !registrar.isActive(Self.url($0), scope: .persistent) }
-            if !needEnable.isEmpty { _ = await registrar.setEnabled(needEnable.map(Self.url), true) }
-        }
-        // CoreText can report only the session scope while it hides a permanent registration of the same file.
-        let refused = await endSessionRegistrations(for: (fontsFolder + wantInPlace).map(\.path), records: &records, failed: &failed)
-        if !refused.isEmpty {
-            verifyDisabledSessions(Array(refused), records: &records)
-            fontsFolder.removeAll { refused.contains($0.path) }
-            wantInPlace.removeAll { refused.contains($0.path) }
-        }
-        if !fontsFolder.isEmpty {
+            let stillOff = needEnable.isEmpty ? [] : await registrar.setEnabled(needEnable.map(Self.url), true)
+            let sessions = paths.filter { records.temporary[$0] != nil }
+            if !sessions.isEmpty {
+                // A session can make a disabled file look active even when enabling failed.
+                let refused = listedOff(sessions).union(stillOff).intersection(sessions)
+                failed.formUnion(refused)
+                let accepted = sessions.filter { !refused.contains($0) }
+                let retained = await endSessionRegistrations(for: accepted, records: &records, failed: &failed)
+                verifyDisabledSessions(Array(retained), records: &records)
+                fontsFolder.removeAll { failed.contains($0.path) }
+            }
             let stillNeed = fontsFolder.map(\.path).filter { !registrar.isActive(Self.url($0), scope: .persistent) }
             let stuck = await registerAndConfirm(stillNeed, scope: .persistent)
             for item in fontsFolder {
@@ -319,7 +344,7 @@ extension ActivationEngine {
             }
             let ready = validated.filter { !failed.contains($0.path) }
             let toRegister = ready.map(\.path).filter { !registrar.isActive(Self.url($0), scope: .persistent) }
-            let stuck = toRegister.isEmpty ? Set<String>() : await registerAndConfirm(toRegister, scope: .persistent, originals: true)
+            let stuck = await registerOriginals(toRegister, records: &records)
             for item in ready {
                 if !stuck.contains(item.path), Self.matchesUnsettledSource(item.path, entry: item.entry),
                    isOn(item.path) {
@@ -354,10 +379,8 @@ extension ActivationEngine {
                     && Self.matchesUnsettledSource($0.path, entry: $0.entry)
             }
             if !retry.isEmpty, !Task.isCancelled {
-                let stuck = await endSessionRegistrations(for: retry.map(\.path), records: &records, failed: &failed)
-                let candidates = retry.filter { !stuck.contains($0.path) && Self.matchesUnsettledSource($0.path, entry: $0.entry) }
-                let refused = await registerAndConfirm(candidates.map(\.path), scope: .persistent, originals: true)
-                for item in candidates where !refused.contains(item.path) && Self.matchesUnsettledSource(item.path, entry: item.entry) {
+                let refused = await registerOriginals(retry.map(\.path), records: &records)
+                for item in retry where !refused.contains(item.path) && Self.matchesUnsettledSource(item.path, entry: item.entry) {
                     records.inPlace.insert(item.path)
                     confirmedOn.insert(item.path)
                     fallback.insert(item.path)
