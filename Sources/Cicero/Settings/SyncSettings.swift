@@ -188,7 +188,8 @@ struct SyncSettings: View {
                 } label: {
                     if let progress = model.transferProgress {
                         Text("Sharing fonts: \(progress.done.plain) of \(progress.total.plain)")
-                    } else { Text("Waiting for fonts to download before sharing.") }
+                    } else if offer.waiting { Text("Waiting for fonts to download before sharing.") }
+                    else { Text("Preparing to share fonts…") }
                 }
             } else if model.data.pendingShare != nil {
                 HStack {

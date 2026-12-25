@@ -82,18 +82,18 @@ extension AppModel {
                 }
                 guard !model.transferCancelled, sharing == nil || model.data.pendingShare == sharing else { throw CancellationError() }
                 model.transferTask = nil
-                model.transferProgress = nil
+                let remaining = await Task.detached(priority: .utility) { [placed] in
+                    guard let sharing, let offer else { return nil as JoinOffer? }
+                    return sharing.remaining(after: offer, placed: placed)
+                }.value
+                guard !model.transferCancelled, sharing == nil || model.data.pendingShare == sharing else { throw CancellationError() }
                 var changed = model.data
                 if let destination = target {
                     changed.fontLibraryPath = destination.path
                     changed.installsIntoFontLibrary = true
                 }
                 changed.records = records
-                if let sharing, let offer {
-                    var next = sharing.remaining(after: offer, placed: placed)
-                    next.paused = changed.pendingShare?.paused == true
-                    changed.pendingShare = next
-                }
+                if let remaining { changed.pendingShare = remaining }
                 var seen = Set<String>()
                 changed.fontFiles = changed.fontFiles.map { placed[$0] ?? $0 }.filter { seen.insert($0).inserted }
                 let before = model.data
@@ -165,12 +165,15 @@ extension AppModel {
             Task {
                 var offer: JoinOffer?
                 if intoLibrary, model.syncOn, returning.isEmpty, let root = model.data.fontLibrary?.url {
-                    let active = model.shareActive, library = model.library
+                    let active = model.shareActive, library = model.library, engine = model.engine
                     offer = await Task.detached(priority: .utility) {
-                        try? JoinOffer(paths: paths, former: nil, root: root, active: active, library: library)
+                        try? JoinOffer(paths: paths, former: nil, root: root, active: active.union(paths.filter { engine.isOn($0) }), library: library)
                     }.value
                     guard model.syncOn, model.data.fontLibrary?.url == root, offer?.waiting == false else {
                         return model.showToast(String(localized: "Wait for the fonts to download and try again."))
+                    }
+                    guard offer?.paths == paths else {
+                        return model.showToast(String(localized: "Some fonts aren’t available. Check the files and try again."))
                     }
                     offer?.libraryID = await model.sync.service?.libraryID
                 }

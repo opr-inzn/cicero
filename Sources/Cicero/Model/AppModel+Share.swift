@@ -132,7 +132,9 @@ extension AppModel {
             while !Task.isCancelled, syncOn, data.pendingShare == pending, !pending.paused, pending.root.path == data.fontLibrary?.path {
                 if pending.paths.isEmpty {
                     data.pendingShare = nil
-                    let names = pending.leftOut.sorted().map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
+                    let names = await Task.detached(priority: .utility) { [pending] in
+                        pending.leftOut.sorted().map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
+                    }.value
                     let summary = String(localized: "Shared \(pending.sharedCount.plain). Moved to the Trash: \(pending.movedToTrash.plain). Left out: \(pending.leftOut.count.plain).")
                     syncOptions.message = names.isEmpty ? summary : summary + " " + names
                     showToast(summary)
@@ -142,7 +144,8 @@ extension AppModel {
                     try? await Task.sleep(for: .seconds(2))
                     continue
                 }
-                let batch = pending.batch()
+                let batch = await Task.detached(priority: .utility) { [pending] in pending.batch() }.value
+                guard !Task.isCancelled, syncOn, data.pendingShare == pending else { return }
                 guard await transfer(batch.paths, intoLibrary: true, approvedRoot: pending.root.path, offer: batch, sharing: pending),
                       let next = data.pendingShare else {
                     if data.pendingShare == pending { data.pendingShare?.paused = true }
