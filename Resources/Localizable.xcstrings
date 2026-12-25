@@ -2907,22 +2907,6 @@
         }
       }
     },
-    "%lld Families": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Schriftfamilien"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld familles"
-          }
-        }
-      }
-    },
     "%lld Files": {
       "localizations": {
         "de": {
@@ -2999,22 +2983,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld collections"
-          }
-        }
-      }
-    },
-    "%lld files": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Dateien"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld fichiers"
           }
         }
       }
@@ -3131,18 +3099,18 @@
         }
       }
     },
-    "%llds": {
+    "%@s": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%llder"
+            "value": "%@er"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Années %lld"
+            "value": "Années %@"
           }
         }
       }
@@ -7167,6 +7135,54 @@
         }
       }
     },
+    "Cicero added its line to %@. If Tab doesn’t complete cicero commands in a new Terminal window, move this line nearer to the top of the file:\n\n%@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero hat seine Zeile zu %@ hinzugefügt. Wenn die Tab-Taste in einem neuen Terminal-Fenster keine cicero-Befehle vervollständigt, verschieben Sie diese Zeile in der Datei weiter nach oben:\n\n%@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero a ajouté sa ligne à %@. Si la touche Tabulation ne complète pas les commandes cicero dans une nouvelle fenêtre Terminal, déplacez cette ligne plus haut dans le fichier :\n\n%@"
+          }
+        }
+      }
+    },
+    "Cicero couldn’t reach Wikipedia. Check your internet connection and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero konnte Wikipedia nicht erreichen. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero n’a pas pu joindre Wikipédia. Vérifiez votre connexion Internet et réessayez."
+          }
+        }
+      }
+    },
+    "Cicero couldn’t reach Wikipedia. Try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero konnte Wikipedia nicht erreichen. Versuchen Sie es erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero n’a pas pu joindre Wikipédia. Réessayez."
+          }
+        }
+      }
+    },
     "CLI": {
       "localizations": {
         "de": {
@@ -9251,18 +9267,18 @@
         }
       }
     },
-    "Cicero’s Library moved to %@, but %lld fonts couldn’t be reactivated": {
+    "Cicero’s Library moved to %@, but %@ fonts couldn’t be reactivated": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ciceros Bibliothek wurde nach %@ bewegt, aber %lld Schriften konnten nicht wieder aktiviert werden"
+            "value": "Ciceros Bibliothek wurde nach %@ bewegt, aber %@ Schriften konnten nicht wieder aktiviert werden"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bibliothèque de Cicero déplacée vers %@, mais %lld polices n’ont pas pu être réactivées"
+            "value": "Bibliothèque de Cicero déplacée vers %@, mais %@ polices n’ont pas pu être réactivées"
           }
         }
       }
@@ -25849,6 +25865,22 @@
         }
       }
     },
+    "Tab Completion May Not Work Yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab-Vervollständigung funktioniert möglicherweise noch nicht"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La complétion par tabulation ne fonctionne peut-être pas encore"
+          }
+        }
+      }
+    },
     "Tabular": {
       "localizations": {
         "de": {
@@ -29305,6 +29337,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wikipédia"
+          }
+        }
+      }
+    },
+    "Wikipedia didn’t send a text. Try again later.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wikipedia hat keinen Text gesendet. Versuchen Sie es später erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wikipédia n’a pas envoyé de texte. Réessayez plus tard."
+          }
+        }
+      }
+    },
+    "Wikipedia took too long to answer. Try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wikipedia hat nicht rechtzeitig geantwortet. Versuchen Sie es erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wikipédia a mis trop de temps à répondre. Réessayez."
           }
         }
       }

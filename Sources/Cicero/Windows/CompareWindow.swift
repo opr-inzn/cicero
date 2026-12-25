@@ -81,7 +81,7 @@ struct CompareWindow: View {
         .onChange(of: isAdding) { if !$1 { focused = true } }
         .onDisappear { model.compareEntries = [] }
         .background(Color.canvas)
-        .background(FontDropTarget { drags in _ = model.addToCompare(drags.flatMap(\.families)) })
+        .background(FontDropTarget { drags in model.addToCompare(drags) })
         .task(id: waiting) {
             guard !waiting.isEmpty else { return }
             await FontLoader.shared.read(waiting)
@@ -266,7 +266,7 @@ private struct CompareSample: Identifiable {
     }
 
     static func chosenStyle(of entry: CompareEntry, in family: Family) -> LibraryFace? {
-        entry.style.flatMap { style in family.faces.first { $0.id == style } }
+        entry.style.flatMap { family.face(matching: $0) }
     }
 
     static func face(for entry: CompareEntry, in family: Family) -> LibraryFace {
@@ -475,7 +475,7 @@ private struct SampleCaption: View {
             if sample.family.faces.count > 1 {
                 Divider()
                 Button("Add Sample", systemImage: "plus") {
-                    let shown = model.compareEntries.filter { $0.familyID == sample.family.id }.map { $0.style ?? automatic }
+                    let shown = model.compareEntries.filter { $0.familyID == sample.family.id }.map { CompareSample.face(for: $0, in: sample.family).id }
                     model.compareAnotherStyle(of: sample.id, besides: Set(shown))
                 }
                 .disabled(model.isCompareFull)

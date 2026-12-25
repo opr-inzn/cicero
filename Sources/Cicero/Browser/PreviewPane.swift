@@ -249,7 +249,7 @@ private struct PreviewPaneContent: View {
             rest -= height(styles[index + 1].id)
             index += 1
         }
-        while rest < 0, index > 0, -rest >= height(styles[index - 1].id) / 2 {
+        while translation < 0, rest < 0, index > 0, -rest >= height(styles[index - 1].id) / 2 {
             rest += height(styles[index - 1].id)
             index -= 1
         }

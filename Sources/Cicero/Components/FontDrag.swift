@@ -737,7 +737,6 @@ struct FontDropTarget: NSViewRepresentable {
 
         private func operation(for sender: any NSDraggingInfo) -> NSDragOperation {
             if let files, sender.draggingSource == nil, sender.draggingPasteboard.availableType(from: [.fileURL]) != nil {
-                isOver?(false)
                 files.isOver(true)
                 sender.draggingFormation = .pile
                 return .copy

@@ -47,7 +47,7 @@ public enum WriteCommand: Codable, Sendable, Equatable {
 
     public var needsLibrary: Bool {
         switch self {
-        case .tagCreate, .tagRename, .tagDelete, .tagColor, .folderCreate, .smartFolderCreate, .folderMove, .folderRename, .folderDelete, .anyFolderRename, .anyFolderDelete, .locationAdd, .rescan: false
+        case .tagCreate, .tagRename, .tagDelete, .tagColor, .folderCreate, .smartFolderCreate, .folderMove, .folderRename, .folderDelete, .anyFolderRename, .anyFolderDelete, .locationAdd, .rescan, .showConflicts, .importFrom: false
         default: true
         }
     }
@@ -194,7 +194,7 @@ public enum WriteRunner {
             return changes(changed: [parent.map { "\($0.path) / \(trimmed)" } ?? trimmed], unchanged: [])
         case .folderMove(let typed, let typedParent):
             let folder = try Names.folder(typed, in: writer.data)
-            let parent = try typedParent.map { try Names.plainFolder($0, in: writer.data) }
+            let parent = try typedParent.map { try parentFolder($0, in: writer.data) }
             if folder.parentID == parent?.id { return changes(changed: [], unchanged: [folder.path]) }
             if let other = clash(folder.name, in: parent?.id, writer.data) {
                 throw CommandError.invalid("There’s already a folder called “\(other.name)” there. Nothing changed.")
@@ -335,12 +335,17 @@ public enum WriteRunner {
         return known
     }
 
+    private static func parentFolder(_ typed: String, in data: UserData) throws -> Names.Folder {
+        let parent = try Names.folder(typed, in: data)
+        guard !parent.isSmart else { throw CommandError.invalid("“\(parent.name)” is a smart folder, which can’t hold folders. Nothing changed.") }
+        return parent
+    }
+
     private static func newFolder(_ name: String, parent typed: String?, in data: UserData) throws -> (name: String, parent: Names.Folder?) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw CommandError.invalid("A folder needs a name.") }
         guard let typed else { return (trimmed, nil) }
-        let parent = try Names.folder(typed, in: data)
-        guard !parent.isSmart else { throw CommandError.invalid("“\(parent.name)” is a smart folder, which can’t hold folders. Nothing changed.") }
+        let parent = try parentFolder(typed, in: data)
         guard data.sets.first(where: { $0.id == parent.id })?.apps.isEmpty == true else {
             throw CommandError.invalid("“\(parent.name)” is an app folder, which can’t hold folders. Nothing changed.")
         }
@@ -395,6 +400,7 @@ public enum WriteRunner {
     }
 
     private static func turnOff(_ targets: ActivationTargets, in context: LibraryContext, writer: Writer) async throws -> JSON {
+        try targets.check(takesDocument: false)
         let found = try targets.find(in: context, allowingOnlineOnly: false)
         let wanted = found.faces.filter(\.canDeactivate)
         let records = writer.data.records

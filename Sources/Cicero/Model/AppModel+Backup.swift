@@ -102,7 +102,7 @@ extension AppModel {
             }
             return showToast(message)
         }
-        let defaultName = name ?? (families.count == 1 ? families[0].name : String(localized: "\(families.count) Families"))
+        let defaultName = name ?? (families.count == 1 ? families[0].name : String(localized: "\(families.count.plain) Families"))
         guard let choice = ExportPanel.run(name: defaultName) else { return }
         // Replace in the save panel must never trash the fonts themselves, or a folder holding them.
         let kept = FontExporter.keptPaths(in: library, data: data, locations: locations)

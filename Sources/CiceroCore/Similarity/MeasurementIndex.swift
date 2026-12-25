@@ -39,6 +39,7 @@ public final class MeasurementIndex: Sendable {
         var classification: [Float]?
         var tags: [Float]?
         var undrawable = false
+        var isOnOwnScale = false
     }
 
     private struct State: Sendable {
@@ -70,7 +71,7 @@ public final class MeasurementIndex: Sendable {
         let retries = embedder.map { !$0.hasFailed } ?? false
         let work = state.withLock { state in
             stamped.filter { face, stamp in
-                guard let entry = state.entries[face.id], entry.stamp == stamp else { return true }
+                guard let entry = state.entries[face.id], entry.stamp == stamp, entry.isOnOwnScale || !Self.isOnOwnScale(face) else { return true }
                 return retries && entry.embedding == nil && entry.measurements != nil && !entry.undrawable
             }
         }
@@ -94,7 +95,7 @@ public final class MeasurementIndex: Sendable {
                 var done = 0
                 var lastSave = ContinuousClock.now
                 let embedder = embedder
-                await withTaskGroup(of: (skipped: Int, read: [(FaceID, CoverageStamp, LetterMeasurements?, LetterEmbedding.Outcome?)]).self) { group in
+                await withTaskGroup(of: (skipped: Int, read: [(FontFace, CoverageStamp, LetterMeasurements?, LetterEmbedding.Outcome?)]).self) { group in
                     var pending = byFile.makeIterator()
                     func addNext() {
                         guard !Task.isCancelled, let fileWork = pending.next() else { return }
@@ -106,7 +107,7 @@ public final class MeasurementIndex: Sendable {
                             if descriptors.isEmpty, Reachability.isOnlineOnly(path) { return (fileWork.count, []) }
                             let results = fileWork.map { face, stamp in
                                 let font = Self.font(face, in: descriptors)
-                                return (face.id, stamp, font.flatMap { LetterMeasurements.measure($0) }, font.flatMap { embedder?.outcome($0) })
+                                return (face, stamp, font.flatMap { LetterMeasurements.measure($0) }, font.flatMap { embedder?.outcome($0) })
                             }
                             if Reachability.isOnlineOnly(path) { return (fileWork.count, []) }
                             return (0, results)
@@ -118,11 +119,11 @@ public final class MeasurementIndex: Sendable {
                             guard state.generation == run else { return false }
                             done += skipped
                             var hit = false
-                            for (id, stamp, measurements, outcome) in results {
+                            for (face, stamp, measurements, outcome) in results {
                                 let reading: LetterEmbedding.Reading? = if case .read(let reading) = outcome { reading } else { nil }
                                 let undrawable = if case .undrawable = outcome { true } else { false }
-                                state.entries[id] = Entry(stamp: stamp, measurements: measurements, embedding: reading?.embedding,
-                                                          classification: reading?.classification, tags: reading?.tags, undrawable: undrawable)
+                                state.entries[face.id] = Entry(stamp: stamp, measurements: measurements, embedding: reading?.embedding,
+                                                          classification: reading?.classification, tags: reading?.tags, undrawable: undrawable, isOnOwnScale: Self.isOnOwnScale(face))
                                 state.dirty = true
                                 done += 1
                                 if done % 200 == 0 { hit = true }
@@ -244,6 +245,8 @@ public final class MeasurementIndex: Sendable {
         font(face).flatMap { LetterMeasurements.measure($0) }
     }
 
+    private static func isOnOwnScale(_ face: FontFace) -> Bool { face.weightAxis?.hasOwnScale == true }
+
     static func font(_ face: FontFace, in descriptors: [CTFontDescriptor]? = nil) -> CTFont? {
         // From the file's own descriptors, never those kept for drawing, so what CoreText works out for measuring goes with the font.
         let list = descriptors ?? FontFiles.descriptors(at: face.path)
@@ -252,7 +255,7 @@ public final class MeasurementIndex: Sendable {
         let font = CTFontCreateWithFontDescriptor(descriptor, 0, nil)
         guard FontFiles.isOwn(font, for: face, file: FontFiles.ownFile(of: fromFile, for: face, in: list)) else { return nil }
         guard let axis = face.weightAxis else { return font }
-        let weighted = CTFontDescriptorCreateCopyWithVariation(descriptor, NSNumber(value: AxisTag.weight), min(max(400, axis.minimum), axis.maximum))
+        let weighted = CTFontDescriptorCreateCopyWithVariation(descriptor, NSNumber(value: AxisTag.weight), min(max(face.drawnWeight(400), axis.minimum), axis.maximum))
         return CTFontCreateWithFontDescriptor(weighted, 0, nil)
     }
 
@@ -349,7 +352,8 @@ public final class MeasurementIndex: Sendable {
                         embedding: embedding.isEmpty ? nil : embedding,
                         classification: classification.isEmpty ? nil : classification,
                         tags: tags.isEmpty ? nil : tags,
-                        undrawable: flags & 1 != 0
+                        undrawable: flags & 1 != 0,
+                        isOnOwnScale: flags & 32 != 0
                     )
                 }
                 return (decoded, tagNames, dropEmpty)
@@ -420,7 +424,7 @@ public final class MeasurementIndex: Sendable {
             let embedding = entry.embedding ?? []
             let classification = entry.classification ?? []
             let tags = entry.tags ?? []
-            let flags: UInt8 = (entry.undrawable ? 1 : 0) | (values.isEmpty ? 0 : 2) | (embedding.isEmpty ? 0 : 4)
+            let flags: UInt8 = (entry.undrawable ? 1 : 0) | (entry.isOnOwnScale ? 32 : 0) | (values.isEmpty ? 0 : 2) | (embedding.isEmpty ? 0 : 4)
                 | (classification.isEmpty ? 0 : 8) | (tags.isEmpty ? 0 : 16)
             writer.write(flags)
             if !values.isEmpty { writer.write(array: values) }

@@ -575,6 +575,7 @@ private extension MainWindow {
     }
 
     func growWindow(sidebarCollapsed collapsed: Bool) {
+        if !collapsed { autoHide.hidSidebar = false }
         guard let window = TextEditingKeys.mainWindow, !window.styleMask.contains(.fullScreen) else { return }
         if collapsed {
             if let from = autoHide.grownFrom, window.frame == autoHide.grownTo { window.animator().setFrame(from, display: true) }
