@@ -78,14 +78,14 @@ struct SyncFolder {
         let info = Self.fileInfo
         return await withCheckedContinuation { continuation in
             let waiting = Mutex<CheckedContinuation<T?, Never>?>(continuation)
-            let queue = DispatchQueue.global(qos: .utility)
-            queue.asyncAfter(deadline: .now() + 2) {
-                waiting.withLock { pending in
-                    pending?.resume(returning: nil)
-                    pending = nil
-                }
-            }
+            let queue = DispatchQueue.global(qos: .userInitiated)
             queue.async {
+                queue.asyncAfter(deadline: .now() + 10) {
+                    waiting.withLock { pending in
+                        pending?.resume(returning: nil)
+                        pending = nil
+                    }
+                }
                 let coordinator = NSFileCoordinator()
                 var error: NSError?
                 var result: T?

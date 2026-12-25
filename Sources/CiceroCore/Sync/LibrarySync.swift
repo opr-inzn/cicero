@@ -499,7 +499,7 @@ public actor LibrarySync {
         var joined = joined, joining = joining
         joining.syncCommit = UUID()
         joined.syncCommit = joining.syncCommit
-        if data.hasSetup, !saveSnapshot(data, at: date) { return .failed(.cantWrite) }
+        if data.hasSetup || stored?.isOn == false, !saveSnapshot(data, at: date) { return .failed(.cantWrite) }
         guard SyncStore.save(joining, support: support, pending: true) else { removeSnapshot(); return .failed(.cantWrite) }
         before = (stored, status)
         (stored, recorded, isSaved) = (joining, joined, false)
@@ -722,9 +722,11 @@ public actor LibrarySync {
                 let evicted = stamp.onlineOnly
                 let previous = files[name]
                 changed = true
+                let started = ContinuousClock.now
                 let result = await folder.read(name)
                 guard generation == token else { return .failure(.noAccess) }
                 guard let (contents, stamp) = result else {
+                    if Task.isCancelled || ContinuousClock.now - started >= .seconds(10) { return .failure(.notDownloaded) }
                     read.notHere.append(name)
                     continue
                 }
