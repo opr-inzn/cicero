@@ -38,11 +38,19 @@ struct FamilyGroup: Identifiable {
         guard !families.isEmpty else { return [FamilyGroup(title: nil, families: families)] }
         switch sort {
         case .added: return grouped(families, by: dateTitle())
-        case .year: return grouped(families) { family in
-            guard let year = family.year else { return String(localized: "Unknown Year") }
-            return year >= 2010 ? String(year) : String(localized: "\(year / 10 * 10)s")
-        }
+        case .year: return grouped(families, by: yearTitle())
         default: return [FamilyGroup(title: nil, families: families)]
+        }
+    }
+
+    private static func yearTitle() -> (Family) -> String {
+        var titles: [Int?: String] = [:]
+        return { family in
+            let start = family.year.map { $0 >= 2010 ? $0 : $0 / 10 * 10 }
+            if let known = titles[start] { return known }
+            let title = start.map { $0 >= 2010 ? String($0) : String(localized: "\($0)s") } ?? String(localized: "Unknown Year")
+            titles[start] = title
+            return title
         }
     }
 
