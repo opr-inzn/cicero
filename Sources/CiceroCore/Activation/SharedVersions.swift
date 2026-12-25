@@ -199,8 +199,12 @@ extension ActivationEngine {
                 let path = item.path
                 guard only?.contains(path) != false, let copy = records.office[path], copy.sharedDigest == item.digest,
                       records.temporary[path] == nil, records.unsettled[path] == nil,
-                      !registrar.isActive(Self.url(copy.path)), !registrar.isActive(Self.url(path)),
-                      hasPermanentVersion(target.path, digest: target.digest, records: records) else { continue }
+                      !registrar.isActive(Self.url(copy.path)), !registrar.isActive(Self.url(path)) else { continue }
+                if only != nil {
+                    guard item.available, target.available, target.verified else { continue }
+                } else {
+                    guard hasPermanentVersion(target.path, digest: target.digest, records: records) else { continue }
+                }
                 if item.available {
                     guard item.verified else { continue }
                 } else {
