@@ -4,6 +4,7 @@ import Observation
 @MainActor public protocol SyncHost: AnyObject {
     var data: UserData { get }
     var canApplySync: Bool { get }
+    var canSendSync: Bool { get }
     func receiveSync(_ incoming: UserData, revision: Int) async -> Bool
     func saveSync() async -> Bool
 }
@@ -386,7 +387,10 @@ extension UserData {
         defer { joining = nil }
         guard let url = joining ?? current.fontLibrary?.url else { status = .problem(.needsJoin); return }
         automatic = request == .exchange
-        guard action == .start || host.canApplySync else { blocked = true; return }
+        if action != .start && !host.canApplySync {
+            blocked = true
+            guard automatic, host.canSendSync else { return }
+        }
         var result: LibrarySync.Join
         switch action {
         case .exchange where choice == false:
@@ -408,7 +412,12 @@ extension UserData {
                 deletion = Question(revision: version, action: .exchange, removed: await service.removals)
                 if question != nil { review() }
             } else { question = nil }
-            if let data = exchange.data, !(await apply(data, to: host, revision: version, service: service)) { return }
+            if let data = exchange.data {
+                if !host.canApplySync {
+                    blocked = true
+                    await service.discard()
+                } else if !(await apply(data, to: host, revision: version, service: service)) { return }
+            }
             if [.problem(.folderMissing), .problem(.notDownloaded), .problem(.noAccess), .problem(.otherLibrary)].contains(next), next != status {
                 if firstFailure?.0 != next { firstFailure = (next, Date()) }
                 if let firstFailure, Date().timeIntervalSince(firstFailure.1) < 10 { retry = true; return }

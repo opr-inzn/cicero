@@ -1153,9 +1153,10 @@ private struct SidebarRenameField: View {
     }
 
     var body: some View {
-        RenameTextField(text: $name, onCommit: commit, onCancel: { highlight.renaming = nil })
-            .onAppear { model.syncEditors.insert(editor) }
-            .onDisappear { model.syncEditors.remove(editor) }
+        RenameTextField(text: $name, onBegin: { model.syncEditors.insert(editor) },
+                        onEnd: { model.syncEditors.remove(editor) }, onCommit: commit, onCancel: {
+                            if highlight.renaming == row.item { highlight.renaming = nil }
+                        })
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -1173,6 +1174,8 @@ private struct SidebarRenameField: View {
 
 private struct RenameTextField: NSViewRepresentable {
     @Binding var text: String
+    let onBegin: () -> Void
+    let onEnd: () -> Void
     let onCommit: () -> Void
     let onCancel: () -> Void
 
@@ -1200,8 +1203,24 @@ private struct RenameTextField: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
+    static func dismantleNSView(_ field: FittingTextField, coordinator: Coordinator) {
+        coordinator.end()
+    }
+
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: RenameTextField
+        var editing = false
+
+        func controlTextDidBeginEditing(_ note: Notification) {
+            editing = true
+            parent.onBegin()
+        }
+
+        func end() {
+            guard editing else { return }
+            editing = false
+            parent.onEnd()
+        }
 
         init(parent: RenameTextField) { self.parent = parent }
 
@@ -1212,6 +1231,7 @@ private struct RenameTextField: NSViewRepresentable {
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
             if selector == #selector(NSResponder.cancelOperation(_:)) {
+                end()
                 parent.onCancel()
                 return true
             }
@@ -1219,6 +1239,7 @@ private struct RenameTextField: NSViewRepresentable {
         }
 
         func controlTextDidEndEditing(_ note: Notification) {
+            end()
             parent.onCommit()
         }
     }

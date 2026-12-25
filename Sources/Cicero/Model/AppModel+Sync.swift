@@ -303,8 +303,10 @@ extension AppModel: SyncHost {
         }
     }
 
+    var canSendSync: Bool { syncReady && job == nil }
+
     var canApplySync: Bool {
-        syncReady && job == nil && editingSmartSet == nil && editingApps == nil && editingCharacterSet == nil && textPrompt == nil && syncEditors.isEmpty
+        canSendSync && editingSmartSet == nil && editingApps == nil && editingCharacterSet == nil && textPrompt == nil && syncEditors.isEmpty
     }
 
     func runSync(_ action: SyncFlow.Action, quiet: Bool = false) async {
