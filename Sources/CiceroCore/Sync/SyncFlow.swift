@@ -449,7 +449,7 @@ extension UserData {
         if case .answer(let own) = request {
             guard let q = question else { return }
             action = q.action
-            if q.revision == revision { choice = own }
+            if q.revision == revision || q.action != .exchange && !q.fresh { choice = own }
             else if q.action == .exchange {
                 guard let url = host.data.fontLibrary?.url else { return }
                 let version = revision
