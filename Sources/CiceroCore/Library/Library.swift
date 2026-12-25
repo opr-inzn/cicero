@@ -94,7 +94,25 @@ public struct Library: Sendable {
     public let fingerprint: Int
     fileprivate(set) var changedAtLaunch: Set<String> = []
     public internal(set) var unreadShared = Set<String>()
-    var sharedStamps: [String: SharedFontStamp] = [:]
+    public private(set) var sharedNames = [String: Set<String>]()
+    public private(set) var sharedPaths = [String: Set<String>]()
+    var sharedStamps: [String: SharedFontStamp] = [:] {
+        didSet {
+            if sharedStamps.isEmpty { sharedNames = [:]; sharedPaths = [:]; return }
+            if !sharedNames.isEmpty, oldValue.keys == sharedStamps.keys { return }
+            sharedNames = [:]
+            sharedPaths = [:]
+            for family in families {
+                for item in family.faces {
+                    for face in [item.face] + item.copies.map(\.face) where sharedStamps[face.path] != nil {
+                        let key = SharedActivation.key(face)
+                        sharedNames[face.path, default: []].insert(key)
+                        sharedPaths[key, default: []].insert(face.path)
+                    }
+                }
+            }
+        }
+    }
     public func replaced(_ path: String, since previous: Library) -> Bool {
         guard let current = sharedStamps[path], !unreadableFiles.contains(path) else { return false }
         if let old = previous.sharedStamps[path] { return current != old }

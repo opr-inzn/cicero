@@ -107,37 +107,17 @@ extension AppModel: SyncHost {
         }
         if !needed.isEmpty {
             for path in needed { memory[path] = nil }
-            var names: [String: Set<String>] = [:]
-            for source in [new, library] {
-                for family in source.families {
-                    for item in family.faces {
-                        for face in [item.face] + item.copies.map(\.face) where needed.contains(face.path) && memory[face.path] == nil {
-                            names[face.path, default: []].insert(SharedActivation.key(face))
-                        }
-                    }
-                }
-                for (path, faces) in names {
-                    let temporary = data.records.temporary[path]
-                    if let temporary, temporary.scope != .untilQuit { continue }
-                    memory[path] = SharedActivation(faces: faces, temporary: temporary, until: .distantFuture)
-                    if temporary != nil { sharedSession.insert(path) }
-                }
+            for path in needed {
+                guard let faces = new.sharedNames[path] ?? library.sharedNames[path] else { continue }
+                let temporary = data.records.temporary[path]
+                if let temporary, temporary.scope != .untilQuit { continue }
+                memory[path] = SharedActivation(faces: faces, temporary: temporary, until: .distantFuture)
+                if temporary != nil { sharedSession.insert(path) }
             }
         }
-        let newlyMissing = missing.filter { memory[$0] != nil && memory[$0]?.excluded == nil }
-        if !newlyMissing.isEmpty {
-            var copies: [String: Set<String>] = [:]
-            for family in library.families {
-                for item in family.faces {
-                    for face in [item.face] + item.copies.map(\.face) where face.path.hasPrefix(root + "/") {
-                        copies[SharedActivation.key(face), default: []].insert(face.path)
-                    }
-                }
-            }
-            for path in newlyMissing {
-                guard let names = memory[path]?.faces else { continue }
-                memory[path]?.excluded = Set(names.flatMap { copies[$0] ?? [] }).subtracting([path])
-            }
+        for path in missing where memory[path]?.excluded == nil {
+            guard let names = memory[path]?.faces else { continue }
+            memory[path]?.excluded = Set(names.flatMap { library.sharedPaths[$0] ?? [] }).subtracting([path])
         }
         if memory != data.records.sharedActivations { data.records.sharedActivations = memory }
         sharedSession.formIntersection(memory.keys)
@@ -146,10 +126,12 @@ extension AppModel: SyncHost {
     private func restoreSharedFonts(_ new: Library, root: String, scan: Int) async {
         let waiting = data.records.sharedActivations.filter { $0.value.until != .distantFuture }
         guard syncOn, !waiting.isEmpty else { return }
-        let index = await SharedActivation.index(new, under: root)
         let counts = Dictionary(grouping: waiting.values, by: \.faces)
         for (old, item) in waiting {
-            guard counts[item.faces]?.count == 1, let path = item.matching(index[item.faces] ?? [:], replacing: old, at: Date()) else { continue }
+            guard counts[item.faces]?.count == 1, let first = item.faces.first else { continue }
+            var candidates = [String: Set<String>]()
+            for path in new.sharedPaths[first] ?? [] where path.hasPrefix(root + "/") { candidates[path] = new.sharedNames[path] }
+            guard let path = item.matching(candidates, replacing: old, at: Date()) else { continue }
             let faces = await item.verified(path, in: new)
             guard !faces.isEmpty, sharedScan == scan, syncOn, data.fontLibrary?.path == root,
                   data.records.sharedActivations[old] == item else { continue }
