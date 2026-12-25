@@ -492,7 +492,7 @@ public final class LibraryScanner: Sendable {
             let registrar = registrar
             async let active = Self.activeFontURLs(registrar)
             let replaying = changes == nil && kept != nil && !rereadAll && last?.input.folders == input.folders && last?.input.files == input.files ? last?.walks : nil
-            var (found, reach, walks, replayed) = enumerateFolders(input, replaying: replaying, except: kept ?? [])
+            var (found, reach, walks, replayed) = try enumerateFolders(input, replaying: replaying, except: kept ?? [])
             // Here, before anything keeps what was found: a canceled walk of a server ends early, without most of its files.
             try Task.checkCancellation()
             #if CICERO_MEASURE
@@ -990,7 +990,7 @@ public final class LibraryScanner: Sendable {
     }
 
     private func enumerateFolders(_ input: ScanInput, replaying: [WalkKey: Walk]? = nil, except: Set<String> = [])
-        -> ([String: FoundFile], OutOfReach, [WalkKey: Walk], Int) {
+        throws -> ([String: FoundFile], OutOfReach, [WalkKey: Walk], Int) {
         let excluded = except.isEmpty ? except : Set(except.flatMap { [$0, Self.realPath($0)] })
         var found: [String: FoundFile] = [:]
         let expected = state.withLock { max(4096, $0.lastStamps.count) }
@@ -1035,6 +1035,7 @@ public final class LibraryScanner: Sendable {
         let inactivePaths = inactive.flatMap { [$0.path + "/", Self.realPath($0.path) + "/"] }
         let fontLibraryPaths = input.folders.filter { $0.id == WatchedFolder.fontLibraryID }.flatMap { [$0.path + "/", Self.realPath($0.path) + "/"] }
         for folder in input.folders + inactive {
+            try Task.checkCancellation()
             if folder.id != WatchedFolder.adobeAppsID && folder.id != WatchedFolder.inactiveFolderID,
                let availability = FolderAvailability.of(folder.path) {
                 if folder.id == WatchedFolder.fontLibraryID && availability == .notFound { continue }
@@ -1065,6 +1066,7 @@ public final class LibraryScanner: Sendable {
             }
         }
         for path in input.files where FontFormat.isFontFile(path) {
+            try Task.checkCancellation()
             guard let stamp = Self.fileStamp(ofPath: path) else {
                 if Reachability.disconnectedVolume(of: path) != nil {
                     reach.disconnectedFiles.insert(path)
@@ -1245,10 +1247,11 @@ public final class LibraryScanner: Sendable {
             var walked: [[UInt8]: ServerFolder] = [:]
             var isCanceled = false
         }
+        guard !Task.isCancelled else { return [:] }
         let shared = Shared(), lanes = DispatchGroup()
         shared.waiting = roots
         // For each volume, not for all: one that stopped answering would keep the slots from the others.
-        let volume = root.split(separator: "/").prefix(2).joined(separator: "/")
+        let volume = Reachability.mountPoint(of: root)
         let slots = serverSlots.withLock { slots in
             let own = slots[volume] ?? DispatchSemaphore(value: 16)
             slots[volume] = own
