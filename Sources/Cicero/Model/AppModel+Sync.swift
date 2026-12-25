@@ -83,10 +83,17 @@ extension AppModel: SyncHost {
                 }
             }
             syncTimer = Task { [weak self] in
+                var next = ContinuousClock.now + .seconds(180)
                 while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(180))
-                    self?.scheduleSync()
-                    self?.fetchSharedFonts(retry: true)
+                    do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                    guard let self else { return }
+                    if ContinuousClock.now >= next {
+                        next = .now + .seconds(180)
+                        scheduleSync()
+                        fetchSharedFonts(retry: true)
+                    } else if syncOn, !syncBusy, NSApp.isActive, await service.filesChanged() {
+                        await runSync(.exchange, quiet: true)
+                    }
                 }
             }
         }

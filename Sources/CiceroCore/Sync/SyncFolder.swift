@@ -13,6 +13,7 @@ struct SyncFolder {
         var modified: Double
         var size: Int64
         var file: UInt64
+        var onlineOnly: Bool
     }
 
     enum Contents {
@@ -56,16 +57,21 @@ struct SyncFolder {
         }
     }
 
-    func stamp(_ name: String) -> Stamp? {
+    @TaskLocal static var fileInfo: @Sendable (String) -> stat? = { path in
         var info = stat()
-        guard stat(path(name), &info) == 0 else { return nil }
-        return Stamp(modified: Double(info.st_mtimespec.tv_sec) + Double(info.st_mtimespec.tv_nsec) / 1e9, size: Int64(info.st_size), file: UInt64(info.st_ino))
+        return stat(path, &info) == 0 ? info : nil
+    }
+
+    func stamp(_ name: String) -> Stamp? {
+        guard let info = Self.fileInfo(path(name)) else { return nil }
+        return Stamp(modified: Double(info.st_mtimespec.tv_sec) + Double(info.st_mtimespec.tv_nsec) / 1e9, size: Int64(info.st_size), file: UInt64(info.st_ino),
+                     onlineOnly: info.st_flags & UInt32(SF_DATALESS) != 0)
     }
 
     func read(_ name: String) async -> (contents: Contents, stamp: Stamp)? {
         let path = path(name)
         if Reachability.isOnlineOnly(path), await !Reachability.download([path], progress: { _ in }).isEmpty { return nil }
-        guard let stamp = stamp(name), let contents = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return nil }
+        guard let stamp = stamp(name), !stamp.onlineOnly, let contents = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return nil }
         do {
             return (.file(try SyncFile(contents)), stamp)
         } catch {
@@ -81,7 +87,7 @@ struct SyncFolder {
         var info = stat()
         guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
               lstat(file, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
-              !Reachability.isOnlineOnly(file), let expected = stamp(name),
+              let expected = stamp(name), !expected.onlineOnly,
               let data = try? Data(contentsOf: URL(fileURLWithPath: file)),
               let contents = try? SyncFile(data), contents.library == old.library, contents.device == device,
               let entries = try? FileManager.default.contentsOfDirectory(atPath: url.path),

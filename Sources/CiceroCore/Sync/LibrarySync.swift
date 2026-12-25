@@ -115,7 +115,7 @@ public actor LibrarySync {
     }
 
     public func damageID(_ file: String) -> String? {
-        guard let stamp = seen[file]?.stamp else { return nil }
+        guard let stamp = seen[file]?.stamp, folder?.stamp(file) == stamp else { return nil }
         return "\(file):\(stamp.file):\(stamp.modified):\(stamp.size)"
     }
 
@@ -508,7 +508,9 @@ public actor LibrarySync {
                 next.hasWritten = true
                 if before != nil { before?.stored?.hasWritten = true }
                 there = next.session.state
-                seen[fileName] = folder.stamp(fileName).map { Seen(stamp: $0, library: next.library, state: next.session.state) }
+                if let stamp = folder.stamp(fileName), !stamp.onlineOnly {
+                    seen[fileName] = Seen(stamp: stamp, library: next.library, state: next.session.state)
+                } else { seen[fileName] = nil }
             } else {
                 exchange.status = .problem(.cantWrite)
             }
@@ -561,6 +563,11 @@ public actor LibrarySync {
         isExchanged = false
     }
 
+    public func filesChanged() -> Bool {
+        guard let folder else { return false }
+        return seen.contains { folder.stamp($0.key) != $0.value.stamp }
+    }
+
     public func checkFolder(_ library: URL) async -> Problem? {
         let token = advance()
         let result = await readFolder(in: library)
@@ -600,7 +607,7 @@ public actor LibrarySync {
                 read.notHere.append(name)
                 continue
             }
-            if files[name]?.stamp != stamp {
+            if stamp.onlineOnly || files[name]?.stamp != stamp {
                 changed = true
                 let result = await folder.read(name)
                 guard generation == token else { return .failure(.noAccess) }

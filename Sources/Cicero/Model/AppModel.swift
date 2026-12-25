@@ -556,7 +556,9 @@ final class AppModel {
         }
         center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.scheduleSync()
+                if self?.syncOn == true {
+                    Task { [weak self] in await self?.runSync(.exchange, quiet: true) }
+                } else { self?.scheduleSync() }
                 if let self, self.officeAvailable, self.engine.hasTransfer, self.runningOperations == 0 {
                     self.enqueue { model in
                         if await model.engine.finishTransfer(records: model.data.records) { model.engine.clearTransfer(&model.data.records) }
