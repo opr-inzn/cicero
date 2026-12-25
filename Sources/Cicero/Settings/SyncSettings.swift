@@ -184,14 +184,22 @@ struct SyncSettings: View {
         Section {
             if let offer = model.data.pendingShare, !offer.paused {
                 LabeledContent {
-                    Button("Stop Sharing") { model.stopSharingFonts() }
+                    Button("Pause Sharing") { model.stopSharingFonts() }
                 } label: {
                     if let progress = model.transferProgress {
                         Text("Sharing fonts: \(progress.done.plain) of \(progress.total.plain)")
                     } else { Text("Waiting for fonts to download before sharing.") }
                 }
+            } else if model.data.pendingShare != nil {
+                HStack {
+                    Button("Resume Sharing") {
+                        model.data.pendingShare?.paused = false
+                        model.resumeShare()
+                    }
+                    Button("Stop Sharing") { model.data.pendingShare = nil }
+                }.disabled(model.syncOptions.sharing != nil || model.transferProgress != nil)
             } else {
-                Button(model.data.pendingShare == nil ? String(localized: "Share This Mac’s Fonts…") : String(localized: "Resume Sharing…")) {
+                Button("Share This Mac’s Fonts…") {
                     guard let root = model.data.fontLibrary?.url else { return }
                     Task { _ = await model.prepareShare(in: root, joining: false) }
                 }.disabled(waiting)
