@@ -1265,7 +1265,7 @@ private struct PreviewOptions: View {
             } set: {
                 preview.size = min(max(GridScale.chosen(drawing: $0, factor: factor), PreviewSettings.sizes.lowerBound), PreviewSettings.sizes.upperBound)
             }, range: GridScale.drawn(PreviewSettings.sizes.lowerBound, factor: factor)...GridScale.drawn(PreviewSettings.sizes.upperBound, factor: factor), unit: " pt")
-            .help("The size the grid shows now. With the sidebar shown and the Info panel closed, it’s \(Int(preview.size)) pt.")
+            .help("The size the grid shows now. With the sidebar shown and the Info panel closed, it’s \(Int(preview.size).plain) pt.")
         } else {
             row(String(localized: "Size"), $preview.size, range: PreviewSettings.sizes, unit: " pt")
         }

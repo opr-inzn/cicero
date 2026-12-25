@@ -724,7 +724,7 @@ public struct Family: Identifiable, Hashable, Sendable {
         )
     }
 
-    public var stylesLabel: String { faces.count == 1 ? String(localized: "1 Style") : String(localized: "\(faces.count) Styles") }
+    public var stylesLabel: String { faces.count == 1 ? String(localized: "1 Style") : String(localized: "\(faces.count.plain) Styles") }
     public var styleAxes: [(tag: String, name: String)] {
         var names = ["wdth": String(localized: "Width"), "slnt": String(localized: "Slant"), "ital": String(localized: "Italic")]
         var tags: [String] = []
@@ -861,10 +861,10 @@ public struct Family: Identifiable, Hashable, Sendable {
             let words = part.split(separator: " ", maxSplits: 1).map(String.init)
             guard words.count == 2, let count = Int(words[0]) else { return part }
             return switch words[1] {
-            case "Weights": String(localized: "\(count) Weights")
-            case "Widths": String(localized: "\(count) Widths")
+            case "Weights": String(localized: "\(count.plain) Weights")
+            case "Widths": String(localized: "\(count.plain) Widths")
             case "Style" where count == 1: String(localized: "1 Style")
-            case "Styles": String(localized: "\(count) Styles")
+            case "Styles": String(localized: "\(count.plain) Styles")
             default: part
             }
         }.joined(separator: " · ")
