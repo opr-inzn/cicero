@@ -369,16 +369,34 @@ extension AppModel: SyncHost {
         Task {
             defer { syncOptions.pendingClick = false }
             await runSync(.exchange)
-            guard canStartSync, syncOn, syncStatus == .on, root == sharedRoot, !sync.retry, !sync.blocked else {
-                guard !sync.removing, !sync.removalNotice else { return }
-                return showToast(String(localized: "Cicero couldn’t sync first. Try again when sync is up to date."))
-            }
-            guard let current = sync.macs.first(where: { $0.device == mac.device }) else { return }
-            confirmRemoval(current, root: root)
+            guard let current = await removalTarget(mac, root: root) else { return }
+            await confirmRemoval(current, root: root)
         }
     }
 
-    private func confirmRemoval(_ mac: LibrarySync.Mac, root: String) {
+    private func removalTarget(_ mac: LibrarySync.Mac, root: String) async -> LibrarySync.Mac? {
+        let idle = await sync.waitForFontWork { self.isWorking || self.job != nil || self.syncBusy }
+        guard !Task.isCancelled, !sync.removing, !sync.removalNotice else { return nil }
+        guard syncOn, sharedRoot == root else {
+            showToast(String(localized: "The list of Macs changed. Check it and try again."))
+            return nil
+        }
+        guard idle, canStartSync else {
+            showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done."))
+            return nil
+        }
+        guard syncStatus == .on, !sync.retry, !sync.blocked else {
+            showToast(String(localized: "Cicero couldn’t sync first. Try again when sync is up to date."))
+            return nil
+        }
+        guard let current = sync.macs.first(where: { $0.device == mac.device }) else {
+            showToast(String(localized: "The list of Macs changed. Check it and try again."))
+            return nil
+        }
+        return current
+    }
+
+    private func confirmRemoval(_ mac: LibrarySync.Mac, root: String) async {
         guard let service = sync.service else { return }
         let access: String
         if ActivationEngine.cloudService(ofPath: root) == .iCloudDrive {
@@ -394,16 +412,12 @@ extension AppModel: SyncHost {
         alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\r"
         alert.addButton(withTitle: String(localized: "Remove")).hasDestructiveAction = true
         guard alert.runModal() == .alertSecondButtonReturn else { return }
-        guard canStartSync, syncOn, syncStatus == .on, root == sharedRoot, sync.macs.contains(mac) else {
-            return showToast(String(localized: "The list of Macs changed. Check it and try again."))
-        }
+        guard let current = await removalTarget(mac, root: root), sync.service === service else { return }
         sync.busy = true
-        Task {
-            let removed = await service.removeMac(mac.id, root: root)
-            sync.busy = false
-            if !removed { showToast(String(localized: "Couldn’t remove “\(mac.name)” from sync. Check the shared folder and try again.")) }
-            await runSync(.exchange)
-        }
+        let removed = await service.removeMac(current.id, root: root)
+        sync.busy = false
+        if !removed { showToast(String(localized: "Couldn’t remove “\(mac.name)” from sync. Check the shared folder and try again.")) }
+        await runSync(.exchange)
     }
 
     var removalMessage: String {

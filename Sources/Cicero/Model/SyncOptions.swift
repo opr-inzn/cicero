@@ -382,12 +382,12 @@ extension AppModel {
         let destination = syncOptions.selected?.folder, share = syncOptions.share, selected = syncOptions.selected?.id
         syncOptions.pendingClick = true
         Task {
-            defer { syncOptions.pendingClick = false }
             while transientSyncBlock {
-                if sync.question != nil || syncOptions.working != nil { return }
+                if sync.question != nil || syncOptions.working != nil { break }
                 if syncBusy && !sync.controlsBusy { await sync.waitForExchange() }
                 else { try? await Task.sleep(for: .milliseconds(40)) }
             }
+            syncOptions.pendingClick = false
             guard destination == syncOptions.selected?.folder, selected == syncOptions.selected?.id, share == syncOptions.share,
                   current == data.fontLibrary, on == syncOn, syncStatus == status, canStartSync, syncOptions.working == nil else { return }
             action()

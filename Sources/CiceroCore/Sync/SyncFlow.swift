@@ -71,6 +71,15 @@ extension UserData {
     @ObservationIgnored private var waitingForExchange = [CheckedContinuation<Void, Never>]()
     public var controlsBusy: Bool { busy && (!quietExchange || showingProgress || providerStalled) }
 
+    public func waitForFontWork(timeout: Duration = .seconds(10), while busy: () -> Bool) async -> Bool {
+        let deadline = SuspendingClock.now.advanced(by: timeout)
+        while busy() {
+            guard SuspendingClock.now < deadline, !Task.isCancelled else { return false }
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        return !Task.isCancelled
+    }
+
     public func waitForExchange() async {
         guard quietExchange else { return }
         await withCheckedContinuation { waitingForExchange.append($0) }

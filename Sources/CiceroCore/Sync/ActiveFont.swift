@@ -47,9 +47,15 @@ extension StoredSync {
     }
 
     mutating func rememberQuestion(enabled: Bool) {
-        guard let seenActive else { return }
-        let requests = session.state.activeFonts.filter {
-            $0.on && $0.stamp.device != session.device && seenActive[$0.style] != $0.stamp && approvedActive?[$0.style] != $0.stamp
+        guard seenActive != nil else { return }
+        var requests = [ActiveFont]()
+        for edit in session.state.activeFonts where edit.stamp.device != session.device && seenActive?[edit.style] != edit.stamp {
+            if session.state.removed(edit.stamp.device) {
+                seenActive?[edit.style] = edit.stamp
+                approvedActive?[edit.style] = nil
+            } else if edit.on && approvedActive?[edit.style] != edit.stamp {
+                requests.append(edit)
+            }
         }
         let ask = ActiveFont.asks(ActiveFont.families(requests), preference: enabled)
         var waiting = [String: SyncStamp]()

@@ -24,6 +24,7 @@ extension AppModel {
                 return
             }
             model.activeSync = enabled
+            model.pendingActiveEdits = []
             model.activePrompt = []
             model.heldActive = []
             model.checkedActive = []
@@ -41,6 +42,7 @@ extension AppModel {
 
     func followActive(approved: Bool = false, dismiss: Bool = false, retryOff: Bool = false) {
         guard syncOn, activeSync, scannedShared, let root = sharedRoot, let service = sync.service else { return }
+        if !dismiss && !approved && !retryOff && activeScan == sharedScan && checkedActive == pendingActiveEdits.subtracting(heldActive) { return }
         if activeChecks > 0 && !dismiss && !approved {
             activeCheckAgain = true
             activeRetryOff = activeRetryOff || retryOff
@@ -65,6 +67,7 @@ extension AppModel {
                     return
                 }
                 model.activePrompt = []
+                model.pendingActiveEdits.subtract(answer)
                 model.checkedActive = []
                 model.scheduleSync()
                 return
@@ -144,6 +147,8 @@ extension AppModel {
             done.removeAll { incomplete.contains($0) }
             if !done.isEmpty {
                 if await service.consumeActive(done, root: root) {
+                    model.pendingActiveEdits.subtract(done)
+                    model.checkedActive.subtract(done)
                     model.heldActive.subtract(done)
                     model.pendingOffStyles.subtract(done.map(\.style))
                 }

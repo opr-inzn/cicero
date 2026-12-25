@@ -15,7 +15,7 @@ extension AppModel {
         if syncOn, let service = sync.service {
             activeSync = await service.activeEnabled
             let changes = await service.activeChanges
-            hasActiveChanges = !changes.isEmpty
+            pendingActiveEdits = Set(changes)
             pendingOffStyles = Set(changes.filter { !$0.on }.map(\.style))
             if !hasActiveChanges {
                 activePrompt = []
@@ -26,7 +26,7 @@ extension AppModel {
             versionDevice = await service.deviceID
             (decisions, versionsExchanged, versionUpload) = await service.versionStatus
         } else {
-            hasActiveChanges = false
+            pendingActiveEdits = []
             pendingOffStyles = []
             blockedActiveOff = false
             checkedActive = []

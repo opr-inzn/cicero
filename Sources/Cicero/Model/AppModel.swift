@@ -97,7 +97,8 @@ final class AppModel {
     @ObservationIgnored var activeChecks = 0
     @ObservationIgnored var activeCheckAgain = false
     @ObservationIgnored var activeRetryOff = false
-    @ObservationIgnored var hasActiveChanges = false
+    @ObservationIgnored var pendingActiveEdits = Set<ActiveFont>()
+    var hasActiveChanges: Bool { !pendingActiveEdits.isEmpty }
     @ObservationIgnored var blockedActiveOff = false
     @ObservationIgnored var pendingOffStyles = Set<String>()
     @ObservationIgnored var activeScan = -1
