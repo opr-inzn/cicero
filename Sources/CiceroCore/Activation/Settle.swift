@@ -100,11 +100,15 @@ extension ActivationEngine {
                     let promoted = waveOn.map(\.path).filter { confirmedOn.contains($0) && updated.temporary[$0] != nil }
                     let stuck = await endSessionRegistrations(for: promoted, records: &updated, failed: &failed)
                     confirmedOn.subtract(stuck)
-                    let undoCopies = stuck.filter { !records.inPlace.contains($0) && updated.office[$0] != nil }
-                    if !undoCopies.isEmpty {
-                        var undone = Set<String>()
-                        try await settleOff(waveOn.filter { undoCopies.contains($0.path) }, records: &updated,
-                                            confirmedOff: &undone, failed: &failed)
+                    // Releasing the session again after removing the new copy could leave the font off.
+                    let undoCopies = stuck.compactMap { path -> RemovedOfficeItem? in
+                        guard records.office[path] == nil, let copy = updated.office[path] else { return nil }
+                        return RemovedOfficeItem(source: path, copy: copy, wasOn: true, replacing: false)
+                    }
+                    for outcome in try await removeOfficeBatch(undoCopies) where outcome.removed {
+                        let path = outcome.item.source
+                        updated.office[path] = nil
+                        if !records.inPlace.contains(path) { updated.inPlace.remove(path) }
                     }
                     newlyActivated.formUnion(confirmedOn.subtracting(beforeOn).subtracting(alreadyOn))
                     done += waveOn.count
