@@ -238,7 +238,7 @@ extension ActivationEngine {
                 }
             }
             if syncing, var memory = updated.sharedActivations[path] {
-                memory.until = Date().addingTimeInterval(86400)
+                memory.disappeared(at: Date())
                 updated.sharedActivations[path] = memory
             }
             updated.office[path] = nil
@@ -306,7 +306,20 @@ public struct SharedActivation: Codable, Equatable, Sendable {
         self.until = until
     }
 
-    public func matching(_ candidates: [String: Set<String>], at date: Date) -> String? {
+    private var missingSince: Date?
+
+    mutating func disappeared(at date: Date) {
+        missingSince = date
+        until = date.addingTimeInterval(3600)
+    }
+
+    public func matching(_ candidates: [String: Set<String>], replacing old: String, at date: Date) -> String? {
+        guard let missingSince, date >= missingSince, date.timeIntervalSince(missingSince) < 3600 else { return nil }
+        let folder = (old as NSString).deletingLastPathComponent
+        return matching(candidates.filter { ($0.key as NSString).deletingLastPathComponent == folder }, at: date)
+    }
+
+    func matching(_ candidates: [String: Set<String>], at date: Date) -> String? {
         guard until > date, !faces.isEmpty else { return nil }
         let matches = candidates.filter { $0.value == faces && excluded?.contains($0.key) != true }
         return matches.count == 1 ? matches.keys.first : nil
