@@ -236,11 +236,11 @@ extension ActivationEngine {
     }
 
     private func registerOriginals(_ paths: [String], records: inout ActivationRecords) async -> Set<String> {
-        var failed = await registerAndConfirm(paths, scope: .persistent, originals: true)
-        guard !records.temporary.isEmpty else { return failed }
-        let accepted = paths.filter { records.temporary[$0] != nil && !failed.contains($0) }
+        let promoting: Set<String> = records.temporary.isEmpty ? [] : Set(paths.filter { records.temporary[$0] != nil })
+        var failed = await registerAndConfirm(paths, scope: .persistent, originals: true, promoting: promoting)
+        let accepted = promoting.subtracting(failed)
         guard !accepted.isEmpty else { return failed }
-        let retained = await endSessionRegistrations(for: accepted, records: &records, failed: &failed)
+        let retained = await endSessionRegistrations(for: Array(accepted), records: &records, failed: &failed)
         var rollback = retained
         var retry: [String] = []
         for path in accepted where !retained.contains(path) {
