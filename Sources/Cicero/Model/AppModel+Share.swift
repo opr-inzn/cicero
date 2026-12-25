@@ -79,7 +79,16 @@ extension AppModel {
         let locations = locations
         let known = await sync.service?.libraryID
         let id = await JoinOffer.identity(in: root)
-        let returning = joining && known != nil && (id == nil || known == id)
+        let damaged = await sync.service?.unreadableHistory == true
+        if joining && damaged {
+            let alert = NSAlert()
+            alert.messageText = String(localized: "Join without sharing personal fonts?")
+            alert.informativeText = String(localized: "Cicero couldn’t read this Mac’s sync history. Fonts in your Fonts folder will stay on this Mac.")
+            alert.addButton(withTitle: String(localized: "Cancel"))
+            alert.addButton(withTitle: String(localized: "Join"))
+            guard alert.runModal() == .alertSecondButtonReturn else { return false }
+        }
+        let returning = joining && (damaged || known != nil && (id == nil || known == id))
         let (result, failed) = await shareOffer(root: root, old: old, id: id, returning: returning)
         var keepCache = false
         defer {

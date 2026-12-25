@@ -151,6 +151,14 @@ public actor LibrarySync {
     public var hasRecord: Bool { stored != nil }
     public var deviceID: String? { stored?.session.device }
     private var returning: StoredSync?
+    public private(set) var unreadableHistory = false
+
+    private func clearHistory() {
+        removalNotice = false
+        returning = nil
+        unreadableHistory = false
+        SyncStore.forgetHistory(support)
+    }
     public var libraryID: UUID? { stored?.library ?? returning?.library }
     public var removalRoot: String? { stored?.removedHere == true ? stored?.lastFolder : nil }
     public private(set) var removalNotice = false
@@ -239,9 +247,12 @@ public actor LibrarySync {
         heldDate = nil
         removalNotice = false
         returning = nil
+        unreadableHistory = false
         switch SyncStore.load(for: data, support: support) {
         case .none:
             if isWhole { returning = SyncStore.history(support) }
+            _ = returning?.session.checkHardware(hardware)
+            unreadableHistory = returning == nil && SyncStore.hasHistory(support)
             (stored, status) = (nil, expectsRecord ? .problem(.needsJoin) : .off)
         case .damaged:
             (stored, status) = (nil, .problem(.needsJoin))
@@ -249,7 +260,10 @@ public actor LibrarySync {
             (stored, status) = (nil, .problem(.newerVersion))
         case .session(_, var stored):
             if let notice = stored.removalNotice {
-                if isWhole && stored.needsJoin { returning = stored }
+                if isWhole && stored.needsJoin {
+                    _ = stored.session.checkHardware(hardware)
+                    returning = stored
+                }
                 missingOnRemoval = stored.missingOnRemoval ?? 0
                 removalNotice = notice
                 (self.stored, status) = (nil, .off)
@@ -412,6 +426,7 @@ public actor LibrarySync {
         if let departing, let old = stored, departing.resolvingSymlinksInPath().path != library.resolvingSymlinksInPath().path {
             SyncFolder(library: departing).retire(old)
         }
+        clearHistory()
         (stored, recorded, isSaved, status) = (fresh, data, true, .on)
         return .started
     }
@@ -512,6 +527,7 @@ public actor LibrarySync {
             isSaved = false
             save()
             guard isSaved else { self.stored?.isOn = false; return .failed(.cantWrite) }
+            clearHistory()
             status = .on
             return .started
         }
@@ -525,6 +541,7 @@ public actor LibrarySync {
             isSaved = false
             save()
             guard isSaved else { self.stored?.isOn = false; return .failed(.cantWrite) }
+            clearHistory()
             status = .on
             return .started
         }
@@ -764,11 +781,7 @@ public actor LibrarySync {
         generation &+= 1
         save()
         guard isSaved else { return false }
-        if enabled {
-            removalNotice = false
-            returning = nil
-            SyncStore.forgetHistory(support)
-        }
+        if enabled && (returning != nil || removalNotice || unreadableHistory) { clearHistory() }
         if let leaving, let old = before?.stored, old.removedHere != true, old.library != stored?.library {
             SyncFolder(library: leaving).retire(old)
         }
@@ -1127,6 +1140,7 @@ extension LibrarySync {
         guard root == removalRoot, isSaved, before == nil, let stored = self.stored else { return false }
         var history = StoredSync(library: stored.library, session: stored.session)
         history.session.leave()
+        history.activeDisabled = stored.activeDisabled
         history.isOn = false
         history.needsJoin = true
         history.removalNotice = true
@@ -1181,6 +1195,15 @@ extension SyncState {
             }
         }
         votes.sort { ($0.entry.stamp, $0.target, $0.carrier) < ($1.entry.stamp, $1.target, $1.carrier) }
+        var direct = [String: [String: SyncStamp]]()
+        for vote in votes where vote.carrier == vote.entry.stamp.device {
+            if direct[vote.carrier]?[vote.target] == nil { direct[vote.carrier, default: [:]][vote.target] = vote.entry.stamp }
+        }
+        votes.removeAll { vote in
+            let sender = vote.entry.stamp.device
+            guard let own = direct[sender]?[vote.target], let reverse = direct[vote.target]?[sender] else { return false }
+            return reverse < own
+        }
         var accepted = [String: SyncEntry]()
         while let first = votes.first {
             let targets = Set(votes.map(\.target))

@@ -250,6 +250,10 @@ public enum ThisMac {
 }
 
 extension SyncStore {
+    static func hasHistory(_ support: URL) -> Bool {
+        !ActivationEngine.isAbsent(url("sync-return", support).path)
+    }
+
     static func history(_ support: URL) -> StoredSync? {
         guard case .session(_, let record) = read("sync-return", support: support), record.removalNotice == true else { return nil }
         return record

@@ -123,7 +123,7 @@ private struct SidebarSyncButton: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: symbol).frame(width: 17)
-                if model.sync.removalNotice { Text("Removed from sync") }
+                if model.sync.removalNotice { Text("Removed from sync").lineLimit(1) }
                 else { Text(state == .problem || model.activePrompt.isEmpty ? state.title(in: model.data.fontLibraryPath) : String(localized: "New active fonts")).lineLimit(1) }
             }
             .font(.callout)

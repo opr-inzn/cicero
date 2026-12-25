@@ -32,6 +32,7 @@ extension AppModel: SyncHost {
     }
 
     var syncDetail: String? {
+        if sync.removalNotice { return removalMessage }
         if let path = waitingForLibrary {
             return String(localized: "Waiting for Cicero’s Library to arrive in “\((SyncPlace.displayPath(path) as NSString).lastPathComponent)”.")
         }
@@ -368,8 +369,10 @@ extension AppModel: SyncHost {
         Task {
             defer { syncOptions.pendingClick = false }
             await runSync(.exchange)
-            guard canStartSync, syncOn, syncStatus == .on, root == sharedRoot, !sync.retry, !sync.blocked,
-                  let current = sync.macs.first(where: { $0.device == mac.device }) else { return }
+            guard canStartSync, syncOn, syncStatus == .on, root == sharedRoot, !sync.retry, !sync.blocked else {
+                return showToast(String(localized: "Cicero couldn’t sync first. Try again when sync is up to date."))
+            }
+            guard let current = sync.macs.first(where: { $0.device == mac.device }) else { return }
             confirmRemoval(current, root: root)
         }
     }
@@ -379,8 +382,8 @@ extension AppModel: SyncHost {
         let access: String
         if ActivationEngine.cloudService(ofPath: root) == .iCloudDrive {
             access = String(localized: "To cut its access to the files, sign it out of iCloud too.")
-        } else if SyncPlace.providerName(for: root) == "Dropbox" {
-            access = String(localized: "To cut its access to the files, sign it out of Dropbox too.")
+        } else if let provider = SyncPlace.providerName(for: root) {
+            access = String(localized: "To cut its access to the files, sign it out of \(provider) too.")
         } else {
             access = String(localized: "To cut its access to the files, stop sharing this folder with it.")
         }
