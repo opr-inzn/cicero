@@ -2578,7 +2578,8 @@ extension AppModel {
                 clearedSystem = true
             } catch SystemFontCaches.Failure.cancelled {
             } catch {
-                warnings.append(String(localized: "Couldn’t clear the macOS font caches"))
+                let warning = String(localized: "Couldn’t clear the macOS font caches")
+                if !warnings.contains(warning) { warnings.append(warning) }
             }
         }
         // Clearing them makes macOS forget the fonts Cicero uses where they are, for good or for a while: on again.
