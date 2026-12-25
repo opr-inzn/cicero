@@ -995,7 +995,7 @@ final class AppModel {
             data = updated
             applyingImportData = false
             store.save(data)
-            if syncOpening != nil { scheduleSync() }
+            if syncOpening != nil, sync.changed(from: oldValue, to: data) { scheduleSync() }
             keepListSettings()
             if data.records != oldValue.records { store.flushAsync() }
             if data.sidebar != oldValue.sidebar { unfilteredFontRowsCache = nil }
