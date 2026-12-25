@@ -328,7 +328,7 @@ struct SamplePair: View, Equatable {
         let features: [FeatureSetting]
     }
 
-    nonisolated struct Found: @unchecked Sendable {
+    nonisolated struct Found: Sendable {
         var pairs: [String: Images] = [:]
         var figureSamples: [String: FeatureSample] = [:]
         var figures: [FigureKey: Images] = [:]
@@ -506,11 +506,7 @@ final class FeatureSampleStore {
             try? await Task.sleep(for: timeout)
             end.finish()
         }
-        await withTaskCancellationHandler {
-            for await _ in ended {}
-        } onCancel: {
-            end.finish()
-        }
+        for await _ in ended {}
         done.cancel()
         timer.cancel()
     }
@@ -686,7 +682,6 @@ struct PanelAnchor: NSViewRepresentable {
     }
 }
 
-@MainActor
 final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
     private let anchors = NSMapTable<NSString, NSView>.strongToWeakObjects()
     private var shownID: String?

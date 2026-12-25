@@ -433,8 +433,8 @@ nonisolated enum FontListColumn: Hashable, Identifiable, Sendable {
         if case .series = self { true } else { false }
     }
 
-    var isSingleSet: Bool {
-        if case .characterSet = self { true } else { false }
+    var isCoverage: Bool {
+        if case .characterSet = self { true } else { isSeries }
     }
 
     var isStandard: Bool {
@@ -499,9 +499,9 @@ struct FontList: View {
 
     var body: some View {
         let columns = shownColumns
-        let showsCoverage = columns.contains { $0.isSeries || $0.isSingleSet }
+        let showsCoverage = columns.contains { $0.isCoverage }
         let sort = model.shownSort.map { columns.contains($0) ? $0 : .name }
-        let sortsByCoverage = sort.map { $0.isSeries || $0.isSingleSet } ?? false
+        let sortsByCoverage = sort.map { $0.isCoverage } ?? false
         let (rows, families) = model.fontRows(sortedBy: sort.map(model.sortOrder) ?? [], coverageColumns: sortsByCoverage ? sort.map { [$0] } ?? [] : [])
         let isEmpty = rows.isEmpty && model.hasScanned
         let availableWidth = self.availableWidth
@@ -741,7 +741,7 @@ struct FontList: View {
     private func expand(_ family: Family) {
         expandedIDs.insert(family.id)
         FontLoader.shared.prefetch(family.faces.map(\.face))
-        if shownColumns.contains(where: { $0.isSeries || $0.isSingleSet }) {
+        if shownColumns.contains(where: { $0.isCoverage }) {
             model.loadCoverage(for: family)
         }
     }
@@ -1075,7 +1075,7 @@ struct FontList: View {
         .contentShape(.rect)
         .overlay(alignment: .bottom) { Divider() }
         .contextMenu {
-            ForEach(allColumns.filter { $0.canHide && ![.added, .format].contains($0) && !$0.isSeries && !$0.isSingleSet }) { column in
+            ForEach(allColumns.filter { $0.canHide && ![.added, .format].contains($0) && !$0.isCoverage }) { column in
                 toggle(column)
             }
             toggle(.added)

@@ -70,18 +70,15 @@ nonisolated struct SampleGlyphRun: Codable, Hashable, Sendable {
     }
 }
 
-struct SampleClip: Codable {
-    let text: String
-    let glyphs: [SampleGlyphRun]
-
-    init(text: String, glyphs: [SampleGlyphRun]) {
-        self.text = text
-        self.glyphs = glyphs
-    }
-
+extension SampleClip {
     init(text: String, glyph: SampleGlyph?) {
         self.init(text: text, glyphs: glyph.map { [SampleGlyphRun(location: 0, glyph: $0)] } ?? [])
     }
+}
+
+struct SampleClip: Codable {
+    let text: String
+    let glyphs: [SampleGlyphRun]
 
     var data: Data? { text.isEmpty && glyphs.isEmpty ? nil : try? JSONEncoder().encode(self) }
 

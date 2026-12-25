@@ -237,7 +237,7 @@ extension AppModel {
         let readFolders = readFolders
         let totalCount = urls.count
         Task {
-            let classified = await Task.detached(priority: .userInitiated) { () -> (folders: [URL], files: [String], seen: Set<String>, documents: [URL], webFonts: Set<String>) in
+            let (folders, files, seenFiles, documents, webFonts) = await Task.detached(priority: .userInitiated) { () -> (folders: [URL], files: [String], seen: Set<String>, documents: [URL], webFonts: Set<String>) in
                 let realFolders = readFolders.compactMap { folder in Self.realPath(folder).map { (folder, $0) } }
                 let lookup = PathLookup(addedFiles: [], libraryPaths: [], folders: readFolders, realFolders: realFolders)
                 let fm = FileManager.default
@@ -264,11 +264,6 @@ extension AppModel {
                 }
                 return (folders, files, seen, documents, webFonts)
             }.value
-            let folders = classified.folders
-            let files = classified.files
-            let seenFiles = classified.seen
-            let documents = classified.documents
-            let webFonts = classified.webFonts
             if let document = documents.first { findFonts(in: document) }
             guard !folders.isEmpty || !files.isEmpty else {
                 guard documents.isEmpty, imports.isEmpty else { return }

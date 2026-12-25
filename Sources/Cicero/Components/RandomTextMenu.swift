@@ -30,9 +30,7 @@ struct RandomTextMenu: View {
     }
 
     private func fetch(_ language: String) {
-        let place = place, wholeParagraph = wholeParagraph, current = current, apply = apply, showMessage = showMessage
         guard let asked = current() else { return }
-        let sources = SampleSources.shared
         sources.start(at: place) {
             do {
                 let article = try await sources.article(in: language)

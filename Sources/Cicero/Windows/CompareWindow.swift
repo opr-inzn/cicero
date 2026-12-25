@@ -252,10 +252,8 @@ private struct CompareSample: Identifiable {
     init(_ entry: CompareEntry, family: Family, text: String, size: Double, model: AppModel) {
         self.family = family
         id = entry.id
-        let chosen = Self.chosenStyle(of: entry, in: family)
         face = Self.face(for: entry, in: family)
-        let weight = chosen?.face.styleWeight ?? face.face.styleWeight
-        let font = FontLoader.shared.font(face.face, size: size, weight: weight, variations: model.variations(for: family, face: face.id))
+        let font = FontLoader.shared.font(face.face, size: size, weight: face.face.styleWeight, variations: model.variations(for: family, face: face.id))
         line = TextLine(PreviewVariable.filled(text, family: family.name, face: face.face), font: font, kerning: 0)
         letterAscent = max(line.inkAscent, (GlyphMetrics.ascenderHeight(of: font) ?? 0).rounded(.up))
         tintIndex = entry.tint % Self.tints.count
@@ -265,12 +263,8 @@ private struct CompareSample: Identifiable {
         samples.map(\.letterAscent).max() ?? 0
     }
 
-    static func chosenStyle(of entry: CompareEntry, in family: Family) -> LibraryFace? {
-        entry.style.flatMap { style in family.faces.first { $0.id == style } }
-    }
-
     static func face(for entry: CompareEntry, in family: Family) -> LibraryFace {
-        chosenStyle(of: entry, in: family) ?? family.regular
+        entry.style.flatMap { style in family.faces.first { $0.id == style } } ?? family.regular
     }
 }
 

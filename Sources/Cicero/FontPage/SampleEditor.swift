@@ -177,10 +177,6 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         let font: CTFont
         let former: CTFont
         let text: String
-
-        static func == (a: Marks, b: Marks) -> Bool {
-            CFEqual(a.font, b.font) && CFEqual(a.former, b.former) && a.text == b.text
-        }
     }
 
     struct GlyphStyle: Equatable {
@@ -212,10 +208,6 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
 
         var raise: CGFloat {
             (lineHeight - CTFontGetAscent(font).rounded() - CTFontGetDescent(font).rounded()) / 2
-        }
-
-        static func == (a: Style, b: Style) -> Bool {
-            CFEqual(a.font, b.font) && a.kerning == b.kerning && a.lineHeight == b.lineHeight && a.alignment == b.alignment
         }
     }
 

@@ -401,8 +401,8 @@ struct CiceroCommands: Commands {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
-    @MainActor static var launchModel: AppModel?
-    @MainActor static var launchUpdates: Updates?
+    static var launchModel: AppModel?
+    static var launchUpdates: Updates?
     var model: AppModel? {
         didSet { flush() }
     }
@@ -492,7 +492,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 }
 
-@MainActor
 enum BrowserZoom {
     static let listSteps: [Double] = [12, 14, 17, 20, 24, 28, 32, 40, 48, 56, 64, 72, 84, 96]
     static let gridSteps: [Double] = [24, 28, 32, 40, 48, 56, 64, 72, 84, 96, 120, 144, 168, 200]
@@ -513,7 +512,6 @@ enum BrowserZoom {
     static func smaller(than size: Double, in steps: [Double]) -> Double? { steps.last { $0 < size - 0.5 } }
 }
 
-@MainActor
 final class MenuTargets {
     static let shared = MenuTargets()
     private(set) var focusSearch: FocusSearchAction?

@@ -667,12 +667,10 @@ struct ValueField: View {
     }
 
     private static func formatted(_ value: Double, step: Double) -> String {
-        let decimals = step < 0.1 ? 2 : step < 1 ? 1 : 0
-        return value.formatted(.number.grouping(.never).precision(.fractionLength(0...max(decimals, 1))))
+        return value.formatted(.number.grouping(.never).precision(.fractionLength(0...(step < 0.1 ? 2 : 1))))
     }
 }
 
-@MainActor
 private final class FieldOutsideClicks {
     nonisolated(unsafe) private var monitor: Any?
 
@@ -1298,7 +1296,6 @@ private struct PreviewOptions: View {
     }
 }
 
-@MainActor
 private final class PreviewFieldController {
     weak var field: NSTextField?
     var lastSelection: NSRange?
@@ -1447,7 +1444,6 @@ private struct PreviewTextField: NSViewRepresentable {
         }
     }
 
-    @MainActor
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: PreviewTextField
         weak var field: NSTextField?

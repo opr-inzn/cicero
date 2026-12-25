@@ -1,7 +1,6 @@
 import AppKit
 import CiceroCore
 
-@MainActor
 enum LaunchWait {
     static let quietly: Duration = .seconds(1)
     private(set) static var showedMessage = false

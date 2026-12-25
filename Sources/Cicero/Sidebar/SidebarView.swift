@@ -317,8 +317,6 @@ private struct SidebarContent: View {
                     switch section {
                     case .sets:
                         drag.afterDrag {
-                            var transaction = Transaction(animation: nil)
-                            transaction.disablesAnimations = true
                             withTransaction(transaction) { model.moveFolderRows(source, to: destination, shown: shownRows) }
                         }
                     case .folders:
@@ -640,7 +638,7 @@ private struct SidebarRowMenu: View {
             default: return false
             }
         case .files:
-            return !rows.filter { model.canExport($0.item) }.isEmpty || !revealed(rows).isEmpty
+            return rows.contains { model.canExport($0.item) } || !revealed(rows).isEmpty
         case .hide:
             return rows.contains { $0.canHide && model.isVisible($0.key) }
         case .destructive:
@@ -1730,11 +1728,9 @@ final class SidebarDrag {
             pendingDrop = dropped
             // Only once the drag is over: AppKit closes the dragged rows' gap by the rows as they were, and crashes if they changed before.
             DispatchQueue.main.async { [weak self] in
-                MainActor.assumeIsolated {
-                    let run = self?.pendingDrop
-                    self?.pendingDrop = nil
-                    run?()
-                }
+                let run = self?.pendingDrop
+                self?.pendingDrop = nil
+                run?()
             }
         }
         let rows = session == nil || handled != nil ? [] : rows.filter(\.canHide)

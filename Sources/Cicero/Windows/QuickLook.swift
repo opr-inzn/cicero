@@ -284,8 +284,6 @@ private final class QuickLookTitleButton: NSButton {
 
     required init?(coder: NSCoder) { nil }
 
-    override var isFlipped: Bool { true }
-
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     @objc private func clicked() { perform() }

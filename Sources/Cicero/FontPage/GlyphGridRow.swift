@@ -152,7 +152,6 @@ private struct SquareRowLayout: Layout {
     }
 }
 
-@MainActor
 final class CellPopover: NSObject, NSPopoverDelegate {
     static let shared = CellPopover()
 

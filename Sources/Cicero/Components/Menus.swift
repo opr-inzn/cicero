@@ -181,18 +181,15 @@ private struct FolderMembershipMenuItems: View {
     }
 }
 
-struct StyleMenu: View {
-    let styles: [(family: Family, face: LibraryFace)]
-    let model: AppModel
-
+extension StyleMenu {
     init(family: Family, faces: [LibraryFace], model: AppModel) {
         self.init(styles: faces.map { (family, $0) }, model: model)
     }
+}
 
-    init(styles: [(family: Family, face: LibraryFace)], model: AppModel) {
-        self.styles = styles
-        self.model = model
-    }
+struct StyleMenu: View {
+    let styles: [(family: Family, face: LibraryFace)]
+    let model: AppModel
 
     var body: some View {
         let faces = styles.map(\.face)

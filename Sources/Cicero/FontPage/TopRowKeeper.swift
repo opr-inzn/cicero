@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-@MainActor
 final class TopRowKeeper {
     nonisolated static let space = "fontPageContent"
     var scrollTo: ((CGFloat) -> Void)?

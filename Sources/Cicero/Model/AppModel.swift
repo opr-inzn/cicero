@@ -1248,9 +1248,7 @@ final class AppModel {
             #endif
             if !name.isEmpty {
                 let match: Family? = if let cached = self.loweredNameCache, cached.fingerprint == self.shownLibrary.fingerprint {
-                    cached.map[name].flatMap { ids in
-                        ids.count == 1 ? families.first { $0.id == ids[0] } : families.first { ids.contains($0.id) }
-                    }
+                    cached.map[name].flatMap { ids in families.first { ids.contains($0.id) } }
                 } else {
                     families.first { $0.name.lowercased() == name }
                 }
@@ -1834,13 +1832,13 @@ nonisolated final class SavedLibraryRead: @unchecked Sendable {
         }
     }
 
-    nonisolated func wait() -> Library? {
+    func wait() -> Library? {
         done.wait()
         done.signal()
         return library
     }
 
-    nonisolated func finished() async {
+    func finished() async {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async { [self] in
                 _ = wait()
