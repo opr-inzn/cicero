@@ -123,6 +123,12 @@ public struct Library: Sendable {
             }
         }
     }
+    public func faces(inFiles paths: Set<String>) -> [LibraryFace] {
+        families.flatMap(\.faces).flatMap { face in
+            (paths.contains(face.face.path) ? [face] : []) + face.copies.filter { paths.contains($0.face.path) }.map(\.libraryFace)
+        }
+    }
+
     public func replaced(_ path: String, since previous: Library) -> Bool {
         guard let current = sharedStamps[path], !unreadableFiles.contains(path) else { return false }
         if let old = previous.sharedStamps[path] { return current != old }

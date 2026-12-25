@@ -561,8 +561,15 @@ extension ActivationRunner {
 
 extension ActivationRunner {
     @concurrent
-    public static func importPlan(targets: Set<String>, outgoing: Set<String>, placed: [String: String], leftovers: [String: String] = [:], known: Set<String> = []) async
+    public static func importPlan(targets: Set<String>, outgoing: Set<String>, placed: [String: String], leftovers: [String: String] = [:], known: Set<String> = [], library: Library? = nil) async
         -> (wishes: [String: UnsettledEntry], cleanup: [ActivationCleanup], skipped: Set<String>) {
+        var targets = targets
+        if let library, !outgoing.isEmpty {
+            let takingOver = Set(outgoing.compactMap { placed[$0] }).subtracting(targets)
+            if !takingOver.isEmpty {
+                targets.formUnion(library.faces(inFiles: takingOver).filter(\.canActivate).map(\.face.path))
+            }
+        }
         var wishes = await UnsettledEntry.capture(targets, wantOn: true)
         var cleanup: [ActivationCleanup] = [], skipped = Set<String>()
         let origins = outgoing.subtracting(targets)
