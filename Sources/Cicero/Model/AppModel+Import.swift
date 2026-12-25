@@ -229,7 +229,7 @@ extension AppModel {
             if !onFromApp.isEmpty {
                 let off = await model.engine.deactivate(onFromApp, records: model.data.records)
                 model.data.records = off.records
-                if !off.failed.isEmpty { warnings.append(off.message + ".") }
+                if !off.failed.isEmpty { warnings.append(off.message.withFullStop) }
             }
             let input = model.scanInput
             let scanned = try? await model.scanner.scan(input) { progress in
@@ -299,7 +299,7 @@ extension AppModel {
                 if on.failed.isEmpty {
                     on.message = FontNames.describe(named).map { String(localized: "\($0) activated") } ?? ""
                 } else {
-                    warnings.append(on.message + ".")
+                    warnings.append(on.message.withFullStop)
                     on.message = ""
                 }
                 model.finish(on, operation: operation, undo: model.undo(restoring: named, result: on, records: records))

@@ -1414,7 +1414,7 @@ final class AppModel {
     static let undoTime = Duration.seconds(6)
 
     func showToast(_ message: String, undo: (() -> Void)? = nil) {
-        let message = message.isEmpty || ".!?…".contains(message.last!) ? message : message + "."
+        let message = message.withFullStop
         if importing != nil || earlierImportPrompt != nil {
             if undo != nil || !heldToasts.contains(where: { $0.message == message && $0.undo == nil }) { heldToasts.append((message, undo)) }
             return
@@ -1874,4 +1874,8 @@ nonisolated final class SavedLibraryRead: @unchecked Sendable {
             }
         }
     }
+}
+
+extension String {
+    var withFullStop: String { isEmpty || ".!?…".contains(last!) ? self : self + "." }
 }

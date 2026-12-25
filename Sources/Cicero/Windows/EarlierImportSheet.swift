@@ -107,14 +107,14 @@ struct EarlierImportSheet: View {
                 }
             }
             task = nil
-            if let (copied, warning) = copied {
+            if let (copied, warnings) = copied {
                 let library = model.data.installsIntoFontLibrary
                 let message = switch copied {
                 case 0: library ? String(localized: "FontExplorer X’s fonts were in Cicero’s Library already") : String(localized: "FontExplorer X’s fonts were in your Fonts folder already")
                 case 1: library ? String(localized: "Copied 1 font file into Cicero’s Library") : String(localized: "Copied 1 font file into your Fonts folder")
                 default: library ? String(localized: "Copied \(copied.plain) font files into Cicero’s Library") : String(localized: "Copied \(copied.plain) font files into your Fonts folder")
                 }
-                model.showToast(message + warning)
+                model.showToast(([message] + warnings).map(\.withFullStop).joined(separator: " "))
             }
             dismiss()
         }

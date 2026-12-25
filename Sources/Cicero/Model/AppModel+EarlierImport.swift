@@ -65,7 +65,7 @@ extension AppModel {
         data.records.inPlace.contains(face.face.path) || face.state.source == .otherApp
     }
 
-    func copyEarlierImport(_ prompt: EarlierImportPrompt, stage: @escaping @Sendable (ImportStage) -> Void) async -> (count: Int, warning: String)? {
+    func copyEarlierImport(_ prompt: EarlierImportPrompt, stage: @escaping @Sendable (ImportStage) -> Void) async -> (count: Int, warnings: [String])? {
         guard startJob(.copyingEarlierImport) else { return nil }
         defer { endJob(.copyingEarlierImport) }
         guard await saveSetupSnapshot(named: "Before Copying FontExplorer X’s Fonts", nothingWas: "copied") else { return nil }
@@ -117,13 +117,13 @@ extension AppModel {
         stage(.starting)
         let folder = prompt.folder
         let copied = Set(files)
-        var warning = ""
+        var warnings: [String] = []
         await enqueued { model in
             let on = model.library.faces(inFiles: copied).filter { model.isOnWhereItIs($0) }
             if !on.isEmpty {
                 let result = await model.engine.deactivate(on, records: model.data.records)
                 model.data.records = result.records
-                if !result.failed.isEmpty { warning += ". " + result.message }
+                if !result.failed.isEmpty { warnings.append(result.message) }
             }
             model.forgetFolders([folder.id])
             let input = model.scanInput
@@ -138,11 +138,11 @@ extension AppModel {
             if !copies.isEmpty {
                 let result = await model.engine.activate(copies, method: .inPlace, records: model.data.records)
                 model.data.records = result.records
-                if !result.failed.isEmpty { warning += ". " + result.message }
+                if !result.failed.isEmpty { warnings.append(result.message) }
             }
-            if scanned == nil, !wanted.isEmpty { warning += ". " + String(localized: "Couldn’t check which fonts were active") }
+            if scanned == nil, !wanted.isEmpty { warnings.append(String(localized: "Couldn’t check which fonts were active")) }
             model.rescan()
         }
-        return (installed.new.count, warning)
+        return (installed.new.count, warnings)
     }
 }
