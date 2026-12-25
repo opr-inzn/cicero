@@ -173,9 +173,13 @@ struct SyncSettings: View {
                         : "Something is still open or running in the main window. Finish it, then try again.")
                 }
             }
-            if problem == nil, model.syncIndicator == .fonts {
+            if problem == nil, model.syncIndicator == .fonts || model.data.pendingShare?.waiting == true {
                 LabeledContent("Fonts not downloaded") {
-                    Button("Download") { model.downloadOnlineOnlyFonts(in: DownloadScope(folder: WatchedFolder.fontLibraryID)) }
+                    Button("Download") {
+                        if let pending = model.data.pendingShare, pending.waiting {
+                            model.fetchSharedFonts(manual: Array(pending.needed))
+                        } else { model.downloadOnlineOnlyFonts(in: DownloadScope(folder: WatchedFolder.fontLibraryID)) }
+                    }
                 }
             }
             if problem != .folderMissing { LibrarySettingsRow() }
@@ -184,10 +188,11 @@ struct SyncSettings: View {
         Section {
             if let offer = model.data.pendingShare, !offer.paused {
                 LabeledContent {
-                    Button("Pause Sharing") { model.stopSharingFonts() }
+                    Button("Pause Sharing") { model.pauseSharingFonts() }
                 } label: {
-                    if let progress = model.transferProgress {
-                        Text("Sharing fonts: \(progress.done.plain) of \(progress.total.plain)")
+                    if model.transferProgress != nil || offer.done > 0 {
+                        let done = min(offer.total, max(offer.done, model.syncOptions.shareProgress))
+                        Text("Sharing fonts: \(done.plain) of \(offer.total.plain)")
                     } else if offer.waiting { Text("Waiting for fonts to download before sharing.") }
                     else { Text("Preparing to share fonts…") }
                 }
@@ -197,10 +202,10 @@ struct SyncSettings: View {
                         model.data.pendingShare?.paused = false
                         model.resumeShare()
                     }
-                    Button("Stop Sharing") { model.data.pendingShare = nil }
-                }.disabled(model.syncOptions.sharing != nil || model.transferProgress != nil)
+                    Button("Stop Sharing") { Task { _ = await model.finishShare(stopping: true) } }
+                }.disabled(model.syncOptions.sharing != nil || model.transferProgress != nil || setup.finishingShare)
             } else {
-                Button("Share This Mac’s Fonts…") {
+                Button("Share This Mac’s Fonts") {
                     guard let root = model.data.fontLibrary?.url else { return }
                     Task { _ = await model.prepareShare(in: root, joining: false) }
                 }.disabled(waiting)
@@ -364,7 +369,7 @@ struct SyncChoice: View {
             if model.sync.blocked { Text("Something is still open or running in the main window. Finish it, then try again.") }
             HStack {
                 Button("Cancel") {
-                    model.syncOptions.offer = nil
+                    model.discardShareOffer()
                     model.sync.question = nil
                     model.scheduleSync()
                 }.keyboardShortcut(.cancelAction)

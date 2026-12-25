@@ -11,8 +11,30 @@ public struct JoinOffer: Codable, Equatable, Sendable {
     private var downloads: Set<String>?
     private var completed: Int?
     private var trashed: Int?
-    private var digests: [String: Data]?
+    public private(set) var cacheID: UUID?
+    private(set) var shareID: UUID?
+    public var ending: Bool?
+    public var done: Int { sharedCount + movedToTrash + leftOut.count }
+    public var total: Int { done + paths.count }
+
+    func group(in support: URL) -> URL? {
+        shareID.map { support.appendingPathComponent("Cicero Duplicates " + $0.uuidString, isDirectory: true) }
+    }
+
+    public mutating func beginSharing() {
+        if shareID == nil { shareID = UUID() }
+    }
+
+    private static func cache(_ support: URL, id: UUID) -> URL {
+        support.appendingPathComponent("share-" + id.uuidString + ".json")
+    }
+
+    public func forgetCache(in support: URL) {
+        if let cacheID { try? FileManager.default.removeItem(at: Self.cache(support, id: cacheID)) }
+        if let group = group(in: support) { try? FileManager.default.removeItem(at: group.appendingPathExtension("count")) }
+    }
     public var leftOut: Set<String> { skipped ?? [] }
+    public var matchedPaths: Set<String> { Set(matches.values) }
     public var needed: Set<String> { downloads ?? [] }
     public var maximumTrash: Int { paths.subtracting(active).count }
     public var sharedCount: Int { completed ?? 0 }
@@ -30,11 +52,12 @@ public struct JoinOffer: Codable, Equatable, Sendable {
     var reads = 0
     var bytesRead: Int64 = 0
 
-    public static func files(in root: URL) throws -> [String] {
+    public static func files(in root: URL, local: Bool = false) throws -> [String] {
         let resolved = root.resolvingSymlinksInPath()
         let keys: [URLResourceKey] = [.isHiddenKey, .isDirectoryKey, .isRegularFileKey, .isPackageKey, .isSymbolicLinkKey]
         var error: Error?
         guard let walk = FileManager.default.enumerator(at: resolved, includingPropertiesForKeys: keys, options: [.skipsPackageDescendants], errorHandler: { _, cause in
+            if local { return true }
             error = cause
             return false
         }) else { throw CocoaError(.fileReadUnknown) }
@@ -42,7 +65,10 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         for case let file as URL in walk {
             try Task.checkCancellation()
             let name = file.lastPathComponent
-            let values = try file.resourceValues(forKeys: Set(keys))
+            guard let values = try? file.resourceValues(forKeys: Set(keys)) else {
+                if local { walk.skipDescendants(); continue }
+                throw CocoaError(.fileReadUnknown)
+            }
             if values.isDirectory == true {
                 if values.isHidden == true || values.isPackage == true || name.hasPrefix(".") || name == SyncFolder.name { walk.skipDescendants() }
                 continue
@@ -57,7 +83,8 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         return result
     }
 
-    public init(paths: Set<String>, former: String?, root: URL, active: Set<String>, library: Library? = nil, support: URL? = nil, previous: JoinOffer? = nil) throws {
+    public init(paths: Set<String>, former: String?, root: URL, active: Set<String>, library: Library? = nil, support: URL? = nil, previous: JoinOffer? = nil, libraryID: UUID? = nil) throws {
+        self.libraryID = libraryID ?? previous?.libraryID
         self.paths = paths
         self.former = former
         self.root = root
@@ -67,20 +94,30 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         var pending: [Data: [String]] = [:]
         var sizes = Set<Int64>(), names = Set<String>()
         var excluded = Set<String>(), hashes = [String: Data]()
-        let saved = support.flatMap { Self.originals(in: $0, former: former, root: root) } ?? [:]
+        shareID = previous?.shareID
+        cacheID = previous?.cacheID ?? UUID()
+        let cache = support.flatMap { directory in cacheID.map { Self.cache(directory, id: $0) } }
+        let cachedHashes = cache.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode([String: Data].self, from: $0) } ?? [:]
+        let saved = support.flatMap { Self.originals(in: $0, former: former, root: root, id: self.libraryID) } ?? [:]
         for path in paths.sorted() {
             try Task.checkCancellation()
             var info = stat()
-            guard lstat(path, &info) == 0, info.st_flags & UInt32(UF_IMMUTABLE | UF_APPEND | SF_IMMUTABLE | SF_APPEND) == 0,
+            guard FontFormat.isFontFile(path), !(path as NSString).lastPathComponent.hasPrefix("."),
+                  previous == nil || previous?.active.contains(path) == active.contains(path),
+                  lstat(path, &info) == 0, info.st_flags & UInt32(UF_IMMUTABLE | UF_APPEND | SF_IMMUTABLE | SF_APPEND) == 0,
                   access(path, R_OK) == 0, access((path as NSString).deletingLastPathComponent, W_OK) == 0,
                   let attributes = SharedFontStamp.Attributes(path),
-                  previous == nil || previous?.sources[path] == attributes else { excluded.insert(path); continue }
+                  previous == nil || previous?.sources[path]?.inode == attributes.inode else { excluded.insert(path); continue }
             let cached = library?.sharedStamps[path]
             let stamp: SharedFontStamp
-            if let digest = previous?.digests?[path], digest.count == 32 {
+            if let digest = cachedHashes[path], digest.count == 32, previous?.sources[path] == attributes {
                 stamp = SharedFontStamp(attributes: attributes, digest: digest)
             } else {
                 guard let current = SharedFontStamp(path, previous: cached) else { excluded.insert(path); continue }
+                if let previous, previous.sources[path] != attributes {
+                    guard cachedHashes[path] == current.digest || previous.sources[path]?.modified == attributes.modified &&
+                            previous.sources[path]?.size == attributes.size && cachedHashes[path] == nil else { excluded.insert(path); continue }
+                }
                 stamp = current
                 if cached?.attributes != stamp.attributes { reads += 1; bytesRead += stamp.size }
             }
@@ -135,12 +172,10 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         skipped = excluded.union(previous?.leftOut ?? [])
         self.paths.subtract(excluded)
         self.active.subtract(excluded)
-        if let previous {
-            let changed = self.active.symmetricDifference(previous.active.intersection(self.paths))
-            if !changed.isEmpty { throw CocoaError(.fileReadUnknown) }
-        }
         sources = sources.filter { self.paths.contains($0.key) }
-        digests = hashes
+        if let cache, cachedHashes != hashes {
+            try? JSONEncoder().encode(hashes).write(to: cache, options: .atomic)
+        }
         completed = previous?.completed
         trashed = previous?.trashed
         if !waiting {
@@ -160,13 +195,18 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         let root: String
         let hashes: [String: Data]
 
-        static func file(_ support: URL) -> URL { support.appendingPathComponent("private-copy.json") }
+        static func file(_ support: URL, _ id: UUID?) -> URL {
+            support.appendingPathComponent(id.map { "private-copy-" + $0.uuidString + ".json" } ?? "private-copy.json")
+        }
     }
 
-    private static func originals(in support: URL, former: String?, root: URL) -> [String: Data]? {
-        guard let former, let bytes = try? Data(contentsOf: OriginalFiles.file(support)),
+    private static func originals(in support: URL, former: String?, root: URL, id: UUID?) -> [String: Data]? {
+        guard let former else { return nil }
+        let file = OriginalFiles.file(support, id)
+        let keyed = id != nil && FileManager.default.fileExists(atPath: file.path)
+        guard let bytes = try? Data(contentsOf: keyed ? file : OriginalFiles.file(support, nil)),
               let saved = try? JSONDecoder().decode(OriginalFiles.self, from: bytes),
-              saved.folder == StoredSync.identity(former), saved.root == root.path else { return nil }
+              saved.folder == StoredSync.identity(former), keyed || saved.root == root.path else { return nil }
         return saved.hashes
     }
 
@@ -177,6 +217,32 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         guard !extra.isEmpty else { return }
         skipped = leftOut.union(extra)
         restrict(to: paths.subtracting(extra))
+    }
+
+    public func checked(active now: Set<String>, records: ActivationRecords) -> Self {
+        var next = self
+        var omitted = Set<String>()
+        for path in paths {
+            guard active.contains(path) == now.contains(path), let current = SharedFontStamp.Attributes(path),
+                  current == sources[path], access(path, R_OK) == 0 else { omitted.insert(path); continue }
+            var info = stat()
+            guard lstat(path, &info) == 0, info.st_flags & UInt32(UF_IMMUTABLE | UF_APPEND | SF_IMMUTABLE | SF_APPEND) == 0 else {
+                omitted.insert(path)
+                continue
+            }
+            if let match = matches[path] {
+                if active.contains(path) && (records.office[match] != nil || now.contains(match) || records.temporary[match] != nil) {
+                    omitted.insert(path)
+                    continue
+                }
+                guard let own = SharedFontStamp(path), SharedFontStamp(match) == own,
+                      LibraryScanner.isListed(match, in: root, includingHidden: false) else { omitted.insert(path); continue }
+            }
+        }
+        for (alias, first) in aliases where omitted.contains(first) { omitted.insert(alias) }
+        next.skipped = leftOut.union(omitted)
+        next.restrict(to: paths.subtracting(omitted))
+        return next
     }
 
     public func batch() -> Self {
@@ -192,7 +258,6 @@ public struct JoinOffer: Codable, Equatable, Sendable {
     private mutating func restrict(to selected: Set<String>) {
         paths = selected
         sources = sources.filter { selected.contains($0.key) }
-        digests = digests?.filter { selected.contains($0.key) }
         matches = matches.filter { selected.contains($0.key) }
         aliases = aliases.filter { selected.contains($0.key) }
         active.formIntersection(selected)
@@ -201,14 +266,17 @@ public struct JoinOffer: Codable, Equatable, Sendable {
 
     public func remaining(after batch: Self, placed: [String: String] = [:]) -> Self {
         var rest = self
-        rest.restrict(to: paths.subtracting(batch.paths))
+        var omitted = batch.leftOut
+        for (alias, first) in aliases where omitted.contains(first) { omitted.insert(alias) }
+        rest.skipped = leftOut.union(omitted)
+        rest.restrict(to: paths.subtracting(batch.paths).subtracting(omitted))
         for (file, first) in rest.aliases {
             if let target = placed[first] {
                 rest.matches[file] = target
                 rest.aliases[file] = nil
             }
         }
-        rest.completed = sharedCount + batch.paths.count
+        rest.completed = sharedCount + batch.paths.count - batch.trashCount
         rest.trashed = movedToTrash + batch.trashCount
         return rest
     }

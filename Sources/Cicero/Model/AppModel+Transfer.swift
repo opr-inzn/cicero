@@ -20,7 +20,9 @@ extension AppModel {
         var succeeded = false
         transferProgress = WorkProgress(done: 0, total: 1)
         transferCancelled = false
+        syncOptions.transferringShare = sharing != nil
         defer {
+            syncOptions.transferringShare = false
             transferTask = nil
             transferProgress = nil
             endJob(.movingFonts)
@@ -71,7 +73,10 @@ extension AppModel {
                     let task = Task { [engine, records, active] in
                         try await engine.transferFonts(paths, intoLibrary: intoLibrary, active: active, office: true, records: records, returning: returning, offer: offer) { done, total in
                             Task { @MainActor in
-                                if model.transferProgress != nil { model.transferProgress = WorkProgress(done: done, total: total) }
+                                if model.transferProgress != nil, sharing == nil || model.data.pendingShare == sharing {
+                                    model.transferProgress = WorkProgress(done: done, total: total)
+                                    if let sharing { model.syncOptions.shareProgress = max(model.syncOptions.shareProgress, sharing.done + done - paths.count) }
+                                }
                             }
                         }
                     }

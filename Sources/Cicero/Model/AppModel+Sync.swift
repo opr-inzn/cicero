@@ -421,7 +421,7 @@ extension AppModel: SyncHost {
             versionDevice = await sync.service?.deviceID
             publishOrigins()
         }
-        if action != .exchange, sync.question == nil { syncOptions.offer = nil }
+        if action != .exchange, sync.question == nil { discardShareOffer() }
         if wasOn && !syncOn { data.pendingShare = nil }
         if syncOn { resumeShare() }
         if action == .exchange, syncOn, !syncBusy, !sync.retry, !sync.blocked, syncStatus == .on {

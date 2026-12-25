@@ -19,9 +19,12 @@ extension AppModel {
             sharedDownloads.stopped = false
             heldFonts.removeAll()
         } else if sharedDownloads.stopped || !normalNetwork { return }
-        let paths = manual ?? unreadFonts.subtracting(heldFonts).sorted()
+        let share = data.pendingShare
+        let needed = share?.paused == false && share?.ending != true ? share?.needed ?? [] : []
+        let paths = manual ?? unreadFonts.union(needed).subtracting(heldFonts).sorted()
         guard !paths.isEmpty else { return }
         sharedManual = manual != nil
+        sharingDownload = !needed.isDisjoint(with: paths)
         sharedTask = Task { [weak self] in
             guard let self else { return }
             defer {
@@ -29,6 +32,7 @@ extension AppModel {
                 resumeFontMeasurements()
                 sharedTask = nil
                 sharedManual = false
+                sharingDownload = false
                 if !waitingForWindow { fetchSharedFonts() }
             }
             let online = await Task.detached { Reachability.onlineOnly(among: paths) }.value
@@ -66,6 +70,7 @@ extension AppModel {
                 guard response == .alertFirstButtonReturn else {
                     pendingDownload = nil
                     sharedDownloads.stopped = true
+                    if data.pendingShare?.waiting == true { pauseSharingFonts() }
                     return
                 }
                 spaceApproved = true
@@ -92,6 +97,7 @@ extension AppModel {
                 let service = SyncPlace.providerName(for: root.path) ?? root.lastPathComponent
                 sharedFailure = String(localized: "Some fonts couldn’t be downloaded from \(service). Check your connection or click Download to try again.")
             }
+            if sharingDownload && (result.stopped || batch.full || !result.failed.isEmpty) { pauseSharingFonts() }
             let arrived = batch.arrivals().union(Set(paths).subtracting(online.paths))
             scanArrivals(arrived)
         }

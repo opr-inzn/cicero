@@ -17,6 +17,8 @@ private struct FontTransfer: Codable {
         var localStage: String { stagedOffice ?? holding + ".copy" }
     }
 
+    var shareID: UUID?
+    var stageSources: [String: SharedFontStamp.Attributes]?
     var staging: [String: String]?
     var group: URL?
     var former: String?
@@ -79,9 +81,11 @@ extension ActivationEngine {
             guard intoLibrary, offer.root.path == folder.path, offer.paths == paths, !offer.waiting,
                   offer.stillCurrent(active: active) else { throw CocoaError(.fileReadUnknown) }
             plan.former = offer.former
+            plan.shareID = offer.shareID
+            if let former = offer.former, SyncPlace.isShared(URL(fileURLWithPath: former), ownFile: nil) { throw CocoaError(.fileReadUnknown) }
             if offer.trashCount > 0 {
                 let date = Date().ISO8601Format().prefix(10)
-                plan.group = locations.support.appendingPathComponent("Cicero Duplicates \(date) \(plan.id.uuidString.prefix(8))")
+                plan.group = offer.group(in: locations.support) ?? locations.support.appendingPathComponent("Cicero Duplicates \(date) \(plan.id.uuidString.prefix(8))")
             }
         }
         var taken = Set<String>()
@@ -116,8 +120,15 @@ extension ActivationEngine {
         if let offer {
             var required = [String: Int64]()
             var manifest = [String: String]()
+            var originals = [String: SharedFontStamp.Attributes]()
             for (source, name) in stagingNames {
-                guard let size = SharedFontStamp.Attributes(source)?.size else { throw CocoaError(.fileReadUnknown) }
+                guard let attributes = SharedFontStamp.Attributes(source) else { throw CocoaError(.fileReadUnknown) }
+                originals[source] = attributes
+                let size = attributes.size
+                if !active.contains(source), offer.matches[source] != nil || offer.aliases[source] != nil,
+                   Self.disk(of: source) != Self.disk(of: locations.support.path) {
+                    required[locations.support.path, default: 0] += size
+                }
                 if offer.matches[source] == nil && offer.aliases[source] == nil {
                     required[staging.path, default: 0] += size
                     manifest[staging.appendingPathComponent(name + ".new").path] = source
@@ -131,9 +142,12 @@ extension ActivationEngine {
                 if let free = try Self.url(path).resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity,
                    bytes > Int64(free) { throw CocoaError(.fileWriteOutOfSpace) }
             }
+            plan.stageSources = originals
             plan.staging = manifest
             try JSONEncoder().encode(plan).write(to: transferNote, options: .atomic)
             guard UserDataStore.syncToDisk(transferNote) else { throw CocoaError(.fileWriteUnknown) }
+            try JoinOffer.checkpoint("manifest")
+            plan.stageSources = nil
             plan.staging = nil
         }
         let total = paths.count * 2
@@ -336,7 +350,10 @@ extension ActivationEngine {
             for (temp, source) in staging where Self.exists(temp) {
                 guard Self.url(temp).lastPathComponent.hasPrefix(".cicero-\(owner)-"),
                       isInsideUserFonts(temp) || isInFontLibrary(temp) else { return false }
-                discardStagingCopy(temp, keeping: source)
+                if let original = plan.stageSources?[source], SharedFontStamp.Attributes(source) == original,
+                   let stage = SharedFontStamp.Attributes(temp), stage.inode != original.inode || stage.volume != original.volume {
+                    do { try fm.removeItem(atPath: temp) } catch { return false }
+                } else { discardStagingCopy(temp, keeping: source) }
                 if Self.exists(temp) { return false }
             }
         }
@@ -410,7 +427,7 @@ extension ActivationEngine {
                         if !registrar.isActive(Self.url(path), scope: .session), !(await registerAndConfirm([path], scope: .session)).isEmpty { throw CocoaError(.fileWriteUnknown) }
                         guard await registrar.unregister([Self.url(file.target.path)], scope: .session).isEmpty else { throw CocoaError(.fileWriteUnknown) }
                     }
-                } else if (held || file.active && file.adopted != true && (file.shared == true || Self.exists(file.target.path))), (file.staged != nil || file.shared == true && file.active) && file.previousCopy == nil && (file.active || isInsideUserFonts(path)) {
+                } else if (held || file.active && file.adopted != true && (file.shared == true || Self.exists(file.target.path))), (file.staged != nil || file.shared == true) && file.previousCopy == nil && (file.active || isInsideUserFonts(path)) {
                     if !registrar.isActive(Self.url(path), scope: .persistent), !(await registerAndConfirm([path], scope: .persistent)).isEmpty { throw CocoaError(.fileWriteUnknown) }
                     if !file.active, !(await registrar.setEnabled([Self.url(path)], false)).isEmpty { throw CocoaError(.fileWriteUnknown) }
                 }
@@ -427,7 +444,7 @@ extension ActivationEngine {
         if !committed { plan.removeEmptyFolders() }
         guard finished else { return false }
         do {
-            if committed, let group = plan.group, Self.exists(group.path) {
+            if committed, plan.shareID == nil, let group = plan.group, Self.exists(group.path) {
                 guard group.deletingLastPathComponent().standardizedFileURL.path == locations.support.standardizedFileURL.path,
                       group.lastPathComponent.hasPrefix("Cicero Duplicates "), group.lastPathComponent.hasSuffix(String(plan.id.uuidString.prefix(8))) else { return false }
                 _ = try trash(group)
@@ -437,5 +454,25 @@ extension ActivationEngine {
             try JoinOffer.checkpoint("finished")
             return true
         } catch { return false }
+    }
+
+    @concurrent public func finishSharing(_ offer: JoinOffer, records: ActivationRecords) async -> Int? {
+        guard await finishTransfer(records: records) else { return nil }
+        guard let group = offer.group(in: locations.support) else { return offer.movedToTrash }
+        let receipt = group.appendingPathExtension("count")
+        let fm = FileManager.default
+        do {
+            if Self.exists(group.path) {
+                guard try group.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else { return nil }
+                let count = try fm.contentsOfDirectory(atPath: group.path).count
+                guard count <= offer.movedToTrash else { return nil }
+                try JSONEncoder().encode(count).write(to: receipt, options: .atomic)
+                guard UserDataStore.syncToDisk(receipt) else { return nil }
+                _ = try trash(group)
+                return count
+            }
+            if Self.exists(receipt.path) { return try JSONDecoder().decode(Int.self, from: Data(contentsOf: receipt)) }
+            return 0
+        } catch { return nil }
     }
 }

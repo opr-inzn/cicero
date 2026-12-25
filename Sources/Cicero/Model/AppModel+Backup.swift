@@ -195,6 +195,7 @@ extension AppModel {
     func restore(_ contents: BackupContents, setup: SetupRestore?, fonts: Bool, progress: @escaping @Sendable (Int, Int) -> Void) async {
         guard startJob(.restoring) else { return }
         defer { endJob(.restoring) }
+        guard await finishShare(stopping: true) else { return }
         let backup = backup
         let current = data
         guard await saveSetupSnapshot(named: "Before Restore", nothingWas: "restored"), await prepareActivation() else { return }

@@ -20,6 +20,9 @@ import CiceroCore
     var offer: JoinOffer?
     var preparingShare = false
     var sharing: Task<Void, Never>?
+    var transferringShare = false
+    var finishingShare = false
+    var shareProgress = 0
     var share = true
     var fonts = Set<String>()
     var counted = false

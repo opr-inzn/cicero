@@ -835,6 +835,7 @@ extension AppModel {
             if sync.retry { scheduleSync() }
             guard response == .alertFirstButtonReturn, syncOn, current == data.fontLibrary?.url else { return }
             guard canStartSync else { return showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done")) }
+            guard await finishShare(stopping: true) else { return }
             if !available { await runSync(.stop) }
             else if useDefault { useLibraryFolder(destination, copy: true, turnOff: true, direct: true) }
             else { changeFontLibrary(copy: true, turnOff: true) }
@@ -1036,7 +1037,7 @@ extension AppModel {
                     model.copyingFonts = true
                     model.copyProgress = WorkProgress(done: 0, total: needed.count)
                 }
-                let result = await engine.moveFontLibrary(to: destination, records: original, copy: copying, shared: sharing, progress: progress) { done, total in
+                let result = await engine.moveFontLibrary(to: destination, records: original, copy: copying, shared: sharing, libraryID: await model.sync.service?.libraryID, progress: progress) { done, total in
                     guard copy else { return }
                     Task { @MainActor in
                         if model.libraryCopy === progress { model.copyProgress = WorkProgress(done: done, total: total) }

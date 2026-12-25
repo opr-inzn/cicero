@@ -121,6 +121,7 @@ final class AppModel {
     @ObservationIgnored var sharedTask: Task<Void, Never>?
     @ObservationIgnored var heldFonts = Set<String>()
     @ObservationIgnored var sharedManual = false
+    @ObservationIgnored var sharingDownload = false
     var downloads: [DownloadScope: WorkProgress] = [:]
     var isAskingToDownload = false
     @ObservationIgnored var turningOnFolders: Set<UUID> = []

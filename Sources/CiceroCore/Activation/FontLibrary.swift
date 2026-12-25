@@ -172,7 +172,7 @@ extension ActivationEngine {
     private struct CopyChange: Error { let name: String }
 
     @concurrent
-    public func copyLibraryFonts(to destination: URL, stagingID: UUID = UUID(), progress: Progress? = nil,
+    public func copyLibraryFonts(to destination: URL, libraryID: UUID? = nil, stagingID: UUID = UUID(), progress: Progress? = nil,
                                  staged: (@Sendable (UInt64) throws -> Void)? = nil,
                                  report: (@Sendable (Int, Int) -> Void)? = nil) async throws -> Int {
         let fm = FileManager.default
@@ -254,7 +254,6 @@ extension ActivationEngine {
         let snapshot = JoinOffer.OriginalFiles(folder: "\(info.st_dev):\(info.st_ino)", root: fontLibrary.path,
                                                hashes: Dictionary(uniqueKeysWithValues: originals.map { (destination.appendingPathComponent($0.key).path, $0.value.digest) }))
         try fm.createDirectory(at: locations.support, withIntermediateDirectories: true)
-        try JSONEncoder().encode(snapshot).write(to: JoinOffer.OriginalFiles.file(locations.support), options: .atomic)
         try staged?(info.st_ino)
         try check()
         let existed = Self.exists(destination.path)
@@ -263,6 +262,7 @@ extension ActivationEngine {
             if existed { try? fm.createDirectory(at: destination, withIntermediateDirectories: false) }
             throw POSIXError(.EIO)
         }
+        try JSONEncoder().encode(snapshot).write(to: JoinOffer.OriginalFiles.file(locations.support, libraryID), options: .atomic)
         return originals.count
     }
 
@@ -283,7 +283,7 @@ extension ActivationEngine {
     }
 
     @concurrent
-    public func moveFontLibrary(to destination: URL, records: ActivationRecords, copy: Bool = false, shared: Bool = false,
+    public func moveFontLibrary(to destination: URL, records: ActivationRecords, copy: Bool = false, shared: Bool = false, libraryID: UUID? = nil,
                                 progress: Progress? = nil, report: (@Sendable (Int, Int) -> Void)? = nil) async -> ActivationResult {
         let fm = FileManager.default
         var records = records
@@ -329,7 +329,7 @@ extension ActivationEngine {
         }
         if copy {
             do {
-                _ = try await copyLibraryFonts(to: destination, stagingID: stagingID, progress: progress, staged: { inode in
+                _ = try await copyLibraryFonts(to: destination, libraryID: libraryID, stagingID: stagingID, progress: progress, staged: { inode in
                     var staged = move
                     staged.copyInode = inode
                     try noteLibraryMove(staged)
