@@ -227,6 +227,7 @@ extension AppModel: SyncHost {
             }
             guard model.sharedScan == scan, model.libraryShared == shared, model.data.fontLibrary?.path == root else { return }
             await model.restoreSharedFonts(new, root: root, scan: scan)
+            failed.formUnion(replacements.intersection(new.invalidOfficeCopies))
             let copies = pending.intersection(result.records.office.keys).subtracting(result.recheck)
                 .subtracting(new.invalidOfficeCopies).intersection(new.activePaths).intersection(replacements)
             let failedCopies = copies.isEmpty ? [] : await model.reconcileOffice(only: copies)
