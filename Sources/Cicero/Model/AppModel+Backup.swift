@@ -264,6 +264,7 @@ extension AppModel {
                 model.data.records.appFolderOrigins.merge(current.appFolderOrigins) { new, _ in new }
             }
             if setup != .merge { model.keepFontLibrariesAsLocations(former: formerLibrary) }
+            var warning = ""
             if !merged.reactivate.isEmpty {
                 let input = model.scanInput
                 if let library = try? await model.scanner.scan(input, progress: { _ in }) {
@@ -272,12 +273,16 @@ extension AppModel {
                     if !faces.isEmpty {
                         let result = await model.engine.activate(faces, method: .inPlace, records: model.data.records)
                         model.data.records = result.records
+                        if !result.failed.isEmpty { warning = ". " + result.message }
                     }
+                } else {
+                    warning = ". " + String(localized: "Couldn’t check which fonts were active")
                 }
             }
             model.rescanQuietly()
-            model.showToast(setup == .merge ? Self.mergeSummary(summary, fonts: fontResult)
-                : Self.restoreSummary(settings: setup == .replace, data: restored, fonts: fontResult))
+            let message = setup == .merge ? Self.mergeSummary(summary, fonts: fontResult)
+                : Self.restoreSummary(settings: setup == .replace, data: restored, fonts: fontResult)
+            model.showToast(message + warning)
         }
     }
 

@@ -749,18 +749,25 @@ extension AppModel {
             }
             model.data.records = records
             model.restore(families: before.removedFamilies, from: before.data)
+            var message = Self.putBackMessage(back: back.count, problems: outcome.problems, unknown: unknown)
+            @MainActor func record(_ result: ActivationResult) {
+                model.data.records = result.records
+                if !result.failed.isEmpty { message += ". " + result.message }
+            }
             if !back.isEmpty, let library = try? await model.scanner.scan(model.scanInput, progress: { _ in }) {
                 let faces = library.families.flatMap(\.faces).flatMap { [$0] + $0.copies.map(\.libraryFace) }.filter { back.contains($0.face.path) }
                 let on = faces.filter { before.on.contains($0.face.path) && $0.canActivate }
-                if !on.isEmpty { model.data.records = await model.engine.activate(on, method: .inPlace, records: model.data.records).records }
+                if !on.isEmpty { record(await model.engine.activate(on, method: .inPlace, records: model.data.records)) }
                 let forNow = faces.filter { before.onForNow.contains($0.face.path) && $0.canActivateTemporarily }
-                if !forNow.isEmpty { model.data.records = await model.engine.activateTemporarily(forNow, records: model.data.records).records }
+                if !forNow.isEmpty { record(await model.engine.activateTemporarily(forNow, records: model.data.records)) }
                 // macOS turns a file that comes back into the Fonts folder on by itself.
                 let off = faces.filter { before.off.contains($0.face.path) && $0.state.isActive && $0.canDeactivate }
-                if !off.isEmpty { model.data.records = await model.engine.deactivate(off, records: model.data.records).records }
+                if !off.isEmpty { record(await model.engine.deactivate(off, records: model.data.records)) }
+            } else if !back.isEmpty {
+                message += ". " + String(localized: "Couldn’t check which fonts were active")
             }
             model.rescan()
-            model.showToast(Self.putBackMessage(back: back.count, problems: outcome.problems, unknown: unknown))
+            model.showToast(message)
         }
     }
 
