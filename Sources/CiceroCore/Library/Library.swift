@@ -422,9 +422,7 @@ public final class LibraryScanner: Sendable {
     public func savedLibraryAsNow(records: ActivationRecords, folders: [WatchedFolder] = []) -> (library: Library, lastSaved: Date?)? {
         guard let data = try? Data(contentsOf: libraryURL, options: .mappedIfSafe) else { return nil }
         let saved = (try? FileManager.default.attributesOfItem(atPath: libraryURL.path))?[.modificationDate] as? Date
-        let linked: [(real: String, chosen: String)] = Set([locations.userFonts.path, locations.allUsersFonts.path] + folders.map(\.path)).flatMap { folder in
-            Self.linkedPaths(folder).map { (real: $0 + "/", chosen: folder + "/") }
-        }.sorted { $0.real.count > $1.real.count }
+        let linked = linkedFolders(ScanInput(folders: folders, records: records))
         var listed = Set<String>()
         for url in registrar.activeFontURLs() {
             let path = url.path(percentEncoded: false)
@@ -1789,12 +1787,12 @@ public final class LibraryScanner: Sendable {
         var spellings: [String: String] = [:]
         for family in listed {
             guard let manufacturer = family.manufacturer else { continue }
-            let key = String(manufacturer.lowercased().filter { $0.isLetter || $0.isNumber })
+            let key = UserData.foundryKey(manufacturer)
             if spellings[key] == nil { spellings[key] = manufacturer }
         }
         return families.map { family in
             guard let manufacturer = family.manufacturer else { return family }
-            let key = String(manufacturer.lowercased().filter { $0.isLetter || $0.isNumber })
+            let key = UserData.foundryKey(manufacturer)
             if let spelling = spellings[key] {
                 return family.with(manufacturer: spelling)
             }

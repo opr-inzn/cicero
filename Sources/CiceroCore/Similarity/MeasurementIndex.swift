@@ -41,6 +41,18 @@ public final class MeasurementIndex: Sendable {
         var undrawable = false
     }
 
+    private static let measureCount = LetterMeasurements.Measure.allCases.count
+
+    private static func entry(stamp: CoverageStamp, values: [Float], embedding: [Float], classification: [Float], tags: [Float],
+                              undrawable: Bool, dropEmpty: Bool) -> Entry? {
+        guard values.isEmpty ? !dropEmpty : values.count == measureCount,
+              embedding.isEmpty || embedding.count == LetterEmbedding.dimensions,
+              classification.isEmpty || classification.count == LetterEmbedding.classifications.count else { return nil }
+        return Entry(stamp: stamp, measurements: values.isEmpty ? nil : LetterMeasurements(values: values),
+                     embedding: embedding.isEmpty ? nil : embedding, classification: classification.isEmpty ? nil : classification,
+                     tags: tags.isEmpty ? nil : tags, undrawable: undrawable)
+    }
+
     private struct State: Sendable {
         var entries: [FaceID: Entry] = [:]
         var loaded = false
@@ -261,23 +273,16 @@ public final class MeasurementIndex: Sendable {
                     needsUpgrade = binary.needsUpgrade
                 } else if let cache = try? PropertyListDecoder().decode(CacheFile.self, from: data),
                           cache.version == Self.previousVersion {
-                    let count = LetterMeasurements.Measure.allCases.count
                     decoded.reserveCapacity(cache.entries.count)
                     tagNames = cache.tagNames
                     for entry in cache.entries {
                         let values = entry.values.array(of: Float.self), embedding = entry.embedding.array(of: Float.self)
                         let classification = entry.classification.array(of: Float.self)
                         let tags = (entry.tags ?? Data()).array(of: Float.self)
-                        guard values.count == count, embedding.isEmpty || embedding.count == LetterEmbedding.dimensions,
-                              classification.isEmpty || classification.count == LetterEmbedding.classifications.count else { continue }
-                        decoded[FaceID(path: entry.path, index: entry.index)] = Entry(
-                            stamp: CoverageStamp(modified: entry.modified, size: entry.size),
-                            measurements: LetterMeasurements(values: values),
-                            embedding: embedding.isEmpty ? nil : embedding,
-                            classification: classification.isEmpty ? nil : classification,
-                            tags: tags.isEmpty ? nil : tags,
-                            undrawable: entry.undrawable ?? false
-                        )
+                        let stamp = CoverageStamp(modified: entry.modified, size: entry.size)
+                        guard let value = Self.entry(stamp: stamp, values: values, embedding: embedding, classification: classification,
+                                                     tags: tags, undrawable: entry.undrawable ?? false, dropEmpty: true) else { continue }
+                        decoded[FaceID(path: entry.path, index: entry.index)] = value
                     }
                     needsUpgrade = true
                 }
@@ -307,7 +312,6 @@ public final class MeasurementIndex: Sendable {
                 } else {
                     tagNames = nil
                 }
-                let measureCount = LetterMeasurements.Measure.allCases.count
                 let entryCount = Int(try reader.u32())
                 var decoded: [FaceID: Entry] = [:]
                 decoded.reserveCapacity(min(entryCount, reader.remaining / 32))
@@ -321,17 +325,10 @@ public final class MeasurementIndex: Sendable {
                     let embedding = flags & 4 != 0 ? try reader.array(of: Float.self) : []
                     let classification = flags & 8 != 0 ? try reader.array(of: Float.self) : []
                     let tags = flags & 16 != 0 ? try reader.array(of: Float.self) : []
-                    guard values.isEmpty || values.count == measureCount, embedding.isEmpty || embedding.count == LetterEmbedding.dimensions,
-                          classification.isEmpty || classification.count == LetterEmbedding.classifications.count else { continue }
-                    if dropEmpty, values.isEmpty { continue }
-                    decoded[FaceID(path: path, index: index)] = Entry(
-                        stamp: CoverageStamp(modified: modified, size: size),
-                        measurements: values.isEmpty ? nil : LetterMeasurements(values: values),
-                        embedding: embedding.isEmpty ? nil : embedding,
-                        classification: classification.isEmpty ? nil : classification,
-                        tags: tags.isEmpty ? nil : tags,
-                        undrawable: flags & 1 != 0
-                    )
+                    let stamp = CoverageStamp(modified: modified, size: size)
+                    guard let entry = Self.entry(stamp: stamp, values: values, embedding: embedding, classification: classification,
+                                                 tags: tags, undrawable: flags & 1 != 0, dropEmpty: dropEmpty) else { continue }
+                    decoded[FaceID(path: path, index: index)] = entry
                 }
                 return (decoded, tagNames, dropEmpty)
             } catch {

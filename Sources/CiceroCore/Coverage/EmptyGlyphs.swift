@@ -9,7 +9,7 @@ public struct EmptyGlyphs {
         self.font = font
         // A colour font's glyphs can have an empty outline of their own and still draw from layers or SVG.
         inColour = ["COLR", "SVG ", "CBDT"].contains { name in
-            CTFontCopyTable(font, name.utf8.reduce(0) { $0 << 8 | CTFontTableTag($1) }, []) != nil
+            CTFontCopyTable(font, AxisTag.identifier(name), []) != nil
         }
     }
 

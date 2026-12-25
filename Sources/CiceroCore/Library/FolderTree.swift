@@ -38,9 +38,7 @@ public struct FolderTree: Equatable, Sendable {
     }
 
     static func isTreeFolder(_ folder: WatchedFolder) -> Bool {
-        folder.id != WatchedFolder.adobeAppsID && folder.id != WatchedFolder.adobeFontsID
-            && folder.id != WatchedFolder.addedFilesID && folder.id != WatchedFolder.fontLibraryID
-            && folder.id != WatchedFolder.inactiveFolderID
+        !WatchedFolder.builtInIDs.contains(folder.id)
     }
 
     static func build(in folder: WatchedFolder, families: [Family], onlineOnlyFiles: [String],

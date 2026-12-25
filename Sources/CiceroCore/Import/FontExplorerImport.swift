@@ -12,6 +12,17 @@ public enum FontExplorerImport {
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
+    static func home(of path: String) -> String? {
+        let parts = path.split(separator: "/")
+        guard parts.count >= 2, parts[0] == "Users", parts[1] != "Shared", path.hasPrefix("/") else { return nil }
+        return "/Users/\(parts[1])"
+    }
+
+    fileprivate static func expanded(_ path: String, home: String) -> String {
+        let expanded = path.hasPrefix("~/") ? home + path.dropFirst() : path
+        return expanded.hasSuffix("/") ? String(expanded.dropLast()) : expanded
+    }
+
     static func preferences(home: URL) -> URL {
         home.appendingPathComponent("Library/Preferences/com.linotype.FontExplorerX.plist")
     }
@@ -20,8 +31,7 @@ public enum FontExplorerImport {
         let named = data.folders.first { data.folderNames[$0.id.uuidString] == ImportedLibrary.Source.fontExplorer.appName }
         var libraries = [home.appendingPathComponent("FontExplorer X/Font Library").path]
         if let setting = (NSDictionary(contentsOf: preferences(home: home)) as? [String: Any])?["fontFolderLocation"] as? String, !setting.isEmpty {
-            let expanded = setting.hasPrefix("~/") ? home.path + setting.dropFirst() : setting
-            libraries.insert(expanded.hasSuffix("/") ? String(expanded.dropLast()) : expanded, at: 0)
+            libraries.insert(expanded(setting, home: home.path), at: 0)
         }
         let standardized = Set(libraries.map { URL(fileURLWithPath: $0).standardizedFileURL.path })
         let folder = named ?? data.folders.first { standardized.contains(URL(fileURLWithPath: $0.path).standardizedFileURL.path) }
@@ -298,7 +308,7 @@ private struct Reader {
 
         let prefix = FontExplorerImport.backupLibraryPrefix
         let paths = containerRows.compactMap { $0.text("path") }
-        let oldHome = Self.home(of: setting("fontFolderLocation") ?? "") ?? Self.mostCommonHome(paths)
+        let oldHome = FontExplorerImport.home(of: setting("fontFolderLocation") ?? "") ?? Self.mostCommonHome(paths)
         let oldLibrary = libraryFolder(oldHome: oldHome, paths: paths)
         let newLibrary = oldLibrary.map { place(library: $0, oldHome: oldHome) }
             ?? (paths.contains { $0.hasPrefix(prefix) } ? home + "/FontExplorer X/Font Library" : nil)
@@ -571,8 +581,7 @@ private struct Reader {
 
     private func libraryFolder(oldHome: String?, paths: [String]) -> String? {
         if let location = setting("fontFolderLocation") {
-            let expanded = location.hasPrefix("~/") ? (oldHome ?? home) + location.dropFirst() : location
-            return expanded.hasSuffix("/") ? String(expanded.dropLast()) : expanded
+            return FontExplorerImport.expanded(location, home: oldHome ?? home)
         }
         guard let oldHome else { return nil }
         let folder = oldHome + "/FontExplorer X/Font Library"
@@ -597,15 +606,9 @@ private struct Reader {
         return best
     }
 
-    static func home(of path: String) -> String? {
-        let parts = path.split(separator: "/")
-        guard parts.count >= 2, parts[0] == "Users", parts[1] != "Shared", path.hasPrefix("/") else { return nil }
-        return "/Users/\(parts[1])"
-    }
-
     static func mostCommonHome(_ paths: [String]) -> String? {
         var counts: [String: Int] = [:]
-        for path in paths { if let home = home(of: path) { counts[home, default: 0] += 1 } }
+        for path in paths { if let home = FontExplorerImport.home(of: path) { counts[home, default: 0] += 1 } }
         return counts.max { $0.value != $1.value ? $0.value < $1.value : $0.key > $1.key }?.key
     }
 }

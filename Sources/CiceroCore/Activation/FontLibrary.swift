@@ -114,9 +114,7 @@ extension ActivationEngine {
         let persistent = records.inPlace.filter(isLibrary).sorted()
         let session = records.temporary.keys.filter(isLibrary).sorted()
         let newWasThere = Self.exists(new)
-        if newWasThere {
-            guard let items = try? Reachability.listing({ try fm.contentsOfDirectory(atPath: new) }), items.allSatisfy({ $0 == ".DS_Store" }) else { return failure }
-        }
+        if newWasThere, !Self.isEmptyFolder(new) { return failure }
         let move = LibraryMove(old: old, new: new, kept: held.map { ($0 as NSString).lastPathComponent }.sorted(),
                                newWasThere: newWasThere, persistent: persistent, session: session)
         guard (try? noteLibraryMove(move)) != nil else { return failure }
@@ -314,9 +312,7 @@ extension ActivationEngine {
         let former = locations.formerDefaultFontLibrary.standardizedFileURL, new = locations.defaultFontLibrary.standardizedFileURL
         guard let fontLibrary, fontLibrary.standardizedFileURL.path == former.path, former.path != new.path else { return nil }
         let fm = FileManager.default
-        if fm.fileExists(atPath: new.path) {
-            guard let items = try? Reachability.listing({ try fm.contentsOfDirectory(atPath: new.path) }), items.allSatisfy({ $0 == ".DS_Store" }) else { return nil }
-        }
+        if fm.fileExists(atPath: new.path), !Self.isEmptyFolder(new.path) { return nil }
         let result = await moveFontLibrary(to: new, records: records)
         return result.succeeded > 0 || result.failed.isEmpty ? result : nil
     }
@@ -338,7 +334,7 @@ extension ActivationEngine {
         }
         let inactive = [locations.inactiveFolder.standardizedFileURL.path, locations.inactiveFolder.resolvingSymlinksInPath().path]
         if inactive.contains(where: { $0.hasPrefix(path + "/") || $0.hasPrefix(resolved + "/") }),
-           (try? Reachability.listing({ try fm.contentsOfDirectory(atPath: path) }))?.allSatisfy({ $0 == ".DS_Store" }) == true {
+           isEmptyFolder(path) {
             return String(localized: "Cicero keeps its Inactive folder in “\(folder.lastPathComponent)”. Choose another folder, or create a new folder inside it.")
         }
         if isProtected(path + "/") {
@@ -382,9 +378,13 @@ extension ActivationEngine {
         return .other
     }
 
+    private static func isEmptyFolder(_ path: String) -> Bool {
+        (try? Reachability.listing({ try FileManager.default.contentsOfDirectory(atPath: path) }))?.allSatisfy({ $0 == ".DS_Store" }) == true
+    }
+
     public static func fontLibraryFolder(in folder: URL) -> URL {
         let fm = FileManager.default
-        if let items = try? Reachability.listing({ try fm.contentsOfDirectory(atPath: folder.path) }), items.allSatisfy({ $0 == ".DS_Store" }) { return folder }
+        if isEmptyFolder(folder.path) { return folder }
         var name = "Cicero Library", number = 1
         while (try? fm.attributesOfItem(atPath: folder.appendingPathComponent(name).path)) != nil {
             number += 1

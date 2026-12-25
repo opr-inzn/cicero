@@ -46,20 +46,13 @@ struct ScriptSample: Hashable, Sendable {
         var letters: [Unicode.Scalar] = []
         for range in characters.ranges {
             for value in range where letters.count < 24 {
-                guard let scalar = Unicode.Scalar(value), Self.isLetter(scalar), UnicodeScripts.script(of: value) == script else { continue }
+                guard let scalar = Unicode.Scalar(value), GlyphSection.isLetter(value), UnicodeScripts.script(of: value) == script else { continue }
                 letters.append(scalar)
             }
         }
         guard !letters.isEmpty else { return nil }
         short = String(String.UnicodeScalarView(letters.prefix(4)))
         long = String(String.UnicodeScalarView(letters))
-    }
-
-    private static func isLetter(_ scalar: Unicode.Scalar) -> Bool {
-        switch scalar.properties.generalCategory {
-        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .otherLetter: true
-        default: false
-        }
     }
 
     private static func symbols(of characters: ScalarRanges, drawsNothing: (UInt32) -> Bool) -> [Unicode.Scalar]? {

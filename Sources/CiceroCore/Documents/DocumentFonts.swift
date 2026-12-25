@@ -474,7 +474,7 @@ extension DocumentFonts {
         return Set(library.onlineOnlyFamilies.keys.filter { keys.contains(familyKey($0)) })
     }
 
-    private static func familyKey(_ name: String) -> String { name.lowercased().filter { $0.isLetter || $0.isNumber } }
+    private static func familyKey(_ name: String) -> String { FontMatcher.letters(name) }
 
     private static func familyKey(of font: DocumentFont) -> String? {
         // A PDF gives only PostScript names, whose part before the hyphen is mostly the family name without spaces.

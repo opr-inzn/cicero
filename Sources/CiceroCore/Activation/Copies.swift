@@ -151,13 +151,7 @@ public enum CopyChooser {
             if choice.isInUse, !becomesPermanent { change.target = nil }
             switches.append(change)
         }
-        let moving = Set(source.choices.flatMap { [$0.style.id] + $0.style.copies.map(\.face.id) })
-        var alsoTurnsOff: [String] = []
-        for family in library.families {
-            for face in family.faces where face.state.isActive && !moving.contains(face.id) && leaving.contains(face.face.path) {
-                alsoTurnsOff.append("\(family.name) \(face.face.styleName)")
-            }
-        }
+        let (alsoTurnsOff, _) = affectedStyles(moving: source.choices.map(\.style), leaving: leaving, library: library)
         return CopySwitchPlan(switches: switches, styles: source.choices.map(\.style), alsoTurnsOff: alsoTurnsOff,
                               leavesOtherCopiesOn: leavesOtherCopiesOn)
     }
@@ -202,6 +196,11 @@ public enum CopyChooser {
             leaving.formUnion(deactivating.map(\.face.path))
         }
         guard !others.isEmpty || !locked.isEmpty else { return nil }
+        let (alsoTurnsOff, sharedFiles) = affectedStyles(moving: styles, leaving: leaving, library: library)
+        return LocationSwitchPlan(switches: switches, styles: styles, others: others, alsoTurnsOff: alsoTurnsOff, sharedFiles: sharedFiles, locked: locked)
+    }
+
+    private static func affectedStyles(moving styles: [LibraryFace], leaving: Set<String>, library: Library) -> ([String], Set<String>) {
         let moving = Set(styles.flatMap { [$0.id] + $0.copies.map(\.face.id) })
         var alsoTurnsOff: [String] = []
         var sharedFiles = Set<String>()
@@ -211,7 +210,7 @@ public enum CopyChooser {
                 sharedFiles.insert(face.face.path)
             }
         }
-        return LocationSwitchPlan(switches: switches, styles: styles, others: others, alsoTurnsOff: alsoTurnsOff, sharedFiles: sharedFiles, locked: locked)
+        return (alsoTurnsOff, sharedFiles)
     }
 
     static func isChoosable(_ copy: FaceCopy, installedFrom origin: String?, locations: Locations) -> Bool {

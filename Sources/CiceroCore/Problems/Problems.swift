@@ -200,16 +200,10 @@ public enum ProblemDetector {
         func detail(of path: String) -> String {
             if library.activePaths.contains(path) {
                 switch LibraryScanner.activeSource(of: path, locations: locations, records: data.records) {
-                case .macOS: return String(localized: "Installed with macOS")
-                case .allUsers: return String(localized: "Installed for all users")
-                case .app: return String(localized: "Comes with an app")
-                case .adobeFonts: return String(localized: "Adobe Fonts")
-                case .fontsFolder: return String(localized: "Active")
                 case .inPlace:
                     return data.fontLibrary.map { path.hasPrefix($0.path + "/") } == true ? String(localized: "Active") : String(localized: "Active from its own folder")
-                case .temporary(.untilQuit): return String(localized: "Active until Cicero quits")
-                case .temporary(.whileAppsRun): return String(localized: "Active while its app is open")
                 case .otherApp: return String(localized: "Activated by another app")
+                case let source: return FaceState.active(source).label
                 }
             }
             if ActiveSource.isAdobeFonts(path) { return String(localized: "Active in Adobe apps") }

@@ -199,10 +199,8 @@ public enum FontBaseImport {
         private func rootFolder() -> String {
             var root = values["fontbase_settings"]?["rootFolder"]?.string ?? home + "/FontBase"
             while root.count > 1, root.hasSuffix("/") { root.removeLast() }
-            let parts = root.split(separator: "/")
-            if !fm.fileExists(atPath: root), root.hasPrefix("/Users/"), parts.count >= 2, parts[1] != "Shared" {
-                let oldHome = "/Users/\(parts[1])"
-                if oldHome != home { root = home + root.dropFirst(oldHome.count) }
+            if !fm.fileExists(atPath: root), root.hasPrefix("/Users/"), let oldHome = FontExplorerImport.home(of: root), oldHome != home {
+                root = home + root.dropFirst(oldHome.count)
             }
             return root
         }

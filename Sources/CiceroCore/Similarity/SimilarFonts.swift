@@ -120,17 +120,15 @@ public struct SimilarFonts: Sendable {
             }
         }
         stripCopies()
-        guard words.count > 1, slopeWords.contains(words.last!) else { return words.joined(separator: " ") }
+        guard words.count > 1, SearchQuery.slopeWords.contains(words.last!) else { return words.joined(separator: " ") }
         let slope = words.removeLast()
         stripCopies()
         return (words + [slope]).joined(separator: " ")
     }
 
-    static let slopeWords: Set<String> = ["italic", "italics", "oblique"]
-
     static func styleDesign(of name: String) -> String {
         var words = design(of: name).split(separator: " ").map(String.init)
-        while words.count > 1, let last = words.last, slopeWords.contains(last) || StyleName.widths[last] != nil {
+        while words.count > 1, let last = words.last, SearchQuery.slopeWords.contains(last) || StyleName.widths[last] != nil {
             words.removeLast()
             if words.count > 1, ["extra", "ultra", "semi", "x", "xx"].contains(words.last!) { words.removeLast() }
         }

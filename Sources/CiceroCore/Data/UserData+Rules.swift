@@ -43,7 +43,7 @@ extension UserData {
     }
 
     public static func foundryKey(_ name: String) -> String {
-        String(name.lowercased().filter { $0.isLetter || $0.isNumber })
+        FontMatcher.letters(name)
     }
 
     // MARK: Classifications
@@ -361,11 +361,7 @@ extension UserData {
 
     public func showsSubfolders(for folder: WatchedFolder) -> Bool {
         if let explicit = folder.showsSubfolders { return explicit }
-        if folder.id == WatchedFolder.fontLibraryID || folder.id == WatchedFolder.adobeAppsID
-            || folder.id == WatchedFolder.adobeFontsID || folder.id == WatchedFolder.addedFilesID
-            || folder.id == WatchedFolder.inactiveFolderID {
-            return false
-        }
+        if WatchedFolder.builtInIDs.contains(folder.id) { return false }
         return folder.id != fontLibraryLocation?.id
     }
 
