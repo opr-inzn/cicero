@@ -1535,7 +1535,15 @@ extension AppModel {
         guard styles.count > 16 else { return styles.allSatisfy { isMember($0.face, of: $0.family, in: setID) } }
         guard styles.prefix(4).allSatisfy({ isMember($0.face, of: $0.family, in: setID) }), let set = data.sets.first(where: { $0.id == setID }) else { return false }
         let whole = Set(set.families)
-        return styles.allSatisfy { whole.contains($0.family.id) || (set.styles[$0.family.id] ?? []).contains($0.face.face.postScriptName) }
+        var long: [String: Set<String>] = [:]
+        return styles.allSatisfy { style in
+            let id = style.family.id, name = style.face.face.postScriptName
+            if whole.contains(id) { return true }
+            if let names = long[id] { return names.contains(name) }
+            guard let names = set.styles[id] else { return false }
+            if names.count > 16 { long[id] = Set(names) }
+            return names.contains(name)
+        }
     }
 
     func setMembership(_ member: Bool, for face: LibraryFace, of family: Family, in setID: UUID) {

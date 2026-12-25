@@ -91,15 +91,15 @@ public enum CopyChooser {
         let byStyle = Dictionary(grouping: candidates, by: \.style.id)
         let keys = Set(byStyle.values.filter { Set($0.map(key)).count > 1 }.flatMap { $0.map(key) })
         guard !keys.isEmpty else { return [] }
-        let found = Dictionary(grouping: candidates.filter { keys.contains(key($0)) }, by: key)
-        var sources = found.map { key, members in
-            let copies = Dictionary(grouping: members, by: \.style.id)
-            let choices = styles.compactMap { style -> CopySource.Choice? in
-                guard let best = copies[style.id]?.min(by: { better($0, than: $1) }) else { return nil }
-                return CopySource.Choice(style: style, copy: best.copy, isInUse: best.isInUse)
+        var found: [String: (location: [String], choices: [CopySource.Choice])] = [:]
+        for style in styles {
+            for (id, copies) in Dictionary(grouping: byStyle[style.id] ?? [], by: key) where keys.contains(id) {
+                guard let best = copies.min(by: { better($0, than: $1) }) else { continue }
+                found[id, default: (copies[0].place.location, [])].choices.append(CopySource.Choice(style: style, copy: best.copy, isInUse: best.isInUse))
             }
-            let location = members[0].place.location
-            return CopySource(id: key, location: location, name: location.last ?? "", choices: choices)
+        }
+        var sources = found.map { id, source in
+            CopySource(id: id, location: source.location, name: source.location.last ?? "", choices: source.choices)
         }
         for (_, same) in Dictionary(grouping: sources.indices, by: { sources[$0].name }) where same.count > 1 {
             let paths = same.map { sources[$0].id.split(separator: "/").map(String.init).dropLast() }
