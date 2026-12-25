@@ -288,12 +288,11 @@ public struct WatchedFolder: Codable, Hashable, Identifiable, Sendable {
     public static let addedFilesID = UUID(uuidString: "00000000-0000-0000-0000-0000000ADDED")!
     static let builtInIDs: Set = [inactiveFolderID, fontLibraryID, adobeAppsID, adobeFontsID, addedFilesID]
 
-    public init(id: UUID = UUID(), path: String, appName: String? = nil, apps: [LinkedApp] = [], showsSubfolders: Bool? = nil) {
+    public init(id: UUID = UUID(), path: String, appName: String? = nil, apps: [LinkedApp] = []) {
         self.id = id
         self.path = path
         self.appName = appName
         self.apps = apps
-        self.showsSubfolders = showsSubfolders
     }
 
     private enum CodingKeys: String, CodingKey { case id, path, appName, apps, showsSubfolders }

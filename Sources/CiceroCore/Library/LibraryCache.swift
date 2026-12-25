@@ -121,7 +121,7 @@ enum LibraryCache {
         decodeFull(data, current: current)?.library
     }
 
-    static func decodeFull(_ data: Data, current: @escaping @Sendable (FaceState, String, String?) -> FaceState = { state, _, _ in state }) -> Decoded? {
+    static func decodeFull(_ data: Data, current: @escaping @Sendable (FaceState, String, String?) -> FaceState) -> Decoded? {
         data.withUnsafeBytes { buffer -> Decoded? in
             var reader = ByteReader(buffer: buffer)
             do {

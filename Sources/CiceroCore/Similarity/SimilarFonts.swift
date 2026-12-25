@@ -30,7 +30,6 @@ public struct SimilarFonts: Sendable {
     private let embeddingWeight: Float
     private let tagWeight: Float
     private let otherClassification: Float
-    private let sameRootPenalty: Float
     private let decorativeClassifications: Set<String>
 
     private static let measures = LetterMeasurements.Measure.allCases.count
@@ -192,9 +191,8 @@ public struct SimilarFonts: Sendable {
                 classification: (Family) -> String?,
                 decorativeClassifications: Set<String> = [Classification.script.rawValue, Classification.ornamental.rawValue],
                 weights: [LetterMeasurements.Measure: Float] = SimilarFonts.weights,
-                embeddingWeight: Float = SimilarFonts.embeddingWeight, tagWeight: Float = SimilarFonts.tagWeight,
-                otherClassification: Float = SimilarFonts.otherClassification,
-                sameRootPenalty: Float = SimilarFonts.sameRootPenalty) {
+                embeddingWeight: Float = SimilarFonts.embeddingWeight,
+                otherClassification: Float = SimilarFonts.otherClassification) {
         let measuring = weights.values.contains { $0 > 0 }, embedding = embeddings != nil && embeddingWeight > 0
         var ids: [String] = [], values: [Float] = [], vectors: [Float] = [], classifications: [String?] = [], sizes: [OpticalSize?] = []
         var rawTags: [[Float]?] = []
@@ -270,7 +268,7 @@ public struct SimilarFonts: Sendable {
         }
         let detectedTagCount = rawTags.lazy.compactMap { $0?.count }.first(where: { $0 > 0 }) ?? 0
         var flatTags: [Float] = []
-        if detectedTagCount > 0 && tagWeight > 0 {
+        if detectedTagCount > 0 {
             flatTags.reserveCapacity(rawTags.count * detectedTagCount)
             for tag in rawTags {
                 if let tag, tag.count == detectedTagCount {
@@ -309,9 +307,8 @@ public struct SimilarFonts: Sendable {
         scales = LetterMeasurements.Measure.allCases.map { Self.steps[$0] ?? 1 }
         self.weights = LetterMeasurements.Measure.allCases.map { weights[$0] ?? 0 }
         self.embeddingWeight = embedding ? embeddingWeight : 0
-        self.tagWeight = self.tagCount > 0 ? tagWeight : 0
+        self.tagWeight = self.tagCount > 0 ? Self.tagWeight : 0
         self.otherClassification = otherClassification
-        self.sameRootPenalty = sameRootPenalty
         self.decorativeClassifications = decorativeClassifications
     }
 
@@ -322,9 +319,7 @@ public struct SimilarFonts: Sendable {
 
     public static func covers(_ family: Family, kind: SearchQuery.Style? = nil, measurements: (Family) -> LetterMeasurements?,
                               embeddings: ((Family) -> [Float]?)? = nil, styleMeasurements: ((LibraryFace) -> LetterMeasurements?)? = nil,
-                              styleEmbeddings: ((LibraryFace) -> [Float]?)? = nil,
-                              weights: [LetterMeasurements.Measure: Float] = SimilarFonts.weights,
-                              embeddingWeight: Float = SimilarFonts.embeddingWeight) -> Bool {
+                              styleEmbeddings: ((LibraryFace) -> [Float]?)? = nil) -> Bool {
         let measuring = weights.values.contains { $0 > 0 }, embedding = embeddings != nil && embeddingWeight > 0
         guard usable(measurements(family), embedding ? embeddings?(family) : nil, measuring: measuring, embedding: embedding) else { return false }
         guard let kind, kind != family.kind(of: family.regular) else { return true }
@@ -398,38 +393,30 @@ public struct SimilarFonts: Sendable {
                         ownSize: OpticalSize?, limit: Int) -> [(index: Int, distance: Float)] {
         let wantedCount = max(limit, Self.longestList)
         var nearest: [(index: Int, distance: Float)] = []
-        if sameRootPenalty > 0 {
-            var pool: [(index: Int, distance: Float)] = []
-            var seenPool: Set<String> = excludedKey.map { [$0] } ?? []
-            let poolLimit = max(wantedCount * 8, 96)
-            for entry in found where seenPool.insert(keys[entry.index]).inserted {
-                pool.append(entry)
-                if pool.count == poolLimit { break }
-            }
-            var used = [Bool](repeating: false, count: pool.count)
-            var listedRoots: Set<String> = []
-            while nearest.count < wantedCount {
-                var bestSlot: Int?, bestEffective = Float.infinity
-                for (slot, entry) in pool.enumerated() where !used[slot] {
-                    let root = roots[entry.index]
-                    let effective = entry.distance + (!root.isEmpty && listedRoots.contains(root) ? sameRootPenalty : 0)
-                    if effective < bestEffective {
-                        bestEffective = effective
-                        bestSlot = slot
-                    }
+        var pool: [(index: Int, distance: Float)] = []
+        var seenPool: Set<String> = excludedKey.map { [$0] } ?? []
+        let poolLimit = max(wantedCount * 8, 96)
+        for entry in found where seenPool.insert(keys[entry.index]).inserted {
+            pool.append(entry)
+            if pool.count == poolLimit { break }
+        }
+        var used = [Bool](repeating: false, count: pool.count)
+        var listedRoots: Set<String> = []
+        while nearest.count < wantedCount {
+            var bestSlot: Int?, bestEffective = Float.infinity
+            for (slot, entry) in pool.enumerated() where !used[slot] {
+                let root = roots[entry.index]
+                let effective = entry.distance + (!root.isEmpty && listedRoots.contains(root) ? Self.sameRootPenalty : 0)
+                if effective < bestEffective {
+                    bestEffective = effective
+                    bestSlot = slot
                 }
-                guard let chosen = bestSlot else { break }
-                used[chosen] = true
-                let entry = pool[chosen]
-                if !roots[entry.index].isEmpty { listedRoots.insert(roots[entry.index]) }
-                nearest.append(entry)
             }
-        } else {
-            var listed: Set<String> = excludedKey.map { [$0] } ?? []
-            for entry in found where listed.insert(keys[entry.index]).inserted {
-                nearest.append(entry)
-                if nearest.count == wantedCount { break }
-            }
+            guard let chosen = bestSlot else { break }
+            used[chosen] = true
+            let entry = pool[chosen]
+            if !roots[entry.index].isEmpty { listedRoots.insert(roots[entry.index]) }
+            nearest.append(entry)
         }
         if let own = ownSize {
             let slots = nearest.indices.filter { sizes[nearest[$0].index] != nil }

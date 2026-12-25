@@ -189,7 +189,7 @@ public enum DocumentFonts {
     }
 
     static func idmlFonts(_ fonts: Data, applying applied: Data) -> [DocumentFont] {
-        let reader = ElementReader(names: ["Font"])
+        let reader = ElementReader()
         reader.parse(fonts)
         let listed = reader.elements.compactMap { attributes -> DocumentFont? in
             let font = DocumentFont(
@@ -363,12 +363,7 @@ private enum PDFFontCollector {
 }
 
 private final class ElementReader: NSObject, XMLParserDelegate {
-    let names: Set<String>
     var elements: [[String: String]] = []
-
-    init(names: Set<String>) {
-        self.names = names
-    }
 
     func parse(_ data: Data) {
         let parser = XMLParser(data: data)
@@ -378,7 +373,7 @@ private final class ElementReader: NSObject, XMLParserDelegate {
     }
 
     func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?, attributes: [String: String] = [:]) {
-        if names.contains(name) { elements.append(attributes) }
+        if name == "Font" { elements.append(attributes) }
     }
 }
 

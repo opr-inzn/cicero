@@ -517,7 +517,7 @@ public struct ActivationEngine: Sendable {
     }
 
     @concurrent
-    public func switchCopies(_ switches: [CopySwitch], method: InstallMethod, records: ActivationRecords,
+    public func switchCopies(_ switches: [CopySwitch], records: ActivationRecords,
                              trashingCopies: Bool = true, temporarily: Bool = false) async -> ActivationResult {
         let origins = records.installedCopies
         var moved: [String: String] = [:]
@@ -525,7 +525,7 @@ public struct ActivationEngine: Sendable {
         let targets = switches.compactMap(\.target)
         let permanentPaths = Set(switches.filter { !temporarily || $0.replacesPermanent }.compactMap(\.target?.face.path))
         let untilQuit = targets.filter { !permanentPaths.contains($0.face.path) }
-        var on = await activate(targets.filter { permanentPaths.contains($0.face.path) }, method: method, records: off.records)
+        var on = await activate(targets.filter { permanentPaths.contains($0.face.path) }, method: .inPlace, records: off.records)
         if !untilQuit.isEmpty {
             let more = await activateTemporarily(untilQuit, records: on.records)
             on.records = more.records

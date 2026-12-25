@@ -110,11 +110,11 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
         return map
     }()
 
-    public static let figureOptions: [(value: String, title: String, menuTitle: String)] = [
-        ("tabular", String(localized: "Tabular Figures"), String(localized: "Tabular")),
-        ("proportional", String(localized: "Proportional Figures"), String(localized: "Proportional")),
-        ("lining", String(localized: "Lining Figures"), String(localized: "Lining")),
-        ("oldStyle", String(localized: "Oldstyle Figures"), String(localized: "Oldstyle")),
+    public static let figureOptions: [(value: String, menuTitle: String)] = [
+        ("tabular", String(localized: "Tabular")),
+        ("proportional", String(localized: "Proportional")),
+        ("lining", String(localized: "Lining")),
+        ("oldStyle", String(localized: "Oldstyle")),
     ]
 
     public static let all: [SearchToken] = [.italic]

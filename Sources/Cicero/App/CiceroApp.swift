@@ -269,8 +269,7 @@ struct CiceroCommands: Commands {
             let canActivateTemporarily = faces.map { $0.contains(where: \.canActivateTemporarily) } ?? (selection.contains(where: \.hasTemporarilyActivatable) || online)
             Button("Activate", systemImage: temporarily ? "clock" : "checkmark.seal") {
                 if case let targets = model.selectedStyleTargets, !targets.isEmpty {
-                    let title = targets.count == 1 ? "\(targets[0].family.name) \(targets[0].face.face.styleName)" : String(localized: "\(targets.count.plain) Styles")
-                    model.activateByDefault(targets.map(\.face), title: title, inShownLocation: !model.shownPlaces.isEmpty)
+                    model.activateByDefault(targets.map(\.face), inShownLocation: !model.shownPlaces.isEmpty)
                 } else {
                     model.activateByDefault(model.selectedFamilies)
                 }
@@ -279,8 +278,7 @@ struct CiceroCommands: Commands {
             .disabled(temporarily ? !canActivateTemporarily : !canActivate)
             Button(temporarily ? "Activate Permanently" : "Activate Temporarily", systemImage: temporarily ? "checkmark.seal" : "clock") {
                 if case let targets = model.selectedStyleTargets, !targets.isEmpty {
-                    let title = targets.count == 1 ? "\(targets[0].family.name) \(targets[0].face.face.styleName)" : String(localized: "\(targets.count.plain) Styles")
-                    model.activateOtherWay(targets.map(\.face), title: title, inShownLocation: !model.shownPlaces.isEmpty)
+                    model.activateOtherWay(targets.map(\.face), inShownLocation: !model.shownPlaces.isEmpty)
                 } else {
                     model.activateOtherWay(model.selectedFamilies)
                 }

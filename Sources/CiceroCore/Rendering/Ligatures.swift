@@ -943,10 +943,9 @@ public struct FeatureGlyph: Hashable, Sendable {
         }, uniquingKeysWith: { first, _ in first })
 
     static func groupAlternates(of group: GlyphGroup, tags groupTags: Set<String>, in found: [String: [GSUBSubstitutions.Entry]],
-                                ways: Ways? = nil, characters: [CGGlyph: UInt32], listed own: [FeatureGlyph],
-                                names: [String: String], avoiding: Set<String> = []) -> [(FeatureGlyph, of: CGGlyph?, closeness: Closeness)] {
+                                ways: Ways, characters: [CGGlyph: UInt32], listed own: [FeatureGlyph],
+                                names: [String: String], avoiding: Set<String>) -> [(FeatureGlyph, of: CGGlyph?, closeness: Closeness)] {
         guard !own.isEmpty || groupTags.contains(where: { found[$0] != nil }) else { return [] }
-        let ways = ways ?? Ways(found, characters: characters)
         guard !ways.next.isEmpty else { return [] }
         func next(_ glyph: CGGlyph) -> [(glyph: CGGlyph, tag: String)] {
             guard let edges = ways.next[glyph]?.filter({ edge in
@@ -1160,7 +1159,7 @@ public enum PageSubstitutions {
             gsub.features, characters: characters, names: names, localized: gsub.localized, shared: shared,
             sets: FeatureGlyph.featureSets(in: gsub.features, names: names)
         )
-        let alternates = gsub.alternates.isEmpty ? [:] : FeatureAlternates.resolve(gsub.alternates, characters: characters, excluding: [], names: names)
+        let alternates = gsub.alternates.isEmpty ? [:] : FeatureAlternates.resolve(gsub.alternates, characters: characters, names: names)
         let tiles = Set(features.map(\.glyph)).union(alternates.values.lazy.flatMap { $0.map(\.glyph) })
         let ligatures: [LigatureGroup] = gsub.ligatures.isEmpty ? [] : LigatureGroup.resolve(gsub.ligatures, characters: characters, languages: gsub.localizedLigatures)
             .compactMap { group -> LigatureGroup? in

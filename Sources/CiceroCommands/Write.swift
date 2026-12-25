@@ -378,7 +378,7 @@ public enum WriteRunner {
         }
         let wanted = found.faces.filter(canTurnOn)
         let online = Reachability.onlineOnly(among: wanted.map(\.face.path))
-        let many = ActivationQuestions.many(for: wanted, title: found.title, temporarily: untilQuit, data: writer.data)
+        let many = ActivationQuestions.many(for: wanted, temporarily: untilQuit, data: writer.data)
         if !request.confirmed, !online.paths.isEmpty {
             throw onlineOnlyQuestion(online, also: many.map { manyNote($0.families) } ?? "")
         }

@@ -116,7 +116,7 @@ struct DocumentFontsSheet: View {
         } else if let face = match.face {
             if face.canActivate && !isOn(match) {
                 Button(face.app != nil ? "Activate in All Apps" : "Activate") {
-                    model.activateByDefault([face], title: match.font.displayName)
+                    model.activateByDefault([face])
                 }
             }
         } else if !match.isInstalled, let embedded = model.embeddedFont(for: match.font, in: report) {

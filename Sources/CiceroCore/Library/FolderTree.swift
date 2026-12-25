@@ -22,7 +22,7 @@ public struct FolderTree: Equatable, Sendable {
         return result
     }
 
-    static func hasSubfolders(in folder: WatchedFolder, families: [Family], onlineOnlyFiles: [UUID: [String]] = [:]) -> Bool {
+    static func hasSubfolders(in folder: WatchedFolder, families: [Family], onlineOnlyFiles: [UUID: [String]]) -> Bool {
         guard isTreeFolder(folder) else { return false }
         let prefixes = FolderPath.prefixes(of: folder)
         for family in families where family.folderIDs.contains(folder.id) {

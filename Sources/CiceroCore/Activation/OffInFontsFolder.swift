@@ -289,8 +289,7 @@ extension ActivationEngine {
         return on.count + unregistered.count
     }
 
-    public func installedAlready(_ path: String, into folder: URL? = nil) -> String? {
-        let folder = folder ?? installFolder(for: path, family: nil)
+    public func installedAlready(_ path: String, into folder: URL) -> String? {
         let name = (path as NSString).lastPathComponent
         let installed = folder == locations.userFonts ? [folder] : [folder, locations.userFonts]
         let looked = installed + locations.inactiveFolders + appFontFolders
