@@ -924,7 +924,7 @@ public struct ActivationEngine: Sendable {
         }
         var result = ActivationResult(records: records, succeeded: succeeded, failed: failed + locked, message: message)
         result.keptNote = note
-        return await completingOffice(result, only: Set(persistent + session))
+        return await completingOffice(result, only: Set(persistent + session).intersection(records.office.keys))
     }
 
     @concurrent

@@ -269,19 +269,22 @@ extension AppModel {
                 model.data.records.appFolderOrigins.merge(current.appFolderOrigins) { new, _ in new }
             }
             if setup != .merge { model.keepFontLibrariesAsLocations(former: formerLibrary) }
+            var note = ""
             if !merged.reactivate.isEmpty {
                 let wanted = Set(merged.reactivate)
                 let library = try? await model.scanner.scan(model.scanInput, progress: { _ in })
                 let found = Set(library?.families.flatMap(\.faces).flatMap { [$0.face.path] + $0.otherCopies } ?? [])
-                let wishes = await UnsettledEntry.capture(wanted.intersection(found), wantOn: true)
+                let wishes = await UnsettledEntry.capture(wanted.intersection(found), wantOn: true, restoring: backupRecords, current: current)
                 guard let outcome = await model.applyWanted(wishes), wanted.isSubset(of: outcome.result.confirmedOn) else {
                     model.rescanQuietly()
                     return model.showToast(String(localized: "The backup was restored, but some fonts couldn’t be turned back on."))
                 }
+                note = outcome.result.message
             }
             model.rescanQuietly()
-            model.showToast(setup == .merge ? Self.mergeSummary(summary, fonts: fontResult)
-                : Self.restoreSummary(settings: setup == .replace, data: restored, fonts: fontResult))
+            let message = setup == .merge ? Self.mergeSummary(summary, fonts: fontResult)
+                : Self.restoreSummary(settings: setup == .replace, data: restored, fonts: fontResult)
+            model.showToast(note.isEmpty ? message : message + ". " + note)
         }
     }
 

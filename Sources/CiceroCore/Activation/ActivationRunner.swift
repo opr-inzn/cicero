@@ -106,7 +106,7 @@ public enum ActivationRunner {
                 let copied = previous.office[path] != nil
                 let new = !previous.inPlace.contains(path) && !copied
                 let wantsCopy = engine.forcedOffice ?? (copied || (new && engine.isInFontLibrary(path)))
-                let useCopy = office ?? wishes[path]?.useCopy ?? wantsCopy
+                let useCopy = wishes[path]?.useCopy ?? office ?? wantsCopy
                 data.records.unsettled[path]?.useCopy = useCopy
                 if new, useCopy, office == nil, engine.forcedOffice == nil, previous.temporary[path] == nil {
                     data.records.unsettled[path]?.allowInPlace = true
@@ -163,9 +163,8 @@ extension ActivationEngine {
     fileprivate func trashRollback(_ paths: [String], records: ActivationRecords) async -> [String: UnsettledEntry] {
         let active = paths.filter { records.temporary[$0] == nil && (records.inPlace.contains($0)
             || isInsideUserFonts($0) && registrar.isActive(Self.url($0), scope: .persistent)) }
-        var wishes = await UnsettledEntry.capture(Set(active), wantOn: true)
+        var wishes = await UnsettledEntry.capture(Set(active), wantOn: true, restoring: records)
         for path in active {
-            wishes[path]?.useCopy = records.office[path] != nil
             wishes[path]?.trashRollback = true
         }
         return wishes
@@ -213,10 +212,10 @@ extension ActivationEngine {
 
 extension ActivationRunner {
     @MainActor
-    public static func change(_ faces: [LibraryFace], on: Bool, named: [LibraryFace]? = nil, store: UserDataStore, engine: ActivationEngine,
+    public static func change(_ faces: [LibraryFace], on: Bool, named: [LibraryFace]? = nil, restoring earlier: ActivationRecords? = nil, store: UserDataStore, engine: ActivationEngine,
                               current: () -> UserData, publish: (UserData) -> Void) async -> ActivationResult {
         let before = current().records
-        let plan = await engine.planChange(faces, on: on, records: before)
+        let plan = await engine.planChange(faces, on: on, records: before, restoring: earlier)
         let outcome = await run(plan.wishes, store: store, engine: engine, current: current, publish: publish)
         let settled = outcome.result
         let done = on ? settled.confirmedOn : settled.confirmedOff
@@ -259,12 +258,12 @@ extension ActivationEngine {
     }
 
     @concurrent
-    fileprivate func planChange(_ faces: [LibraryFace], on: Bool, records: ActivationRecords) async
+    fileprivate func planChange(_ faces: [LibraryFace], on: Bool, records: ActivationRecords, restoring earlier: ActivationRecords?) async
         -> (wishes: [String: UnsettledEntry], separate: [LibraryFace], switched: [FaceID: String], origins: [String: String]) {
         var resolved = records
         let plan = on ? resolveActivationTargets(faces, records: &resolved) : (targets: faces, versions: faces, switched: [:])
         let (permanent, separate) = splitActivation(plan.targets, on: on, records: resolved)
-        let wishes = await UnsettledEntry.capture(Set(permanent.map(\.face.path)), wantOn: on)
+        let wishes = await UnsettledEntry.capture(Set(permanent.map(\.face.path)), wantOn: on, restoring: earlier, current: records)
         let origins = resolved.installedCopies.filter { records.installedCopies[$0.key] != $0.value }
         return (wishes, separate, plan.switched, origins)
     }
@@ -272,8 +271,18 @@ extension ActivationEngine {
 
 extension UnsettledEntry {
     @concurrent
-    public static func capture(_ paths: Set<String>, wantOn: Bool) async -> [String: Self] {
-        Dictionary(uniqueKeysWithValues: Array(paths).concurrentMap { ($0, capture($0, wantOn: wantOn)) })
+    public static func capture(_ paths: Set<String>, wantOn: Bool, restoring earlier: ActivationRecords? = nil,
+                               current: ActivationRecords? = nil) async -> [String: Self] {
+        Dictionary(uniqueKeysWithValues: Array(paths).concurrentMap { path in
+            var entry = capture(path, wantOn: wantOn)
+            if wantOn, let earlier {
+                let records = current.flatMap { $0.inPlace.contains(path) ? $0 : nil } ?? earlier
+                if records.inPlace.contains(path) || records.office[path] != nil {
+                    entry.useCopy = records.office[path] != nil
+                }
+            }
+            return (path, entry)
+        })
     }
 }
 

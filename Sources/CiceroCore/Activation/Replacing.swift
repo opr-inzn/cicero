@@ -159,7 +159,7 @@ extension ActivationEngine {
         var result = ActivationResult(records: records, succeeded: done.count, failed: failed, message: message)
         result.placed = placed
         result.renameLater = renameLater
-        return await completingOffice(result, only: Set(persistentBack).union(refreshCopies), replacedOriginals: replacedOriginals)
+        return await completingOffice(result, only: refreshCopies, replacedOriginals: replacedOriginals)
     }
 
     public func spareCopies(among replacements: [FileReplacement], records: ActivationRecords) -> [String: String] {

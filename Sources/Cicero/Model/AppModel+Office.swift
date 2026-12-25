@@ -29,6 +29,7 @@ extension AppModel {
             }
             guard !model.officeCancelled else { return }
             let previous = model.officeEnabled
+            let records = model.data.records
             let prefix = model.data.fontLibraryPath + "/"
             let sources = model.data.records.inPlace.filter { $0.hasPrefix(prefix) && model.data.records.temporary[$0] == nil }
                 .union(model.data.records.office.keys)
@@ -48,7 +49,7 @@ extension AppModel {
             if model.officeCancelled {
                 model.officeEnabled = previous
                 let on = Set(wishes.filter { $0.value.wantOn }.keys)
-                var restore = await UnsettledEntry.capture(on, wantOn: true)
+                var restore = await UnsettledEntry.capture(on, wantOn: true, restoring: records)
                 restore.merge(await UnsettledEntry.capture(sources.subtracting(on), wantOn: false)) { first, _ in first }
                 if let restored = await model.applyWanted(restore, office: previous), !restored.result.failed.isEmpty {
                     model.showToast(String(localized: "Some fonts couldn’t be updated for Office. Check your Fonts folder and try again."))

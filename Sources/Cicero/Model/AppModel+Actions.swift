@@ -428,10 +428,10 @@ extension AppModel {
         let failedFiles = FailedFiles(result, faces: faces, records: records)
         let changed = faces.filter { failedFiles.paths(of: $0).isEmpty }
         guard !changed.isEmpty else { return nil }
-        return { [weak self] in self?.restore(changed) }
+        return { [weak self] in self?.restore(changed, records: records) }
     }
 
-    func restore(_ earlier: [LibraryFace]) {
+    func restore(_ earlier: [LibraryFace], records: ActivationRecords) {
         let found = findAgain(earlier)
         guard !found.isEmpty else { return showToast(String(localized: "Couldn’t undo: these fonts are no longer in your library")) }
         var off: [LibraryFace] = [], app: [LibraryFace] = [], on: [LibraryFace] = [], untilQuit: [LibraryFace] = []
@@ -476,7 +476,7 @@ extension AppModel {
                     var onByStyle: [String: [String]] = [:]
                     let turningOn = Set(wantedOn.map(\.face.path))
                     let turningOff = Set(wantedOff.map(\.face.path)).subtracting(turningOn)
-                    var wishes = await UnsettledEntry.capture(turningOn, wantOn: true)
+                    var wishes = await UnsettledEntry.capture(turningOn, wantOn: true, restoring: records, current: model.data.records)
                     wishes.merge(await UnsettledEntry.capture(turningOff, wantOn: false)) { first, _ in first }
                     for face in wantedOn {
                         let key = face.face.familyName + "\u{0}" + face.face.postScriptName
@@ -488,7 +488,7 @@ extension AppModel {
                     }
                     if let outcome = await model.applyWanted(wishes) {
                         failed += outcome.result.failed.sorted()
-                        if !outcome.result.failed.isEmpty, failure == nil { failure = outcome.result.message }
+                        if !outcome.result.message.isEmpty, failure == nil { failure = outcome.result.message }
                     } else {
                         let scan = model.rescan()
                         for operation in operations { model.settle(operation, after: scan) }
@@ -976,6 +976,7 @@ extension AppModel {
             }
             guard await model.prepareActivation() else { return }
             let outcome = await model.engine.putBack(trashed, off: before.off.union(before.onForNow))
+            var note = ""
             let back = Set(outcome.back)
             var records = model.data.records
             for path in back {
@@ -995,19 +996,21 @@ extension AppModel {
                 let faces = library.families.flatMap(\.faces).flatMap { [$0] + $0.copies.map(\.libraryFace) }.filter { back.contains($0.face.path) }
                 let on = back.intersection(before.on)
                 let off = back.intersection(before.off).subtracting(on)
-                var wishes = await UnsettledEntry.capture(on, wantOn: true)
+                var wishes = await UnsettledEntry.capture(on, wantOn: true, restoring: before.data.records, current: model.data.records)
                 wishes.merge(await UnsettledEntry.capture(off, wantOn: false)) { first, _ in first }
                 if !wishes.isEmpty {
                     guard let change = await model.applyWanted(wishes), change.result.failed.isEmpty else {
                         model.rescan()
                         return model.showToast(String(localized: "Files were put back, but some font states couldn’t be restored."))
                     }
+                    note = change.result.message
                 }
                 let forNow = faces.filter { before.onForNow.contains($0.face.path) && $0.canActivateTemporarily }
                 if !forNow.isEmpty { model.data.records = await model.engine.activateTemporarily(forNow, records: model.data.records).records }
             }
             model.rescan()
-            model.showToast(Self.putBackMessage(back: back.count, problems: outcome.problems, unknown: unknown))
+            let message = Self.putBackMessage(back: back.count, problems: outcome.problems, unknown: unknown)
+            model.showToast(note.isEmpty ? message : message + ". " + note)
         }
     }
 
@@ -1235,7 +1238,7 @@ extension AppModel {
             guard let self else { return }
             data.putBack(from: before, removedIn: after)
             self.rescanQuietly(removed.map(\.id))
-            self.turnOnAgain(keptOn)
+            self.turnOnAgain(keptOn, records: before.records)
         }
     }
 
@@ -1265,7 +1268,7 @@ extension AppModel {
         return keptOn
     }
 
-    func turnOnAgain(_ faces: [LibraryFace]) {
+    func turnOnAgain(_ faces: [LibraryFace], records: ActivationRecords) {
         guard !faces.isEmpty else { return }
         let paths = Set(faces.map(\.face.path))
         afterDownloading(paths, to: .turnOn) { [self] in
@@ -1279,7 +1282,7 @@ extension AppModel {
                     // Without its copies, or activate would turn on an installed copy of it in ~/Library/Fonts in its place.
                     .map { LibraryFace(face: $0.face, state: $0.state, app: $0.app) }
                 let result = on.isEmpty ? ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: "")
-                    : await model.runWantedActivation(on)
+                    : await ActivationRunner.change(on, on: true, restoring: records, store: model.store, engine: model.engine, current: { model.data }, publish: model.publishActivation)
                 model.finish(result, operation: operation)
             }
         }
@@ -2594,7 +2597,7 @@ extension AppModel {
             data.putBack(from: before, removedIn: after)
             if !locations.isEmpty {
                 self.rescanQuietly(locations.compactMap { if case .folder(let id) = $0.item { id } else { nil } })
-                self.turnOnAgain(keptOn)
+                self.turnOnAgain(keptOn, records: before.records)
             }
         }
     }
