@@ -27,6 +27,7 @@ extension AppModel {
             endJob(.movingFonts)
         }
         await enqueued { model in
+            guard await model.prepareActivation() else { return }
             var engine = model.engine
             var records = model.data.records
             let active = model.library.activePaths.union(records.inPlace)

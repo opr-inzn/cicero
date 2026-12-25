@@ -446,23 +446,22 @@ extension AppModel {
                 let wantedOff = off.filter { !($0.app != nil && model.data.records.appFolderOrigins[$0.face.path] == nil) && !($0.app == nil && $0.state.temporaryScope != nil && !$0.face.path.hasPrefix(model.locations.userFonts.path + "/") && !$0.face.path.hasPrefix(model.locations.allUsersFonts.path + "/")) }
                 if !wantedOn.isEmpty || !wantedOff.isEmpty {
                     var onByStyle: [String: [String]] = [:]
-                    var wishes: [String: UnsettledEntry] = [:]
+                    let turningOn = Set(wantedOn.map(\.face.path))
+                    let turningOff = Set(wantedOff.filter { !$0.isAdobeFonts }.map(\.face.path)).subtracting(turningOn)
+                    var wishes = await UnsettledEntry.capture(turningOn, wantOn: true)
+                    wishes.merge(await UnsettledEntry.capture(turningOff, wantOn: false)) { first, _ in first }
                     for face in wantedOn {
                         let key = face.face.familyName + "\u{0}" + face.face.postScriptName
                         onByStyle[key, default: []].append(face.face.path)
-                        wishes[face.face.path] = UnsettledEntry.capture(face.face.path, wantOn: true)
                     }
-                    for face in wantedOff where !face.isAdobeFonts {
+                    for face in wantedOff where turningOff.contains(face.face.path) {
                         let key = face.face.familyName + "\u{0}" + face.face.postScriptName
-                        let after = (onByStyle[key] ?? []).filter { $0 != face.face.path }
-                        wishes[face.face.path] = UnsettledEntry.capture(face.face.path, wantOn: false, after: after)
+                        wishes[face.face.path]?.after.append(contentsOf: onByStyle[key] ?? [])
                     }
                     if let outcome = await model.applyWanted(wishes) {
                         failed += outcome.result.failed.sorted()
                         if !outcome.result.failed.isEmpty, failure == nil { failure = outcome.result.message }
-                    } else {
-                        failed += Array(wishes.keys).sorted()
-                    }
+                    } else { return }
                 }
                 if !sessionOff.isEmpty {
                     let res = await model.engine.deactivate(sessionOff, records: model.data.records)
@@ -925,6 +924,7 @@ extension AppModel {
             if let root = before.data.fontLibrary?.path, root != model.data.fontLibrary?.path, trashed.keys.contains(where: { $0.hasPrefix(root + "/") }) {
                 return model.showToast(String(localized: "Cicero’s Library moved. Put the files back from the Trash in Finder."))
             }
+            guard await model.prepareActivation() else { return }
             let outcome = await model.engine.putBack(trashed, off: before.off)
             let back = Set(outcome.back)
             var records = model.data.records
@@ -937,14 +937,17 @@ extension AppModel {
                 let returned = before.removedFamilies.filter { !(before.files[$0] ?? []).isDisjoint(with: back) }
                 model.data.restoreTrashed(returned, from: before.data, keeping: before.keeping)
             }
-            if !back.isEmpty, let library = try? await model.scanner.scan(model.scanInput, progress: { _ in }) {
+            if !back.isEmpty {
+                guard let library = try? await model.scanner.scan(model.scanInput, progress: { _ in }) else {
+                    model.rescan()
+                    return model.showToast(String(localized: "Files were put back, but their font states couldn’t be checked."))
+                }
                 let faces = library.families.flatMap(\.faces).flatMap { [$0] + $0.copies.map(\.libraryFace) }.filter { back.contains($0.face.path) }
-                let on = faces.filter { before.on.contains($0.face.path) && $0.canActivate }
-                let off = faces.filter { before.off.contains($0.face.path) && $0.state.isActive && $0.canDeactivate }
-                if !on.isEmpty || !off.isEmpty {
-                    var wishes: [String: UnsettledEntry] = [:]
-                    for face in on { wishes[face.face.path] = UnsettledEntry.capture(face.face.path, wantOn: true) }
-                    for face in off { wishes[face.face.path] = UnsettledEntry.capture(face.face.path, wantOn: false) }
+                let on = back.intersection(before.on)
+                let off = back.intersection(before.off).subtracting(on)
+                var wishes = await UnsettledEntry.capture(on, wantOn: true)
+                wishes.merge(await UnsettledEntry.capture(off, wantOn: false)) { first, _ in first }
+                if !wishes.isEmpty {
                     guard let change = await model.applyWanted(wishes), change.result.failed.isEmpty else {
                         model.rescan()
                         return model.showToast(String(localized: "Files were put back, but some font states couldn’t be restored."))

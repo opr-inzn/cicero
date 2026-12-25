@@ -11,6 +11,13 @@ extension AppModel {
         return data.records.inPlace.count { $0.hasPrefix(prefix) && data.records.temporary[$0] == nil }
     }
 
+    func officeWishes(_ paths: Set<String>) async -> [String: UnsettledEntry] {
+        let on = paths.intersection(data.records.inPlace)
+        var wishes = await UnsettledEntry.capture(on, wantOn: true)
+        wishes.merge(await UnsettledEntry.capture(paths.subtracting(on), wantOn: false)) { first, _ in first }
+        return wishes
+    }
+
     func setOffice(_ enabled: Bool) {
         guard officeAvailable, data.installsIntoFontLibrary, !syncBusy, enabled != officeEnabled, startJob(.movingFonts) else { return }
         officeCancelled = false
@@ -26,11 +33,7 @@ extension AppModel {
             let prefix = model.data.fontLibraryPath + "/"
             let sources = model.data.records.inPlace.filter { $0.hasPrefix(prefix) && model.data.records.temporary[$0] == nil }
                 .union(model.data.records.office.keys)
-            var wishes: [String: UnsettledEntry] = [:]
-            for path in sources {
-                let wantOn = model.data.records.inPlace.contains(path)
-                wishes[path] = UnsettledEntry.capture(path, wantOn: wantOn)
-            }
+            let wishes = await model.officeWishes(sources)
             let outcome = await model.applyWanted(wishes, office: enabled) { done, total in
                 Task { @MainActor in
                     if model.officeProgress != nil { model.officeProgress = WorkProgress(done: done, total: total) }
@@ -60,11 +63,7 @@ extension AppModel {
         let prefix = data.fontLibraryPath + "/"
         let candidates = only ?? data.records.inPlace.filter { $0.hasPrefix(prefix) && data.records.temporary[$0] == nil }
             .union(data.records.office.keys)
-        var wishes: [String: UnsettledEntry] = [:]
-        for path in candidates {
-            let wantOn = data.records.inPlace.contains(path)
-            wishes[path] = UnsettledEntry.capture(path, wantOn: wantOn)
-        }
+        let wishes = await officeWishes(candidates)
         guard !wishes.isEmpty else { return [] }
         guard let outcome = await applyWanted(wishes) else { return candidates }
         if !outcome.result.failed.isEmpty {

@@ -197,7 +197,7 @@ extension AppModel {
         defer { endJob(.restoring) }
         let backup = backup
         let current = data
-        guard await saveSetupSnapshot(named: "Before Restore", nothingWas: "restored") else { return }
+        guard await saveSetupSnapshot(named: "Before Restore", nothingWas: "restored"), await prepareActivation() else { return }
 
         stopWaitingForLibrary()
         if setup == .replace, !(await prepareForReplace()) { return }
@@ -270,13 +270,13 @@ extension AppModel {
             }
             if setup != .merge { model.keepFontLibrariesAsLocations(former: formerLibrary) }
             if !merged.reactivate.isEmpty {
-                let input = model.scanInput
-                if let library = try? await model.scanner.scan(input, progress: { _ in }) {
-                    let wanted = Set(merged.reactivate)
-                    let faces = library.families.flatMap(\.faces).filter { wanted.contains($0.face.path) && $0.canActivate }
-                    if !faces.isEmpty {
-                        _ = await model.runWantedActivation(faces)
-                    }
+                let wanted = Set(merged.reactivate)
+                let library = try? await model.scanner.scan(model.scanInput, progress: { _ in })
+                let found = Set(library?.families.flatMap(\.faces).flatMap { [$0.face.path] + $0.otherCopies } ?? [])
+                let wishes = await UnsettledEntry.capture(wanted.intersection(found), wantOn: true)
+                guard let outcome = await model.applyWanted(wishes), wanted.isSubset(of: outcome.result.confirmedOn) else {
+                    model.rescanQuietly()
+                    return model.showToast(String(localized: "The backup was restored, but some fonts couldn’t be turned back on."))
                 }
             }
             model.rescanQuietly()

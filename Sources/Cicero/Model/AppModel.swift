@@ -1178,14 +1178,12 @@ final class AppModel {
             }
             if !returnedOff.isEmpty || !refreshActive.isEmpty {
                 enqueue { model in
-                    var wishes: [String: UnsettledEntry] = [:]
-                    for path in returnedOff where model.data.records.office[path] != nil && !model.data.records.inPlace.contains(path) {
-                        wishes[path] = UnsettledEntry.capture(path, wantOn: false)
-                    }
-                    for path in refreshActive where model.data.records.office[path] != nil && model.data.records.inPlace.contains(path) {
-                        wishes[path] = UnsettledEntry.capture(path, wantOn: true)
-                    }
-                    if !wishes.isEmpty { _ = await model.applyWanted(wishes) }
+                    let records = model.data.records
+                    let candidates = returnedOff.subtracting(records.inPlace).union(refreshActive.intersection(records.inPlace))
+                        .intersection(records.office.keys)
+                    let wishes = await model.officeWishes(candidates)
+                    guard !wishes.isEmpty, let outcome = await model.applyWanted(wishes) else { return }
+                    if !outcome.result.failed.isEmpty { model.showToast(outcome.result.message) }
                 }
             }
         }

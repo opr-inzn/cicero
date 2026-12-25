@@ -30,15 +30,6 @@ extension ActivationEngine {
         var spare: [(replacement: FileReplacement, original: String)] = []
         let copied = Set(olds).intersection(records.office.keys)
         for replacement in replacements {
-            if let copy = records.office[replacement.old] {
-                do {
-                    try await removeOffice(copy, source: replacement.old)
-                    records.office[replacement.old] = nil
-                } catch {
-                    failed.append(replacement.old)
-                    continue
-                }
-            }
             if let original = spareCopies[replacement.old] {
                 spare.append((replacement, original))
                 continue
@@ -106,7 +97,8 @@ extension ActivationEngine {
             var seen = Set<String>()
             return paths.map { placed[$0] ?? $0 }.filter { fm.fileExists(atPath: $0) && seen.insert($0).inserted }
         }
-        let persistentBack = back(persistent + copied.filter { records.office[$0] == nil && records.inPlace.contains(placed[$0] ?? $0) })
+        let persistentBack = back(persistent)
+        let refreshCopies = Set(done.filter { copied.contains($0.old) }.map { placed[$0.old] ?? $0.old })
         let sessionBack = back(session)
         var notReactivated: [String] = []
         if !persistentBack.isEmpty {
@@ -125,7 +117,7 @@ extension ActivationEngine {
             for (added, copies) in Dictionary(grouping: done, by: \.added) where !Self.isProtected(added) {
                 let meant = replacements.filter { $0.added == added }.count
                 guard copies.count == meant, copies.allSatisfy({ Self.isIdenticalCopy(new($0), of: added) }) else { continue }
-                try? fm.removeItem(atPath: added)
+                if let copy = copies.first { _ = Self.removeVerifiedDuplicate(added, keeping: new(copy)) }
             }
         }
 
@@ -162,7 +154,7 @@ extension ActivationEngine {
         var result = ActivationResult(records: records, succeeded: done.count, failed: failed, message: message)
         result.placed = placed
         result.renameLater = renameLater
-        return await completingOffice(result, only: Set(persistentBack))
+        return await completingOffice(result, only: Set(persistentBack).union(refreshCopies))
     }
 
     public func spareCopies(among replacements: [FileReplacement], records: ActivationRecords) -> [String: String] {

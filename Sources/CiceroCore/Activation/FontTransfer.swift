@@ -147,27 +147,38 @@ extension ActivationEngine {
                 try Task.checkCancellation()
                 let source = file.source.path, target = file.target.path
                 guard file.source.owns(source) else { throw CocoaError(.fileReadUnknown) }
-                if file.active && file.staged != nil && file.office == nil {
-                    guard await registrar.unregister([Self.url(source)], scope: .persistent).isEmpty else { throw CocoaError(.fileWriteUnknown) }
-                }
-                guard Self.renameExclusively(source, to: file.holding), file.source.matchesContents(file.holding) else { throw CocoaError(.fileWriteUnknown) }
                 if let staged = file.staged {
                     guard Self.renameExclusively(staged, to: target) else { throw CocoaError(.fileWriteUnknown) }
                 }
                 guard file.target.owns(target) else { throw CocoaError(.fileReadUnknown) }
                 if let copy = file.office {
-                    guard Self.renameExclusively(file.holding + ".copy", to: copy.path) else { throw CocoaError(.fileWriteUnknown) }
+                    let stagedCopy = file.holding + ".copy"
+                    if copy.path == source {
+                        guard file.source.owns(source), copy.owns(stagedCopy),
+                              renamex_np(source, stagedCopy, UInt32(RENAME_SWAP)) == 0,
+                              Self.renameExclusively(stagedCopy, to: file.holding) else { throw CocoaError(.fileWriteUnknown) }
+                    } else if !Self.renameExclusively(stagedCopy, to: copy.path) { throw CocoaError(.fileWriteUnknown) }
+                    guard copy.owns(copy.path) else { throw CocoaError(.fileReadUnknown) }
                     result.records.office[target] = copy
                 }
                 result.records.office[source] = nil
                 result.records.inPlace.remove(source)
                 if file.active {
                     if intoLibrary { result.records.inPlace.insert(target) }
-                    let use = file.office?.path ?? target
-                    if !registrar.isActive(Self.url(use)), !(await registerAndConfirm([use], scope: .persistent)).isEmpty { throw CocoaError(.fileWriteUnknown) }
+                    let use = result.records.office[target]?.path ?? target
+                    if !registrar.isActive(Self.url(use), scope: .persistent), !(await registerAndConfirm([use], scope: .persistent)).isEmpty { throw CocoaError(.fileWriteUnknown) }
                 } else if !intoLibrary {
                     guard await registerAndConfirm([target], scope: .persistent).isEmpty,
                           await registrar.setEnabled([Self.url(target)], false).isEmpty else { throw CocoaError(.fileWriteUnknown) }
+                }
+                guard file.target.owns(target) else { throw CocoaError(.fileReadUnknown) }
+                if file.office?.path != source {
+                    if file.active && file.staged != nil && file.previousCopy == nil {
+                        guard await registrar.unregister([Self.url(source)], scope: .persistent).isEmpty,
+                              !registrar.isActive(Self.url(source), scope: .persistent) else { throw CocoaError(.fileWriteUnknown) }
+                    }
+                    guard file.source.owns(source), Self.renameExclusively(source, to: file.holding),
+                          file.source.matchesContents(file.holding) else { throw CocoaError(.fileWriteUnknown) }
                 }
                 result.placed[source] = target
                 result.succeeded += 1
@@ -259,9 +270,12 @@ extension ActivationEngine {
                     removeEmptyFolders(around: path)
                     continue
                 }
-                if let copy = file.office, copy.owns(copy.path) {
-                    if file.source.matchesContents(file.holding) { try await takeOfficeCopy(copy, original: file.holding) }
-                    else { try copy.release() }
+                if let copy = file.office, copy.path == path, copy.owns(path) {
+                    let original = Self.exists(file.holding) ? file.holding : file.holding + ".copy"
+                    if file.source.matchesContents(original) {
+                        guard renamex_np(original, path, UInt32(RENAME_SWAP)) == 0 else { throw CocoaError(.fileWriteUnknown) }
+                        if !Self.removeVerifiedDuplicate(original, keeping: path) { try recoverFont(original, named: Self.url(path).lastPathComponent) }
+                    } else { try copy.release() }
                 }
                 if Self.exists(file.holding) {
                     if Self.exists(path) {
@@ -274,14 +288,17 @@ extension ActivationEngine {
                     else { try recoverFont(temp, named: Self.url(path).lastPathComponent) }
                 }
                 guard restored else { continue }
+                if file.staged != nil && file.previousCopy == nil && (file.active || isInsideUserFonts(path)) {
+                    if !registrar.isActive(Self.url(path), scope: .persistent), !(await registerAndConfirm([path], scope: .persistent)).isEmpty { throw CocoaError(.fileWriteUnknown) }
+                    if !file.active, !(await registrar.setEnabled([Self.url(path)], false)).isEmpty { throw CocoaError(.fileWriteUnknown) }
+                }
+                if let copy = file.office, copy.owns(copy.path) {
+                    try await takeOfficeCopy(copy, original: path)
+                }
                 if file.staged != nil && file.target.owns(file.target.path) {
                     _ = await registrar.unregister([Self.url(file.target.path)], scope: .persistent)
-                    guard file.target.owns(file.target.path) else { throw CocoaError(.fileReadUnknown) }
-                    try fm.removeItem(atPath: file.target.path)
-                }
-                if file.staged != nil && file.previousCopy == nil && (file.active || isInsideUserFonts(path)) {
-                    if !registrar.isActive(Self.url(path)), !(await registerAndConfirm([path], scope: .persistent)).isEmpty { throw CocoaError(.fileWriteUnknown) }
-                    if !file.active, !(await registrar.setEnabled([Self.url(path)], false)).isEmpty { throw CocoaError(.fileWriteUnknown) }
+                    guard file.target.owns(file.target.path), file.source.matchesContents(path),
+                          Self.removeVerifiedDuplicate(file.target.path, keeping: path) else { throw CocoaError(.fileWriteUnknown) }
                 }
             } catch { finished = false }
         }

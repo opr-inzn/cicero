@@ -468,6 +468,7 @@ extension AppModel {
                     copies = result.placed
                 }
                 if !replacements.isEmpty {
+                    guard await model.prepareActivation() else { return }
                     let result = await model.engine.replace(replacements, moving: moving, records: model.data.records)
                     model.data.records = result.records
                     messages.append(result.message)
