@@ -120,7 +120,7 @@ extension ActivationEngine {
                 guard let size = SharedFontStamp.Attributes(source)?.size else { throw CocoaError(.fileReadUnknown) }
                 if offer.matches[source] == nil && offer.aliases[source] == nil {
                     required[staging.path, default: 0] += size
-                    manifest[staging.appendingPathComponent(name).path] = source
+                    manifest[staging.appendingPathComponent(name + ".new").path] = source
                 }
                 if active.contains(source), records.temporary[source] == nil, records.office[source] == nil {
                     required[locations.userFonts.path, default: 0] += size
@@ -170,7 +170,7 @@ extension ActivationEngine {
                 let parent = intoLibrary ? installer.installFolder(for: path, family: nil) : folder
                 let destination = returning[path].map(Self.url) ?? Self.uniqueURL(for: source.lastPathComponent, in: parent, taken: taken)
                 guard destination.standardizedFileURL.path.hasPrefix(folder.path + "/"), !Self.exists(destination.path) else { throw CocoaError(.fileWriteFileExists) }
-                let temp = staging.appendingPathComponent(stagingNames[path]!)
+                let temp = staging.appendingPathComponent(stagingNames[path]! + ".new")
                 do {
                     try fm.copyItem(at: source, to: temp)
                     Self.unlock(temp)
