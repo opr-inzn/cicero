@@ -19,9 +19,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 DRY_RUN=
-case "$*" in
-    "") ;;
-    --dry-run) DRY_RUN=1 ;;
+case "$#:$*" in
+    0:) ;;
+    1:--dry-run) DRY_RUN=1 ;;
     *) echo "Usage: ./scripts/nightly.sh [--dry-run]" >&2; exit 1 ;;
 esac
 
