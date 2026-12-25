@@ -141,12 +141,17 @@ extension ActivationEngine {
         let ordered = paths.sorted()
         for path in ordered.filter({ offer?.aliases[$0] == nil }) + ordered.filter({ offer?.aliases[$0] != nil }) {
             try Task.checkCancellation()
-            let former = offer?.former.map { path.hasPrefix($0 + "/") } ?? false
+            let former = offer?.former.flatMap { path.hasPrefix($0 + "/") ? URL(fileURLWithPath: $0, isDirectory: true) : nil }
             let temporary = records.temporary[path] != nil
-            guard intoLibrary ? isInsideUserFonts(path) || former : isInFontLibrary(path),
+            guard intoLibrary ? isInsideUserFonts(path) || former != nil : isInFontLibrary(path),
                   !temporary || offer != nil, !localCopies.contains(path),
                   let original = SharedFontStamp(path) else { throw CocoaError(.fileReadUnknown) }
             let source = Self.url(path)
+            if let offer {
+                let from = former ?? locations.userFonts
+                guard LibraryScanner.isListed(path, in: from, includingHidden: false),
+                      offer.matches[path].map({ !on || records.office[$0] == nil }) ?? true else { throw CocoaError(.fileReadUnknown) }
+            }
             let holding = source.deletingLastPathComponent().appendingPathComponent(stagingNames[path]!).path
             let topLevel = source.deletingLastPathComponent().path == locations.userFonts.path
             let localStage = topLevel ? holding + ".copy" : locations.userFonts.appendingPathComponent(Self.url(holding).lastPathComponent + ".copy").path
@@ -161,7 +166,8 @@ extension ActivationEngine {
                 guard !on, let prepared = published[alias], prepared.digest == original.digest else { throw CocoaError(.fileReadUnknown) }
                 target = prepared
             } else if let match {
-                guard match.hasPrefix(folder.path + "/"), let stamp = SharedFontStamp(match), stamp == original else { throw CocoaError(.fileReadUnknown) }
+                guard match.hasPrefix(folder.path + "/"), LibraryScanner.isListed(match, in: folder, includingHidden: false),
+                      let stamp = SharedFontStamp(match), stamp == original else { throw CocoaError(.fileReadUnknown) }
                 target = OfficeCopy(path: match, stamp: stamp)
             } else if !intoLibrary, let existing = records.office[path], returning[path] == nil || returning[path] == existing.path {
                 guard existing.owns(existing.path), existing.digest == original.digest, isInsideUserFonts(existing.path) else { throw CocoaError(.fileReadUnknown) }
@@ -303,7 +309,7 @@ extension ActivationEngine {
             for name in names {
                 let file = root.appendingPathComponent(name, isDirectory: false)
                 guard file.lastPathComponent.hasPrefix(prefix) else { continue }
-                let base = file.pathExtension == "copy" ? file.deletingPathExtension() : file
+                let base = ["copy", "new"].contains(file.pathExtension) ? file.deletingPathExtension() : file
                 let original = base.deletingPathExtension()
                 guard base.pathExtension == "tmp", FontFormat.isFontFile(original.path),
                       UUID(uuidString: String(original.deletingPathExtension().lastPathComponent.dropFirst(prefix.count))) != nil else { continue }
@@ -354,7 +360,8 @@ extension ActivationEngine {
                     let target = file.target.path
                     var info = stat()
                     let found = lstat(target, &info) == 0
-                    if found && info.st_mode & S_IFMT == S_IFREG,
+                    let visible = file.shared != true || fontLibrary.map { LibraryScanner.isListed(target, in: $0, includingHidden: false) } == true
+                    if visible && found && info.st_mode & S_IFMT == S_IFREG,
                        (try? Self.url(target).resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString) != nil,
                        (try? Self.url(file.holding).resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString) != nil,
                        Self.isIdenticalCopy(file.holding, of: target) {
