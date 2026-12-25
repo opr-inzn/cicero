@@ -196,9 +196,10 @@ extension ActivationEngine {
         try await takeOfficeCopy(copy, original: source)
     }
 
-    func completingOffice(_ change: ActivationResult, only: Set<String>, deferred: Set<String> = []) async -> ActivationResult {
+    func completingOffice(_ change: ActivationResult, only: Set<String>, deferred: Set<String> = [], replacedOriginals: [String: String] = [:]) async -> ActivationResult {
         guard !only.isEmpty, officeEnabled || !change.records.office.isEmpty else { return change }
-        let updated = await updateOffice(officeEnabled, records: change.records, only: only) { _, _ in }
+        let updated = (try? await updateOfficeThrowing(officeEnabled, records: change.records, only: only, replacedOriginals: replacedOriginals) { _, _ in })
+            ?? ActivationResult(records: change.records, succeeded: 0, failed: Array(only), message: "")
         var result = change
         result.records = updated.records
         result.failed += updated.failed
@@ -260,6 +261,7 @@ extension ActivationEngine {
         let copy: OfficeCopy
         let wasOn: Bool
         let replacing: Bool
+        var trashedOriginal: String?
     }
 
     private struct StagedOfficeItem: Sendable {
@@ -324,7 +326,10 @@ extension ActivationEngine {
             guard item.copy.owns(holding.path, in: userFonts) else { throw CocoaError(.fileReadUnknown) }
             let sourceUUID = OfficeCopy.volumeUUID(for: item.source)
             let known = sourceUUID != nil && sourceUUID == item.copy.sourceVolumeUUID && OfficeCopy.volumeUUID(for: holding.path) != nil
-            let deleteDirectly = known && (Self.isIdenticalCopy(holding.path, of: item.source)
+            let inTrash = item.trashedOriginal.map {
+                OfficeCopy.volumeUUID(for: $0) != nil && Self.isIdenticalCopy(holding.path, of: $0)
+            } ?? false
+            let deleteDirectly = known && (inTrash || Self.isIdenticalCopy(holding.path, of: item.source)
                 || (item.replacing && !isLibrary && SharedFontStamp(item.source) != nil))
             if deleteDirectly {
                 try runFileHook(hook, .removeCopy(path: holding.path), after: false)
@@ -368,7 +373,7 @@ extension ActivationEngine {
 
     @concurrent
     func updateOfficeThrowing(_ enabled: Bool, records: ActivationRecords, only: Set<String>? = nil,
-                              anyLocation: Bool = false,
+                              anyLocation: Bool = false, replacedOriginals: [String: String] = [:],
                               progress: @escaping @Sendable (Int, Int) -> Void) async throws -> ActivationResult {
         let fm = FileManager.default
         var result = records
@@ -699,7 +704,12 @@ extension ActivationEngine {
             return true
         }
         if !readyToRetire.isEmpty {
-            for outcome in try await removeOfficeBatch(readyToRetire) {
+            let retiring = readyToRetire.map { item in
+                var item = item
+                item.trashedOriginal = replacedOriginals[item.source]
+                return item
+            }
+            for outcome in try await removeOfficeBatch(retiring) {
                 if outcome.removed { claimed.remove(outcome.item.copy.path.lowercased()) } else { fail(outcome.item.source) }
             }
         }

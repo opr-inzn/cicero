@@ -23,6 +23,7 @@ extension ActivationEngine {
         var done: [FileReplacement] = []
         var failed: [String] = []
         var placed: [String: String] = [:]
+        var replacedOriginals: [String: String] = [:]
         var renameLater: [String: String] = [:]
         var keptAside = 0
         var goingInOff: [String: FileReplacement] = [:]
@@ -48,8 +49,9 @@ extension ActivationEngine {
                 if installsIntoFontLibrary, fontLibrary != nil { intoLibrary[staged.path] = replacement } else { goingInOff[staged.path] = replacement }
                 continue
             }
-            if let new = replaceInPlace(old, with: Self.url(replacement.added), expected: replacement.stamp) {
+            if let (new, trashed) = replaceInPlace(old, with: Self.url(replacement.added), expected: replacement.stamp) {
                 done.append(replacement)
+                if let trashed { replacedOriginals[new] = trashed.path }
                 if new != replacement.old { placed[replacement.old] = new }
             } else {
                 failed.append(replacement.old)
@@ -154,7 +156,7 @@ extension ActivationEngine {
         var result = ActivationResult(records: records, succeeded: done.count, failed: failed, message: message)
         result.placed = placed
         result.renameLater = renameLater
-        return await completingOffice(result, only: Set(persistentBack).union(refreshCopies))
+        return await completingOffice(result, only: Set(persistentBack).union(refreshCopies), replacedOriginals: replacedOriginals)
     }
 
     public func spareCopies(among replacements: [FileReplacement], records: ActivationRecords) -> [String: String] {
@@ -182,7 +184,7 @@ extension ActivationEngine {
 
     private var replacingNotes: URL { locations.support.appendingPathComponent("Replacing", isDirectory: true) }
 
-    func replaceInPlace(_ old: URL, with added: URL, expected: SharedFontStamp? = nil) -> String? {
+    func replaceInPlace(_ old: URL, with added: URL, expected: SharedFontStamp? = nil) -> (String, URL?)? {
         let fm = FileManager.default
         let name = Self.replacementName(of: old, by: added)
         let new = name.compare(old.lastPathComponent, options: .caseInsensitive) == .orderedSame
@@ -215,7 +217,7 @@ extension ActivationEngine {
             try? fm.removeItem(at: staged)
             return nil
         }
-        if Self.renameExclusively(staged.path, to: new.path) { return new.path }
+        if Self.renameExclusively(staged.path, to: new.path) { return (new.path, trashed) }
         try? fm.removeItem(at: staged)
         if let trashed, (try? move(trashed, to: old)) == nil { try? fm.moveItem(at: trashed, to: old) }
         return nil
