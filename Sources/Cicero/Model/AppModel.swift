@@ -37,7 +37,8 @@ final class AppModel {
     var engine: ActivationEngine {
         var engine = launchEngine
         engine.fontLibrary = data.fontLibrary?.url
-        engine.syncing = syncOn
+        engine.syncing = libraryShared
+        engine.ownSyncFile = ownSyncFile
         engine.officeEnabled = officeEnabled && data.installsIntoFontLibrary && officeAvailable
         engine.pauseOffice = { OfficeCopy.pauseIfNeeded(.standard, count: $0) }
         engine.installsIntoFontLibrary = data.installsIntoFontLibrary
@@ -141,6 +142,11 @@ final class AppModel {
     var librarySettingsAvailable: Bool { !store.isReadOnly && (appLock == nil || syncReady) }
     var syncReady: Bool { appLock != nil && !store.isReadOnly && (sync.ready || syncOpening == nil) }
     var syncOn: Bool { sync.on }
+    var libraryShared: Bool { data.fontLibrary != nil && (syncOn || folderShared != false) }
+    var sharedRoot: String? { libraryShared ? data.fontLibrary?.path : nil }
+    var folderShared: Bool?
+    @ObservationIgnored var ownSyncFile: String?
+    @ObservationIgnored var sharingCheck: Task<Void, Never>?
     var syncBusy: Bool { sync.busy }
     var syncStatus: LibrarySync.Status { sync.status }
     var syncOpening: Task<Void, Never>?
@@ -171,6 +177,7 @@ final class AppModel {
                 return showToast(store.readOnlyMessage)
             }
             store.save(data)
+            if data.fontLibrary?.path != oldValue.fontLibrary?.path { watchSync() }
             if syncOn, data.fontLibrary?.path != oldValue.fontLibrary?.path {
                 sync.resetDetails()
                 UserDefaults.standard.removeObject(forKey: "sync.lastExchange")
@@ -358,7 +365,10 @@ final class AppModel {
     var duplicatePrompt: DuplicatePrompt?
     var replacePrompt: DuplicatePrompt?
     var openAppsReplacePrompt: OpenAppsReplacePrompt?
-    var trashPlan: TrashPlan?
+    var trashSharedRoot: String?
+    var trashPlan: TrashPlan? {
+        didSet { if trashPlan != nil { trashSharedRoot = sharedRoot } }
+    }
     var textPrompt: TextPrompt? { didSet { resumeSync() } }
     var newTagRequest: NewTagRequest?
     var editingSmartSet: SmartSet? { didSet { resumeSync() } }
@@ -508,7 +518,7 @@ final class AppModel {
         restoreLibrary()
         if appLock != nil, !store.isReadOnly, UserDefaults.standard.bool(forKey: "sync.hasRecord") || SyncStore.hasRecord(support: locations.support) {
             openSync(modified: modified, whole: whole)
-        }
+        } else if officeAvailable { watchSync() }
         if appLock != nil, !store.isReadOnly, let path = UserDefaults.standard.string(forKey: "sync.waiting") {
             waitForLibrary(URL(fileURLWithPath: path, isDirectory: true), joining: defaults.bool(forKey: "sync.joinWaiting"))
         }
@@ -677,6 +687,7 @@ final class AppModel {
         network?.cancel()
         syncDelay?.cancel()
         syncCheck?.cancel()
+        sharingCheck?.cancel()
         syncTimer?.cancel()
         sharedRecheck?.cancel()
         syncWatcher = nil
@@ -701,7 +712,7 @@ final class AppModel {
 
     var scanInput: ScanInput {
         var input = ScanInput(folders: data.scannedFolders(), files: data.fontFiles, records: data.records)
-        input.syncing = syncOn
+        input.syncing = libraryShared
         return input
     }
 
@@ -730,7 +741,7 @@ final class AppModel {
         pendingScope = nil
         rescanTask?.cancel()
         rescanTask = nil
-        if let running = runningScan, running.scope.walksFolders || sharedTask != nil || (syncOn && check && merged.isFilesOnly), !merged.walksAll {
+        if let running = runningScan, running.scope.walksFolders || sharedTask != nil || (libraryShared && check && merged.isFilesOnly), !merged.walksAll {
             switch merged {
             case .files(let changes):
                 if changes.isEmpty { return running.id }
@@ -792,7 +803,7 @@ final class AppModel {
             var input = input
             if let opening {
                 await opening.value
-                input.syncing = await self?.syncOn == true
+                input.syncing = await self?.libraryShared == true
             }
             do {
                 let library = switch scope {
@@ -1062,7 +1073,7 @@ final class AppModel {
         defer { guessClassifications() }
         // Looking for gone added files every time touches their folder, which may be one macOS asks about, like Downloads.
         if !store.isReadOnly, !new.goneFiles.isEmpty || !data.missingFontFiles.isEmpty { data.noteGoneFiles(new.goneFiles) }
-        if syncOn || !data.records.office.isEmpty { refreshSharedFiles(new) }
+        if libraryShared || !data.records.office.isEmpty { refreshSharedFiles(new) }
         if syncOn {
             unreadFonts = new.unreadShared
             heldFonts.formIntersection(unreadFonts)
@@ -1073,7 +1084,7 @@ final class AppModel {
         unavailableOfficeSources = new.unavailableOfficeSources
         if !data.records.office.isEmpty {
             var changed = new.invalidOfficeCopies.union(returned.intersection(data.records.office.keys))
-            if !syncOn && officeEnabled {
+            if !libraryShared && officeEnabled {
                 changed.formUnion(new.changedPaths.intersection(data.records.office.keys).subtracting(unavailableOfficeSources))
             }
             if !changed.isEmpty { enqueue { await $0.reconcileOffice(only: changed) } }
@@ -1313,7 +1324,7 @@ final class AppModel {
         let library = library
         let data = data
         let locations = locations
-        let syncing = syncOn
+        let syncing = libraryShared
         problemsTask = Task { [weak self] in
             let found = await Task.detached(priority: .utility) {
                 ProblemDetector.detect(in: library, data: data, locations: locations, syncing: syncing, officeConflicts: conflicts)
@@ -1942,6 +1953,7 @@ struct DuplicatePrompt: Identifiable {
     var method: InstallMethod?
     var location: DropLocation?
     var then: (AppModel, Set<String>, AddNote) -> Void
+    var sharedRoot: String?
 }
 
 struct NewTagRequest: Identifiable {

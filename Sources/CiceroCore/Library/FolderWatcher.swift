@@ -109,7 +109,7 @@ public final class FolderWatcher {
             kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagRootChanged
                 | kFSEventStreamEventFlagMount | kFSEventStreamEventFlagUnmount
         )
-        if flags & rescan != 0 || files.contains(path) { return true }
+        if syncFiles || flags & rescan != 0 || files.contains(path) { return true }
         if path == syncDirectory {
             let creation = UInt32(kFSEventStreamEventFlagItemIsDir | kFSEventStreamEventFlagItemCreated)
             let moved = UInt32(kFSEventStreamEventFlagItemRenamed | kFSEventStreamEventFlagItemRemoved)
@@ -120,7 +120,7 @@ public final class FolderWatcher {
         let name = (path as NSString).lastPathComponent
         guard !name.hasPrefix(".") || hiddenFolders.contains(where: isIn) else { return false }
         if flags & FSEventStreamEventFlags(kFSEventStreamEventFlagItemIsDir) != 0 { return true }
-        return syncFiles ? (name as NSString).pathExtension == SyncFolder.fileExtension : FontFormat.isFontFile(name)
+        return FontFormat.isFontFile(name)
     }
 
     private func followed(_ path: String, _ flags: FSEventStreamEventFlags) -> String? {

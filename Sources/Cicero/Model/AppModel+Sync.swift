@@ -100,7 +100,7 @@ extension AppModel: SyncHost {
         failedRegistrations.formIntersection(active)
         failedRegistrations.subtract(changed)
         scanner.acceptedSharedFiles(new, active: active, pending: deferredReplacements)
-        let shared = syncOn
+        let shared = libraryShared
         let recorded = shared ? active.union(data.records.installedCopies.keys).union(data.records.office.keys) : Set(data.records.office.keys)
         let downloads = Set(downloadingPaths.values.joined()).union(new.onlineOnlyFiles.values.joined())
         let paths = recorded.filter { path in
@@ -118,7 +118,7 @@ extension AppModel: SyncHost {
         }
         guard !remaining.isEmpty else { return }
         enqueue { model in
-            guard model.sharedScan == scan, model.syncOn == shared, model.data.fontLibrary?.path == root else { return }
+            guard model.sharedScan == scan, model.libraryShared == shared, model.data.fontLibrary?.path == root else { return }
             let records = model.data.records
             let current = records.inPlace.union(records.temporary.keys).union(records.installedCopies.keys)
             let pending = remaining.intersection(current.union(records.office.keys)).subtracting(model.downloadingPaths.values.joined())
@@ -128,7 +128,7 @@ extension AppModel: SyncHost {
                 model.data.records = result.records
                 if result.records.office != records.office { model.rescanQuietly() }
             }
-            guard model.sharedScan == scan, model.syncOn == shared, model.data.fontLibrary?.path == root else { return }
+            guard model.sharedScan == scan, model.libraryShared == shared, model.data.fontLibrary?.path == root else { return }
             let copies = pending.intersection(records.office.keys).subtracting(result.recheck)
             let failedCopies = copies.isEmpty ? [] : await model.reconcileOffice(only: copies)
             model.deferredReplacements.subtract(replacements.subtracting(result.recheck).subtracting(result.failed).subtracting(failedCopies))
@@ -173,9 +173,48 @@ extension AppModel: SyncHost {
             deferredReplacements.removeAll()
         }
         syncWatcher = nil
-        guard syncOn, let url = data.fontLibrary?.url else { return }
-        syncWatcher = FolderWatcher(syncFiles: true) { [weak self] _ in self?.scheduleSync() }
+        sharingCheck?.cancel()
+        folderShared = nil
+        ownSyncFile = nil
+        guard officeAvailable, let url = data.fontLibrary?.url else { return }
+        syncWatcher = FolderWatcher(syncFiles: true) { [weak self] _ in
+            guard let self else { return }
+            if syncOn { scheduleSync() } else { checkSharing() }
+        }
+        checkSharing()
         syncWatcher?.watch([url.appendingPathComponent("Cicero Sync").path])
+    }
+
+    func checkSharing() {
+        guard !syncOn, let root = data.fontLibrary?.url else { return }
+        sharingCheck?.cancel()
+        let previous = folderShared
+        folderShared = nil
+        sharingCheck = Task { [weak self, service = sync.service] in
+            let own = await service?.ownFile
+            guard !Task.isCancelled else { return }
+            let shared = await Task.detached(priority: .utility) { SyncPlace.isShared(root, ownFile: own) }.value
+            guard !Task.isCancelled, let self, !syncOn, data.fontLibrary?.url == root else { return }
+            ownSyncFile = own
+            folderShared = shared
+            if previous != shared {
+                updateProblems()
+                if hasScanned { rescanQuietly() }
+            }
+        }
+    }
+
+    func sharingChanged() {
+        showToast(String(localized: "The library’s sharing status changed. Try again."))
+    }
+
+    func sharingStillMatches(_ expected: String?) async -> Bool {
+        guard expected == sharedRoot else { return false }
+        guard expected == nil, let root = data.fontLibrary?.url else { return true }
+        let own = ownSyncFile
+        let shared = await Task.detached { SyncPlace.isShared(root, ownFile: own) }.value
+        if shared { checkSharing() }
+        return !shared && expected == sharedRoot && data.fontLibrary?.url == root
     }
 
     func resumeSync() {
