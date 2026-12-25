@@ -244,11 +244,19 @@ extension ActivationEngine {
                 return
             }
             let needEnable = paths.filter { !registrar.isActive(Self.url($0), scope: .persistent) }
-            if !needEnable.isEmpty {
-                _ = await registrar.setEnabled(needEnable.map(Self.url), true)
-                let stillNeed = needEnable.filter { !registrar.isActive(Self.url($0), scope: .persistent) }
-                if !stillNeed.isEmpty { _ = await registerAndConfirm(stillNeed, scope: .persistent) }
-            }
+            if !needEnable.isEmpty { _ = await registrar.setEnabled(needEnable.map(Self.url), true) }
+        }
+        // CoreText can report only the session scope while it hides a permanent registration of the same file.
+        let promoting = (fontsFolder + wantInPlace).filter { records.temporary[$0.path] != nil }
+        if !promoting.isEmpty {
+            let refused = await registrar.unregister(promoting.map { Self.url($0.path) }, scope: .session)
+            failed.formUnion(refused)
+            fontsFolder.removeAll { refused.contains($0.path) }
+            wantInPlace.removeAll { refused.contains($0.path) }
+        }
+        if !fontsFolder.isEmpty {
+            let stillNeed = fontsFolder.map(\.path).filter { !registrar.isActive(Self.url($0), scope: .persistent) }
+            if !stillNeed.isEmpty { _ = await registerAndConfirm(stillNeed, scope: .persistent) }
             for item in fontsFolder {
                 if Self.matchesUnsettledSource(item.path, entry: item.entry), registrar.isActive(Self.url(item.path), scope: .persistent) {
                     confirmedOn.insert(item.path)
@@ -281,6 +289,24 @@ extension ActivationEngine {
                         records.inPlace.remove(item.path)
                     }
                 }
+            }
+        }
+        if !promoting.isEmpty {
+            var restore = [String]()
+            for item in promoting {
+                let path = item.path
+                guard Self.matchesUnsettledSource(path, entry: item.entry) else { continue }
+                if registrar.isActive(Self.url(path), scope: .persistent) {
+                    if !isInsideFontsFolder(path) { records.inPlace.insert(path) }
+                    records.temporary[path] = nil
+                    failed.remove(path)
+                    confirmedOn.insert(path)
+                } else if !registrar.isActive(Self.url(path), scope: .session) {
+                    restore.append(path)
+                }
+            }
+            if !restore.isEmpty {
+                for path in await registerAndConfirm(restore, scope: .session) { records.temporary[path] = nil }
             }
         }
         for useCopy in [false, true] {
