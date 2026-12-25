@@ -744,7 +744,10 @@ public struct ActivationEngine: Sendable {
         let versions = versionsToTurnOn(faces, records: records)
         let chosen = Array(zip(faces.map(\.id), versions))
         let targets = Self.uniqueByPath(versions)
-        await cancelTurningOff(targets.map(\.face.path))
+        guard await cancelTurningOff(targets.map(\.face.path)) else {
+            return ActivationResult(records: records, succeeded: 0, failed: targets.map(\.face.path),
+                                    message: Self.message("Activated", "activate", succeeded: 0, failed: targets.count))
+        }
         // Never one of Creative Cloud's: one only Adobe apps load would be on in every app.
         for face in targets where !face.isAdobeFonts {
             let path = face.face.path
@@ -767,6 +770,7 @@ public struct ActivationEngine: Sendable {
                 succeeded += 1
             }
         }
+        for path in done { records.unsettled[path] = nil }
         let message: String
         if failed.isEmpty, let name = Self.names(of: versions, in: done) {
             message = String(localized: "\(name) activated until Cicero quits")
