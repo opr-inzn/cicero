@@ -170,6 +170,8 @@ extension ActivationEngine {
     }
 
     @concurrent
+    private struct CopyChange: Error { let name: String }
+
     public func copyLibraryFonts(to destination: URL, stagingID: UUID = UUID(), progress: Progress? = nil,
                                  staged: (@Sendable (UInt64) throws -> Void)? = nil,
                                  report: (@Sendable (Int, Int) -> Void)? = nil) async throws -> Int {
@@ -197,27 +199,53 @@ extension ActivationEngine {
                 guard file.path != sync, !file.path.hasPrefix(sync + "/"), !isInInactiveFolder(file.path) else { return false }
                 let font = FontFormat.fileExtensions.contains(file.pathExtension.lowercased())
                 guard font || Self.isFolder(file.path) else { return false }
-                if Reachability.isOnlineOnly(file.path) { throw POSIXError(.EAGAIN) }
+                if Reachability.isOnlineOnly(file.path) { throw CopyChange(name: name) }
                 return try font && file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
             }
         }
-        let files = try names()
         var originals: [String: SharedFontStamp] = [:]
-        for name in files {
-            try check()
-            let file = fontLibrary.appendingPathComponent(name)
-            guard let original = SharedFontStamp(file.path) else { throw POSIXError(.ESTALE) }
-            let copy = staging.appendingPathComponent(name)
-            try fm.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try fm.copyItem(at: file, to: copy)
-            originals[file.path] = original
-            if originals.count % 50 == 0 || originals.count == files.count { report?(originals.count, files.count) }
-        }
-        try check()
-        guard Self.isFolder(fontLibrary.resolvingSymlinksInPath().path), try Set(names()) == Set(files) else { throw POSIXError(.ESTALE) }
-        for (path, stamp) in originals {
-            try check()
-            guard SharedFontStamp(path, previous: stamp) == stamp else { throw POSIXError(.ESTALE) }
+        for attempt in 0..<4 {
+            do {
+                let files = try names()
+                let wanted = Set(files)
+                for name in Set(originals.keys).subtracting(wanted) {
+                    try fm.removeItem(at: staging.appendingPathComponent(name))
+                    originals[name] = nil
+                }
+                for (index, name) in files.enumerated() {
+                    try check()
+                    let file = fontLibrary.appendingPathComponent(name)
+                    guard let stamp = SharedFontStamp(file.path, previous: originals[name]) else { throw CopyChange(name: name) }
+                    if stamp != originals[name] {
+                        let copy = staging.appendingPathComponent(name)
+                        try fm.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+                        if originals.removeValue(forKey: name) != nil { try fm.removeItem(at: copy) }
+                        do { try fm.copyItem(at: file, to: copy) }
+                        catch {
+                            try? fm.removeItem(at: copy)
+                            throw CopyChange(name: name)
+                        }
+                        originals[name] = stamp
+                        guard SharedFontStamp(copy.path) == stamp else {
+                            originals[name] = nil
+                            try fm.removeItem(at: copy)
+                            throw CopyChange(name: name)
+                        }
+                    }
+                    if index % 50 == 49 || index + 1 == files.count { report?(index + 1, files.count) }
+                }
+                try check()
+                if let name = try Set(names()).symmetricDifference(wanted).first { throw CopyChange(name: name) }
+                for (name, stamp) in originals {
+                    try check()
+                    let path = fontLibrary.appendingPathComponent(name).path
+                    guard SharedFontStamp(path, previous: stamp) == stamp else { throw CopyChange(name: name) }
+                }
+                break
+            } catch let change as CopyChange {
+                guard attempt < 3 else { throw change }
+                try await Task.sleep(for: .milliseconds(300))
+            }
         }
         var info = stat()
         guard lstat(staging.path, &info) == 0 else { throw POSIXError(.ESTALE) }
@@ -301,7 +329,10 @@ extension ActivationEngine {
                     try noteLibraryMove(staged)
                 }, report: report)
             }
-            catch {
+            catch let change as CopyChange {
+                forgetLibraryMove()
+                return ActivationResult(records: records, succeeded: 0, failed: [old], message: String(localized: "Couldn’t copy “\(change.name)”. Check that it’s downloaded and try again."))
+            } catch {
                 forgetLibraryMove()
                 return ActivationResult(records: records, succeeded: 0, failed: [old], message: String(localized: "Couldn’t copy Cicero’s Library. Nothing was changed."))
             }
