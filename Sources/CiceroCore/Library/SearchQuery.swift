@@ -369,7 +369,11 @@ extension Family {
 }
 
 extension FontFace {
-    public var commonWeight: Double { weightAxis?.hasOwnScale == true ? namedWeight : styleWeight }
+    public var commonWeight: Double {
+        guard weightAxis?.hasOwnScale == true else { return styleWeight }
+        let name = StyleName(styleName)
+        return name.weight.map(Double.init) ?? (name.isRegular ? 400 : Double(weight))
+    }
 
     var namedWeight: Double {
         // By its name first: a Bold its file classes at 400 is still Bold.
