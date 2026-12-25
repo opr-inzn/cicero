@@ -829,6 +829,7 @@ public struct UnsettledEntry: Codable, Equatable, Sendable {
         volumeUUID = try c.decodeIfPresent(String.self, forKey: .volumeUUID)
         handoff = try c.decodeIfPresent(Bool.self, forKey: .handoff) ?? false
         useCopy = try c.decodeIfPresent(Bool.self, forKey: .useCopy)
+        latePromotion = try c.decodeIfPresent(Bool.self, forKey: .latePromotion)
         allowInPlace = try c.decodeIfPresent(Bool.self, forKey: .allowInPlace)
         trashRollback = try c.decodeIfPresent(Bool.self, forKey: .trashRollback)
         refresh = try c.decodeIfPresent(Bool.self, forKey: .refresh)

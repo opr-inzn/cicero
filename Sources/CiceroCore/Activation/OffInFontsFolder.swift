@@ -397,14 +397,20 @@ extension ActivationEngine {
     }
 
     private func publish(_ first: FirstImport) throws -> String {
-        guard installsIntoFontLibrary, fontLibrary != nil, Self.isIdenticalCopy(first.file.path, of: first.source) else {
+        guard installsIntoFontLibrary, let fontLibrary, Self.isIdenticalCopy(first.file.path, of: first.source) else {
             throw CocoaError(.fileReadUnknown)
         }
         let folder = installFolder(for: first.source, family: nil)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: fontLibrary, withIntermediateDirectories: true)
+        let created = mkdir(folder.path, 0o755) == 0
+        if !created && errno != EEXIST { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         let destination = folder.appendingPathComponent(Self.url(first.source).lastPathComponent)
         removexattr(first.file.path, "com.apple.quarantine", 0)
-        try move(first.file, to: destination, preservingDateAdded: false)
+        do { try move(first.file, to: destination, preservingDateAdded: false) }
+        catch {
+            if created { _ = rmdir(folder.path) }
+            throw error
+        }
         try firstImportHook?(.published)
         removexattr(destination.path, Self.stagingSourceAttribute, XATTR_NOFOLLOW)
         try? FileManager.default.removeItem(at: first.note)

@@ -161,9 +161,10 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
               let uuid = Self.volumeUUID(for: source), let file = try? FileHandle(forReadingFrom: URL(fileURLWithPath: path)) else { return self }
         defer { try? file.close() }
         var info = stat()
-        guard fstat(file.fileDescriptor, &info) == 0, info.st_ino == inode, Int64(info.st_dev) == volume,
+        guard fstat(file.fileDescriptor, &info) == 0, info.st_ino == inode,
               owns(path, in: folder), let stamp = SharedFontStamp(path), stamp.digest == digest,
-              stamp.attributes.inode == inode, SharedFontStamp.Attributes(source) == original.attributes else { return self }
+              stamp.attributes.inode == inode, Int64(info.st_dev) == stamp.attributes.volume,
+              SharedFontStamp.Attributes(source) == original.attributes else { return self }
         let identity = mark.split(separator: ":", maxSplits: 4).prefix(4).joined(separator: ":")
         let updated = "\(identity):\(original.attributes.inode):\(source)"
         guard updated.withCString({ fsetxattr(file.fileDescriptor, Self.attribute, $0, updated.utf8.count, 0, XATTR_REPLACE) }) == 0 else { return self }
