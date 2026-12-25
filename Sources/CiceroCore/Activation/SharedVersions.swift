@@ -116,7 +116,7 @@ public struct SharedVersions: Sendable {
             if let stamp = stamps[path] {
                 styles[key, default: []].append(Item(faces: faces, digest: stamp.digest.base64EncodedString(),
                     modified: Date(timeIntervalSince1970: Double(stamp.attributes.modified) / 1e9)))
-            } else if let copy = records.office[path], faces[0].state.isActive {
+            } else if let copy = records.office[path], faces[0].state.isActive || decisions.choices[key] != nil {
                 styles[key, default: []].append(Item(faces: faces, digest: copy.digest.base64EncodedString(),
                     modified: Date(timeIntervalSince1970: Double(copy.modified) / 1e9), local: copy.path))
             }
@@ -198,9 +198,17 @@ extension ActivationEngine {
                 let path = item.path
                 guard let copy = records.office[path], copy.sharedDigest == item.digest,
                       records.temporary[path] == nil, records.unsettled[path] == nil,
-                      Self.isAbsent(copy.path), !registrar.isActive(Self.url(copy.path)), !registrar.isActive(Self.url(path)),
-                      item.verified, hasPermanentVersion(target.path, digest: target.digest, records: records) else { continue }
+                      !registrar.isActive(Self.url(copy.path)), !registrar.isActive(Self.url(path)),
+                      hasPermanentVersion(target.path, digest: target.digest, records: records) else { continue }
+                if item.available {
+                    guard Self.isAbsent(copy.path), item.verified else { continue }
+                } else {
+                    guard item.local == copy.path, Self.isAbsent(path), copy.owns(copy.path, in: locations.userFonts) else { continue }
+                    do { _ = try trash(Self.url(copy.path)) } catch { continue }
+                    guard Self.isAbsent(copy.path) else { continue }
+                }
                 result.office[path] = nil
+                result.installedCopies[path] = nil
                 result.inPlace.remove(path)
                 result.sharedActivations[path] = nil
             }
@@ -243,6 +251,9 @@ extension ActivationEngine {
         // Never save a switch as an ordinary activation that could replay without its choice or app checks.
         var result = await settle(paths, records: copy)
         for path in paths { result.records.unsettled[path] = nil }
+        if releasing && result.failed.isEmpty {
+            result.records = await recoverVersions([group], records: result.records)
+        }
         if !releasing && !hasPermanentVersion(target.path, digest: target.digest, records: result.records) {
             result.failed.insert(target.path)
         }

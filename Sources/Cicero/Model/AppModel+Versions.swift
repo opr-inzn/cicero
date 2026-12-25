@@ -157,15 +157,16 @@ extension AppModel {
         let choices = decisions.choices
         let groups = versions.groups.filter { group in
             guard let target = group.chosen, choices[group.id]?.components(separatedBy: ",").first == target.digest else { return false }
+            guard group.items.allSatisfy({ versions.renamed[$0.path] == nil && $0.path.hasPrefix(root + "/") }) else { return false }
             return group.items.contains { $0.digest != target.digest && data.records.office[$0.path] != nil }
         }
         guard !groups.isEmpty else { return }
         enqueue { model in
-            guard model.sharedScan == scan, model.syncOn, model.sharedRoot == root else { return }
+            guard await model.prepareActivation(), await model.sync.service?.versionStatus.0.choices == choices,
+                  model.sharedScan == scan, model.syncOn, model.sharedRoot == root, model.decisions.choices == choices else { return }
             let records = model.data.records
             let updated = await model.engine.recoverVersions(groups, records: records)
-            guard updated != records, await model.prepareActivation(),
-                  await model.sync.service?.versionStatus.0.choices == choices,
+            guard updated != records,
                   model.sharedScan == scan, model.syncOn, model.sharedRoot == root,
                   model.decisions.choices == choices, model.data.records == records else { return }
             model.data.records = updated
