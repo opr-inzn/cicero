@@ -71,7 +71,10 @@ extension AppModel {
                     let task = Task { [engine, records, active] in
                         try await engine.transferFonts(paths, intoLibrary: intoLibrary, active: active, office: true, records: records, returning: returning, offer: offer) { done, total in
                             Task { @MainActor in
-                                if model.transferProgress != nil { model.transferProgress = WorkProgress(done: done, total: total) }
+                                if model.transferProgress != nil {
+                                    model.transferProgress = WorkProgress(done: done, total: total)
+                                    if let sharing { model.syncOptions.shareProgress = sharing.done + max(0, done - paths.count) }
+                                }
                             }
                         }
                     }

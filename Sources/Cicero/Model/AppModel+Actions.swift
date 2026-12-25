@@ -835,6 +835,7 @@ extension AppModel {
             if sync.retry { scheduleSync() }
             guard response == .alertFirstButtonReturn, syncOn, current == data.fontLibrary?.url else { return }
             guard canStartSync else { return showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done")) }
+            guard await finishShare(stopping: true) else { return }
             if !available { await runSync(.stop) }
             else if useDefault { useLibraryFolder(destination, copy: true, turnOff: true, direct: true) }
             else { changeFontLibrary(copy: true, turnOff: true) }
