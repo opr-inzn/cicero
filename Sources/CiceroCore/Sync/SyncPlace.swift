@@ -42,7 +42,7 @@ public struct SyncPlace: Hashable, Sendable {
             }
             guard info.st_mode & S_IFMT == S_IFDIR else { return true }
             guard !Reachability.isOnlineOnly(folder.url.path),
-                  let entries = try? FileManager.default.contentsOfDirectory(atPath: folder.url.path) else { return ownFile != nil }
+                  let entries = try? FileManager.default.contentsOfDirectory(atPath: folder.url.path) else { return true }
             for entry in entries {
                 guard entry == ownFile || entry == ".DS_Store",
                       lstat(folder.path(entry), &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return true }
