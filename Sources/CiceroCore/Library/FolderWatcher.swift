@@ -41,6 +41,7 @@ public final class FolderWatcher {
         fileFolders = parents.map { LibraryScanner.realPath($0) + "/" }
         aliases = Set(watched).map { (LibraryScanner.realPath($0) + "/", $0 + "/") }.sorted { $0.resolved.count > $1.resolved.count }
         guard watched != self.watched else { return }
+        let since = FSEventsGetCurrentEventId()
         stop()
         self.watched = watched
         guard !watched.isEmpty else { return }
@@ -67,13 +68,11 @@ public final class FolderWatcher {
             kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagWatchRoot | kFSEventStreamCreateFlagNoDefer
         )
         // Made off the main thread: FSEventStreamCreate opens every watched folder, and that open waits while macOS asks the user for access to one, like Downloads or iCloud Drive.
-        let started = ContinuousClock.now
         Self.creating.async { [weak self] in
             var context = FSEventStreamContext(version: 0, info: info, retain: nil, release: nil, copyDescription: nil)
             nonisolated(unsafe) let stream = FSEventStreamCreate(
-                nil, callback, &context, watched as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.5, flags
+                nil, callback, &context, watched as CFArray, since, 0.5, flags
             )
-            let late = ContinuousClock.now - started > .seconds(1)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let stream else {
@@ -84,8 +83,6 @@ public final class FolderWatcher {
                     self.stream = stream
                     FSEventStreamSetDispatchQueue(stream, .main)
                     FSEventStreamStart(stream)
-                    // Changes while the stream was being made aren't in it.
-                    if late { self.onChange(nil) }
                 }
             }
         }
