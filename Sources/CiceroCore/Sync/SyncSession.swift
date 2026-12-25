@@ -101,15 +101,7 @@ public struct SyncSession: Sendable {
         var set = Set(differences.set), deleted = Set(differences.deleted)
         addRelated(to: &set, &deleted, values: values)
         // At most the year 5000, and a new millisecond long before the count runs out: a file someone made can hold any time and count.
-        let now = Int64(min(max(0, date.timeIntervalSince1970 * 1_000), Double(SyncFile.latestTime)))
-        if now > time {
-            (time, count) = (now, 0)
-        } else if count < 1 << 30 {
-            count += 1
-        } else {
-            (time, count) = (time + 1, 0)
-        }
-        let stamp = SyncStamp(time: time, count: count, device: device)
+        let stamp = tick(date)
         for key in set { state.entries[key] = SyncEntry(value: values[key]!, stamp: stamp) }
         for key in SyncState.itemKeys(of: data) where set.contains(key) {
             count += 1
@@ -392,12 +384,23 @@ extension SyncState {
 }
 
 extension SyncSession {
+    private mutating func tick(_ date: Date) -> SyncStamp {
+        let now = Int64(min(max(0, date.timeIntervalSince1970 * 1_000), Double(SyncFile.latestTime)))
+        if now > time {
+            (time, count) = (now, 0)
+        } else if count < 1 << 30 {
+            count += 1
+        } else {
+            (time, count) = (time + 1, 0)
+        }
+        return SyncStamp(time: time, count: count, device: device)
+    }
+
     mutating func choose(_ answers: [String: String], at date: Date, origins: Set<String> = []) {
         var edits = SyncState()
-        var stamp = SyncStamp(time: Int64(min(max(0, date.timeIntervalSince1970 * 1000), Double(SyncFile.latestTime))), count: 0, device: device)
+        let stamp = tick(date)
         for (key, answer) in answers {
             let field = SyncKey(text: "fontChoice/" + key)
-            if let old = state.entries[field]?.stamp, old.time == stamp.time { stamp.count = min(old.count + 1, 1 << 30) }
             edits.entries[field] = SyncEntry(value: answer, stamp: stamp)
         }
         for hash in origins {

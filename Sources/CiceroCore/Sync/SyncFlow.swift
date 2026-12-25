@@ -66,6 +66,15 @@ extension UserData {
     }
     public private(set) var joining: URL?
     public var busy = false
+    private var quietExchange = false
+    @ObservationIgnored private var waitingForExchange = [CheckedContinuation<Void, Never>]()
+    public var controlsBusy: Bool { busy && (!quietExchange || showingProgress || providerStalled) }
+
+    public func waitForExchange() async {
+        guard quietExchange else { return }
+        await withCheckedContinuation { waitingForExchange.append($0) }
+    }
+
     public private(set) var ready = false
     public private(set) var on = false
     public var folderShared: Bool?
@@ -215,24 +224,34 @@ extension UserData {
         return await uploadAnswer(file)
     }
 
+    static func acceptsUpload(_ answer: Bool?, pending: Bool, elapsed: Bool) -> Bool {
+        pending ? answer == true : answer != false && elapsed
+    }
+
     private func checkUpload(_ file: URL, host: any SyncHost, library: URL, version: Int, wrote: Bool, uploadID: UUID?) {
         if !wrote, let uploadTask, !uploadTask.isCancelled { return }
         if wrote { acceptedUpload = nil }
+        if uploadID != nil, acceptedUpload != uploadID, acceptAfter == nil { acceptAfter = uploadNow() + .seconds(10) }
         let previous = uploadTask
         previous?.cancel()
         uploadTask = Task { [weak self, weak host] in
             await previous?.value
             var polls = 0
-            var sawPending = false
+            var sawPending = await self?.service?.requiresConfirmation == true
             while !Task.isCancelled, let self, ready, on, revision == version, host?.data.fontLibrary?.url == library {
-                let answer = SyncPlace.uploadResult(await askUpload(file, version: version), for: library.path)
+                let raw = await askUpload(file, version: version)
+                let answer = sawPending ? raw : SyncPlace.uploadResult(raw, for: library.path)
                 guard !Task.isCancelled, ready, on, version == revision, host?.data.fontLibrary?.url == library else { return }
                 let now = uploadNow()
-                if answer == false {
+                if answer == false || sawPending && answer == nil {
+                    if !sawPending, let uploadID {
+                        await service?.waitForUpload(uploadID)
+                        guard !Task.isCancelled, version == revision, ready, on else { return }
+                    }
                     acceptedUpload = nil
                     sawPending = true
                     if !sending { showSending() }
-                } else if (answer == true && sawPending) || (acceptAfter.map { now >= $0 } ?? true) {
+                } else if Self.acceptsUpload(answer, pending: sawPending, elapsed: acceptAfter.map { now >= $0 } ?? true) {
                     acceptAfter = nil
                     upload = UploadWait()
                     if answer == true, let uploadID {
@@ -309,6 +328,8 @@ extension UserData {
         edited = date
         return true
     }
+
+    public func versionEdited() { if edited == nil { edited = Date() } }
 
     public func quit(support: URL, data: UserData? = nil) {
         ready = false
@@ -453,10 +474,20 @@ extension UserData {
             retry = false
             return
         }
+        quietExchange = quiet && request == .exchange
+        if quietExchange { beginProgress() }
         busy = true
         retry = false
         if request != .exchange { blocked = false }
-        defer { busy = false }
+        defer {
+            busy = false
+            if quietExchange {
+                quietExchange = false
+                endProgress()
+                for waiter in waitingForExchange { waiter.resume() }
+                waitingForExchange.removeAll()
+            }
+        }
         guard await finish(host, service) else {
             Signposts.sync.notice("Pending save failed")
             return

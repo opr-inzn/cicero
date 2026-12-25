@@ -94,9 +94,20 @@ public actor LibrarySync {
 
     var pendingUpload: UUID? { stored?.pendingUpload }
 
+    var requiresConfirmation: Bool { stored?.needsUploadConfirmation == true }
+
+    func waitForUpload(_ id: UUID) {
+        guard stored?.pendingUpload == id, !requiresConfirmation else { return }
+        stored?.needsUploadConfirmation = true
+        before?.stored?.needsUploadConfirmation = true
+        isSaved = false
+        if before == nil { save() }
+    }
+
     func confirmUpload(_ id: UUID) {
         guard before == nil, stored?.pendingUpload == id else { return }
         stored?.pendingUpload = nil
+        stored?.needsUploadConfirmation = nil
         isSaved = false
         save()
     }
@@ -133,6 +144,7 @@ public actor LibrarySync {
     private var isExchanged = false
     private var generation = 0
     private var snapshot: URL?
+    private var originCache: (library: UUID, hashes: Set<String>)?
     public private(set) var removals: [String: Int] = [:]
     public func removals(in data: UserData) -> [String: Int] { stored?.session.removals(in: data, excluding: stored?.heldRemovals ?? []) ?? [:] }
     public var groups: [UUID: [String]] {
@@ -781,25 +793,64 @@ public actor LibrarySync {
 extension LibrarySync {
     public var versionStatus: (FontDecisions, Bool, UUID?) { (stored?.session.state.fontDecisions ?? FontDecisions(), isExchanged, pendingUpload) }
 
-    public func addedFonts(_ paths: Set<String>, in root: String) {
+    public func hasChoice(_ key: String, answer: String, root: String) -> Bool {
+        guard before == nil, let stored, stored.isOn, stored.lastFolder == root else { return false }
+        return stored.session.state.entries[SyncKey(text: "fontChoice/" + key)]?.shown == answer
+    }
+
+    private func origins(_ library: UUID) -> Set<String> {
+        if let originCache, originCache.library == library { return originCache.hashes }
+        let url = support.appendingPathComponent("origins-" + library.uuidString)
+        let hashes = (try? JSONDecoder().decode(Set<String>.self, from: Data(contentsOf: url))) ?? []
+        originCache = (library, hashes)
+        return hashes
+    }
+
+    public func addedFonts(_ paths: Set<String>, in root: String) async {
         guard let stored, stored.isOn, stored.lastFolder == root else { return }
-        let url = support.appendingPathComponent("origins-" + stored.library.uuidString)
-        let hashes = paths.compactMap(SharedVersions.Item.digest)
-        guard !hashes.isEmpty else { return }
-        var saved = (try? JSONDecoder().decode(Set<String>.self, from: Data(contentsOf: url))) ?? []
+        let hashes = await Task.detached(priority: .utility) { paths.compactMap(SharedVersions.Item.digest) }.value
+        guard !hashes.isEmpty, self.stored?.library == stored.library else { return }
+        var saved = origins(stored.library)
         saved.formUnion(hashes)
+        originCache = (stored.library, saved)
+        let url = support.appendingPathComponent("origins-" + stored.library.uuidString)
         try? JSONEncoder().encode(saved).write(to: url, options: .atomic)
     }
 
     public func decide(_ answers: [String: String], at date: Date, in root: String, candidates: Set<String> = []) -> Bool {
         guard before == nil, var next = stored, next.isOn, next.lastFolder == root else { return false }
-        let url = support.appendingPathComponent("origins-" + next.library.uuidString)
-        let origins = candidates.isEmpty ? [] : (try? JSONDecoder().decode(Set<String>.self, from: Data(contentsOf: url))) ?? []
-        next.session.choose(answers, at: date, origins: candidates.intersection(origins))
+        let matches = candidates.isEmpty ? Set<String>() : candidates.intersection(origins(next.library))
+        guard !answers.isEmpty || !matches.isEmpty else { return false }
+        next.session.choose(answers, at: date, origins: matches)
         guard next.session.state != stored?.session.state, SyncStore.save(next, support: support) else { return false }
         generation &+= 1
         stored = next
         isExchanged = false
         return true
+    }
+}
+
+extension LibrarySync {
+    public func discardVersion(_ item: SharedVersions.Item, group: SharedVersions.Group, root: String,
+                               answer: String, accepted: UUID?, engine: ActivationEngine) async -> Bool {
+        guard let chosen = group.chosen, hasChoice(group.id, answer: answer, root: root) else { return false }
+        var decisions = FontDecisions()
+        decisions.choices[group.id] = answer
+        guard group.canDiscard(item, decisions: decisions) else { return false }
+        let revision = generation
+        let paths = [chosen, item]
+        let verified = await Task.detached(priority: .utility) {
+            let folder = URL(fileURLWithPath: root).resolvingSymlinksInPath().path
+            return paths.compactMap { file -> SharedFontStamp.Attributes? in
+                guard let stamp = SharedFontStamp(file.path), stamp.digest.base64EncodedString() == file.digest,
+                      URL(fileURLWithPath: file.path).resolvingSymlinksInPath().path.hasPrefix(folder + "/"),
+                      FontFileReader.faces(atPath: file.path).count == 1 else { return nil }
+                return stamp.attributes
+            }
+        }.value
+        guard verified.count == paths.count, revision == generation, hasChoice(group.id, answer: answer, root: root), isExchanged,
+              pendingUpload == nil || pendingUpload == accepted && !requiresConfirmation,
+              !engine.isOn(item.path), paths.compactMap({ SharedFontStamp.Attributes($0.path) }) == verified else { return false }
+        do { try Trash.move(URL(fileURLWithPath: item.path)); return true } catch { return false }
     }
 }
