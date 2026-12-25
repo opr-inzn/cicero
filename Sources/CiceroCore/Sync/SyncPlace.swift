@@ -15,10 +15,10 @@ public struct SyncPlace: Hashable, Sendable {
             try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
         }
         var result = [URL]()
-        for child in (children ?? []).prefix(limit) {
-            if Task.isCancelled { break }
-            if local && !Reachability.isOnLocalDisk(child.path) { continue }
-            if directory(child) { result.append(root.appendingPathComponent(child.lastPathComponent, isDirectory: true)) }
+        for child in children ?? [] {
+            if result.count == limit || Task.isCancelled { break }
+            guard directory(child), !local || Reachability.isOnLocalDisk(child.path) else { continue }
+            result.append(root.appendingPathComponent(child.lastPathComponent, isDirectory: true))
         }
         return result
     }
@@ -64,38 +64,44 @@ public struct SyncPlace: Hashable, Sendable {
     public static func libraries(in places: [Self], depth: Int = 2, limit: Int = .max, local: Bool = false) -> [Self] {
         var found: [Self] = []
         var visited = [String: Int]()
-        var remaining = limit
-        func visit(_ folder: URL, name: String, depth: Int) {
-            guard !Task.isCancelled else { return }
-            let key = folder.path
-            guard visited[key, default: -1] < depth else { return }
-            visited[key] = depth
-            if directory(SyncFolder(library: folder).url) {
-                visited[key] = Int.max
-                found.append(Self(name: name, url: folder))
-            } else if depth > 0 && !Reachability.isOnlineOnly(folder.path) {
-                let children = directories(folder, limit: remaining, local: local)
-                remaining -= children.count
-                for child in children {
-                    if Task.isCancelled { break }
-                    visit(child, name: name, depth: depth - 1)
-                }
-            }
-        }
         for place in places {
-            if Task.isCancelled { break }
             if local && !Reachability.isOnLocalDisk(place.url.path) { continue }
-            remaining = limit
-            visit(place.url, name: place.name, depth: depth)
+            var level = [place.url]
+            var left = depth
+            while !level.isEmpty && !Task.isCancelled {
+                var next = [URL]()
+                for folder in level {
+                    if Task.isCancelled { break }
+                    guard visited[folder.path, default: -1] < left else { continue }
+                    visited[folder.path] = left
+                    if hasMarker(folder) {
+                        visited[folder.path] = .max
+                        found.append(Self(name: place.name, url: folder))
+                    } else if left > 0 && !Reachability.isOnlineOnly(folder.path) {
+                        if left == depth {
+                            let standard = folder.appendingPathComponent("Cicero Library", isDirectory: true)
+                            if directory(standard), !local || Reachability.isOnLocalDisk(standard.path) { next.append(standard) }
+                        }
+                        let count = left == depth || limit == .max ? limit : min(limit, 16)
+                        next += directories(folder, limit: count, local: local)
+                    }
+                }
+                level = next
+                left -= 1
+            }
         }
         return found.sorted { $0.url.path < $1.url.path }
     }
 
+    public static func sameFolder(_ first: URL, _ second: URL) -> Bool {
+        first.path == second.path || first.resolvingSymlinksInPath().path == second.resolvingSymlinksInPath().path
+    }
+
     @concurrent
     public static func arriving(in root: URL, search: Bool) async -> LibraryArrival {
-        var url = root
+        var url = root.resolvingSymlinksInPath()
         if search {
-            let places = libraries(in: [Self(name: "", url: root)])
+            let places = libraries(in: [Self(name: "", url: url)], limit: 600)
             if places.count > 1 { return .ambiguous }
             if let match = places.first { url = match.url }
         }

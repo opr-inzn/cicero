@@ -25,11 +25,15 @@ extension AppModel {
                 }
                 if case .ready(let shared) = arrival, syncReady, !syncBusy, !syncOn || joining, job == nil, !isWorking {
                     if joining {
-                        if syncOn && data.fontLibrary?.path == shared.path { stopWaitingForLibrary(); return }
-                        let resume = data.fontLibrary?.path == shared.path && UserDefaults.standard.bool(forKey: "sync.hasRecord")
+                        let current = data.fontLibrary?.url
+                        let same = await Task.detached { current.map { SyncPlace.sameFolder($0, shared) } == true }.value
+                        guard !Task.isCancelled, waitingForLibrary == url.path, current == data.fontLibrary?.url,
+                              syncReady, !syncBusy, job == nil, !isWorking else { continue }
+                        if syncOn && same { stopWaitingForLibrary(); return }
+                        let resume = same && UserDefaults.standard.bool(forKey: "sync.hasRecord")
                         await runSync(resume ? .start : .join(shared))
                         guard !Task.isCancelled, waitingForLibrary == url.path else { return }
-                        if (!syncOn || data.fontLibrary?.path != shared.path) && sync.question == nil && syncMessage == nil {
+                        if (!syncOn || data.fontLibrary?.path != (resume ? current?.path : shared.path)) && sync.question == nil && syncMessage == nil {
                             try? await Task.sleep(for: .seconds(2))
                             continue
                         }
