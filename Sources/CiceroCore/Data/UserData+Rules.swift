@@ -374,16 +374,30 @@ extension UserData {
         let libraryID = fontLibraryLocation?.id
         var removed = Set<UUID>()
         let indices = folders.indices.sorted { folders[$0].path.count < folders[$1].path.count }
+        let absorbable = folders.indices.filter {
+            let id = folders[$0].id
+            return id != libraryID && folderNames[id.uuidString] == nil && !sidebar.hidden.contains("folder.\(id)")
+        }
+        var places: [Int: FolderPath.Place?] = [:]
+        func localPlace(_ index: Int) -> FolderPath.Place? {
+            if let known = places[index] { return known }
+            let place = Reachability.isOnLocalDisk(folders[index].path) ? FolderPath.Place(folders[index].url) : nil
+            places.updateValue(place, forKey: index)
+            return place
+        }
         for outerIndex in indices {
             let outer = folders[outerIndex]
             guard !removed.contains(outer.id), outer.id != libraryID else { continue }
-            for inner in folders where inner.id != outer.id && inner.id != libraryID && !removed.contains(inner.id) && inner.isSwitched(like: outer)
-                && folderNames[inner.id.uuidString] == nil && !sidebar.hidden.contains("folder.\(inner.id)") {
+            for innerIndex in absorbable {
+                let inner = folders[innerIndex]
+                guard inner.id != outer.id, !removed.contains(inner.id), inner.isSwitched(like: outer) else { continue }
                 let rel: String?
                 if inner.path.hasPrefix(outer.path + "/") {
                     rel = String(inner.path.dropFirst(outer.path.count + 1))
-                } else if Reachability.isOnLocalDisk(outer.path), Reachability.isOnLocalDisk(inner.path) {
-                    rel = FolderPath.relativePath(of: inner.url, inside: outer.url)
+                } else if let outerPlace = localPlace(outerIndex), let innerPlace = localPlace(innerIndex),
+                          let inside = FolderPath.relativePath(of: innerPlace, ifInside: outerPlace),
+                          FolderPath.relationship(between: outer.url, and: inner.url) == .contains {
+                    rel = inside
                 } else {
                     rel = nil
                 }
