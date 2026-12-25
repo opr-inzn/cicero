@@ -83,6 +83,19 @@ stay, so a long list needs no extra clicks.
 - Which version is chosen for each row at first.
 - Whether it is worth it: the question normally comes once per Mac, and single ratings and notes can be changed later.
 
+### Fonts from your own folders in Microsoft Office
+
+**What.** Fonts in Cicero's Library get a copy in the Fonts folder while they're on, so Microsoft Office sees them. Fonts
+in a folder you added as a location are turned on where they are, and Office doesn't find them there.
+
+**How.** A location's fonts that are on for good get the same kind of copy. The font in its folder stays the original.
+
+**Open.**
+- Someone who works on a font in such a folder sees each change right away today. A copy has to follow the original at
+  once, or stay out of the way there.
+- Folders on a server or another disk: copying takes time and space, and the copy may outlive the folder.
+- Whether it's for all locations, or a choice for each.
+
 ## Not planned
 
 Buying fonts inside Cicero, font subscription and rental services, and team servers with accounts: Cicero has no

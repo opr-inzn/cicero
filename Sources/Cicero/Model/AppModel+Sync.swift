@@ -7,6 +7,7 @@ extension SyncFlow.Indicator {
     func title(in path: String) -> String {
         switch self {
         case .fonts: String(localized: "Fonts not downloaded")
+        case .checking: String(localized: "Checking for changes")
         case .synced: String(localized: "Synced")
         case .syncing: String(localized: "Syncing…")
         case .waiting: String(localized: "Waiting to sync")
@@ -33,8 +34,10 @@ extension AppModel: SyncHost {
         if let syncMessage { return syncMessage }
         if let sharedFailure { return sharedFailure }
         guard let last = sync.lastExchange else { return nil }
-        let time = last.formatted(.relative(presentation: .named))
-        return sync.macs.isEmpty ? time : String(localized: "\(time) with \(sync.macs.listed())")
+        let time = Calendar.current.isDateInToday(last)
+            ? last.formatted(date: .omitted, time: .shortened)
+            : last.formatted(date: .abbreviated, time: .shortened)
+        return String(localized: "Last synced: \(time)")
     }
 
     func openSync(modified: Date?, whole: Bool) {
@@ -47,7 +50,7 @@ extension AppModel: SyncHost {
             if let message = syncMessage { showToast(message) }
             watchSync()
             if syncOn { updateProblems() }
-            scheduleSync()
+            if syncOn { checkForSyncChanges() } else { scheduleSync() }
             let monitor = NWPathMonitor()
             network = monitor
             monitor.pathUpdateHandler = { [weak self] path in
@@ -63,10 +66,12 @@ extension AppModel: SyncHost {
                 }
             }
             monitor.start(queue: .global(qos: .utility))
-            NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in
-                    self?.scheduleSync()
-                    self?.fetchSharedFonts(retry: true)
+            for event in [NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+                NSWorkspace.shared.notificationCenter.addObserver(forName: event, object: nil, queue: .main) { [weak self] _ in
+                    Task { @MainActor in
+                        self?.checkForSyncChanges()
+                        self?.fetchSharedFonts(retry: true)
+                    }
                 }
             }
             syncTimer = Task { [weak self] in
@@ -95,7 +100,7 @@ extension AppModel: SyncHost {
         failedRegistrations.formIntersection(active)
         failedRegistrations.subtract(changed)
         scanner.acceptedSharedFiles(new, active: active, pending: deferredReplacements)
-        let shared = syncOn
+        let shared = libraryShared
         let recorded = shared ? active.union(data.records.installedCopies.keys).union(data.records.office.keys) : Set(data.records.office.keys)
         let downloads = Set(downloadingPaths.values.joined()).union(new.onlineOnlyFiles.values.joined())
         let paths = recorded.filter { path in
@@ -113,7 +118,7 @@ extension AppModel: SyncHost {
         }
         guard !remaining.isEmpty else { return }
         enqueue { model in
-            guard model.sharedScan == scan, model.syncOn == shared, model.data.fontLibrary?.path == root else { return }
+            guard model.sharedScan == scan, model.libraryShared == shared, model.data.fontLibrary?.path == root else { return }
             let records = model.data.records
             let current = records.inPlace.union(records.temporary.keys).union(records.installedCopies.keys)
             let pending = remaining.intersection(current.union(records.office.keys)).subtracting(model.downloadingPaths.values.joined())
@@ -134,7 +139,7 @@ extension AppModel: SyncHost {
                 model.data.records = result.records
                 if result.records.office != records.office { model.rescanQuietly() }
             }
-            guard model.sharedScan == scan, model.syncOn == shared, model.data.fontLibrary?.path == root else { return }
+            guard model.sharedScan == scan, model.libraryShared == shared, model.data.fontLibrary?.path == root else { return }
             let copies = pending.intersection(result.records.office.keys).subtracting(result.recheck)
                 .subtracting(new.invalidOfficeCopies).intersection(new.activePaths).intersection(replacements)
             let failedCopies = copies.isEmpty ? [] : await model.reconcileOffice(only: copies)
@@ -180,13 +185,67 @@ extension AppModel: SyncHost {
             deferredReplacements.removeAll()
         }
         syncWatcher = nil
-        guard syncOn, let url = data.fontLibrary?.url else { return }
-        syncWatcher = FolderWatcher(syncFiles: true) { [weak self] _ in self?.scheduleSync() }
+        sharingCheck?.cancel()
+        folderShared = nil
+        ownSyncFile = nil
+        guard officeAvailable, let url = data.fontLibrary?.url else { return }
+        syncWatcher = FolderWatcher(syncFiles: true) { [weak self] _ in
+            guard let self else { return }
+            if syncOn { scheduleSync() } else { checkSharing() }
+        }
+        checkSharing()
         syncWatcher?.watch([url.appendingPathComponent("Cicero Sync").path])
+    }
+
+    func checkSharing() {
+        guard !syncOn, let root = data.fontLibrary?.url else { return }
+        sharingCheck?.cancel()
+        let previous = folderShared
+        folderShared = nil
+        sharingCheck = Task { [weak self, service = sync.service] in
+            let own = await service?.ownFile
+            guard !Task.isCancelled else { return }
+            let shared = await Task.detached(priority: .utility) { SyncPlace.isShared(root, ownFile: own) }.value
+            guard !Task.isCancelled, let self, !syncOn, data.fontLibrary?.url == root else { return }
+            ownSyncFile = own
+            folderShared = shared
+            if previous != shared {
+                updateProblems()
+                if hasScanned { rescanQuietly() }
+            }
+        }
+    }
+
+    func sharingChanged() {
+        showToast(String(localized: "The library’s sharing status changed. Try again."))
+    }
+
+    func sharingStillMatches(_ expected: String?) async -> Bool {
+        guard expected == sharedRoot else { return false }
+        guard expected == nil, let root = data.fontLibrary?.url else { return true }
+        let own = ownSyncFile
+        let shared = await Task.detached { SyncPlace.isShared(root, ownFile: own) }.value
+        if shared { checkSharing() }
+        return !shared && expected == sharedRoot && data.fontLibrary?.url == root
     }
 
     func resumeSync() {
         if sync.blocked && canApplySync { scheduleSync() }
+    }
+
+    private func checkForSyncChanges() {
+        guard syncOn, sync.ready else { return }
+        syncCheck?.cancel()
+        sync.checking = true
+        let start = ContinuousClock.now
+        syncCheck = Task { [weak self] in
+            for seconds in [0, 5, 15, 30, 45, 60] {
+                do { try await Task.sleep(until: start + .seconds(seconds), clock: .continuous) } catch { return }
+                guard let self, !Task.isCancelled, syncOn, sync.checking else { return }
+                if seconds == 60 { sync.checking = false }
+                Task { await self.runSync(.exchange) }
+            }
+        }
     }
 
     func scheduleSync() {
@@ -221,7 +280,7 @@ extension AppModel: SyncHost {
             UserDefaults.standard.set(officeEnabled, forKey: "office.enabled")
         }
         if syncOn && (!wasOn || former != data.fontLibrary?.path) { enqueue { await $0.reconcileOffice() } }
-        if wasOn != syncOn {
+        if wasOn != syncOn || syncOn && former != data.fontLibrary?.path {
             watchSync()
             rescanQuietly()
             updateProblems()
@@ -317,7 +376,7 @@ extension AppModel {
         case .needsJoin: return String(localized: "This Mac needs to join Cicero’s Library again.")
         case .notDownloaded: return String(localized: "Some files in “Cicero Sync” aren’t on this Mac yet. Download that folder in the Finder, then try again.")
         case .damagedFile: return String(localized: "A sync file is damaged. Open Cicero on your other Mac to repair it.")
-        case .largeDeletion: return String(localized: "Sync paused. Review the deletions in Preferences → General.")
+        case .largeDeletion: return String(localized: "Sync paused. Review the deletions in Preferences → Sync.")
         }
     }
 

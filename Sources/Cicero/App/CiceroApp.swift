@@ -13,7 +13,8 @@ struct CiceroApp: App {
     init() {
         Reachability.stopDownloads()
         // AppKit reads NSAutoFillSystemInsertMenuEnabled only once and keeps the answer, so it must be off here, before any window or menu, or AutoFill is in every text context menu.
-        UserDefaults.standard.register(defaults: ["NSUseAnimatedFocusRing": false, "NSAutoFillSystemInsertMenuEnabled": false])
+        // NSAutoFillHeuristicsEnabled too: without it, a text field can still start macOS's AutoFill helper process, even when its content type is "none".
+        UserDefaults.standard.register(defaults: ["NSUseAnimatedFocusRing": false, "NSAutoFillSystemInsertMenuEnabled": false, "NSAutoFillHeuristicsEnabled": false])
         let model = AppModel()
         let updates = Updates()
         let promptWatcher = PromptWatcher(model: model)
@@ -263,25 +264,29 @@ struct CiceroCommands: Commands {
             let style = styles.count == 1 ? styles[0] : nil
             let faces = styles.isEmpty ? nil : styles.map(\.face)
             let online = model.hasOnlineOnlyStyles(selection)
-            Button("Activate", systemImage: "checkmark.seal") {
+            let temporarily = model.data.activatesTemporarily
+            let canActivate = faces.map { $0.contains(where: \.canActivate) } ?? (selection.contains(where: \.hasActivatable) || online)
+            let canActivateTemporarily = faces.map { $0.contains(where: \.canActivateTemporarily) } ?? (selection.contains(where: \.hasTemporarilyActivatable) || online)
+            Button("Activate", systemImage: temporarily ? "clock" : "checkmark.seal") {
                 if case let targets = model.selectedStyleTargets, !targets.isEmpty {
                     let title = targets.count == 1 ? "\(targets[0].family.name) \(targets[0].face.face.styleName)" : String(localized: "\(targets.count.plain) Styles")
-                    model.activate(targets.map(\.face), title: title, inShownLocation: !model.shownPlaces.isEmpty)
+                    model.activateByDefault(targets.map(\.face), title: title, inShownLocation: !model.shownPlaces.isEmpty)
                 } else {
-                    model.activate(model.selectedFamilies)
+                    model.activateByDefault(model.selectedFamilies)
                 }
             }
             .keyboardShortcut(.return, modifiers: .command)
-            .disabled(faces.map { !$0.contains(where: \.canActivate) } ?? (!selection.contains(where: \.hasActivatable) && !online))
-            Button("Activate Temporarily", systemImage: "clock") {
+            .disabled(temporarily ? !canActivateTemporarily : !canActivate)
+            Button(temporarily ? "Activate Permanently" : "Activate Temporarily", systemImage: temporarily ? "checkmark.seal" : "clock") {
                 if case let targets = model.selectedStyleTargets, !targets.isEmpty {
-                    model.activateTemporarily(targets.map(\.face).filter(\.canActivateTemporarily), inShownLocation: !model.shownPlaces.isEmpty)
+                    let title = targets.count == 1 ? "\(targets[0].family.name) \(targets[0].face.face.styleName)" : String(localized: "\(targets.count.plain) Styles")
+                    model.activateOtherWay(targets.map(\.face), title: title, inShownLocation: !model.shownPlaces.isEmpty)
                 } else {
-                    model.activateTemporarily(model.selectedFamilies)
+                    model.activateOtherWay(model.selectedFamilies)
                 }
             }
             .keyboardShortcut(.return, modifiers: [.command, .option])
-            .disabled(faces.map { !$0.contains(where: \.canActivateTemporarily) } ?? (!selection.contains(where: \.hasTemporarilyActivatable) && !online))
+            .disabled(temporarily ? !canActivate : !canActivateTemporarily)
             Button("Deactivate", systemImage: "xmark.seal") {
                 if case let targets = model.selectedStyleTargets, !targets.isEmpty {
                     model.deactivate(targets.map(\.face).filter(\.canDeactivate), inShownLocation: !model.shownPlaces.isEmpty)

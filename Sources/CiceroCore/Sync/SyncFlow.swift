@@ -33,7 +33,7 @@ extension UserData {
 
 @Observable @MainActor public final class SyncFlow {
     public enum Action: Equatable {
-        case exchange, start, join(URL), stop, leave, replace, fresh, other(UUID?), answer(Bool)
+        case exchange, start, newLibrary(URL), join(URL, selected: UUID? = nil), stop, leave, replace, fresh, other(UUID?), answer(Bool)
     }
 
     public struct Question: Identifiable {
@@ -46,23 +46,34 @@ extension UserData {
     }
 
     public var status = LibrarySync.Status.off
-    public var questionsVisible = true {
-        didSet { if !questionsVisible, question != nil { question = nil } }
-    }
+    public var keepOwn = false
     public var question: Question? {
-        didSet { if !questionsVisible, question != nil { question = nil } }
+        didSet { if question?.id != oldValue?.id { keepOwn = false } }
+    }
+
+    public var multiplePeers: Bool {
+        switch question?.action {
+        case .exchange: return macs.count > 1
+        case .other(let id), .join(_, let id):
+            if let id { return groups[id, default: []].count > 1 }
+            fallthrough
+        default: return groups.values.joined().count > 1
+        }
     }
     public private(set) var joining: URL?
     public var busy = false
     public private(set) var ready = false
     public private(set) var on = false
     public private(set) var revision = 0
-    public private(set) var macs: [String] = []
+    public private(set) var macs: [LibrarySync.Mac] = []
+    public private(set) var groupFolder: URL?
     public private(set) var groups: [UUID: [String]] = [:]
     public private(set) var damageIDs: [String: String] = [:]
     public private(set) var damaged: [String: String] = [:]
     public private(set) var retry = false
     public private(set) var blocked = false
+    public private(set) var automatic = false
+    public var checking = false
     private var hasExchanged = false
     public var lastExchange: Date? {
         didSet { if (lastExchange == nil) != (oldValue == nil) { hasExchanged = lastExchange != nil } }
@@ -76,6 +87,7 @@ extension UserData {
     @ObservationIgnored public private(set) var service: LibrarySync?
     @ObservationIgnored private var edited: Date?
     @ObservationIgnored private var incoming: UserData?
+    @ObservationIgnored private var departure: URL?
     @ObservationIgnored private var pending = false
     @ObservationIgnored private var deletion: Question?
     @ObservationIgnored private var firstFailure: (LibrarySync.Status, Date)?
@@ -86,7 +98,7 @@ extension UserData {
     }
 
     public enum Indicator {
-        case synced, syncing, waiting, upload, problem, fonts
+        case synced, checking, syncing, waiting, upload, problem, fonts
     }
 
     public func indicator(waiting: Bool) -> Indicator? {
@@ -95,6 +107,7 @@ extension UserData {
         guard on else { return nil }
         if showingProgress { return .syncing }
         if waitingForUpload { return .upload }
+        if checking { return macs.isEmpty ? .waiting : .checking }
         return hasExchanged ? .synced : .waiting
     }
 
@@ -137,6 +150,7 @@ extension UserData {
         uploadTask?.cancel()
         upload = UploadWait()
         if waitingForUpload { waitingForUpload = false }
+        checking = false
         if !macs.isEmpty { macs = [] }
         if lastExchange != nil { lastExchange = nil }
     }
@@ -194,10 +208,11 @@ extension UserData {
 
     private func finish(_ host: any SyncHost, _ service: LibrarySync) async -> Bool {
         guard pending else { return true }
-        guard await host.saveSync(), await service.commit() else {
+        guard await host.saveSync(), await service.commit(leaving: departure) else {
             status = .problem(.cantWrite)
             return false
         }
+        departure = nil
         pending = false
         question = nil
         on = await service.enabled
@@ -217,7 +232,8 @@ extension UserData {
         return await finish(host, service)
     }
 
-    private func readDetails(_ service: LibrarySync) async {
+    private func readDetails(_ service: LibrarySync, in url: URL) async {
+        groupFolder = url
         groups = await service.groups
         var notes: [String: String] = [:]
         var ids: [String: String] = [:]
@@ -231,11 +247,13 @@ extension UserData {
 
     public func run(_ request: Action, on host: any SyncHost) async {
         guard ready, let service, !busy else { retry = true; return }
+        if blocked && host.canApplySync { blocked = false }
+        if blocked && !automatic && request == .exchange && on { retry = false; return }
         if request == .exchange && !on && status == .problem(.needsJoin) { return }
         if request == .exchange && question != nil && !pending { retry = false; return }
         busy = true
         retry = false
-        blocked = false
+        if request != .exchange || on { blocked = false }
         defer { busy = false }
         guard await finish(host, service) else { return }
         if request == .stop || request == .leave || request == .replace {
@@ -269,10 +287,11 @@ extension UserData {
             if await service.record(current, at: date), version == revision { edited = nil }
             return
         }
-        if case .join(let target) = action { joining = target }
+        if case .join(let target, _) = action { joining = target }
         defer { joining = nil }
         guard let url = joining ?? current.fontLibrary?.url else { status = .problem(.needsJoin); return }
-        guard host.canApplySync else { blocked = true; return }
+        automatic = request == .exchange
+        guard action == .start || host.canApplySync else { blocked = true; return }
         var result: LibrarySync.Join
         switch action {
         case .exchange where choice == false:
@@ -283,9 +302,12 @@ extension UserData {
             defer { endProgress() }
             let exchange = await service.exchange(current, in: url, sendsLargeDeletion: choice == true, at: date, appPath: appPath)
             guard ready else { return }
-            let others = await service.otherMacs
-            if others != macs { macs = others }
-            await readDetails(service)
+            let others = await service.computers
+            if exchange.status == .on && exchange.notHere.isEmpty && exchange.damaged.isEmpty {
+                if others.isEmpty || exchange.data != nil || !macs.isEmpty && others != macs { checking = false }
+                if others != macs { macs = others }
+            }
+            await readDetails(service, in: url)
             let next = exchange.status == .on && !exchange.notHere.isEmpty ? LibrarySync.Status.problem(.notDownloaded) : exchange.status
             if case .problem(.largeDeletion) = next {
                 deletion = Question(revision: version, action: .exchange, removed: await service.removals)
@@ -309,11 +331,18 @@ extension UserData {
                 deletion = nil
             }
             return
-        case .fresh:
-            guard choice == true else { question = Question(revision: version, action: action); return }
+        case .fresh, .newLibrary:
+            let former: URL?
+            if case .newLibrary(let old) = action {
+                guard !on else { return }
+                former = old
+            } else {
+                guard choice == true else { question = Question(revision: version, action: action); return }
+                former = nil
+            }
             question = nil
-            if case .failed(let issue) = await service.fresh(in: url, data: current, at: date) {
-                await readDetails(service)
+            if case .failed(let issue) = await service.fresh(in: url, data: current, departing: former, at: date) {
+                await readDetails(service, in: url)
                 status = .problem(issue)
                 return
             }
@@ -324,22 +353,25 @@ extension UserData {
         case .start, .other, .join:
             let other: Bool
             let id: UUID?
-            if case .other(let selected) = action { (other, id) = (true, selected) } else { (other, id) = (false, nil) }
+            switch action {
+            case .other(let selected): (other, id) = (true, selected)
+            case .join(_, let selected): (other, id) = (selected != nil, selected)
+            default: (other, id) = (false, nil)
+            }
             var start = await service.start(in: url, data: current, replacingLibrary: other || joining != nil, selected: id, at: date)
             let until = ContinuousClock.now + .seconds(10)
             while [.failed(.notDownloaded), .failed(.folderMissing), .failed(.noAccess)].contains(start), ContinuousClock.now < until {
                 try? await Task.sleep(for: .seconds(2))
-                guard ready, !Task.isCancelled, revision == version, host.canApplySync else { blocked = true; return }
+                guard ready, !Task.isCancelled, action == .start || revision == version && host.canApplySync else { blocked = true; return }
                 start = await service.start(in: url, data: current, replacingLibrary: other || joining != nil, selected: id, at: date)
             }
-            await readDetails(service)
+            await readDetails(service, in: url)
             switch start {
             case .failed(let issue): question = nil; status = .problem(issue); return
             case .started: resetDetails(); (on, status, question, retry) = (true, .on, nil, true); return
             case .joins(let differences):
                 if version != revision {
                     question = nil
-                    guard questionsVisible else { return }
                     busy = false
                     await run(action, on: host)
                     return
@@ -348,6 +380,7 @@ extension UserData {
                     question = Question(revision: version, action: action, differences: differences)
                     return
                 }
+                guard host.canApplySync else { blocked = true; return }
                 result = await service.join(in: url, data: current, prefersOwn: choice ?? false, replacingLibrary: other || joining != nil, selected: id, at: date, appPath: appPath)
             }
         default: return
@@ -355,7 +388,9 @@ extension UserData {
         switch result {
         case .failed(let issue): question = nil; status = .problem(issue)
         case .joined(let joined):
+            if let joining, let old = current.fontLibrary?.url, old.path != joining.path { departure = old }
             guard await apply(joined, to: host, revision: version, service: service) else {
+                if !pending { departure = nil }
                 blocked = !pending && !host.canApplySync
                 return
             }

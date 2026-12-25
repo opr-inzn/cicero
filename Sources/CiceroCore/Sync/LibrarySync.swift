@@ -45,6 +45,7 @@ public actor LibrarySync {
         var library: UUID?
         var name: String?
         var state: SyncState?
+        var changed: Date?
     }
 
     private struct Read {
@@ -55,16 +56,30 @@ public actor LibrarySync {
     }
 
     public private(set) var status = Status.off
-    public var otherMacs: [String] {
-        let own = stored.map { "\($0.session.device).\(SyncFolder.fileExtension)" }
-        return Set(seen.compactMap { key, item in
-            key == own || item.library != stored?.library ? nil : item.name
-        }).sorted()
+    public struct Mac: Identifiable, Equatable, Sendable {
+        public let id: String
+        public let name: String
+        public let changed: Date?
     }
+
+    var computers: [Mac] {
+        let own = stored.map { "\($0.session.device).\(SyncFolder.fileExtension)" }
+        return seen.compactMap { key, item -> Mac? in
+            guard key != own, item.library == stored?.library, let name = item.name else { return nil }
+            return Mac(id: key, name: name, changed: item.changed)
+        }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+    }
+
+    public var otherMacs: [String] { computers.map(\.name) }
 
     func uploadFile(in library: URL) -> URL? {
         guard let stored, stored.isOn else { return nil }
         return SyncFolder(library: library).url.appendingPathComponent(stored.session.device + "." + SyncFolder.fileExtension)
+    }
+
+    public var ownFile: String? {
+        guard let stored, stored.hasWritten, UUID(uuidString: stored.session.device) != nil else { return nil }
+        return stored.session.device + "." + SyncFolder.fileExtension
     }
 
     public var hasRecord: Bool { stored != nil }
@@ -200,13 +215,14 @@ public actor LibrarySync {
     }
 
     public func finishLeaving() {
-        guard stored?.leavingFrom != nil else { return }
+        guard let old = stored, let path = old.leavingFrom else { return }
         stored?.leavingFrom = nil
         isSaved = false
         save()
+        if isSaved { SyncFolder(library: URL(fileURLWithPath: path)).retire(old) }
     }
 
-    public func fresh(in library: URL, data: UserData, at date: Date = Date()) async -> Start {
+    public func fresh(in library: URL, data: UserData, departing: URL? = nil, at date: Date = Date()) async -> Start {
         guard before == nil, status != .problem(.newerVersion) else { return .failed(.newerVersion) }
         let token = advance()
         forgetFolder()
@@ -221,6 +237,7 @@ public actor LibrarySync {
         case .failure(let issue): return .failed(issue)
         }
         guard FileManager.default.fileExists(atPath: library.path) else { return .failed(.folderMissing) }
+        if departing != nil && (stored?.isOn == true || !seen.isEmpty) { return .failed(.otherLibrary) }
         var fresh = StoredSync(library: UUID(), session: SyncSession(hardware: hardware))
         fresh.session.record(data, at: date)
         if !seen.isEmpty {
@@ -233,6 +250,9 @@ public actor LibrarySync {
         forgetFolder()
         heldDate = nil
         SyncStore.forgetEdit(support)
+        if let departing, let old = stored, departing.resolvingSymlinksInPath().path != library.resolvingSymlinksInPath().path {
+            SyncFolder(library: departing).retire(old)
+        }
         (stored, recorded, isSaved, status) = (fresh, data, true, .on)
         return .started
     }
@@ -465,10 +485,13 @@ public actor LibrarySync {
     }
 
     @discardableResult
-    public func commit() -> Bool {
+    public func commit(leaving: URL? = nil) -> Bool {
         generation &+= 1
         save()
         guard isSaved else { return false }
+        if let leaving, let old = before?.stored, old.library != stored?.library {
+            SyncFolder(library: leaving).retire(old)
+        }
         before = nil
         snapshot = nil
         return true
@@ -542,7 +565,9 @@ public actor LibrarySync {
                 }
                 switch contents {
                 case .file(let file):
-                    files[name] = Seen(stamp: stamp, library: file.library, name: file.name, state: file.state)
+                    let latest = file.state.entries.values.lazy.map(\.stamp).filter { $0.device == file.device }.map(\.time).max()
+                    files[name] = Seen(stamp: stamp, library: file.library, name: file.name, state: file.state,
+                                       changed: latest.map { Date(timeIntervalSince1970: Double($0) / 1000) })
                 case .damaged: files[name] = Seen(stamp: stamp, name: files[name]?.name)
                 case .newer: return .failure(.newerVersion)
                 }

@@ -510,6 +510,7 @@ public struct ActivationEngine: Sendable {
     public var trashAsAdministrator: @Sendable ([URL]) async -> Set<String> = { await AdministratorTrash.move($0) }
     public var fontLibrary: URL?
     public var syncing = false
+    public var ownSyncFile: String?
     public var officeEnabled = false
     public var installsIntoFontLibrary = false
     public var appFontFolders: [URL] = []
@@ -1003,6 +1004,10 @@ public struct ActivationEngine: Sendable {
     public func moveToTrash(_ plan: TrashPlan, records: ActivationRecords) async -> ActivationResult {
         var records = records
         var plan = plan
+        if !syncing, let fontLibrary, plan.paths.contains(where: isInFontLibrary), SyncPlace.isShared(fontLibrary, ownFile: ownSyncFile) {
+            return ActivationResult(records: records, succeeded: 0, failed: plan.paths,
+                                    message: String(localized: "The library is now shared. Check it before moving files to the Trash."))
+        }
         guard plan.verifyOfficeSources(records.office),
               !syncing || plan.paths.allSatisfy({ !isInFontLibrary($0) || plan.unchanged($0) }),
               plan.stamps.keys.allSatisfy(plan.unchanged) else {

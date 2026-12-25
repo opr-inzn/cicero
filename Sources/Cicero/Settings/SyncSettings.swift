@@ -1,95 +1,255 @@
 import CiceroCore
 import SwiftUI
+import SystemConfiguration
 
 struct SyncSettings: View {
     @Environment(AppModel.self) private var model
     @AppStorage("sync.dismissed") private var dismissed = ""
 
-    @State private var setup = false
-    @State private var checking = false
+    private struct Search: Equatable {
+        let picks: Int
+        let on: Bool
+        let ready: Bool
+    }
 
     private var flow: SyncFlow { model.sync }
-    private var waiting: Bool { checking || flow.busy || model.job != nil || model.isWorking || model.trashPlan != nil }
+    private var setup: SyncOptions { model.syncOptions }
+    private var waiting: Bool { setup.working != nil || !model.canStartSync }
+    private var problem: LibrarySync.Problem? {
+        if case .problem(let issue) = flow.status { return issue }
+        return nil
+    }
 
     var body: some View {
-        if model.waitingForLibrary != nil, let state = model.syncIndicator, let detail = model.syncDetail {
-            LabeledContent {
-                Button(String(localized: "Stop Waiting")) { model.stopWaitingForLibrary() }
-            } label: {
-                Text(state.title(in: model.data.fontLibraryPath))
-                Text(detail)
+        Form {
+            if let path = model.waitingForLibrary {
+                let name = SyncPlace.providerName(for: path) ?? (path as NSString).lastPathComponent
+                Section {
+                    LabeledContent {
+                        Button("Stop Waiting") { model.stopWaitingForLibrary() }.disabled(flow.busy)
+                    } label: {
+                        Text("Sync across Macs")
+                        Text("Waiting for your library to arrive in \(name). You can close this window and keep working.")
+                    }
+                }
+            } else if let working = setup.working {
+                Section {
+                    LabeledContent {
+                        if model.transferProgress != nil {
+                            Button("Cancel") { model.cancelTransfer() }.disabled(model.transferCancelled)
+                        } else if let cancel = setup.cancelCheck {
+                            Button("Cancel", action: cancel)
+                        } else { ProgressView().controlSize(.small) }
+                    } label: {
+                        Text(working)
+                        if let p = model.transferProgress { Text("\(p.done.plain) of \(p.total.plain)") }
+                        else { Text("You can close this window and keep working.") }
+                    }
+                    if let p = model.transferProgress { ProgressView(value: Double(p.done), total: Double(max(1, p.total))) }
+                }
+            } else if flow.on {
+                connected
+            } else {
+                destinations
             }
         }
-        Group {
-            if flow.on || UserDefaults.standard.bool(forKey: "sync.hasRecord") && model.data.fontLibrary != nil {
-                Toggle(isOn: Binding(get: { flow.on }, set: { run($0 ? .start : .stop) })) {
-                    Text(String(localized: "Sync across Macs"))
-                    if let state = model.syncIndicator, model.waitingForLibrary == nil {
-                        if state == .problem {
-                            Text(state.title(in: model.data.fontLibraryPath))
-                            if flow.on, flow.status == .problem(.folderMissing), let message = model.syncMessage { Text(message) }
-                        } else {
-                            Text([state.title(in: model.data.fontLibraryPath), model.syncDetail].compactMap { $0 }.joined(separator: " · "))
+        .formStyle(.grouped)
+        .sheet(item: Binding(get: { flow.question }, set: { _ in })) { question in
+            SyncChoice(question: question)
+                .id(question.id)
+                .interactiveDismissDisabled()
+        }
+        .task(id: [model.hasScanned, flow.on, model.syncReady]) {
+            if model.syncReady { await setup.countFonts(model) }
+        }
+        .task(id: Search(picks: setup.picks, on: flow.on, ready: model.syncReady && setup.working == nil && model.waitingForLibrary == nil)) {
+            guard model.syncReady, setup.working == nil, model.waitingForLibrary == nil else { return }
+            var quick = false
+            while !Task.isCancelled {
+                if model.syncReady && setup.working == nil && flow.question == nil && model.waitingForLibrary == nil {
+                    await setup.refresh(model, quick: quick)
+                    quick = true
+                }
+                do { try await Task.sleep(for: .seconds(60)) } catch { return }
+            }
+        }
+    }
+
+    @ViewBuilder private var destinations: some View {
+        @Bindable var setup = setup
+        if !model.syncReady && !model.officeAvailable {
+            Text("Sync needs a writable library. Close any other copy of Cicero and reopen this one.")
+        } else {
+            Section {
+                LabeledContent {
+                    Button(setup.selected?.library == true ? String(localized: "Join") : String(localized: "Turn On")) {
+                        if let row = setup.selected { setup.begin(row, on: model) }
+                    }
+                    .disabled(waiting || !setup.loaded || setup.selected == nil || setup.selected?.library != true && !setup.counted)
+                } label: {
+                    Text("Sync across Macs")
+                    if let row = setup.selected, row.library {
+                        let found = row.detail.isEmpty ? String(localized: "Cicero found your library.") : String(localized: "Cicero found your library with \(row.detail).")
+                        Text(found + " " + String(localized: "Nothing on this Mac gets lost. The new fonts are off at first, so you turn on what you need."))
+                    } else {
+                        Text("The same fonts, folders, tags, ratings and notes on all your Macs. Each Mac keeps its own active fonts.")
+                    }
+                    if let message = setup.message { Text(message).foregroundStyle(.orange) }
+                    if flow.blocked { Text("Something is still open or running in the main window. Finish it, then try again.").foregroundStyle(.orange) }
+                }
+                if setup.loaded {
+                    LabeledContent {
+                        PopUpPicker(options: setup.rows.map { (title: title($0), value: Optional($0.id)) } + [(title: String(localized: "Another Folder"), value: nil)],
+                                    selection: Binding(get: { setup.selected?.id }, set: { id in
+                                        if let row = setup.rows.first(where: { $0.id == id }) { setup.select(row) } else { setup.choose() }
+                                    }))
+                            .id(setup.picks)
+                    } label: {
+                        Text("Cicero’s Library")
+                        if let row = setup.selected { Text(SyncPlace.displayPath((row.library ? row.place.url : row.folder).path)) }
+                    }
+                    if setup.selected?.library != true, !setup.fonts.isEmpty, !resuming {
+                        let count = setup.fonts.count
+                        Toggle(isOn: $setup.share) {
+                            Text(count == 1 ? String(localized: "Also sync the font in your Fonts folder") : String(localized: "Also sync the \(count.plain) fonts in your Fonts folder"))
+                            Text(count == 1 ? "It moves to the library and stays active on this Mac." : "They move to the library and stay active on this Mac.")
                         }
                     }
                 }
-            } else {
-                LabeledContent {
-                    Button(String(localized: "Set Up Sync…")) { setup = true }
-                } label: {
-                    Text(String(localized: "Sync across Macs"))
-                    Text(String(localized: "Same fonts, folders, tags, ratings and notes on all your Macs. Each Mac keeps its own active fonts."))
+            } footer: {
+                if setup.loaded, !setup.rows.contains(where: \.library) {
+                    Text("Already syncing on another Mac? Its library shows up here once it has arrived.")
+                }
+            }
+            if let problem { issue(problem) }
+        }
+    }
+
+    private func title(_ row: SyncOptions.Row) -> String {
+        let name = row.library ? String(localized: "Your library in \(row.place.name)") : row.place.name
+        if setup.rows.contains(where: { $0.id != row.id && $0.place.name == row.place.name && $0.library == row.library }) {
+            return name + " (\(SyncPlace.displayPath(row.id)))"
+        }
+        return name
+    }
+
+    private var resuming: Bool {
+        setup.selected?.resuming == true
+    }
+
+    @ViewBuilder private var connected: some View {
+        Section {
+            LabeledContent {
+                Button("Turn Off") { run(.stop) }.disabled(waiting)
+            } label: {
+                Text("Sync across Macs")
+                if problem == nil {
+                    let state = model.syncIndicator ?? .waiting
+                    Text(state == .synced ? model.syncDetail ?? state.title(in: model.data.fontLibraryPath) : state.title(in: model.data.fontLibraryPath))
+                    if let failure = model.sharedFailure { Text(failure) }
+                } else if let date = flow.lastExchange { Text("Last synced: \(time(date))") }
+                if flow.blocked {
+                    Text(flow.automatic ? "Sync continues once you finish editing in the main window."
+                        : "Something is still open or running in the main window. Finish it, then try again.")
+                }
+            }
+            if problem == nil, model.syncIndicator == .fonts {
+                LabeledContent("Fonts not downloaded") {
+                    Button("Download") { model.downloadOnlineOnlyFonts(in: DownloadScope(folder: WatchedFolder.fontLibraryID)) }
+                }
+            }
+            if problem != .folderMissing { LibrarySettingsRow() }
+        }
+        if let problem { issue(problem) }
+        Section("Macs") {
+            LabeledContent(SCDynamicStoreCopyComputerName(nil, nil) as String? ?? ProcessInfo.processInfo.hostName) { Text("This Mac") }
+            ForEach(flow.macs) { mac in
+                LabeledContent(mac.name) {
+                    if let date = mac.changed { Text("Last change: \(time(date))") }
+                }
+            }
+            if flow.macs.isEmpty && problem == nil {
+                LabeledContent {} label: {
+                    Text("Add your other Mac")
+                    Text("Open Cicero there and go to Preferences → Sync. It finds this library by itself.")
                 }
             }
         }
-        .disabled(model.waitingForLibrary != nil || !model.syncReady || waiting)
-        .sheet(isPresented: $setup) { SyncSetup() }
-        .onAppear { flow.questionsVisible = true }
-        .onDisappear { flow.questionsVisible = false }
-        .sheet(item: Binding(get: { setup ? nil : flow.question }, set: { if !setup { flow.question = $0 } })) { question in
-            SyncChoice(question: question)
-        }
-        if let message = model.syncMessage, case .problem(let problem) = flow.status {
+        ForEach(setup.rows.filter { $0.library && $0.id != model.data.fontLibraryPath }) { row in
             LabeledContent {
-                switch problem {
+                Button("Join") { setup.begin(row, on: model) }.disabled(waiting)
+            } label: {
+                Text("Cicero found another library")
+                Text(row.macs.isEmpty ? SyncPlace.displayPath(row.id) : row.macs.listed() + " · " + SyncPlace.displayPath(row.id))
+            }
+        }
+        damage
+        if let message = setup.message { Text(message).foregroundStyle(.orange) }
+    }
+
+    private func time(_ date: Date) -> String {
+        date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .shortened)
+    }
+
+    private var canStartFresh: Bool {
+        guard let current = model.data.fontLibrary?.path else { return false }
+        return flow.groupFolder == nil || flow.groupFolder?.path == current
+    }
+
+    @ViewBuilder private func issue(_ issue: LibrarySync.Problem) -> some View {
+        Section {
+            LabeledContent {
+                switch issue {
                 case .folderMissing, .otherLibrary:
-                    Button(String(localized: "Choose Folder…")) { model.changeFontLibrary(reconnect: flow.on) }
-                    if problem == .folderMissing { Button(String(localized: "Start Fresh…")) { run(.fresh) } }
+                    if issue == .folderMissing, canStartFresh { Button("Start Fresh") { run(.fresh) } }
+                    Button("Choose Folder") { model.changeFontLibrary(reconnect: flow.on) }
                 case .damagedFile:
-                    if let file = flow.damaged.keys.sorted().first, let root = model.data.fontLibrary?.url {
-                        Button(String(localized: "Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([root.appendingPathComponent("Cicero Sync").appendingPathComponent(file)]) }
+                    if canStartFresh { Button("Start Fresh") { run(.fresh) } }
+                    if let file = flow.damaged.keys.sorted().first, let root = flow.groupFolder ?? model.data.fontLibrary?.url {
+                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([root.appendingPathComponent("Cicero Sync").appendingPathComponent(file)]) }
                     }
-                    Button(String(localized: "Start Fresh…")) { run(.fresh) }
-                case .needsJoin:
-                    Button(String(localized: "Join Again…")) { model.retrySync() }
-                case .noAccess:
-                    Button(String(localized: "Open System Settings")) { model.openFilesAndFoldersSettings() }
-                case .largeDeletion:
-                    Button(String(localized: "Review Deletions…")) { flow.review() }
-                case .newerVersion:
-                    EmptyView()
-                default:
-                    Button(String(localized: "Try Again")) { model.retrySync() }
+                case .needsJoin: Button("Join Again") { model.retrySync() }
+                case .noAccess: Button("Open System Settings") { model.openFilesAndFoldersSettings() }
+                case .largeDeletion: Button("Review Deletions") { flow.review() }
+                case .newerVersion: EmptyView()
+                default: Button("Try Again") { model.retrySync() }
                 }
             } label: {
-                if problem == .folderMissing && flow.on {
-                    Text(String(localized: "Cicero’s Library"))
+                if issue == .folderMissing, let provider = SyncPlace.providerName(for: model.data.fontLibraryPath) {
                     let path = SyncPlace.displayPath(model.data.fontLibraryPath)
-                    Text(String(localized: "It was in \(path). If it moved, choose its new folder."))
+                    Label("Can’t find your library", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Text(model.officeEnabled
+                        ? String(localized: "It was in \(path). Open \(provider), or choose the folder if it moved. Your active fonts keep working.")
+                        : String(localized: "It was in \(path). Open \(provider), or choose the folder if it moved."))
+                } else if case .largeDeletion = issue {
+                    Text("Sync paused. Review the deletions before continuing.").foregroundStyle(.orange)
                 } else {
-                    Text(message).fixedSize(horizontal: false, vertical: true)
+                    Label(model.syncMessage(for: issue), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 }
             }
-            .disabled(waiting)
-            if problem == .otherLibrary {
+            if issue == .otherLibrary {
                 ForEach(flow.groups.keys.sorted(by: { $0.uuidString < $1.uuidString }), id: \.self) { id in
-                    LabeledContent(flow.groups[id, default: []].sorted().listed()) {
-                        Button(String(localized: "Join This Library…")) { run(.other(id)) }.disabled(waiting)
+                    LabeledContent {
+                        Button("Join") {
+                            if let folder = flow.groupFolder, folder.path != model.data.fontLibrary?.path {
+                                run(.join(folder, selected: id))
+                            } else { run(.other(id)) }
+                        }
+                    } label: {
+                        Text("Cicero found another library")
+                        Text(flow.groups[id, default: []].sorted().listed())
                     }
                 }
             }
-        }
-        if flow.blocked { Text(String(localized: "Finish editing or wait for the current task, then try again.")) }
+        }.disabled(waiting)
+    }
+
+    private func run(_ action: SyncFlow.Action) {
+        guard !waiting else { return }
+        Task { await model.runSync(action) }
+    }
+
+    @ViewBuilder private var damage: some View {
         if flow.on {
             ForEach(flow.status == .problem(.damagedFile) ? [] : flow.damaged.keys.sorted(), id: \.self) { file in
                 if let id = flow.damageIDs[file], !dismissed.components(separatedBy: "\n").contains(id), let url = model.data.fontLibrary?.url {
@@ -105,29 +265,17 @@ struct SyncSettings: View {
         }
     }
 
-    private func run(_ action: SyncFlow.Action) {
-        guard !waiting else { return }
-        checking = true
-        Task {
-            defer { checking = false }
-            if action == .start, let root = model.data.fontLibrary?.url {
-                let arrival = await SyncPlace.arriving(in: root, search: false)
-                guard !flow.busy, model.job == nil, model.data.fontLibrary?.url == root else { return }
-                switch arrival {
-                case .problem(let issue):
-                    flow.status = .problem(issue)
-                    return model.showToast(model.syncMessage(for: issue))
-                case .ambiguous:
-                    return model.showToast(String(localized: "Choose one of the libraries inside this folder."))
-                case .waiting: return model.waitForLibrary(root, joining: true)
-                case .ready(let child) where child.path != root.path: return await model.runSync(.join(child))
-                case .possible:
-                    guard model.confirmLibraryDestination(root, starting: true) else { return }
-                default: break
-                }
-            }
-            await model.runSync(action)
-        }
+}
+
+private struct SyncRadio: NSViewRepresentable {
+    let selected: Bool
+
+    func makeNSView(context: Context) -> NSButton {
+        NSButton(radioButtonWithTitle: "", target: nil, action: nil)
+    }
+
+    func updateNSView(_ button: NSButton, context: Context) {
+        button.state = selected ? .on : .off
     }
 }
 
@@ -153,44 +301,44 @@ struct SyncChoice: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        @Bindable var flow = model.sync
+        let other = flow.multiplePeers ? String(localized: "Other Macs") : String(localized: "Other Mac")
+        VStack(alignment: .leading, spacing: 14) {
             if question.fresh {
-                Text(String(localized: "Start fresh with this Mac?")).font(.headline)
-                Text(String(localized: "Your other Macs get this Mac’s fonts, folders and tags. They need to join again."))
+                Text("Start fresh with this Mac?").font(.headline)
+                Text("Your other Macs get this Mac’s fonts, folders and tags. They need to join again.")
             } else if !question.removed.isEmpty {
-                Text(String(localized: "Remove \(amount(question.removed)) on all Macs?")).font(.headline)
-                Text(String(localized: "Keep the synced version to bring them back on this Mac."))
+                Text("Remove \(amount(question.removed)) on all Macs?").font(.headline)
+                Text("Keep the synced version to bring them back on this Mac.")
+                let removals = question.removed.keys.sorted().map { amount([$0: question.removed[$0, default: 0]]) }.filter { !$0.isEmpty }
+                JoinTable(rows: [], removals: removals, other: other, own: $flow.keepOwn)
             } else if question.differences.any {
-                let d = question.differences
-                let changes = amount(Dictionary(grouping: d.rows, by: { $0.kind.countKey }).mapValues(\.count))
-                Text(String(localized: "Some items differ between this Mac and the synced library")).font(.headline)
-                Text(String(localized: "Everything only one Mac has is kept. Which version should win for \(changes)? Cicero saves a backup first."))
-                JoinTable(rows: d.rows).id(question.id)
+                let rows = question.differences.rows
+                Text("Which version do you want to keep?").font(.headline)
+                Text(rows.count == 1 ? String(localized: "One thing is different on this Mac. Everything else is kept from both. Cicero saves a backup first.")
+                    : String(localized: "\(rows.count.plain) things are different on this Mac. Everything else is kept from both. Cicero saves a backup first."))
+                JoinTable(rows: rows, other: other, own: $flow.keepOwn)
             } else {
-                Text(String(localized: "Join the other library in this folder?")).font(.headline)
-                Text(String(localized: "Everything only one Mac has is kept. Cicero saves a backup of this Mac’s setup first."))
+                Text("Join the other library in this folder?").font(.headline)
+                Text("Everything only one Mac has is kept. Cicero saves a backup of this Mac’s setup first.")
             }
-            if model.sync.blocked { Text(String(localized: "Finish editing or wait for the current task, then try again.")) }
+            if model.sync.blocked { Text("Something is still open or running in the main window. Finish it, then try again.") }
             HStack {
-                Button(String(localized: "Cancel")) { model.sync.question = nil }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { model.sync.question = nil }.keyboardShortcut(.cancelAction)
                 Spacer()
                 if question.fresh {
-                    Button(String(localized: "Start Fresh")) { answer(true) }
-                } else if question.removed.isEmpty && !question.differences.any {
-                    Button(String(localized: "Join")) { answer(false) }
+                    Button("Start Fresh") { answer(true) }
+                } else if question.removed.isEmpty {
+                    Button("Join") { answer(flow.keepOwn) }.keyboardShortcut(.defaultAction)
+                } else if flow.keepOwn {
+                    Button("Remove on All Macs", role: .destructive) { answer(true) }
                 } else {
-                    Button(String(localized: "Keep Synced Version")) { answer(false) }
-                    if question.removed.isEmpty {
-                        Button(String(localized: "Keep This Mac’s Version")) { answer(true) }
-                    } else {
-                        Button(String(localized: "Remove on All Macs"), role: .destructive) { answer(true) }
-                    }
+                    Button("Keep Synced Version") { answer(false) }
                 }
-            }
-            .disabled(model.sync.busy)
+            }.disabled(model.sync.busy)
         }
         .padding(24)
-        .frame(width: question.differences.any ? 650 : 520)
+        .frame(width: question.differences.any || !question.removed.isEmpty ? 620 : 500)
     }
 
     private func answer(_ own: Bool) {
@@ -202,19 +350,6 @@ struct SyncChoice: View {
 }
 
 private extension SyncSession.Differences.Kind {
-    var countKey: String {
-        switch self {
-        case .rating: "rating"
-        case .note: "note"
-        case .folder: "setName"
-        case .smart: "smartName"
-        case .tag: "tag"
-        case .foundry: "foundry"
-        case .classification: "classification"
-        case .coverage: "characterSet"
-        }
-    }
-
     var title: String {
         switch self {
         case .rating: String(localized: "Rating")
@@ -232,24 +367,38 @@ private extension SyncSession.Differences.Kind {
 private struct JoinTable: View {
     @Environment(AppModel.self) private var model
     let rows: [SyncSession.Differences.Row]
+    var removals = [String]()
+    let other: String
+    @Binding var own: Bool
     @State private var contentWidth: CGFloat?
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Color.clear.frame(width: 158, height: 1)
-                Text("This Mac").frame(maxWidth: .infinity, alignment: .leading)
-                Text("Synced").frame(maxWidth: .infinity, alignment: .leading)
+                column(true) { Label { Text("This Mac") } icon: { SyncRadio(selected: own).frame(width: 16, height: 16).allowsHitTesting(false) } }
+                column(false) { Label { Text(other) } icon: { SyncRadio(selected: !own).frame(width: 16, height: 16).allowsHitTesting(false) } }
             }
+            .labelStyle(.titleAndIcon)
             .font(.subheadline.weight(.medium))
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 12).padding(.vertical, 7)
+            .padding(.leading, 12)
             .frame(width: contentWidth)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.quaternary.opacity(0.5))
             Divider()
             ScrollView {
                 LazyVStack(spacing: 0) {
+                    ForEach(removals.indices, id: \.self) { i in
+                        HStack(spacing: 12) {
+                            Text(removals[i]).frame(width: 158, alignment: .leading)
+                            column(true) { Text("Remove") }
+                            column(false) { Text("Keep") }
+                        }
+                        .padding(.leading, 12)
+                        .frame(height: 46)
+                        .overlay(alignment: .bottom) { if i < removals.count - 1 { Divider() } }
+                    }
                     ForEach(rows.indices, id: \.self) { i in
                         let row = rows[i]
                         HStack(spacing: 12) {
@@ -258,22 +407,30 @@ private struct JoinTable: View {
                                 Text(row.kind.title).font(.caption).foregroundStyle(.secondary)
                             }
                             .frame(width: 158, alignment: .leading)
-                            value(row.local, row.kind).frame(maxWidth: .infinity, alignment: .leading)
-                            value(row.synced, row.kind).frame(maxWidth: .infinity, alignment: .leading)
+                            column(true) { value(row.local, row.kind) }
+                            column(false) { value(row.synced, row.kind) }
                         }
-                        .padding(.horizontal, 12)
+                        .padding(.leading, 12)
                         .frame(height: 46)
                         .overlay(alignment: .bottom) { if i < rows.count - 1 { Divider() } }
                     }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
             }
-            .frame(height: CGFloat(min(rows.count, 6)) * 46)
+            .frame(height: CGFloat(min(rows.count + removals.count, 6)) * 46)
             .scrollBounceBehavior(.basedOnSize)
         }
         .background(.background, in: RoundedRectangle(cornerRadius: 8))
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+    }
+
+    private func column(_ local: Bool, @ViewBuilder content: () -> some View) -> some View {
+        Button { own = local } label: {
+            content().padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                .background(own == local ? Color.accentColor.opacity(0.16) : Color.clear)
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain)
     }
 
     @ViewBuilder private func value(_ value: SyncSession.Differences.Value, _ kind: SyncSession.Differences.Kind) -> some View {

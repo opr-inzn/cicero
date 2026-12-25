@@ -182,6 +182,7 @@ extension ActivationEngine {
             if shared { return ActivationResult(records: records, succeeded: 0, failed: [destination.path], message: String(localized: "Cicero’s Library is missing. Find it and try again.")) }
             return ActivationResult(records: records, succeeded: 0, failed: [], message: String(localized: "Cicero’s Library moved to \(place)"))
         }
+        let copy = copy || (!shared && SyncPlace.isShared(fontLibrary, ownFile: ownSyncFile))
         let old = fontLibrary.path, new = destination.path
         let failure = ActivationResult(records: records, succeeded: 0, failed: [old], message: String(localized: "Couldn’t move Cicero’s Library to \(place)"))
         let held = locations.inactiveFolders.map(\.path).filter { $0.hasPrefix(old + "/") }

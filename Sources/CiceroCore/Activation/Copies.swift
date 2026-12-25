@@ -42,6 +42,7 @@ public struct CopySource: Identifiable, Hashable, Sendable {
 public struct CopySwitch: Sendable {
     public var target: LibraryFace?
     public var others: [LibraryFace]
+    var replacesPermanent: Bool { others.contains { $0.state.isActive && $0.state.temporaryScope == nil } }
 }
 
 public struct CopySwitchPlan: Sendable {
@@ -145,8 +146,10 @@ public enum CopyChooser {
                     leavesOtherCopiesOn = true
                 }
             }
-            let target = choice.isInUse ? nil : choice.copy.libraryFace
-            switches.append(CopySwitch(target: target, others: others))
+            var change = CopySwitch(target: choice.copy.libraryFace, others: others)
+            let becomesPermanent = choice.copy.state.temporaryScope != nil && change.replacesPermanent
+            if choice.isInUse, !becomesPermanent { change.target = nil }
+            switches.append(change)
         }
         let moving = Set(source.choices.flatMap { [$0.style.id] + $0.style.copies.map(\.face.id) })
         var alsoTurnsOff: [String] = []

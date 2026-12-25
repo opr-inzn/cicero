@@ -3,6 +3,7 @@ import Foundation
 enum LibraryCache {
     private static let magic: UInt32 = 0x4243_4C43
     private static let legacyVersion: UInt32 = 2
+    private static let withLocalLabels: UInt32 = 3
     private static let version: UInt32 = 4
 
     struct Decoded: Sendable {
@@ -126,14 +127,14 @@ enum LibraryCache {
             do {
                 guard try reader.u32() == magic else { return nil }
                 let savedVersion = try reader.u32()
-                guard savedVersion == version || savedVersion == legacyVersion else { return nil }
+                guard [version, withLocalLabels, legacyVersion].contains(savedVersion) else { return nil }
                 let facesVersion = try reader.u32()
                 guard FaceCache.readable.contains(facesVersion) else { return nil }
                 reader.faceVersion = facesVersion
                 let fingerprint = Int(try reader.i64())
                 let families: [Family]
                 let anyStateChanged: Bool
-                if savedVersion == version {
+                if savedVersion != legacyVersion {
                     struct Chunk: @unchecked Sendable {
                         let bytes: UnsafeRawBufferPointer
                     }
@@ -144,7 +145,7 @@ enum LibraryCache {
                     let parts = chunks.concurrentMap { chunk in
                         var reader = ByteReader(buffer: chunk.bytes)
                         reader.faceVersion = facesVersion
-                        return try? decodeFamilies(&reader, legacy: false, current: current)
+                        return try? decodeFamilies(&reader, legacy: false, withLabels: savedVersion == version, current: current)
                     }.compactMap { $0 }
                     guard parts.count == chunkCount else { return nil }
                     anyStateChanged = parts.contains(where: \.changed)
@@ -233,7 +234,7 @@ enum LibraryCache {
         return LibraryFace(face: winner.face, state: winner.state, copies: Array(all.dropFirst()), dateAdded: dateAdded, app: winner.app, folderIDs: folderIDs)
     }
 
-    private static func decodeFamilies(_ reader: inout ByteReader, legacy: Bool, current: (FaceState, String, String?) -> FaceState) throws -> (families: [Family], changed: Bool) {
+    private static func decodeFamilies(_ reader: inout ByteReader, legacy: Bool, withLabels: Bool = false, current: (FaceState, String, String?) -> FaceState) throws -> (families: [Family], changed: Bool) {
         let count = Int(try reader.u32())
         var anyChanged = false
         var singleFolderCache: [UUID: Set<UUID>] = [:]
@@ -319,6 +320,10 @@ enum LibraryCache {
             let rangeLabel = try reader.string()
             let fileKinds = try reader.string()
             let faces = try readFaces(regularIndex: regularIndex)
+            guard withLabels else {
+                families.append(Family(name: name, faces: faces, state: LibraryScanner.familyState(of: faces), folderIDs: folderIDs, manufacturer: manufacturer))
+                continue
+            }
             families.append(Family(
                 name: name, faces: faces, state: LibraryScanner.familyState(of: faces), folderIDs: folderIDs,
                 manufacturer: manufacturer, regularIndex: regularIndex, classification: classification,

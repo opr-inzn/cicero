@@ -5,6 +5,38 @@ import CiceroCore
 extension AppModel {
     // MARK: Activation
 
+    func activateByDefault(_ families: [Family], inShownLocation: Bool? = nil) {
+        if data.activatesTemporarily {
+            activateTemporarily(families, inShownLocation: inShownLocation)
+        } else {
+            activate(families, inShownLocation: inShownLocation)
+        }
+    }
+
+    func activateByDefault(_ faces: [LibraryFace], title: String, inShownLocation: Bool = false) {
+        if data.activatesTemporarily {
+            activateTemporarily(faces, inShownLocation: inShownLocation)
+        } else {
+            activate(faces, title: title, inShownLocation: inShownLocation)
+        }
+    }
+
+    func activateOtherWay(_ families: [Family], inShownLocation: Bool? = nil) {
+        if data.activatesTemporarily {
+            activate(families, inShownLocation: inShownLocation)
+        } else {
+            activateTemporarily(families, inShownLocation: inShownLocation)
+        }
+    }
+
+    func activateOtherWay(_ faces: [LibraryFace], title: String, inShownLocation: Bool = false) {
+        if data.activatesTemporarily {
+            activate(faces, title: title, inShownLocation: inShownLocation)
+        } else {
+            activateTemporarily(faces, inShownLocation: inShownLocation)
+        }
+    }
+
     func activate(_ families: [Family], confirmed: Bool = false, inShownLocation: Bool? = nil) {
         let inLocation = inShownLocation ?? !shownPlaces.isEmpty
         activate(families, confirmed: confirmed, inShownLocation: inLocation, places: inLocation ? shownPlaces : [])
@@ -135,9 +167,9 @@ extension AppModel {
         await ActivationRunner.change(faces, on: false, store: store, engine: engine, current: { self.data }, publish: publishActivation)
     }
 
-    func runWantedSwitch(_ switches: [CopySwitch], trashingCopies: Bool) async -> ActivationResult {
+    func runWantedSwitch(_ switches: [CopySwitch], trashingCopies: Bool, temporarily: Bool = false) async -> ActivationResult {
         await ActivationRunner.switchVersions(switches, trashingCopies: trashingCopies, store: store, engine: engine,
-                                              current: { self.data }, publish: publishActivation)
+                                              current: { self.data }, publish: publishActivation, temporarily: temporarily)
     }
 
     func runWantedInstall(_ paths: [String], moving: Bool) async -> ActivationResult {
@@ -309,12 +341,12 @@ extension AppModel {
         guard !isExpecting(family) else { return }
         let targets = targets(for: family).filter { !isExpecting($0) }
         if targets.count > 1 {
-            return family.position == .on ? deactivate(targets) : activate(targets)
+            return family.position == .on ? deactivate(targets) : activateByDefault(targets)
         }
         switch family.position {
         case .on: deactivate([family])
-        case .app: activate([family])
-        case .off: family.app == nil ? activate([family]) : useInAppOnly([family])
+        case .app: activateByDefault([family])
+        case .off: family.app == nil ? activateByDefault([family]) : useInAppOnly([family])
         }
     }
 
@@ -330,8 +362,8 @@ extension AppModel {
         let inShownLocation = !shownPlaces.isEmpty
         switch face.position {
         case .on: deactivate([face], inShownLocation: inShownLocation)
-        case .app: activate([face], title: "\(family.name) \(face.face.styleName)", inShownLocation: inShownLocation)
-        case .off: face.app == nil ? activate([face], title: "\(family.name) \(face.face.styleName)", inShownLocation: inShownLocation) : useInAppOnly([face])
+        case .app: activateByDefault([face], title: "\(family.name) \(face.face.styleName)", inShownLocation: inShownLocation)
+        case .off: face.app == nil ? activateByDefault([face], title: "\(family.name) \(face.face.styleName)", inShownLocation: inShownLocation) : useInAppOnly([face])
         }
     }
 
@@ -547,7 +579,7 @@ extension AppModel {
         afterDownloading(request.plan.switches.compactMap(\.target?.face.path), to: .turnOn) { [self] in
             let operation = expect(request.plan.styles, at: .on)
             enqueue { model in
-                var result = await model.runWantedSwitch(request.plan.switches, trashingCopies: true)
+                var result = await model.runWantedSwitch(request.plan.switches, trashingCopies: true, temporarily: model.data.activatesTemporarily)
                 if result.failed.isEmpty {
                     result.message = request.plan.leavesOtherCopiesOn
                         ? String(localized: "Using copies from \(request.source). Another copy is still active outside Cicero, so apps may use it instead")
@@ -651,11 +683,17 @@ extension AppModel {
             let path = replacement.old
             let isCiceros = path.hasPrefix(locations.userFonts.path + "/") || locations.isInInactiveFolder(path)
                 || data.fontLibrary.map { path.hasPrefix($0.path + "/") } == true
-            return !isCiceros
+            return !isCiceros || sharedRoot.map { path.hasPrefix($0 + "/") } == true
         }
     }
 
+    func replacesSharedFile(_ duplicate: AddedDuplicate) -> Bool {
+        guard let sharedRoot else { return false }
+        return duplicate.replacements.contains { $0.old.hasPrefix(sharedRoot + "/") }
+    }
+
     func replaceWarning(_ duplicate: AddedDuplicate) -> String {
+        if replacesSharedFile(duplicate) { return String(localized: "Replacing files in Cicero’s Library affects every Mac using this folder.") }
         let spare = spareCopies(duplicate)
         let replaced = duplicate.replacements.map(\.old).filter { !spare.contains($0) }
         let files = places(of: replaced), count = replaced.count.plain
@@ -812,7 +850,8 @@ extension AppModel {
             guard !reconnect else { return showToast(String(localized: "Choose the folder that contains “Cicero Sync”.")) }
             let destination = await Task.detached { ActivationEngine.fontLibraryFolder(in: url) }.value
             let files = await Task.detached(priority: .userInitiated) { current.map { ActivationEngine.filesToMove(in: $0, locations: locations) } ?? [] }.value
-            let needed = copy ? files.filter { FontFormat.fileExtensions.contains(($0 as NSString).pathExtension.lowercased()) } : files
+            let copying = copy || (!sharing && libraryShared)
+            let needed = copying ? files.filter { FontFormat.fileExtensions.contains(($0 as NSString).pathExtension.lowercased()) } : files
             guard await downloadFirst(needed, files: .files, to: .move) else { return }
             await enqueued { model in
                 guard model.job == nil, model.data.fontLibrary?.url == current else { return }
@@ -822,7 +861,7 @@ extension AppModel {
                     if let message = model.syncMessage { model.showToast(message) }
                     return
                 }
-                let result = await model.engine.moveFontLibrary(to: destination, records: model.data.records, copy: copy, shared: sharing)
+                let result = await model.engine.moveFontLibrary(to: destination, records: model.data.records, copy: copying, shared: sharing)
                 let moved = result.succeeded > 0 || result.failed.isEmpty
                 if moved {
                     if copy {
@@ -888,14 +927,14 @@ extension AppModel {
 
     func moveToTrash(_ plan: TrashPlan) {
         guard !store.isReadOnly, !refusesWhileReading() else { return }
-        let shared = syncOn ? data.fontLibrary?.path : nil
+        let shared = trashSharedRoot
         enqueue { model in
-            guard shared == (model.syncOn ? model.data.fontLibrary?.path : nil) else { return }
+            guard shared == model.sharedRoot else { return model.sharingChanged() }
             let required = Set(plan.sharedPlaceholders).union(plan.officeSources.keys)
             if !required.isEmpty {
-                guard await model.downloadFirst(Array(required), to: .trash),
-                      shared == (model.syncOn ? model.data.fontLibrary?.path : nil) else { return }
+                guard await model.downloadFirst(Array(required), to: .trash) else { return }
             }
+            guard await model.sharingStillMatches(shared) else { return model.sharingChanged() }
             let before = TrashUndo(plan: plan, data: model.data, library: model.library, shared: shared)
             let result = await ActivationRunner.moveToTrash(plan, store: model.store, engine: model.engine,
                                                              current: { model.data }, publish: model.publishActivation)

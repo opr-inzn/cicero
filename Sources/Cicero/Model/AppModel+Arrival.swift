@@ -23,20 +23,21 @@ extension AppModel {
                     stopWaitingForLibrary()
                     return showToast(arrival == .ambiguous ? String(localized: "Choose one of the libraries inside this folder.") : syncMessage(for: .newerVersion))
                 }
-                if case .ready(let shared) = arrival, syncReady, !syncBusy, !syncOn, job == nil, !isWorking {
+                if case .ready(let shared) = arrival, syncReady, !syncBusy, !syncOn || joining, job == nil, !isWorking {
                     if joining {
-                        await runSync(.join(shared))
+                        let current = data.fontLibrary?.url
+                        let same = await Task.detached { current.map { SyncPlace.sameFolder($0, shared) } == true }.value
+                        guard !Task.isCancelled, waitingForLibrary == url.path, current == data.fontLibrary?.url,
+                              syncReady, !syncBusy, job == nil, !isWorking else { continue }
+                        if syncOn && same { stopWaitingForLibrary(); return }
+                        let resume = same && UserDefaults.standard.bool(forKey: "sync.hasRecord")
+                        await runSync(resume ? .start : .join(shared))
                         guard !Task.isCancelled, waitingForLibrary == url.path else { return }
-                        if !syncOn && sync.question == nil && syncMessage == nil {
-                            if !sync.questionsVisible {
-                                showToast(String(localized: "Open Preferences → General to finish joining Cicero’s Library."))
-                                while !Task.isCancelled && !sync.questionsVisible {
-                                    try? await Task.sleep(for: .seconds(2))
-                                }
-                            }
+                        if (!syncOn || data.fontLibrary?.path != (resume ? current?.path : shared.path)) && sync.question == nil && syncMessage == nil {
                             try? await Task.sleep(for: .seconds(2))
                             continue
                         }
+                        if sync.question != nil { showToast(String(localized: "Open Preferences → Sync to finish joining Cicero’s Library.")) }
                         libraryWait = nil
                         stopWaitingForLibrary()
                     } else { useLibraryFolder(shared, waiting: url.path) }

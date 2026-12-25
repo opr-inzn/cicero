@@ -88,17 +88,6 @@ struct ScanDigest: Equatable, Sendable {
 }
 
 public struct Library: Sendable {
-    public func newInactiveFonts(in root: String, since previous: Library) -> Int {
-        let known = Set(previous.families.lazy.flatMap(\.faces).map(\.face.postScriptName))
-        var paths = Set<String>()
-        for family in families {
-            for face in family.faces where !face.state.isActive && face.face.path.hasPrefix(root + "/") && !known.contains(face.face.postScriptName) {
-                paths.insert(face.face.path)
-            }
-        }
-        return paths.count
-    }
-
     public let families: [Family]
     public let unreadableFiles: [String]
     public let activePaths: Set<String>
@@ -614,10 +603,11 @@ public final class LibraryScanner: Sendable {
             for start in stride(from: 0, to: paths.count, by: 32) {
                 try Task.checkCancellation()
                 let batch = Array(paths[start..<min(start + 32, paths.count)])
-                let stamps = previous.isEmpty ? batch.concurrentMap { SharedFontStamp($0) } : batch.map { path in
+                let stamp: @Sendable (String) -> SharedFontStamp? = { path in
                     if let changed, !changed.contains(path), let old = previous[path] { return old }
                     return SharedFontStamp(path, previous: previous[path])
                 }
+                let stamps = batch.contains { previous[$0] == nil } ? batch.concurrentMap(stamp) : batch.map(stamp)
                 for (path, stamp) in zip(batch, stamps) {
                     guard let stamp else {
                         state.withLock { state in if state.lastFindScan == number { state.lastFind = nil } }

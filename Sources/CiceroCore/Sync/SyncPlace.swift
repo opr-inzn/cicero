@@ -9,16 +9,40 @@ public struct SyncPlace: Hashable, Sendable {
         self.url = url
     }
 
-    private static func directories(_ root: URL) -> [URL] {
+    private static func directories(_ root: URL, limit: Int = .max, local: Bool = false) -> [URL] {
+        guard limit > 0, !Task.isCancelled else { return [] }
         let children = try? Reachability.listing {
             try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
         }
-        return (children ?? []).filter { directory($0) }.map { root.appendingPathComponent($0.lastPathComponent, isDirectory: true) }
+        var result = [URL]()
+        for child in children ?? [] {
+            if result.count == limit || Task.isCancelled { break }
+            guard directory(child), !local || Reachability.isOnLocalDisk(child.path) else { continue }
+            result.append(root.appendingPathComponent(child.lastPathComponent, isDirectory: true))
+        }
+        return result
     }
 
-    private static func directory(_ url: URL) -> Bool {
+    public static func directory(_ url: URL) -> Bool {
         var info = stat()
         return lstat(url.path, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR
+    }
+
+    public static func hasMarker(_ url: URL) -> Bool { directory(SyncFolder(library: url).url) }
+
+    public static func isShared(_ library: URL, ownFile: String?) -> Bool {
+        let folder = SyncFolder(library: library)
+        var info = stat()
+        guard lstat(folder.url.path, &info) == 0 else {
+            return errno != ENOENT || !directory(library.resolvingSymlinksInPath())
+        }
+        guard info.st_mode & S_IFMT == S_IFDIR, !Reachability.isOnlineOnly(folder.url.path),
+              let entries = try? Reachability.listing({ try FileManager.default.contentsOfDirectory(atPath: folder.url.path) }) else { return true }
+        for entry in entries {
+            guard entry == ownFile || entry == ".DS_Store",
+                  lstat(folder.path(entry), &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return true }
+        }
+        return false
     }
 
     public static func displayPath(_ path: String, home: String = NSHomeDirectory()) -> String {
@@ -52,30 +76,52 @@ public struct SyncPlace: Hashable, Sendable {
         return places
     }
 
-    public static func libraries(in places: [Self]) -> [Self] {
+    public static func libraries(in places: [Self], depth: Int = 2, limit: Int = .max, local: Bool = false) -> [Self] {
         var found: [Self] = []
-        func visit(_ folder: URL, name: String, depth: Int) {
-            guard !Task.isCancelled else { return }
-            if directory(SyncFolder(library: folder).url) {
-                found.append(Self(name: name, url: folder))
-            } else if depth > 0 && !Reachability.isOnlineOnly(folder.path) {
-                for child in directories(folder) { visit(child, name: name, depth: depth - 1) }
+        var visited = [String: Int]()
+        for place in places {
+            if local && !Reachability.isOnLocalDisk(place.url.path) { continue }
+            var level = [place.url]
+            var left = depth
+            while !level.isEmpty && !Task.isCancelled {
+                var next = [URL]()
+                for folder in level {
+                    if Task.isCancelled { break }
+                    guard visited[folder.path, default: -1] < left else { continue }
+                    visited[folder.path] = left
+                    if hasMarker(folder) {
+                        visited[folder.path] = .max
+                        found.append(Self(name: place.name, url: folder))
+                    } else if left > 0 && !Reachability.isOnlineOnly(folder.path) {
+                        if left == depth {
+                            let standard = folder.appendingPathComponent("Cicero Library", isDirectory: true)
+                            if directory(standard), !local || Reachability.isOnLocalDisk(standard.path) { next.append(standard) }
+                        }
+                        let count = left == depth || limit == .max ? limit : min(limit, 16)
+                        next += directories(folder, limit: count, local: local)
+                    }
+                }
+                level = next
+                left -= 1
             }
         }
-        for place in places { visit(place.url, name: place.name, depth: 2) }
         return found.sorted { $0.url.path < $1.url.path }
     }
 
+    public static func sameFolder(_ first: URL, _ second: URL) -> Bool {
+        first.path == second.path || first.resolvingSymlinksInPath().path == second.resolvingSymlinksInPath().path
+    }
+
     @concurrent
-    public static func arriving(in root: URL, search: Bool) async -> LibraryArrival {
-        var url = root
+    public static func arriving(in root: URL, search: Bool, waitForDownloads: Bool = true) async -> LibraryArrival {
+        var url = root.resolvingSymlinksInPath()
         if search {
-            let places = libraries(in: [Self(name: "", url: root)])
+            let places = libraries(in: [Self(name: "", url: url)], limit: 600)
             if places.count > 1 { return .ambiguous }
             if let match = places.first { url = match.url }
         }
         let arrival = ActivationEngine.libraryArrival(in: url, fetch: true)
-        guard arrival == .problem(.notDownloaded) else { return arrival }
+        guard waitForDownloads, arrival == .problem(.notDownloaded) else { return arrival }
         let folder = SyncFolder(library: ActivationEngine.sharedLibrary(in: url) ?? url)
         guard let names = try? folder.names() else { return arrival }
         for name in names where Reachability.isOnlineOnly(folder.path(name)) {
@@ -86,10 +132,11 @@ public struct SyncPlace: Hashable, Sendable {
     }
 
     public func startFolder(current: URL, service: Bool) -> URL {
-        guard service else { return url }
         let root = url.resolvingSymlinksInPath().path
+        let library = current.resolvingSymlinksInPath().path
         let parent = current.deletingLastPathComponent().resolvingSymlinksInPath().path
-        if parent == root || parent.hasPrefix(root + "/") || current.resolvingSymlinksInPath().path.hasPrefix(root + "/") { return current }
+        if parent == root || library == root { return current }
+        if service, parent.hasPrefix(root + "/") || library.hasPrefix(root + "/") { return current }
         return url
     }
 
@@ -99,16 +146,23 @@ public struct SyncPlace: Hashable, Sendable {
         return folder
     }
 
+    public func library(current: URL, service: Bool) -> URL {
+        let start = startFolder(current: current, service: service)
+        return start.path == current.path ? start : destination(service: service)
+    }
+
+    @concurrent
     public func details() async -> (count: Int, macs: [String]) {
         let folder = SyncFolder(library: url)
         guard Self.directory(folder.url) else { return (0, []) }
         var macs: [String] = []
-        for name in (try? folder.names()) ?? [] {
+        for name in (try? folder.names()) ?? [] where !Reachability.isOnlineOnly(folder.path(name)) {
+            if Task.isCancelled { break }
             if case .file(let file) = await folder.read(name)?.contents { macs.append(file.name) }
         }
         let files = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants])
         var count = 0
-        while let child = files?.nextObject() as? URL {
+        while !Task.isCancelled, let child = files?.nextObject() as? URL {
             if child.lastPathComponent == SyncFolder.name { files?.skipDescendants() }
             else if FontFormat.fileExtensions.contains(child.pathExtension.lowercased()) { count += 1 }
         }

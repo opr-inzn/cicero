@@ -157,16 +157,22 @@ extension ActivationEngine {
     @concurrent
     func cleanConfirmed(_ cleanup: [ActivationCleanup], result: SettleResult, pending: [String: UnsettledEntry]) async -> Set<ActivationCleanup> {
         var done = Set<ActivationCleanup>()
+        var shared: Bool?
+        func canRemove(_ path: String) -> Bool {
+            guard isInFontLibrary(path), let fontLibrary else { return true }
+            if shared == nil { shared = syncing || SyncPlace.isShared(fontLibrary, ownFile: ownSyncFile) }
+            return shared == false
+        }
         for action in cleanup {
             switch action {
             case let .installed(path, origin):
-                guard result.confirmedOff.contains(path), result.records.installedCopies[path] == origin,
+                guard canRemove(path), result.confirmedOff.contains(path), result.records.installedCopies[path] == origin,
                       !registrar.isActive(Self.url(path)), Self.trashVerifiedDuplicate(path, keeping: origin, trash: didTrash) else { continue }
             case let .failedInstall(path, source):
                 guard result.failed.contains(path), !registrar.isActive(Self.url(path)),
                       Self.removeVerifiedDuplicate(path, keeping: source) else { continue }
             case let .move(source, destination):
-                guard result.confirmedOn.contains(destination), Self.removeVerifiedDuplicate(source, keeping: destination) else { continue }
+                guard canRemove(source), result.confirmedOn.contains(destination), Self.removeVerifiedDuplicate(source, keeping: destination) else { continue }
             case let .leftover(path, origin, destination):
                 guard result.confirmedOff.contains(path), let entry = pending[path], entry.volumeUUID != nil,
                       Self.matchesUnsettledSource(path, entry: entry), !registrar.isActive(Self.url(path)),
@@ -259,29 +265,66 @@ extension UnsettledEntry {
 extension ActivationRunner {
     @MainActor
     public static func switchVersions(_ switches: [CopySwitch], trashingCopies: Bool, store: UserDataStore, engine: ActivationEngine,
-                                      current: () -> UserData, publish: (UserData) -> Void) async -> ActivationResult {
-        let origins = current().records.installedCopies
+                                      current: () -> UserData, publish: (UserData) -> Void, temporarily: Bool = false) async -> ActivationResult {
+        let before = current().records
         let targets = Set(switches.compactMap { $0.target?.face.path })
-        var dependencies: [String: Set<String>] = [:], cleanup = Set<ActivationCleanup>()
+        let permanent = Set(switches.filter { !temporarily || $0.replacesPermanent }.compactMap { $0.target?.face.path })
+        let untilQuit = targets.subtracting(permanent)
+        var dependencies: [String: Set<String>] = [:], sessions: [String: Set<String>] = [:], cleanup = Set<ActivationCleanup>()
         for change in switches {
+            let required = [change.target?.face.path].compactMap { $0 }
             for other in change.others where !other.isAdobeFonts && !targets.contains(other.face.path) {
                 let path = other.face.path
-                dependencies[path, default: []].formUnion([change.target?.face.path].compactMap { $0 })
-                if trashingCopies, let origin = origins[path], other.otherCopies.contains(origin) {
+                if other.state.temporaryScope != nil {
+                    sessions[path, default: []].formUnion(required)
+                    continue
+                }
+                dependencies[path, default: []].formUnion(required)
+                if trashingCopies, let origin = before.installedCopies[path], other.otherCopies.contains(origin) {
                     cleanup.insert(.installed(path: path, origin: origin))
                 }
             }
         }
-        var wishes = await UnsettledEntry.capture(targets, wantOn: true)
+        var wishes = await UnsettledEntry.capture(permanent, wantOn: true)
         for (path, var entry) in await UnsettledEntry.capture(Set(dependencies.keys), wantOn: false) {
             entry.after = dependencies[path]?.sorted() ?? []
             wishes[path] = entry
         }
         let outcome = await run(wishes, store: store, engine: engine, current: current, publish: publish, cleanup: Array(cleanup))
         let result = outcome.result
-        let failed = result.failed.subtracting(result.skipped)
-        let message = outcome.saved ? ActivationEngine.message("Switched", "switch", succeeded: result.confirmedOn.count, failed: failed.count) : result.message
-        return ActivationResult(records: current().records, succeeded: result.confirmedOn.count, failed: failed.sorted(), message: message)
+        var failed = result.failed.subtracting(result.skipped)
+        var on = result.confirmedOn
+        if outcome.saved, !sessions.isEmpty || !untilQuit.isEmpty {
+            guard await store.prepareForActivation() else {
+                return ActivationResult(records: current().records, succeeded: on.count,
+                                        failed: Array(failed.union(untilQuit).union(sessions.keys)),
+                                        message: String(localized: "Couldn’t back up the setup. Check disk space and permissions."))
+            }
+            let refused = await engine.registerAndConfirm(Array(untilQuit), scope: .session)
+            failed.formUnion(refused)
+            on.formUnion(untilQuit.subtracting(refused))
+            let release = sessions.compactMap { $0.value.isSubset(of: on) ? $0.key : nil }
+            let stuck = await engine.endSessionRegistrations(release)
+            failed.formUnion(stuck)
+            let released = Set(release).subtracting(stuck)
+            let retained = Set(released.flatMap { sessions[$0] ?? [] })
+            let undo = Set(stuck.flatMap { sessions[$0] ?? [] }).intersection(untilQuit).subtracting(retained).subtracting(before.temporary.keys)
+            let stillOn = await engine.endSessionRegistrations(Array(undo))
+            on.subtract(undo.subtracting(stillOn))
+            failed.formUnion(stillOn)
+            var latest = current()
+            for path in released { latest.records.temporary[path] = nil }
+            let session = ActivationEngine.currentSession()
+            for path in on.intersection(untilQuit) {
+                latest.records.temporary[path] = TemporaryRecord(scope: .untilQuit, session: session)
+            }
+            if !(await persist(latest, store: store, current: current, publish: publish)) {
+                return ActivationResult(records: current().records, succeeded: on.count,
+                                        failed: Array(failed.union(untilQuit).union(sessions.keys)), message: store.readOnlyMessage)
+            }
+        } else if !outcome.saved { failed.formUnion(untilQuit); failed.formUnion(sessions.keys) }
+        let message = outcome.saved ? ActivationEngine.message("Switched", "switch", succeeded: on.count, failed: failed.count) : result.message
+        return ActivationResult(records: current().records, succeeded: on.count, failed: failed.sorted(), message: message)
     }
 
     @MainActor

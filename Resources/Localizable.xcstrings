@@ -4713,6 +4713,22 @@
         }
       }
     },
+    "Activate Permanently in All Apps": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dauerhaft in allen Apps aktivieren"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activer définitivement dans toutes les apps"
+          }
+        }
+      }
+    },
     "Activate Remaining Styles": {
       "localizations": {
         "de": {
@@ -4745,6 +4761,22 @@
         }
       }
     },
+    "Activate Style Permanently": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schnitt dauerhaft aktivieren"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activer le style définitivement"
+          }
+        }
+      }
+    },
     "Activate Style Temporarily": {
       "localizations": {
         "de": {
@@ -4773,6 +4805,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Activer les styles"
+          }
+        }
+      }
+    },
+    "Activate Styles Permanently": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schnitte dauerhaft aktivieren"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activer les styles définitivement"
           }
         }
       }
@@ -12533,6 +12581,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Par défaut"
+          }
+        }
+      }
+    },
+    "Default activation": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standardaktivierung"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activation par défaut"
           }
         }
       }
@@ -21639,6 +21703,22 @@
         }
       }
     },
+    "Permanent": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dauerhaft"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Définitive"
+          }
+        }
+      }
+    },
     "Petite Capitals": {
       "localizations": {
         "de": {
@@ -22377,6 +22457,22 @@
         }
       }
     },
+    "Reading fonts…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften werden gelesen…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lecture des polices…"
+          }
+        }
+      }
+    },
     "Ready": {
       "localizations": {
         "de": {
@@ -22625,22 +22721,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Retirer le groupe"
-          }
-        }
-      }
-    },
-    "Remove Last Rule": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Letzte Regel entfernen"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Retirer la dernière règle"
           }
         }
       }
@@ -25749,6 +25829,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Temporaires"
+          }
+        }
+      }
+    },
+    "Temporary Activation": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorübergehend"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temporaire"
           }
         }
       }
