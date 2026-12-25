@@ -942,8 +942,8 @@ public struct ActivationEngine: Sendable {
             for path in leftovers where !stillOn.contains(path) || records.inPlace.contains(path) { records.temporary[path] = nil }
         }
         let stillOn = earlier.filter { isInsideFontsFolder($0) && registrar.isActive(Self.url($0)) }
-        if !stillOn.isEmpty { _ = await registrar.setEnabled(stillOn.map(Self.url), false) }
-        for path in earlier { records.temporary[path] = nil }
+        let failed = stillOn.isEmpty ? [] : await registrar.setEnabled(stillOn.map(Self.url), false)
+        for path in earlier where !failed.contains(path) { records.temporary[path] = nil }
         return records
     }
 

@@ -319,13 +319,18 @@ extension ActivationEngine {
 
     public func finishTurningOff() async {
         let fm = FileManager.default
-        let lists = turningOffLists
-        let paths = lists.flatMap { list in
-            (try? Data(contentsOf: list)).flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
+        var lists: [URL: [String]] = [:]
+        for list in turningOffLists {
+            guard let data = try? Data(contentsOf: list), let paths = try? JSONDecoder().decode([String].self, from: data) else { continue }
+            lists[list] = paths
         }
-        let on = paths.filter { isInsideFontsFolder($0) && fm.fileExists(atPath: $0) && registrar.isActive(Self.url($0)) }
-        if !on.isEmpty { _ = await registrar.setEnabled(on.map(Self.url), false) }
-        for list in lists { try? fm.removeItem(at: list) }
+        let on = lists.values.joined().filter { isInsideFontsFolder($0) && fm.fileExists(atPath: $0) && registrar.isActive(Self.url($0)) }
+        let failed = on.isEmpty ? [] : await registrar.setEnabled(on.map(Self.url), false)
+        for (list, paths) in lists {
+            let remaining = paths.filter(failed.contains)
+            if remaining.isEmpty { try? fm.removeItem(at: list) }
+            else { try? noteTurningOff(remaining, in: list) }
+        }
     }
 
     public func trashStagingLeftovers() {
