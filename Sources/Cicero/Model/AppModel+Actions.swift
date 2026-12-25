@@ -2546,6 +2546,7 @@ extension AppModel {
             failures += await Task.detached(priority: .userInitiated) { AppFontCaches.trash(found) }.value
             trashed.append(app.title)
         }
+        var warnings: [String] = []
         var clearedSystem = false
         for scope in scopes {
             do {
@@ -2553,7 +2554,7 @@ extension AppModel {
                 clearedSystem = true
             } catch SystemFontCaches.Failure.cancelled {
             } catch {
-                showToast(String(localized: "Couldn’t clear the macOS font caches"))
+                warnings.append(String(localized: "Couldn’t clear the macOS font caches"))
             }
         }
         // Clearing them makes macOS forget the fonts Cicero uses where they are, for good or for a while: on again.
@@ -2561,12 +2562,15 @@ extension AppModel {
             await enqueued { model in
                 let result = await model.engine.registerAgain(model.data.records)
                 if !result.failed.isEmpty {
-                    model.showToast(result.failed.count == 1 ? String(localized: "Couldn’t reactivate 1 font") : String(localized: "Couldn’t reactivate \(result.failed.count.plain) fonts"))
+                    warnings.append(result.failed.count == 1 ? String(localized: "Couldn’t reactivate 1 font") : String(localized: "Couldn’t reactivate \(result.failed.count.plain) fonts"))
                 }
             }
         }
         if failures > 0 {
-            showToast(failures == 1 ? String(localized: "Couldn’t move 1 cache item to the Trash") : String(localized: "Couldn’t move \(failures.plain) cache items to the Trash"))
+            warnings.append(failures == 1 ? String(localized: "Couldn’t move 1 cache item to the Trash") : String(localized: "Couldn’t move \(failures.plain) cache items to the Trash"))
+        }
+        if !warnings.isEmpty {
+            showToast(warnings.joined(separator: ". "))
         } else if !trashed.isEmpty && !clearedSystem {
             showToast(String(localized: "Moved the \(trashed.listed()) font caches to the Trash"))
         }
