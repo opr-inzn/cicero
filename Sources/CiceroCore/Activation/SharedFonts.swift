@@ -229,7 +229,8 @@ extension ActivationEngine {
                 do {
                     var info = stat()
                     guard present(), lstat(path, &info) != 0, errno == ENOENT, copy.owns(copy.path) else { throw CocoaError(.fileReadUnknown) }
-                    try recoverFont(copy.path, named: url.lastPathComponent)
+                    if syncing { _ = try trash(url) }
+                    else { try recoverFont(copy.path, named: url.lastPathComponent) }
                 } catch {
                     if records.inPlace.contains(path), copy.owns(copy.path) { _ = await registerAndConfirm([copy.path], scope: .persistent) }
                     recheck.insert(path)
