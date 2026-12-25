@@ -569,7 +569,6 @@ private struct InfoPanel: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        // The same view from one family to the next, so what its rows work out stays until the next family's is ready.
         if let open = model.openFamily {
             FamilyInfo(family: open, face: open.regular)
         } else if model.selectedStyles.count > 1 {

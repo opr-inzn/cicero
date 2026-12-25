@@ -154,7 +154,6 @@ final class QuickLook {
     private func makePanel(model: AppModel, preview: PreviewSettings) -> QuickLookPanel {
         let panel = QuickLookPanel(size: Self.defaultSize)
         let content = FirstClickHostingView(rootView: QuickLookView().environment(model).environment(preview))
-        // The panel's size is the user's, not the content's.
         content.sizingOptions = []
         panel.contentView = content
         let center = NotificationCenter.default

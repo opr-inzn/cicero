@@ -191,7 +191,6 @@ struct CiceroCommands: Commands {
                 .disabled(search == nil)
         }
         SidebarCommands()
-        // The menu bar matches ⌘+ to the keyboard's own keys: ⌘= (or ⇧⌘=) on a US keyboard, the + key on a German one.
         CommandGroup(after: .sidebar) {
             Divider()
             Menu("Sort By", systemImage: "arrow.up.arrow.down") { SortMenuItems(model: model) }
@@ -215,6 +214,7 @@ struct CiceroCommands: Commands {
                     preview[keyPath: target.size] = bigger
                 }
             }
+            // The menu bar matches ⌘+ to the keyboard’s own keys: ⌘= (or ⇧⌘=) on a US keyboard, the + key on a German one.
             .keyboardShortcut("+", modifiers: .command)
             .disabled(compare.map { $0 >= CompareWindow.sizes.upperBound } ?? tile.map { GlyphsSection.bigger(than: $0) == nil }
                       ?? browser.map { BrowserZoom.bigger(than: $0.size, in: $0.steps) == nil } ?? true)

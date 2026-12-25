@@ -111,7 +111,6 @@ nonisolated enum PreviewVariable: String, CaseIterable {
 }
 
 enum SavedSoon {
-    // Only in memory until saved: read a value from where it's kept (`PreviewSettings`, `SavedSoon.Value`), never from the defaults.
     private static var pending: [String: Any?] = [:]
     private static var save: Timer?
     private static var observesQuit = false
@@ -194,7 +193,6 @@ enum Appearance: String, CaseIterable, Identifiable {
     }
 
     func apply() {
-        // On NSApp, so every window, sheet and popover follows.
         NSApp.appearance = switch self {
         case .system: nil
         case .light: NSAppearance(named: .aqua)

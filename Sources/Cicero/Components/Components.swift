@@ -634,7 +634,6 @@ struct ValueField: View {
         let target = target ?? owner ?? ($value, range, step)
         edited = false
         let clamped = min(max((new / target.step).rounded() * target.step, target.range.lowerBound), target.range.upperBound)
-        // Within a thousandth of a step: rounding to the step can leave the same number a hair apart.
         if abs(clamped - target.binding.wrappedValue) > target.step / 1000 { target.binding.wrappedValue = clamped }
         text = formatted(value)
     }
@@ -1364,7 +1363,6 @@ private final class PreviewFieldController {
     }
 }
 
-// AppKit NSTextField rather than SwiftUI's TextField with TextSelection, whose selection updates before text on macOS and uses UTF-16 indices that reject or trap against the previous string.
 private struct PreviewTextField: NSViewRepresentable {
     let text: Binding<String>
     let prompt: String

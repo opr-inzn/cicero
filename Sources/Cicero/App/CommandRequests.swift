@@ -41,7 +41,6 @@ final class CommandRequests {
         isAnswering = true
         let support = support
         let answering = Task { await answer(taken) }
-        // On the main actor, so a Cicero that hangs stops telling the command it's still at work.
         let beat = Task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: Requests.beat)

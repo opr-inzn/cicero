@@ -157,7 +157,6 @@ final class SampleWidths {
         static let url = Locations.standard.caches.appendingPathComponent("sample-widths.cache", isDirectory: false)
         static var version: String {
             let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
-            // For this build of Cicero on this version of macOS only: a new one may put other text in a font's own script, or CoreText measure it differently.
             return "2|\(build)|\(ProcessInfo.processInfo.operatingSystemVersionString)"
         }
 

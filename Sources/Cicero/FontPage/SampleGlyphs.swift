@@ -118,7 +118,6 @@ nonisolated final class SampleGlyphValue: NSObject {
         self.glyph = glyph
     }
 
-    // Equal for the same glyph, so that copies pasted side by side share a run.
     override func isEqual(_ object: Any?) -> Bool {
         (object as? SampleGlyphValue)?.glyph == glyph
     }

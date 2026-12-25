@@ -1032,7 +1032,6 @@ extension AppModel {
                     .filter { paths.contains($0.face.path) || $0.otherCopies.contains(where: paths.contains) }
                     .flatMap(\.everyCopy)
                     .filter { paths.contains($0.face.path) && $0.canActivate }
-                    // Without its copies, or activate would turn on an installed copy of it in ~/Library/Fonts in its place.
                     .map { LibraryFace(face: $0.face, state: $0.state, app: $0.app) }
                 let result = on.isEmpty ? ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: "")
                     : await model.engine.activate(on, method: .inPlace, records: model.data.records)

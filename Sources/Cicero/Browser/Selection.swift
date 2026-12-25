@@ -294,7 +294,6 @@ struct FamilyKeys: ViewModifier {
                 return .handled
             }
             .onChange(of: model.appliedSearch) { _, search in
-                // Show in Library clears the search and jumps in one update, in either order: that jump must stay.
                 guard search.isEmpty, model.jumpTargets == nil, let jump = lastJump, Date.now.timeIntervalSince(jump.date) > 0.1 else { return }
                 lastJump = nil
                 Self.lastJumpDate = .distantPast

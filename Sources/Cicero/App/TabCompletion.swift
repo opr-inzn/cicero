@@ -79,7 +79,6 @@ nonisolated enum TabCompletion {
         process.terminate()
         let pid = process.processIdentifier
         guard process.isRunning, pid > 0 else { return }
-        // Interactive zsh ignores SIGTERM by default.
         kill(pid, SIGKILL)
     }
 

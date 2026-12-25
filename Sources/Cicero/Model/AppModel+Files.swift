@@ -245,7 +245,6 @@ extension AppModel {
                 var files: [String] = []
                 var seen = Set<String>()
                 var documents: [URL] = []
-                // Web fonts are left out: Adobe apps don't see them in a Fonts folder, and set blank text in them used in place.
                 var webFonts: Set<String> = []
                 for url in candidates {
                     var isDirectory: ObjCBool = false
