@@ -138,7 +138,8 @@ struct TagMenuItems: View {
     let model: AppModel
 
     var body: some View {
-        ForEach(model.data.orderedTags, id: \.self) { tag in
+        let tags = model.data.orderedTags
+        ForEach(tags, id: \.self) { tag in
             Toggle(isOn: Binding(
                 get: { families.allSatisfy { model.hasTag(tag, $0) } },
                 set: { model.setTag(tag, $0, for: families) }
@@ -152,10 +153,10 @@ struct TagMenuItems: View {
                 }
             }
         }
-        if !model.data.orderedTags.isEmpty { Divider() }
+        if !tags.isEmpty { Divider() }
         Button("New Tag", systemImage: "plus") { model.newTag(for: families) }
         Divider()
         Button("Remove All", systemImage: "tag.slash") { model.removeTags(from: families) }
-            .disabled(families.allSatisfy { model.data.tags(of: $0.id).isEmpty })
+            .disabled(families.allSatisfy { model.data.tags(of: $0.id, in: tags).isEmpty })
     }
 }

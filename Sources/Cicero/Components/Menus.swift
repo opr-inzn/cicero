@@ -142,7 +142,7 @@ struct OrganizingMenus: View {
         Menu {
             FolderMembershipMenuItems(parentID: nil, model: model) { setID in
                 Binding(
-                    get: { families.allSatisfy { model.isMember($0, of: setID) } },
+                    get: { model.areMembers(families, of: setID) },
                     set: { model.setMembership($0, for: families, in: setID) }
                 )
             }
@@ -201,9 +201,8 @@ struct StyleMenu: View {
     var body: some View {
         let faces = styles.map(\.face)
         let one = styles.count == 1 ? styles[0] : nil
-        let families = styles.reduce(into: [Family]()) { list, style in
-            if !list.contains(where: { $0.id == style.family.id }) { list.append(style.family) }
-        }
+        var seen = Set<String>()
+        let families = one.map { [$0.family] } ?? styles.compactMap { seen.insert($0.family.id).inserted ? $0.family : nil }
         let family = families.count == 1 ? families[0] : nil
         let names = faces.map(\.face.postScriptName)
         let present = styles.filter { !$0.face.isMissingFile }
@@ -237,8 +236,8 @@ struct StyleMenu: View {
         Menu {
             FolderMembershipMenuItems(parentID: nil, model: model) { setID in
                 Binding(
-                    get: { styles.allSatisfy { model.isMember($0.face, of: $0.family, in: setID) } },
-                    set: { member in styles.forEach { model.setMembership(member, for: $0.face, of: $0.family, in: setID) } }
+                    get: { model.areMembers(styles, of: setID) },
+                    set: { model.setMembership($0, for: styles, in: setID) }
                 )
             }
             if !model.data.sets.isEmpty { Divider() }

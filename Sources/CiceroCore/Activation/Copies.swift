@@ -93,8 +93,9 @@ public enum CopyChooser {
         guard !keys.isEmpty else { return [] }
         let found = Dictionary(grouping: candidates.filter { keys.contains(key($0)) }, by: key)
         var sources = found.map { key, members in
+            let copies = Dictionary(grouping: members, by: \.style.id)
             let choices = styles.compactMap { style -> CopySource.Choice? in
-                guard let best = members.filter({ $0.style.id == style.id }).min(by: { better($0, than: $1) }) else { return nil }
+                guard let best = copies[style.id]?.min(by: { better($0, than: $1) }) else { return nil }
                 return CopySource.Choice(style: style, copy: best.copy, isInUse: best.isInUse)
             }
             let location = members[0].place.location

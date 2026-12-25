@@ -445,6 +445,24 @@ public struct FontSet: Codable, Hashable, Identifiable, Sendable {
         }
         styles[family] = left.isEmpty ? nil : left
     }
+
+    public mutating func add(styles names: [String: [String]]) {
+        let whole = Set(names.keys).intersection(families)
+        for (family, names) in names where !whole.contains(family) {
+            var seen = Set(styles[family] ?? [])
+            styles[family, default: []] += names.filter { seen.insert($0).inserted }
+        }
+    }
+
+    public mutating func remove(styles names: [String: [String]], all: [String: [String]]) {
+        let whole = Set(names.keys).intersection(families)
+        if !whole.isEmpty { families.removeAll(where: whole.contains) }
+        for (family, names) in names {
+            let gone = Set(names)
+            let left = ((whole.contains(family) ? all : styles)[family] ?? []).filter { !gone.contains($0) }
+            styles[family] = left.isEmpty ? nil : left
+        }
+    }
 }
 
 public struct LinkedApp: Codable, Hashable, Identifiable, Sendable {

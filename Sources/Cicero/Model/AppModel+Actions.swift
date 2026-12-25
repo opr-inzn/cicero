@@ -1516,12 +1516,26 @@ extension AppModel {
         data.sets.first { $0.id == setID }?.families.contains(family.id) ?? false
     }
 
+    func areMembers(_ families: [Family], of setID: UUID) -> Bool {
+        guard families.count > 16 else { return families.allSatisfy { isMember($0, of: setID) } }
+        guard families.prefix(4).allSatisfy({ isMember($0, of: setID) }), let set = data.sets.first(where: { $0.id == setID }) else { return false }
+        let members = Set(set.families)
+        return families.allSatisfy { members.contains($0.id) }
+    }
+
     func setMembership(_ member: Bool, for families: [Family], in setID: UUID) {
         data.setMembership(member, for: families.map(\.id), in: setID)
     }
 
     func isMember(_ face: LibraryFace, of family: Family, in setID: UUID) -> Bool {
         data.sets.first { $0.id == setID }?.contains(style: face.face.postScriptName, of: family.id) ?? false
+    }
+
+    func areMembers(_ styles: [(family: Family, face: LibraryFace)], of setID: UUID) -> Bool {
+        guard styles.count > 16 else { return styles.allSatisfy { isMember($0.face, of: $0.family, in: setID) } }
+        guard styles.prefix(4).allSatisfy({ isMember($0.face, of: $0.family, in: setID) }), let set = data.sets.first(where: { $0.id == setID }) else { return false }
+        let whole = Set(set.families)
+        return styles.allSatisfy { whole.contains($0.family.id) || (set.styles[$0.family.id] ?? []).contains($0.face.face.postScriptName) }
     }
 
     func setMembership(_ member: Bool, for face: LibraryFace, of family: Family, in setID: UUID) {
@@ -1531,6 +1545,20 @@ extension AppModel {
             data.sets[index].add(style: face.face.postScriptName, of: family.id)
         } else {
             data.sets[index].remove(style: face.face.postScriptName, of: family.id, all: (library.family(family.id) ?? family).faces.map(\.face.postScriptName))
+        }
+    }
+
+    func setMembership(_ member: Bool, for styles: [(family: Family, face: LibraryFace)], in setID: UUID) {
+        if styles.count == 1 { return setMembership(member, for: styles[0].face, of: styles[0].family, in: setID) }
+        let styles = styles.filter { member || !refusesWhileReading([$0.face]) }
+        guard !styles.isEmpty, let index = data.sets.firstIndex(where: { $0.id == setID }) else { return }
+        let byFamily = Dictionary(grouping: styles, by: \.family.id)
+        let names = byFamily.mapValues { $0.map(\.face.face.postScriptName) }
+        if member {
+            data.sets[index].add(styles: names)
+        } else {
+            let all = byFamily.mapValues { (library.family($0[0].family.id) ?? $0[0].family).faces.map(\.face.postScriptName) }
+            data.sets[index].remove(styles: names, all: all)
         }
     }
 
