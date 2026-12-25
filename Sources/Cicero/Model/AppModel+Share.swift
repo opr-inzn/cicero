@@ -27,7 +27,7 @@ extension AppModel {
             for path in [locations.userFonts.path, former].compactMap({ $0 }) {
                 let folder = URL(fileURLWithPath: path, isDirectory: true)
                 guard !SyncPlace.sameFolder(folder, root) else { continue }
-                let visible = (try? JoinOffer.files(in: folder)) ?? []
+                let visible = (try? JoinOffer.files(in: folder, local: true)) ?? []
                 paths.formUnion(visible.map { folder.appendingPathComponent($0).path }.filter {
                     !copies.contains($0) && !locations.isInInactiveFolder($0)
                 })
@@ -144,8 +144,18 @@ extension AppModel {
                     try? await Task.sleep(for: .seconds(2))
                     continue
                 }
-                let batch = await Task.detached(priority: .utility) { [pending] in pending.batch() }.value
+                let active = shareActive, records = data.records, engine = engine
+                let batch = await Task.detached(priority: .utility) { [pending] in
+                    let part = pending.batch()
+                    let on = active.union(part.paths.filter { engine.isOn($0) }).union(part.matchedPaths.filter { engine.isOn($0) })
+                    return part.checked(active: on, records: records)
+                }.value
                 guard !Task.isCancelled, syncOn, data.pendingShare == pending else { return }
+                if batch.paths.isEmpty {
+                    pending = pending.remaining(after: batch)
+                    data.pendingShare = pending
+                    continue
+                }
                 guard await transfer(batch.paths, intoLibrary: true, approvedRoot: pending.root.path, offer: batch, sharing: pending),
                       let next = data.pendingShare else {
                     if data.pendingShare == pending { data.pendingShare?.paused = true }
