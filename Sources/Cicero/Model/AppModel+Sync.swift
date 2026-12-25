@@ -186,33 +186,59 @@ extension AppModel: SyncHost {
         }
         syncWatcher = nil
         sharingCheck?.cancel()
-        folderShared = nil
-        ownSyncFile = nil
+        let changed = sharingPath != data.fontLibrary?.path
+        sharingPath = data.fontLibrary?.path
+        if changed || syncOn {
+            folderShared = nil
+            ownSyncFile = nil
+        }
         guard officeAvailable, let url = data.fontLibrary?.url else { return }
         syncWatcher = FolderWatcher(syncFiles: true) { [weak self] _ in
             guard let self else { return }
             if syncOn { scheduleSync() } else { checkSharing() }
         }
         checkSharing()
-        syncWatcher?.watch([url.appendingPathComponent("Cicero Sync").path])
+        syncWatcher?.watch([url.resolvingSymlinksInPath().appendingPathComponent("Cicero Sync").path])
     }
 
     func checkSharing() {
         guard !syncOn, let root = data.fontLibrary?.url else { return }
         sharingCheck?.cancel()
-        let previous = folderShared
-        folderShared = nil
+        let previous = libraryShared
         sharingCheck = Task { [weak self, service = sync.service] in
-            let own = await service?.ownFile
+            let own = await service?.ownFile(in: root)
             guard !Task.isCancelled else { return }
+            self?.ownSyncFile = own
             let shared = await Task.detached(priority: .utility) { SyncPlace.isShared(root, ownFile: own) }.value
             guard !Task.isCancelled, let self, !syncOn, data.fontLibrary?.url == root else { return }
-            ownSyncFile = own
             folderShared = shared
+            sharingCheck = nil
             if previous != shared {
                 updateProblems()
                 if hasScanned { rescanQuietly() }
             }
+        }
+    }
+
+    private var checkingPreviousLibrary: Bool {
+        !syncOn && sync.service != nil && folderShared == nil && sharingCheck != nil && UserDefaults.standard.bool(forKey: "sync.hasRecord")
+    }
+
+    func afterSharingCheck(_ action: @escaping @MainActor (AppModel) -> Void) {
+        guard checkingPreviousLibrary else { return action(self) }
+        let root = data.fontLibrary?.path
+        Task {
+            await waitForSharing()
+            guard root == data.fontLibrary?.path else { return sharingChanged() }
+            action(self)
+        }
+    }
+
+    func waitForSharing() async {
+        guard checkingPreviousLibrary else { return }
+        let deadline = ContinuousClock.now + .milliseconds(300)
+        while sharingCheck != nil, !Task.isCancelled, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(15))
         }
     }
 
@@ -221,8 +247,10 @@ extension AppModel: SyncHost {
     }
 
     func sharingStillMatches(_ expected: String?) async -> Bool {
-        guard expected == sharedRoot else { return false }
-        guard expected == nil, let root = data.fontLibrary?.url else { return true }
+        if let expected { return data.fontLibrary?.path == expected }
+        guard let root = data.fontLibrary?.url else { return true }
+        await waitForSharing()
+        guard sharedRoot == nil, root == data.fontLibrary?.url else { return false }
         let own = ownSyncFile
         let shared = await Task.detached { SyncPlace.isShared(root, ownFile: own) }.value
         if shared { checkSharing() }

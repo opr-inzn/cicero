@@ -141,10 +141,11 @@ final class AppModel {
     var librarySettingsAvailable: Bool { !store.isReadOnly && (appLock == nil || syncReady) }
     var syncReady: Bool { appLock != nil && !store.isReadOnly && (sync.ready || syncOpening == nil) }
     var syncOn: Bool { sync.on }
-    var libraryShared: Bool { data.fontLibrary != nil && (syncOn || folderShared != false) }
+    var libraryShared: Bool { data.fontLibrary != nil && (syncOn || (folderShared ?? (ownSyncFile != nil))) }
     var sharedRoot: String? { libraryShared ? data.fontLibrary?.path : nil }
+    @ObservationIgnored var sharingPath: String?
     var folderShared: Bool?
-    @ObservationIgnored var ownSyncFile: String?
+    var ownSyncFile: String?
     @ObservationIgnored var sharingCheck: Task<Void, Never>?
     var syncBusy: Bool { sync.busy }
     var syncStatus: LibrarySync.Status { sync.status }
@@ -842,6 +843,7 @@ final class AppModel {
             var input = input
             if let opening {
                 await opening.value
+                await self?.waitForSharing()
                 input.syncing = await self?.libraryShared == true
             }
             do {

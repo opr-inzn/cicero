@@ -68,6 +68,7 @@ final class CommandRequests {
                 let deadline = ContinuousClock.now + .seconds(300)
                 if case .trash = request.command {
                     await model.syncOpening?.value
+                    await model.waitForSharing()
                 }
                 while !model.hasScanned, model.lastEndedScan == 0, ContinuousClock.now < deadline, source != nil,
                       request.sender?.isRunning != false {
