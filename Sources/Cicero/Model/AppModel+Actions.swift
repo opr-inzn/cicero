@@ -1992,6 +1992,10 @@ extension AppModel {
     func deleteCharacterSets(_ ids: Set<UUID>) {
         let setIDs = Set(ids.map { "custom.\($0.uuidString)" })
         data.customCharacterSets.removeAll { ids.contains($0.id) }
+        let matches = { (rule: SmartRule) in rule.field == .characterSet && setIDs.contains(rule.value) }
+        for index in data.smartSets.indices where data.smartSets[index].leafRules.contains(where: matches) {
+            data.smartSets[index].removeRules(where: matches)
+        }
         for setID in setIDs { data.sidebar.forget("charset.\(setID)") }
         deselect { if case .characterSet(let id) = $0 { setIDs.contains(id) } else { false } }
     }
