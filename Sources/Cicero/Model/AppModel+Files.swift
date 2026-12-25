@@ -443,6 +443,7 @@ extension AppModel {
             if !new.isEmpty { rescan() }
             return
         }
+        let intent = activeIntent
         afterDownloading(installing + replacements.map(\.added), to: replacements.isEmpty ? .add : .replace,
                          otherwise: { [self] in if !new.isEmpty { rescan() } }) { [self] in
             let shown = Set(paths).subtracting(installing)
@@ -468,7 +469,7 @@ extension AppModel {
                     let result = if let location {
                         await model.engine.place(installing, into: location.folder, named: location.name, moving: moveFiles, records: model.data.records)
                     } else {
-                        await model.runWantedInstall(installing, moving: moveFiles, first: first)
+                        await model.runWantedInstall(installing, moving: moveFiles, first: first, intent: intent)
                     }
                     if location != nil { model.data.records = result.records }
                     messages.append(result.message)

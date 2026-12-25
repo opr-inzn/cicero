@@ -300,6 +300,7 @@ extension AppModel {
 
     func performImport(_ prompt: ImportPrompt, choices: ImportChoices, precomputedPlan: ActivationEngine.CopyPlan? = nil,
                        stage: @escaping @Sendable (ImportStage) -> Void) async -> ImportSummary? {
+        let intent = activeIntent
         let imported = prompt.library
         guard startJob(.importing) else { return nil }
         defer { endJob(.importing) }
@@ -449,7 +450,7 @@ extension AppModel {
                 let targets = Set((faces + more).map(\.face.path))
                 let leftovers = choices.removeCopies && scanned != nil ? imported.leftoverCopyOrigins : [:]
                 let plan = await ActivationRunner.importPlan(targets: targets, outgoing: activeOutgoing, placed: placed, leftovers: leftovers, known: Set(prepared.read))
-                let outcome = await model.applyWanted(plan.wishes, cleanup: plan.cleanup, intent: model.activeIntent)
+                let outcome = await model.applyWanted(plan.wishes, cleanup: plan.cleanup, intent: intent)
                 guard let outcome else { return }
                 if !outcome.result.failed.isEmpty || !plan.skipped.isEmpty {
                     model.showToast(String(localized: "Some fonts couldn’t be switched to the new copies. Their originals were kept."))

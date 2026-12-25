@@ -4,10 +4,10 @@ import CiceroCore
 extension AppModel {
     var activeIntent: ActiveIntent? {
         guard syncOn, activeSync, let service = sync.service, let root = sharedRoot else { return nil }
-        return ActiveIntent { [weak self] edits, date in
+        return ActiveIntent(service: service) { [weak self] edits, date, stamp in
             guard let self, syncOn, activeSync, sharedRoot == root else { return false }
             sync.versionEdited()
-            guard await service.publishActive(edits, at: date, root: root, current: data) else {
+            guard await service.publishActive(edits, at: date, stamp: stamp, root: root, current: data) else {
                 showToast(String(localized: "Couldn’t save the sync record. Check your disk space."))
                 return false
             }
@@ -60,7 +60,10 @@ extension AppModel {
             let changes = await service.activeChanges
             guard model.syncOn, model.activeSync, model.sharedRoot == root else { return }
             if dismiss {
-                _ = await service.consumeActive(answer, root: root)
+                guard await service.consumeActive(answer, root: root) else {
+                    model.showToast(String(localized: "Couldn’t save the sync record. Check your disk space."))
+                    return
+                }
                 model.activePrompt = []
                 model.checkedActive = []
                 model.scheduleSync()
@@ -73,7 +76,7 @@ extension AppModel {
             if !approved && !retryOff && model.activeScan == scan && model.checkedActive == Set(pending) { return }
             model.blockedActiveOff = false
             let requests = await service.unapprovedActive
-            let ask = !approved && !Set(model.activePrompt).isDisjoint(with: requests) || ActiveFont.asks(ActiveFont.families(requests), preference: model.data.asksBeforeActivatingMany)
+            let ask = await service.requiresActiveAnswer || ActiveFont.asks(ActiveFont.families(requests), preference: model.data.asksBeforeActivatingMany)
             model.activePrompt = ask ? requests : []
             let excluded = Set(model.activePrompt)
             let ready = pending.filter { !excluded.contains($0) }

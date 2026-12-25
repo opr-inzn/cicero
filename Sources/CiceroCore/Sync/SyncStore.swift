@@ -9,6 +9,7 @@ public struct StoredSync: Codable, Sendable {
     var isOn = true
     var removedHere: Bool?
     var damagedBaseline: Set<String>?
+    var awaitingActive: [String: SyncStamp]?
     var approvedActive: [String: SyncStamp]?
     var activeDisabled: Bool?
     var seenActive: [String: SyncStamp]?

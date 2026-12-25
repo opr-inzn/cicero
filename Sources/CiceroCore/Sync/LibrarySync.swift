@@ -143,7 +143,29 @@ public actor LibrarySync {
     private let support: URL
     private let hardware: String
     private let name: String
-    private var stored: StoredSync?
+    private let clickClock = OSAllocatedUnfairLock<SyncStamp?>(initialState: nil)
+    private var stored: StoredSync? {
+        didSet {
+            let clock = stored?.session.activeClock
+            clickClock.withLock { old in
+                if let old, let clock, old.device == clock.device, old >= clock { return }
+                old = clock
+            }
+        }
+    }
+
+    nonisolated public func reserveActive(at date: Date) -> SyncStamp? {
+        clickClock.withLock { clock in
+            clock = clock?.reserving(at: date)
+            return clock
+        }
+    }
+
+    var activeSession: SyncSession? { stored?.session }
+
+    func acceptsActive(_ click: ActiveClick) -> Bool {
+        stored?.session.accepts(click) == true
+    }
     private var leavingStatus: Status?
     private var before: (stored: StoredSync?, status: Status)?
     private var recorded: UserData?
@@ -640,6 +662,9 @@ public actor LibrarySync {
                 next.damagedBaseline?.remove(name)
             }
         }
+        if next.followsActive, !exchange.deferred, read.notHere.isEmpty {
+            next.rememberQuestion(enabled: data.asksBeforeActivatingMany)
+        }
         let publish = there != next.session.state || seen[fileName]?.library != next.library
         if !publish, due, let folder, let own = seen[fileName], var file = own.file,
            file.device == next.session.device, !Task.isCancelled {
@@ -980,11 +1005,11 @@ extension LibrarySync {
         return saved
     }
 
-    public func publishActive(_ values: [String: Bool], at date: Date, root: String, current: UserData? = nil) -> Bool {
+    public func publishActive(_ values: [String: Bool], at date: Date, stamp: SyncStamp? = nil, root: String, current: UserData? = nil) -> Bool {
         if let before, let current, var next = stored, next.followsActive, next.lastFolder == root,
            before.stored?.library == next.library {
             if current.syncCommit == next.syncCommit {
-                next.session.setActive(values, at: date)
+                next.session.setActive(values, at: date, stamp: stamp)
                 guard SyncStore.save(next, support: support, pending: true) else { return false }
                 stored = next
                 isExchanged = false
@@ -994,11 +1019,15 @@ extension LibrarySync {
         }
         let saved = editActive(root) { next in
             guard next.followsActive, !values.isEmpty else { return false }
-            next.session.setActive(values, at: date)
+            next.session.setActive(values, at: date, stamp: stamp)
             return true
         }
         if saved { isExchanged = false }
         return saved
+    }
+
+    public var requiresActiveAnswer: Bool {
+        stored?.awaitingActive?.isEmpty == false
     }
 
     public var unapprovedActive: [ActiveFont] {
@@ -1010,6 +1039,7 @@ extension LibrarySync {
             guard next.followsActive else { return false }
             if next.approvedActive == nil { next.approvedActive = [:] }
             for item in batch where next.session.state.entries[SyncKey(text: "active/" + item.style)]?.stamp == item.stamp {
+                next.awaitingActive?[item.style] = nil
                 next.approvedActive?[item.style] = item.stamp
             }
             return true
@@ -1029,6 +1059,7 @@ extension LibrarySync {
             var consumed = false
             for item in batch {
                 guard next.session.state.entries[SyncKey(text: "active/" + item.style)]?.stamp == item.stamp else { continue }
+                next.awaitingActive?[item.style] = nil
                 next.approvedActive?[item.style] = nil
                 next.seenActive?[item.style] = item.stamp
                 consumed = true

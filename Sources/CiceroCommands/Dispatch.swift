@@ -156,8 +156,8 @@ extension WriteDispatcher {
         if hasMoves { AppFolderMoves.remove(support: support) }
         if data.records.needsActivationRecovery {
             let snapshot = data
-            let intent = ActiveIntent { edits, date in
-                SyncStore.publishActive(edits, at: date, data: snapshot, support: support)
+            let intent = ActiveIntent(data: data, support: support) { edits, date, stamp in
+                SyncStore.publishActive(edits, at: date, stamp: stamp, data: snapshot, support: support)
             }
             let outcome = await ActivationRunner.run([:], store: store, engine: engine, current: { data }, publish: { data = $0 },
                                                      defaults: environment.defaults, recovering: true, intent: intent)
@@ -222,8 +222,8 @@ final class ClosedAppWriter: Writer {
 
     private func change(_ faces: [LibraryFace], on: Bool) async throws -> ActivationResult {
         let support = environment.locations.support
-        let intent = SyncStore.isOn(support: support, data: data) ? ActiveIntent { edits, date in
-            let saved = SyncStore.publishActive(edits, at: date, data: self.data, support: support)
+        let intent = SyncStore.isOn(support: support, data: data) ? ActiveIntent(data: data, support: support) { edits, date, stamp in
+            let saved = SyncStore.publishActive(edits, at: date, stamp: stamp, data: self.data, support: support)
             if !saved { self.saveFailed = true }
             return saved
         } : nil

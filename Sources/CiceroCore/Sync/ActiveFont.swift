@@ -43,6 +43,18 @@ extension StoredSync {
         seenActive = nil
         damagedBaseline = nil
         approvedActive = nil
+        awaitingActive = nil
+    }
+
+    mutating func rememberQuestion(enabled: Bool) {
+        guard let seenActive else { return }
+        let requests = session.state.activeFonts.filter {
+            $0.on && $0.stamp.device != session.device && seenActive[$0.style] != $0.stamp && approvedActive?[$0.style] != $0.stamp
+        }
+        let ask = ActiveFont.asks(ActiveFont.families(requests), preference: enabled)
+        var waiting = [String: SyncStamp]()
+        for item in requests where ask || awaitingActive?[item.style] == item.stamp { waiting[item.style] = item.stamp }
+        awaitingActive = waiting.isEmpty ? nil : waiting
     }
 
     mutating func baselineActive() {
@@ -51,21 +63,34 @@ extension StoredSync {
 }
 
 extension SyncStore {
-    public static func publishActive(_ edits: [String: Bool], at date: Date, data: UserData, support: URL) -> Bool {
+    public static func publishActive(_ edits: [String: Bool], at date: Date, stamp: SyncStamp? = nil, data: UserData, support: URL) -> Bool {
         guard case .session(_, var record) = load(for: data, support: support), record.followsActive,
               record.lastFolder == data.fontLibrary?.path else { return true }
-        record.session.setActive(edits, at: date)
+        record.session.setActive(edits, at: date, stamp: stamp)
         return save(record, support: support)
+    }
+}
+
+extension SyncStamp {
+    func reserving(at date: Date) -> SyncStamp {
+        let now = Int64(min(max(0, date.timeIntervalSince1970 * 1_000), Double(SyncFile.latestTime)))
+        if now > time { return SyncStamp(time: now, count: 0, device: device) }
+        if count < 1 << 30 { return SyncStamp(time: time, count: count + 1, device: device) }
+        return SyncStamp(time: time + 1, count: 0, device: device)
     }
 }
 
 struct ActiveClick: Codable, Equatable, Sendable {
     let styles: Set<String>
     let date: Date
+    var stamp: SyncStamp? = nil
 }
 
 public struct ActiveIntent: Sendable {
     private let date = Date()
+    private let stamp: SyncStamp?
+    private let session: @Sendable () async -> SyncSession?
+    private let publish: @MainActor @Sendable ([String: Bool], Date, SyncStamp?) async -> Bool
     private var styles = [String: Set<String>]()
 
     public func including(_ faces: [LibraryFace]) -> Self {
@@ -73,10 +98,27 @@ public struct ActiveIntent: Sendable {
         for row in faces { copy.styles[row.face.path, default: []].insert(SharedActivation.key(row.face)) }
         return copy
     }
-    private let publish: @MainActor @Sendable ([String: Bool], Date) async -> Bool
 
-    public init(_ publish: @escaping @MainActor @Sendable ([String: Bool], Date) async -> Bool) {
+    public init(service: LibrarySync, publish: @escaping @MainActor @Sendable ([String: Bool], Date, SyncStamp?) async -> Bool) {
+        stamp = service.reserveActive(at: date)
+        session = { await service.activeSession }
         self.publish = publish
+    }
+
+    public init(data: UserData, support: URL, publish: @escaping @MainActor @Sendable ([String: Bool], Date, SyncStamp?) async -> Bool) {
+        if case .session(let current, _) = SyncStore.load(for: data, support: support) {
+            stamp = current.activeClock.reserving(at: date)
+            session = { current }
+        } else {
+            stamp = nil
+            session = { nil }
+        }
+        self.publish = publish
+    }
+
+    func current(_ pending: [String: UnsettledEntry]) async -> [String: UnsettledEntry] {
+        guard let session = await session() else { return pending }
+        return pending.filter { $0.value.activeClick.map(session.accepts) ?? true }
     }
 
     static func paths(_ wishes: [String: UnsettledEntry], records: ActivationRecords, root: String) -> Set<String> {
@@ -92,23 +134,25 @@ public struct ActiveIntent: Sendable {
         var result = wishes
         for path in Self.paths(wishes, records: records, root: root) where engine.isInFontLibrary(path) {
             let source = records.office[path]?.path ?? path
-            let keys = (styles[path] ?? []).union(FontFileReader.faces(atPath: source).map(SharedActivation.key))
-            if !keys.isEmpty { result[path]?.activeClick = ActiveClick(styles: keys, date: date) }
+            let keys = styles[path] ?? Set(FontFileReader.faces(atPath: source).map(SharedActivation.key))
+            if !keys.isEmpty { result[path]?.activeClick = ActiveClick(styles: keys, date: date, stamp: stamp) }
         }
         return result
     }
 
     func record(_ pending: [String: UnsettledEntry], result: SettleResult) async -> Bool {
         var batches = [Date: [String: Bool]]()
+        var stamps = [Date: SyncStamp]()
         for (path, entry) in pending {
             guard let click = entry.activeClick, !result.failed.contains(path),
                   (entry.wantOn ? result.confirmedOn : result.confirmedOff).contains(path) else { continue }
+            stamps[click.date] = click.stamp
             for key in click.styles {
                 if batches[click.date]?[key] != true { batches[click.date, default: [:]][key] = entry.wantOn }
             }
         }
         for (date, edits) in batches.sorted(by: { $0.key < $1.key }) {
-            guard await publish(edits, date) else { return false }
+            guard await publish(edits, date, stamps[date]) else { return false }
         }
         return true
     }

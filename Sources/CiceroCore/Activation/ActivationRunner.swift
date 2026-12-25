@@ -219,7 +219,8 @@ public enum ActivationRunner {
             return ActivationOutcome(result: SettleResult(records: data.records), saved: true)
         }
         var settling = data.records
-        settling.unsettled = pending
+        if let intent { settling.unsettled = await intent.current(pending) }
+        else { settling.unsettled = pending }
         for (path, entry) in pending where entry.refresh == true && wishes[path] == nil {
             settling.unsettled[path]?.retry = true
         }

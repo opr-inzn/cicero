@@ -385,15 +385,9 @@ extension SyncState {
 
 extension SyncSession {
     private mutating func tick(_ date: Date) -> SyncStamp {
-        let now = Int64(min(max(0, date.timeIntervalSince1970 * 1_000), Double(SyncFile.latestTime)))
-        if now > time {
-            (time, count) = (now, 0)
-        } else if count < 1 << 30 {
-            count += 1
-        } else {
-            (time, count) = (time + 1, 0)
-        }
-        return SyncStamp(time: time, count: count, device: device)
+        let stamp = activeClock.reserving(at: date)
+        (time, count) = (stamp.time, stamp.count)
+        return stamp
     }
 
     mutating func choose(_ answers: [String: String], at date: Date, origins: Set<String> = []) {
@@ -417,10 +411,24 @@ extension SyncSession {
         state.entries[SyncKey(text: "removed/" + device)] = SyncEntry(value: "1", stamp: stamp)
     }
 
-    mutating func setActive(_ values: [String: Bool], at date: Date) {
-        let stamp = tick(date)
+    var activeClock: SyncStamp { SyncStamp(time: time, count: count, device: device) }
+
+    func accepts(_ click: ActiveClick) -> Bool {
+        guard let stamp = click.stamp else { return true }
+        return stamp.device == device && click.styles.allSatisfy {
+            guard let entry = state.entries[SyncKey(text: "active/" + $0)] else { return true }
+            return entry.stamp <= stamp
+        }
+    }
+
+    mutating func setActive(_ values: [String: Bool], at date: Date, stamp reserved: SyncStamp? = nil) {
+        let stamp = reserved ?? tick(date)
+        guard stamp.device == device else { return }
+        if activeClock < stamp { (time, count) = (stamp.time, stamp.count) }
         for (style, on) in values {
-            state.entries[SyncKey(text: "active/" + style)] = SyncEntry(value: on ? "1" : "0", stamp: stamp)
+            let key = SyncKey(text: "active/" + style)
+            if let prior = state.entries[key], prior.stamp >= stamp { continue }
+            state.entries[key] = SyncEntry(value: on ? "1" : "0", stamp: stamp)
         }
     }
 }

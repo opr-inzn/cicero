@@ -50,8 +50,9 @@ extension AppModel {
         }) {
             return
         }
+        let intent = activeIntent
         afterDownloadingOnlineStyles(of: families, in: places, to: .turnOn) { [self] families in
-            activate(families.flatMap(\.faces), title: Self.title(for: families), confirmed: confirmed, inShownLocation: inLocation, source: source)
+            activate(families.flatMap(\.faces), title: Self.title(for: families), confirmed: confirmed, inShownLocation: inLocation, source: source, intent: intent)
         }
     }
 
@@ -118,7 +119,7 @@ extension AppModel {
         }
     }
 
-    func activate(_ faces: [LibraryFace], title: String, confirmed: Bool = false, inShownLocation: Bool = false, source: String? = nil) {
+    func activate(_ faces: [LibraryFace], title: String, confirmed: Bool = false, inShownLocation: Bool = false, source: String? = nil, intent: ActiveIntent? = nil) {
         guard !refusesWhileReading(faces) else { return }
         let targets = faces.filter(\.canActivate)
         guard !targets.isEmpty else { return showToast(String(localized: "Already active")) }
@@ -132,7 +133,7 @@ extension AppModel {
         if inShownLocation, let plan = CopyChooser.locationSwitchPlan(for: targets, records: data.records, library: library) {
             return handleLocationSwitch(plan, source: source)
         }
-        performActivation(targets)
+        performActivation(targets, reserved: intent)
     }
 
     func prepareActivation(copying: Bool = false) async -> Bool {
@@ -182,12 +183,12 @@ extension AppModel {
                                               current: { self.data }, publish: publishActivation, temporarily: temporarily)
     }
 
-    func runWantedInstall(_ paths: [String], moving: Bool, first: String?) async -> ActivationResult {
-        await ActivationRunner.install(paths, moving: moving, first: first, intent: activeIntent, store: store, engine: engine, current: { self.data }, publish: publishActivation)
+    func runWantedInstall(_ paths: [String], moving: Bool, first: String?, intent: ActiveIntent?) async -> ActivationResult {
+        await ActivationRunner.install(paths, moving: moving, first: first, intent: intent, store: store, engine: engine, current: { self.data }, publish: publishActivation)
     }
 
-    func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil, automatic: Bool = false) {
-        let intent = automatic ? nil : activeIntent?.including(faces)
+    func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil, automatic: Bool = false, reserved: ActiveIntent? = nil) {
+        let intent = automatic ? nil : (reserved ?? activeIntent)?.including(faces)
         afterDownloading(faces.map(\.face.path).filter { data.records.office[$0] == nil }, to: .turnOn) { [self] in
             let operation = expect(faces, at: .on)
             enqueue { model in
@@ -470,6 +471,7 @@ extension AppModel {
             }
         }
         guard !off.isEmpty || !app.isEmpty || !on.isEmpty || !untilQuit.isEmpty || !forApps.isEmpty else { return }
+        let intent = syncActive ? activeIntent?.including(on + off) : nil
         afterDownloading((app + on + untilQuit).map(\.face.path), to: .turnOn) { [self] in
             let operations = (off.isEmpty ? [] : [expectDeactivated(off).operation])
                 + [(app, SwitchPosition.app), (on + untilQuit, .on)].filter { !$0.0.isEmpty }.map { expect($0.0, at: $0.1) }
@@ -499,7 +501,7 @@ extension AppModel {
                         let key = face.face.familyName + "\u{0}" + face.face.postScriptName
                         wishes[face.face.path]?.after.append(contentsOf: onByStyle[key] ?? [])
                     }
-                    if let outcome = await model.applyWanted(wishes, intent: syncActive ? model.activeIntent : nil) {
+                    if let outcome = await model.applyWanted(wishes, intent: intent) {
                         failed += outcome.result.failed.sorted()
                         if !outcome.result.message.isEmpty, failure == nil { failure = outcome.result.message }
                     } else {
