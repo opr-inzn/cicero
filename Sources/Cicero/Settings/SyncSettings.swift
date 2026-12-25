@@ -165,6 +165,9 @@ struct SyncSettings: View {
                     }
                     if let failure = model.sharedFailure { Text(failure) }
                 } else if let date = flow.lastExchange { Text("Last synced: \(AppModel.syncTime(date))") }
+                if model.data.smartSets.contains(where: { $0.leafRules.contains(where: { $0.field == .folder }) }) {
+                    Text("Smart Folder location rules may only work on the Mac that created them.")
+                }
                 if flow.blocked {
                     Text(flow.automatic ? "Sync continues once you finish editing in the main window."
                         : "Something is still open or running in the main window. Finish it, then try again.")
