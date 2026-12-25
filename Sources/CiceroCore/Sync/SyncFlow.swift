@@ -472,8 +472,9 @@ extension UserData {
         var result: LibrarySync.Join
         switch action {
         case .exchange where choice == false:
+            let snapshot = question?.snapshot
             question = nil
-            result = await service.recover(current, in: url, expected: question?.snapshot, at: date, appPath: appPath)
+            result = await service.recover(current, in: url, expected: snapshot, at: date, appPath: appPath)
         case .exchange:
             if choice != nil { beginProgress() }
             defer { if choice != nil { endProgress() } }
