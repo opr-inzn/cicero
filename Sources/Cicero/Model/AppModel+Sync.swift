@@ -32,6 +32,7 @@ extension AppModel: SyncHost {
         if let path = waitingForLibrary {
             return String(localized: "Waiting for Cicero’s Library to arrive in “\((SyncPlace.displayPath(path) as NSString).lastPathComponent)”.")
         }
+        if sync.question != nil { return String(localized: "Open Sync settings to review the changes.") }
         if let syncMessage { return syncMessage }
         if let sharedFailure { return sharedFailure }
         guard let last = sync.lastExchange else { return nil }
