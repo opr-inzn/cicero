@@ -153,7 +153,7 @@ public enum SyncStore {
         if case .newer = saved { return false }
         if case .newer = next { return false }
         if case .session(_, let pending) = next,
-           data.map(pending.matches) ?? false { return pending.isOn }
+           data.map(pending.matches) ?? true { return pending.isOn }
         guard case .session(_, let record) = saved else { return false }
         if let old = record.leavingFrom { return data == nil || data?.fontLibrary?.path == old }
         return record.isOn
