@@ -170,8 +170,8 @@ extension AppModel {
                                               current: { self.data }, publish: publishActivation, temporarily: temporarily)
     }
 
-    func runWantedInstall(_ paths: [String], moving: Bool) async -> ActivationResult {
-        await ActivationRunner.install(paths, moving: moving, store: store, engine: engine, current: { self.data }, publish: publishActivation)
+    func runWantedInstall(_ paths: [String], moving: Bool, first: String?) async -> ActivationResult {
+        await ActivationRunner.install(paths, moving: moving, first: first, store: store, engine: engine, current: { self.data }, publish: publishActivation)
     }
 
     func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil) {
@@ -778,20 +778,11 @@ extension AppModel {
                 guard canContinue() else { return nil }
                 return await prepareLibraryForImport(files, bulk: bulk, plan: plan, proposedFolder: destination)
             }
-            var changed = data
-            changed.fontLibraryPath = destination.path
-            changed.installsIntoFontLibrary = true
-            data = changed
-            guard await store.flushDurably(), data.fontLibrary?.path == destination.path else {
-                await incoming.discardFirstImport(first)
-                store.markReadOnly(String(localized: "Couldn’t save the Library folder. Check the disk and reopen Cicero."))
-                showToast(store.readOnlyMessage)
-                return nil
-            }
-            start.first = try await incoming.publishFirstImport(first)
+            start.first = try await ActivationRunner.publishFirst(first, destination: destination, store: store, engine: incoming,
+                                                                  current: { self.data }, publish: publishActivation)
             return start
         } catch {
-            showToast(error.localizedDescription)
+            showToast(store.isReadOnly ? store.readOnlyMessage : error.localizedDescription)
             return nil
         }
     }

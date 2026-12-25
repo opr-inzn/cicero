@@ -466,7 +466,35 @@ extension ActivationRunner {
     }
 
     @MainActor
-    public static func install(_ paths: [String], moving: Bool, store: UserDataStore, engine: ActivationEngine,
+    public static func publishFirst(_ staged: ActivationEngine.FirstImport, destination: URL, store: UserDataStore,
+                                    engine: ActivationEngine, current: () -> UserData, publish: (UserData) -> Void) async throws -> String {
+        var changed = current()
+        let previous = changed.fontLibraryPath
+        let enabled = changed.installsIntoFontLibrary
+        changed.fontLibraryPath = destination.path
+        changed.installsIntoFontLibrary = true
+        guard await persist(changed, store: store, current: current, publish: publish),
+              current().fontLibrary?.path == destination.path else {
+            await engine.discardFirstImport(staged)
+            throw CocoaError(.fileWriteUnknown)
+        }
+        do {
+            return try await engine.publishFirstImport(staged)
+        } catch let stop as SettleHookAbort {
+            throw stop
+        } catch {
+            var latest = current()
+            if latest.fontLibrary?.path == destination.path {
+                latest.fontLibraryPath = previous
+                latest.installsIntoFontLibrary = enabled
+                _ = await persist(latest, store: store, current: current, publish: publish)
+            }
+            throw error
+        }
+    }
+
+    @MainActor
+    public static func install(_ paths: [String], moving: Bool, first: String? = nil, store: UserDataStore, engine: ActivationEngine,
                                current: () -> UserData, publish: (UserData) -> Void) async -> ActivationResult {
         guard await store.prepareForActivation() else {
             return ActivationResult(records: current().records, succeeded: 0, failed: paths, message: String(localized: "Couldn’t back up the setup before installing fonts."))
@@ -476,7 +504,7 @@ extension ActivationRunner {
         var cleanup: [ActivationCleanup] = []
         for (source, path) in placement.placed {
             if moving { cleanup.append(.move(source: source, destination: path)) }
-            if placement.new.contains(path) { cleanup.append(.failedInstall(path: path, source: source)) }
+            if placement.new.contains(path) || path == first { cleanup.append(.failedInstall(path: path, source: source)) }
         }
         let outcome = await run(wishes, store: store, engine: engine, current: current, publish: publish, cleanup: cleanup)
         let placed = placement.placed.filter { outcome.result.confirmedOn.contains($0.value) }

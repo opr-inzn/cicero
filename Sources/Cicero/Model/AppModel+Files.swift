@@ -447,7 +447,11 @@ extension AppModel {
                          otherwise: { [self] in if !new.isEmpty { rescan() } }) { [self] in
             let shown = Set(paths).subtracting(installing)
             enqueue { model in
-                if !installing.isEmpty, location == nil, await model.prepareLibraryForImport(installing) == nil { return }
+                var first: String?
+                if !installing.isEmpty, location == nil {
+                    guard let start = await model.prepareLibraryForImport(installing) else { return }
+                    first = start.first
+                }
                 let sources = installing + replacements.map(\.added)
                 let takesOriginal = moving && sources.contains(where: model.engine.isInFontLibrary)
                 if replacements.contains(where: { model.engine.isInFontLibrary($0.old) }),
@@ -464,7 +468,7 @@ extension AppModel {
                     let result = if let location {
                         await model.engine.place(installing, into: location.folder, named: location.name, moving: moveFiles, records: model.data.records)
                     } else {
-                        await model.runWantedInstall(installing, moving: moveFiles)
+                        await model.runWantedInstall(installing, moving: moveFiles, first: first)
                     }
                     if location != nil { model.data.records = result.records }
                     messages.append(result.message)
