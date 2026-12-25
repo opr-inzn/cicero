@@ -169,9 +169,9 @@ extension ActivationEngine {
         return missing
     }
 
-    @concurrent
     private struct CopyChange: Error { let name: String }
 
+    @concurrent
     public func copyLibraryFonts(to destination: URL, stagingID: UUID = UUID(), progress: Progress? = nil,
                                  staged: (@Sendable (UInt64) throws -> Void)? = nil,
                                  report: (@Sendable (Int, Int) -> Void)? = nil) async throws -> Int {
