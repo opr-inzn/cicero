@@ -478,7 +478,7 @@ extension ActivationEngine {
         if !enableExisting.isEmpty, !Task.isCancelled {
             let stuck = await registerAndConfirm(enableExisting.map(\.copy.path), scope: .persistent)
             for item in enableExisting {
-                if stuck.contains(item.copy.path) || !registrar.isActive(Self.url(item.copy.path), scope: .persistent) || !item.copy.owns(item.copy.path, in: userFonts) {
+                if stuck.contains(item.copy.path) || !item.copy.owns(item.copy.path, in: userFonts) {
                     fail(item.source)
                 } else if item.originalActive { unregisterOriginals.append(item.source) }
                 processed += 1
@@ -493,11 +493,11 @@ extension ActivationEngine {
                       SharedFontStamp.Attributes(item.source) != nil else { return nil }
                 return item.source
             }
-            let stuckOrig = origToRegister.isEmpty ? Set<String>() : await registerAndConfirm(origToRegister, scope: .persistent)
+            let confirmed = Set(origToRegister).subtracting(await registerAndConfirm(origToRegister, scope: .persistent))
             var removable: [RemovedOfficeItem] = []
             removable.reserveCapacity(toRemove.count)
             for item in toRemove {
-                if records.inPlace.contains(item.source), stuckOrig.contains(item.source) || !registrar.isActive(Self.url(item.source), scope: .persistent) {
+                if records.inPlace.contains(item.source), !confirmed.contains(item.source), !registrar.isActive(Self.url(item.source), scope: .persistent) {
                     fail(item.source); processed += 1; continue
                 }
                 removable.append(item)
@@ -571,7 +571,7 @@ extension ActivationEngine {
         if !restoredToEnable.isEmpty, !Task.isCancelled {
             let stuck = await registerAndConfirm(restoredToEnable.map(\.copy.path), scope: .persistent)
             for item in restoredToEnable {
-                if stuck.contains(item.copy.path) || !registrar.isActive(Self.url(item.copy.path), scope: .persistent) || !item.copy.owns(item.copy.path, in: userFonts) {
+                if stuck.contains(item.copy.path) || !item.copy.owns(item.copy.path, in: userFonts) {
                     fail(item.source)
                 } else {
                     result.office[item.source] = item.copy
@@ -654,7 +654,7 @@ extension ActivationEngine {
                         let stuckCopies = await registerAndConfirm(movedItems.map(\.destination.path), scope: .persistent)
                         let verified = movedItems.concurrentMap { item -> Bool in
                             guard !stuckCopies.contains(item.destination.path) else { return false }
-                            return registrar.isActive(item.destination, scope: .persistent) && item.copy.owns(item.destination.path, in: userFonts)
+                            return item.copy.owns(item.destination.path, in: userFonts)
                         }
                         var rollback: [RemovedOfficeItem] = [], confirmedOriginals: [StagedOfficeItem] = []
                         for (item, isGood) in zip(movedItems, verified) {

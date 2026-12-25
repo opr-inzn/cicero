@@ -141,7 +141,13 @@ extension ActivationEngine {
         }
 
         if !aborted {
-            await restoreSessions(after: failed, before: records, records: &updated)
+            var prior: [String: (TemporaryRecord, UnsettledEntry)] = [:]
+            for path in failed {
+                if let session = records.temporary[path], let entry = records.unsettled[path], entry.wantOn {
+                    prior[path] = (session, entry)
+                }
+            }
+            await restoreSessions(prior, records: &updated)
             for key in processedKeys {
                 guard var entry = records.unsettled[key] else { continue }
                 if failed.contains(key), entry.refresh == true, !entry.retry {
@@ -222,22 +228,21 @@ extension ActivationEngine {
         return stuck
     }
 
-    private func restoreSessions(after failures: Set<String>, before: ActivationRecords, records: inout ActivationRecords) async {
-        let paths = failures.filter { path in
-            guard before.temporary[path] != nil, records.temporary[path] == nil, !records.inPlace.contains(path),
-                  let entry = before.unsettled[path], entry.wantOn else { return false }
-            return Self.matchesUnsettledSource(path, entry: entry)
+    func restoreSessions(_ prior: [String: (TemporaryRecord, UnsettledEntry)], records: inout ActivationRecords) async {
+        let eligible = prior.filter { path, previous in
+            records.temporary[path] == nil && !records.inPlace.contains(path) && Self.matchesUnsettledSource(path, entry: previous.1)
         }
-        guard !paths.isEmpty else { return }
+        guard !eligible.isEmpty else { return }
         // An accepted registration can still be invisible when confirmation times out. Cancel it before a session can hide it.
-        let originals = paths.filter { !isInsideFontsFolder($0) }
-        let refused = originals.isEmpty ? Set<String>() : await registrar.unregister(originals.map(Self.url), scope: .persistent)
-        let restore = paths.subtracting(refused).filter { path in
-            guard let entry = before.unsettled[path] else { return false }
-            return Self.matchesUnsettledSource(path, entry: entry)
+        let fonts = eligible.keys.filter(isInsideFontsFolder)
+        let originals = eligible.keys.filter { !isInsideFontsFolder($0) }
+        var refused = originals.isEmpty ? Set<String>() : await registrar.unregister(originals.map(Self.url), scope: .persistent)
+        if !fonts.isEmpty { refused.formUnion(await registrar.setEnabled(fonts.map(Self.url), false)) }
+        let restore = eligible.filter { path, previous in
+            !refused.contains(path) && Self.matchesUnsettledSource(path, entry: previous.1)
         }
-        let missing = await registerAndConfirm(Array(restore), scope: .session)
-        for path in restore.subtracting(missing) { records.temporary[path] = before.temporary[path] }
+        let missing = await registerAndConfirm(Array(restore.keys), scope: .session)
+        for (path, previous) in restore where !missing.contains(path) { records.temporary[path] = previous.0 }
     }
 
     private static func missingTrashSource(_ path: String, entry: UnsettledEntry) -> Bool {
@@ -276,21 +281,16 @@ extension ActivationEngine {
             if !needEnable.isEmpty { _ = await registrar.setEnabled(needEnable.map(Self.url), true) }
         }
         // CoreText can report only the session scope while it hides a permanent registration of the same file.
-        let originals = wantOffice.filter {
-            !($0.entry.useCopy ?? (officeEnabled && installsIntoFontLibrary)) || WatchedFolder.detectAppName(forPath: $0.path) != nil
-        }
-        let refused = await endSessionRegistrations(for: (fontsFolder + wantInPlace + originals).map(\.path),
-                                                     records: &records, failed: &failed)
+        let refused = await endSessionRegistrations(for: (fontsFolder + wantInPlace).map(\.path), records: &records, failed: &failed)
         if !refused.isEmpty {
             fontsFolder.removeAll { refused.contains($0.path) }
             wantInPlace.removeAll { refused.contains($0.path) }
-            wantOffice.removeAll { refused.contains($0.path) }
         }
         if !fontsFolder.isEmpty {
             let stillNeed = fontsFolder.map(\.path).filter { !registrar.isActive(Self.url($0), scope: .persistent) }
-            if !stillNeed.isEmpty { _ = await registerAndConfirm(stillNeed, scope: .persistent) }
+            let stuck = await registerAndConfirm(stillNeed, scope: .persistent)
             for item in fontsFolder {
-                if Self.matchesUnsettledSource(item.path, entry: item.entry), registrar.isActive(Self.url(item.path), scope: .persistent) {
+                if !stuck.contains(item.path), Self.matchesUnsettledSource(item.path, entry: item.entry) {
                     confirmedOn.insert(item.path)
                 } else { failed.insert(item.path) }
             }
@@ -326,7 +326,10 @@ extension ActivationEngine {
         for useCopy in [false, true] {
             let group = wantOffice.filter { ($0.entry.useCopy ?? (officeEnabled && installsIntoFontLibrary)) == useCopy }
             guard !group.isEmpty else { continue }
-            let ready = group
+            let originals = group.filter { !useCopy || WatchedFolder.detectAppName(forPath: $0.path) != nil }
+            let stuck = await endSessionRegistrations(for: originals.map(\.path), records: &records, failed: &failed)
+            let ready = group.filter { !stuck.contains($0.path) }
+            guard !ready.isEmpty else { continue }
             var stagedRecords = records
             for item in ready {
                 stagedRecords.inPlace.insert(item.path)

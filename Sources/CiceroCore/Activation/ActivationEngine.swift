@@ -93,10 +93,11 @@ public struct CoreTextRegistrar: FontRegistrar {
         if result.timedOut, scope == .persistent {
             timedOut(Set(urls.map { $0.path(percentEncoded: false) }), enabling: true, failed: failed)
         }
+        guard scope == .persistent else { return failed.union(online) }
         // A file turned off in macOS stays off when registered again, and so does a new one registered for good where a file turned off was a moment ago, until fontd notices the old one went.
         let candidates = urls.filter { url in
             let path = url.path(percentEncoded: false)
-            return !failed.contains(path) && (ignored.contains(path) || scope == .persistent) && !isActive(url, scope: scope)
+            return !failed.contains(path) && !isActive(url, scope: scope)
         }
         if !candidates.isEmpty {
             let off = Self.offListPaths()
@@ -547,6 +548,10 @@ public struct ActivationEngine: Sendable {
         // A session registration of the same file would shadow the permanent one. One of a file in a Fonts folder ends only once the file is on there (below), as ending it first would take the file off macOS's list of fonts it has off, and leave it off.
         let temporary = targets.map(\.face.path).filter { records.temporary[$0] != nil }
         let sessionOnly = temporary.filter { !isInsideFontsFolder($0) }
+        var parked: [String: (TemporaryRecord, UnsettledEntry)] = [:]
+        for path in sessionOnly where records.appFolderOrigins[path] != nil {
+            if let prior = records.temporary[path] { parked[path] = (prior, .capture(path, wantOn: true)) }
+        }
         let stuckInSession = sessionOnly.isEmpty ? [] : await registrar.unregister(sessionOnly.map(Self.url), scope: .session)
         for path in sessionOnly where !stuckInSession.contains(path) { records.temporary[path] = nil }
         failed.append(contentsOf: stuckInSession.sorted())
@@ -562,7 +567,11 @@ public struct ActivationEngine: Sendable {
                 toCopy.append((path, face.face.familyName))
             } else if records.appFolderOrigins[path] != nil {
                 do {
-                    toRegister.append((try moveBackToAppFolder(path, records: &records), path, true))
+                    let destination = try moveBackToAppFolder(path, records: &records)
+                    if let prior = parked.removeValue(forKey: path) {
+                        parked[destination] = (prior.0, .capture(destination, wantOn: true))
+                    }
+                    toRegister.append((destination, path, true))
                 } catch {
                     failed.append(path)
                 }
@@ -621,6 +630,10 @@ public struct ActivationEngine: Sendable {
         let installed = keep(copies, stuck: stuck, records: &records, failed: &failed)
         for copy in installed { records.appFolderOrigins[copy.source] = nil }
         succeeded += installed.count
+        if !parked.isEmpty {
+            let refused = Set(failed).union(stuck)
+            await restoreSessions(parked.filter { refused.contains($0.key) }, records: &records)
+        }
         let done = Set(targets.map(\.face.path)).subtracting(failed)
         let message = Self.message("Activated", "activate", succeeded: succeeded, failed: failed.count,
                                    done: Self.names(of: versions, in: done), undone: Self.names(of: versions, in: Set(failed)))
@@ -1086,7 +1099,7 @@ public struct ActivationEngine: Sendable {
             }
         }
         let kept = persistent.filter { failed.contains($0) && records.office[$0] == nil }
-        if !kept.isEmpty { _ = await registerAndConfirm(kept, scope: .persistent) }
+        records.inPlace.subtract(await registerAndConfirm(kept, scope: .persistent))
         let keptSession = session.filter(failed.contains)
         if !keptSession.isEmpty {
             for path in await registerAndConfirm(keptSession, scope: .session) { records.temporary[path] = nil }
@@ -1176,9 +1189,9 @@ public struct ActivationEngine: Sendable {
         }
         if !leftovers.isEmpty {
             let stillOn = await endSessionRegistrations(leftovers)
-            for path in leftovers where !stillOn.contains(path) || records.inPlace.contains(path) { records.temporary[path] = nil }
+            for path in leftovers where !stillOn.contains(path) { records.temporary[path] = nil }
         }
-        let stillOn = earlier.filter { isInsideFontsFolder($0) && registrar.isActive(Self.url($0)) }
+        let stillOn = earlier.filter { isInsideFontsFolder($0) && registrar.isActive(Self.url($0), scope: .session) }
         if !stillOn.isEmpty { _ = await registrar.setEnabled(stillOn.map(Self.url), false) }
         for path in earlier { records.temporary[path] = nil }
         return records
@@ -1278,21 +1291,20 @@ public struct ActivationEngine: Sendable {
         let signpost = Signposts.activation.beginInterval("Register", "\(paths.count) files")
         // CoreText reports only one scope per file. Never hide another owner’s registration.
         let other: CTFontManagerScope = scope == .session ? .persistent : .session
-        let occupied = Set(paths.filter { registrar.isActive(Self.url($0), scope: other) })
+        let occupied = Set(paths.concurrentFilter { registrar.isActive(Self.url($0), scope: other) })
         let available = paths.filter { !occupied.contains($0) }
-        var stuck = available.isEmpty ? occupied : await registrar.register(available.map(Self.url), scope: scope).union(occupied)
+        let stuck = available.isEmpty ? occupied : await registrar.register(available.map(Self.url), scope: scope).union(occupied)
         Signposts.activation.endInterval("Register", signpost)
         let confirming = Signposts.activation.beginInterval("Confirm")
-        var pending = paths.filter { !stuck.contains($0) && !registrar.isActive(Self.url($0), scope: scope) }
+        var pending = paths.concurrentFilter { !stuck.contains($0) && !registrar.isActive(Self.url($0), scope: scope) }
         // A file CoreText took without an error can show as on only a moment later.
         let deadline = ContinuousClock.now + confirmationWait
         while !pending.isEmpty, ContinuousClock.now < deadline {
             do { try await Task.sleep(for: .milliseconds(50)) } catch { break }
-            pending = pending.filter { !registrar.isActive(Self.url($0), scope: scope) }
+            pending = pending.concurrentFilter { !registrar.isActive(Self.url($0), scope: scope) }
         }
-        stuck.formUnion(pending)
         Signposts.activation.endInterval("Confirm", confirming)
-        return stuck
+        return stuck.union(pending)
     }
 
     private struct PlacedCopy {
