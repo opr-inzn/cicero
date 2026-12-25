@@ -2351,6 +2351,7 @@ extension AppModel {
             ?? rows.first { items.contains($0.item) }?.item ?? items.first
         if selection != primary { selection = primary }
         if selectedItems != items {
+            releaseFocus?(true)
             selectedItems = items
             selectedIDs = []
             openFamilyID = nil
