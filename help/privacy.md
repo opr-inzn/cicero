@@ -49,7 +49,7 @@ A report says what Cicero was doing when it crashed or froze: the code it ran, y
 | Where | What |
 | --- | --- |
 | `~/Library/Application Support/Cicero` | Your folders, smart folders, tags, coverage sets, locations, added fonts and settings, and a note of the fonts Cicero turned on, so it can turn them off correctly. Also the setup saved before a restore, in **Backups**, and problem reports waiting for your answer, in **Problem Reports**. |
-| `~/Cicero/Library` | The fonts Cicero installs, when you keep them in [Cicero’s Library](activating.md#ciceros-library), unless you moved it. |
+| `~/Cicero/Library` | The fonts Cicero installs in [Cicero’s Library](activating.md#ciceros-library), unless you moved it. |
 | `~/Cicero/Inactive` | The fonts Cicero moved out of an app’s own font folder to turn them off there (see [The Inactive folder](activating.md#the-inactive-folder)). |
 | `~/Library/Caches/Cicero` | What Cicero read from your font files, like names, characters and the shapes of their letters, so it doesn’t have to read them again, your font list as Cicero last found it, to show as soon as it opens, and the classifications Apple Intelligence recognized. **Fonts → Rebuild Library** reads everything again. |
 

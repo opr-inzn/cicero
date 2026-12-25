@@ -59,6 +59,8 @@ A backup doesn’t hold settings that belong to one Mac: the appearance, **Open 
 
 ## Restore a backup
 
+Cicero saves your previous setup as **Before Update** in Backups before switching to format 6, which Cicero 0.14.0 can open read-only.
+
 1. Choose **File → Restore Library**, or click **Restore** next to **Library**, under **Maintenance** in **Preferences → General**.
 2. Choose a `.cicerobackup` file.
 3. Cicero asks “Restore the Backup from” and the date it was made. Choose what to restore:

@@ -53,7 +53,7 @@ See [Turn fonts off](activating.md#turn-fonts-off).
 
 ### Does Cicero change my font files?
 
-No. Cicero never edits a font file. It copies files into your Fonts folder, or Cicero’s Library, when you install a copy, moves files out of an app’s font folder into its Inactive folder when you turn them off, and moves files to the Trash only when you ask, or when a copy it installed is no longer needed.
+No. Cicero never edits a font file. It can copy or move files into Cicero’s Library. Active Library fonts have a copy in your Fonts folder. Turning off a font from an app’s own font folder moves the file into Cicero’s Inactive folder.
 
 ### What happens to my fonts when I quit Cicero?
 
@@ -87,7 +87,7 @@ Make a backup with **Include font files** checked, copy the `.cicerobackup` file
 
 ### Where does Cicero keep its data?
 
-In `~/Library/Application Support/Cicero` and `~/Library/Caches/Cicero`, on your Mac only. Fonts Cicero keeps for you are in `~/Cicero`: its Inactive folder, and Cicero’s Library when you use it, unless you moved it. See [Privacy](privacy.md).
+In `~/Library/Application Support/Cicero` and `~/Library/Caches/Cicero`, on your Mac only. Fonts Cicero keeps for you are in `~/Cicero`: its Inactive folder, and Cicero’s Library, unless you moved it. See [Privacy](privacy.md).
 
 ### How do I report a bug or ask a question?
 
