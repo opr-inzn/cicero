@@ -47,10 +47,10 @@ Turning a font on never copies it. Fonts in your [locations](organizing.md#locat
 
 Choose which one in **Preferences → General**, next to **When you add font files**:
 
-- **Ask each time**: when you [add font files](organizing.md#add-font-files), Cicero asks once for all of them: **Copy Into Fonts Folder** or **Move Into Fonts Folder**, which turn them on, or **Leave Files Where They Are**, which lists them under [Added Fonts](organizing.md#added-fonts) without turning them on. Check **Remember this choice** to stop being asked; you can change it again in Preferences. Turning fonts on never asks: fonts in your [locations](organizing.md#locations) go on where they are, so Microsoft Office can’t use them.
-- **Copy into ~/Library/Fonts** (the setting at first): font files you open in Cicero, drop on its window or choose with **File → Add Fonts** are copied in and turned on straight away, rather than listed under [Added Fonts](organizing.md#added-fonts). Dropped, pasted or added with **File → Add Fonts** while the browser shows a location, they’re copied into that location instead; see [Add font files](organizing.md#add-font-files).
-- **Move into ~/Library/Fonts**: font files you open in Cicero, drop on its window or choose with **File → Add Fonts** are moved in and turned on, so they’re no longer where they were. The folder they were in stays, even when it’s left empty. Dropped, pasted or added with **File → Add Fonts** while the browser shows a location, they’re moved into that location instead.
-- **Leave files where they are**: font files you add are listed where they are, under [Added Fonts](organizing.md#added-fonts), without being turned on. Turn them on when you need them: they go on where they are, also if you choose another way here later.
+- **Ask Each Time**: when you [add font files](organizing.md#add-font-files), Cicero asks once for all of them: **Copy Into Fonts Folder** or **Move Into Fonts Folder**, which turn them on, or **Leave Files Where They Are**, which lists them under [Added Fonts](organizing.md#added-fonts) without turning them on. Check **Remember this choice** to stop being asked; you can change it again in Preferences. Turning fonts on never asks: fonts in your [locations](organizing.md#locations) go on where they are, so Microsoft Office can’t use them.
+- **Copy to ~/Library/Fonts** (the setting at first): font files you open in Cicero, drop on its window or choose with **File → Add Fonts** are copied in and turned on straight away, rather than listed under [Added Fonts](organizing.md#added-fonts). Dropped, pasted or added with **File → Add Fonts** while the browser shows a location, they’re copied into that location instead; see [Add font files](organizing.md#add-font-files).
+- **Move to ~/Library/Fonts**: font files you open in Cicero, drop on its window or choose with **File → Add Fonts** are moved in and turned on, so they’re no longer where they were. The folder they were in stays, even when it’s left empty. Dropped, pasted or added with **File → Add Fonts** while the browser shows a location, they’re moved into that location instead.
+- **Leave Files in Place**: font files you add are listed where they are, under [Added Fonts](organizing.md#added-fonts), without being turned on. Turn them on when you need them: they go on where they are, also if you choose another way here later.
 
 A few things happen either way:
 
@@ -69,7 +69,7 @@ Microsoft Office apps, like Word and PowerPoint, only use fonts whose files are 
 - fonts turned on temporarily, or by an [app folder](#turn-fonts-on-with-an-app)
 - fonts in [Adobe apps’ folders](#fonts-in-adobe-apps-folders), also when they’re on in every app
 
-To use a font in Office, install it by copying it into your Fonts folder as you add it: choose **Copy Into Fonts Folder** when Cicero asks, or **Copy into ~/Library/Fonts** next to **When you add font files** in **Preferences → General**, with **Install fonts into Cicero’s Library** off. For a font that’s listed where it is, in one of your locations or under Added Fonts, copy its file into `~/Library/Fonts` in the Finder.
+To use a font in Office, install it by copying it into your Fonts folder as you add it: choose **Copy Into Fonts Folder** when Cicero asks, or **Copy to ~/Library/Fonts** next to **When you add font files** in **Preferences → General**, with **Install fonts into Cicero’s Library** off. For a font that’s listed where it is, in one of your locations or under Added Fonts, copy its file into `~/Library/Fonts` in the Finder.
 
 Office also takes up a font only the second time it opens after the font went on, whether it was open or not: quit the app, open it, quit it again and open it once more. That goes for fonts you install any other way too, and for turning a font off: Office still lists it the next time it opens, and lets go of it the time after.
 
@@ -79,7 +79,7 @@ Other apps, like Pages and Adobe’s, use fonts from anywhere.
 
 Instead of copying fonts into your Fonts folder, Cicero can keep the fonts it installs in a folder of its own, Cicero’s Library, and have macOS use them from there. Turn on **Install fonts into Cicero’s Library** in **Preferences → General**, above **When you add font files**. The library is `~/Cicero/Library` at first, with a folder for each family, like `~/Cicero/Library/Inter`.
 
-- **Adding font files** with **Copy into Cicero’s Library** or **Move into Cicero’s Library**, chosen next to **When you add font files** or when Cicero asks, puts each file into its family’s folder in the library and turns it on there. A file with fonts of more than one family, as a font collection can be, goes into the folder of its first font’s family. When the library has the same file already, Cicero uses that one rather than copying it again. Importing from FontExplorer X or FontBase copies their fonts in there too. Turning a font on never copies it, but a font in the [Inactive folder](#the-inactive-folder) moves into the library as it goes on.
+- **Adding font files** with **Copy to Cicero’s Library** or **Move to Cicero’s Library** next to **When you add font files** (or **Copy Into Cicero’s Library** or **Move Into Cicero’s Library** when Cicero asks), puts each file into its family’s folder in the library and turns it on there. A file with fonts of more than one family, as a font collection can be, goes into the folder of its first font’s family. When the library has the same file already, Cicero uses that one rather than copying it again. Importing from FontExplorer X or FontBase copies their fonts in there too. Turning a font on never copies it, but a font in the [Inactive folder](#the-inactive-folder) moves into the library as it goes on.
 - **Turning a font off** only turns it off: the file stays in the library, listed and off, ready to turn on again. It never goes to the Trash or the Inactive folder. **Move to Trash** removes it from the library, and its family’s folder goes once nothing is left in it.
 - **Its fonts are in your library** like the ones in your Fonts folder: under **All Fonts**, and **Active** or **Inactive**. Cicero’s Library itself isn’t in the sidebar.
 - **A font from one of your locations** that an earlier version of Cicero copied into the library has two files: the one in its folder and the library’s copy. That’s not a duplicate: Conflicts leaves it alone, and **Use Copy From** counts the copy as being where its original is.
@@ -110,7 +110,7 @@ Selecting a location (or a folder inside one), **Proofing**, **Adobe Fonts** or 
 To try a font without installing it, turn it on until Cicero quits:
 
 - Choose **Fonts → Activate Temporarily** (⌥⌘↩).
-- Or right-click a family, or a style on its font page, and choose **Activate Temporarily**.
+- Or right-click a family and choose **Activate Temporarily**, or right-click a style on its font page and choose **Activate Style Temporarily**.
 - Or right-click a location, folder or smart folder in the sidebar and choose **Activate Temporarily**, for every font in it.
 
 When the fonts are already on, for good or until Cicero quits, these items are dimmed or left out.
@@ -244,7 +244,7 @@ To make one:
 2. Click **+** under the list and choose one or more apps.
 3. Click **Done**, then drag the fonts you need onto the folder.
 
-To give apps to a folder or a location you already have, right-click it and choose **Activate with Apps** (**Edit Apps** once it has some). In that window, “Open” marks apps that are running. To take apps out, select them and click **−**. When you add apps and some of the fonts are online only in a cloud folder, Cicero asks to download them, so the apps can use them. When one of the apps opens and some of the fonts are still online only, Cicero doesn’t download them: a message says how many weren’t turned on. To use them, download them in the Finder.
+To give apps to a folder or a location you already have, right-click it and choose **Activate with Apps** (**Edit Linked Apps** once it has some). In that window, “Open” marks apps that are running. To take apps out, select them and click **−**. When you add apps and some of the fonts are online only in a cloud folder, Cicero asks to download them, so the apps can use them. When one of the apps opens and some of the fonts are still online only, Cicero doesn’t download them: a message says how many weren’t turned on. To use them, download them in the Finder.
 
 A few rules:
 

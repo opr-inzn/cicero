@@ -17,8 +17,8 @@
 | ⌥⌘→ | **View → Expand All** (the list) |
 | ⌥⌘← | **View → Collapse All** (the list) |
 | ⇧⌘P | **View → Show Preview Pane** (the list) |
-| ⌘+ | **View → Zoom In** (the Compare window, or a font page’s glyphs) |
-| ⌘− | **View → Zoom Out** (the Compare window, or a font page’s glyphs) |
+| ⌘+ | **View → Zoom In** (the list’s Preview column, the grid, the Compare window, or a font page’s glyphs) |
+| ⌘− | **View → Zoom Out** (the list’s Preview column, the grid, the Compare window, or a font page’s glyphs) |
 | ⌘↩ | **Fonts → Activate** |
 | ⌥⌘↩ | **Fonts → Activate Temporarily**, or **Activate Permanently** with **Default activation** set to **Temporary** in **Preferences → General** |
 | ⌫ | **Fonts → Deactivate** |
