@@ -118,7 +118,7 @@ final class AppModel {
     @ObservationIgnored var spaceSheet: NSWindow?
     @ObservationIgnored var waitingForWindow = false
     var quietDownload: UUID?
-    @ObservationIgnored var sharedTask: Task<Void, Never>?
+    var sharedTask: Task<Void, Never>?
     @ObservationIgnored var heldFonts = Set<String>()
     @ObservationIgnored var sharedManual = false
     @ObservationIgnored var sharingDownload = false

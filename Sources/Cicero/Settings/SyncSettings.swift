@@ -173,11 +173,12 @@ struct SyncSettings: View {
                         : "Something is still open or running in the main window. Finish it, then try again.")
                 }
             }
-            if problem == nil, model.syncIndicator == .fonts || model.data.pendingShare?.waiting == true {
+            let waitingShare = model.data.pendingShare?.waiting == true && model.data.pendingShare?.ending != true
+            if problem == nil, model.sharedTask == nil, model.data.pendingShare?.paused != true || setup.sharing == nil, model.syncIndicator == .fonts || waitingShare {
                 LabeledContent("Fonts not downloaded") {
                     Button("Download") {
-                        if let pending = model.data.pendingShare, pending.waiting {
-                            model.fetchSharedFonts(manual: Array(pending.needed))
+                        if waitingShare {
+                            model.continueSharing(download: true)
                         } else { model.downloadOnlineOnlyFonts(in: DownloadScope(folder: WatchedFolder.fontLibraryID)) }
                     }
                 }
@@ -205,8 +206,7 @@ struct SyncSettings: View {
             } else if model.data.pendingShare != nil {
                 HStack {
                     Button("Resume Sharing") {
-                        model.data.pendingShare?.paused = false
-                        model.resumeShare()
+                        model.continueSharing()
                     }
                     Button("Stop Sharing") { Task { _ = await model.finishShare(stopping: true) } }
                 }.disabled(model.syncOptions.sharing != nil || model.transferProgress != nil || setup.finishingShare)

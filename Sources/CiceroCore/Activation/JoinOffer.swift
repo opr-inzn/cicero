@@ -14,6 +14,7 @@ public struct JoinOffer: Codable, Equatable, Sendable {
     public private(set) var cacheID: UUID?
     private(set) var shareID: UUID?
     public var ending: Bool?
+    public var shouldResume: Bool { ending == true || !paused }
     public var done: Int { sharedCount + movedToTrash + leftOut.count }
     public var total: Int { done + paths.count }
 

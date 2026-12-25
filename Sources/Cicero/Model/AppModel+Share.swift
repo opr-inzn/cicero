@@ -92,8 +92,22 @@ extension AppModel {
         return true
     }
 
+    func continueSharing(download: Bool = false) {
+        guard syncOn, syncReady, let offer = data.pendingShare, !syncOptions.finishingShare else { return }
+        if offer.ending != true {
+            data.pendingShare?.paused = false
+            if offer.waiting {
+                sharedDownloads.stopped = false
+                spaceApproved = false
+                heldFonts.subtract(offer.needed)
+                if download { fetchSharedFonts(manual: Array(offer.needed)) }
+            }
+        }
+        resumeShare()
+    }
+
     func resumeShare() {
-        guard syncOn, syncReady, syncOptions.sharing == nil, let offer = data.pendingShare, !offer.paused else { return }
+        guard syncOn, syncReady, syncOptions.sharing == nil, !syncOptions.finishingShare, let offer = data.pendingShare, offer.shouldResume else { return }
         syncOptions.sharing = Task { [weak self] in
             guard let self else { return }
             defer { syncOptions.sharing = nil }
