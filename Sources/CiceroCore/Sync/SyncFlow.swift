@@ -211,7 +211,7 @@ extension UserData {
         return await uploadAnswer(file)
     }
 
-    private func checkUpload(_ file: URL, host: any SyncHost, library: URL, version: Int, wrote: Bool) {
+    private func checkUpload(_ file: URL, host: any SyncHost, library: URL, version: Int, wrote: Bool, uploadID: UUID?) {
         if !wrote, let uploadTask, !uploadTask.isCancelled { return }
         let previous = uploadTask
         previous?.cancel()
@@ -229,7 +229,16 @@ extension UserData {
                 } else if (answer == true && sawPending) || (acceptAfter.map { now >= $0 } ?? true) {
                     acceptAfter = nil
                     upload = UploadWait()
-                    uploaded()
+                    if answer == true, let uploadID {
+                        await service?.confirmUpload(uploadID)
+                        guard !Task.isCancelled, version == revision, ready, on else { return }
+                        exchanged()
+                    }
+                    let unknown = answer == nil && uploadID != nil && SyncPlace.providerName(for: library.path) != nil
+                    sendingTimeout?.cancel()
+                    sendingTimeout = nil
+                    waitingForUpload = unknown
+                    if !unknown { hasExchanged = true }
                     if let showUntil, showUntil > now {
                         do { try await uploadSleep(showUntil - now) } catch { return }
                     }
@@ -248,10 +257,7 @@ extension UserData {
         }
     }
 
-    private func uploaded() {
-        sendingTimeout?.cancel()
-        sendingTimeout = nil
-        if waitingForUpload { waitingForUpload = false }
+    private func exchanged() {
         if !blocked, damaged.isEmpty, status == .on, question == nil {
             let date = Date()
             lastExchange = date
@@ -524,6 +530,7 @@ extension UserData {
                     blocked = true
                     await service.discard()
                 } else if !(await apply(data, basedOn: current, to: host, revision: version, service: service)) { return }
+                else if !exchange.recovered && next == .on { exchanged() }
             }
             if [.problem(.folderMissing), .problem(.notDownloaded), .problem(.noAccess), .problem(.otherLibrary)].contains(next), next != status {
                 if firstFailure?.0 != next { firstFailure = (next, Date()) }
@@ -534,7 +541,8 @@ extension UserData {
             if next == .on {
                 if exchange.recovered { retry = true }
                 else if let file = await service.uploadFile(in: url), version == revision {
-                    checkUpload(file, host: host, library: url, version: version, wrote: exchange.wrote)
+                    let id = await service.pendingUpload
+                    if version == revision { checkUpload(file, host: host, library: url, version: version, wrote: exchange.wrote, uploadID: id) }
                 }
                 if revision == version { edited = nil }
                 deletion = nil

@@ -22,6 +22,7 @@ public struct StoredSync: Codable, Sendable {
     var heldRemovals: Set<String>?
     var leavingFrom: String?
     var lastFolder: String?
+    var pendingUpload: UUID?
     var syncCommit: UUID?
     var pendingIdentity: String?
 

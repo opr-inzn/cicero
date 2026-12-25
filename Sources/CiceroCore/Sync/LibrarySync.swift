@@ -92,6 +92,15 @@ public actor LibrarySync {
 
     public var otherMacs: [String] { computers.map(\.name) }
 
+    var pendingUpload: UUID? { stored?.pendingUpload }
+
+    func confirmUpload(_ id: UUID) {
+        guard before == nil, stored?.pendingUpload == id else { return }
+        stored?.pendingUpload = nil
+        isSaved = false
+        save()
+    }
+
     func uploadFile(in library: URL) -> URL? {
         guard let stored, stored.isOn else { return nil }
         return SyncFolder(library: library).url.appendingPathComponent(stored.session.device + "." + SyncFolder.fileExtension)
@@ -315,6 +324,7 @@ public actor LibrarySync {
             let file = SyncFile(library: fresh.library, device: fresh.session.device, name: name, state: fresh.session.state)
             guard await folder.replace(file, as: fresh.session.device + ".cicerosync", expected: nil, create: false) != nil, generation == token else { return .failed(.cantWrite) }
             fresh.hasWritten = true
+            fresh.pendingUpload = UUID()
         }
         guard SyncStore.save(fresh, support: support) else { return .failed(.cantWrite) }
         forgetFolder()
@@ -592,8 +602,10 @@ public actor LibrarySync {
                 Signposts.sync.notice("Sync file written in \(elapsed, privacy: .public)")
                 exchange.wrote = true
                 next.hasWritten = true
+                next.pendingUpload = UUID()
                 if before != nil {
                     before?.stored?.hasWritten = true
+                    before?.stored?.pendingUpload = next.pendingUpload
                     before?.stored?.session.receiveLater(there)
                 }
                 there = next.session.state
