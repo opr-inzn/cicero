@@ -64,10 +64,20 @@ extension AppModel {
         }
     }
 
+    private var trashBlock: LibrarySync.DiscardFailure? {
+        if !syncOn { return .choice }
+        if !versionsExchanged { return .exchange }
+        return canTrashVersions ? nil : .upload
+    }
+
     func trashUnused(_ items: [SharedVersions.Item], before: [String: String]) {
-        guard canTrashVersions, let root = sharedRoot, let service = sync.service, before == decisions.choices else {
-            showToast(String(localized: "The choices changed. Check the versions again."))
-            return
+        guard let root = sharedRoot, let service = sync.service, before == decisions.choices else {
+            LibrarySync.DiscardFailure.choice.report()
+            return showToast(LibrarySync.DiscardFailure.choice.message)
+        }
+        if let trashBlock {
+            trashBlock.report()
+            return showToast(trashBlock.message)
         }
         enqueue { model in
             var groups = [String: SharedVersions.Group]()
@@ -76,19 +86,26 @@ extension AppModel {
                 for item in group.items { groups[item.path] = group }
             }
             var seen = Set<String>()
-            var failed = false
+            var messages = [String]()
+            func failed(_ step: LibrarySync.DiscardFailure) {
+                step.report()
+                if !messages.contains(step.message) { messages.append(step.message) }
+            }
             let engine = model.engine
             for item in items where seen.insert(item.path).inserted {
                 let path = item.path
-                guard model.canTrashVersions, model.sharedRoot == root, model.decisions.choices == before,
-                      model.versions.hidden.contains(path), path.hasPrefix(root + "/"),
-                      !model.library.activePaths.contains(path), model.data.records.office[path] == nil,
-                      model.data.records.temporary[path] == nil, !model.data.records.inPlace.contains(path) else { failed = true; continue }
-                guard let group = groups[path], let answer = before[group.id], group.canDiscard(item, decisions: model.decisions) else { failed = true; continue }
-                let moved = await service.discardVersion(item, group: group, root: root, answer: answer, accepted: model.sync.acceptedUpload, engine: engine)
-                if !moved { failed = true }
+                if let block = model.trashBlock { failed(block); break }
+                guard model.sharedRoot == root, model.decisions.choices == before else { failed(.choice); break }
+                guard !model.library.activePaths.contains(path), !item.active else { failed(.active); continue }
+                guard model.data.records.office[path] == nil, model.data.records.temporary[path] == nil,
+                      !model.data.records.inPlace.contains(path) else { failed(.records); continue }
+                guard path.hasPrefix(root + "/"), let group = groups[path], item.available,
+                      group.items.contains(where: { $0.path == path && $0.digest == item.digest }) else { failed(.file); continue }
+                guard model.versions.hidden.contains(path), let answer = before[group.id] else { failed(.choice); continue }
+                if let step = await service.discardVersion(item, group: group, root: root, answer: answer,
+                                                           accepted: model.sync.acceptedUpload, engine: engine) { failed(step) }
             }
-            if failed { model.showToast(String(localized: "Some versions couldn’t be moved to the Trash. Check the files and try again.")) }
+            if !messages.isEmpty { model.showToast(messages.joined(separator: " ")) }
             model.rescanQuietly()
         }
     }
@@ -241,6 +258,19 @@ extension AppModel {
                 model.versionOverrides[group.id] = nil
             }
             if changed { model.rescanQuietly() }
+        }
+    }
+}
+
+private extension LibrarySync.DiscardFailure {
+    var message: String {
+        switch self {
+        case .choice, .eligibility, .revision: String(localized: "The choices changed. Check the versions again.")
+        case .exchange: String(localized: "Wait for Cicero to sync and try again.")
+        case .upload: String(localized: "The choice is still uploading. Try again shortly.")
+        case .file, .attributes: String(localized: "The file changed or hasn’t downloaded. Check it in Finder.")
+        case .active, .records: String(localized: "The font is still on. Turn it off and try again.")
+        case .move: String(localized: "macOS couldn’t move the file to the Trash. Check its permissions in Finder.")
         }
     }
 }

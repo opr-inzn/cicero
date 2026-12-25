@@ -1016,12 +1016,22 @@ extension LibrarySync {
 }
 
 extension LibrarySync {
+    public enum DiscardFailure: String, Sendable {
+        case choice, eligibility, revision, exchange, upload, file, attributes, active, records, move
+
+        public func report() {
+            Signposts.sync.error("Unused version kept at step \(rawValue, privacy: .public)")
+        }
+    }
+
     public func discardVersion(_ item: SharedVersions.Item, group: SharedVersions.Group, root: String,
-                               answer: String, accepted: UUID?, engine: ActivationEngine) async -> Bool {
-        guard let chosen = group.chosen, hasChoice(group.id, answer: answer, root: root) else { return false }
+                               answer: String, accepted: UUID?, engine: ActivationEngine) async -> DiscardFailure? {
+        guard let chosen = group.chosen, hasChoice(group.id, answer: answer, root: root) else { return .choice }
         var decisions = FontDecisions()
         decisions.choices[group.id] = answer
-        guard group.canDiscard(item, decisions: decisions) else { return false }
+        guard !item.active else { return .active }
+        guard item.available else { return .file }
+        guard group.canDiscard(item, decisions: decisions) else { return .eligibility }
         let revision = generation
         let paths = [chosen, item]
         let verified = await Task.detached(priority: .utility) {
@@ -1033,10 +1043,26 @@ extension LibrarySync {
                 return stamp.attributes
             }
         }.value
-        guard verified.count == paths.count, revision == generation, hasChoice(group.id, answer: answer, root: root), isExchanged,
-              pendingUpload == nil || pendingUpload == accepted && !requiresConfirmation,
-              !engine.isOn(item.path), paths.compactMap({ SharedFontStamp.Attributes($0.path) }) == verified else { return false }
-        do { try Trash.move(URL(fileURLWithPath: item.path)); return true } catch { return false }
+        guard verified.count == paths.count else { return .file }
+        let url = URL(fileURLWithPath: item.path)
+        for attempt in 0...1 {
+            guard hasChoice(group.id, answer: answer, root: root) else { return .choice }
+            guard isExchanged else { return .exchange }
+            guard pendingUpload == nil || pendingUpload == accepted && !requiresConfirmation else { return .upload }
+            guard revision == generation else { return .revision }
+            guard !engine.isOn(item.path) else { return .active }
+            guard paths.compactMap({ SharedFontStamp.Attributes($0.path) }) == verified else { return .attributes }
+            do {
+                try Trash.move(url)
+                return nil
+            } catch let error as NSError {
+                let cause = error.userInfo[NSUnderlyingErrorKey] as? NSError
+                Signposts.sync.error("Trash failed: \(error.domain, privacy: .public) \(error.code, privacy: .public), underlying \(cause?.domain ?? "none", privacy: .public) \(cause?.code ?? 0, privacy: .public)")
+                guard attempt == 0, Trash.permissionDenied(error), Trash.isCloudItem(url),
+                      (try? url.bookmarkData(options: .minimalBookmark)) != nil else { return .move }
+            }
+        }
+        return .move
     }
 }
 
