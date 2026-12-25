@@ -277,7 +277,7 @@ public struct FontFace: Hashable, Codable, Sendable, Identifiable {
         }
     }
 
-    public var isOrnaments: Bool { familyClass == 12 || StyleName.isOrnaments(styleName) }
+    public var isOrnaments: Bool { isOrnaments(nil) }
 
     public var hasOpticalSize: Bool {
         axes.contains { $0.tag == "opsz" }
