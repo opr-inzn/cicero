@@ -5,7 +5,6 @@ public enum ActivationCleanup: Hashable, Sendable {
     case failedInstall(path: String, source: String)
     case move(source: String, destination: String)
     case leftover(path: String, origin: String, destination: String)
-    case handoff(path: String, origin: String, destination: String)
 }
 
 public struct ActivationOutcome: Sendable {
@@ -186,21 +185,19 @@ extension ActivationEngine {
             case let .move(source, destination):
                 guard canRemove(source), result.confirmedOn.contains(destination), Self.removeVerifiedDuplicate(source, keeping: destination) else { continue }
             case let .leftover(path, origin, destination):
-                guard result.confirmedOff.contains(path), let entry = pending[path], entry.volumeUUID != nil,
-                      Self.matchesUnsettledSource(path, entry: entry), !registrar.isActive(Self.url(path)),
-                      pending[origin]?.handoff != true || result.confirmedOff.contains(origin),
-                      pending[destination]?.wantOn != true || (result.confirmedOn.contains(destination)
-                          && registrar.isActive(Self.url(result.records.office[destination]?.path ?? destination), scope: .persistent)),
-                      Self.trashVerifiedDuplicate(path, keeping: destination, trash: didTrash) else { continue }
-            case let .handoff(path, origin, destination):
-                guard result.confirmedOff.contains(origin), result.confirmedOn.contains(destination),
-                      let from = pending[origin], from.handoff, from.after.contains(destination), from.volumeUUID != nil,
-                      let to = pending[destination], to.volumeUUID != nil,
-                      Self.matchesUnsettledSource(origin, entry: from), Self.matchesUnsettledSource(destination, entry: to),
-                      registrar.isActive(Self.url(result.records.office[destination]?.path ?? destination), scope: .persistent),
-                      !registrar.isActive(Self.url(origin)), !registrar.isActive(Self.url(path)),
-                      Self.isIdenticalCopy(origin, of: destination),
-                      Self.trashVerifiedDuplicate(path, keeping: destination, trash: didTrash) else { continue }
+                guard canRemove(path), result.confirmedOff.contains(path), let entry = pending[path], entry.volumeUUID != nil,
+                      Self.matchesUnsettledSource(path, entry: entry), !registrar.isActive(Self.url(path)) else { continue }
+                if let from = pending[origin], from.handoff {
+                    guard result.confirmedOff.contains(origin), from.after.contains(destination), from.volumeUUID != nil,
+                          Self.matchesUnsettledSource(origin, entry: from), !registrar.isActive(Self.url(origin)),
+                          Self.isIdenticalCopy(origin, of: destination), pending[destination]?.wantOn == true else { continue }
+                }
+                if let to = pending[destination], to.wantOn {
+                    guard result.confirmedOn.contains(destination), to.volumeUUID != nil,
+                          Self.matchesUnsettledSource(destination, entry: to),
+                          registrar.isActive(Self.url(result.records.office[destination]?.path ?? destination), scope: .persistent) else { continue }
+                }
+                guard Self.trashVerifiedDuplicate(path, keeping: destination, trash: didTrash) else { continue }
             }
             done.insert(action)
         }
