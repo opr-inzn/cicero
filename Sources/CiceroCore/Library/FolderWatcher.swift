@@ -68,11 +68,13 @@ public final class FolderWatcher {
             kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagWatchRoot | kFSEventStreamCreateFlagNoDefer
         )
         // Made off the main thread: FSEventStreamCreate opens every watched folder, and that open waits while macOS asks the user for access to one, like Downloads or iCloud Drive.
+        let started = ContinuousClock.now
         Self.creating.async { [weak self] in
             var context = FSEventStreamContext(version: 0, info: info, retain: nil, release: nil, copyDescription: nil)
             nonisolated(unsafe) let stream = FSEventStreamCreate(
                 nil, callback, &context, watched as CFArray, since, 0.5, flags
             )
+            let late = ContinuousClock.now - started > .seconds(1)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let stream else {
@@ -83,6 +85,8 @@ public final class FolderWatcher {
                     self.stream = stream
                     FSEventStreamSetDispatchQueue(stream, .main)
                     FSEventStreamStart(stream)
+                    // A disk without a history of its own, like a server, doesn’t report changes from before the stream was made.
+                    if late { self.onChange(nil) }
                 }
             }
         }

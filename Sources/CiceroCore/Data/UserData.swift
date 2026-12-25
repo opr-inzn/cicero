@@ -8,6 +8,7 @@ public struct UserData: Codable, Equatable, Sendable {
 
     public var version = currentVersion
     public var isFromNewerVersion: Bool { version > Self.currentVersion }
+    // Only the Temporary default, a Smart Folder group, Weight, Width, Figures, newer Kind value or the CFF2 Format needs 5: a version 4 build would drop or misread it when it saves.
     public var savedVersion: Int {
         if activatesTemporarily { return 5 }
         let newerFields: Set<SmartRule.Field> = [.group, .weight, .width, .figures]
