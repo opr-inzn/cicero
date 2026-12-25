@@ -169,6 +169,11 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
 }
 
 extension ActivationEngine {
+    func discardStagingCopy(_ path: String, keeping source: String) {
+        guard SharedFontStamp.Attributes(path) != nil, !Self.removeVerifiedDuplicate(path, keeping: source) else { return }
+        try? recoverFont(path, named: Self.url(source).lastPathComponent)
+    }
+
     func officeEntries(excluding records: ActivationRecords, recovering: Bool = false) -> [String: OfficeCopy] {
         let known = Set(records.office.values.map(\.path))
         let names = (try? FileManager.default.contentsOfDirectory(atPath: locations.userFonts.path)) ?? []
@@ -178,8 +183,7 @@ extension ActivationEngine {
             guard !known.contains(file.path), let copy = OfficeCopy.recover(file.path, support: locations.support), let source = copy.origin?.path else { continue }
             if file.lastPathComponent.hasPrefix(".office-") && file.pathExtension == "tmp" {
                 guard recovering else { continue }
-                if copy.matchesContents(source) { try? FileManager.default.removeItem(at: file) }
-                else { try? recoverFont(file.path, named: Self.url(source).lastPathComponent) }
+                discardStagingCopy(file.path, keeping: source)
             } else if !file.lastPathComponent.hasPrefix(".") {
                 copies[source] = copy
             }
@@ -593,18 +597,23 @@ extension ActivationEngine {
                 let hook = settleFileHook
                 let stageOne: @Sendable ((info: InspectedOfficeSource, stamp: SharedFontStamp, destination: URL, replacedCopy: OfficeCopy?)) throws -> StagedOfficeItem? = { item in
                     let fm = FileManager.default, staged = userFonts.appendingPathComponent(".office-\(UUID()).tmp", isDirectory: false)
+                    var created = false
                     do {
                         try Self.runFileHook(hook, .stageCopy(source: item.info.source, destination: staged.path), after: false)
                         try fm.copyItem(at: Self.url(item.info.source), to: staged)
+                        created = true
                         Self.unlock(staged)
-                        guard let made = SharedFontStamp(staged.path), made == item.stamp else { try? fm.removeItem(at: staged); return nil }
+                        guard let made = SharedFontStamp(staged.path), made == item.stamp else { throw CocoaError(.fileReadUnknown) }
                         let copy = try OfficeCopy.marked(staged.path, path: item.destination.path, stamp: made,
                                                          source: item.info.source, sourceInode: item.stamp.attributes.inode, officeID: officeID)
                         try Self.runFileHook(hook, .stageCopy(source: item.info.source, destination: staged.path), after: true)
                         return StagedOfficeItem(source: item.info.source, destination: item.destination, staged: staged, copy: copy,
                                                 originalActive: item.info.originalActive, replacedCopy: item.replacedCopy)
                     } catch let stop as SettleHookAbort { throw stop }
-                    catch { try? fm.removeItem(at: staged); return nil }
+                    catch {
+                        if created { self.discardStagingCopy(staged.path, keeping: item.info.source) }
+                        return nil
+                    }
                 }
                 for start in stride(from: 0, to: toStage.count, by: 64) {
                     if Task.isCancelled {
@@ -626,7 +635,7 @@ extension ActivationEngine {
 
                 if Task.isCancelled {
                     for item in stagedItems {
-                        try? fm.removeItem(at: item.staged)
+                        discardStagingCopy(item.staged.path, keeping: item.source)
                         claimed.remove(item.destination.path.lowercased())
                     }
                 } else if !stagedItems.isEmpty {
@@ -639,7 +648,7 @@ extension ActivationEngine {
                             try Self.runFileHook(hook, .moveCopyIn(staged: item.staged.path, destination: item.destination.path), after: true)
                             movedItems.append(item)
                         } else {
-                            try? fm.removeItem(at: item.staged)
+                            discardStagingCopy(item.staged.path, keeping: item.source)
                             claimed.remove(item.destination.path.lowercased())
                             fail(item.source)
                         }

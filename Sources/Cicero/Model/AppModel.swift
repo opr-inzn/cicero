@@ -599,7 +599,7 @@ final class AppModel {
             model.data.records = await model.engine.reconcileTemporary(model.data.records)
             if renaming { await model.moveFormerInactiveFolders() }
             await model.engine.finishTurningOff()
-            model.engine.trashStagingLeftovers()
+            model.engine.recoverStagingLeftovers()
             let tidied = await model.engine.tidyInactiveFolder(model.data.records)
             model.data.records = tidied.records
             if migrating { await model.migrateFontLibrary() }

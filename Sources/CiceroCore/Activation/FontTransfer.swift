@@ -81,8 +81,8 @@ extension ActivationEngine {
         defer {
             if !written {
                 for file in plan.files {
-                    if let staged = file.staged, file.target.matchesContents(staged) { try? fm.removeItem(atPath: staged) }
-                    if let copy = file.office, copy.owns(file.holding + ".copy") { try? fm.removeItem(atPath: file.holding + ".copy") }
+                    if let staged = file.staged, file.target.matchesContents(staged) { discardStagingCopy(staged, keeping: file.source.path) }
+                    if let copy = file.office, copy.owns(file.holding + ".copy") { discardStagingCopy(file.holding + ".copy", keeping: file.source.path) }
                 }
                 plan.removeEmptyFolders()
             }
@@ -126,8 +126,8 @@ extension ActivationEngine {
                         copy = try OfficeCopy.marked(holding + ".copy", path: local.path, stamp: made, support: locations.support, source: target.path, sourceInode: target.inode)
                     }
                 } catch {
-                    try? fm.removeItem(at: temp)
-                    try? fm.removeItem(atPath: holding + ".copy")
+                    discardStagingCopy(temp.path, keeping: path)
+                    discardStagingCopy(holding + ".copy", keeping: path)
                     throw error
                 }
             }
@@ -284,7 +284,7 @@ extension ActivationEngine {
                 }
                 let restored = file.source.matchesContents(path)
                 for temp in [file.staged, file.office == nil ? nil : file.holding + ".copy"].compactMap({ $0 }) where file.source.matchesContents(temp) {
-                    if restored { try fm.removeItem(atPath: temp) }
+                    if restored { discardStagingCopy(temp, keeping: path) }
                     else { try recoverFont(temp, named: Self.url(path).lastPathComponent) }
                 }
                 guard restored else { continue }

@@ -5,6 +5,7 @@ import Synchronization
 extension ActivationEngine {
     static let offBatchSize = 20
 
+    private static let disabling = DispatchGroup()
     private static let keptOff = Mutex<[String: (entry: TurningOffEntry?, count: Int)]>([:])
 
     static func keepOff(_ entries: some Sequence<TurningOffEntry>) {
@@ -41,10 +42,13 @@ extension ActivationEngine {
     }
 
     @discardableResult
-    func cancelTurningOff(_ paths: some Sequence<String>) -> Bool {
+    func cancelTurningOff(_ paths: some Sequence<String>) async -> Bool {
         let targets = Set(paths)
         guard !targets.isEmpty else { return true }
         Self.stopKeepingOff(targets)
+        await withCheckedContinuation { continuation in
+            Self.disabling.notify(queue: .global(qos: .userInitiated)) { continuation.resume() }
+        }
         let fm = FileManager.default
         var ok = true
         for list in turningOffLists {
@@ -196,7 +200,12 @@ extension ActivationEngine {
             let on = Set(moved.filter { staysOn.contains($0.from) }.map(\.to))
             // Turned off only once macOS shows it on: before that, turning it off wouldn't stick.
             let untaken = await registerAndConfirm(paths, scope: .persistent)
-            let stillOn = await registrar.setEnabled(paths.filter { !untaken.contains($0) && !on.contains($0) }.map(Self.url), false)
+            let disabling = paths.filter { !untaken.contains($0) && !on.contains($0) }
+            var stillOn = await registrar.setEnabled(disabling.map(Self.url), false)
+            let disabled = registrar.offFontPaths()
+            let aliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
+            for path in disabling where !isListedOff(path, in: disabled, prefix: locations.userFonts.path + "/", aliases: aliases)
+                || registrar.isActive(Self.url(path), scope: .persistent) { stillOn.insert(path) }
             // macOS would turn on one it didn't take as soon as it noticed it, and one that won't go off is on.
             let toUnregister = moved.filter { stillOn.contains($0.to) }.map { Self.url($0.to) }
             if !toUnregister.isEmpty { _ = await registrar.unregister(toUnregister, scope: .persistent) }
@@ -504,13 +513,13 @@ extension ActivationEngine {
                                 Self.unlock(temp)
                                 if sharedStaging != nil { _ = Self.writeXattr(temp.path, name: Self.stagingSourceAttribute, value: "\(stageToken):\(path)") }
                                 guard Self.renameExclusively(temp.path, to: destination.path) else {
-                                    if Self.isIdenticalCopy(temp.path, of: path) { try? fm.removeItem(at: temp) }
+                                    _ = Self.removeVerifiedDuplicate(temp.path, keeping: path)
                                     continue
                                 }
                                 if sharedStaging != nil { removexattr(destination.path, Self.stagingSourceAttribute, XATTR_NOFOLLOW) }
                                 reserved.insert(destination.path.lowercased())
                                 copied.append((path, destination.path))
-                            } catch { if Self.isIdenticalCopy(temp.path, of: path) { try? fm.removeItem(at: temp) } }
+                            } catch { _ = Self.removeVerifiedDuplicate(temp.path, keeping: path) }
                         }
                         if copied.isEmpty { _ = Self.removeIfEmpty(entry.folder.path) }
                         return (copied, processed)
@@ -570,7 +579,7 @@ extension ActivationEngine {
                             // Without the original's quarantine tag: with it, fontworker opens the quarantine database for each file it reads (and fails), so slowly that fontd reads the Fonts folder again and again.
                             removexattr(item.staged.path, "com.apple.quarantine", 0)
                             return (item.source, item.staged.path, item.destination)
-                        } catch { try? FileManager.default.removeItem(at: item.staged); return nil }
+                        } catch { return nil }
                     }
                     var intoFontsFolder: [String: String] = [:], sources: [String: String] = [:]
                     for result in stagedResults.compactMap({ $0 }) {
@@ -590,7 +599,9 @@ extension ActivationEngine {
             let moved = await patient.moveIntoFontsFolderOff(again.mapValues(\.destination), staysOn: stagedOn, preservingDateAdded: false, cancellable: true)
             recordMoved(moved.placed) { again[$0]?.source }
         }
-        for staged in again.keys { try? fm.removeItem(atPath: staged) }
+        for (staged, item) in again where Self.exists(staged) {
+            discardStagingCopy(staged, keeping: item.source)
+        }
         for dir in extraStagingDirs { _ = Self.removeIfEmpty(dir.path) }
         if let runStaging { _ = Self.removeIfEmpty(runStaging.path) }
         // In a task of its own, also once cancelled, as the copies stay: in a cancelled task the waits would be cut short.
@@ -663,8 +674,6 @@ extension ActivationEngine {
         let kept = Self.keptOffSnapshot()
         guard !kept.isEmpty else { return 0 }
         let off = registrar.offFontPaths()
-        // An empty list means it couldn't be read: the files turned off are on it.
-        guard !off.isEmpty else { return 0 }
         let prefix = locations.userFonts.path + "/", aliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
         var unlisted: [TurningOffEntry] = []
         for entry in entries {
@@ -685,7 +694,7 @@ extension ActivationEngine {
         let on = unlisted.filter { registrar.isActive(Self.url($0.path), scope: .persistent) }
         let onSet = Set(on.map(\.path))
         var unregistered: [TurningOffEntry] = []
-        for entry in unlisted where !onSet.contains(entry.path) {
+        for entry in unlisted where !off.isEmpty && !onSet.contains(entry.path) {
             let tries = state.tries[entry.path, default: 0]
             if tries < Self.registeringAgainAtMost { state.tries[entry.path] = tries + 1; unregistered.append(entry) }
             else { state.settled.insert(entry.path) }
@@ -693,6 +702,9 @@ extension ActivationEngine {
         // Turning off a file macOS doesn't have doesn't stick, so it's registered first.
         let stillMatchingUnreg = unregistered.filter { $0.diskMatch() == .matches }
         let taken = stillMatchingUnreg.isEmpty ? Set<String>() : await Set(stillMatchingUnreg.map(\.path)).subtracting(registerAndConfirm(stillMatchingUnreg.map(\.path), scope: .persistent))
+        // An On waits for any disable that already took its snapshot.
+        Self.disabling.enter()
+        defer { Self.disabling.leave() }
         let stillKept = Self.keptOffSnapshot()
         let turningOff = (on + stillMatchingUnreg.filter { taken.contains($0.path) }).filter {
             stillKept[$0.path] != nil && $0.diskMatch() == .matches
@@ -791,16 +803,15 @@ extension ActivationEngine {
         }
     }
 
-    public func trashStagingLeftovers() {
+    public func recoverStagingLeftovers() {
         finishReplacing()
         removeHalfCopiesOfMoves()
         let fm = FileManager.default
         let staging = locations.support.appendingPathComponent("Staging", isDirectory: true)
-        // To the Trash, not deleted: an import's originals may be gone since.
         for name in (try? Reachability.listing({ try fm.contentsOfDirectory(atPath: staging.path) })) ?? [] where name != ".DS_Store" {
             let item = staging.appendingPathComponent(name)
             if Self.isFolder(item.path), Self.removeIfEmpty(item.path) { continue }
-            _ = try? trash(item)
+            try? recoverFont(item.path, named: name)
         }
     }
 
@@ -1026,7 +1037,8 @@ extension ActivationEngine {
            let sourceAttr = Self.readXattr(holding, name: Self.stagingSourceAttribute),
            sourceAttr.hasPrefix(prefix) {
             let sourcePath = String(sourceAttr.dropFirst(prefix.count))
-            if (expectedSource == nil || expectedSource == sourcePath), Self.isIdenticalCopy(holding, of: sourcePath) {
+            if (expectedSource == nil || expectedSource == sourcePath), OfficeCopy.volumeUUID(for: holding) != nil,
+               OfficeCopy.volumeUUID(for: sourcePath) != nil, Self.isIdenticalCopy(holding, of: sourcePath) {
                 Self.unlock(Self.url(holding))
                 if (try? fm.removeItem(atPath: holding)) != nil { return true }
             }

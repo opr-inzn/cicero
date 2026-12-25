@@ -221,7 +221,7 @@ extension ActivationEngine {
         }
         if !fontsFolder.isEmpty {
             let paths = fontsFolder.map(\.path)
-            if !cancelTurningOff(paths) {
+            if !(await cancelTurningOff(paths)) {
                 failed.formUnion(paths)
                 try await settleOn(wantInPlace + wantOffice, records: &records, confirmedOn: &confirmedOn, failed: &failed)
                 return

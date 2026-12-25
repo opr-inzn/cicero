@@ -525,7 +525,7 @@ public struct ActivationEngine: Sendable {
         let versions = versionsToTurnOn(faces.map { installedCopy(of: $0, records: records) }, records: records)
         let chosen = Array(zip(faces.map(\.id), versions))
         let targets = Self.uniqueByPath(versions).filter(\.canActivate)
-        cancelTurningOff(targets.map(\.face.path))
+        await cancelTurningOff(targets.map(\.face.path))
         // A session registration of the same file would shadow the permanent one. One of a file in a Fonts folder ends only once the file is on there (below), as ending it first would take the file off macOS's list of fonts it has off, and leave it off.
         let temporary = targets.map(\.face.path).filter { records.temporary[$0] != nil }
         let sessionOnly = temporary.filter { !isInsideFontsFolder($0) }
@@ -726,7 +726,7 @@ public struct ActivationEngine: Sendable {
         let versions = versionsToTurnOn(faces, records: records)
         let chosen = Array(zip(faces.map(\.id), versions))
         let targets = Self.uniqueByPath(versions)
-        cancelTurningOff(targets.map(\.face.path))
+        await cancelTurningOff(targets.map(\.face.path))
         // Never one of Creative Cloud's: one only Adobe apps load would be on in every app.
         for face in targets where !face.isAdobeFonts {
             let path = face.face.path
