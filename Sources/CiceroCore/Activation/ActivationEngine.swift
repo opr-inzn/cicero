@@ -535,10 +535,11 @@ public struct ActivationEngine: Sendable {
             on.records = more.records
             on.succeeded += more.succeeded
             on.failed += more.failed
+            on.switched.merge(more.switched) { _, latest in latest }
         }
         var result = ActivationResult(records: on.records, succeeded: on.succeeded, failed: off.failed + on.failed, message: String(localized: "Switched"))
         let stuck = Set(on.failed)
-        let undone = switches.filter { $0.target.map { stuck.contains($0.face.path) } ?? false }
+        let undone = switches.filter { $0.target.map { stuck.contains(on.switched[$0.id] ?? $0.face.path) } ?? false }
         let restoring = undone.flatMap(\.others).filter { !off.failed.contains($0.face.path) }
             + undone.compactMap(\.target).filter { $0.state.temporaryScope != nil }
         if !restoring.isEmpty {
