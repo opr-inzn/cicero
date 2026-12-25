@@ -183,7 +183,7 @@ extension AppModel: SyncHost {
             return active.contains(path) && !failedRegistrations.contains(path) && (!new.activePaths.contains(path) || deferredReplacements.contains(path))
         }
         let missing = paths.filter { !new.scannedSharedFile($0) }
-        rememberSharedFonts(new, root: root, active: active, missing: missing)
+        rememberSharedFonts(new, root: root, active: active, missing: missing.union(versions.protected.filter { library.sharedNames[$0] != nil }))
         let confirmed = sharedWait.confirmed(missing)
         let remaining = paths.subtracting(missing).union(confirmed)
         if let deadline = sharedWait.nextCheck(excluding: confirmed) {

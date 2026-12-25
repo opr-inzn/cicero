@@ -841,10 +841,10 @@ final class AppModel {
                 let snapshot = await self.data
                 let decisions = await self.decisions
                 let syncing = await self.syncOn
-                let versions = syncing ? SharedVersions(scanned, decisions: decisions, records: snapshot.records) : SharedVersions()
+                var previous = await self.library
+                let versions = syncing ? SharedVersions(scanned, decisions: decisions, records: snapshot.records, previous: previous) : SharedVersions()
                 let library = scanned.excludingVersions(versions.hidden, folders: input.folders)
                 let prepared = await self.prepare(library)
-                var previous = await self.library
                 while true {
                     try Task.checkCancellation()
                     let changes = library.activationChanges(since: previous, locations: locations)
@@ -1171,7 +1171,7 @@ final class AppModel {
         defer { guessClassifications() }
         // Looking for gone added files every time touches their folder, which may be one macOS asks about, like Downloads.
         if !store.isReadOnly, !new.goneFiles.isEmpty || !data.missingFontFiles.isEmpty { data.noteGoneFiles(new.goneFiles) }
-        versions = preparedVersions ?? (syncOn ? SharedVersions(new, decisions: decisions, records: data.records) : SharedVersions())
+        versions = preparedVersions ?? (syncOn ? SharedVersions(new, decisions: decisions, records: data.records, previous: library) : SharedVersions())
         let new = preparedVersions == nil ? new.excludingVersions(versions.hidden, folders: data.scannedFolders()) : new
         if libraryShared || !data.records.office.isEmpty { refreshSharedFiles(new) }
         checkVersions()

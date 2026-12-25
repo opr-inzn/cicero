@@ -64,15 +64,15 @@ public struct SharedVersions: Sendable {
 
     public init() {}
 
-    public init(_ library: Library, decisions: FontDecisions, records: ActivationRecords) {
+    public init(_ library: Library, decisions: FontDecisions, records: ActivationRecords, previous: Library) {
         let missing = library.unavailableOfficeSources
         var paths = Set(library.sharedPaths.values.lazy.filter { $0.count > 1 }.joined())
         if !missing.isEmpty { paths.formUnion(library.sharedStamps.keys); paths.formUnion(missing) }
-        self.init(faces: library.versionFaces(at: paths), stamps: library.sharedStamps, decisions: decisions, records: records)
-        if !library.unreadShared.isEmpty { protected.formUnion(missing); groups = []; hidden = []; self.paths = [] }
+        self.init(faces: library.versionFaces(at: paths), stamps: library.sharedStamps, decisions: decisions, records: records, prior: previous.sharedPaths)
+        if !library.unreadShared.isEmpty { protected.formUnion(missing); groups = [] }
     }
 
-    init(faces: [LibraryFace], stamps: [String: SharedFontStamp], decisions: FontDecisions, records: ActivationRecords) {
+    init(faces: [LibraryFace], stamps: [String: SharedFontStamp], decisions: FontDecisions, records: ActivationRecords, prior: [String: Set<String>] = [:]) {
         let files = Dictionary(grouping: faces, by: { $0.face.path })
         var styles = [String: [Item]](), collections = Set<String>()
         for (path, faces) in files {
@@ -91,7 +91,7 @@ public struct SharedVersions: Sendable {
             let seen = Set(answer.dropFirst())
             let local = files.filter { $0.local != nil }
             let remote = files.filter { $0.local == nil }
-            if !remote.isEmpty { protected.formUnion(local.map(\.path)) }
+            for item in local where remote.contains(where: { $0.digest != item.digest }) { protected.insert(item.path) }
             let variants = Dictionary(grouping: files, by: \.digest)
             let items = variants.keys.sorted().compactMap { digest in
                 let copies = variants[digest]!.sorted { $0.path < $1.path }
@@ -102,9 +102,9 @@ public struct SharedVersions: Sendable {
             let choice = Set(variants.keys).isSubset(of: seen) ? answer.first : nil
             if choice == "both" { continue }
             var chosen = remote.first { $0.digest == choice }
-            if choice != nil && chosen == nil { continue }
-            if let old = local.first, remote.count == 1, choice == nil,
-               let memory = records.sharedActivations[old.path], memory.excluded?.contains(remote[0].path) == false,
+            if choice != nil && chosen == nil && remote.count < 2 { continue }
+            if let old = local.first, remote.count == 1, answer.isEmpty,
+               prior[key] == [old.path] || records.sharedActivations[old.path]?.excluded == [],
                (old.path as NSString).deletingLastPathComponent == (remote[0].path as NSString).deletingLastPathComponent {
                 chosen = remote[0]
             }
