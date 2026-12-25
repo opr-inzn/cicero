@@ -332,3 +332,32 @@ public struct JoinOffer: Codable, Equatable, Sendable {
             && sources.allSatisfy { SharedFontStamp.Attributes($0.key) == $0.value }
     }
 }
+
+extension JoinOffer {
+    func digests(in support: URL, paths: Set<String>) throws -> [String: Data] {
+        let saved = cacheID.flatMap { try? Data(contentsOf: Self.cache(support, id: $0)) }
+        let cached = saved.flatMap { try? JSONDecoder().decode([String: Data].self, from: $0) } ?? [:]
+        var result = [String: Data]()
+        for path in paths {
+            guard let digest = cached[path] ?? SharedFontStamp(path)?.digest else { throw CocoaError(.fileReadUnknown) }
+            result[path] = digest
+        }
+        return result
+    }
+
+    func inactiveCount(in selected: Set<String>) -> Int { selected.subtracting(active).count }
+
+    func selecting(_ selected: Set<String>) -> Self {
+        var next = self
+        next.restrict(to: selected)
+        var replacements = [String: String]()
+        for (alias, first) in next.aliases.sorted(by: { $0.key < $1.key }) where !selected.contains(first) {
+            next.aliases[alias] = replacements[first]
+            if replacements[first] == nil { replacements[first] = alias }
+        }
+        next.trashCount = next.aliases.count
+        next.approved = true
+        next.beginSharing()
+        return next
+    }
+}

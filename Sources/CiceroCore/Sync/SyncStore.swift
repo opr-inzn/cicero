@@ -29,6 +29,7 @@ public struct StoredSync: Codable, Sendable {
     }
 
     var heldRemovals: Set<String>?
+    var omittedFonts: [String: Data]?
     var leavingFrom: String?
     var lastFolder: String?
     var pendingUpload: UUID?
@@ -109,6 +110,7 @@ public enum SyncStore {
             if !record.isOn {
                 record.lastFolder = old
                 record.heldRemovals = nil
+                record.omittedFonts = nil
             }
             record.leavingFrom = nil
             saved = .session(session, record)
@@ -218,6 +220,7 @@ public enum SyncStore {
         case .session(_, var record):
             record.needsJoin = true
             record.heldRemovals = nil
+            record.omittedFonts = nil
             record.isOn = false
             return save(record, support: support)
         }

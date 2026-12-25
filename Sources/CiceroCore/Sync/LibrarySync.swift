@@ -325,6 +325,23 @@ public actor LibrarySync {
         }
     }
 
+    public var omissions: [String: Data] { stored?.omittedFonts ?? [:] }
+
+    public func pruneOmissions(keeping paths: Set<String>, library: UUID) {
+        guard !omissions.isEmpty else { return }
+        let kept = omissions.filter { paths.contains($0.key) || FileManager.default.fileExists(atPath: $0.key) }
+        if kept.count != omissions.count { _ = rememberOmissions(kept, library: library) }
+    }
+
+    public func rememberOmissions(_ fonts: [String: Data], library: UUID) -> Bool {
+        guard var next = stored, next.isOn, next.library == library, before == nil else { return false }
+        if omissions == fonts { return true }
+        next.omittedFonts = fonts.isEmpty ? nil : fonts
+        guard SyncStore.save(next, support: support) else { return false }
+        stored = next
+        return true
+    }
+
     @discardableResult
     public func rememberFolder(_ library: URL) -> Bool {
         guard stored?.isOn == true, before == nil else { return false }
@@ -355,6 +372,7 @@ public actor LibrarySync {
         if replacing { stored?.needsJoin = true }
         stored?.lastFolder = folder ?? old.lastFolder ?? recorded?.fontLibrary?.path
         stored?.heldRemovals = nil
+        stored?.omittedFonts = nil
         stored?.isOn = false
         stored?.resetActive()
         stored?.leavingFrom = nil
@@ -383,6 +401,7 @@ public actor LibrarySync {
         forgetFolder()
         if old.heldRemovals != nil { recorded = nil }
         stored?.heldRemovals = nil
+        stored?.omittedFonts = nil
         stored?.lastFolder = path
         stored?.removedHere = nil
         stored?.resetActive()
@@ -934,6 +953,7 @@ public actor LibrarySync {
                         self.stored = next
                         isSaved = true
                     } else {
+                        next.omittedFonts = nil
                         next.removedHere = true
                         next.lastFolder = next.lastFolder ?? library.path
                         next.isOn = false
@@ -1193,6 +1213,7 @@ extension LibrarySync {
         var history = StoredSync(library: stored.library, session: stored.session)
         history.session.leave()
         history.activeDisabled = stored.activeDisabled
+        history.omittedFonts = nil
         history.isOn = false
         history.needsJoin = true
         history.removalNotice = true
