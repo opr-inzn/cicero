@@ -73,6 +73,7 @@ extension AppModel: SyncHost {
                 let normal = connected && !path.isExpensive && !path.isConstrained
                 Task { @MainActor in
                     guard let self else { return }
+                    self.sync.networkAvailable = connected
                     if connected { self.scheduleSync() }
                     guard self.normalNetwork != normal else { return }
                     self.normalNetwork = normal

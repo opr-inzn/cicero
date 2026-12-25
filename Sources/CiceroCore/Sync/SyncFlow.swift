@@ -65,6 +65,7 @@ extension UserData {
         }
     }
     public private(set) var joining: URL?
+    public var networkAvailable = false
     public var busy = false
     private var quietExchange = false
     @ObservationIgnored private var waitingForExchange = [CheckedContinuation<Void, Never>]()
@@ -555,7 +556,8 @@ extension UserData {
                 let elapsed = started.duration(to: .now).description
                 Signposts.sync.notice("Exchange ended after \(elapsed, privacy: .public)")
             }
-            let exchange = await service.exchange(current, in: url, canApply: host.canApplySync, sendsLargeDeletion: choice == true, expected: question?.snapshot, at: date, appPath: appPath)
+            let exchange = await service.exchange(current, in: url, canApply: host.canApplySync, sendsLargeDeletion: choice == true, expected: question?.snapshot,
+                                                  at: date, checkInAt: networkAvailable ? Date() : nil, appPath: appPath)
             guard ready else { return }
             if exchange.wrote {
                 uploadTask?.cancel()

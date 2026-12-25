@@ -60,10 +60,17 @@ public actor LibrarySync {
 
     private struct Seen {
         var stamp: SyncFolder.Stamp
-        var library: UUID?
+        var file: SyncFile?
         var name: String?
-        var state: SyncState?
         var changed: Date?
+        var library: UUID? { file?.library }
+        var state: SyncState? { file?.state }
+
+        func needsCheckIn(at date: Date?) -> Bool {
+            guard let date, let file, !stamp.onlineOnly else { return false }
+            return date.timeIntervalSince(file.checkedIn ?? Date(timeIntervalSince1970: stamp.modified)) >= 86_400
+        }
+
         var nextDownload: ContinuousClock.Instant?
         var delay = 10
     }
@@ -538,7 +545,7 @@ public actor LibrarySync {
 
     // When `data` comes back, the library is saved with it first and `commit` called then, or `discard` when it changed meanwhile.
     public func exchange(_ data: UserData, in library: URL, canApply: Bool = true, sendsLargeDeletion: Bool = false, expected: Review? = nil, at date: Date = Date(),
-                         appPath: @Sendable (_ bundleID: String, _ name: String) -> String = SyncSession.usualAppPath) async -> Exchange {
+                         checkInAt: Date? = nil, appPath: @Sendable (_ bundleID: String, _ name: String) -> String = SyncSession.usualAppPath) async -> Exchange {
         let token = advance()
         guard before == nil, let stored, stored.isOn, !stored.needsJoin else { return Exchange(status: status) }
         let changes = recorded == data && stored.pausedRemovals == nil ? SyncSession.Changes() : stored.session.changes(in: data, excluding: stored.heldRemovals ?? [])
@@ -589,7 +596,8 @@ public actor LibrarySync {
         let fileName = "\(next.session.device).\(SyncFolder.fileExtension)"
         if read.notHere.contains(fileName) || read.library.isEmpty && !read.notHere.isEmpty { return failed(.notDownloaded) }
         if read.library.isEmpty && read.damaged.contains(where: { $0 != fileName }) { return failed(.damagedFile) }
-        if isExchanged, seen[fileName]?.library == next.library {
+        let due = seen[fileName]?.needsCheckIn(at: checkInAt) == true
+        if isExchanged, !due, seen[fileName]?.library == next.library {
             status = .on
             return Exchange(status: .on, damaged: read.damaged, notHere: read.notHere)
         }
@@ -602,6 +610,14 @@ public actor LibrarySync {
             arrived = data
         }
         let publish = there != next.session.state || seen[fileName]?.library != next.library
+        if !publish, due, let folder, let own = seen[fileName], var file = own.file,
+           file.device == next.session.device, !Task.isCancelled {
+            file.checkedIn = checkInAt
+            let written = await folder.replace(file, as: fileName, expected: own.stamp, create: false)
+            guard generation == token else { return Exchange(status: status) }
+            guard let written else { return failed(.cantWrite) }
+            seen[fileName] = Seen(stamp: written, file: file, name: file.name)
+        }
         if publish, var saved = self.stored {
             let id = UUID()
             saved.pendingUpload = id
@@ -634,7 +650,7 @@ public actor LibrarySync {
                     before?.stored?.session.receiveLater(there)
                 }
                 there = next.session.state
-                seen[fileName] = Seen(stamp: written, library: next.library, state: next.session.state)
+                seen[fileName] = Seen(stamp: written, file: file, name: file.name)
             } else {
                 exchange.status = .problem(.cantWrite)
             }
@@ -756,8 +772,9 @@ public actor LibrarySync {
                 switch contents {
                 case .file(let file):
                     let latest = file.state.entries.values.lazy.map(\.stamp).filter { $0.device == file.device }.map(\.time).max()
-                    files[name] = Seen(stamp: stamp, library: file.library, name: file.name, state: file.state,
-                                       changed: latest.map { Date(timeIntervalSince1970: Double($0) / 1000) } ?? Date(timeIntervalSince1970: stamp.modified))
+                    let edit = latest.map { Date(timeIntervalSince1970: Double($0) / 1000) }
+                    let changed = file.checkedIn.map { max($0, edit ?? $0) } ?? edit ?? Date(timeIntervalSince1970: stamp.modified)
+                    files[name] = Seen(stamp: stamp, file: file, name: file.name, changed: changed)
                 case .damaged: files[name] = Seen(stamp: stamp, name: files[name]?.name)
                 case .newer: return .failure(.newerVersion)
                 }

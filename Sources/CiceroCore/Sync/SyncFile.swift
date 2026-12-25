@@ -23,6 +23,7 @@ public struct SyncFile: Codable, Equatable, Sendable {
     public var device: String
     public var name: String
     public var state: SyncState
+    public var checkedIn: Date?
 
     public init(library: UUID, device: String, name: String, state: SyncState, dataVersion: Int? = nil) {
         self.library = library
