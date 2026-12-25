@@ -103,6 +103,7 @@ public struct Library: Sendable {
 
     public func scannedSharedFile(_ path: String) -> Bool { sharedStamps[path] != nil }
 
+    public var staleOfficeOrigins = Set<String>()
     public var invalidOfficeCopies: Set<String> = []
     public var missingOfficeSources: Set<String> = []
     public var unavailableOfficeSources: Set<String> = []
@@ -546,11 +547,12 @@ public final class LibraryScanner: Sendable {
             state.lastFindScan = number
         }
         var (found, reach) = (find.found, find.reach)
+        var staleOfficeOrigins = Set<String>()
         var invalidOfficeCopies = Set<String>()
         var missingOfficeSources = Set<String>()
         var unavailableOfficeSources = Set<String>()
         for (source, copy) in input.records.office {
-            guard copy.matchesForScan() else {
+            guard copy.matchesForScan(onRelocated: { staleOfficeOrigins.insert(source) }) else {
                 invalidOfficeCopies.insert(source)
                 continue
             }
@@ -655,6 +657,7 @@ public final class LibraryScanner: Sendable {
                 // library.cache doesn't hold the gone added files, so without this a warm launch restarts their grace each time.
                 library.goneFiles = reach.goneFiles
                 library.changedAtLaunch = replacements
+                library.staleOfficeOrigins = staleOfficeOrigins
                 library.invalidOfficeCopies = invalidOfficeCopies
                 library.missingOfficeSources = missingOfficeSources
                 library.unavailableOfficeSources = unavailableOfficeSources
@@ -706,6 +709,7 @@ public final class LibraryScanner: Sendable {
             state.withLock { $0.exactStamps = Self.coverageStamps(from: found) }
             var library = last.library
             library.changedAtLaunch = replacements
+            library.staleOfficeOrigins = staleOfficeOrigins
             library.invalidOfficeCopies = invalidOfficeCopies
             library.missingOfficeSources = missingOfficeSources
             library.unavailableOfficeSources = unavailableOfficeSources
@@ -739,6 +743,7 @@ public final class LibraryScanner: Sendable {
             var library = built
             library.changedAtLaunch = launch
             library.changedPaths = changed
+            library.staleOfficeOrigins = staleOfficeOrigins
             library.invalidOfficeCopies = invalidOfficeCopies
             library.missingOfficeSources = missingOfficeSources
             library.unavailableOfficeSources = unavailableOfficeSources

@@ -613,7 +613,7 @@ final class AppModel {
             if renaming { await model.moveFormerInactiveFolders() }
             await model.engine.finishInterruptedImports()
             var settled = false
-            if !model.data.records.unsettled.isEmpty || model.data.records.pendingOffice != nil || model.data.records.officePreference != nil {
+            if model.data.records.needsActivationRecovery {
                 settled = await model.settlePendingOnLaunch()
                 guard !model.store.isReadOnly else { return }
             }
@@ -1142,6 +1142,14 @@ final class AppModel {
             heldFonts.formIntersection(unreadFonts)
             if unreadFonts.isEmpty { sharedFailure = nil }
             fetchSharedFonts()
+        }
+        if !store.isReadOnly, !new.staleOfficeOrigins.isEmpty {
+            let stale = new.staleOfficeOrigins
+            enqueue { model in
+                let outcome = await ActivationRunner.run([:], store: model.store, engine: model.engine, current: { model.data },
+                                                         publish: model.publishActivation, staleOfficeOrigins: stale)
+                if !outcome.saved { model.showToast(outcome.result.message) }
+            }
         }
         let returned = unavailableOfficeSources.subtracting(new.unavailableOfficeSources)
         unavailableOfficeSources = new.unavailableOfficeSources

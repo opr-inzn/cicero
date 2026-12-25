@@ -111,10 +111,10 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
         return try? marked(path, path: path, stamp: current, source: source, sourceInode: stamp.attributes.inode, officeID: officeID)
     }
 
-    func matchesForScan() -> Bool {
+    func matchesForScan(onRelocated: () -> Void = {}) -> Bool {
         guard let current = SharedFontStamp.Attributes(path) else { return false }
-        guard current.inode == inode, current.modified == modified, current.size == size, let mark else { return owns(path) }
-        return hasMark(mark, at: path)
+        guard current.inode == inode, current.modified == modified, current.size == size, let mark else { return owns(path, onRelocated: onRelocated) }
+        return hasMark(mark, at: path, onRelocated: onRelocated)
     }
 
     private var markParts: (inode: UInt64, digest: String)? {
@@ -123,7 +123,7 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
         return (markInode, String(parts[3]))
     }
 
-    func owns(_ file: String, in folder: URL? = nil) -> Bool {
+    func owns(_ file: String, in folder: URL? = nil, onRelocated: () -> Void = {}) -> Bool {
         if let folder {
             let fileFolder = URL(fileURLWithPath: file, isDirectory: false).standardizedFileURL.deletingLastPathComponent().path
             guard fileFolder == folder.standardizedFileURL.path else { return false }
@@ -138,10 +138,10 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
         } else if folder != nil {
             guard inode == stamp.attributes.inode else { return false }
         }
-        return hasMark(mark, at: file)
+        return hasMark(mark, at: file, onRelocated: onRelocated)
     }
 
-    private func hasMark(_ mark: String, at file: String) -> Bool {
+    private func hasMark(_ mark: String, at file: String, onRelocated: () -> Void) -> Bool {
         var bytes = [UInt8](repeating: 0, count: max(mark.utf8.count, 4096))
         let count = getxattr(file, Self.attribute, &bytes, bytes.count, 0, XATTR_NOFOLLOW)
         guard count > 0 else { return false }
@@ -151,7 +151,9 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
         let parts = mark.split(separator: ":", maxSplits: 5)
         guard parts.count == 6 else { return false }
         let current = actual.split(separator: 58, maxSplits: 5)
-        return current.count == 6 && zip(current.prefix(4), parts).allSatisfy { $0.elementsEqual($1.utf8) }
+        guard current.count == 6, zip(current.prefix(4), parts).allSatisfy({ $0.elementsEqual($1.utf8) }) else { return false }
+        onRelocated()
+        return true
     }
 
     func relocatingSource(to source: String, in folder: URL) -> Self {
@@ -182,6 +184,16 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
 }
 
 extension ActivationEngine {
+    @concurrent func relocatedCopies(_ copies: [String: OfficeCopy], stale: Set<String>) async -> [String: OfficeCopy] {
+        var repairs: [String: OfficeCopy] = [:]
+        for (path, copy) in copies {
+            guard let origin = copy.origin, origin.path != path || stale.contains(path), isInFontLibrary(path) else { continue }
+            let updated = copy.relocatingSource(to: path, in: locations.userFonts)
+            if updated != copy { repairs[path] = updated }
+        }
+        return repairs
+    }
+
     @concurrent public func officeCandidates(in library: Library, records: ActivationRecords,
                                              among paths: Set<String>? = nil) async -> (paths: Set<String>, mixed: Set<String>) {
         guard library.unavailableFolders[WatchedFolder.fontLibraryID] == nil else { return ([], []) }

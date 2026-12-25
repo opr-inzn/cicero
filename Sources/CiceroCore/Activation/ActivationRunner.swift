@@ -14,6 +14,11 @@ public struct ActivationOutcome: Sendable {
 }
 
 extension ActivationRecords {
+    public var needsActivationRecovery: Bool {
+        !unsettled.isEmpty || pendingOffice != nil || officePreference != nil
+            || office.contains { path, copy in copy.origin.map { $0.path != path } == true }
+    }
+
     func canMakeAvailable(_ path: String) -> Bool {
         inPlace.contains(path) && office[path] == nil && temporary[path] == nil && unsettled[path] == nil
     }
@@ -148,7 +153,7 @@ public enum ActivationRunner {
     public static func run(_ wishes: [String: UnsettledEntry], store: UserDataStore, engine: ActivationEngine,
                            current: () -> UserData, publish: (UserData) -> Void,
                            office: Bool? = nil, cleanup: [ActivationCleanup] = [],
-                           defaults: UserDefaults? = nil, recovering: Bool = false, onlyInPlace: Bool = false,
+                           defaults: UserDefaults? = nil, recovering: Bool = false, staleOfficeOrigins: Set<String> = [], onlyInPlace: Bool = false,
                            progress: (@Sendable (Int, Int) -> Void)? = nil) async -> ActivationOutcome {
         var wishes = wishes
         var data = current()
@@ -163,6 +168,20 @@ public enum ActivationRunner {
             return saved
         }
         guard !store.isReadOnly else { return failure() }
+        if recovering || !staleOfficeOrigins.isEmpty, !data.records.office.isEmpty {
+            let previous = data.records.office
+            let repairs = await engine.relocatedCopies(previous, stale: staleOfficeOrigins)
+            data = current()
+            var changed = false
+            for (path, copy) in repairs where data.records.office[path] == previous[path] {
+                data.records.office[path] = copy
+                changed = true
+            }
+            if changed {
+                guard await save(data) else { return failure() }
+                data = current()
+            }
+        }
         if let preference = data.records.officePreference, let defaults {
             defaults.set(preference, forKey: "office.enabled")
             data.records.officePreference = nil
