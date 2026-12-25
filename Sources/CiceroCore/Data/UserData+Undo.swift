@@ -5,7 +5,11 @@ extension UserData {
         folders = Self.undone(folders, from: before.folders, to: after.folders, by: \.id)
         folderNames = Self.undone(folderNames, from: before.folderNames, to: after.folderNames)
         sets = Self.undone(sets, from: before.sets, to: after.sets, by: \.id)
-        smartSets = Self.undone(smartSets, from: before.smartSets, to: after.smartSets, by: \.id)
+        smartSets = Self.undone(smartSets, from: before.smartSets, to: after.smartSets, by: \.id) { now, before, after in
+            var set = now
+            set.rules = Self.undone(now.rules, from: before.rules, to: after.rules)
+            return set
+        }
         tags = Self.undone(tags, from: before.tags, to: after.tags, by: \.self)
         familyTags = Self.undone(familyTags, from: before.familyTags, to: after.familyTags) { now, before, after in
             let tags = Self.undone(now ?? [], from: before ?? [], to: after ?? [], by: \.self)
@@ -16,12 +20,22 @@ extension UserData {
         sidebar.collapsed = Self.undone(sidebar.collapsed, from: before.sidebar.collapsed, to: after.sidebar.collapsed)
         sidebar.expanded = Self.undone(sidebar.expanded, from: before.sidebar.expanded, to: after.sidebar.expanded)
         sidebar.order = Self.undone(sidebar.order, from: before.sidebar.order, to: after.sidebar.order) { now, before, after in
-            Self.undone(now ?? [], from: before ?? [], to: after ?? [], by: \.self)
+            if now == nil, after != nil { return nil }
+            return Self.undone(now ?? [], from: before ?? [], to: after ?? [], by: \.self)
         }
         repairHierarchy()
     }
 
-    private static func undone<Item: Equatable, ID: Hashable>(_ now: [Item], from before: [Item], to after: [Item], by id: (Item) -> ID) -> [Item] {
+    private static func undone(_ now: [SmartRule], from before: [SmartRule], to after: [SmartRule]) -> [SmartRule] {
+        undone(now, from: before, to: after, by: \.id) { now, before, after in
+            var rule = now
+            rule.rules = undone(now.rules, from: before.rules, to: after.rules)
+            return rule
+        }
+    }
+
+    private static func undone<Item: Equatable, ID: Hashable>(_ now: [Item], from before: [Item], to after: [Item], by id: (Item) -> ID,
+                                                              merging: (Item, Item, Item) -> Item = { now, _, _ in now }) -> [Item] {
         guard before != after else { return now }
         guard now != after else { return before }
         let old = Dictionary(before.map { (id($0), $0) }, uniquingKeysWith: { first, _ in first })
@@ -29,7 +43,7 @@ extension UserData {
         var result = now.compactMap { item -> Item? in
             guard let changed = new[id(item)] else { return item }
             guard let original = old[id(item)] else { return nil }
-            return item == changed ? original : item
+            return item == changed ? original : merging(item, original, changed)
         }
         var present = Set(result.map(id))
         var previous: ID?
