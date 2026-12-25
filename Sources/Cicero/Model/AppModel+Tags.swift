@@ -67,9 +67,9 @@ extension AppModel {
         data.familyNotes[family.id]
     }
 
-    func setNote(_ note: String, for family: Family) {
+    func setNote(_ note: String, forFamily id: String) {
         let note = note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : note
-        guard data.familyNotes[family.id] != note else { return }
-        data.familyNotes[family.id] = note
+        guard data.familyNotes[id] != note else { return }
+        data.familyNotes[id] = note
     }
 }
