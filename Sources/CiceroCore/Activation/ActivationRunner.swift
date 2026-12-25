@@ -17,17 +17,22 @@ public struct ActivationOutcome: Sendable {
 public enum ActivationRunner {
     @MainActor
     private static func persist(_ snapshot: UserData, store: UserDataStore, current: () -> UserData, publish: (UserData) -> Void,
-                                previous: ActivationRecords? = nil, wishes: [String: UnsettledEntry] = [:]) async -> Bool {
+                                previous: ActivationRecords? = nil, wishes: [String: UnsettledEntry] = [:],
+                                sessions: Set<String> = []) async -> Bool {
         let count = store.publicationCount
         publish(snapshot)
         store.save(snapshot)
         guard await store.flushDurably() else {
-            if let previous, store.publicationCount == count {
+            if let previous, !sessions.isEmpty || store.publicationCount == count {
                 var data = current()
                 for path in wishes.keys where data.records.unsettled[path] == snapshot.records.unsettled[path] {
                     data.records.unsettled[path] = previous.unsettled[path]
                 }
-                data.records.pendingOffice = previous.pendingOffice
+                for path in sessions {
+                    data.records.temporary[path] = previous.temporary[path]
+                    data.records.unsettled[path] = previous.unsettled[path]
+                }
+                if sessions.isEmpty { data.records.pendingOffice = previous.pendingOffice }
                 publish(data)
             }
             store.markReadOnly(String(localized: "Cicero couldn’t confirm the save. Check the disk and reopen Cicero before making more changes."))
@@ -300,7 +305,8 @@ extension ActivationRunner {
                                         failed: Array(failed.union(untilQuit).union(sessions.keys)),
                                         message: String(localized: "Couldn’t back up the setup. Check disk space and permissions."))
             }
-            let refused = await engine.registerAndConfirm(Array(untilQuit), scope: .session)
+            let ready = await engine.cancelTurningOff(untilQuit)
+            let refused = ready ? await engine.registerAndConfirm(Array(untilQuit), scope: .session) : untilQuit
             failed.formUnion(refused)
             on.formUnion(untilQuit.subtracting(refused))
             let release = sessions.compactMap { $0.value.isSubset(of: on) ? $0.key : nil }
@@ -313,13 +319,18 @@ extension ActivationRunner {
             on.subtract(undo.subtracting(stillOn))
             failed.formUnion(stillOn)
             var latest = current()
+            let prior = latest.records
+            let activated = on.intersection(untilQuit)
             for path in released { latest.records.temporary[path] = nil }
             let session = ActivationEngine.currentSession()
-            for path in on.intersection(untilQuit) {
+            for path in activated {
+                latest.records.unsettled[path] = nil
                 latest.records.temporary[path] = TemporaryRecord(scope: .untilQuit, session: session)
             }
-            if !(await persist(latest, store: store, current: current, publish: publish)) {
-                return ActivationResult(records: current().records, succeeded: on.count,
+            if !(await persist(latest, store: store, current: current, publish: publish, previous: prior, sessions: activated.union(released))) {
+                _ = await engine.endSessionRegistrations(Array(activated.subtracting(prior.temporary.keys)))
+                _ = await engine.registerAndConfirm(Array(released), scope: .session)
+                return ActivationResult(records: current().records, succeeded: result.confirmedOn.count,
                                         failed: Array(failed.union(untilQuit).union(sessions.keys)), message: store.readOnlyMessage)
             }
         } else if !outcome.saved { failed.formUnion(untilQuit); failed.formUnion(sessions.keys) }
