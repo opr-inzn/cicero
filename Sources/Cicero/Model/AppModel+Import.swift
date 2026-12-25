@@ -406,88 +406,90 @@ extension AppModel {
             #endif
             let found = scanned ?? model.library
             let previousLibrary = model.library
-            let baseData = model.data
-            let revision = model.dataRevision
-            let locations = model.locations
-            let placed = installed.placed
-            let newPaths = installed.new
-            let currentGroupRevision = model.groupRevision
-            let setsKey = SidebarSection.sets.key
-            let tagsKey = SidebarSection.tags.key
-            let classificationsKey = SidebarSection.classifications.key
-            #if CICERO_MEASURE
-            let applyMeasure = Measurements.begin("import.apply")
-            #endif
-            let applied = await Task.detached(priority: .userInitiated) {
-                var copiedPaths: [String: String] = [:]
-                copiedPaths.reserveCapacity(placed.count)
-                for file in files { if let copy = placed[file.source] { copiedPaths[file.path] = copy } }
-                let copiedInOn = Set(on.compactMap { placed[$0] })
-                var updated = baseData
-                var (result, rawFaces) = LibraryImport.apply(imported, choices: choices, to: &updated, library: found,
-                                                             paths: copiedPaths, copiedInOn: copiedInOn)
-                result.fonts = newPaths.count
-                result.notCopied = installed.failed.count
-                if result.sets + result.applicationSets + result.smartSets > 0 { updated.sidebar.hidden.remove(setsKey) }
-                if result.tags > 0 { updated.sidebar.hidden.remove(tagsKey) }
-                if result.classifiedFamilies > 0 { updated.sidebar.hidden.remove(classificationsKey) }
-                let copies = Set(placed.values)
-                let faces = rawFaces.map { $0.copy(among: copies) }
-                let takingOver = Set(stale.compactMap { placed[$0] }).subtracting(faces.map(\.face.path))
-                let more = takingOver.isEmpty ? []
-                    : found.families.flatMap(\.faces).filter { takingOver.contains($0.face.path) && $0.canActivate }
-                let hasGroupChange = updated.foundryOverrides != baseData.foundryOverrides
-                    || updated.foundryRenames != baseData.foundryRenames
-                    || updated.classifications != baseData.classifications
-                    || updated.classificationOverrides != baseData.classificationOverrides
-                    || updated.classificationRenames != baseData.classificationRenames
-                    || updated.showSystemFonts != baseData.showSystemFonts
-                    || updated.showCreativeCloudFonts != baseData.showCreativeCloudFonts
-                let tagDots = AppModel.computeTagDots(for: updated)
-                let changes = scanned.map { $0.activationChanges(since: previousLibrary, locations: locations) }
-                return (updated: updated, result: result, faces: faces, more: more,
-                        hasGroupChange: hasGroupChange, tagDots: tagDots, changes: changes)
-            }.value
-            #if CICERO_MEASURE
-            applyMeasure.end(detail: "\(applied.result.sets) sets")
-            #endif
-            let nextGroupRevision = applied.hasGroupChange ? currentGroupRevision &+ 1 : currentGroupRevision
-            let preparedScan = if let scanned {
-                await model.prepare(scanned, data: applied.updated, nextGroupRevision: nextGroupRevision)
-            } else {
-                nil as AppModel.PreparedScan?
+            while !model.store.isReadOnly {
+                let baseData = model.data
+                let revision = model.dataRevision
+                let locations = model.locations
+                let placed = installed.placed
+                let newPaths = installed.new
+                let currentGroupRevision = model.groupRevision
+                let setsKey = SidebarSection.sets.key
+                let tagsKey = SidebarSection.tags.key
+                let classificationsKey = SidebarSection.classifications.key
+                #if CICERO_MEASURE
+                let applyMeasure = Measurements.begin("import.apply")
+                #endif
+                let applied = await Task.detached(priority: .userInitiated) {
+                    var copiedPaths: [String: String] = [:]
+                    copiedPaths.reserveCapacity(placed.count)
+                    for file in files { if let copy = placed[file.source] { copiedPaths[file.path] = copy } }
+                    let copiedInOn = Set(on.compactMap { placed[$0] })
+                    var updated = baseData
+                    var (result, rawFaces) = LibraryImport.apply(imported, choices: choices, to: &updated, library: found,
+                                                                 paths: copiedPaths, copiedInOn: copiedInOn)
+                    result.fonts = newPaths.count
+                    result.notCopied = installed.failed.count
+                    if result.sets + result.applicationSets + result.smartSets > 0 { updated.sidebar.hidden.remove(setsKey) }
+                    if result.tags > 0 { updated.sidebar.hidden.remove(tagsKey) }
+                    if result.classifiedFamilies > 0 { updated.sidebar.hidden.remove(classificationsKey) }
+                    let copies = Set(placed.values)
+                    let faces = rawFaces.map { $0.copy(among: copies) }
+                    let takingOver = Set(stale.compactMap { placed[$0] }).subtracting(faces.map(\.face.path))
+                    let more = takingOver.isEmpty ? []
+                        : found.families.flatMap(\.faces).filter { takingOver.contains($0.face.path) && $0.canActivate }
+                    let hasGroupChange = updated.foundryOverrides != baseData.foundryOverrides
+                        || updated.foundryRenames != baseData.foundryRenames
+                        || updated.classifications != baseData.classifications
+                        || updated.classificationOverrides != baseData.classificationOverrides
+                        || updated.classificationRenames != baseData.classificationRenames
+                        || updated.showSystemFonts != baseData.showSystemFonts
+                        || updated.showCreativeCloudFonts != baseData.showCreativeCloudFonts
+                    let tagDots = AppModel.computeTagDots(for: updated)
+                    let changes = scanned.map { $0.activationChanges(since: previousLibrary, locations: locations) }
+                    return (updated: updated, result: result, faces: faces, more: more,
+                            hasGroupChange: hasGroupChange, tagDots: tagDots, changes: changes)
+                }.value
+                #if CICERO_MEASURE
+                applyMeasure.end(detail: "\(applied.result.sets) sets")
+                #endif
+                let nextGroupRevision = applied.hasGroupChange ? currentGroupRevision &+ 1 : currentGroupRevision
+                let preparedScan = if let scanned {
+                    await model.prepare(scanned, data: applied.updated, nextGroupRevision: nextGroupRevision)
+                } else {
+                    nil as AppModel.PreparedScan?
+                }
+                guard model.dataRevision == revision else { continue }
+                var result = applied.result
+                let faces = applied.faces, more = applied.more
+                #if CICERO_MEASURE
+                let publishMeasure = Measurements.begin("import.publish")
+                #endif
+                var updated = applied.updated
+                updated.sidebar.mergeImportChanges(from: baseData.sidebar, current: model.data.sidebar)
+                model.applyImported(data: updated, scanned: scanned, prepared: preparedScan,
+                                    changes: applied.changes, tagDots: applied.tagDots, hasGroupChange: applied.hasGroupChange)
+                let targets = Set((faces + more).map(\.face.path))
+                let leftovers = choices.removeCopies && scanned != nil ? imported.leftoverCopyOrigins : [:]
+                let plan = await ActivationRunner.importPlan(targets: targets, outgoing: activeOutgoing, placed: placed, leftovers: leftovers, known: Set(prepared.read))
+                let outcome = await model.applyWanted(plan.wishes, cleanup: plan.cleanup)
+                guard let outcome else { return }
+                if !outcome.result.failed.isEmpty || !plan.skipped.isEmpty {
+                    model.showToast(String(localized: "Some fonts couldn’t be switched to the new copies. Their originals were kept."))
+                }
+                if !plan.wishes.isEmpty { model.rescanQuietly() }
+                #if CICERO_MEASURE
+                publishMeasure.end(detail: "\(found.families.count) families")
+                let publishFrame = Measurements.begin("import.publish.frame")
+                DispatchQueue.main.async {
+                    publishFrame.end(detail: "\(found.families.count) families")
+                    Measurements.flush()
+                }
+                #endif
+                result.activated = outcome.result.confirmedOn.count
+                result.removedCopies = outcome.cleaned.count
+                summary = result
+                break
             }
-            var result = applied.result
-            let faces = applied.faces, more = applied.more
-            #if CICERO_MEASURE
-            let publishMeasure = Measurements.begin("import.publish")
-            #endif
-            guard model.dataRevision == revision, model.data == baseData else {
-                model.showToast(String(localized: "The setup changed during import. The copies were kept. Import again to finish."))
-                return
-            }
-            model.applyImported(data: applied.updated, scanned: scanned, prepared: preparedScan,
-                                changes: applied.changes, tagDots: applied.tagDots, hasGroupChange: applied.hasGroupChange)
-            let targets = Set((faces + more).map(\.face.path))
-            let leftovers = choices.removeCopies && scanned != nil ? imported.leftoverCopyOrigins : [:]
-            let plan = await ActivationRunner.importPlan(targets: targets, outgoing: activeOutgoing, placed: placed, leftovers: leftovers)
-            let outcome = await model.applyWanted(plan.wishes, cleanup: plan.cleanup)
-            guard let outcome else { return }
-            if !outcome.result.failed.isEmpty || !plan.skipped.isEmpty {
-                model.showToast(String(localized: "Some fonts couldn’t be switched to the new copies. Their originals were kept."))
-            }
-            if !plan.wishes.isEmpty { model.rescanQuietly() }
-            #if CICERO_MEASURE
-            publishMeasure.end(detail: "\(found.families.count) families")
-            let publishFrame = Measurements.begin("import.publish.frame")
-            DispatchQueue.main.async {
-                publishFrame.end(detail: "\(found.families.count) families")
-                Measurements.flush()
-            }
-            #endif
-            result.activated = outcome.result.confirmedOn.count
-            result.removedCopies = outcome.cleaned.count
-            summary = result
         }
         return summary
     }

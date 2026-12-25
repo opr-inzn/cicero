@@ -704,6 +704,12 @@ public struct CustomCharacterSet: Codable, Hashable, Identifiable, Sendable {
 }
 
 public struct SidebarPreferences: Codable, Equatable, Sendable {
+    public mutating func mergeImportChanges(from previous: Self, current: Self) {
+        let revealed = previous.hidden.subtracting(hidden)
+        self = current
+        hidden.subtract(revealed)
+    }
+
     public var hidden: Set<String> = []
     public var collapsed: Set<String> = ["foundries", "characterSets", "charsetgroup.unicode", "charsetgroup.google"]
     public var expanded: Set<String> = []

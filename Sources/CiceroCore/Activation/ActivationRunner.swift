@@ -4,6 +4,7 @@ public enum ActivationCleanup: Hashable, Sendable {
     case installed(path: String, origin: String)
     case failedInstall(path: String, source: String)
     case move(source: String, destination: String)
+    case leftover(path: String, origin: String, destination: String)
     case handoff(path: String, origin: String, destination: String)
 }
 
@@ -117,6 +118,13 @@ extension ActivationEngine {
                       Self.removeVerifiedDuplicate(path, keeping: source) else { continue }
             case let .move(source, destination):
                 guard result.confirmedOn.contains(destination), Self.removeVerifiedDuplicate(source, keeping: destination) else { continue }
+            case let .leftover(path, origin, destination):
+                guard result.confirmedOff.contains(path), let entry = pending[path], entry.volumeUUID != nil,
+                      Self.matchesUnsettledSource(path, entry: entry), !registrar.isActive(Self.url(path)),
+                      pending[origin]?.handoff != true || result.confirmedOff.contains(origin),
+                      pending[destination]?.wantOn != true || (result.confirmedOn.contains(destination)
+                          && registrar.isActive(Self.url(result.records.office[destination]?.path ?? destination), scope: .persistent)),
+                      Self.trashVerifiedDuplicate(path, keeping: destination, trash: didTrash) else { continue }
             case let .handoff(path, origin, destination):
                 guard result.confirmedOff.contains(origin), result.confirmedOn.contains(destination),
                       let from = pending[origin], from.handoff, from.after.contains(destination), from.volumeUUID != nil,
@@ -250,11 +258,11 @@ extension ActivationRunner {
 
 extension ActivationRunner {
     @concurrent
-    public static func importPlan(targets: Set<String>, outgoing: Set<String>, placed: [String: String], leftovers: [String: String] = [:]) async
+    public static func importPlan(targets: Set<String>, outgoing: Set<String>, placed: [String: String], leftovers: [String: String] = [:], known: Set<String> = []) async
         -> (wishes: [String: UnsettledEntry], cleanup: [ActivationCleanup], skipped: Set<String>) {
         var wishes = await UnsettledEntry.capture(targets, wantOn: true)
         var cleanup: [ActivationCleanup] = [], skipped = Set<String>()
-        let origins = outgoing.union(leftovers.values).subtracting(targets)
+        let origins = outgoing.subtracting(targets)
         for (path, var entry) in await UnsettledEntry.capture(origins, wantOn: false) {
             guard let target = placed[path], targets.contains(target), path != target else {
                 skipped.insert(path)
@@ -265,8 +273,14 @@ extension ActivationRunner {
             wishes[path] = entry
         }
         for (path, origin) in leftovers where FontFormat.isFontFile(path) {
-            guard let target = wishes[origin]?.after.first, !targets.contains(path) else { continue }
-            cleanup.append(.handoff(path: path, origin: origin, destination: target))
+            guard !skipped.contains(origin), !targets.contains(path),
+                  let target = placed[origin] ?? (known.contains(origin) ? origin : nil),
+                  path != target, ActivationEngine.isIdenticalCopy(path, of: target),
+                  OfficeCopy.volumeUUID(for: target) != nil else { continue }
+            let entry = UnsettledEntry.capture(path, wantOn: false, after: targets.contains(target) ? [target] : [])
+            guard entry.volumeUUID != nil else { continue }
+            if wishes[path] == nil { wishes[path] = entry }
+            cleanup.append(.leftover(path: path, origin: origin, destination: target))
         }
         return (wishes, cleanup, skipped)
     }
