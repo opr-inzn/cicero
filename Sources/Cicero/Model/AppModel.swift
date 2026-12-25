@@ -615,8 +615,7 @@ final class AppModel {
             if reassembling { await model.engine.finishLibraryMove(libraryPath: model.data.fontLibraryPath, records: model.data.records) }
             model.data.records = await model.engine.reconcileTemporary(model.data.records)
             if renaming { await model.moveFormerInactiveFolders() }
-            await model.engine.finishTurningOff()
-            model.engine.recoverStagingLeftovers()
+            await model.engine.finishInterruptedImports()
             var settled = false
             if !model.data.records.unsettled.isEmpty || model.data.records.pendingOffice != nil || model.data.records.officePreference != nil {
                 settled = await model.settlePendingOnLaunch()

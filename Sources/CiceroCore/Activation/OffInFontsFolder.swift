@@ -5,29 +5,10 @@ import Synchronization
 extension ActivationEngine {
     static let offBatchSize = 20
 
-    private static let disabling = DispatchGroup()
-    private static let keptOff = Mutex<[String: Int]>([:])
-
-    static func letGoOfKeptOff(_ paths: some Sequence<String>) {
-        keptOff.withLock { kept in
-            for path in paths {
-                if let count = kept[path] { kept[path] = count > 1 ? count - 1 : nil }
-            }
-        }
-    }
-
-    static func stopKeepingOff(_ paths: some Sequence<String>) {
-        keptOff.withLock { kept in for path in paths { kept[path] = nil } }
-    }
-
     @discardableResult
     func cancelTurningOff(_ paths: some Sequence<String>) async -> Bool {
         let targets = Set(paths)
         guard !targets.isEmpty else { return true }
-        Self.stopKeepingOff(targets)
-        await withCheckedContinuation { continuation in
-            Self.disabling.notify(queue: .global(qos: .userInitiated)) { continuation.resume() }
-        }
         let fm = FileManager.default
         var ok = true
         for list in turningOffLists {
@@ -51,7 +32,6 @@ extension ActivationEngine {
 
     var turningOffList: URL { locations.support.appendingPathComponent("turning-off.json", isDirectory: false) }
 
-    // One for each call: an import, a Replace and a Put Back can move files in at the same time.
     private func newTurningOffList() -> URL {
         locations.support.appendingPathComponent("turning-off-\(UUID().uuidString).json", isDirectory: false)
     }
@@ -440,6 +420,7 @@ extension ActivationEngine {
                                                              reason: "Copying fonts in")
         defer { ProcessInfo.processInfo.endActivity(activity) }
         let fm = FileManager.default
+        guard installsIntoFontLibrary, let libraryRoot = fontLibrary else { return ([:], [], files) }
         var plan = precomputed.map { revalidatePlan($0, files: files) } ?? copyPlan(files)
         if let first, let source = precomputed?.toCopy.first?.path,
            plan.toCopy.first?.path == source, Self.isIdenticalCopy(first, of: source) {
@@ -449,19 +430,11 @@ extension ActivationEngine {
         let total = plan.toCopy.count
         var placed = plan.inAlready
         var new = first.map { [$0] } ?? []
-        var intoFontsFolderSoFar: [TurningOffEntry] = []
-        var lookedAt = TurnOffAgain()
-        var lastLook = ContinuousClock.now
-        var again: [String: (destination: String, source: String)] = [:]
         var done = 0
         var lastProgress = ContinuousClock.now
         if total > 0 { progress(0, total) }
 
-        let toLibrary = plan.toCopy.filter { $0.folder != locations.userFonts }
-        let toFontsFolder = plan.toCopy.filter { $0.folder == locations.userFonts }
-
-        if !toLibrary.isEmpty, !Task.isCancelled {
-            let libraryRoot = fontLibrary ?? locations.defaultFontLibrary
+        if !plan.toCopy.isEmpty, !Task.isCancelled {
             let libStaging = libraryRoot.appendingPathComponent(Self.movingPrefix + UUID().uuidString, isDirectory: true)
             let libNote = movingNotes.appendingPathComponent(UUID().uuidString + ".json", isDirectory: false)
             let token = UUID().uuidString
@@ -473,7 +446,7 @@ extension ActivationEngine {
             } else { _ = Self.removeIfEmpty(libStaging.path) }
             defer { if let stagingDir { cleanStagingDirectory(stagingDir.path, token: token, note: libNote) } }
             var groups: [(folder: URL, paths: [String])] = [], groupIndex: [String: Int] = [:]
-            for (path, folder) in toLibrary {
+            for (path, folder) in plan.toCopy {
                 let key = Self.nameKey(folder.path)
                 if let idx = groupIndex[key] { groups[idx].paths.append(path) }
                 else { groupIndex[key] = groups.count; groups.append((folder, [path])) }
@@ -523,126 +496,11 @@ extension ActivationEngine {
             }
         }
 
-        func recordMoved(_ moved: [String: String], sourceOf: (String) -> String?) {
-            for (staged, destination) in moved {
-                guard let source = sourceOf(staged) else { continue }
-                placed[source] = destination; new.append(destination)
-                if let entry = TurningOffEntry.capture(destination) {
-                    intoFontsFolderSoFar.append(entry)
-                    Self.keptOff.withLock { $0[destination, default: 0] += 1 }
-                }
-            }
-        }
-        var runStaging: URL?, extraStagingDirs: [URL] = []
-        if !toFontsFolder.isEmpty, !Task.isCancelled {
-            let folder = locations.support.appendingPathComponent("Staging", isDirectory: true)
-                .appendingPathComponent(UUID().uuidString, isDirectory: true)
-            if (try? fm.createDirectory(at: folder, withIntermediateDirectories: true)) != nil {
-                runStaging = folder
-                var usedInRun = Set<String>(), collisionIndex = 0, batchesSinceLook = 0
-                for start in stride(from: 0, to: toFontsFolder.count, by: Self.offBatchSize) {
-                    if Task.isCancelled { break }
-                    if batchesSinceLook >= 2, ContinuousClock.now - lastLook > Self.lookAgainEvery {
-                        await turnOffAgain(intoFontsFolderSoFar, state: &lookedAt); lastLook = .now; batchesSinceLook = 0
-                    }
-                    if start > 0 || done > 0 { progress(done, total) }
-                    let slice = Array(toFontsFolder[start..<min(start + Self.offBatchSize, toFontsFolder.count)])
-                    var stagePlan: [(source: String, staged: URL, destination: String)] = []
-                    stagePlan.reserveCapacity(slice.count)
-                    for (path, dir) in slice {
-                        let name = (path as NSString).lastPathComponent, same = dir.appendingPathComponent(name, isDirectory: false).path
-                        let staged: URL
-                        if usedInRun.insert(Self.nameKey(name)).inserted {
-                            staged = folder.appendingPathComponent(name, isDirectory: false)
-                        } else {
-                            collisionIndex += 1
-                            let sub = folder.appendingPathComponent(String(collisionIndex), isDirectory: true)
-                            guard (try? fm.createDirectory(at: sub, withIntermediateDirectories: true)) != nil else { continue }
-                            extraStagingDirs.append(sub); staged = sub.appendingPathComponent(name, isDirectory: false)
-                        }
-                        stagePlan.append((path, staged, same))
-                    }
-                    // Copied into Cicero's staging folder first and moved in from there, so a Fonts folder never has half a file.
-                    let stagedResults: [(source: String, staged: String, destination: String)?] = stagePlan.concurrentMap { item in
-                        do {
-                            try FileManager.default.copyItem(at: Self.realFile(Self.url(item.source)), to: item.staged)
-                            // Without the original's quarantine tag: with it, fontworker opens the quarantine database for each file it reads (and fails), so slowly that fontd reads the Fonts folder again and again.
-                            removexattr(item.staged.path, "com.apple.quarantine", 0)
-                            return (item.source, item.staged.path, item.destination)
-                        } catch { return nil }
-                    }
-                    var intoFontsFolder: [String: String] = [:], sources: [String: String] = [:]
-                    for result in stagedResults.compactMap({ $0 }) {
-                        intoFontsFolder[result.staged] = result.destination; sources[result.staged] = result.source
-                    }
-                    let moved = await moveIntoFontsFolderOff(intoFontsFolder, preservingDateAdded: false)
-                    recordMoved(moved.placed) { sources[$0] }
-                    for staged in moved.failed { if let source = sources[staged], let destination = intoFontsFolder[staged] { again[staged] = (destination, source) } }
-                    batchesSinceLook += 1; done += slice.count
-                }
-            }
-        }
-        if !again.isEmpty, !Task.isCancelled {
-            var patient = self
-            patient.confirmationWait = max(confirmationWait, Self.retryWait)
-            let moved = await patient.moveIntoFontsFolderOff(again.mapValues(\.destination), preservingDateAdded: false, cancellable: true)
-            recordMoved(moved.placed) { again[$0]?.source }
-        }
-        for (staged, item) in again where Self.exists(staged) {
-            discardStagingCopy(staged, keeping: item.source)
-        }
-        for dir in extraStagingDirs { _ = Self.removeIfEmpty(dir.path) }
-        if let runStaging { _ = Self.removeIfEmpty(runStaging.path) }
-        // In a task of its own, also once cancelled, as the copies stay: in a cancelled task the waits would be cut short.
-        let cancelled = Task.isCancelled
-        if !intoFontsFolderSoFar.isEmpty {
-            let engine = self, entries = intoFontsFolderSoFar, earlier = lookedAt
-            await Task {
-                var lookedAt = earlier
-                await engine.turnOffAtLast(entries, state: &lookedAt, cancelled: cancelled)
-            }.value
-        }
         for (path, original) in plan.sameAs { if let copy = placed[original] { placed[path] = copy } }
         if total > 0 { progress(total, total) }
         var seen = Set<String>()
         let failed = Task.isCancelled ? [] : files.filter { placed[$0] == nil && seen.insert($0).inserted }
         return (placed, new, failed)
-    }
-
-    static let retryWait: Duration = .seconds(10)
-
-    static let lookAgainEvery: Duration = .seconds(10)
-    static let lookingAtMost = 500
-    static let registeringAgainAtMost = 3
-    static let lastLookAtMost: Duration = .seconds(120)
-    static let cancelledLastLookAtMost: Duration = .seconds(15)
-    static let watchAfterwards: Duration = .seconds(180)
-
-    struct TurnOffAgain: Sendable {
-        var settled = Set<String>()
-        var confirmedOff = Set<String>()
-        var tries: [String: Int] = [:]
-    }
-
-    func turnOffAtLast(_ entries: [TurningOffEntry], state: inout TurnOffAgain, cancelled: Bool = false) async {
-        state.confirmedOff.removeAll(keepingCapacity: true)
-        let limit = cancelled ? Self.cancelledLastLookAtMost : Self.lastLookAtMost
-        let deadline = ContinuousClock.now + limit
-        while await turnOffAgain(entries, state: &state, atMost: .max) > 0, ContinuousClock.now < deadline, !Task.isCancelled {
-            do { try await Task.sleep(for: .seconds(3)) } catch { break }
-        }
-        let engine = self, settled = state
-        // A busy fontd can take a copy in after it was turned off and forget that it's off, also after a last look that found nothing.
-        Task.detached(priority: .utility) {
-            var state = settled
-            let end = ContinuousClock.now + Self.watchAfterwards
-            while ContinuousClock.now < end {
-                try? await Task.sleep(for: .seconds(10))
-                state.confirmedOff.removeAll(keepingCapacity: true)
-                await engine.turnOffAgain(entries, state: &state, atMost: .max)
-            }
-            Self.letGoOfKeptOff(entries.map(\.path))
-        }
     }
 
     func isListedOff(_ path: String, in off: Set<String>, prefix: String, aliases: [String]) -> Bool {
@@ -652,52 +510,6 @@ extension ActivationEngine {
             return aliases.contains { off.contains($0 + tail) }
         }
         return LibraryScanner.linkedPaths(path).contains(where: off.contains)
-    }
-
-    @discardableResult
-    func turnOffAgain(_ entries: [TurningOffEntry], state: inout TurnOffAgain, atMost: Int = Self.lookingAtMost) async -> Int {
-        let kept = Self.keptOff.withLock { $0 }
-        guard !kept.isEmpty else { return 0 }
-        let off = registrar.offFontPaths()
-        let prefix = locations.userFonts.path + "/", aliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
-        var unlisted: [TurningOffEntry] = []
-        for entry in entries {
-            let path = entry.path
-            guard kept[path] != nil, !state.settled.contains(path), !state.confirmedOff.contains(path) else { continue }
-            switch entry.diskMatch() {
-            case .absent, .replaced: state.settled.insert(path); continue
-            case .unreadable: continue
-            case .matches: break
-            }
-            if isListedOff(path, in: off, prefix: prefix, aliases: aliases), !registrar.isActive(Self.url(path), scope: .persistent) {
-                state.confirmedOff.insert(path); continue
-            }
-            unlisted.append(entry)
-            if unlisted.count >= atMost { break }
-        }
-        guard !unlisted.isEmpty else { return 0 }
-        let on = unlisted.filter { registrar.isActive(Self.url($0.path), scope: .persistent) }
-        let onSet = Set(on.map(\.path))
-        var unregistered: [TurningOffEntry] = []
-        for entry in unlisted where !off.isEmpty && !onSet.contains(entry.path) {
-            let tries = state.tries[entry.path, default: 0]
-            if tries < Self.registeringAgainAtMost { state.tries[entry.path] = tries + 1; unregistered.append(entry) }
-            else { state.settled.insert(entry.path) }
-        }
-        // Turning off a file macOS doesn't have doesn't stick, so it's registered first.
-        let stillMatchingUnreg = unregistered.filter { $0.diskMatch() == .matches }
-        let taken = stillMatchingUnreg.isEmpty ? Set<String>() : await Set(stillMatchingUnreg.map(\.path)).subtracting(registerAndConfirm(stillMatchingUnreg.map(\.path), scope: .persistent))
-        // An On waits for any disable that already took its snapshot.
-        Self.disabling.enter()
-        defer { Self.disabling.leave() }
-        let stillKept = Self.keptOff.withLock { $0 }
-        let turningOff = (on + stillMatchingUnreg.filter { taken.contains($0.path) }).filter {
-            stillKept[$0.path] != nil && $0.diskMatch() == .matches
-        }
-        guard !turningOff.isEmpty else { return stillMatchingUnreg.count }
-        let stillOn = await registrar.setEnabled(turningOff.map { Self.url($0.path) }, false)
-        state.settled.formUnion(stillMatchingUnreg.map(\.path).filter { taken.contains($0) && !stillOn.contains($0) })
-        return on.count + stillMatchingUnreg.count
     }
 
     static func identicalFile(to path: String, named name: String, in folder: URL) -> String? {
@@ -716,6 +528,12 @@ extension ActivationEngine {
         guard UserDataStore.writeAtomically(encoded, to: list, in: locations.support, syncDirectory: true) else {
             throw CocoaError(.fileWriteUnknown)
         }
+    }
+
+    @concurrent
+    public func finishInterruptedImports() async {
+        await finishTurningOff()
+        recoverStagingLeftovers()
     }
 
     public func finishTurningOff() async {
