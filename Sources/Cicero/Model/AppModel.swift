@@ -175,7 +175,11 @@ final class AppModel {
 
     // MARK: Navigation
 
+    @ObservationIgnored var releaseFocus: ((_ onlyText: Bool) -> Void)?
     var selection: SidebarItem? = .all {
+        willSet {
+            if newValue != selection { releaseFocus?(newValue != nil && (newValue == .problems) == (selection == .problems)) }
+        }
         didSet {
             if selection != nil, similarFamilyID != nil { similarFamilyID = nil }
             if selection != nil, documentList != nil { documentList = nil }
@@ -220,6 +224,7 @@ final class AppModel {
         return (family, face)
     }
     var openFamilyID: String? {
+        willSet { if newValue != openFamilyID { releaseFocus?(true) } }
         didSet {
             // The page cleans up the saved texts of styles its family doesn't have: opened half read, it would delete those of the styles still to come.
             if let id = openFamilyID, isStillReading(id) {
