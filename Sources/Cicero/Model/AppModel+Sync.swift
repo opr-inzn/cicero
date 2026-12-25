@@ -7,7 +7,7 @@ extension SyncFlow.Indicator {
     func title(in path: String) -> String {
         switch self {
         case .fonts: String(localized: "Fonts not downloaded")
-        case .checking: String(localized: "Checking for changes")
+        case .checking: String(localized: "Checking for changes…")
         case .synced: String(localized: "Synced")
         case .syncing: String(localized: "Syncing…")
         case .waiting: String(localized: "Waiting to sync")
@@ -265,14 +265,15 @@ extension AppModel: SyncHost {
     private func checkForSyncChanges() {
         guard syncOn, sync.ready else { return }
         syncCheck?.cancel()
-        sync.checking = true
         let start = ContinuousClock.now
         syncCheck = Task { [weak self] in
-            for seconds in [0, 5, 15, 30, 45, 60] {
-                do { try await Task.sleep(until: start + .seconds(seconds), clock: .continuous) } catch { return }
-                guard let self, !Task.isCancelled, syncOn, sync.checking else { return }
-                if seconds == 60 { sync.checking = false }
-                Task { await self.runSync(.exchange) }
+            await self?.sync.checkForChanges(waitUntil: { seconds in
+                try await Task.sleep(until: start + .seconds(seconds), clock: .continuous)
+            }) {
+                Task { [weak self] in
+                    guard let self, self.syncOn else { return }
+                    await self.runSync(.exchange, quiet: true)
+                }
             }
         }
     }
@@ -291,7 +292,7 @@ extension AppModel: SyncHost {
         syncReady && job == nil && editingSmartSet == nil && editingApps == nil && editingCharacterSet == nil && textPrompt == nil && syncEditors.isEmpty
     }
 
-    func runSync(_ action: SyncFlow.Action) async {
+    func runSync(_ action: SyncFlow.Action, quiet: Bool = false) async {
         if syncOpening == nil {
             guard syncReady else { return }
             switch action {
@@ -303,7 +304,7 @@ extension AppModel: SyncHost {
         }
         let former = data.fontLibrary?.path
         let wasOn = syncOn, previous = syncStatus
-        await sync.run(action, on: self)
+        await sync.run(action, on: self, quiet: quiet)
         if wasOn != syncOn || syncOn && former != data.fontLibrary?.path {
             watchSync()
             if syncOn || former != data.fontLibrary?.path { rescanQuietly() }

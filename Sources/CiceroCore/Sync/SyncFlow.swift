@@ -276,7 +276,18 @@ extension UserData {
         (on, status, question, damaged) = (false, .off, nil, [:])
     }
 
-    public func run(_ request: Action, on host: any SyncHost) async {
+    public func checkForChanges(waitUntil: (Int) async throws -> Void, exchange: () -> Void) async {
+        guard on, !Task.isCancelled else { return }
+        checking = true
+        for seconds in [0, 5, 15, 30, 45, 60] {
+            do { try await waitUntil(seconds) } catch { return }
+            guard !Task.isCancelled, on else { return }
+            if seconds == 15 { checking = false }
+            exchange()
+        }
+    }
+
+    public func run(_ request: Action, on host: any SyncHost, quiet: Bool = false) async {
         guard ready, let service, !busy else { retry = true; return }
         if blocked && host.canApplySync { blocked = false }
         if blocked && !automatic && request == .exchange && on { retry = false; return }
@@ -326,8 +337,8 @@ extension UserData {
             question = nil
             result = await service.recover(current, in: url, at: date, appPath: appPath)
         case .exchange:
-            beginProgress()
-            defer { endProgress() }
+            if !quiet { beginProgress() }
+            defer { if !quiet { endProgress() } }
             let exchange = await service.exchange(current, in: url, sendsLargeDeletion: choice == true, at: date, appPath: appPath)
             guard ready else { return }
             let others = await service.computers
