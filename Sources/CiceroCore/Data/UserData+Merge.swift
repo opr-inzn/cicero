@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 extension UserData {
@@ -187,14 +188,27 @@ extension UserData {
         for set in other.sets {
             for step in other.ancestorIDs(ofSet: set.id).compactMap({ theirs[$0] }) + [set] where ids[step.id] == nil {
                 let parent = step.parentID.flatMap { ids[$0] }
-                let index = sets.firstIndex { $0.id == step.id } ?? sets.firstIndex {
-                    !taken.contains($0.id) && $0.parentID == parent && $0.name == step.name && Set($0.apps.map(\.bundleID)) == Set(step.apps.map(\.bundleID))
+                let apps = Set(step.apps.map(\.bundleID))
+                let sameID = sets.firstIndex { $0.id == step.id }
+                let compatible = sameID.flatMap { index in
+                    let links = sets[index].apps
+                    return links.isEmpty || apps.isEmpty || Set(links.map(\.bundleID)) == apps ? index : nil
+                }
+                let index = compatible ?? sets.firstIndex {
+                    !taken.contains($0.id) && $0.parentID == parent && $0.name == step.name && Set($0.apps.map(\.bundleID)) == apps
                 }
                 guard let index else {
                     var new = step
+                    if sameID != nil {
+                        let key = step.id.uuidString + apps.sorted().joined(separator: "\0")
+                        let digest = SHA256.hash(data: Data(key.utf8))
+                        new.id = digest.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
+                        while taken.contains(new.id) || sets.contains(where: { $0.id == new.id }) { new.id = UUID() }
+                    }
                     new.parentID = parent
                     sets.append(new)
-                    ids[step.id] = step.id
+                    ids[step.id] = new.id
+                    taken.insert(new.id)
                     continue
                 }
                 taken.insert(sets[index].id)
