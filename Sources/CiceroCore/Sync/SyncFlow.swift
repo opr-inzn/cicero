@@ -261,6 +261,8 @@ extension UserData {
                         exchanged()
                     }
                     acceptedUpload = uploadID
+                    await service?.finishRemovals(in: library, accepted: uploadID)
+                    guard !Task.isCancelled, version == revision, ready, on else { return }
                     let unknown = answer == nil && uploadID != nil && SyncPlace.providerName(for: library.path) != nil
                     sendingTimeout?.cancel()
                     sendingTimeout = nil
@@ -559,6 +561,14 @@ extension UserData {
             let exchange = await service.exchange(current, in: url, canApply: host.canApplySync, sendsLargeDeletion: choice == true, expected: question?.snapshot,
                                                   at: date, checkInAt: networkAvailable ? Date() : nil, appPath: appPath)
             guard ready else { return }
+            if exchange.status == .problem(.removed) {
+                on = false
+                status = exchange.status
+                question = nil
+                macs = []
+                uploadTask?.cancel()
+                return
+            }
             if exchange.wrote {
                 uploadTask?.cancel()
                 upload = UploadWait()

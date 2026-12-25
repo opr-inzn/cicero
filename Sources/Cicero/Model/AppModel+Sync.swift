@@ -612,6 +612,7 @@ extension AppModel {
         case .noAccess: return String(localized: "Can’t read Cicero’s Library. Allow access in System Settings → Privacy & Security → Files and Folders.")
         case .cantWrite: return String(localized: "Couldn’t save changes to Cicero’s Library. Check the free space and your access, then try again.")
         case .newerVersion: return String(localized: "Another Mac has a newer Cicero. Update Cicero here to keep syncing.")
+        case .removed: return String(localized: "This Mac was removed from sync.")
         case .needsJoin: return String(localized: "This Mac needs to join Cicero’s Library again.")
         case .notDownloaded: return String(localized: "Some files in “Cicero Sync” aren’t on this Mac yet. Download that folder in the Finder, then try again.")
         case .damagedFile: return String(localized: "A sync file is damaged. Open Cicero on your other Mac to repair it.")

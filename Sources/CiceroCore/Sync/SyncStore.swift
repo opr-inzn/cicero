@@ -7,6 +7,8 @@ public struct StoredSync: Codable, Sendable {
     var version = Self.currentVersion
     var library: UUID
     var isOn = true
+    var removedHere: Bool?
+    var retiring: [String: SyncFolder.Stamp]?
     var activeDisabled: Bool?
     var seenActive: [String: SyncStamp]?
     var needsJoin = false

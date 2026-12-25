@@ -412,6 +412,11 @@ extension SyncSession {
 }
 
 extension SyncSession {
+    mutating func removeMac(_ device: String) {
+        let stamp = tick(Date())
+        state.entries[SyncKey(text: "removed/" + device)] = SyncEntry(value: "1", stamp: stamp)
+    }
+
     mutating func setActive(_ values: [String: Bool], at date: Date) {
         let stamp = tick(date)
         for (style, on) in values {
