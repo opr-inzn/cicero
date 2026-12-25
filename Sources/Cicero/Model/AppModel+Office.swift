@@ -57,7 +57,8 @@ extension AppModel {
     }
 
     func settlePendingOnLaunch() async -> Bool {
-        guard let outcome = await applyWanted([:], recovering: true) else { return false }
+        await syncOpening?.value
+        guard !sync.frozen, let outcome = await applyWanted([:], recovering: true, intent: activeIntent) else { return false }
         if !outcome.result.message.isEmpty { showToast(outcome.result.message) }
         return true
     }

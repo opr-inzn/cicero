@@ -135,7 +135,8 @@ extension AppModel {
         performActivation(targets)
     }
 
-    func prepareActivation() async -> Bool {
+    func prepareActivation(copying: Bool = false) async -> Bool {
+        guard !sync.frozen || copying else { return false }
         guard await store.prepareForActivation() else {
             showToast(String(localized: "Couldn’t back up the setup. Check disk space and permissions."))
             return false
@@ -144,6 +145,7 @@ extension AppModel {
     }
 
     func applyWanted(_ wishes: [String: UnsettledEntry], cleanup: [ActivationCleanup] = [], recovering: Bool = false, intent: ActiveIntent? = nil) async -> ActivationOutcome? {
+        guard !sync.frozen else { return nil }
         let outcome = await ActivationRunner.run(wishes, store: store, engine: engine, current: { self.data },
                                                  publish: publishActivation, cleanup: cleanup, defaults: .standard, recovering: recovering, intent: intent)
         guard outcome.saved else {
@@ -154,6 +156,7 @@ extension AppModel {
     }
 
     func runWantedActivation(_ faces: [LibraryFace], intent: ActiveIntent?, named: [LibraryFace]? = nil, note: String? = nil) async -> ActivationResult {
+        if sync.frozen { return frozenResult(faces) }
         var result = await ActivationRunner.change(faces, on: true, named: named, intent: intent, store: store, engine: engine, current: { self.data }, publish: publishActivation)
         if result.failed.isEmpty {
             if let note { result.message += ". " + note }
@@ -161,7 +164,12 @@ extension AppModel {
         return result
     }
 
+    private func frozenResult(_ faces: [LibraryFace]) -> ActivationResult {
+        ActivationResult(records: data.records, succeeded: 0, failed: faces.map(\.face.path), message: String(localized: "This Mac was removed from sync."))
+    }
+
     func runWantedDeactivation(_ faces: [LibraryFace], intent: ActiveIntent?) async -> ActivationResult {
+        if sync.frozen { return frozenResult(faces) }
         let keys = Set(faces.map { SharedActivation.key($0.face) })
         if !data.records.sharedActivations.isEmpty {
             data.records.sharedActivations = data.records.sharedActivations.filter { $0.value.faces.isDisjoint(with: keys) }
@@ -178,14 +186,14 @@ extension AppModel {
         await ActivationRunner.install(paths, moving: moving, first: first, intent: activeIntent, store: store, engine: engine, current: { self.data }, publish: publishActivation)
     }
 
-    func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil) {
-        let intent = activeIntent
+    func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil, automatic: Bool = false) {
+        let intent = automatic ? nil : activeIntent?.including(faces)
         afterDownloading(faces.map(\.face.path).filter { data.records.office[$0] == nil }, to: .turnOn) { [self] in
             let operation = expect(faces, at: .on)
             enqueue { model in
                 let records = model.data.records
                 let result = await model.runWantedActivation(faces, intent: intent, named: named, note: note)
-                model.finish(result, operation: operation, undo: model.undo(restoring: named ?? faces, result: result, records: records, syncActive: true))
+                model.finish(result, operation: operation, undo: model.undo(restoring: named ?? faces, result: result, records: records, syncActive: !automatic))
             }
         }
     }
@@ -328,7 +336,7 @@ extension AppModel {
     }
 
     func performDeactivation(_ faces: [LibraryFace]) {
-        let intent = activeIntent
+        let intent = activeIntent?.including(faces)
         let (operation, changing) = expectDeactivated(faces)
         enqueue { model in
             let records = model.data.records
@@ -805,7 +813,7 @@ extension AppModel {
     }
 
     func turnOffSync() {
-        guard canStartSync, syncOn else { return }
+        guard canStartSync, syncOn || sync.frozen else { return }
         let current = data.fontLibrary?.url, folders = data.scannedFolders(), locations = locations
         let destination = locations.defaultFontLibrary
         sync.busy = true
@@ -817,7 +825,15 @@ extension AppModel {
                 let files = ActivationEngine.filesToMove(in: current, locations: locations)
                 return (usable, files.filter { FontFormat.fileExtensions.contains(($0 as NSString).pathExtension.lowercased()) }.count)
             }.value
-            guard current == data.fontLibrary?.url, syncOn else { sync.busy = false; return }
+            guard current == data.fontLibrary?.url, syncOn || sync.frozen else { sync.busy = false; return }
+            if sync.frozen {
+                sync.busy = false
+                guard available else { return showToast(String(localized: "Can’t reach the library folder. Connect it and try again.")) }
+                guard canStartSync, await finishShare(stopping: true), sync.frozen else { return }
+                if useDefault { useLibraryFolder(destination, copy: true, turnOff: true, direct: true) }
+                else { changeFontLibrary(copy: true, turnOff: true) }
+                return
+            }
             let alert = NSAlert()
             alert.messageText = String(localized: "Turn off sync on this Mac?")
             if !available {
@@ -846,7 +862,7 @@ extension AppModel {
 
     func changeFontLibrary(reconnect: Bool = false, sharedMove: Bool = false, copy: Bool = false, turnOff: Bool = false) {
         let sharing = reconnect || sharedMove || copy
-        guard librarySettingsAvailable, !syncBusy, syncOn == sharing, job == nil else { return }
+        guard librarySettingsAvailable, !syncBusy, (sync.frozen ? copy && turnOff : syncOn == sharing), job == nil else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
@@ -895,7 +911,7 @@ extension AppModel {
 
     func useLibraryFolder(_ url: URL, reconnect: Bool = false, sharedMove: Bool = false, copy: Bool = false, turnOff: Bool = false, direct: Bool = false, waiting: String? = nil) {
         let sharing = reconnect || sharedMove || copy
-        guard syncOn == sharing, !syncBusy, job == nil else { return }
+        guard (sync.frozen ? copy && turnOff : syncOn == sharing), !syncBusy, job == nil else { return }
         let current = data.fontLibrary?.url, folders = data.scannedFolders(), locations = locations
         sync.busy = true
         sharedPaused = true
@@ -983,6 +999,7 @@ extension AppModel {
                 if sharedMove || copy { return showToast(String(localized: "This folder already contains Cicero’s Library. Choose another one.")) }
                 let hasFonts = await Task.detached { current.map { !FileManager.default.fileExists(atPath: $0.path) || ActivationEngine.hasFontFiles(in: $0) } ?? false }.value
                 if reconnect, let problem = await sync.service?.checkFolder(shared) {
+                    if problem == .removed { freezeSharedLibrary() }
                     sync.status = .problem(problem)
                     if let message = syncMessage { showToast(message) }
                     return
@@ -1025,13 +1042,14 @@ extension AppModel {
             }) else { return }
             await enqueued { model in
                 guard model.job == nil, model.data.fontLibrary?.url == current else { return }
-                guard model.syncOn == sharing else { return }
+                guard (model.sync.frozen ? copy && turnOff : model.syncOn == sharing) else { return }
                 if sharedMove, let current, let problem = await model.sync.service?.checkFolder(current) {
+                    if problem == .removed { model.freezeSharedLibrary() }
                     model.sync.status = .problem(problem)
                     if let message = model.syncMessage { model.showToast(message) }
                     return
                 }
-                guard await model.prepareActivation() else { return }
+                guard await model.prepareActivation(copying: copy && turnOff) else { return }
                 guard progress?.isCancelled != true else { return }
                 let original = model.data.records
                 let engine = model.engine
@@ -1730,7 +1748,7 @@ extension AppModel {
     func keepOn(_ faces: [LibraryFace]) {
         let targets = faces.filter { $0.canActivate && !isExpected($0, at: .on) }
         guard !targets.isEmpty else { return }
-        performActivation(targets)
+        performActivation(targets, automatic: true)
     }
 
     private func keptFonts(in folders: [WatchedFolder]) -> [LibraryFace] {

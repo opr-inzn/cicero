@@ -5,13 +5,14 @@ extension AppModel {
     var activeIntent: ActiveIntent? {
         guard syncOn, activeSync, let service = sync.service, let root = sharedRoot else { return nil }
         return ActiveIntent { [weak self] edits, date in
-            guard let self, syncOn, activeSync, sharedRoot == root else { return }
+            guard let self, syncOn, activeSync, sharedRoot == root else { return false }
             sync.versionEdited()
             guard await service.publishActive(edits, at: date, root: root, current: data) else {
                 showToast(String(localized: "Couldn’t save the sync record. Check your disk space."))
-                return
+                return false
             }
             scheduleSync()
+            return true
         }
     }
 
@@ -25,6 +26,9 @@ extension AppModel {
             model.activeSync = enabled
             model.activePrompt = []
             model.heldActive = []
+            model.checkedActive = []
+            model.blockedActiveOff = false
+            model.pendingOffStyles = []
             model.scheduleSync()
         }
     }
@@ -35,51 +39,83 @@ extension AppModel {
         return String(localized: "another Mac")
     }
 
-    func followActive(approved: Bool = false, dismiss: Bool = false) {
-        guard syncOn, activeSync, scannedShared, !checkingActive, let root = sharedRoot, let service = sync.service else { return }
+    func followActive(approved: Bool = false, dismiss: Bool = false, retryOff: Bool = false) {
+        guard syncOn, activeSync, scannedShared, !checkingActive || dismiss || approved, let root = sharedRoot, let service = sync.service else { return }
         let answer = activePrompt
         checkingActive = enqueue { model in
             defer { model.checkingActive = false }
             let changes = await service.activeChanges
             guard model.syncOn, model.activeSync, model.sharedRoot == root else { return }
             if dismiss {
-                if await service.consumeActive(answer, root: root) { model.activePrompt = [] }
+                _ = await service.consumeActive(answer, root: root)
+                model.activePrompt = []
+                model.checkedActive = []
+                model.scheduleSync()
                 return
             }
+            if approved, !(await service.approveActive(answer, root: root)) { return }
             model.heldActive.formIntersection(changes)
             let pending = changes.filter { !model.heldActive.contains($0) }
-            guard !pending.isEmpty else {
-                model.hasActiveChanges = false
-                model.activePrompt = []
-                return
+            let scan = model.sharedScan
+            if !approved && !retryOff && model.activeScan == scan && model.checkedActive == Set(pending) { return }
+            model.blockedActiveOff = false
+            let requests = await service.unapprovedActive
+            let ask = !approved && !Set(model.activePrompt).isDisjoint(with: requests) || ActiveFont.asks(ActiveFont.families(requests), preference: model.data.asksBeforeActivatingMany)
+            model.activePrompt = ask ? requests : []
+            let excluded = Set(model.activePrompt)
+            let ready = pending.filter { !excluded.contains($0) }
+            guard await service.currentActive(ready, root: root), model.syncOn, model.activeSync, model.sharedRoot == root else { return }
+            let styles = Set(ready.filter { !$0.on }.map(\.style))
+            model.pendingOffStyles = styles
+            if !styles.isEmpty, !model.data.records.sharedActivations.isEmpty {
+                let previous = model.data.records
+                let waiting = model.data.records.cancelRestorations(styles)
+                for path in waiting {
+                    model.versionBlocks[path] = nil
+                    model.versionRetries[path] = nil
+                    model.versionOverrides[path] = nil
+                }
+                if previous != model.data.records, !(await model.saveSync()) { return }
             }
-            let scan = model.sharedScan, records = model.data.records
-            let matches = await ActiveFont.matches(pending, library: model.library, versions: model.versions, records: records, engine: model.engine)
+            let records = model.data.records
+            let matches = await ActiveFont.matches(ready, library: model.library, versions: model.versions, records: records, engine: model.engine)
             guard model.sharedScan == scan, model.data.records == records, model.syncOn, model.activeSync, model.sharedRoot == root else { return }
-            let apps = Self.runningApps(), links = model.linkedStyles
-            var on = matches.filter { $0.action == .turnOn }
-            let off = matches.filter { $0.action == .turnOff && model.versionBlocker($0.faces, apps: apps, links: links) == nil }
-            let families = Set(on.flatMap(\.faces).map(\.face.familyName))
-            let requests = on.flatMap(\.edits)
-            if ActiveFont.asks(families.count, preference: model.data.asksBeforeActivatingMany),
-               !approved || Set(answer) != Set(requests) {
-                model.activePrompt = requests
-                on = []
-            } else { model.activePrompt = [] }
+            let on = matches.filter { $0.action == .turnOn }
+            let off = matches.filter { $0.action == .turnOff }
             var done = matches.filter { $0.action == .done }.flatMap(\.edits)
-            let actions = on + off
-            if !actions.isEmpty {
+            var applied = [ActiveFont.Match]()
+            if !on.isEmpty {
                 var wishes = await UnsettledEntry.capture(Set(on.map(\.path)), wantOn: true)
                 for path in wishes.keys { wishes[path]?.useCopy = true }
-                wishes.merge(await UnsettledEntry.capture(Set(off.map(\.path)), wantOn: false)) { first, _ in first }
-                guard Set(await service.activeChanges) == Set(changes), model.sharedScan == scan, model.data.records == records,
+                let edits = on.flatMap(\.edits)
+                guard await service.currentActive(edits, root: root), model.sharedScan == scan, model.data.records == records,
                       model.syncOn, model.activeSync, model.sharedRoot == root else { return }
-                let running = Self.runningApps()
-                guard off.allSatisfy({ model.versionBlocker($0.faces, apps: running, links: model.linkedStyles) == nil }) else { return }
-                model.heldActive.formUnion(actions.flatMap(\.edits))
+                model.heldActive.formUnion(edits)
                 guard let outcome = await model.applyWanted(wishes) else { return }
-                let result = outcome.result
-                let applied = actions.filter { ($0.action == .turnOn ? result.confirmedOn : result.confirmedOff).contains($0.path) }
+                applied = on.filter { outcome.result.confirmedOn.contains($0.path) }
+            }
+            if !off.isEmpty, await model.prepareActivation() {
+                let links = model.linkedStyles
+                for item in off {
+                    guard await service.currentActive(item.edits, root: root), model.sharedScan == scan,
+                          model.syncOn, model.activeSync, model.sharedRoot == root else { break }
+                    if model.versionBlocker(item.faces, apps: Self.runningApps(), links: links) != nil {
+                        model.blockedActiveOff = true
+                        continue
+                    }
+                    let before = model.data.records
+                    model.heldActive.formUnion(item.edits)
+                    let result = await model.engine.releaseActive(item.path, records: before)
+                    guard model.data.records == before else { break }
+                    model.data.records = result.records
+                    if result.records != before, !(await model.saveSync()) { return }
+                    if result.confirmedOff.contains(item.path) { applied.append(item) }
+                    else { model.heldActive.subtract(item.edits) }
+                }
+            }
+            model.activeScan = scan
+            model.checkedActive = Set(pending)
+            if !applied.isEmpty {
                 done += applied.flatMap(\.edits)
                 model.rescanQuietly()
                 if NSApp.isActive, !applied.isEmpty {
@@ -96,7 +132,10 @@ extension AppModel {
                 }
             }
             if !done.isEmpty {
-                if await service.consumeActive(done, root: root) { model.heldActive.subtract(done) }
+                if await service.consumeActive(done, root: root) {
+                    model.heldActive.subtract(done)
+                    model.pendingOffStyles.subtract(done.map(\.style))
+                }
                 else { model.heldActive.formUnion(done) }
             }
         }

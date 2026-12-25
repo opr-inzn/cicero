@@ -191,7 +191,7 @@ final class AppRequestWriter: Writer {
                 let result = untilQuit
                     ? await model.engine.activateTemporarily(faces, records: records)
                     : await model.runWantedActivation(faces, intent: model.activeIntent)
-                let scan = model.finish(result, operation: operation, undo: model.undo(restoring: faces, result: result, records: records))
+                let scan = model.finish(result, operation: operation, undo: model.undo(restoring: faces, result: result, records: records, syncActive: !untilQuit))
                 continuation.resume(returning: (result, scan))
             }
             if !queued { continuation.resume(throwing: CommandRequests.readOnly) }
@@ -225,7 +225,7 @@ final class AppRequestWriter: Writer {
                 let (operation, changing) = model.expectDeactivated(faces)
                 let records = model.data.records
                 let result = await model.runWantedDeactivation(faces, intent: model.activeIntent)
-                let scan = model.finish(result, operation: operation, undo: model.undo(restoring: changing, result: result, records: records))
+                let scan = model.finish(result, operation: operation, undo: model.undo(restoring: changing, result: result, records: records, syncActive: true))
                 continuation.resume(returning: (result, scan))
             }
             if !queued { continuation.resume(throwing: CommandRequests.readOnly) }

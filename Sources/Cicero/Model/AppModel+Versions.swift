@@ -14,17 +14,28 @@ extension AppModel {
         let before = decisions.choices, ready = versionsExchanged
         if syncOn, let service = sync.service {
             activeSync = await service.activeEnabled
-            hasActiveChanges = await !service.activeChanges.isEmpty
+            let changes = await service.activeChanges
+            hasActiveChanges = !changes.isEmpty
+            pendingOffStyles = Set(changes.filter { !$0.on }.map(\.style))
+            if !hasActiveChanges {
+                activePrompt = []
+                checkedActive = []
+                heldActive = []
+                blockedActiveOff = false
+            }
             versionDevice = await service.deviceID
             (decisions, versionsExchanged, versionUpload) = await service.versionStatus
         } else {
             hasActiveChanges = false
+            pendingOffStyles = []
+            blockedActiveOff = false
+            checkedActive = []
             activePrompt = []
             heldActive = []
             decisions = FontDecisions()
             versionsExchanged = false
         }
-        if before != decisions.choices || ready != versionsExchanged && (!library.missingOfficeSources.isEmpty || !data.records.sharedActivations.isEmpty) { rescanQuietly() }
+        if before != decisions.choices || !ready && versionsExchanged && scannedShared { rescanQuietly() }
     }
 
     func sourceMac(_ item: SharedVersions.Item) -> String {

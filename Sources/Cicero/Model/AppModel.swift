@@ -92,6 +92,10 @@ final class AppModel {
     @ObservationIgnored var heldActive = Set<ActiveFont>()
     @ObservationIgnored var checkingActive = false
     @ObservationIgnored var hasActiveChanges = false
+    @ObservationIgnored var blockedActiveOff = false
+    @ObservationIgnored var pendingOffStyles = Set<String>()
+    @ObservationIgnored var activeScan = -1
+    @ObservationIgnored var checkedActive = Set<ActiveFont>()
     var versions = SharedVersions()
     var versionDevice: String?
     var decisions = FontDecisions()
@@ -165,7 +169,7 @@ final class AppModel {
     var librarySettingsAvailable: Bool { !store.isReadOnly && (appLock == nil || syncReady) }
     var syncReady: Bool { appLock != nil && !store.isReadOnly && (sync.ready || syncOpening == nil) }
     var syncOn: Bool { sync.on }
-    var libraryShared: Bool { data.fontLibrary != nil && sync.libraryShared }
+    var libraryShared: Bool { !sync.frozen && data.fontLibrary != nil && sync.libraryShared }
     var sharedRoot: String? { libraryShared ? data.fontLibrary?.path : nil }
     @ObservationIgnored var sharingPath: String?
     var ownSyncFile: String? { sync.ownSyncFile }
@@ -545,6 +549,7 @@ final class AppModel {
                 guard let self, !self.store.isReadOnly else { return }
                 self.enqueue { model in
                     guard !model.store.isReadOnly else { return }
+                    guard !model.sync.frozen else { return }
                     let failed = await ActivationRunner.reconcileLate(paths, activeInFonts: model.library.activePaths, store: model.store,
                                                                      engine: model.engine, current: { model.data }, publish: model.publishActivation)
                     if !failed.isEmpty { model.showToast(String(localized: "Some fonts changed after macOS took too long to respond. Check their status.")) }
@@ -580,7 +585,7 @@ final class AppModel {
                 if self?.syncOn == true {
                     self?.pollSync(activated: true)
                 } else { self?.scheduleSync() }
-                if let self, self.officeAvailable, self.engine.hasTransfer, self.runningOperations == 0 {
+                if let self, !self.sync.frozen, self.officeAvailable, self.engine.hasTransfer, self.runningOperations == 0 {
                     self.enqueue { model in
                         if await model.engine.finishTransfer(records: model.data.records) { model.engine.clearTransfer(&model.data.records) }
                     }
@@ -608,6 +613,11 @@ final class AppModel {
         let renaming = launchEngine.hasInactiveFolderMoves
         let reassembling = launchEngine.hasLibraryMove
         enqueue { model in
+            await model.syncOpening?.value
+            if model.sync.frozen {
+                if renaming || reassembling { model.rescan(check: true) }
+                return
+            }
             let support = model.locations.support, locs = model.locations
             var repairedLegacy = false
             @MainActor func runLegacyRepair(_ apply: @escaping @Sendable (ActivationRecords) -> (records: ActivationRecords, present: Bool),
@@ -725,7 +735,7 @@ final class AppModel {
         let measuring = Measurements.begin("quit.endUntilQuit")
         let untilQuit = data.records.temporary.values.count { $0.scope == .untilQuit }
         #endif
-        if !store.isReadOnly { data.records = engine.endUntilQuit(data.records) }
+        if !sync.frozen, !store.isReadOnly { data.records = engine.endUntilQuit(data.records) }
         #if CICERO_MEASURE
         measuring.end(detail: "\(untilQuit) files")
         Measurements.flush()
@@ -742,6 +752,7 @@ final class AppModel {
 
     var scanInput: ScanInput {
         var input = ScanInput(folders: data.scannedFolders(), files: data.fontFiles, records: data.records)
+        if sync.frozen { input.folders.removeAll { $0.id == WatchedFolder.fontLibraryID } }
         input.syncing = libraryShared
         return input
     }
@@ -833,6 +844,7 @@ final class AppModel {
             var input = input
             await opening?.value
             await self?.waitForSharing()
+            if await self?.sync.frozen == true { input.folders.removeAll { $0.id == WatchedFolder.fontLibraryID } }
             input.syncing = await self?.libraryShared == true
             do {
                 let scanned = switch scope {
@@ -1186,9 +1198,10 @@ final class AppModel {
             if unreadFonts.isEmpty { sharedFailure = nil }
             fetchSharedFonts()
         }
-        if !store.isReadOnly, !new.staleOfficeOrigins.isEmpty {
+        if !sync.frozen, !store.isReadOnly, !new.staleOfficeOrigins.isEmpty {
             let stale = new.staleOfficeOrigins
             enqueue { model in
+                guard !model.sync.frozen else { return }
                 let outcome = await ActivationRunner.run([:], store: model.store, engine: model.engine, current: { model.data },
                                                          publish: model.publishActivation, staleOfficeOrigins: stale)
                 if !outcome.saved { model.showToast(outcome.result.message) }
@@ -1196,7 +1209,7 @@ final class AppModel {
         }
         let returned = unavailableOfficeSources.subtracting(new.unavailableOfficeSources)
         unavailableOfficeSources = new.unavailableOfficeSources
-        if !store.isReadOnly, !data.records.office.isEmpty {
+        if !sync.frozen, !store.isReadOnly, !data.records.office.isEmpty {
             let returnedOff = returned.filter { data.records.office[$0] != nil && !data.records.inPlace.contains($0) }
             let refreshActive: Set<String> = libraryShared ? [] : new.copiesToRefresh(records: data.records, returned: returned)
             if !returnedOff.isEmpty || !refreshActive.isEmpty {

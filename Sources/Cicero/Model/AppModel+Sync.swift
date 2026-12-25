@@ -60,6 +60,7 @@ extension AppModel: SyncHost {
             await sync.open(service, data: data, modified: modified ?? .distantPast, whole: whole, expectsRecord: UserDefaults.standard.bool(forKey: "sync.hasRecord"))
             await loadDecisions()
             if await service.hasRecord { UserDefaults.standard.set(true, forKey: "sync.hasRecord") }
+            if sync.frozen { freezeSharedLibrary() }
             if syncOn { sync.lastExchange = UserDefaults.standard.object(forKey: "sync.lastExchange") as? Date }
             if let message = syncMessage { showToast(message) }
             watchSync()
@@ -113,6 +114,7 @@ extension AppModel: SyncHost {
             for path in needed {
                 guard let faces = new.sharedNames[path] ?? new.missingNames(path) ?? library.sharedNames[path] else { continue }
                 let temporary = data.records.temporary[path]
+                if temporary == nil, !pendingOffStyles.isDisjoint(with: faces) { continue }
                 if let temporary, temporary.scope != .untilQuit { continue }
                 memory[path] = SharedActivation(faces: faces, temporary: temporary, until: .distantFuture)
                 memory[path]?.digest = data.records.office[path]?.sharedDigest ?? new.sharedDigest(path) ?? library.sharedDigest(path)
@@ -130,9 +132,10 @@ extension AppModel: SyncHost {
     private func restoreSharedFonts(_ new: Library, root: String, scan: Int, gone: Set<String>) async {
         let waiting = data.records.sharedActivations.filter { $0.value.until != .distantFuture }
         guard syncOn, !waiting.isEmpty else { return }
+        let off = Set(await sync.service?.activeChanges.filter { !$0.on }.map(\.style) ?? [])
         let counts = Dictionary(grouping: waiting.values, by: \.faces)
         for (old, item) in waiting {
-            guard counts[item.faces]?.count == 1, let first = item.faces.first else { continue }
+            guard off.isDisjoint(with: item.faces), counts[item.faces]?.count == 1, let first = item.faces.first else { continue }
             var candidates = [String: String]()
             for path in new.sharedPaths[first] ?? [] where path.hasPrefix(root + "/") && !versions.hidden.contains(path) && new.sharedNames[path] == item.faces {
                 candidates[path] = new.sharedDigest(path)
@@ -183,6 +186,7 @@ extension AppModel: SyncHost {
     }
 
     func refreshSharedFiles(_ new: Library) {
+        guard !sync.frozen else { return }
         sharedScan &+= 1
         let scan = sharedScan
         sharedRecheck?.cancel()
@@ -191,11 +195,12 @@ extension AppModel: SyncHost {
             sharedWait = SharedFileWait()
             return
         }
-        if syncOn { recoverVersions(root: root, scan: scan) }
+        if syncOn && versionsExchanged { recoverVersions(root: root, scan: scan) }
         let active = data.records.inPlace.union(data.records.temporary.keys)
         deferredReplacements.formIntersection(active)
         let changed = active.filter { new.replaced($0, since: library) }
         deferredReplacements.formUnion(changed)
+        guard !syncOn || versionsExchanged else { return }
         failedRegistrations.formIntersection(active)
         failedRegistrations.subtract(changed)
         let updateBaseline = !deferredReplacements.isEmpty
@@ -350,6 +355,14 @@ extension AppModel: SyncHost {
         }
     }
 
+    func freezeSharedLibrary() {
+        sync.freeze()
+        sharedScan &+= 1
+        cancelSharedDownload()
+        watchSync()
+        if data.pendingShare != nil { Task { _ = await finishShare(stopping: true) } }
+    }
+
     func watchSync() {
         pollSync(activated: false)
         let root = syncOn ? data.fontLibrary?.path : nil
@@ -381,7 +394,7 @@ extension AppModel: SyncHost {
             sync.folderShared = nil
             sync.ownSyncFile = nil
         }
-        guard officeAvailable, let url = data.fontLibrary?.url else { return }
+        guard !sync.frozen, officeAvailable, let url = data.fontLibrary?.url else { return }
         syncWatcher = FolderWatcher(syncFiles: true) { [weak self] _ in
             guard let self else { return }
             if syncOn { scheduleSync() } else { checkSharing() }
@@ -391,14 +404,14 @@ extension AppModel: SyncHost {
     }
 
     func checkSharing() {
-        guard !syncOn, let root = data.fontLibrary?.url else { return }
+        guard !sync.frozen, !syncOn, let root = data.fontLibrary?.url else { return }
         sharingCheck?.cancel()
         sharingCheck = Task { [weak self, service = sync.service] in
             let own = await service?.ownFile(in: root)
             guard !Task.isCancelled else { return }
             self?.sync.ownSyncFile = own
             let shared = await Task.detached(priority: .utility) { SyncPlace.isShared(root, ownFile: own) }.value
-            guard !Task.isCancelled, let self, !syncOn, data.fontLibrary?.url == root else { return }
+            guard !Task.isCancelled, let self, !sync.frozen, !syncOn, data.fontLibrary?.url == root else { return }
             sharingCheck = nil
             if sync.confirmSharing(shared) {
                 updateProblems()
@@ -437,6 +450,7 @@ extension AppModel: SyncHost {
     }
 
     func sharingStillMatches(_ expected: String?) async -> Bool {
+        guard !sync.frozen else { return false }
         if let expected { return data.fontLibrary?.path == expected }
         guard let root = data.fontLibrary?.url else { return true }
         await waitForSharing()
@@ -468,6 +482,7 @@ extension AppModel: SyncHost {
     }
 
     func scheduleSync() {
+        guard !sync.frozen else { return }
         guard sync.ready, syncDelay == nil else { return }
         syncDelay = Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
@@ -511,7 +526,8 @@ extension AppModel: SyncHost {
         await loadDecisions()
         if hasActiveChanges && syncStatus == .on { followActive() }
         if action != .exchange, sync.question == nil { discardShareOffer() }
-        if wasOn && !syncOn { data.pendingShare = nil }
+        if wasOn && sync.frozen { freezeSharedLibrary() }
+        else if wasOn && !syncOn { data.pendingShare = nil }
         if syncOn { resumeShare() }
         if action == .exchange, syncOn, !syncBusy, !sync.retry, !sync.blocked, syncStatus == .on {
             lastSyncCheck = .now
