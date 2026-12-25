@@ -411,9 +411,6 @@ extension AppModel {
                     if result.classifiedFamilies > 0 { updated.sidebar.hidden.remove(classificationsKey) }
                     let copies = Set(placed.values)
                     let faces = rawFaces.map { $0.copy(among: copies) }
-                    let takingOver = Set(stale.compactMap { placed[$0] }).subtracting(faces.map(\.face.path))
-                    let more = takingOver.isEmpty ? []
-                        : found.families.flatMap(\.faces).filter { takingOver.contains($0.face.path) && $0.canActivate }
                     let hasGroupChange = updated.foundryOverrides != baseData.foundryOverrides
                         || updated.foundryRenames != baseData.foundryRenames
                         || updated.classifications != baseData.classifications
@@ -425,7 +422,7 @@ extension AppModel {
                     let changes = scanned.map { $0.activationChanges(since: previousLibrary, locations: locations) }
                     let versions = syncing ? scanned.map { SharedVersions($0, decisions: decisions, records: updated.records, previous: previousLibrary) } : nil
                     let visible = scanned?.excludingVersions(versions?.hidden ?? [], folders: updated.scannedFolders())
-                    return (updated: updated, result: result, faces: faces, more: more, visible: visible, versions: versions,
+                    return (updated: updated, result: result, faces: faces, visible: visible, versions: versions,
                             hasGroupChange: hasGroupChange, tagDots: tagDots, changes: changes)
                 }.value
                 #if CICERO_MEASURE
@@ -437,9 +434,9 @@ extension AppModel {
                 } else {
                     nil as AppModel.PreparedScan?
                 }
-                let targets = Set((applied.faces + applied.more).map(\.face.path))
+                let targets = Set(applied.faces.map(\.face.path))
                 let leftovers = choices.removeCopies && scanned != nil ? imported.leftoverCopyOrigins : [:]
-                let plan = await ActivationRunner.importPlan(targets: targets, outgoing: activeOutgoing, placed: placed, leftovers: leftovers, known: Set(prepared.read))
+                let plan = await ActivationRunner.importPlan(targets: targets, outgoing: activeOutgoing, placed: placed, leftovers: leftovers, known: Set(prepared.read), library: found)
                 guard var updated = await ActivationRunner.prepareImport(plan.wishes, in: applied.updated, store: model.store, engine: model.engine, intent: intent) else {
                     model.showToast(String(localized: "Couldn’t back up the setup. Check disk space and permissions."))
                     return
@@ -492,12 +489,6 @@ extension Library {
             }
         }
         return folders.sorted().map { URL(fileURLWithPath: $0, isDirectory: true) }
-    }
-
-    func faces(inFiles paths: Set<String>) -> [LibraryFace] {
-        families.flatMap(\.faces).flatMap { face in
-            (paths.contains(face.face.path) ? [face] : []) + face.copies.filter { paths.contains($0.face.path) }.map(\.libraryFace)
-        }
     }
 }
 
