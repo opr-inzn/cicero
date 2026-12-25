@@ -12,6 +12,9 @@ private struct FontTransfer: Codable {
         var shared: Bool?
         var temporary: Bool?
         var adopted: Bool?
+        var stagedOffice: String?
+        var targetWasOn: Bool?
+        var localStage: String { stagedOffice ?? holding + ".copy" }
     }
 
     var group: URL?
@@ -97,7 +100,7 @@ extension ActivationEngine {
             if !written {
                 for file in plan.files {
                     if let staged = file.staged, file.target.matchesContents(staged) { discardStagingCopy(staged, keeping: file.source.path) }
-                    if let copy = file.office, copy.owns(file.holding + ".copy") { discardStagingCopy(file.holding + ".copy", keeping: file.source.path) }
+                    if let copy = file.office, copy.owns(file.localStage) { discardStagingCopy(file.localStage, keeping: file.source.path) }
                 }
                 plan.removeEmptyFolders()
             }
@@ -118,6 +121,8 @@ extension ActivationEngine {
                   let original = SharedFontStamp(path) else { throw CocoaError(.fileReadUnknown) }
             let source = Self.url(path)
             let holding = source.deletingLastPathComponent().appendingPathComponent(".cicero-\(owner)-\(UUID()).\(source.pathExtension).tmp").path
+            let topLevel = source.deletingLastPathComponent().path == locations.userFonts.path
+            let localStage = topLevel ? holding + ".copy" : locations.userFonts.appendingPathComponent(Self.url(holding).lastPathComponent + ".copy").path
             let on = active.contains(path)
             if offer != nil, !on, isOn(path) { throw CocoaError(.fileReadUnknown) }
             let target: OfficeCopy
@@ -148,33 +153,34 @@ extension ActivationEngine {
                     if intoLibrary && on && office && !temporary && records.office[path] == nil {
                         let local = source.deletingLastPathComponent().path == locations.userFonts.path ? source : Self.uniqueURL(for: destination.lastPathComponent, in: locations.userFonts, taken: localNames)
                         localNames.insert(local.path.lowercased())
-                        try fm.copyItem(atPath: path, toPath: holding + ".copy")
-                        Self.unlock(Self.url(holding + ".copy"))
-                        guard let made = SharedFontStamp(holding + ".copy"), made == original else { throw CocoaError(.fileWriteUnknown) }
-                        copy = try OfficeCopy.marked(holding + ".copy", path: local.path, stamp: made, support: locations.support, source: target.path, stagedSource: temp.path)
+                        try fm.copyItem(atPath: path, toPath: localStage)
+                        Self.unlock(Self.url(localStage))
+                        guard let made = SharedFontStamp(localStage), made == original else { throw CocoaError(.fileWriteUnknown) }
+                        copy = try OfficeCopy.marked(localStage, path: local.path, stamp: made, support: locations.support, source: target.path, stagedSource: temp.path)
                     }
                 } catch {
                     discardStagingCopy(temp.path, keeping: path)
-                    discardStagingCopy(holding + ".copy", keeping: path)
+                    discardStagingCopy(localStage, keeping: path)
                     throw error
                 }
             }
-            if match != nil && on && !temporary && former && records.office[path] == nil {
+            if match != nil && on && !temporary && !topLevel && records.office[path] == nil {
                 let local = Self.uniqueURL(for: source.lastPathComponent, in: locations.userFonts, taken: localNames)
                 localNames.insert(local.path.lowercased())
                 do {
-                    try fm.copyItem(atPath: path, toPath: holding + ".copy")
-                    guard let made = SharedFontStamp(holding + ".copy"), made == original else { throw CocoaError(.fileWriteUnknown) }
-                    copy = try OfficeCopy.marked(holding + ".copy", path: local.path, stamp: made, support: locations.support, source: target.path)
+                    try fm.copyItem(atPath: path, toPath: localStage)
+                    guard let made = SharedFontStamp(localStage), made == original else { throw CocoaError(.fileWriteUnknown) }
+                    copy = try OfficeCopy.marked(localStage, path: local.path, stamp: made, support: locations.support, source: target.path)
                 } catch {
-                    discardStagingCopy(holding + ".copy", keeping: path)
+                    discardStagingCopy(localStage, keeping: path)
                     throw error
                 }
             }
             published[path] = target
             taken.insert(target.path.lowercased())
             plan.files.append(.init(source: OfficeCopy(path: path, stamp: original), holding: holding, target: target, staged: staged, office: copy, previousCopy: staged == nil && !intoLibrary ? nil : records.office[path], active: on,
-                                    shared: match != nil || alias != nil, temporary: temporary, adopted: match != nil && on && !temporary && !former))
+                                    shared: match != nil || alias != nil, temporary: temporary, adopted: match != nil && on && !temporary && topLevel, stagedOffice: localStage,
+                                    targetWasOn: temporary && registrar.isActive(Self.url(target.path), scope: .session)))
             progress(plan.files.count, total)
         }
         for file in plan.files where file.staged != nil {
@@ -202,7 +208,7 @@ extension ActivationEngine {
                     guard old.owns(old.path), old.digest == file.target.digest else { throw CocoaError(.fileReadUnknown) }
                     result.records.office[target] = old.relocatingSource(to: target, in: locations.userFonts)
                 } else if let copy = file.office {
-                    let stagedCopy = file.holding + ".copy"
+                    let stagedCopy = file.localStage
                     if copy.path == source {
                         guard file.source.owns(source), copy.owns(stagedCopy),
                               renamex_np(source, stagedCopy, UInt32(RENAME_SWAP)) == 0,
@@ -214,8 +220,8 @@ extension ActivationEngine {
                 result.records.office[source] = nil
                 result.records.inPlace.remove(source)
                 if file.temporary == true {
-                    guard await registrar.unregister([Self.url(source)], scope: .session).isEmpty,
-                          await registerAndConfirm([target], scope: .session).isEmpty else { throw CocoaError(.fileWriteUnknown) }
+                    guard file.targetWasOn != true, await registerAndConfirm([target], scope: .session).isEmpty,
+                          await registrar.unregister([Self.url(source)], scope: .session).isEmpty else { throw CocoaError(.fileWriteUnknown) }
                     result.records.temporary[target] = result.records.temporary.removeValue(forKey: source)
                 } else if file.active {
                     if intoLibrary { result.records.inPlace.insert(target) }
@@ -330,14 +336,12 @@ extension ActivationEngine {
                     removeEmptyFolders(around: path)
                     continue
                 }
+                let held = Self.exists(file.holding)
                 if file.adopted == true, let adopted = OfficeCopy.recover(path, support: locations.support), adopted.origin?.path == file.target.path {
                     try adopted.release()
                 }
-                if let old = file.previousCopy, let current = OfficeCopy.recover(old.path, support: locations.support), current.origin?.path == file.target.path {
-                    _ = current.relocatingSource(to: path, in: locations.userFonts)
-                }
                 if let copy = file.office, copy.path == path, copy.owns(path) {
-                    let original = Self.exists(file.holding) ? file.holding : file.holding + ".copy"
+                    let original = Self.exists(file.holding) ? file.holding : file.localStage
                     if file.source.matchesContents(original) {
                         guard renamex_np(original, path, UInt32(RENAME_SWAP)) == 0 else { throw CocoaError(.fileWriteUnknown) }
                         if !Self.removeVerifiedDuplicate(original, keeping: path) { try recoverFont(original, named: Self.url(path).lastPathComponent) }
@@ -349,15 +353,20 @@ extension ActivationEngine {
                     } else if !Self.renameExclusively(file.holding, to: path) { throw CocoaError(.fileWriteUnknown) }
                 }
                 let restored = file.source.matchesContents(path)
-                for temp in [file.staged, file.office == nil ? nil : file.holding + ".copy"].compactMap({ $0 }) where file.source.matchesContents(temp) {
+                if restored, let old = file.previousCopy, let current = OfficeCopy.recover(old.path, support: locations.support), current.origin?.path == file.target.path {
+                    _ = current.relocatingSource(to: path, in: locations.userFonts)
+                }
+                for temp in [file.staged, file.office == nil ? nil : file.localStage].compactMap({ $0 }) where file.source.matchesContents(temp) {
                     if restored { discardStagingCopy(temp, keeping: path) }
                     else { try recoverFont(temp, named: Self.url(path).lastPathComponent) }
                 }
                 guard restored else { continue }
                 if file.temporary == true {
-                    _ = await registrar.unregister([Self.url(file.target.path)], scope: .session)
-                    guard await registerAndConfirm([path], scope: .session).isEmpty else { throw CocoaError(.fileWriteUnknown) }
-                } else if (file.staged != nil || file.shared == true && file.active) && file.previousCopy == nil && (file.active || isInsideUserFonts(path)) {
+                    if file.targetWasOn != true, registrar.isActive(Self.url(file.target.path), scope: .session) {
+                        if !registrar.isActive(Self.url(path), scope: .session), !(await registerAndConfirm([path], scope: .session)).isEmpty { throw CocoaError(.fileWriteUnknown) }
+                        guard await registrar.unregister([Self.url(file.target.path)], scope: .session).isEmpty else { throw CocoaError(.fileWriteUnknown) }
+                    }
+                } else if (held || file.active && file.adopted != true && (file.shared == true || Self.exists(file.target.path))), (file.staged != nil || file.shared == true && file.active) && file.previousCopy == nil && (file.active || isInsideUserFonts(path)) {
                     if !registrar.isActive(Self.url(path), scope: .persistent), !(await registerAndConfirm([path], scope: .persistent)).isEmpty { throw CocoaError(.fileWriteUnknown) }
                     if !file.active, !(await registrar.setEnabled([Self.url(path)], false)).isEmpty { throw CocoaError(.fileWriteUnknown) }
                 }
@@ -365,7 +374,7 @@ extension ActivationEngine {
                     try await takeOfficeCopy(copy, original: path)
                 }
                 if file.staged != nil && file.target.owns(file.target.path) {
-                    _ = await registrar.unregister([Self.url(file.target.path)], scope: .persistent)
+                    if file.temporary != true { _ = await registrar.unregister([Self.url(file.target.path)], scope: .persistent) }
                     guard file.target.owns(file.target.path), file.source.matchesContents(path),
                           Self.removeVerifiedDuplicate(file.target.path, keeping: path) else { throw CocoaError(.fileWriteUnknown) }
                 }
