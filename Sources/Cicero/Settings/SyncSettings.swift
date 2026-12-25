@@ -159,6 +159,7 @@ struct SyncSettings: View {
                     if !model.failedRegistrations.isEmpty {
                         Text("Some synced fonts couldn’t be reactivated.")
                         Button("Try Again") {
+                            for path in model.failedRegistrations { model.versionRetries[path] = nil }
                             model.failedRegistrations.removeAll()
                             model.rescanQuietly()
                         }

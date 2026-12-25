@@ -223,6 +223,13 @@ extension AppModel: SyncHost {
             model.deferredReplacements.subtract(replacements.subtracting(result.recheck).subtracting(failed).subtracting(failedCopies))
             let stillActive = result.records.inPlace.union(result.records.temporary.keys)
             model.scanner.acceptedSharedFiles(new, active: stillActive, pending: model.deferredReplacements)
+            let retry = failed.intersection(replacements)
+            if !retry.isEmpty {
+                for item in new.versionItems(at: retry) {
+                    model.versionBlocks[item.path] = WaitingVersion(id: item.path, item: item, detail: String(localized: "Couldn’t update"), failed: true)
+                    model.versionRetries[item.path] = item.digest
+                }
+            }
             model.failedRegistrations.formUnion(failed)
             if !failed.isEmpty { model.showToast(String(localized: "Some synced fonts couldn’t be reactivated.")) }
             let again = result.recheck.union(unreadable).union(missing.subtracting(confirmed)).union(failedCopies.intersection(replacements))

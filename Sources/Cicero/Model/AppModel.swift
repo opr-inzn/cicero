@@ -92,7 +92,7 @@ final class AppModel {
     var pendingOrigins = [String: Set<String>]()
     var versionBlocks = [String: WaitingVersion]()
     var versionOverrides = [String: String]()
-    var versionRetries = Set<String>()
+    var versionRetries = [String: String]()
     @ObservationIgnored var versionCheck: Task<Void, Never>?
     private(set) var problems: [Problem] = []
     private(set) var coverageRevision = 0
@@ -850,6 +850,12 @@ final class AppModel {
                         try Task.checkCancellation()
                         let current = self.library
                         guard current.hasSameSnapshot(as: previous) else { return current }
+                        if self.data.fontChoices != snapshot.fontChoices {
+                            self.finishScan(id)
+                            self.endScan(id, applied: false)
+                            self.rescanQuietly()
+                            return nil
+                        }
                         self.adoptFontRowDetails(prepared.rows)
                         self.finishScan(id)
                         if self.syncOn, let sharedRoot, sharedRoot == self.data.fontLibrary?.path { self.scannedShared = true }
@@ -1165,7 +1171,7 @@ final class AppModel {
         versions = preparedVersions ?? (libraryShared ? SharedVersions(new, data: data) : SharedVersions())
         let new = preparedVersions == nil ? new.excludingVersions(versions.hidden, folders: data.scannedFolders()) : new
         if libraryShared || !data.records.office.isEmpty { refreshSharedFiles(new) }
-        checkVersions(new)
+        checkVersions()
         if syncOn {
             unreadFonts = new.unreadShared
             heldFonts.formIntersection(unreadFonts)

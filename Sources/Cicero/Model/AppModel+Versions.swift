@@ -59,28 +59,32 @@ extension AppModel {
         guard let root = sharedRoot, !items.isEmpty else { return }
         let before = data.fontChoices
         enqueue { model in
-            var choices = before
+            var winnersByPath = [String: [SharedVersions.Item]]()
+            for group in model.versions.groups {
+                guard let winner = group.chosen else { continue }
+                for item in group.items { winnersByPath[item.path, default: []].append(winner) }
+            }
+            var deleted = [String: String]()
             var seen = Set<String>()
             var failed = false
             let engine = model.engine
             for item in items where seen.insert(item.path).inserted {
                 let path = item.path
-                guard model.sharedRoot == root, model.data.fontChoices == choices,
+                guard model.sharedRoot == root, model.data.fontChoices == before,
                       model.versions.hidden.contains(path), path.hasPrefix(root + "/"),
                       !model.library.activePaths.contains(path), model.data.records.office[path] == nil,
                       model.data.records.temporary[path] == nil, !model.data.records.inPlace.contains(path) else { failed = true; continue }
-                let winners = model.versions.groups.filter { $0.items.contains { $0.path == path } }.compactMap(\.chosen)
+                let winners = winnersByPath[path] ?? []
                 let moved = await Task.detached(priority: .utility) {
                     let directory = URL(fileURLWithPath: root).resolvingSymlinksInPath().path
                     guard URL(fileURLWithPath: path).resolvingSymlinksInPath().path.hasPrefix(directory + "/"),
                           !winners.isEmpty, winners.allSatisfy(\.verified), item.verified, !engine.isOn(path) else { return false }
                     do { try Trash.move(URL(fileURLWithPath: path)); return true } catch { return false }
                 }.value
-                if moved {
-                    choices["deleted/" + item.digest] = item.digest
-                    model.data.fontChoices["deleted/" + item.digest] = item.digest
-                } else { failed = true }
+                if moved { deleted["deleted/" + item.digest] = item.digest }
+                else { failed = true }
             }
+            if !deleted.isEmpty { model.data.fontChoices.merge(deleted) { _, digest in digest } }
             if failed { model.showToast(String(localized: "Some versions couldn’t be moved to the Trash. Check the files and try again.")) }
             model.rescanQuietly()
         }
@@ -129,13 +133,14 @@ extension AppModel {
     func updateVersion(_ waiting: WaitingVersion) {
         guard versionBlocks[waiting.id]?.item.digest == waiting.item.digest else { return }
         versionOverrides[waiting.id] = waiting.item.digest
-        versionRetries.remove(waiting.id)
+        versionRetries[waiting.id] = nil
+        failedRegistrations.remove(waiting.item.path)
         rescanQuietly()
     }
 
     private func waitForVersion(_ id: String, _ item: SharedVersions.Item, faces: [LibraryFace]) async -> Bool {
         if versionOverrides[id] == item.digest { return false }
-        let failed = versionRetries.contains(id)
+        let failed = versionRetries[id] == item.digest
         let detail = failed ? String(localized: "Couldn’t update") : await versionBlocker(faces)
         guard let detail else { return false }
         versionBlocks[id] = WaitingVersion(id: id, item: item, detail: detail, failed: failed)
@@ -152,7 +157,9 @@ extension AppModel {
 
     func blockedReplacements(_ paths: Set<String>, in new: Library) async -> Set<String> {
         var blocked = Set<String>()
-        for item in new.versionItems(at: paths) {
+        guard !paths.isEmpty else { return [] }
+        let items = await Task.detached(priority: .utility) { new.versionItems(at: paths) }.value
+        for item in items {
             if await waitForVersion(item.path, item, faces: item.faces) { blocked.insert(item.path) }
             else {
                 versionOverrides[item.path] = nil
@@ -162,12 +169,12 @@ extension AppModel {
         return blocked
     }
 
-    func checkVersions(_ new: Library) {
+    func checkVersions() {
         let pending = versions.groups.filter { !$0.pending.isEmpty }
         let ids = Set(pending.map(\.id)).union(deferredReplacements)
         versionBlocks = versionBlocks.filter { ids.contains($0.key) }
         versionOverrides = versionOverrides.filter { ids.contains($0.key) }
-        versionRetries.formIntersection(ids)
+        versionRetries = versionRetries.filter { ids.contains($0.key) }
         guard !pending.isEmpty, let root = sharedRoot else { return }
         let scan = sharedScan
         enqueue { model in
@@ -178,14 +185,15 @@ extension AppModel {
                       model.data.fontChoices[group.id] == target.digest else { return }
                 let records = model.data.records
                 let outgoing = group.pending.flatMap(\.faces)
-                if await model.waitForVersion(group.id, target, faces: outgoing) { continue }
                 let safe = await Task.detached(priority: .utility) { group.items.allSatisfy(\.verified) }.value
-                guard safe, model.sharedScan == scan, model.data.records == records,
+                if await model.waitForVersion(group.id, target, faces: outgoing) { continue }
+                guard safe else { continue }
+                guard model.sharedScan == scan, model.data.records == records,
                       model.sharedRoot == root, model.data.fontChoices[group.id] == target.digest else { return }
                 model.versionOverrides[group.id] = nil
                 let result = await model.runWantedSwitch(group.switches, trashingCopies: false, temporarily: true)
                 if !result.failed.isEmpty {
-                    model.versionRetries.insert(group.id)
+                    model.versionRetries[group.id] = target.digest
                     model.showToast(result.message)
                 }
                 refresh = true
