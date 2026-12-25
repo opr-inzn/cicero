@@ -76,6 +76,10 @@ public struct CoreTextRegistrar: FontRegistrar {
     }
 
     public func register(_ urls: [URL], scope: CTFontManagerScope) async -> Set<String> {
+        await register(urls, scope: scope, underSession: false)
+    }
+
+    fileprivate func register(_ urls: [URL], scope: CTFontManagerScope, underSession: Bool) async -> Set<String> {
         let unique = Self.deduplicated(urls)
         // fontd isn't held back by Cicero's stop on downloads: given a file a cloud service took off the Mac, it would download it.
         let online = Set(unique.lazy.map { $0.path(percentEncoded: false) }.filter(Reachability.isOnlineOnly))
@@ -85,7 +89,7 @@ public struct CoreTextRegistrar: FontRegistrar {
         gate.enter()
         defer { gate.leave() }
         let late = scope == .persistent ? lateHandler(gate) : nil
-        let result = await Self.perform(urls, ignoring: .alreadyRegistered, undone: { !Self.isActive($0, scope: scope) }, onLate: late) { handler in
+        let result = await Self.perform(urls, ignoring: underSession ? nil : .alreadyRegistered, undone: { underSession || !Self.isActive($0, scope: scope) }, onLate: late) { handler in
             CTFontManagerRegisterFontURLs(urls as CFArray, scope, true, handler)
         }
         let ignored = Self.given(result.ignored, among: urls)
@@ -93,7 +97,7 @@ public struct CoreTextRegistrar: FontRegistrar {
         if result.timedOut, scope == .persistent {
             timedOut(Set(urls.map { $0.path(percentEncoded: false) }), enabling: true, failed: failed)
         }
-        guard scope == .persistent else { return failed.union(online) }
+        guard scope == .persistent, !underSession else { return failed.union(online) }
         // A file turned off in macOS stays off when registered again, and so does a new one registered for good where a file turned off was a moment ago, until fontd notices the old one went.
         let candidates = urls.filter { url in
             let path = url.path(percentEncoded: false)
@@ -328,7 +332,7 @@ public struct CoreTextRegistrar: FontRegistrar {
     }
 
     private static func perform(
-        _ urls: [URL], ignoring ignored: CTFontManagerError, undone: @escaping @Sendable (URL) -> Bool,
+        _ urls: [URL], ignoring ignored: CTFontManagerError?, undone: @escaping @Sendable (URL) -> Bool,
         onLate: (@Sendable (Set<String>) -> Void)? = nil,
         _ start: @escaping @Sendable (@escaping (CFArray, Bool) -> Bool) -> Void
     ) async -> FailureCollector.Result {
@@ -358,7 +362,7 @@ public struct CoreTextRegistrar: FontRegistrar {
         typealias Result = (failed: Set<String>, ignored: Set<String>, timedOut: Bool)
 
         private let lock = NSLock()
-        private let ignoredCode: CTFontManagerError
+        private let ignoredCode: CTFontManagerError?
         private let allPaths: Set<String>
         private let onLate: (@Sendable (Set<String>) -> Void)?
         private var continuation: CheckedContinuation<Result, Never>?
@@ -366,7 +370,7 @@ public struct CoreTextRegistrar: FontRegistrar {
         private var failed = Set<String>()
         private var ignored = Set<String>()
 
-        init(ignoring: CTFontManagerError, allPaths: Set<String>, onLate: (@Sendable (Set<String>) -> Void)?, continuation: CheckedContinuation<Result, Never>) {
+        init(ignoring: CTFontManagerError?, allPaths: Set<String>, onLate: (@Sendable (Set<String>) -> Void)?, continuation: CheckedContinuation<Result, Never>) {
             ignoredCode = ignoring
             self.allPaths = allPaths
             self.onLate = onLate
@@ -382,7 +386,9 @@ public struct CoreTextRegistrar: FontRegistrar {
                 for error in errors {
                     let info = CFErrorCopyUserInfo(error) as? [String: Any]
                     let paths = (info?[kCTFontManagerErrorFontURLsKey as String] as? [URL] ?? []).map { $0.path(percentEncoded: false) }
-                    if CFErrorGetCode(error) == ignoredCode.rawValue {
+                    if ignoredCode == nil, paths.isEmpty {
+                        failed.formUnion(allPaths)
+                    } else if CFErrorGetCode(error) == ignoredCode?.rawValue {
                         ignored.formUnion(paths)
                     } else {
                         failed.formUnion(paths)
@@ -1329,7 +1335,7 @@ public struct ActivationEngine: Sendable {
         isInsideUserFonts(path) || path.hasPrefix(locations.allUsersFonts.path + "/")
     }
 
-    func registerAndConfirm(_ paths: [String], scope: CTFontManagerScope) async -> Set<String> {
+    func registerAndConfirm(_ paths: [String], scope: CTFontManagerScope, originals: Bool = false) async -> Set<String> {
         guard !paths.isEmpty else { return [] }
         let signpost = Signposts.activation.beginInterval("Register", "\(paths.count) files")
         // CoreText reports only one scope per file. Never hide another owner’s registration.
@@ -1347,7 +1353,19 @@ public struct ActivationEngine: Sendable {
             pending = pending.concurrentFilter { !registrar.isActive(Self.url($0), scope: scope) }
         }
         Signposts.activation.endInterval("Confirm", confirming)
-        return stuck.union(pending)
+        var failed = stuck.union(pending)
+        if originals, scope == .persistent, !occupied.isEmpty {
+            // Already registered can refer to the session alone. Only an accepted permanent call counts.
+            let hidden = occupied.filter { !isInsideFontsFolder($0) }
+            if !hidden.isEmpty {
+                let urls = hidden.map(Self.url)
+                let refused: Set<String>
+                if let system = registrar as? CoreTextRegistrar { refused = await system.register(urls, scope: .persistent, underSession: true) }
+                else { refused = await registrar.register(urls, scope: .persistent) }
+                failed.subtract(hidden.subtracting(refused).filter(isOn))
+            }
+        }
+        return failed
     }
 
     private struct PlacedCopy {

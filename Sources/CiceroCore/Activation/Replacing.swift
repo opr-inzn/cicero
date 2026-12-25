@@ -106,7 +106,7 @@ extension ActivationEngine {
         let sessionBack = back(session).filter { !permanent.contains($0) }
         var notReactivated: [String] = []
         if !persistentBack.isEmpty {
-            let stuck = await registerAndConfirm(persistentBack, scope: .persistent)
+            let stuck = await registerAndConfirm(persistentBack, scope: .persistent, originals: true)
             records.inPlace.subtract(stuck)
             notReactivated += persistentBack.filter(stuck.contains)
         }
