@@ -223,7 +223,7 @@ public enum FindCommand {
 
     static func dates(_ text: String) throws -> Range<Date> {
         let (low, high) = try bounds(text, name: "--added")
-        let calendar = Calendar.current
+        let calendar = Calendar(identifier: .gregorian)
         func period(_ part: String) throws -> DateInterval {
             let parts = part.split(separator: "-", omittingEmptySubsequences: false)
             let numbers = parts.map { isDigits($0) ? Int($0) : nil }

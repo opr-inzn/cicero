@@ -40,7 +40,7 @@ struct LanguagesRow: View {
             }
         }
         .loading($loaded, for: FileFace(face), cached: { [face] in
-            model.coverage.coverage(of: face.id).map(prepare)
+            model.currentCoverage(of: face.id).map(prepare)
         }) { [face] in
             async let coverage = model.coverage.coverage(computing: face)
             await model.languages.load()
@@ -181,8 +181,9 @@ private struct LanguageList: View {
         if cache.query == query, let results = cache.results { return results }
         let shown = query.isEmpty ? languages : languages.filter(matches)
         let grouped = Dictionary(grouping: shown) { $0.scripts.first ?? String(localized: "Other") }
-        let scripts = grouped.keys.sorted { (grouped[$0]?.count ?? 0) > (grouped[$1]?.count ?? 0) }.map {
-            (name: $0, languages: grouped[$0] ?? [])
+        let scripts = grouped.map { (name: $0.key, languages: $0.value) }.sorted { a, b in
+            if a.languages.count != b.languages.count { return a.languages.count > b.languages.count }
+            return a.name.localizedStandardCompare(b.name) == .orderedAscending
         }
         let unsupported: [(language: Language, missingCount: Int)]
         if query.isEmpty {
@@ -302,7 +303,7 @@ struct CharacterSetsRow: View {
             }
         }
         .loading($loaded, for: key, cached: { [face] in
-            model.coverage.coverage(of: face.id).map { prepare($0.scalars) }
+            model.currentCoverage(of: face.id).map { prepare($0.scalars) }
         }) { [face] in
             let ranges = await model.coverage.coverage(computing: face).scalars
             var prepared = prepare(ranges)
@@ -518,7 +519,7 @@ struct UnicodeBlocksRow: View {
                 SamplePlaceholder(size: 13).frame(width: 180)
             }
         }
-        .loading($loaded, for: FileFace(face), cached: { [face] in model.coverage.coverage(of: face.id).map { ($0.scalars, blocks(covered: $0.scalars), false) } }) { [face] in
+        .loading($loaded, for: FileFace(face), cached: { [face] in model.currentCoverage(of: face.id).map { ($0.scalars, blocks(covered: $0.scalars), false) } }) { [face] in
             let ranges = await model.coverage.coverage(computing: face).scalars
             return (ranges, blocks(covered: ranges), ranges.isEmpty && Reachability.isOnlineOnly(face.path))
         }

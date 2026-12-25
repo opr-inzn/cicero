@@ -9,6 +9,7 @@ struct EarlierImportPrompt: Identifiable {
     let copying: Int
     let countedForFontLibrary: Bool
     let onCount: Int
+    let styleCount: Int
     let smartSets: [String]
 }
 
@@ -40,10 +41,10 @@ extension AppModel {
                 return (existing, copying)
             }.value
             guard !files.isEmpty, job == nil, importing == nil, FontExplorerImport.earlierImportLocation(in: data)?.id == folder.id else { return }
-            let onCount = library.faces(inFiles: Set(files)).filter { isOnWhereItIs($0) }.count
+            let styles = library.faces(inFiles: Set(files))
             let prompt = EarlierImportPrompt(folder: folder, name: data.folderNames[folder.id.uuidString] ?? folder.localizedDisplayName,
                                              files: files, copying: copying, countedForFontLibrary: intoFontLibrary,
-                                             onCount: onCount, smartSets: smartSets)
+                                             onCount: styles.count { isOnWhereItIs($0) }, styleCount: styles.count, smartSets: smartSets)
             ask { model in
                 guard model.job == nil else { return }
                 model.earlierImportPrompt = prompt

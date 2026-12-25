@@ -490,7 +490,9 @@ struct ValueSlider: View {
     }
 
     private func rounded(_ value: Double) -> Double {
-        (value / step).rounded() * step
+        if value <= range.lowerBound { return range.lowerBound }
+        if value >= range.upperBound { return range.upperBound }
+        return min(max((value / step).rounded() * step, range.lowerBound), range.upperBound)
     }
 }
 

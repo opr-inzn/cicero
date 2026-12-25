@@ -66,10 +66,21 @@ echo "$NOTES"
 [[ -z "$DRY_RUN" ]] || exit 0
 
 PUBLISHED=
+WITH_VERSION=$(mktemp -t cicero-changelog)
+restore() {
+    # Copied first: notes written in CHANGELOG.md during the build would be lost.
+    if [[ -s "$WITH_VERSION" ]] && ! cmp -s CHANGELOG.md "$WITH_VERSION"; then
+        mkdir -p build
+        cp CHANGELOG.md "build/CHANGELOG-$VERSION-edited.md"
+        echo "CHANGELOG.md changed during the build. The changed file is build/CHANGELOG-$VERSION-edited.md." >&2
+    fi
+    rm -f "$WITH_VERSION"
+    git checkout -q -- Resources/Info.plist CHANGELOG.md help/version-history.md
+}
 cleanup() {
     local status=$?
     trap '' INT TERM
-    git checkout -q -- Resources/Info.plist CHANGELOG.md help/version-history.md 2>/dev/null || true
+    restore || true
     git checkout -q main 2>/dev/null || true
     [[ -n "$PUBLISHED" && $status -ne 0 ]] || return 0
     if [[ "$(git log -1 --format=%s)" == "Cicero $VERSION, build $BUILD" ]]; then
@@ -81,18 +92,16 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' INT TERM
 git checkout -q --detach "$COMMIT"
-WITH_VERSION=$(mktemp -t cicero-changelog)
 VERSION="$VERSION" awk '!done && $0 == "## Unreleased" { print "## " ENVIRON["VERSION"]; done = 1; next } { print }' \
     CHANGELOG.md > "$WITH_VERSION"
 cat "$WITH_VERSION" > CHANGELOG.md
-rm "$WITH_VERSION"
 
 ./scripts/release.sh "$VERSION"
 BUILD=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' Resources/Info.plist)
 CICERO_BUILD_ONLY=1 ./scripts/publish.sh
 PUBLISHED=1
 
-git checkout -q -- Resources/Info.plist CHANGELOG.md help/version-history.md
+restore
 git checkout -q main
 
 blocks() {

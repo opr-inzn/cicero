@@ -18,7 +18,7 @@ extension AppModel {
     }
 
     var sortedFamilies: [Family] {
-        guard let column = shownSort, column != .name || !sortsAscending else { return visibleFamilies }
+        guard let column = shownSort, column != .name || !sortsAscending || hasOwnOrder else { return visibleFamilies }
         let coverage = column.isSeries || column.isSingleSet ? [column] : []
         return fontRows(sortedBy: sortOrder(column), coverageColumns: coverage).families
     }
@@ -40,7 +40,7 @@ struct FamilyGroup: Identifiable {
         case .added: return grouped(families, by: dateTitle())
         case .year: return grouped(families) { family in
             guard let year = family.year else { return String(localized: "Unknown Year") }
-            return year >= 2010 ? String(year) : String(localized: "\(year / 10 * 10)s")
+            return year >= 2010 ? String(year) : String(localized: "\((year / 10 * 10).plain)s")
         }
         default: return [FamilyGroup(title: nil, families: families)]
         }

@@ -74,8 +74,13 @@ final class ProblemReports: NSObject, MXMetricManagerSubscriber, NSSharingServic
         Task {
             try? await Task.sleep(for: .seconds(3))
             while NSApp.modalWindow != nil || !NSApp.isActive { try? await Task.sleep(for: .seconds(2)) }
-            isWaitingToAsk = false
-            ask()
+            // Not from this task: while the alert is open, no other main-actor task would run and requests from the CLI would fail.
+            RunLoop.main.perform {
+                MainActor.assumeIsolated {
+                    self.isWaitingToAsk = false
+                    self.ask()
+                }
+            }
         }
     }
 

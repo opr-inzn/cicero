@@ -327,6 +327,8 @@ final class AppModel {
     var earlierImportPrompt: EarlierImportPrompt? {
         didSet { showHeldToast() }
     }
+    @ObservationIgnored var noteDraft: (family: String, text: String)?
+    @ObservationIgnored var addedLocations: AddedLocations?
     @ObservationIgnored var documentMatchesCache: (report: UUID, fingerprint: Int, matches: [DocumentFontMatch])?
     private(set) var toast: String?
     private(set) var toastUndo: (() -> Void)?
@@ -592,6 +594,7 @@ final class AppModel {
 
     private func prepareToQuit() {
         commandRequests?.stop()
+        if let noteDraft { setNote(noteDraft.text, forFamily: noteDraft.family) }
         #if CICERO_MEASURE
         let measuring = Measurements.begin("quit.endUntilQuit")
         let untilQuit = data.records.temporary.values.count { $0.scope == .untilQuit }
@@ -833,6 +836,7 @@ final class AppModel {
         quietLocations = quietLocations.filter { $0.value > id }
         if let quiet = quietEverywhere, quiet <= id { quietEverywhere = nil }
         lastEndedScan = max(lastEndedScan, id)
+        if let added = addedLocations, added.scan <= id { addedLocations = nil }
         #if CICERO_MEASURE
         endedScans += 1
         #endif
@@ -882,8 +886,23 @@ final class AppModel {
         }
     }
 
+    func currentCoverage(of face: FaceID) -> FaceCoverage? {
+        coverage.coverage(of: face, stamp: scanner.knownStamps()[face.path])
+    }
+
     func loadCoverage(for family: Family) {
-        let missing = family.faces.map(\.face).filter { !loadingCoverage.contains($0.id) && coverage.coverage(of: $0.id) == nil }
+        loadCoverage(of: family.faces.map(\.face))
+    }
+
+    func loadCoverageInPlaces(_ families: [Family]) {
+        guard !shownPlaces.isEmpty else { return }
+        let whole = shownLibrary
+        loadCoverage(of: families.map(\.regular.face).enumerated().filter { whole.family(families[$0.offset].id)?.regular.id != $0.element.id }.map(\.element))
+    }
+
+    private func loadCoverage(of faces: [FontFace]) {
+        let stamps = scanner.knownStamps()
+        let missing = faces.filter { !loadingCoverage.contains($0.id) && coverage.coverage(of: $0.id, stamp: stamps[$0.id.path]) == nil }
         guard !missing.isEmpty else { return }
         let index = coverage, clears = coverageClears
         loadingCoverage.formUnion(missing.map(\.id))
@@ -1046,7 +1065,12 @@ final class AppModel {
                 return back.contains(path) && !locations.isInInactiveFolder(path) && !isLinked(path)
             }
         }
-        keepOn(faces.filter { seen.insert($0.id).inserted })
+        faces = faces.filter { seen.insert($0.id).inserted }
+        let added = addedLocations.flatMap { added in
+            let prefixes = added.folders.flatMap { FolderPath.prefixes(of: $0) }
+            return faces.allSatisfy { face in prefixes.contains(where: face.face.path.hasPrefix) } ? added : nil
+        }
+        keepOn(faces, added: added)
     }
 
     @discardableResult

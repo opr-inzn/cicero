@@ -788,7 +788,7 @@ extension AppModel {
     }
 
     func largestSet(in series: CharacterSetSeries, for family: Family) -> CharacterSetDefinition? {
-        characterSetLookup.largest(series, family: family.id, revision: coverageRevision) { set in
+        characterSetLookup.largest(series, regular: family.regular.id, revision: coverageRevision) { set in
             self.missingCount(set, family)
         }
     }
@@ -809,18 +809,13 @@ final class CharacterSetLookup {
 
     private struct SeriesKey: Hashable {
         var series: String
-        var family: String
-    }
-
-    private struct FaceSeriesKey: Hashable {
-        var series: String
         var face: FaceID
     }
 
     private var revision = -1
     private var missing: [Key: Int] = [:]
     private var largest: [SeriesKey: Int] = [:]
-    private var largestFace: [FaceSeriesKey: Int] = [:]
+    private var largestFace: [SeriesKey: Int] = [:]
 
     func reset() {
         missing.removeAll()
@@ -844,9 +839,9 @@ final class CharacterSetLookup {
         return count
     }
 
-    func largest(_ series: CharacterSetSeries, family: String, revision: Int, missing: (CharacterSetDefinition) -> Int?) -> CharacterSetDefinition? {
+    func largest(_ series: CharacterSetSeries, regular: FaceID, revision: Int, missing: (CharacterSetDefinition) -> Int?) -> CharacterSetDefinition? {
         sync(revision)
-        let key = SeriesKey(series: series.id, family: family)
+        let key = SeriesKey(series: series.id, face: regular)
         if let level = largest[key] { return level >= 0 ? series.sets[level] : nil }
         guard let level = computeLargest(series, missing: missing) else { return nil }
         largest[key] = level
@@ -855,7 +850,7 @@ final class CharacterSetLookup {
 
     func largest(_ series: CharacterSetSeries, face: FaceID, revision: Int, missing: (CharacterSetDefinition) -> Int?) -> CharacterSetDefinition? {
         sync(revision)
-        let key = FaceSeriesKey(series: series.id, face: face)
+        let key = SeriesKey(series: series.id, face: face)
         if let level = largestFace[key] { return level >= 0 ? series.sets[level] : nil }
         guard let level = computeLargest(series, missing: missing) else { return nil }
         largestFace[key] = level
