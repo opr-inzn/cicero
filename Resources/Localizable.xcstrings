@@ -31099,6 +31099,38 @@
         }
       }
     },
+    "You don’t have permission to change the folder it’s in.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie haben keine Berechtigung, den Ordner dieser Schrift zu ändern."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous n’avez pas l’autorisation de modifier le dossier qui la contient."
+          }
+        }
+      }
+    },
+    "You don’t have permission to change the folder they’re in.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie haben keine Berechtigung, den Ordner dieser Schriften zu ändern."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous n’avez pas l’autorisation de modifier le dossier qui les contient."
+          }
+        }
+      }
+    },
     "your Fonts folder": {
       "localizations": {
         "de": {

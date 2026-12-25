@@ -701,10 +701,16 @@ public struct ActivationEngine: Sendable {
             ? (locked.count == 1 ? String(localized: "This font is managed by macOS or another app") : String(localized: "These fonts are managed by macOS or another app"))
             : Self.message("Deactivated", "deactivate", succeeded: succeeded, failed: failed.count + locked.count,
                            done: Self.names(of: faces, in: done), undone: Self.names(of: faces, in: Set(failed + locked)))
+        let notMoved = Set(failed + locked)
+        if !notMoved.isEmpty, notMoved.isSubset(of: movingOut), notMoved.allSatisfy({ access(($0 as NSString).deletingLastPathComponent, W_OK) != 0 && errno == EACCES }) {
+            let families = Set(faces.filter { notMoved.contains($0.face.path) }.map(\.face.familyName))
+            let reason = notMoved.count == 1 || succeeded == 0 && families.count == 1 ? String(localized: "You don’t have permission to change the folder it’s in.") : String(localized: "You don’t have permission to change the folder they’re in.")
+            message += ". \(reason)"
+        }
         let keptOn = kept.subtracting(failed)
         let note = keptOn.isEmpty ? nil : Self.keptNote(faces.filter { keptOn.contains($0.face.path) })
         if let note {
-            message = succeeded == 0 && failed.isEmpty && locked.isEmpty ? note : "\(message). \(note)"
+            message = succeeded == 0 && failed.isEmpty && locked.isEmpty ? note : "\(message)\(message.hasSuffix(".") ? "" : ".") \(note)"
         }
         var result = ActivationResult(records: records, succeeded: succeeded, failed: failed + locked, message: message)
         result.keptNote = note
