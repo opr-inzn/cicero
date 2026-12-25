@@ -242,14 +242,16 @@ public struct LibraryBackup: Sendable {
         var byDisk: [dev_t: (folder: URL, bytes: Int64)] = [:]
         for need in needs {
             guard let disk = ActivationEngine.disk(of: need.folder.path) else { continue }
-            byDisk[disk, default: (need.folder, 0)].bytes += need.bytes
+            let previous = byDisk[disk]?.bytes ?? 0
+            byDisk[disk] = (need.folder, previous.addingReportingOverflow(need.bytes).overflow ? .max : previous + need.bytes)
         }
         let margin: Int64 = 50_000_000
         for need in byDisk.values {
+            let needed = min(need.bytes, Int64.max - margin) + margin
             guard let values = try? need.folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeLocalizedNameKey]),
-                  let free = values.volumeAvailableCapacityForImportantUsage, free < need.bytes + margin
+                  let free = values.volumeAvailableCapacityForImportantUsage, free < needed
             else { continue }
-            throw Failure.noSpace(needed: need.bytes + margin, disk: values.volumeLocalizedName)
+            throw Failure.noSpace(needed: needed, disk: values.volumeLocalizedName)
         }
     }
 
@@ -542,9 +544,15 @@ enum Archive {
             guard at + 46 + name + extra + comment <= directory.count else { return nil }
             if size == 0xFFFF_FFFF {
                 var field = at + 46 + name
-                while field + 4 <= at + 46 + name + extra {
+                let end = field + extra
+                while field + 4 <= end {
                     let id = number(directory, field, 2), fieldSize = Int(number(directory, field + 2, 2))
-                    if id == 1, fieldSize >= 8, field + 12 <= directory.count { size = number(directory, field + 4, 8) }
+                    guard field + 4 + fieldSize <= end else { return nil }
+                    if id == 1 {
+                        guard fieldSize >= 8 else { return nil }
+                        size = number(directory, field + 4, 8)
+                        break
+                    }
                     field += 4 + fieldSize
                 }
             }
