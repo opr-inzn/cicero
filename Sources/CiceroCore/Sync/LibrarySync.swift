@@ -159,7 +159,7 @@ public actor LibrarySync {
             self.stored = stored
             if !stored.needsJoin {
                 let date = min(SyncStore.quitDate(support) ?? modified, now)
-                if stored.session.changes(in: data, excluding: stored.heldRemovals ?? []).isLargeDeletion { heldDate = date }
+                if stored.needsReview(data) { heldDate = date; pause(data) }
                 else { recordNow(data, at: date) }
             }
             save()
@@ -177,14 +177,23 @@ public actor LibrarySync {
         return isSaved && recorded == data
     }
 
+    private func pause(_ data: UserData) {
+        guard let keys = stored?.session.removedKeys(in: data), keys != stored?.pausedRemovals else { return }
+        stored?.pausedRemovals = keys
+        isSaved = false
+        save()
+    }
+
     @discardableResult
     private func recordUnlessLarge(_ data: UserData, at date: Date) -> Bool {
-        guard recorded != data, stored?.session.changes(in: data, excluding: stored?.heldRemovals ?? []).isLargeDeletion == false else { return false }
+        guard recorded != data, let stored else { return false }
+        if stored.needsReview(data) { pause(data); return false }
         return recordNow(data, at: date)
     }
 
     @discardableResult
     private func recordNow(_ data: UserData, at date: Date) -> Bool {
+        if stored?.pausedRemovals != nil { stored?.pausedRemovals = nil; isSaved = false }
         recorded = data
         let held = stored?.heldRemovals ?? []
         guard stored?.session.record(data, at: date, keepingRemoved: held) == true else { return false }
@@ -421,7 +430,7 @@ public actor LibrarySync {
             previous.lastFolder = library.path
             previous.isOn = true
             previous.chosenLibrary = groups.count > 1 ? id : nil
-            let wait = previous.heldRemovals != nil || previous.session.changes(in: data).isLargeDeletion
+            let wait = previous.heldRemovals != nil || previous.needsReview(data)
             let resumed = wait ? data : previous.session.sync(data, with: [state], at: date, appPath: appPath)
             return stage(data, joining: previous, joined: resumed, date: date)
         }
@@ -474,7 +483,8 @@ public actor LibrarySync {
         let token = advance()
         guard before == nil, let stored, stored.isOn, !stored.needsJoin else { return Exchange(status: status) }
         let changes = recorded == data ? SyncSession.Changes() : stored.session.changes(in: data, excluding: stored.heldRemovals ?? [])
-        if changes.isLargeDeletion, !sendsLargeDeletion {
+        if !sendsLargeDeletion, changes.isLargeDeletion || stored.pausedRemovals != nil && stored.needsReview(data) {
+            pause(data)
             removals = stored.session.removals(in: data, excluding: stored.heldRemovals ?? [])
             status = .problem(.largeDeletion(max(changes.removed, changes.removedMembers)))
             return Exchange(status: status)
@@ -486,7 +496,7 @@ public actor LibrarySync {
             case .joined(let joined): return Exchange(status: .on, data: joined, recovered: true)
             }
         }
-        if changes.hasChanges { recordNow(data, at: date) }
+        if changes.hasChanges || stored.pausedRemovals != nil { recordNow(data, at: date) }
         save()
 
         guard isSaved else { return failed(.cantWrite) }

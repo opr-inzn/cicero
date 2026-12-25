@@ -10,6 +10,15 @@ public struct StoredSync: Codable, Sendable {
     var needsJoin = false
     var hasWritten = false
     var chosenLibrary: UUID?
+    var pausedRemovals: Set<String>?
+
+    func needsReview(_ data: UserData) -> Bool {
+        let changes = session.changes(in: data, excluding: heldRemovals ?? [])
+        if changes.isLargeDeletion { return true }
+        guard let pausedRemovals, changes.removed + changes.removedMembers > 0 else { return false }
+        return !pausedRemovals.isDisjoint(with: session.removedKeys(in: data))
+    }
+
     var heldRemovals: Set<String>?
     var leavingFrom: String?
     var lastFolder: String?
@@ -195,10 +204,15 @@ public enum SyncStore {
         guard case .session(_, var stored) = load(for: before ?? data, support: support), !stored.needsJoin else { return }
         let held = stored.heldRemovals ?? []
         if let before, let edit = quitDate(support) ?? modified {
-            if stored.session.changes(in: before, excluding: held).isLargeDeletion { rememberEdit(edit, support: support) }
+            if stored.needsReview(before) { rememberEdit(edit, support: support) }
             else { stored.session.record(before, at: edit, keepingRemoved: held) }
         }
-        guard !stored.session.changes(in: data, excluding: held).isLargeDeletion else { return }
+        if stored.needsReview(data) {
+            stored.pausedRemovals = stored.session.removedKeys(in: data)
+            save(stored, support: support)
+            return
+        }
+        stored.pausedRemovals = nil
         stored.session.record(data, at: date, keepingRemoved: held)
         if save(stored, support: support) { forgetEdit(support) }
     }
