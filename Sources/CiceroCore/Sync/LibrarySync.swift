@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 public actor LibrarySync {
     public enum Problem: Error, Equatable, Sendable {
@@ -503,7 +504,10 @@ public actor LibrarySync {
         if there != next.session.state || seen[fileName]?.library != next.library, let folder {
             let file = SyncFile(library: next.library, device: next.session.device, name: name, state: next.session.state)
             exchange.previousUploaded = SyncFolder.uploaded(folder.path(fileName)) == true
+            let started = ContinuousClock.now
             if folder.stamp(fileName) == seen[fileName]?.stamp, folder.write(file, as: fileName, create: !next.hasWritten) {
+                let elapsed = started.duration(to: .now).description
+                Signposts.sync.notice("Sync file written in \(elapsed, privacy: .public)")
                 exchange.wrote = true
                 next.hasWritten = true
                 if before != nil { before?.stored?.hasWritten = true }

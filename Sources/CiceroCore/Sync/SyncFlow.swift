@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 
 @MainActor public protocol SyncHost: AnyObject {
     var data: UserData { get }
@@ -381,9 +382,17 @@ extension UserData {
     }
 
     private func perform(_ request: Action, on host: any SyncHost, quiet: Bool) async {
-        guard ready, let service, !busy else { retry = true; return }
+        guard ready, let service, !busy else {
+            if busy && request == .exchange { Signposts.sync.notice("Exchange skipped while busy") }
+            retry = true
+            return
+        }
         if blocked && host.canApplySync { blocked = false }
-        if blocked && !automatic && request == .exchange && on { retry = false; return }
+        if blocked && !automatic && request == .exchange && on {
+            Signposts.sync.notice("Exchange skipped while busy or editing")
+            retry = false
+            return
+        }
         if request == .exchange && !on && status == .problem(.needsJoin) { return }
         if request == .exchange && question != nil && !pending { retry = false; return }
         busy = true
@@ -425,7 +434,10 @@ extension UserData {
         automatic = request == .exchange
         if action != .start && !host.canApplySync {
             blocked = true
-            guard automatic, host.canSendSync else { return }
+            guard automatic, host.canSendSync else {
+                if action == .exchange { Signposts.sync.notice("Exchange deferred while busy or editing") }
+                return
+            }
         }
         var result: LibrarySync.Join
         switch action {
@@ -435,6 +447,12 @@ extension UserData {
         case .exchange:
             if choice != nil { beginProgress() }
             defer { if choice != nil { endProgress() } }
+            let started = ContinuousClock.now
+            Signposts.sync.notice("Exchange started")
+            defer {
+                let elapsed = started.duration(to: .now).description
+                Signposts.sync.notice("Exchange ended after \(elapsed, privacy: .public)")
+            }
             let exchange = await service.exchange(current, in: url, sendsLargeDeletion: choice == true, at: date, appPath: appPath)
             guard ready else { return }
             let others = await service.computers
@@ -450,6 +468,7 @@ extension UserData {
             } else { question = nil }
             if let data = exchange.data {
                 if !host.canApplySync {
+                    Signposts.sync.notice("Incoming changes deferred for editor or busy library")
                     blocked = true
                     await service.discard()
                 } else if !(await apply(data, to: host, revision: version, service: service)) { return }
