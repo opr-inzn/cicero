@@ -150,7 +150,7 @@ extension ActivationEngine {
             if let offer {
                 let from = former ?? locations.userFonts
                 guard LibraryScanner.isListed(path, in: from, includingHidden: false),
-                      offer.matches[path].map({ !on || records.office[$0] == nil }) ?? true else { throw CocoaError(.fileReadUnknown) }
+                      offer.matches[path].map({ !active.contains(path) || records.office[$0] == nil }) ?? true else { throw CocoaError(.fileReadUnknown) }
             }
             let holding = source.deletingLastPathComponent().appendingPathComponent(stagingNames[path]!).path
             let topLevel = source.deletingLastPathComponent().path == locations.userFonts.path
