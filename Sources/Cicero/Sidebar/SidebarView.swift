@@ -47,6 +47,8 @@ struct SidebarView: View {
                         SidebarUpdateButton()
                     }
                     .contentShape(Rectangle())
+                    .background { Color.clear.contentShape(Rectangle()).onTapGesture {} }
+                    .contextMenu { EditSidebarButton(model: model) }
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { syncHeight = $0 }
                 }
             }
@@ -1596,6 +1598,7 @@ private final class ReselectClick: NSClickGestureRecognizer {
         state = .failed
         cancelPending()
         guard event.clickCount == 1, let outline = view as? NSOutlineView, outline.window?.isKeyWindow == true, isReselectable(),
+              outline.containsSidebarPoint(event.locationInWindow),
               event.modifierFlags.isDisjoint(with: [.command, .shift, .control, .option]) else { return }
         if let superview = outline.superview,
            let hit = outline.hitTest(superview.convert(event.locationInWindow, from: nil)),
@@ -1695,7 +1698,7 @@ final class SidebarDrag {
 
     func proposeReparent(at point: NSPoint, in outline: NSOutlineView) -> Bool {
         let inList = outline.convert(point, from: nil)
-        guard feedback != nil, let section, !draggedItems.isEmpty else { return endReparent() }
+        guard outline.containsSidebarPoint(point), feedback != nil, let section, !draggedItems.isEmpty else { return endReparent() }
         let sectionRow = outline.row(forItem: section)
         let lastRow = min(sectionRow + folderRows.count, outline.numberOfRows - 1)
         // Not row(at:): while a drag holds a gap open in the list, it finds no row.
