@@ -329,7 +329,16 @@ public actor LibrarySync {
         guard token == generation else { return .failed(.notDownloaded) }
         let files: Read
         switch read {
-        case .failure(let problem): return .failed(problem)
+        case .failure(let problem):
+            if let expected, expected.removed == old.session.removedKeys(in: data) {
+                old.heldRemovals = expected.removed
+                old.pausedRemovals = nil
+                stored = old
+                isSaved = false
+                recordNow(data, at: date)
+                save()
+            }
+            return .failed(problem)
         case .success(let result): files = result
         }
         guard files.notHere.isEmpty else { return .failed(.notDownloaded) }
@@ -445,6 +454,7 @@ public actor LibrarySync {
             previous.isOn = true
             previous.chosenLibrary = groups.count > 1 ? id : nil
             let wait = previous.heldRemovals != nil || previous.needsReview(data)
+            if wait && previous.heldRemovals == nil { previous.pausedRemovals = previous.session.removedKeys(in: data) }
             let resumed = wait ? data : previous.session.sync(data, with: [state], at: date, appPath: appPath)
             return stage(data, joining: previous, joined: resumed, date: date)
         }
@@ -496,7 +506,7 @@ public actor LibrarySync {
                          appPath: @Sendable (_ bundleID: String, _ name: String) -> String = SyncSession.usualAppPath) async -> Exchange {
         let token = advance()
         guard before == nil, let stored, stored.isOn, !stored.needsJoin else { return Exchange(status: status) }
-        let changes = recorded == data ? SyncSession.Changes() : stored.session.changes(in: data, excluding: stored.heldRemovals ?? [])
+        let changes = recorded == data && stored.pausedRemovals == nil ? SyncSession.Changes() : stored.session.changes(in: data, excluding: stored.heldRemovals ?? [])
         var inspected: Result<Read, Problem>?
         if expected != nil || changes.isLargeDeletion || stored.pausedRemovals != nil {
             inspected = await readFolder(in: library)
