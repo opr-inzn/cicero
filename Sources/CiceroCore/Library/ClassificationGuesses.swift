@@ -23,8 +23,8 @@ public enum ClassificationGuesses {
         public var version: Int
         public var guesses: [String: Classification]
 
-        public init(version: Int = ClassificationGuesses.namesVersion, guesses: [String: Classification]) {
-            self.version = version
+        public init(guesses: [String: Classification]) {
+            self.version = ClassificationGuesses.namesVersion
             self.guesses = guesses
         }
     }

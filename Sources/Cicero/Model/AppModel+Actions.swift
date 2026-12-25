@@ -13,11 +13,11 @@ extension AppModel {
         }
     }
 
-    func activateByDefault(_ faces: [LibraryFace], title: String, inShownLocation: Bool = false) {
+    func activateByDefault(_ faces: [LibraryFace], inShownLocation: Bool = false) {
         if data.activatesTemporarily {
             activateTemporarily(faces, inShownLocation: inShownLocation)
         } else {
-            activate(faces, title: title, inShownLocation: inShownLocation)
+            activate(faces, inShownLocation: inShownLocation)
         }
     }
 
@@ -29,9 +29,9 @@ extension AppModel {
         }
     }
 
-    func activateOtherWay(_ faces: [LibraryFace], title: String, inShownLocation: Bool = false) {
+    func activateOtherWay(_ faces: [LibraryFace], inShownLocation: Bool = false) {
         if data.activatesTemporarily {
-            activate(faces, title: title, inShownLocation: inShownLocation)
+            activate(faces, inShownLocation: inShownLocation)
         } else {
             activateTemporarily(faces, inShownLocation: inShownLocation)
         }
@@ -44,23 +44,23 @@ extension AppModel {
 
     private func activate(_ families: [Family], confirmed: Bool, inShownLocation inLocation: Bool, places: Set<SidebarItem>) {
         guard !refusesWhileReading(families.flatMap(\.faces)) else { return }
-        let title = Self.title(for: families), source = locationName(of: places)
-        if !confirmed, askFirstAboutMany(families, in: places, title: title, temporarily: false, then: { [weak self] in
+        let source = locationName(of: places)
+        if !confirmed, askFirstAboutMany(families, in: places, temporarily: false, then: { [weak self] in
             self?.activate(families, confirmed: true, inShownLocation: inLocation, places: places)
         }) {
             return
         }
         afterDownloadingOnlineStyles(of: families, in: places, to: .turnOn) { [self] families in
-            activate(families.flatMap(\.faces), title: Self.title(for: families), confirmed: confirmed, inShownLocation: inLocation, source: source)
+            activate(families.flatMap(\.faces), confirmed: confirmed, inShownLocation: inLocation, source: source)
         }
     }
 
-    private func askFirstAboutMany(_ families: [Family], in places: Set<SidebarItem>, title: String, temporarily: Bool, then run: @escaping () -> Void) -> Bool {
+    private func askFirstAboutMany(_ families: [Family], in places: Set<SidebarItem>, temporarily: Bool, then run: @escaping () -> Void) -> Bool {
         guard data.asksBeforeActivatingMany, families.count > UserData.manyFamilies else { return false }
         let online = onlineOnlyStylePaths(of: families, in: places)
         guard !online.isEmpty else { return false }
         let ids = families.filter { library.onlineOnlyFamilies[$0.id]?.contains(where: online.contains) == true }.map(\.id)
-        return askFirstAboutMany(faces: families.flatMap(\.faces), alsoTurningOn: ids, title: title, temporarily: temporarily, then: run)
+        return askFirstAboutMany(faces: families.flatMap(\.faces), alsoTurningOn: ids, temporarily: temporarily, then: run)
     }
 
     func onlineOnlyStylePaths(of families: [Family], in places: Set<SidebarItem>? = nil) -> Set<String> {
@@ -116,14 +116,14 @@ extension AppModel {
         }
     }
 
-    func activate(_ faces: [LibraryFace], title: String, confirmed: Bool = false, inShownLocation: Bool = false, source: String? = nil) {
+    func activate(_ faces: [LibraryFace], confirmed: Bool = false, inShownLocation: Bool = false, source: String? = nil) {
         guard !refusesWhileReading(faces) else { return }
         let targets = faces.filter(\.canActivate)
         guard !targets.isEmpty else { return showToast(String(localized: "Already active")) }
         let source = inShownLocation ? source ?? shownLocationName() : ""
-        if !confirmed, let prompt = manyActivationPrompt(for: targets, title: title, temporarily: false) {
+        if !confirmed, let prompt = manyActivationPrompt(for: targets, temporarily: false) {
             if inShownLocation {
-                afterManyConfirmed[prompt.id] = { [weak self] in self?.activate(targets, title: title, confirmed: true, inShownLocation: true, source: source) }
+                afterManyConfirmed[prompt.id] = { [weak self] in self?.activate(targets, confirmed: true, inShownLocation: true, source: source) }
             }
             return ask(overActivationSheets: true) { $0.manyActivationPrompt = prompt }
         }
@@ -155,7 +155,7 @@ extension AppModel {
 
     private func activateTemporarily(_ families: [Family], confirmed: Bool, inShownLocation inLocation: Bool, places: Set<SidebarItem>) {
         guard !refusesWhileReading(families.flatMap(\.faces)) else { return }
-        if !confirmed, askFirstAboutMany(families, in: places, title: "", temporarily: true, then: { [weak self] in
+        if !confirmed, askFirstAboutMany(families, in: places, temporarily: true, then: { [weak self] in
             self?.activateTemporarily(families, confirmed: true, inShownLocation: inLocation, places: places)
         }) {
             return
@@ -169,7 +169,7 @@ extension AppModel {
         guard !refusesWhileReading(faces) else { return }
         let targets = faces.filter(\.canActivateTemporarily)
         guard !targets.isEmpty else { return showToast(String(localized: "Already active")) }
-        if !confirmed, let prompt = manyActivationPrompt(for: targets, title: "", temporarily: true) {
+        if !confirmed, let prompt = manyActivationPrompt(for: targets, temporarily: true) {
             if inShownLocation {
                 afterManyConfirmed[prompt.id] = { [weak self] in self?.activateTemporarily(targets, confirmed: true, inShownLocation: true) }
             }
@@ -225,7 +225,7 @@ extension AppModel {
             enqueue { model in
                 let records = model.data.records
                 var result = await model.engine.switchCopies(
-                    request.plan.switches, method: .inPlace, records: records, trashingCopies: false
+                    request.plan.switches, records: records, trashingCopies: false
                 )
                 if result.failed.isEmpty {
                     let count = Set(request.plan.styles.map(\.face.familyName)).count
@@ -238,8 +238,8 @@ extension AppModel {
         }
     }
 
-    private func manyActivationPrompt(for faces: [LibraryFace], title: String, temporarily: Bool) -> ManyActivationPrompt? {
-        ActivationQuestions.many(for: faces, title: title, temporarily: temporarily, data: data)
+    private func manyActivationPrompt(for faces: [LibraryFace], temporarily: Bool) -> ManyActivationPrompt? {
+        ActivationQuestions.many(for: faces, temporarily: temporarily, data: data)
     }
 
     func confirm(_ prompt: ManyActivationPrompt) {
@@ -248,7 +248,7 @@ extension AppModel {
         if prompt.temporarily {
             activateTemporarily(prompt.faces, confirmed: true)
         } else {
-            activate(prompt.faces, title: prompt.title, confirmed: true)
+            activate(prompt.faces, confirmed: true)
         }
     }
 
@@ -325,8 +325,8 @@ extension AppModel {
         let inShownLocation = !shownPlaces.isEmpty
         switch face.position {
         case .on: deactivate([face], inShownLocation: inShownLocation)
-        case .app: activateByDefault([face], title: "\(family.name) \(face.face.styleName)", inShownLocation: inShownLocation)
-        case .off: face.app == nil ? activateByDefault([face], title: "\(family.name) \(face.face.styleName)", inShownLocation: inShownLocation) : useInAppOnly([face])
+        case .app: activateByDefault([face], inShownLocation: inShownLocation)
+        case .off: face.app == nil ? activateByDefault([face], inShownLocation: inShownLocation) : useInAppOnly([face])
         }
     }
 
@@ -477,10 +477,6 @@ extension AppModel {
         }
     }
 
-    static func title(for families: [Family]) -> String {
-        families.count == 1 ? families[0].name : String(localized: "\(families.count.plain) families")
-    }
-
     // MARK: Copies
 
     func copySources(of styles: [LibraryFace]) -> [CopySource] {
@@ -503,7 +499,7 @@ extension AppModel {
         afterDownloading(request.plan.switches.compactMap(\.target?.face.path), to: .turnOn) { [self] in
             let operation = expect(request.plan.styles, at: .on)
             enqueue { model in
-                var result = await model.engine.switchCopies(request.plan.switches, method: .inPlace, records: model.data.records,
+                var result = await model.engine.switchCopies(request.plan.switches, records: model.data.records,
                                                                      temporarily: model.data.activatesTemporarily)
                 if result.failed.isEmpty {
                     result.message = request.plan.leavesOtherCopiesOn
@@ -1569,7 +1565,7 @@ extension AppModel {
         let names = rows.map { String(localized: "“\($0.title)”") }.listed(), items = rows.map(\.item)
         guard !refusesWhileReading() else { return }
         if !confirmed, known == nil, readsKnownFirst(items, then: { [weak self] in self?.activateFonts(in: rows, known: $0) }) { return }
-        if !confirmed, askFirstAboutMany(in: items, also: known ?? [], title: names, temporarily: false, then: { [weak self] in
+        if !confirmed, askFirstAboutMany(in: items, also: known ?? [], temporarily: false, then: { [weak self] in
             self?.activateFonts(in: rows, confirmed: true, known: known)
         }) {
             return
@@ -1577,14 +1573,14 @@ extension AppModel {
         afterDownloadingMembers(of: items, known: known) { [self] in
             let faces = faces(in: rows.map(\.item), turningOn: true)
             guard !faces.isEmpty else { return showToast(self.faces(in: rows.map(\.item)).isEmpty ? String(localized: "There are no fonts in \(names)") : String(localized: "Already active")) }
-            activate(faces, title: names, confirmed: confirmed)
+            activate(faces, confirmed: confirmed)
         }
     }
 
     func activateFontsTemporarily(in items: [SidebarItem], confirmed: Bool = false, known: Set<String>? = nil) {
         guard !refusesWhileReading() else { return }
         if !confirmed, known == nil, readsKnownFirst(items, then: { [weak self] in self?.activateFontsTemporarily(in: items, known: $0) }) { return }
-        if !confirmed, askFirstAboutMany(in: items, also: known ?? [], title: "", temporarily: true, then: { [weak self] in
+        if !confirmed, askFirstAboutMany(in: items, also: known ?? [], temporarily: true, then: { [weak self] in
             self?.activateFontsTemporarily(in: items, confirmed: true, known: known)
         }) {
             return
@@ -1596,20 +1592,20 @@ extension AppModel {
         }
     }
 
-    private func askFirstAboutMany(in items: [SidebarItem], also known: Set<String>, title: String, temporarily: Bool,
+    private func askFirstAboutMany(in items: [SidebarItem], also known: Set<String>, temporarily: Bool,
                                    then run: @escaping () -> Void) -> Bool {
         guard data.asksBeforeActivatingMany else { return false }
         let online = knownOnlineOnlyPaths(in: items).union(known)
         let ids = online.isEmpty ? [] : library.onlineOnlyFamilies.filter { $0.value.contains(where: online.contains) }.map(\.key)
-        return askFirstAboutMany(faces: faces(in: items, turningOn: true), alsoTurningOn: ids, title: title, temporarily: temporarily, then: run)
+        return askFirstAboutMany(faces: faces(in: items, turningOn: true), alsoTurningOn: ids, temporarily: temporarily, then: run)
     }
 
-    private func askFirstAboutMany(faces: [LibraryFace], alsoTurningOn ids: [String], title: String, temporarily: Bool,
+    private func askFirstAboutMany(faces: [LibraryFace], alsoTurningOn ids: [String], temporarily: Bool,
                                    then run: @escaping () -> Void) -> Bool {
         let targets = faces.filter(temporarily ? \.canActivateTemporarily : \.canActivate)
         let count = Set(targets.map(\.face.familyName)).union(ids).count
         guard data.asksBeforeActivatingMany, count > UserData.manyFamilies else { return false }
-        let prompt = ManyActivationPrompt(title: title, faces: targets, families: count, temporarily: temporarily)
+        let prompt = ManyActivationPrompt(faces: targets, families: count, temporarily: temporarily)
         afterManyConfirmed[prompt.id] = run
         ask(overActivationSheets: true) { $0.manyActivationPrompt = prompt }
         return true

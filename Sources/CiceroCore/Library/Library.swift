@@ -220,7 +220,7 @@ public struct Library: Sendable {
             if let existing = state.withLock({ $0.search }) { return existing }
             return searchBuildLock.withLock { _ in
                 if let existing = state.withLock({ $0.search }) { return existing }
-                let built = Library.buildSearch(for: families)
+                let built = families.concurrentMap(Library.searchFields)
                 state.withLock { $0.search = built }
                 return built
             }
@@ -250,8 +250,6 @@ public struct Library: Sendable {
         }
         cache.state.withLock { $0.search = kept }
     }
-
-    private static func buildSearch(for families: [Family]) -> [SearchFields] { families.concurrentMap(searchFields) }
 
     private static func searchFields(of family: Family) -> SearchFields {
         var names = [family.id], others = [family.manufacturer ?? ""]
@@ -424,9 +422,7 @@ public final class LibraryScanner: Sendable {
     public func savedLibraryAsNow(records: ActivationRecords, folders: [WatchedFolder] = []) -> (library: Library, lastSaved: Date?)? {
         guard let data = try? Data(contentsOf: libraryURL, options: .mappedIfSafe) else { return nil }
         let saved = (try? FileManager.default.attributesOfItem(atPath: libraryURL.path))?[.modificationDate] as? Date
-        let linked: [(real: String, chosen: String)] = Set([locations.userFonts.path, locations.allUsersFonts.path] + folders.map(\.path)).flatMap { folder in
-            Self.linkedPaths(folder).map { (real: $0 + "/", chosen: folder + "/") }
-        }.sorted { $0.real.count > $1.real.count }
+        let linked = linkedFolders(ScanInput(folders: folders, records: records))
         var listed = Set<String>()
         for url in registrar.activeFontURLs() {
             let path = url.path(percentEncoded: false)
@@ -607,7 +603,6 @@ public final class LibraryScanner: Sendable {
     private func showParts(of find: Find, unread: Set<String>, delay: Duration, show: @Sendable (Library) async -> Void) async {
         let start = ContinuousClock.now
         try? await Task.sleep(for: delay)
-        // A family listed already must not go from the list while its files wait to be read again, as after an update that reads every font anew.
         guard !Task.isCancelled, unread.isDisjoint(with: listedPaths()) else { return }
         while !Task.isCancelled {
             let files = state.withLock { $0.files }
@@ -1386,10 +1381,6 @@ public final class LibraryScanner: Sendable {
         return (FaceStamp(modified: Date(timeIntervalSince1970: seconds), size: Int64(info.st_size)), seconds)
     }
 
-    private static func stamp(ofPath path: String) -> FaceStamp? {
-        fileStamp(ofPath: path)?.face
-    }
-
     // MARK: Reading
 
     private func parse(_ files: [String: FoundFile], progress: @escaping @Sendable (Int) -> Void) async -> [String: CachedFile] {
@@ -1435,7 +1426,7 @@ public final class LibraryScanner: Sendable {
         let file = open(path, O_RDONLY | O_CLOEXEC)
         guard file >= 0 else { return false }
         close(file)
-        return Self.stamp(ofPath: path) == stamp
+        return Self.fileStamp(ofPath: path)?.face == stamp
     }
 
     private func listsAlready(_ files: [String: FoundFile]) -> Bool {
@@ -1629,7 +1620,6 @@ public final class LibraryScanner: Sendable {
         for (path, file) in files where found[path] == nil && reach.keeps(path) {
             keepOffline(path, families: Set(file.faces.map(\.familyName).filter { !$0.hasPrefix(".") && !$0.isEmpty }))
         }
-        // What was out of reach before stays so while its disk is away, also when the face cache doesn't know it (deleted, or from an older version).
         let (carried, previous) = state.withLock { state in
             (state.restored.map(Self.offlineKnown) ?? state.offlineKnown,
              (state.restored ?? state.last?.library).map { (Set($0.onlineOnlyFiles.values.joined()), $0.neverOnDisk) } ?? state.onlineBeforeRebuild)
@@ -1797,12 +1787,12 @@ public final class LibraryScanner: Sendable {
         var spellings: [String: String] = [:]
         for family in listed {
             guard let manufacturer = family.manufacturer else { continue }
-            let key = String(manufacturer.lowercased().filter { $0.isLetter || $0.isNumber })
+            let key = UserData.foundryKey(manufacturer)
             if spellings[key] == nil { spellings[key] = manufacturer }
         }
         return families.map { family in
             guard let manufacturer = family.manufacturer else { return family }
-            let key = String(manufacturer.lowercased().filter { $0.isLetter || $0.isNumber })
+            let key = UserData.foundryKey(manufacturer)
             if let spelling = spellings[key] {
                 return family.with(manufacturer: spelling)
             }

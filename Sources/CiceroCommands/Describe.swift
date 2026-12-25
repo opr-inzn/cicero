@@ -145,11 +145,8 @@ struct Describer {
         case .adobeFonts: return "adobeFonts"
         case .fontsFolder: return "fontsFolder"
         case .inPlace:
-            let data = context.data
-            if data.installsIntoFontLibrary, !data.fontLibraryPath.isEmpty {
-                let library = URL(fileURLWithPath: data.fontLibraryPath).standardizedFileURL.path + "/"
-                if URL(fileURLWithPath: path).standardizedFileURL.path.hasPrefix(library) { return "cicero" }
-            }
+            if let library = context.data.fontLibrary,
+               URL(fileURLWithPath: path).standardizedFileURL.path.hasPrefix(library.url.standardizedFileURL.path + "/") { return "cicero" }
             return "inLocation"
         case .temporary(.untilQuit): return "untilQuit"
         case .temporary(.whileAppsRun): return "whileAppOpen"

@@ -2,33 +2,21 @@ import CiceroCore
 import Foundation
 
 public enum ExportCommand {
-    public struct Options: Sendable {
-        public var targets: ActivationTargets
-        public var to: String
-        public var zip: Bool
-
-        public init(targets: ActivationTargets, to: String, zip: Bool) {
-            self.targets = targets
-            self.to = to
-            self.zip = zip
-        }
-    }
-
-    public static func run(_ options: Options, confirmed: Bool, in context: LibraryContext) async throws -> JSON {
-        guard !options.to.isEmpty else { throw CommandError.invalid("--to needs a folder’s path.") }
-        let (families, faces, name, onlineOnly, missing) = try find(options.targets, in: context)
+    public static func run(targets: ActivationTargets, to: String, zip: Bool, confirmed: Bool, in context: LibraryContext) async throws -> JSON {
+        guard !to.isEmpty else { throw CommandError.invalid("--to needs a folder’s path.") }
+        let (families, faces, name, onlineOnly, missing) = try find(targets, in: context)
         let chosen = Set(faces.map(\.id))
         let plan = FontExportPlan(families: families, including: { chosen.contains($1.id) })
         guard !plan.isEmpty else {
             throw CommandError(.failed, plan.protectedCount > 0 ? "Fonts that come with macOS or an app can’t be exported." : "There are no fonts to export.")
         }
-        let folder = URL(fileURLWithPath: (options.to as NSString).expandingTildeInPath, isDirectory: true).standardizedFileURL
+        let folder = URL(fileURLWithPath: (to as NSString).expandingTildeInPath, isDirectory: true).standardizedFileURL
         var isFolder: ObjCBool = false
         if FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder), !isFolder.boolValue {
             throw CommandError.invalid("\(folder.path) is a file. --to is the folder to put the fonts in.")
         }
         try refuseOwnFolders(folder, in: context)
-        let destination = folder.appendingPathComponent(ActivationEngine.folderName(forFamily: name) + (options.zip ? ".zip" : ""), isDirectory: !options.zip)
+        let destination = folder.appendingPathComponent(ActivationEngine.folderName(forFamily: name) + (zip ? ".zip" : ""), isDirectory: !zip)
         if !ActivationEngine.exists(destination.path) { try refuseOwnFolders(destination, in: context) }
         let kept = FontExporter.keptPaths(in: context.library, data: context.data, locations: context.environment.locations)
         do {
@@ -58,7 +46,7 @@ public enum ExportCommand {
         }
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            _ = try await FontExporter().export(plan, to: destination, format: options.zip ? .zip : .folder, keeping: kept,
+            _ = try await FontExporter().export(plan, to: destination, format: zip ? .zip : .folder, keeping: kept,
                                                 appFolders: context.environment.appFontFolders)
         } catch let refusal as KeptItemError {
             throw CommandError(.failed, refusal.message)
@@ -69,16 +57,9 @@ public enum ExportCommand {
         answer.set("path", destination.path)
         answer.set("families", plan.exportedFamilies)
         answer.set("fileCount", Set(plan.items.flatMap(\.paths)).count)
-        answer.set("failed", onlineOnly.sorted().map { failure($0, "Its font files are online only.") } + missing.map { failure($0, "It isn’t in the library.") }
-            + (plan.protectedCount > 0 ? [failure(nil, "\(plan.protectedCount.plain) font files come with macOS or an app.")] : []))
+        answer.set("failed", onlineOnly.sorted().map { JSONObject.failure($0, "Its font files are online only.") } + missing.map { JSONObject.failure($0, "It isn’t in the library.") }
+            + (plan.protectedCount > 0 ? [JSONObject.failure(nil, "\(plan.protectedCount.plain) font files come with macOS or an app.")] : []))
         return answer.json
-    }
-
-    private static func failure(_ family: String?, _ reason: String) -> JSON {
-        var object = JSONObject()
-        object.set("family", family)
-        object.set("reason", reason)
-        return object.json
     }
 
     private static func find(_ targets: ActivationTargets, in context: LibraryContext) throws
@@ -91,17 +72,7 @@ public enum ExportCommand {
         let found = try targets.find(in: context, allowingOnlineOnly: false)
         let ids = Set(found.faces.map(\.id))
         let families = context.library.families.filter { family in family.faces.contains { ids.contains($0.id) } }
-        let name: String
-        if let folder = targets.folder {
-            name = try Names.folder(folder, in: context.data).name
-        } else if let tag = targets.tag {
-            name = try Names.tag(tag, in: context.data)
-        } else if let document = targets.document {
-            name = "Fonts of " + (document.name as NSString).deletingPathExtension
-        } else {
-            name = found.title
-        }
-        return (families, found.faces, name, Array(found.onlineOnly.keys), found.missing)
+        return (families, found.faces, found.title, Array(found.onlineOnly.keys), found.missing)
     }
 
     private static func refuseOwnFolders(_ folder: URL, in context: LibraryContext) throws {

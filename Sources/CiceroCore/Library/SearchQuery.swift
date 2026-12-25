@@ -250,7 +250,6 @@ extension Family {
         if isVariable { terms.append("variable") }
         if isMonospaced { terms += ["monospaced", "mono"] }
         if hasItalics { terms += ["italics", "italic"] }
-        let hasOpticalSize = faces.contains { $0.axes.contains { $0.tag == "opsz" } }
         if hasOpticalSize { terms += SearchQuery.opticalSize }
         let size = SimilarFonts.OpticalSize(name: id)
         if hasOpticalSize || size == .text { terms.append("text") }

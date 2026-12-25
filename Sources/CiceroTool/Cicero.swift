@@ -13,7 +13,7 @@ struct Cicero: AsyncParsableCommand {
             Changes go through Cicero while it’s open, so you see them at once; while it’s closed, the command \
             makes them itself. Add --json for answers that scripts and agents read; their fields are in the help page.
             """,
-        version: Version.text,
+        version: AppLocation.version,
         subcommands: [Status.self, Find.self, CoverageCheck.self, Compare.self, Similar.self, Features.self, Document.self, List.self, Activate.self, Deactivate.self, Tag.self, Folder.self, Location.self,
                       Rate.self, Note.self, Export.self, Trash.self, Import.self, Show.self, MCPServer.self]
     )
@@ -42,15 +42,6 @@ struct Cicero: AsyncParsableCommand {
         } catch {
             Self.exit(withError: error)
         }
-    }
-}
-
-enum Version {
-    static var text: String {
-        let info = Bundle.main.executableURL?.resolvingSymlinksInPath()
-            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Info.plist")
-        let plist = info.flatMap { NSDictionary(contentsOf: $0) }
-        return plist?["CFBundleShortVersionString"] as? String ?? "development"
     }
 }
 
@@ -206,7 +197,24 @@ struct Status: Answering {
     }
 }
 
-struct FindArguments: ParsableArguments {
+extension FindOptions.Sort: ExpressibleByArgument {}
+
+struct Find: Answering {
+    static let configuration = CommandConfiguration(
+        abstract: "Find families.",
+        discussion: """
+            Words are looked for as Cicero’s search field looks for them: in names, foundries, designers, classes, tags \
+            and notes. Unlike the search field, also in the fonts’ licenses, descriptions, and license, manufacturer \
+            and designer URLs, read from the font files, which takes longer.
+            """
+    )
+
+    @Argument(help: "Words to look for. A family needs all of them, unless --any.")
+    var words: [String] = []
+
+    @Flag(help: "Families with any of the words, not all of them, like trial, unlicensed or test. Words with spaces between them in one argument (in quotes in Terminal) are one search: all of them must be found.")
+    var any = false
+
     @Option(help: "Families of this foundry.", completion: .names(.foundries))
     var foundry: String?
 
@@ -282,34 +290,14 @@ struct FindArguments: ParsableArguments {
         options.offset = offset
         return options
     }
-}
 
-extension FindOptions.Sort: ExpressibleByArgument {}
-
-struct Find: Answering {
-    static let configuration = CommandConfiguration(
-        abstract: "Find families.",
-        discussion: """
-            Words are looked for as Cicero’s search field looks for them: in names, foundries, designers, classes, tags \
-            and notes. Unlike the search field, also in the fonts’ licenses, descriptions, and license, manufacturer \
-            and designer URLs, read from the font files, which takes longer.
-            """
-    )
-
-    @Argument(help: "Words to look for. A family needs all of them, unless --any.")
-    var words: [String] = []
-
-    @Flag(help: "Families with any of the words, not all of them, like trial, unlicensed or test. Words with spaces between them in one argument (in quotes in Terminal) are one search: all of them must be found.")
-    var any = false
-
-    @OptionGroup var find: FindArguments
     @OptionGroup(title: "Hidden fonts") var hidden: ShownOptions
     @OptionGroup var common: CommonOptions
 
     static let effect = Effect.reads
 
     func result() async throws -> JSON {
-        var options = find.options(words: words)
+        var options = self.options(words: words)
         options.any = any
         return try FindCommand.run(options, in: try await load(common, hidden))
     }
@@ -945,7 +933,7 @@ struct Export: Asking {
 
     private func result(confirmed: Bool) async throws -> JSON {
         let targets = ActivationTargets(families: families, styles: style, folder: folder, tag: tag, document: try document.map(ActivationTargets.Document.init))
-        return try await ExportCommand.run(.init(targets: targets, to: to, zip: zip), confirmed: confirmed, in: try await load(common, hidden))
+        return try await ExportCommand.run(targets: targets, to: to, zip: zip, confirmed: confirmed, in: try await load(common, hidden))
     }
 
     func run() async throws {

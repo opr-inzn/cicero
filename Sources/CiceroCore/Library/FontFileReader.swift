@@ -80,13 +80,14 @@ enum FontFileReader {
         let familyClass = Int((symbolic.rawValue >> 28) & 0xF)
         let isMonospaced = symbolic.contains(.monoSpaceTrait)
         let features = OpenTypeFeatures(tags: featureTags(CTFontCopyTable(font, CTFontTableTag(kCTFontTableGSUB), []) as Data?))
+        let tables = availableTables(of: font)
         let face = FontFace(
             id: id, postScriptName: postScriptName, familyName: familyName, styleName: styleName, fullName: fullName,
             weight: weightClass(of: font, os2: os2),
             isItalic: symbolic.contains(.italicTrait) || lowercasedStyle.contains("italic") || lowercasedStyle.contains("oblique")
                 || StyleName(styleName).hasSlope || axes.contains { $0.tag == "slnt" && abs($0.value) > 0.01 },
             isMonospaced: isMonospaced,
-            isColor: isColor(of: font, symbolic: symbolic),
+            isColor: symbolic.contains(.traitColorGlyphs) || !tables.isDisjoint(with: colorTables),
             familyClass: familyClass,
             panose: panose(os2),
             letterShape: familyClass == 0 && !isMonospaced ? LetterShapes.classification(of: font) : nil,
@@ -103,7 +104,7 @@ enum FontFileReader {
             features: features,
             figures: figures(of: font, features: features),
             localizedFamilyNames: LocalizedNames.familyNames(nameTable, besides: familyName),
-            outlines: outlines(of: font)
+            outlines: outlineTables.first { tables.contains($0.0) }?.1
         )
         return ReadFace(face: face, fvar: fvar, isAddedDefault: instance.isEmpty && fvar.map(leavesDefaultUnnamed) == true)
     }
@@ -154,16 +155,6 @@ enum FontFileReader {
 
     private static let colorTables: Set<CTFontTableTag> = [0x434F_4C52, 0x5356_4720, 0x7362_6978, 0x4342_4454]
 
-    private static func isColor(of font: CTFont, symbolic: CTFontSymbolicTraits) -> Bool {
-        if symbolic.contains(.traitColorGlyphs) { return true }
-        guard let tables = CTFontCopyAvailableTables(font, []) else { return false }
-        for index in 0..<CFArrayGetCount(tables) {
-            let tag = CTFontTableTag(UInt(bitPattern: CFArrayGetValueAtIndex(tables, index)))
-            if colorTables.contains(tag) { return true }
-        }
-        return false
-    }
-
     private static let morxTag: UInt32 = 0x6D6F_7278
 
     private static let outlineTables: [(CTFontTableTag, FontOutlines)] = [
@@ -171,10 +162,9 @@ enum FontFileReader {
         (0x7362_6978, .bitmap), (0x4342_4454, .bitmap), (0x4542_4454, .bitmap), (0x6264_6174, .bitmap),
     ]
 
-    private static func outlines(of font: CTFont) -> FontOutlines? {
-        guard let list = CTFontCopyAvailableTables(font, []) else { return nil }
-        let tags = Set((0..<CFArrayGetCount(list)).map { CTFontTableTag(UInt(bitPattern: CFArrayGetValueAtIndex(list, $0))) })
-        return outlineTables.first { tags.contains($0.0) }?.1
+    private static func availableTables(of font: CTFont) -> Set<CTFontTableTag> {
+        guard let list = CTFontCopyAvailableTables(font, []) else { return [] }
+        return Set((0..<CFArrayGetCount(list)).map { CTFontTableTag(UInt(bitPattern: CFArrayGetValueAtIndex(list, $0))) })
     }
 
     static func embedding(_ table: Data?) -> Embedding? {

@@ -111,24 +111,14 @@ enum LetterShapes {
             guard outline.contours <= 2 else { return nil }
             func y(_ fraction: CGFloat) -> CGFloat { box.minY + box.height * fraction }
 
-            let stem = ([0.3, 0.5, 0.7] as [CGFloat]).compactMap { fraction -> ClosedRange<CGFloat>? in
-                let runs = outline.runs(at: y(fraction))
-                return runs.count == 1 ? runs[0] : nil
-            }
-            guard stem.count == 3 else { return nil }
-            let widths = stem.map { $0.upperBound - $0.lowerBound }
-            let width = widths[1]
-            guard widths.min()! > 0, widths.max()! / widths.min()! < 1.3, width < box.height * 0.4 else { return nil }
-            let centers = stem.map { ($0.lowerBound + $0.upperBound) / 2 }
-            guard abs(centers[1] - (centers[0] + centers[2]) / 2) < width * 0.15 else { return nil }
-            let lean = (centers[2] - centers[0]) / (box.height * 0.4)
+            guard let (stem, width, lean) = outline.straightStem(in: box) else { return nil }
             guard abs(lean - slant) < 0.12 else { return nil }
 
             func overhang(_ fractions: [CGFloat]) -> (left: CGFloat, right: CGFloat) {
                 var left: CGFloat = 0, right: CGFloat = 0
                 for fraction in fractions {
                     let shift = (y(fraction) - y(0.5)) * lean
-                    let here = (stem[1].lowerBound + shift)...(stem[1].upperBound + shift)
+                    let here = (stem.lowerBound + shift)...(stem.upperBound + shift)
                     guard let run = outline.runs(at: y(fraction)).first(where: { $0.overlaps(here) }) else { continue }
                     left = max(left, (here.lowerBound - run.lowerBound) / width)
                     right = max(right, (run.upperBound - here.upperBound) / width)
@@ -170,19 +160,30 @@ enum LetterShapes {
                     contours += 1
                 case .addLineToPoint:
                     line(to: element.points[0])
-                case .addQuadCurveToPoint:
-                    line(to: element.points[1])
-                case .addCurveToPoint:
-                    line(to: element.points[2])
                 case .closeSubpath:
                     line(to: start)
-                @unknown default:
+                default:
                     break
                 }
             }
             line(to: start)
             self.edges = edges
             self.contours = contours
+        }
+
+        func straightStem(in box: CGRect) -> (ClosedRange<CGFloat>, CGFloat, CGFloat)? {
+            let stem = ([0.3, 0.5, 0.7] as [CGFloat]).compactMap { fraction -> ClosedRange<CGFloat>? in
+                let runs = self.runs(at: box.minY + box.height * fraction)
+                return runs.count == 1 ? runs[0] : nil
+            }
+            guard stem.count == 3 else { return nil }
+            let widths = stem.map { $0.upperBound - $0.lowerBound }
+            let width = widths[1]
+            guard widths.min()! > 0, widths.max()! / widths.min()! < 1.3, width < box.height * 0.4 else { return nil }
+            let centers = stem.map { ($0.lowerBound + $0.upperBound) / 2 }
+            guard abs(centers[1] - (centers[0] + centers[2]) / 2) < width * 0.15 else { return nil }
+            let lean = (centers[2] - centers[0]) / (box.height * 0.4)
+            return (stem[1], width, lean)
         }
 
         func runs(at y: CGFloat) -> [ClosedRange<CGFloat>] {

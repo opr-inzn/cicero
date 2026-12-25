@@ -207,14 +207,13 @@ public enum FeatureSamples {
     private static let otherLimit = 4000
     private static let shapingBudget = 30000
     private static let missingNames: Set<String> = [".notdef", "notdef", "uniFFFD"]
-    private static let pairsOnly: Set<String> = ["liga", "clig", "dlig", "hlig", "rlig", "calt", "curs", "kern", "rand"]
-    private static let skipped: Set<Unicode.GeneralCategory> = [.control, .format, .privateUse, .unassigned, .surrogate, .nonspacingMark,
+    private static let pairsOnly: Set<String> = ["liga", "clig", "dlig", "hlig", "rlig", "curs", "kern", "rand"]
+    private static let skipped: Set<Unicode.GeneralCategory> = [.control, .format, .privateUse, .unassigned, .nonspacingMark,
                                                                 .spacingMark, .enclosingMark, .spaceSeparator, .lineSeparator,
                                                                 .paragraphSeparator]
 
     private static func isUsable(_ scalar: Unicode.Scalar) -> Bool {
         !skipped.contains(scalar.properties.generalCategory)
-            && !scalar.properties.isWhitespace
             && !scalar.properties.isDefaultIgnorableCodePoint
             && !scalar.properties.isEmojiPresentation
     }

@@ -1,4 +1,3 @@
-import CoreText
 import Foundation
 
 extension ActivationEngine {

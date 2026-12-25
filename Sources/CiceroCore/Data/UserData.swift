@@ -149,9 +149,7 @@ public struct UserData: Codable, Equatable, Sendable {
     }
 
     private func formerLocationsAllActive(_ former: [FormerFolder]) -> Bool {
-        let special: Set = [WatchedFolder.inactiveFolderID, WatchedFolder.fontLibraryID, WatchedFolder.adobeAppsID, WatchedFolder.adobeFontsID,
-                            WatchedFolder.addedFilesID, fontLibraryLocation?.id]
-        let own = former.filter { !special.contains($0.id) && $0.appName == nil }
+        let own = former.filter { !WatchedFolder.builtInIDs.contains($0.id) && $0.id != fontLibraryLocation?.id && $0.appName == nil }
         return !own.isEmpty && own.allSatisfy { $0.isActive == true }
     }
 
@@ -288,12 +286,11 @@ public struct WatchedFolder: Codable, Hashable, Identifiable, Sendable {
     public static let addedFilesID = UUID(uuidString: "00000000-0000-0000-0000-0000000ADDED")!
     static let builtInIDs: Set = [inactiveFolderID, fontLibraryID, adobeAppsID, adobeFontsID, addedFilesID]
 
-    public init(id: UUID = UUID(), path: String, appName: String? = nil, apps: [LinkedApp] = [], showsSubfolders: Bool? = nil) {
+    public init(id: UUID = UUID(), path: String, appName: String? = nil, apps: [LinkedApp] = []) {
         self.id = id
         self.path = path
         self.appName = appName
         self.apps = apps
-        self.showsSubfolders = showsSubfolders
     }
 
     private enum CodingKeys: String, CodingKey { case id, path, appName, apps, showsSubfolders }

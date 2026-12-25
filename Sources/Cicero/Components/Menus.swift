@@ -211,19 +211,18 @@ struct StyleMenu: View {
         if let one { Text(one.face.state.label) } else { Text("\(styles.count.plain) Styles") }
         if !faces.allSatisfy({ $0.state.source == .macOS || $0.isAdobeFonts }) {
             let temporarily = model.data.activatesTemporarily
-            let activationTitle = title ?? String(localized: "\(styles.count.plain) Styles")
             Button(one == nil ? "Activate Styles" : "Activate Style", systemImage: temporarily ? "clock" : "checkmark.seal") {
-                model.activateByDefault(faces, title: activationTitle, inShownLocation: !model.shownPlaces.isEmpty)
+                model.activateByDefault(faces, inShownLocation: !model.shownPlaces.isEmpty)
             }
             .disabled(!faces.contains { temporarily ? $0.canActivateTemporarily : $0.canActivate })
             if temporarily {
                 Button(one == nil ? "Activate Styles Permanently" : "Activate Style Permanently", systemImage: "checkmark.seal") {
-                    model.activateOtherWay(faces, title: activationTitle, inShownLocation: !model.shownPlaces.isEmpty)
+                    model.activateOtherWay(faces, inShownLocation: !model.shownPlaces.isEmpty)
                 }
                 .disabled(!faces.contains(where: \.canActivate))
             } else {
                 Button(one == nil ? "Activate Styles Temporarily" : "Activate Style Temporarily", systemImage: "clock") {
-                    model.activateOtherWay(faces, title: activationTitle, inShownLocation: !model.shownPlaces.isEmpty)
+                    model.activateOtherWay(faces, inShownLocation: !model.shownPlaces.isEmpty)
                 }
                 .disabled(!faces.contains(where: \.canActivateTemporarily))
             }

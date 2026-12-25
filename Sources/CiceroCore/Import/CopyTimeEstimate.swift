@@ -41,7 +41,7 @@ public struct CopyTimeEstimate: Sendable {
 
     public static func onFastMac(_ count: Int, intoFontsFolder: Bool) -> Double {
         let estimate = CopyTimeEstimate(intoFontsFolder: intoFontsFolder)
-        return estimate.cost(from: 0, to: count) * (intoFontsFolder ? fontsFolderCost : fontLibraryCost)
+        return estimate.cost(from: 0, to: count) * estimate.unitCost
     }
 
     public static func phrase(_ seconds: Double) -> String {

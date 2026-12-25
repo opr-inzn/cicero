@@ -52,10 +52,8 @@ enum Text {
         array(value).compactMap(string)
     }
 
-    static func number(_ value: Int) -> String { value.plain }
-
     static func plural(_ count: Int, _ one: String, _ many: String) -> String {
-        "\(number(count)) \(count == 1 ? one : many)"
+        "\(count.plain) \(count == 1 ? one : many)"
     }
 
     static func date(_ value: JSON?) -> String? {
@@ -102,7 +100,7 @@ enum Text {
         let total = int(answer["total"]) ?? families.count
         let offset = int(answer["offset"]) ?? 0
         guard !families.isEmpty else {
-            return total == 0 ? "No families found." : "No families after the first \(number(total))."
+            return total == 0 ? "No families found." : "No families after the first \(total.plain)."
         }
         let rows = families.map { family in
             let online = int(family["onlineOnlyFileCount"]) ?? 0
@@ -113,7 +111,7 @@ enum Text {
         var text = table(rows)
         let last = offset + families.count
         if families.count < total {
-            text += "\n\nFamilies \(number(offset + 1))–\(number(last)) of \(number(total))."
+            text += "\n\nFamilies \((offset + 1).plain)–\(last.plain) of \(total.plain)."
             if last < total { text += " For more: --offset \(last)." }
         } else {
             text += "\n\n" + plural(total, "family", "families") + "."
@@ -130,7 +128,7 @@ enum Text {
     static func library(_ answer: JSON) -> String {
         var lines = [
             "\(plural(int(answer["familyCount"]) ?? 0, "family", "families")), \(plural(int(answer["styleCount"]) ?? 0, "style", "styles")); "
-                + "\(number(int(answer["activeFamilyCount"]) ?? 0)) with a style on.",
+                + "\((int(answer["activeFamilyCount"]) ?? 0).plain) with a style on.",
         ]
         if let online = int(answer["onlineOnlyFileCount"]), online > 0 { lines.append("\(plural(online, "font file is", "font files are")) online only.") }
         if let scan = date(answer["lastScan"]) { lines.append("Last scanned \(scan).") }
@@ -356,7 +354,7 @@ enum Text {
     private static func familyCount(_ row: JSON) -> String {
         let count = plural(int(row["familyCount"]) ?? 0, "family", "families")
         guard let online = int(row["onlineOnlyFamilyCount"]), online > 0 else { return count }
-        return "\(count) and \(number(online)) online only"
+        return "\(count) and \(online.plain) online only"
     }
 }
 

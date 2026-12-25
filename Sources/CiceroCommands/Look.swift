@@ -7,7 +7,7 @@ public enum SimilarCommand {
         let face = try style.map { try Names.style($0, of: family) } ?? family.regular
         guard let index = context.measurements else { throw CommandError(.failed, "Cicero’s letter data can’t be found.") }
         let snapshot = index.snapshot()
-        let unclassified = context.data.classificationRenames[Classification.unclassified.rawValue] ?? Classification.unclassified.rawValue
+        let unclassified = context.data.name(of: .unclassified)
         let classificationName = context.classificationName
         let table = SimilarFonts(
             families: context.listedFamilies,

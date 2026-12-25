@@ -58,7 +58,6 @@ public enum FontBaseImport {
             var notDownloaded: [String: Int] = [:]
             var unreadable: [FontExplorerImport.UnreadableKind: Int] = [:]
             var other = Set<String>()
-            var count = 0
             var inFolder: [String] = []
             for (relative, entry) in values["fontbase_pathsAll"]?.properties ?? [] {
                 guard relative.hasPrefix("/"), !relative.split(separator: "/").contains("..") else { continue }
@@ -82,7 +81,6 @@ public enum FontBaseImport {
                 if real.hasPrefix(realRoot + "/") {
                     located[relative] = path
                     inFolder.append(path)
-                    count += 1
                 } else {
                     located[relative] = real
                     other.insert(real)
@@ -90,7 +88,6 @@ public enum FontBaseImport {
             }
             if fm.fileExists(atPath: root) {
                 library.fontFolder = root
-                library.fontFolderCount = count
                 library.fontFolderFiles = inFolder.sorted()
             } else if !(values["fontbase_pathsAll"]?.properties ?? []).isEmpty {
                 library.notes.append(String(localized: "FontBase’s folder, \((root as NSString).abbreviatingWithTildeInPath), which isn’t on this Mac"))
@@ -199,10 +196,8 @@ public enum FontBaseImport {
         private func rootFolder() -> String {
             var root = values["fontbase_settings"]?["rootFolder"]?.string ?? home + "/FontBase"
             while root.count > 1, root.hasSuffix("/") { root.removeLast() }
-            let parts = root.split(separator: "/")
-            if !fm.fileExists(atPath: root), root.hasPrefix("/Users/"), parts.count >= 2, parts[1] != "Shared" {
-                let oldHome = "/Users/\(parts[1])"
-                if oldHome != home { root = home + root.dropFirst(oldHome.count) }
+            if !fm.fileExists(atPath: root), root.hasPrefix("/Users/"), let oldHome = FontExplorerImport.home(of: root), oldHome != home {
+                root = home + root.dropFirst(oldHome.count)
             }
             return root
         }

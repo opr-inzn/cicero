@@ -4,11 +4,6 @@ public struct TextMatch: Identifiable, Sendable {
     public let family: Family
     public let missing: [UInt32]
     public var id: String { family.id }
-
-    public init(family: Family, missing: [UInt32]) {
-        self.family = family
-        self.missing = missing
-    }
 }
 
 public enum CoverageSearch {

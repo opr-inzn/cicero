@@ -1,6 +1,7 @@
+import CiceroCore
 import Foundation
 
-public enum JSON: Equatable, Sendable {
+public enum JSON: Sendable {
     case string(String)
     case int(Int)
     case double(Double)
@@ -60,14 +61,10 @@ public enum JSON: Equatable, Sendable {
     }
 }
 
-public struct JSONObject: Equatable, Sendable {
+public struct JSONObject: Sendable {
     public private(set) var fields: [(key: String, value: JSON)] = []
 
     public init() {}
-
-    public static func == (a: JSONObject, b: JSONObject) -> Bool {
-        a.fields.count == b.fields.count && zip(a.fields, b.fields).allSatisfy { $0.key == $1.key && $0.value == $1.value }
-    }
 
     public subscript(key: String) -> JSON? {
         get { fields.first { $0.key == key }?.value }
@@ -84,26 +81,31 @@ public struct JSONObject: Equatable, Sendable {
     public mutating func set(_ key: String, _ value: Int?) { self[key] = value.map(JSON.int) }
     public mutating func set(_ key: String, _ value: Double?) { self[key] = value.map(JSON.double) }
     public mutating func set(_ key: String, _ value: Bool?) { self[key] = value.map(JSON.bool) }
-    public mutating func set(_ key: String, _ value: Date?) { self[key] = value.map { .string(JSONDates.text($0)) } }
+    public mutating func set(_ key: String, _ value: Date?) { self[key] = value.map { .string($0.formatted(Date.ISO8601FormatStyle(timeZone: .gmt))) } }
     public mutating func set(_ key: String, _ values: [String]) { self[key] = .array(values.map(JSON.string)) }
     public mutating func set(_ key: String, _ values: [JSON]) { self[key] = .array(values) }
     public mutating func set(_ key: String, _ object: JSONObject?) { self[key] = object.map(JSON.object) }
 
+    static func failure(_ family: String?, _ reason: String, path: String? = nil) -> JSON {
+        var object = JSONObject()
+        object.set("family", family)
+        object.set("path", path)
+        object.set("reason", reason)
+        return object.json
+    }
+
+    static func missingCharacter(_ value: UInt32) -> JSON {
+        var character = JSONObject()
+        character.set("character", Unicode.Scalar(value).map { String(Character($0)) } ?? "")
+        character.set("unicode", CharacterCodes.unicode(value))
+        return character.json
+    }
+
     public static func answer() -> JSONObject {
         var object = JSONObject()
-        object.set("schema", Contract.schema)
+        object.set("schema", 1)
         return object
     }
 
     public var json: JSON { .object(self) }
-}
-
-enum JSONDates {
-    static func text(_ date: Date) -> String {
-        date.formatted(Date.ISO8601FormatStyle(timeZone: .gmt))
-    }
-}
-
-enum Contract {
-    static let schema = 1
 }

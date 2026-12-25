@@ -52,13 +52,13 @@ public struct ActivationTargets: Codable, Sendable, Equatable {
             found.faces = context.listedFamilies.filter { members.families.contains($0.id) }.flatMap { family in
                 family.faces.filter { lookup.contains(style: $0.face.postScriptName, of: family.id) }
             }
-            found.title = "“\(set.name)”"
+            found.title = set.name
             found.onlineOnly = context.library.onlineOnlyPaths(ofMembers: members.families, styles: members.styles)
         } else if let tag {
             let name = try Names.tag(tag, in: context.data)
             let members = Set(context.data.families(tagged: name))
             found.faces = context.listedFamilies.filter { members.contains($0.id) }.flatMap(\.faces)
-            found.title = "“\(name)”"
+            found.title = name
             found.onlineOnly = context.library.onlineOnlyPaths(ofMembers: members)
         } else if let document {
             let matches = DocumentFonts.match(document.fonts, in: context.library)
@@ -67,7 +67,7 @@ public struct ActivationTargets: Codable, Sendable, Equatable {
             var seen = Set<FaceID>()
             found.faces = matches.compactMap(\.face).filter { seen.insert($0.id).inserted }
             found.missing = matches.filter { $0.face == nil && !$0.isInstalled && found.onlineOnly[$0.id] == nil }.map(\.font.displayName)
-            found.title = "the fonts in “\(document.name)”"
+            found.title = "Fonts of " + (document.name as NSString).deletingPathExtension
         } else if !styles.isEmpty {
             let name = families[0]
             let offMac = allowingOnlineOnly ? Names.onlineOnlyPaths(name, in: context) : []

@@ -380,8 +380,6 @@ private final class FontCache: @unchecked Sendable {
         set {
             if let newValue {
                 cache.setObject(newValue, forKey: key as NSString)
-            } else {
-                cache.removeObject(forKey: key as NSString)
             }
         }
     }

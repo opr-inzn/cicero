@@ -119,11 +119,8 @@ public final class UserDataStore: Sendable {
         return true
     }
 
-    @discardableResult
     private func write(_ data: UserData) -> Bool {
         guard !isReadOnly else { return false }
-        var data = data
-        data.version = data.savedVersion
         guard let encoded = try? Self.encoded(data) else { return false }
         try? FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         return (try? encoded.write(to: fileURL, options: .atomic)) != nil

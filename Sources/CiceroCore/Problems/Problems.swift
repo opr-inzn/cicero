@@ -200,16 +200,10 @@ public enum ProblemDetector {
         func detail(of path: String) -> String {
             if library.activePaths.contains(path) {
                 switch LibraryScanner.activeSource(of: path, locations: locations, records: data.records) {
-                case .macOS: return String(localized: "Installed with macOS")
-                case .allUsers: return String(localized: "Installed for all users")
-                case .app: return String(localized: "Comes with an app")
-                case .adobeFonts: return String(localized: "Adobe Fonts")
-                case .fontsFolder: return String(localized: "Active")
                 case .inPlace:
                     return data.fontLibrary.map { path.hasPrefix($0.path + "/") } == true ? String(localized: "Active") : String(localized: "Active from its own folder")
-                case .temporary(.untilQuit): return String(localized: "Active until Cicero quits")
-                case .temporary(.whileAppsRun): return String(localized: "Active while its app is open")
                 case .otherApp: return String(localized: "Activated by another app")
+                case let source: return FaceState.active(source).label
                 }
             }
             if ActiveSource.isAdobeFonts(path) { return String(localized: "Active in Adobe apps") }
@@ -328,7 +322,6 @@ public enum ProblemDetector {
                 if let id = deactivatable[path] {
                     fixes.append(.deactivate([id]))
                 } else if ActiveSource.isAdobeFonts(path) {
-                    // Creative Cloud's copy goes when the font is removed from Adobe Fonts, never by Cicero.
                     fixes.append(.removeFromAdobeFonts([path]))
                 } else if !ActivationEngine.isProtected(path), context.copies.areSpare([path]) {
                     // Not when the file also holds styles, or other families, that are nowhere else.
@@ -494,7 +487,7 @@ public enum ProblemDetector {
         let fontLibrary = context.data.fontLibrary.map { $0.path + "/" }
         for family in context.library.families where family.faces.contains(where: { !$0.otherCopies.isEmpty }) {
             var copies: [(style: FaceID, folder: String)] = []
-            var copyPaths: [(style: FaceID, path: String)] = []
+            var copyPaths: [String] = []
             for face in family.faces {
                 for path in [face.face.path] + face.otherCopies where !ActivationEngine.isProtected(path) {
                     let origin = records.installedCopies[path]
@@ -502,12 +495,12 @@ public enum ProblemDetector {
                     guard origin != nil || (isActive ? records.inPlace.contains(path) || records.temporary[path] != nil : context.isInWatchedFolder(path))
                     else { continue }
                     copies.append((face.id, ((origin ?? path) as NSString).deletingLastPathComponent))
-                    copyPaths.append((face.id, path))
+                    copyPaths.append(path)
                 }
             }
             let placed = CopyChooser.places(of: copies, folders: context.data.folders, locations: context.locations)
             var place: [String: String] = [:]
-            for (copy, spot) in zip(copyPaths, placed) { place[copy.path] = spot.key }
+            for (copy, spot) in zip(copyPaths, placed) { place[copy] = spot.key }
 
             var paths: [String] = []
             var groups: [[String]] = []
@@ -525,7 +518,6 @@ public enum ProblemDetector {
                 let inactive = allPaths.filter { path in
                     !context.library.activePaths.contains(path) && context.isInWatchedFolder(path) && !(fontLibrary.map(path.hasPrefix) ?? false)
                 }
-                // Copies in different places, like each client's folder, are for Use Copy From to choose between, not spares.
                 let spares = Dictionary(grouping: inactive) { place[$0] ?? ($0 as NSString).deletingLastPathComponent }.values
                     .flatMap { identicalGroups($0, using: context.identical) }.filter { $0.count >= 2 }
 
@@ -644,7 +636,7 @@ public enum ProblemDetector {
             problems.append(Problem(
                 id: "missing.inplace.\(path)", kind: .missing, title: (path as NSString).lastPathComponent,
                 summary: String(localized: "Installed from its own folder, now missing."),
-                files: [ProblemFile(path: path, version: nil, modified: nil, detail: String(localized: "Installed from its own folder, now missing"))],
+                files: [ProblemFile(path: path, version: nil, modified: nil, detail: "")],
                 fixes: [.forgetInPlace(path)], fileFixes: [:]
             ))
         }
@@ -654,7 +646,7 @@ public enum ProblemDetector {
             problems.append(Problem(
                 id: "missing.copy.\(path)", kind: .missing, title: (path as NSString).lastPathComponent,
                 summary: String(localized: "Copy missing from \(place)."),
-                files: [ProblemFile(path: path, version: nil, modified: nil, detail: String(localized: "Copy missing from \(place)"))],
+                files: [ProblemFile(path: path, version: nil, modified: nil, detail: "")],
                 fixes: [.forgetInstalledCopy(path)], fileFixes: [:]
             ))
         }
@@ -695,14 +687,14 @@ public enum ProblemDetector {
             return Problem(
                 id: "external.\(path)", kind: .external, title: (path as NSString).lastPathComponent,
                 summary: "\(place).",
-                files: [ProblemFile(path: path, version: nil, modified: nil, detail: String(localized: "Currently unavailable"))],
+                files: [ProblemFile(path: path, version: nil, modified: nil, detail: "")],
                 fixes: [.forgetInPlace(path)], fileFixes: [:]
             )
         }
     }
 }
 
-private final class IdenticalCopyCache: @unchecked Sendable {
+private final class IdenticalCopyCache {
     private struct Stamp: Hashable {
         var path: String
         var device: Int32
