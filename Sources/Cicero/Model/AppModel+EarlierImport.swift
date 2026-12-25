@@ -67,6 +67,7 @@ extension AppModel {
     }
 
     func copyEarlierImport(_ prompt: EarlierImportPrompt, stage: @escaping @Sendable (ImportStage) -> Void) async -> Int? {
+        let intent = activeIntent
         guard startJob(.copyingEarlierImport) else { return nil }
         defer { endJob(.copyingEarlierImport) }
         guard await saveSetupSnapshot(named: "Before Copying FontExplorer X’s Fonts", nothingWas: "copied") else { return nil }
@@ -145,7 +146,7 @@ extension AppModel {
                 return
             }
             let plan = await ActivationRunner.importPlan(targets: wantedOn, outgoing: outgoing, placed: installed.placed)
-            let outcome = await model.applyWanted(plan.wishes)
+            let outcome = await model.applyWanted(plan.wishes, cleanup: plan.cleanup, intent: intent)
             let allVerified = await model.engine.verifiedImport(installed.placed, active: outgoing, outcome: outcome)
             var note = outcome?.result.message ?? ""
             if plan.skipped.isEmpty && allVerified {
