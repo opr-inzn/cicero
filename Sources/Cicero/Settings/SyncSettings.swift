@@ -1,10 +1,15 @@
 import CiceroCore
 import SwiftUI
-import SystemConfiguration
 
 struct SyncSettings: View {
     @Environment(AppModel.self) private var model
     @AppStorage("sync.dismissed") private var dismissed = ""
+
+    private struct Count: Equatable {
+        let fingerprint: Int
+        let on: Bool
+        let ready: Bool
+    }
 
     private struct Search: Equatable {
         let picks: Int
@@ -14,7 +19,7 @@ struct SyncSettings: View {
 
     private var flow: SyncFlow { model.sync }
     private var setup: SyncOptions { model.syncOptions }
-    private var waiting: Bool { setup.working != nil || !model.canStartSync }
+    private var waiting: Bool { setup.working != nil || !model.syncControlsAvailable }
     private var problem: LibrarySync.Problem? {
         if case .problem(let issue) = flow.status { return issue }
         return nil
@@ -59,8 +64,8 @@ struct SyncSettings: View {
                 .id(question.id)
                 .interactiveDismissDisabled()
         }
-        .task(id: [model.hasScanned, flow.on, model.syncReady]) {
-            if model.syncReady { await setup.countFonts(model) }
+        .task(id: Count(fingerprint: model.library.fingerprint, on: flow.on, ready: model.syncReady && model.hasScanned)) {
+            if model.syncReady && model.hasScanned { await setup.countFonts(model) }
         }
         .task(id: Search(picks: setup.picks, on: flow.on, ready: model.syncReady && setup.working == nil && model.waitingForLibrary == nil)) {
             guard model.syncReady, setup.working == nil, model.waitingForLibrary == nil else { return }
@@ -137,13 +142,56 @@ struct SyncSettings: View {
         setup.selected?.resuming == true
     }
 
+    @ViewBuilder private var personalFonts: some View {
+        let count = setup.fonts.count
+        let offer = model.data.pendingShare
+        if offer != nil || count > 0 || setup.unreadable || setup.shareSummary != nil {
+            LabeledContent {
+                if let offer {
+                    if offer.paused {
+                        HStack {
+                            Button("Resume") { model.continueSharing() }
+                            Button("Stop") { Task { _ = await model.finishShare(stopping: true) } }
+                        }.disabled(setup.sharing != nil || model.transferProgress != nil || setup.finishingShare)
+                    } else {
+                        Button("Pause") { model.pauseSharingFonts() }.disabled(setup.finishingShare)
+                    }
+                } else if count > 0 {
+                    Button("Share") {
+                        model.afterExchange {
+                            guard let root = model.data.fontLibrary?.url, model.canStartSync, model.syncOn else { return }
+                            Task { _ = await model.prepareShare(in: root, joining: false) }
+                        }
+                    }.disabled(waiting)
+                }
+            } label: {
+                Text("Fonts on this Mac")
+                if let offer {
+                    let done = min(offer.total, max(offer.done, setup.shareProgress))
+                    if offer.paused { Text("Paused at \(done.plain) of \(offer.total.plain)") }
+                    else if offer.waiting { Text("Waiting for fonts to download before sharing.") }
+                    else { Text("Sharing \(done.plain) of \(offer.total.plain)…") }
+                } else {
+                    if let summary = setup.shareSummary {
+                        Text(summary).foregroundStyle(setup.shareWarning ? Color.orange : Color.secondary)
+                    } else if count > 0 {
+                        Text(count == 1 ? String(localized: "1 font in your Fonts folder isn’t synced yet.") : String(localized: "\(count.plain) fonts in your Fonts folder aren’t synced yet."))
+                    }
+                    if setup.unreadable {
+                        Text("Some fonts couldn’t be read. Check the files and try again.").foregroundStyle(.orange)
+                    }
+                }
+            }
+        }
+    }
+
     @ViewBuilder private var connected: some View {
         Section {
             LabeledContent {
                 if model.libraryCopy != nil {
                     Button("Cancel") { model.cancelLibraryCopy() }
                 } else {
-                    Button("Turn Off") { model.turnOffSync() }.disabled(waiting)
+                    Button("Turn Off") { model.afterExchange { model.turnOffSync() } }.disabled(waiting)
                 }
             } label: {
                 Text("Sync across Macs")
@@ -191,41 +239,14 @@ struct SyncSettings: View {
                 }
             }
             if problem != .folderMissing { LibrarySettingsRow() }
+            personalFonts
         }
         if let problem { issue(problem) }
-        Section {
-            if let offer = model.data.pendingShare, !offer.paused {
-                LabeledContent {
-                    Button("Pause Sharing") { model.pauseSharingFonts() }
-                } label: {
-                    if model.transferProgress != nil || offer.done > 0 {
-                        let done = min(offer.total, max(offer.done, model.syncOptions.shareProgress))
-                        Text("Sharing fonts: \(done.plain) of \(offer.total.plain)")
-                    } else if offer.waiting { Text("Waiting for fonts to download before sharing.") }
-                    else { Text("Preparing to share fonts…") }
-                }
-            } else if model.data.pendingShare != nil {
-                HStack {
-                    Button("Resume Sharing") {
-                        model.continueSharing()
-                    }
-                    Button("Stop Sharing") { Task { _ = await model.finishShare(stopping: true) } }
-                }.disabled(model.syncOptions.sharing != nil || model.transferProgress != nil || setup.finishingShare)
-            } else {
-                Button("Share This Mac’s Fonts") {
-                    guard let root = model.data.fontLibrary?.url else { return }
-                    Task { _ = await model.prepareShare(in: root, joining: false) }
-                }.disabled(waiting)
-                if let summary = setup.shareSummary {
-                    Text(summary).foregroundStyle(setup.shareWarning ? Color.orange : Color.secondary)
-                }
-            }
-        }
         Section("Macs") {
-            LabeledContent(SCDynamicStoreCopyComputerName(nil, nil) as String? ?? ProcessInfo.processInfo.hostName) { Text("This Mac") }
+            LabeledContent(AppModel.computer) { Text("This Mac") }
             ForEach(flow.macs) { mac in
                 LabeledContent(mac.name) {
-                    if let date = mac.changed { Text("Last change: \(AppModel.syncTime(date))") }
+                    if let date = mac.changed { Text("Last synced: \(AppModel.syncTime(date))") }
                 }
             }
             if flow.macs.isEmpty && problem == nil {
@@ -237,7 +258,7 @@ struct SyncSettings: View {
         }
         ForEach(setup.rows.filter { $0.library && $0.id != model.data.fontLibraryPath }) { row in
             LabeledContent {
-                Button("Join") { setup.begin(row, on: model) }.disabled(waiting)
+                Button("Join") { model.afterExchange { setup.begin(row, on: model) } }.disabled(waiting)
             } label: {
                 Text("Cicero found another library")
                 Text(row.macs.isEmpty ? SyncPlace.displayPath(row.id) : row.macs.listed() + " · " + SyncPlace.displayPath(row.id))
@@ -258,17 +279,17 @@ struct SyncSettings: View {
                 switch issue {
                 case .folderMissing, .otherLibrary:
                     if issue == .folderMissing, canStartFresh { Button("Start Fresh") { run(.fresh) } }
-                    Button("Choose Folder") { model.changeFontLibrary(reconnect: flow.on) }
+                    Button("Choose Folder") { model.afterExchange { model.changeFontLibrary(reconnect: flow.on) } }
                 case .damagedFile:
                     if canStartFresh { Button("Start Fresh") { run(.fresh) } }
                     if let file = flow.damaged.keys.sorted().first, let root = flow.groupFolder ?? model.data.fontLibrary?.url {
                         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([root.appendingPathComponent("Cicero Sync").appendingPathComponent(file)]) }
                     }
-                case .needsJoin: Button("Join Again") { model.retrySync() }
+                case .needsJoin: Button("Join Again") { model.afterExchange { model.retrySync() } }
                 case .noAccess: Button("Open System Settings") { model.openFilesAndFoldersSettings() }
                 case .largeDeletion: Button("Review Deletions") { flow.review() }
                 case .newerVersion: EmptyView()
-                default: Button("Try Again") { model.retrySync() }
+                default: Button("Try Again") { model.afterExchange { model.retrySync() } }
                 }
             } label: {
                 if issue == .folderMissing, let provider = SyncPlace.providerName(for: model.data.fontLibraryPath) {
@@ -300,7 +321,7 @@ struct SyncSettings: View {
 
     private func run(_ action: SyncFlow.Action) {
         guard !waiting else { return }
-        Task { await model.runSync(action) }
+        model.afterExchange { Task { await model.runSync(action) } }
     }
 
     @ViewBuilder private var damage: some View {

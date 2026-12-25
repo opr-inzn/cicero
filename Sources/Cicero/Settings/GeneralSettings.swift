@@ -305,12 +305,12 @@ struct LibrarySettingsRow: View {
                 Button(String(localized: "Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             }
             Button(String(localized: "Change")) {
-                if model.syncOn { changingLibrary = true } else { model.changeFontLibrary() }
+                model.afterExchange { if model.syncOn { changingLibrary = true } else { model.changeFontLibrary() } }
             }
-            .disabled(model.syncOptions.working != nil || model.sync.question != nil || model.waitingForLibrary != nil || model.job != nil || model.syncBusy || !model.librarySettingsAvailable)
+            .disabled(model.syncOptions.working != nil || model.sync.question != nil || model.waitingForLibrary != nil || model.job != nil || model.sync.controlsBusy || !model.librarySettingsAvailable)
             .alert(String(localized: "Change Cicero’s Library?"), isPresented: $changingLibrary) {
-                Button(String(localized: "Move for All Macs")) { model.changeFontLibrary(sharedMove: true) }
-                Button(String(localized: "Leave Sync on This Mac")) { model.changeFontLibrary(copy: true) }
+                Button(String(localized: "Move for All Macs")) { model.afterExchange { model.changeFontLibrary(sharedMove: true) } }
+                Button(String(localized: "Leave Sync on This Mac")) { model.afterExchange { model.changeFontLibrary(copy: true) } }
                 Button(String(localized: "Cancel"), role: .cancel) {}
             } message: {
                 Text(String(localized: "Move for All Macs moves Cicero’s Library. Choose its new folder on your other Macs.\n\nLeave Sync on This Mac copies the fonts here and stops syncing. Your other Macs stay as they are."))

@@ -53,7 +53,14 @@ extension AppModel {
         }
         guard !Task.isCancelled, previous == data.fontLibrary?.path, syncReady, !syncBusy else { return false }
         guard var offer = result else {
-            if !joining { syncOptions.message = String(localized: "No local fonts are ready to share. Check that they’re downloaded.") }
+            if !joining {
+                await syncOptions.countFonts(self)
+                if !syncOptions.fonts.isEmpty { syncOptions.unreadable = true }
+            }
+            return true
+        }
+        if !joining, offer.paths.isEmpty {
+            syncOptions.unreadable = true
             return true
         }
         let returning = joining ? known != nil && (id == nil || known == id) : old != nil

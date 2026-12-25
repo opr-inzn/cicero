@@ -21,6 +21,7 @@ struct SettingsWindow: View {
             showGeneralIfAsked()
             showSyncIfAsked()
         }
+        .onDisappear { model.syncOptions.shareSummary = nil }
         .onChange(of: model.showsSyncSettings, showSyncIfAsked)
         .onChange(of: updates.showsGeneralSettings, showGeneralIfAsked)
         .confirmationDialog(

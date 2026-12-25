@@ -28,6 +28,7 @@ import CiceroCore
     var share = true
     var fonts = Set<String>()
     var counted = false
+    var unreadable = false
     @ObservationIgnored private var search: Task<Void, Never>?
     private var remote: Row?
     private(set) var cancelCheck: (() -> Void)?
@@ -62,10 +63,12 @@ import CiceroCore
     }
 
     func countFonts(_ model: AppModel) async {
-        counted = false
-        guard model.hasScanned, !model.syncOn else { return }
+        if !model.syncOn { counted = false }
+        guard model.hasScanned else { return }
         let paths = await model.personalFonts()
         guard !Task.isCancelled else { return }
+        let prefix = model.locations.userFonts.path + "/"
+        unreadable = model.library.unreadableFiles.contains { $0.hasPrefix(prefix) }
         fonts = paths
         counted = true
     }
@@ -337,7 +340,20 @@ import CiceroCore
 }
 
 extension AppModel {
-    var canStartSync: Bool {
-        syncReady && !syncOptions.preparingShare && !syncBusy && job == nil && !isWorking && trashPlan == nil && waitingForLibrary == nil && sync.question == nil
+    var canStartSync: Bool { syncControlsAvailable && !syncBusy }
+
+    func afterExchange(_ action: @escaping @MainActor () -> Void) {
+        guard syncBusy else { action(); return }
+        guard !sync.controlsBusy else { return }
+        let current = data.fontLibrary, on = syncOn
+        Task {
+            await sync.waitForExchange()
+            guard current == data.fontLibrary, on == syncOn, !syncBusy, sync.question == nil, syncOptions.working == nil else { return }
+            action()
+        }
+    }
+
+    var syncControlsAvailable: Bool {
+        syncReady && !syncOptions.preparingShare && !sync.controlsBusy && job == nil && !isWorking && trashPlan == nil && waitingForLibrary == nil && sync.question == nil
     }
 }
