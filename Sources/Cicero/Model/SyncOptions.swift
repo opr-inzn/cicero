@@ -27,6 +27,8 @@ import CiceroCore
     var shareWarning = false
     var share = true
     var fonts = Set<String>()
+    var pendingFamilies = 0
+    @ObservationIgnored var countRevision = 0
     var counted = false
     var unreadable = false
     @ObservationIgnored var emptyShare: (root: URL, former: String?, fingerprint: Int, id: UUID?)?
@@ -66,7 +68,13 @@ import CiceroCore
     }
 
     func countFonts(_ model: AppModel) async {
-        if !model.syncOn { counted = false; emptyShare = nil }
+        countRevision &+= 1
+        let revision = countRevision
+        if !model.syncOn {
+            counted = false
+            emptyShare = nil
+            pendingFamilies = 0
+        }
         guard model.hasScanned else { return }
         if model.syncOn, let root = model.data.fontLibrary?.url {
             let id = await JoinOffer.identity(in: root)
@@ -75,16 +83,24 @@ import CiceroCore
                emptyShare.fingerprint == fingerprint, emptyShare.id == id, fonts.isEmpty { return }
             let (offer, failed) = await model.shareOffer(root: root, old: earlier, id: id)
             let support = model.locations.support
-            if let offer { Task.detached { offer.forgetCache(in: support) } }
+            var choices: ShareChoices?
+            if let offer {
+                choices = await model.shareChoices(offer)
+                Task.detached { offer.forgetCache(in: support) }
+            }
             let paths = offer?.unmatched ?? [], former = offer?.former
-            guard !Task.isCancelled, model.syncOn, model.data.fontLibrary?.url == root,
+            guard !Task.isCancelled, countRevision == revision, model.syncOn, model.data.fontLibrary?.url == root,
                   model.earlierLibrary == earlier, model.library.fingerprint == fingerprint else { return }
             let prefix = model.locations.userFonts.path + "/"
-            unreadable = failed || model.library.unreadableFiles.contains { path in
+            pendingFamilies = choices?.pendingCount ?? 0
+            unreadable = failed || (offer != nil && choices == nil) || model.library.unreadableFiles.contains { path in
                 path.hasPrefix(prefix) || former.map { path.hasPrefix($0 + "/") } == true
             }
             emptyShare = !unreadable && paths.isEmpty ? (root, earlier, fingerprint, id) : nil
             fonts = paths
+            if !unreadable, let id, let service = model.sync.service {
+                await service.pruneOmissions(keeping: paths, library: id)
+            }
         } else {
             let paths = await model.personalFonts()
             guard !Task.isCancelled, !model.syncOn else { return }

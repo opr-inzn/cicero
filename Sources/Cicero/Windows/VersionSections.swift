@@ -300,22 +300,6 @@ struct VersionSections: View {
         return String(localized: "\(AppModel.computer) (this Mac) and \(others.count.plain) other Macs")
     }
 
-    private struct VersionList<Content: View>: View {
-        @ViewBuilder let content: () -> Content
-        @State private var height: CGFloat = 204
-
-        var body: some View {
-            ScrollView {
-                LazyVStack(spacing: 0, content: content)
-                    .onGeometryChange(for: CGFloat.self) { min(204, ceil($0.size.height)) } action: { height = $0 }
-            }
-            .frame(height: height)
-            .scrollBounceBehavior(.basedOnSize)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary) }
-        }
-    }
-
     private func comparison(_ unused: [Item], keeping chosen: Item) -> String {
         let versions = unused + [chosen]
         func label(_ item: Item) -> String {
@@ -407,5 +391,21 @@ struct VersionSections: View {
                 button.buttonStyle(.borderedProminent)
             }
         }
+    }
+}
+
+struct VersionList<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    @State private var height: CGFloat = 204
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 0, content: content)
+                .onGeometryChange(for: CGFloat.self) { min(204, ceil($0.size.height)) } action: { height = $0 }
+        }
+        .frame(height: height)
+        .scrollBounceBehavior(.basedOnSize)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary) }
     }
 }

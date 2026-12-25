@@ -67,20 +67,20 @@ extension AppModel {
         return (result, sources.2 || result?.readFailure == true || !sources.0.isEmpty && result == nil)
     }
 
-    func prepareShare(in root: URL, joining: Bool) async -> Bool {
+    func prepareJoinShare(in root: URL) async -> Bool {
         guard !syncOptions.preparingShare, syncReady else { return false }
         syncOptions.preparingShare = true
         defer { syncOptions.preparingShare = false }
         syncOptions.shareSummary = nil
         syncOptions.message = nil
         discardShareOffer()
-        let previous = data.fontLibrary?.path, current = library.fingerprint
-        let old = joining ? (syncOn ? nil : previous) : earlierLibrary
+        let previous = data.fontLibrary?.path
+        let old = syncOn ? nil : previous
         let locations = locations
         let known = await sync.service?.libraryID
         let id = await JoinOffer.identity(in: root)
         let damaged = await sync.service?.unreadableHistory == true
-        if joining && damaged {
+        if damaged {
             let alert = NSAlert()
             alert.messageText = String(localized: "Join without sharing personal fonts?")
             alert.informativeText = String(localized: "Cicero couldn’t read this Mac’s sync history. Fonts in your Fonts folder will stay on this Mac. Folders and tags deleted on your other Macs can come back.")
@@ -88,35 +88,28 @@ extension AppModel {
             alert.addButton(withTitle: String(localized: "Cancel"))
             guard alert.runModal() == .alertFirstButtonReturn else { return false }
         }
-        let returning = joining && (damaged || known != nil && (id == nil || known == id))
-        let (result, failed) = await shareOffer(root: root, old: old, id: id, returning: returning)
+        let returning = damaged || known != nil && (id == nil || known == id)
+        let (result, _) = await shareOffer(root: root, old: old, id: id, returning: returning)
         var keepCache = false
         defer {
             if !keepCache, let result { Task.detached { result.forgetCache(in: locations.support) } }
         }
         guard !Task.isCancelled, previous == data.fontLibrary?.path, syncReady, !syncBusy else { return false }
-        guard var offer = result, !offer.paths.isEmpty else {
-            if !joining {
-                syncOptions.fonts = []
-                syncOptions.unreadable = failed
-                syncOptions.emptyShare = failed ? nil : (root, old, current, id)
-            }
-            return true
-        }
+        guard var offer = result, !offer.paths.isEmpty else { return true }
         if returning {
             offer.keepIdentical()
             if offer.paths.isEmpty { return true }
         }
         offer.libraryID = id
         let alert = NSAlert()
-        alert.messageText = joining ? String(localized: "Share this Mac’s fonts too?") : String(localized: "Share this Mac’s fonts?")
+        alert.messageText = String(localized: "Share this Mac’s fonts too?")
         let count = offer.paths.count
         let personal = offer.paths.contains { $0.hasPrefix(locations.userFonts.path + "/") }
         let own = offer.former.map { path in offer.paths.contains { $0.hasPrefix(path + "/") } } ?? false
         let place = own && personal ? String(localized: "your Fonts folder and this Mac’s Cicero Library") : own ? String(localized: "this Mac’s Cicero Library") : String(localized: "your Fonts folder")
         alert.showsSuppressionButton = true
         alert.suppressionButton?.title = count == 1 ? String(localized: "Sync the font in \(place)") : String(localized: "Sync the \(count.plain) fonts in \(place)")
-        alert.suppressionButton?.state = joining || old == nil ? .on : .off
+        alert.suppressionButton?.state = .on
         if returning {
             alert.messageText = count == 1
                 ? String(localized: "Use the shared library for the font in this Mac’s Cicero Library?")
@@ -124,7 +117,6 @@ extension AppModel {
             alert.suppressionButton?.title = String(localized: "Use the shared library")
         }
         var lines = [String(localized: "Fonts move to the shared library. Fonts that are on stay on, and fonts that are off stay off.")]
-        if !joining, old != nil { lines.append(String(localized: "Sharing this copy could bring back fonts deleted on your other Macs.")) }
         var trash = ""
         if returning {
             lines = [String(localized: "Fonts that are on stay on.")]
@@ -153,14 +145,42 @@ extension AppModel {
             button.action = #selector(ShareDetails.update(_:))
             details.update(button)
         }
-        alert.addButton(withTitle: joining ? String(localized: "Join") : String(localized: "Share"))
+        alert.addButton(withTitle: String(localized: "Join"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         guard alert.runModal() == .alertFirstButtonReturn else { return false }
         offer.approved = alert.suppressionButton?.state == .on
         if offer.approved { offer.beginSharing() }
-        keepCache = offer.approved && (joining || known == id && id != nil)
-        if joining { syncOptions.offer = offer }
-        else if offer.approved, known == id, id != nil {
+        keepCache = offer.approved
+        syncOptions.offer = offer
+        return true
+    }
+
+    func shareChoices(_ offer: JoinOffer) async -> ShareChoices? {
+        let ignored = await sync.service?.omissions ?? [:]
+        let support = locations.support, current = library
+        return await Task.detached(priority: .utility) {
+            try? ShareChoices(offer: offer, support: support, ignored: ignored, library: current)
+        }.value
+    }
+
+    func confirmSharing(_ choices: ShareChoices) async -> Bool {
+        guard syncReady, syncOn, !syncBusy, data.pendingShare == nil, let service = sync.service,
+              let id = choices.offer.libraryID, data.fontLibrary?.url == choices.offer.root else { return false }
+        let active = shareActive, engine = engine
+        let reviewed = await Task.detached(priority: .utility) { () -> (offer: JoinOffer?, omissions: [String: Data])? in
+            let on = active.union(choices.offer.paths.filter { engine.isOn($0) })
+            guard choices.offer.stillCurrent(active: on), await JoinOffer.identity(in: choices.offer.root) == id else { return nil }
+            return (choices.approvedOffer(), choices.omissions)
+        }.value
+        guard let reviewed, !Task.isCancelled, syncReady, syncOn, !syncBusy, sync.service === service, data.pendingShare == nil,
+              choices.offer.former == nil || choices.offer.former == earlierLibrary,
+              data.fontLibrary?.url == choices.offer.root, await service.rememberOmissions(reviewed.omissions, library: id),
+              syncReady, syncOn, sync.service === service, data.fontLibrary?.url == choices.offer.root, data.pendingShare == nil else { return false }
+        syncOptions.shareSummary = nil
+        syncOptions.message = nil
+        syncOptions.countRevision &+= 1
+        syncOptions.pendingFamilies = 0
+        if let offer = reviewed.offer {
             data.pendingShare = offer
             resumeShare()
         }

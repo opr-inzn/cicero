@@ -7,6 +7,7 @@ struct SyncSettings: View {
 
     @State private var discovered: [String]?
     @State private var changingLibrary = false
+    @State private var sharingDetails = false
 
     private struct Count: Equatable {
         let fingerprint: Int
@@ -97,6 +98,7 @@ struct SyncSettings: View {
         .formStyle(.grouped)
         .onChange(of: model.data.fontLibraryPath) { discovered = nil }
         .onChange(of: flow.on) { discovered = nil }
+        .sheet(isPresented: $sharingDetails) { ShareFontsSheet() }
         .sheet(item: Binding(get: { flow.question }, set: { _ in })) { question in
             SyncChoice(question: question)
                 .id(question.id)
@@ -184,7 +186,7 @@ struct SyncSettings: View {
     }
 
     @ViewBuilder private var personalFonts: some View {
-        let count = setup.fonts.count
+        let count = setup.pendingFamilies
         let offer = model.data.pendingShare
         if offer != nil || count > 0 || setup.unreadable || setup.shareSummary != nil {
             Section {
@@ -202,10 +204,10 @@ struct SyncSettings: View {
                             Button("Pause") { model.pauseSharingFonts() }.disabled(setup.finishingShare)
                         }
                     } else if count > 0 {
-                        Button("Share") {
+                        Button("Details") {
                             model.afterExchange {
-                                guard let root = model.data.fontLibrary?.url, model.canStartSync, model.syncOn else { return }
-                                Task { _ = await model.prepareShare(in: root, joining: false) }
+                                guard model.canStartSync, model.syncOn, model.data.pendingShare == nil else { return }
+                                sharingDetails = true
                             }
                         }.disabled(waiting)
                     }
@@ -368,7 +370,7 @@ struct SyncSettings: View {
             }
             libraryMenu
             Toggle(isOn: Binding(get: { model.activeSync }, set: { model.changeActiveSync($0) })) {
-                Text("Sync active fonts")
+                Text("Sync activation")
                 Text("Turn fonts on and off on this Mac when you change them on another Mac.")
             }.disabled(waiting)
         } footer: {
