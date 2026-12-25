@@ -367,9 +367,10 @@ extension AppModel {
                 await waitForScan(rescanQuietly())
                 checked = self.library
             }
-            let target = checked
+            await waitForSharing()
+            let target = checked, sharedRoot = self.sharedRoot
             let duplicates = await Task.detached(priority: .userInitiated) {
-                AddedDuplicates.find(in: added, library: target)
+                AddedDuplicates.find(in: added, library: target, sharedRoot: sharedRoot)
             }.value
             guard !duplicates.isEmpty else { return addFontFiles(paths, method: method, into: location, then: then) }
             let prompt = DuplicatePrompt(paths: paths, duplicates: duplicates, handling: data.duplicateHandling, method: method,

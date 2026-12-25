@@ -440,6 +440,7 @@ public struct TrashPlan: Sendable, Identifiable {
     public var includesCopies: Bool
     public var spareCopiesOf: Library?
     var stamps: [String: SharedFontStamp] = [:]
+    var unstamped: [String: SharedFontStamp.Attributes] = [:]
     var placeholders: [String: SharedFontStamp.Attributes] = [:]
 
     public var officeSources: [String: OfficeCopy] = [:]
@@ -979,7 +980,8 @@ public struct ActivationEngine: Sendable {
             if library.unavailableOfficeSources.contains(path) { plan.officeSources[path] = office[path] }
             plan.stamps[path] = library.sharedStamps[path]
             if syncing && isInFontLibrary(path), plan.stamps[path] == nil {
-                plan.placeholders[path] = SharedFontStamp.Attributes(path, online: true)
+                if let attributes = SharedFontStamp.Attributes(path) { plan.unstamped[path] = attributes }
+                else { plan.placeholders[path] = SharedFontStamp.Attributes(path, online: true) }
             }
         }
     }
@@ -1007,6 +1009,9 @@ public struct ActivationEngine: Sendable {
         if !syncing, let fontLibrary, plan.paths.contains(where: isInFontLibrary), SyncPlace.isShared(fontLibrary, ownFile: ownSyncFile) {
             return ActivationResult(records: records, succeeded: 0, failed: plan.paths,
                                     message: String(localized: "The library is now shared. Check it before moving files to the Trash."))
+        }
+        for (path, attributes) in plan.unstamped {
+            if let stamp = SharedFontStamp(path), stamp.attributes == attributes { plan.stamps[path] = stamp }
         }
         guard plan.verifyOfficeSources(records.office),
               !syncing || plan.paths.allSatisfy({ !isInFontLibrary($0) || plan.unchanged($0) }),
@@ -1331,7 +1336,7 @@ public struct ActivationEngine: Sendable {
 
     private func outdatedCopies(of path: String, keeping targets: Set<String>, records: ActivationRecords) -> [String] {
         let candidates = records.installedCopies.filter { copy, origin in
-            origin == path && !targets.contains(copy) && Self.hasChanged(path, since: copy) && !registrar.isActive(Self.url(copy))
+            (!syncing || !isInFontLibrary(copy)) && origin == path && !targets.contains(copy) && Self.hasChanged(path, since: copy) && !registrar.isActive(Self.url(copy))
         }.keys.sorted()
         guard !candidates.isEmpty else { return [] }
         // Not while the file can't be read: it can't be copied either, and its old copies would go with nothing in their place.

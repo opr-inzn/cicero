@@ -13,12 +13,12 @@ public struct StoredSync: Codable, Sendable {
     var heldRemovals: Set<String>?
     var leavingFrom: String?
     var lastFolder: String?
+    var session: SyncSession
 
     func ownFile(in folder: URL) -> String? {
         guard UUID(uuidString: session.device) != nil, lastFolder == nil || lastFolder == folder.path else { return nil }
         return session.device + "." + SyncFolder.fileExtension
     }
-    var session: SyncSession
 }
 
 public enum SyncStore {
