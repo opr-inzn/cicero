@@ -123,7 +123,7 @@ public enum ActivationRunner {
             merged.records.unsettled[path] = result.records.unsettled[path]
         }
         if let office = data.records.pendingOffice {
-            merged.records.officePreference = office
+            merged.records.officePreference = Task.isCancelled ? nil : office
             merged.records.pendingOffice = nil
         }
         merged.forgetInstalledAddedFiles()

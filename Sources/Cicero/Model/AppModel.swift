@@ -137,6 +137,7 @@ final class AppModel {
     var transferCancelled = false
     @ObservationIgnored var transferTask: Task<ActivationResult, Error>?
     var officeCancelled = false
+    @ObservationIgnored var officeTask: Task<ActivationOutcome?, Never>?
     var officeAvailable: Bool { appLock != nil && !store.isReadOnly }
     var librarySettingsAvailable: Bool { !store.isReadOnly && (appLock == nil || syncReady) }
     var syncReady: Bool { appLock != nil && !store.isReadOnly && (sync.ready || syncOpening == nil) }

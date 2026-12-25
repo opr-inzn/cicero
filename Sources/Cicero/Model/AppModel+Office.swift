@@ -29,19 +29,31 @@ extension AppModel {
             }
             guard !model.officeCancelled else { return }
             let previous = model.officeEnabled
-            model.officeEnabled = enabled
             let prefix = model.data.fontLibraryPath + "/"
             let sources = model.data.records.inPlace.filter { $0.hasPrefix(prefix) && model.data.records.temporary[$0] == nil }
                 .union(model.data.records.office.keys)
             let wishes = await model.officeWishes(sources)
-            let outcome = await model.applyWanted(wishes, office: enabled) { done, total in
-                Task { @MainActor in
-                    if model.officeProgress != nil { model.officeProgress = WorkProgress(done: done, total: total) }
+            guard !model.officeCancelled else { return }
+            model.officeEnabled = enabled
+            let task = Task {
+                await model.applyWanted(wishes, office: enabled) { done, total in
+                    Task { @MainActor in
+                        if model.officeProgress != nil { model.officeProgress = WorkProgress(done: done, total: total) }
+                    }
                 }
             }
+            model.officeTask = task
+            let outcome = await task.value
+            model.officeTask = nil
             if model.officeCancelled {
                 model.officeEnabled = previous
-                _ = await model.applyWanted(wishes, office: previous)
+                let on = Set(wishes.filter { $0.value.wantOn }.keys)
+                var restore = await UnsettledEntry.capture(on, wantOn: true)
+                restore.merge(await UnsettledEntry.capture(sources.subtracting(on), wantOn: false)) { first, _ in first }
+                if let restored = await model.applyWanted(restore, office: previous), !restored.result.failed.isEmpty {
+                    model.showToast(String(localized: "Some fonts couldn’t be updated for Office. Check your Fonts folder and try again."))
+                }
+                model.rescanQuietly()
             } else if let outcome {
                 if !outcome.result.failed.isEmpty {
                     model.showToast(String(localized: "Some fonts couldn’t be updated for Office. Check your Fonts folder and try again."))
@@ -56,6 +68,7 @@ extension AppModel {
     func cancelOffice() {
         guard officeProgress != nil else { return }
         officeCancelled = true
+        officeTask?.cancel()
     }
 
     @discardableResult func reconcileOffice(only: Set<String>? = nil) async -> Set<String> {
