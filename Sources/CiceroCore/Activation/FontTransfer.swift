@@ -13,6 +13,7 @@ private struct FontTransfer: Codable {
         var temporary: Bool?
         var adopted: Bool?
         var stagedOffice: String?
+        var familyID: String?
         var targetWasOn: Bool?
         var localStage: String { stagedOffice ?? holding + ".copy" }
     }
@@ -244,6 +245,7 @@ extension ActivationEngine {
             taken.insert(target.path.lowercased())
             plan.files.append(.init(source: OfficeCopy(path: path, stamp: original), holding: holding, target: target, staged: staged, office: copy, previousCopy: staged == nil && !intoLibrary ? nil : records.office[path], active: on,
                                     shared: match != nil || alias != nil, temporary: temporary, adopted: match != nil && on && !temporary && topLevel, stagedOffice: localStage,
+                                    familyID: former.flatMap { source.deletingLastPathComponent().path == $0.path ? nil : StoredSync.identity(source.deletingLastPathComponent().path) },
                                     targetWasOn: temporary && registrar.isActive(Self.url(target.path), scope: .session)))
             progress(plan.files.count, total)
         }
@@ -385,6 +387,12 @@ extension ActivationEngine {
                     if file.shared != true { try? file.target.release() }
                     if let copy = file.previousCopy, records.office[file.target.path]?.path != copy.path, copy.owns(copy.path) {
                         try await takeOfficeCopy(copy, original: file.target.path)
+                    }
+                    defer {
+                        let family = Self.url(path).deletingLastPathComponent().path
+                        if let id = file.familyID, family.hasPrefix(sourceRoot + "/"), StoredSync.identity(family) == id {
+                            _ = Self.removeIfEmpty(family)
+                        }
                     }
                     guard Self.exists(file.holding) else { continue }
                     guard file.source.matchesContents(file.holding) else {

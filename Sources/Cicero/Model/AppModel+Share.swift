@@ -137,7 +137,10 @@ extension AppModel {
             details.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
             details.preferredMaxLayoutWidth = 320
             details.setFrameSize(details.fittingSize)
-            alert.accessoryView = details
+            let inset = NSView(frame: details.frame.insetBy(dx: -2, dy: 0))
+            details.setFrameOrigin(NSPoint(x: 4, y: 0))
+            inset.addSubview(details)
+            alert.accessoryView = inset
             button.target = details
             button.action = #selector(ShareDetails.update(_:))
             details.update(button)
