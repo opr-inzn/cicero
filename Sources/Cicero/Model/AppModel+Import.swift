@@ -233,14 +233,22 @@ extension AppModel {
             }
             let found = scanned ?? model.library
             let copiedInOn = Set(on.compactMap { installed.placed[$0] })
-            let baseData = model.data
             let copiedPaths = paths
-            let applied = await Task.detached(priority: .userInitiated) {
-                var updated = baseData
-                let (result, faces) = LibraryImport.apply(imported, choices: choices, to: &updated, library: found,
-                                                          paths: copiedPaths, copiedInOn: copiedInOn)
-                return (updated: updated, result: result, faces: faces)
-            }.value
+            func apply(to data: UserData) async -> (updated: UserData, result: ImportSummary, faces: [LibraryFace]) {
+                await Task.detached(priority: .userInitiated) {
+                    var updated = data
+                    let (result, faces) = LibraryImport.apply(imported, choices: choices, to: &updated, library: found,
+                                                              paths: copiedPaths, copiedInOn: copiedInOn)
+                    return (updated: updated, result: result, faces: faces)
+                }.value
+            }
+            var baseData = model.data
+            var applied = await apply(to: baseData)
+            // The command can change the data meanwhile, and that change would be lost.
+            while model.data != baseData {
+                baseData = model.data
+                applied = await apply(to: baseData)
+            }
             var updated = applied.updated
             var (result, faces) = (applied.result, applied.faces)
             let copies = Set(installed.placed.values)
