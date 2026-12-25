@@ -91,6 +91,7 @@ struct SuggestedPlacesKey: Equatable {
 struct FontRowsKey: Equatable {
     var visible: VisibleKey
     var dataRevision: Int
+    var rowsRevision: Int
     var order: [KeyPathComparator<FontRow>]
     var columns: [FontListColumn]
     var coverageRevision: Int
@@ -522,7 +523,7 @@ extension AppModel {
     }
 
     func fontRows(sortedBy order: [KeyPathComparator<FontRow>], coverageColumns: [FontListColumn]) -> (rows: [FontRow], families: [Family]) {
-        let key = FontRowsKey(visible: visibleKey, dataRevision: dataRevision, order: order, columns: coverageColumns,
+        let key = FontRowsKey(visible: visibleKey, dataRevision: dataRevision, rowsRevision: fontRowsRevision, order: order, columns: coverageColumns,
                               coverageRevision: coverageColumns.isEmpty ? 0 : coverageRevision)
         if let cached = fontRowsCache, cached.key == key { return (cached.rows, cached.families) }
         if let cached = unfilteredFontRowsCache, cached.key == key {
