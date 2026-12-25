@@ -61,7 +61,7 @@ struct VersionSections: View {
     }
 
     private enum Confirmation: Identifiable {
-        case newest([FamilyRows]), trash([Item], [String: String]), update(WaitingVersion)
+        case newest([FamilyRows]), trash([FamilyRows], [String: String]), update(WaitingVersion)
         var id: String {
             switch self {
             case .newest: "newest"
@@ -139,7 +139,7 @@ struct VersionSections: View {
             }
             if !unused.isEmpty {
                 heading("Unused Versions", "You chose another version of these fonts. They stay in the shared library until you move them to the Trash on all your Macs.") {
-                    if query.isEmpty { Button("Move All to Trash") { sheet = .trash(unused.flatMap(\.rows).flatMap(\.items), model.decisions.choices) }.disabled(!model.canTrashVersions).help(model.canTrashVersions ? Text("") : Text("Available once your choice is uploaded.")) }
+                    if query.isEmpty { Button("Move All to Trash") { sheet = .trash(unused, model.decisions.choices) }.disabled(!model.canTrashVersions).help(model.canTrashVersions ? Text("") : Text("Available once your choice is uploaded.")) }
                 }
                 table(unused, unused: true)
             }
@@ -239,19 +239,16 @@ struct VersionSections: View {
                 if !eligible.isEmpty {
                     Text("Active fonts stay active and change to the new version. The older files stay in your library, unused.")
                 }
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        VStack(spacing: 0) {
-                            ForEach(eligible) { family in
-                                if family.id != eligible.first?.id { Divider() }
-                                preview(family)
-                            }
-                        }.overlay { RoundedRectangle(cornerRadius: 6).stroke(.quaternary) }
-                        ForEach(families.filter { !$0.eligible }) { family in
-                            Text(exclusion(family)).foregroundStyle(.secondary)
-                        }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                }.frame(height: min(240, CGFloat(families.count) * 55 + 12))
+                VersionList {
+                    ForEach(eligible) { family in
+                        if family.id != eligible.first?.id { Divider() }
+                        preview(family)
+                    }
+                    ForEach(families.filter { !$0.eligible }) { family in
+                        Divider()
+                        Text(exclusion(family)).foregroundStyle(.secondary).padding(10)
+                    }
+                }
                 buttons("Use Newest", enabled: !eligible.isEmpty) {
                     var choices = [String: String]()
                     for family in eligible {
@@ -259,15 +256,24 @@ struct VersionSections: View {
                     }
                     model.chooseVersions(choices, expected: families.flatMap(\.groups), all: true)
                 }
-            case .trash(let items, let before):
-                Text("Move all unused versions to the Trash on all your Macs?").font(.title2.bold())
-                Text("This removes these files from the shared library on every Mac.")
-                Text(([String(localized: "\(AppModel.computer) (this Mac)")] + model.sync.macs.map(\.name)).joined(separator: ", ")).foregroundStyle(.secondary)
-                ScrollView {
-                    Text(items.map { String($0.path.dropFirst((model.sharedRoot?.count ?? 0) + 1)) }.joined(separator: "\n"))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }.frame(height: min(240, CGFloat(items.count) * 22 + 12))
-                buttons("Move All to Trash", destructive: true) { model.trashUnused(items, before: before) }
+            case .trash(let families, let before):
+                let items = families.flatMap(\.rows).flatMap(\.items)
+                let single = items.count == 1
+                Text(single ? String(localized: "Move 1 unused version to the Trash?") :
+                    String(localized: "Move \(items.count.plain) unused versions to the Trash?"))
+                    .font(.title2.bold())
+                Text(single ? String(localized: "It goes away on \(affectedMacs). The version you use stays.") :
+                    String(localized: "They go away on \(affectedMacs). The versions you use stay."))
+                VersionList {
+                    ForEach(families) { family in
+                        if family.id != families.first?.id { Divider() }
+                        trashPreview(family)
+                    }
+                }
+                Text(single ? String(localized: "You can put it back from the Trash on this Mac.") :
+                    String(localized: "You can put them back from the Trash on this Mac."))
+                    .foregroundStyle(.secondary)
+                buttons("Move to Trash", destructive: true) { model.trashUnused(items, before: before) }
             case .update(let waiting):
                 Text("Update “\(waiting.item.faces[0].face.fullName)” now?").font(.title2.bold())
                 Text("Text in open documents can move.")
@@ -277,6 +283,77 @@ struct VersionSections: View {
         .padding(24)
         .frame(width: 520)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var affectedMacs: String {
+        let others = model.sync.macs
+        guard let first = others.first else { return String(localized: "this Mac") }
+        if others.count == 1 { return String(localized: "\(AppModel.computer) (this Mac) and \(first.name)") }
+        return String(localized: "\(AppModel.computer) (this Mac) and \(others.count.plain) other Macs")
+    }
+
+    private struct VersionList<Content: View>: View {
+        @ViewBuilder let content: () -> Content
+        @State private var height: CGFloat = 204
+
+        var body: some View {
+            ScrollView {
+                LazyVStack(spacing: 0, content: content)
+                    .onGeometryChange(for: CGFloat.self) { min(204, ceil($0.size.height)) } action: { height = $0 }
+            }
+            .frame(height: height)
+            .scrollBounceBehavior(.basedOnSize)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary) }
+        }
+    }
+
+    private func comparison(_ unused: [Item], keeping chosen: Item) -> String {
+        let versions = unused + [chosen]
+        func label(_ item: Item) -> String {
+            var text = item.version ?? String(localized: "Unknown")
+            let same = versions.filter { $0.path != item.path && $0.version == item.version }
+            if !same.isEmpty {
+                let kind = item.faces[0].face.kind
+                text += " " + kind
+                if same.contains(where: { $0.faces[0].face.kind == kind }) {
+                    text += " " + item.modified.formatted(.dateTime.month().day().year())
+                }
+            }
+            return text
+        }
+        let old = unused.map(label).sorted().joined(separator: ", ")
+        return String(localized: "\(old) · you use \(label(chosen))")
+    }
+
+    private func trashPreview(_ family: FamilyRows) -> some View {
+        let paths = Set(family.rows.flatMap(\.items).map(\.path))
+        let rows = family.groups.compactMap { group -> (name: String, detail: String)? in
+            let unused = group.items.filter { paths.contains($0.path) }
+            guard let first = unused.first, let chosen = group.chosen else { return nil }
+            return (first.faces[0].face.fullName, comparison(unused, keeping: chosen))
+        }
+        func line(_ name: String, _ detail: String) -> some View {
+            HStack(spacing: 12) {
+                Text(name)
+                Spacer(minLength: 0)
+                Text(detail).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(minHeight: 34)
+        }
+        return VStack(spacing: 0) {
+            if rows.count > 1, rows.count == family.groups.count, let first = rows.first, rows.allSatisfy({ $0.detail == first.detail }) {
+                line(String(localized: "\(family.name) · \(rows.count.plain) styles"), first.detail)
+            } else {
+                ForEach(rows.indices, id: \.self) { index in
+                    if index > 0 { Divider() }
+                    line(rows[index].name, rows[index].detail)
+                }
+            }
+        }
     }
 
     private func preview(_ family: FamilyRows) -> some View {
@@ -311,12 +388,16 @@ struct VersionSections: View {
         HStack {
             Spacer()
             Button("Cancel") { sheet = nil }.keyboardShortcut(.cancelAction)
-            Button(title, role: destructive ? .destructive : nil) {
+            let button = Button(title, role: destructive ? .destructive : nil) {
                 sheet = nil
                 action()
             }
             .disabled(!enabled)
-            .buttonStyle(.borderedProminent)
+            if destructive {
+                button.buttonStyle(.bordered).tint(.red).foregroundStyle(.red).keyboardShortcut(nil)
+            } else {
+                button.buttonStyle(.borderedProminent)
+            }
         }
     }
 }
