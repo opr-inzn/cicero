@@ -697,7 +697,7 @@ final class AppModel {
         sharedPaused = true
         cancelSharedDownload()
         libraryWait?.cancel()
-        sync.quit(support: locations.support)
+        sync.quit(support: locations.support, data: syncReady ? data : nil)
         network?.cancel()
         syncDelay?.cancel()
         syncCheck?.cancel()

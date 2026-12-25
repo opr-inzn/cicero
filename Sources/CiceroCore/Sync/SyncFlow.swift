@@ -294,12 +294,20 @@ extension UserData {
         return true
     }
 
-    public func quit(support: URL) {
+    public func quit(support: URL, data: UserData? = nil) {
         ready = false
         sendingTimeout?.cancel()
         progressTask?.cancel()
         uploadTask?.cancel()
-        if service != nil, let edited { SyncStore.rememberEdit(edited, support: support) }
+        guard let service, let edited else { return }
+        SyncStore.rememberEdit(edited, support: support)
+        guard on, !busy, !pending, question == nil, let data, let root = data.fontLibrary?.url else { return }
+        let done = DispatchSemaphore(value: 0)
+        let task = Task.detached(priority: .utility) {
+            defer { done.signal() }
+            _ = await service.exchange(data, in: root, canApply: false, at: edited)
+        }
+        if done.wait(timeout: .now() + 2) == .timedOut { task.cancel() }
     }
 
     public func review() { question = deletion }
