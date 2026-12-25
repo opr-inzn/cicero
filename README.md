@@ -70,7 +70,8 @@ Cicero has no accounts and no ads, and everything it knows about your fonts stay
 
 - **Usage statistics.** Each time Cicero opens, it sends [TelemetryDeck](https://telemetrydeck.com) its version, the macOS version, your Mac’s first two languages and a hashed random number that stands for your Mac, to count how many people use Cicero; the first time, it also says your Mac is new. While it’s on, Cicero also sends a short note when it crashes or freezes (its build, the crash or freeze kind, freeze duration, and offsets in Cicero’s binary), whether or not you email a problem report. That’s all it sends; the code is in [UsageStatistics.swift](Sources/Cicero/App/UsageStatistics.swift) and [ProblemReports.swift](Sources/Cicero/App/ProblemReports.swift). Turn it off with Share usage statistics.
 - **Updates.** Each time Cicero opens, and every 4 hours while it stays open, it checks GitHub for a new version. Turn it off with Check for updates automatically.
-- **Wikipedia sample texts.** Only when you choose **Wikipedia** for a random preview text (or `cicero compare --sample wikipedia`), Cicero fetches a random article’s opening from Wikipedia.
+
+When you choose Wikipedia for a random preview text (or `cicero compare --sample wikipedia`), Cicero fetches the start of a random article from Wikipedia.
 
 Classifications Cicero recognizes, from the shapes of the letters or, on macOS 26, with Apple Intelligence from the names, are worked out on your Mac too. The Help menu opens web pages in your browser.
 
