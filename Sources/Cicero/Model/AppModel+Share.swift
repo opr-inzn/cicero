@@ -129,11 +129,11 @@ extension AppModel {
                 data.pendingShare = pending
                 break
             }
-            while !Task.isCancelled, syncOn, data.pendingShare == pending, !pending.paused {
+            while !Task.isCancelled, syncOn, data.pendingShare == pending, !pending.paused, pending.root.path == data.fontLibrary?.path {
                 if pending.paths.isEmpty {
                     data.pendingShare = nil
                     let names = pending.leftOut.sorted().map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
-                    let summary = String(localized: "Shared \\(pending.sharedCount.plain). Moved to the Trash: \\(pending.movedToTrash.plain). Left out: \\(pending.leftOut.count.plain).")
+                    let summary = String(localized: "Shared \(pending.sharedCount.plain). Moved to the Trash: \(pending.movedToTrash.plain). Left out: \(pending.leftOut.count.plain).")
                     syncOptions.message = names.isEmpty ? summary : summary + " " + names
                     showToast(summary)
                     return

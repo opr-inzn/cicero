@@ -51,7 +51,7 @@ public struct JoinOffer: Codable, Equatable, Sendable {
             let placeholder = name.hasPrefix(".") && name.hasSuffix(".icloud")
             let font = placeholder ? String(name.dropFirst().dropLast(7)) : name
             guard !font.hasPrefix("."), FontFormat.isFontFile(font), placeholder || values.isHidden != true else { continue }
-            result.append(String(file.path.dropFirst(resolved.path.count + 1)))
+            result.append(file.pathComponents.suffix(walk.level).joined(separator: "/"))
         }
         if let error { throw error }
         return result

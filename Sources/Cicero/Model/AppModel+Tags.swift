@@ -1,4 +1,5 @@
 import CiceroCore
+import Foundation
 
 extension AppModel {
     func newTag(for families: [Family] = []) {
