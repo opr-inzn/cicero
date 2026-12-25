@@ -143,10 +143,9 @@ extension AppModel {
         return true
     }
 
-    func applyWanted(_ wishes: [String: UnsettledEntry], office: Bool? = nil, cleanup: [ActivationCleanup] = [], recovering: Bool = false,
-                     progress: (@Sendable (Int, Int) -> Void)? = nil) async -> ActivationOutcome? {
+    func applyWanted(_ wishes: [String: UnsettledEntry], cleanup: [ActivationCleanup] = [], recovering: Bool = false) async -> ActivationOutcome? {
         let outcome = await ActivationRunner.run(wishes, store: store, engine: engine, current: { self.data },
-                                                 publish: publishActivation, office: office, cleanup: cleanup, defaults: .standard, recovering: recovering, progress: progress)
+                                                 publish: publishActivation, cleanup: cleanup, defaults: .standard, recovering: recovering)
         guard outcome.saved else {
             showToast(outcome.result.message)
             return nil
@@ -831,8 +830,14 @@ extension AppModel {
         guard response == .OK, let url = panel.url?.standardizedFileURL else { return }
         if url.path == former?.path {
             enqueue { model in
-                guard !model.syncOn, !model.syncBusy, model.job == nil, model.data.formerFontLibrary == former,
-                      model.data.scannedFolders() == folders, await model.prepareActivation() else { return }
+                guard await model.prepareActivation() else { return }
+                guard !model.syncOn, !model.syncBusy, model.job == nil, model.data.formerFontLibrary == former else {
+                    return model.showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done"))
+                }
+                let watched = model.data.scannedFolders().filter { $0.id != model.data.fontLibraryLocation?.id }
+                if let reason = ActivationEngine.refusal(forFontLibraryAt: url, current: nil, folders: watched, locations: locations) {
+                    return model.showToast(reason)
+                }
                 var changed = model.data
                 if let taken = changed.takeBackFontLibrary() { model.deselect { $0 == .folder(taken.id) } }
                 changed.installsIntoFontLibrary = true

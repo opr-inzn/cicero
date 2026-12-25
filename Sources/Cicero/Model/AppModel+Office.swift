@@ -6,11 +6,6 @@ extension AppModel {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.microsoft." + $0) != nil
     }
 
-    var activeLibraryCount: Int {
-        let prefix = data.fontLibraryPath + "/"
-        return data.records.inPlace.count { $0.hasPrefix(prefix) && data.records.temporary[$0] == nil }
-    }
-
     func officeWishes(_ paths: Set<String>) async -> [String: UnsettledEntry] {
         let on = paths.intersection(data.records.inPlace)
         var wishes = await UnsettledEntry.capture(on, wantOn: true)
@@ -18,58 +13,32 @@ extension AppModel {
         return wishes
     }
 
-    func setOffice(_ enabled: Bool) {
-        guard officeAvailable, data.installsIntoFontLibrary, !syncBusy, enabled != officeEnabled, startJob(.movingFonts) else { return }
+    func makeAvailable(_ paths: Set<String>, mixed: Set<String>) {
+        guard officeAvailable, !syncBusy, !paths.isEmpty, startJob(.movingFonts) else { return }
         officeCancelled = false
-        officeProgress = WorkProgress(done: 0, total: 1)
+        officeProgress = WorkProgress(done: 0, total: paths.count)
         enqueue { model in
             defer {
                 model.officeProgress = nil
                 model.endJob(.movingFonts)
-            }
-            guard !model.officeCancelled else { return }
-            let previous = model.officeEnabled
-            let records = model.data.records
-            let prefix = model.data.fontLibraryPath + "/"
-            let sources = model.data.records.inPlace.filter { $0.hasPrefix(prefix) && model.data.records.temporary[$0] == nil }
-                .union(model.data.records.office.keys)
-            let wishes = await model.officeWishes(sources)
-            guard !model.officeCancelled else { return }
-            model.officeEnabled = enabled
-            let task = Task {
-                await model.applyWanted(wishes, office: enabled) { done, total in
-                    Task { @MainActor in
-                        if model.officeProgress != nil { model.officeProgress = WorkProgress(done: done, total: total) }
-                    }
-                }
-            }
-            model.officeTask = task
-            let outcome = await task.value
-            model.officeTask = nil
-            if model.officeCancelled {
-                model.officeEnabled = previous
-                let on = Set(wishes.filter { $0.value.wantOn }.keys)
-                var restore = await UnsettledEntry.capture(on, wantOn: true, restoring: records)
-                restore.merge(await UnsettledEntry.capture(sources.subtracting(on), wantOn: false)) { first, _ in first }
-                if let restored = await model.applyWanted(restore, office: previous), !restored.result.failed.isEmpty {
-                    model.showToast(String(localized: "Some fonts couldn’t be updated for Office. Check your Fonts folder and try again."))
-                }
                 model.rescanQuietly()
-            } else if let outcome {
-                if !outcome.result.failed.isEmpty {
-                    model.showToast(String(localized: "Some fonts couldn’t be updated for Office. Check your Fonts folder and try again."))
-                }
-                model.rescanQuietly()
-            } else {
-                model.officeEnabled = previous
             }
+            let outcome = await ActivationRunner.makeAvailable(paths, store: model.store, engine: model.engine,
+                library: { model.library }, current: { model.data }, publish: model.publishActivation,
+                cancelled: { model.officeCancelled }, progress: { model.officeProgress = WorkProgress(done: $0, total: paths.count) })
+            var messages = [String]()
+            if !outcome.saved {
+                messages.append(model.store.isReadOnly ? model.store.readOnlyMessage : String(localized: "Couldn’t back up the setup. Check disk space and permissions."))
+            } else if !outcome.failed.isEmpty {
+                messages.append(String(localized: "Some fonts couldn’t be updated for Office. Check your Fonts folder and try again."))
+            }
+            let count = mixed.union(outcome.mixed).count
+            if count > 0 {
+                messages.append(count == 1 ? String(localized: "1 partially active collection was left unchanged.")
+                    : String(localized: "\(count.plain) partially active collections were left unchanged."))
+            }
+            if !messages.isEmpty { model.showToast(messages.joined(separator: " ")) }
         }
-    }
-
-    func cancelOffice() {
-        guard officeProgress != nil else { return }
-        officeCancelled = true
-        officeTask?.cancel()
     }
 
     func reconcileOffice(only paths: Set<String>) async -> Set<String> {
@@ -86,9 +55,7 @@ extension AppModel {
     }
 
     func settlePendingOnLaunch() async -> Bool {
-        let preference = data.records.pendingOffice ?? data.records.officePreference
         guard let outcome = await applyWanted([:], recovering: true) else { return false }
-        if let preference { officeEnabled = preference }
         if !outcome.result.message.isEmpty { showToast(outcome.result.message) }
         return true
     }

@@ -218,9 +218,7 @@ struct SyncSettings: View {
                 if issue == .folderMissing, let provider = SyncPlace.providerName(for: model.data.fontLibraryPath) {
                     let path = SyncPlace.displayPath(model.data.fontLibraryPath)
                     Label("Can’t find your library", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                    Text(model.officeEnabled
-                        ? String(localized: "It was in \(path). Open \(provider), or choose the folder if it moved. Your active fonts keep working.")
-                        : String(localized: "It was in \(path). Open \(provider), or choose the folder if it moved."))
+                    Text(String(localized: "It was in \(path). Open \(provider), or choose the folder if it moved."))
                 } else if case .largeDeletion = issue {
                     Text("Sync paused. Review the deletions before continuing.").foregroundStyle(.orange)
                 } else {

@@ -10,14 +10,6 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
         return single ? String(localized: "On this Mac it stays active.") : String(localized: "Active fonts stay active.")
     }
 
-    public static func preference(_ defaults: UserDefaults, libraryOn: Bool, installed: Bool) -> Bool {
-        if let choice = defaults.object(forKey: "office.enabled") as? Bool { return choice }
-        if let initial = defaults.object(forKey: "office.initial") as? Bool { return initial }
-        let initial = !libraryOn && installed
-        defaults.set(initial, forKey: "office.initial")
-        return initial
-    }
-
     public let path: String
     let inode: UInt64
     let volume: Int64
@@ -166,6 +158,22 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
 }
 
 extension ActivationEngine {
+    @concurrent public func officeCandidates(in library: Library, records: ActivationRecords,
+                                             among paths: Set<String>? = nil) async -> (paths: Set<String>, mixed: Set<String>) {
+        guard library.unavailableFolders[WatchedFolder.fontLibraryID] == nil else { return ([], []) }
+        let candidates = (paths ?? records.inPlace).filter { path in
+            isInFontLibrary(path) && records.canMakeAvailable(path) && library.activePaths.contains(path)
+                && !library.offlinePaths.contains(path) && !library.unavailableOfficeSources.contains(path)
+                && !library.missingOfficeSources.contains(path) && WatchedFolder.detectAppName(forPath: path) == nil
+                && !Reachability.isOnlineOnly(path) && FileManager.default.isReadableFile(atPath: path)
+                && (paths == nil || registrar.isActive(URL(fileURLWithPath: path), scope: .persistent))
+        }
+        // Copying a collection would turn on its disabled faces as well.
+        let mixed = listedOff(candidates.filter { ["ttc", "otc"].contains(($0 as NSString).pathExtension.lowercased()) }.sorted())
+        return (candidates.subtracting(mixed), mixed)
+    }
+
+
     func discardStagingCopy(_ path: String, keeping source: String) {
         guard SharedFontStamp.Attributes(path) != nil, !Self.removeVerifiedDuplicate(path, keeping: source) else { return }
         try? recoverFont(path, named: Self.url(source).lastPathComponent)

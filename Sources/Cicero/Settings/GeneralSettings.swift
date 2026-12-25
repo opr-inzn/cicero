@@ -9,6 +9,7 @@ struct GeneralSettings: View {
     @AppStorage(UsageStatistics.defaultsKey) private var sharesUsageStatistics = true
     @AppStorage(DockIcon.showsKey) private var showsDockIcon = true
     @AppStorage(DockIcon.showsMenuBarKey) private var showsMenuBarIcon = false
+    @State private var candidates = (paths: Set<String>(), mixed: Set<String>())
     @State private var isClearingCaches = false
     @State private var loginItem = LoginItem.status
     @State private var isBackingUp = false
@@ -46,7 +47,8 @@ struct GeneralSettings: View {
                 .formRowCentered()
             }
             Section("Installation") {
-                LibrarySettingsRow()
+                if !model.syncOn { LibrarySettingsRow() }
+                OfficeAvailabilityRow(candidates: candidates)
                 if !model.syncOn, case let count = model.onlineOnlyCount(inFolder: WatchedFolder.fontLibraryID), count > 0 {
                     let scope = DownloadScope(folder: WatchedFolder.fontLibraryID)
                     LabeledContent {
@@ -75,23 +77,13 @@ struct GeneralSettings: View {
                 }
                 .formRowCentered()
             }
+            .task(id: model.officeProgress == nil ? [model.library.fingerprint, model.dataRevision] : []) {
+                guard model.officeProgress == nil else { return }
+                let plan = await model.engine.officeCandidates(in: model.library, records: model.data.records)
+                if !Task.isCancelled { candidates = plan }
+            }
             if FileManager.default.fileExists(atPath: model.engine.recoveredFonts.path) {
                 Button(String(localized: "Show Recovered Fonts in Finder")) { NSWorkspace.shared.open(model.engine.recoveredFonts) }
-            }
-            Section(String(localized: "Microsoft Office")) {
-                Toggle(isOn: Binding(get: { model.officeEnabled }, set: model.setOffice)) {
-                    Text(String(localized: "Use active fonts in Microsoft Office"))
-                    Text(model.data.installsIntoFontLibrary
-                        ? String(localized: "Office only finds fonts in this Mac’s Fonts folder, so Cicero keeps a copy of each active font there. Office shows a new font the second time you open it.")
-                        : String(localized: "Fonts you add go into your Fonts folder, where Office finds them."))
-                }
-                .disabled(!model.data.installsIntoFontLibrary || !model.officeAvailable || model.job != nil || model.syncBusy)
-                if let progress = model.officeProgress {
-                    HStack {
-                        ProgressView(value: Double(progress.done), total: Double(max(1, progress.total)))
-                        Button(String(localized: "Cancel")) { model.cancelOffice() }.disabled(model.officeCancelled)
-                    }
-                }
             }
             Section("Activation") {
                 Toggle(isOn: Binding(
@@ -267,6 +259,33 @@ private extension InstallMethod {
         case .copy: String(localized: "Copy to Cicero’s Library")
         case .move: String(localized: "Move to Cicero’s Library")
         case .inPlace: String(localized: "Leave Files in Place")
+        }
+    }
+}
+
+private struct OfficeAvailabilityRow: View {
+    @Environment(AppModel.self) private var model
+    let candidates: (paths: Set<String>, mixed: Set<String>)
+
+    var body: some View {
+        Group {
+            if let progress = model.officeProgress {
+                LabeledContent {
+                    Button("Cancel") { model.officeCancelled = true }.disabled(model.officeCancelled)
+                } label: {
+                    Text("Active fonts in Microsoft Office")
+                    Text("\(progress.done.plain) of \(progress.total.plain)")
+                }
+            } else if !candidates.paths.isEmpty {
+                let count = candidates.paths.count
+                LabeledContent {
+                    Button("Make Available") { model.makeAvailable(candidates.paths, mixed: candidates.mixed) }
+                        .disabled(!model.officeAvailable || model.job != nil || model.syncBusy || model.isWorking)
+                } label: {
+                    Text("Active fonts in Microsoft Office")
+                    Text(count == 1 ? "1 active font can’t be used in Office yet." : "\(count.plain) active fonts can’t be used in Office yet.")
+                }
+            }
         }
     }
 }

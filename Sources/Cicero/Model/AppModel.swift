@@ -136,14 +136,12 @@ final class AppModel {
     let syncOptions = SyncOptions()
     var showsSyncSettings = false
     var syncEditors = Set<UUID>() { didSet { resumeSync() } }
-    var officeEnabled = false
     private var unavailableOfficeSources = Set<String>()
     var officeProgress: WorkProgress?
     var transferProgress: WorkProgress?
     var transferCancelled = false
     @ObservationIgnored var transferTask: Task<ActivationResult, Error>?
     var officeCancelled = false
-    @ObservationIgnored var officeTask: Task<ActivationOutcome?, Never>?
     var officeAvailable: Bool { appLock != nil && !store.isReadOnly }
     var librarySettingsAvailable: Bool { !store.isReadOnly && (appLock == nil || syncReady) }
     var syncReady: Bool { appLock != nil && !store.isReadOnly && (sync.ready || syncOpening == nil) }
@@ -506,9 +504,6 @@ final class AppModel {
         let modified = try? locations.support.appendingPathComponent("user-data.json").resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         if appLock == nil { store.markReadOnly(UserData.lockUnavailableMessage) }
         data = store.load()
-        if appLock != nil && !store.isReadOnly {
-            officeEnabled = OfficeCopy.preference(defaults, libraryOn: data.installsIntoFontLibrary, installed: Self.officeInstalled)
-        }
         let whole = store.hasSavedData
         if data.fontLibraryPath.isEmpty { data.fontLibraryPath = locations.defaultFontLibrary.path }
         if guessesClassifications { classificationGuesses = guesser.guesses }

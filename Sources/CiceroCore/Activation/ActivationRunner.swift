@@ -13,7 +13,38 @@ public struct ActivationOutcome: Sendable {
     public var cleaned: Set<ActivationCleanup> = []
 }
 
+extension ActivationRecords {
+    func canMakeAvailable(_ path: String) -> Bool {
+        inPlace.contains(path) && office[path] == nil && temporary[path] == nil && unsettled[path] == nil
+    }
+}
+
 public enum ActivationRunner {
+    @MainActor
+    public static func makeAvailable(_ selected: Set<String>, store: UserDataStore, engine: ActivationEngine,
+                                     library: () -> Library, current: () -> UserData, publish: (UserData) -> Void,
+                                     batchSize: Int = 64, cancelled: () -> Bool, progress: (Int) -> Void) async
+        -> (failed: Set<String>, mixed: Set<String>, saved: Bool) {
+        let paths = await Task.detached { selected.sorted() }.value
+        var failed = Set<String>(), mixed = Set<String>()
+        for start in stride(from: 0, to: paths.count, by: batchSize) {
+            guard !cancelled(), !Task.isCancelled else { break }
+            let end = min(start + batchSize, paths.count)
+            let plan = await engine.officeCandidates(in: library(), records: current().records, among: Set(paths[start..<end]))
+            mixed.formUnion(plan.mixed)
+            var wishes = await UnsettledEntry.capture(plan.paths, wantOn: true)
+            for path in wishes.keys { wishes[path]?.useCopy = true }
+            guard !cancelled(), !Task.isCancelled else { break }
+            if !wishes.isEmpty {
+                let outcome = await run(wishes, store: store, engine: engine, current: current, publish: publish, onlyInPlace: true)
+                failed.formUnion(outcome.result.failed)
+                guard outcome.saved else { return (failed, mixed, false) }
+            }
+            progress(end)
+        }
+        return (failed, mixed, true)
+    }
+
     @MainActor
     private static func persist(_ snapshot: UserData, store: UserDataStore, current: () -> UserData, publish: (UserData) -> Void,
                                 previous: ActivationRecords? = nil, wishes: [String: UnsettledEntry] = [:],
@@ -117,8 +148,9 @@ public enum ActivationRunner {
     public static func run(_ wishes: [String: UnsettledEntry], store: UserDataStore, engine: ActivationEngine,
                            current: () -> UserData, publish: (UserData) -> Void,
                            office: Bool? = nil, cleanup: [ActivationCleanup] = [],
-                           defaults: UserDefaults? = nil, recovering: Bool = false,
+                           defaults: UserDefaults? = nil, recovering: Bool = false, onlyInPlace: Bool = false,
                            progress: (@Sendable (Int, Int) -> Void)? = nil) async -> ActivationOutcome {
+        var wishes = wishes
         var data = current()
         func failure() -> ActivationOutcome {
             let paths = recovering ? Set(data.records.unsettled.keys) : Set(wishes.keys)
@@ -140,6 +172,10 @@ public enum ActivationRunner {
         if !wishes.isEmpty || office != nil {
             guard await store.prepareForActivation() else { return failure() }
             data = current()
+            if onlyInPlace {
+                wishes = wishes.filter { data.records.canMakeAvailable($0.key) }
+                guard !wishes.isEmpty else { return ActivationOutcome(result: SettleResult(records: data.records), saved: true) }
+            }
             let previous = data.records
             data.records.unsettled.merge(wishes) { _, latest in latest }
             if let office { data.records.pendingOffice = office }
