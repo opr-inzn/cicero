@@ -786,3 +786,40 @@ extension ActivationEngine {
         return outcome
     }
 }
+
+extension OfficeCopy {
+    static func releaseShared(in locations: Locations, root: String, records: ActivationRecords) throws {
+        let folder = locations.userFonts
+        let copies = Dictionary(grouping: records.office.filter { $0.key.hasPrefix(root + "/") }.values, by: \.path)
+        let files: [URL]
+        do { files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles) }
+        catch CocoaError.fileReadNoSuchFile { return }
+        for file in files {
+            let path = file.path
+            guard copies[path] != nil || readMarkParts(path, support: locations.support)?.parts.last?.hasPrefix(root + "/") == true else { continue }
+            let fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+            guard fd >= 0 else {
+                if errno == ENOENT || errno == ELOOP { continue }
+                throw CocoaError(.fileReadUnknown)
+            }
+            defer { close(fd) }
+            var info = stat()
+            guard fstat(fd, &info) == 0 else { throw CocoaError(.fileReadUnknown) }
+            guard info.st_mode & S_IFMT == S_IFREG else { continue }
+            var bytes = [UInt8](repeating: 0, count: 4096)
+            let count = fgetxattr(fd, attribute, &bytes, bytes.count, 0, 0)
+            if count < 0 && errno == ENOATTR {
+                guard UserDataStore.syncDescriptor(fd) else { throw CocoaError(.fileWriteUnknown) }
+                continue
+            }
+            guard count > 0 else { throw CocoaError(.fileReadUnknown) }
+            let mark = String(decoding: bytes.prefix(count), as: UTF8.self)
+            let known = copies[path]?.contains { $0.mark == mark && $0.inode == info.st_ino } == true
+            let parts = mark.split(separator: ":", maxSplits: 5)
+            guard known || (parts.count == 6 && parts[5].hasPrefix(root + "/") && UInt64(parts[2]) == info.st_ino &&
+                            readMarkParts(path, support: locations.support)?.mark == mark) else { continue }
+            guard fremovexattr(fd, attribute, 0) == 0, UserDataStore.syncDescriptor(fd) else { throw CocoaError(.fileWriteUnknown) }
+            try JoinOffer.checkpoint("released")
+        }
+    }
+}

@@ -509,3 +509,49 @@ extension ActivationEngine {
         } catch { return nil }
     }
 }
+
+extension ActivationEngine {
+    @concurrent public func detaching(_ data: UserData, from root: String) async throws -> UserData {
+        guard data.fontLibraryPath == root else { return data }
+        if let offer = data.pendingShare {
+            guard await finishSharing(offer, records: data.records) != nil else { throw CocoaError(.fileWriteUnknown) }
+        } else if !(await finishTransfer(records: data.records)) { throw CocoaError(.fileWriteUnknown) }
+        try JoinOffer.checkpoint("transfer")
+        let folders = data.scannedFolders(appFolders: [])
+        var destination = locations.defaultFontLibrary
+        if !Self.canCopyToDefault(folders: folders, locations: locations) {
+            destination = Self.uniqueURL(for: destination.lastPathComponent, in: destination.deletingLastPathComponent())
+            guard Self.canStartLibrary(at: destination, folders: folders, locations: locations) else { throw CocoaError(.fileWriteUnknown) }
+        }
+        try OfficeCopy.releaseShared(in: locations, root: root, records: data.records)
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        guard Self.canStartLibrary(at: destination, folders: folders, locations: locations) else { throw CocoaError(.fileWriteUnknown) }
+        func shared(_ path: String) -> Bool { path.hasPrefix(root + "/") }
+        var result = data
+        var records = data.records
+        clearTransfer(&records)
+        records.office = records.office.filter { !shared($0.key) }
+        records.inPlace = records.inPlace.filter { !shared($0) }
+        records.copiedSources = records.copiedSources?.intersection(records.inPlace)
+        records.installedCopies = records.installedCopies.filter { !shared($0.key) && !shared($0.value) }
+        records.sharedActivations.removeAll()
+        records.unsettled = records.unsettled.filter { !shared($0.key) && $0.value.activeClick == nil && !$0.value.after.contains(where: shared) }
+        result.records = records
+        result.pendingShare = nil
+        result.shareLocation = nil
+        result.fontLibraryPath = destination.path
+        result.installsIntoFontLibrary = true
+        return result
+    }
+}
+
+extension UserData {
+    public mutating func applyRemoval(_ detached: UserData) {
+        records = detached.records
+        pendingShare = detached.pendingShare
+        shareLocation = detached.shareLocation
+        fontLibraryPath = detached.fontLibraryPath
+        installsIntoFontLibrary = detached.installsIntoFontLibrary
+        syncCommit = nil
+    }
+}
