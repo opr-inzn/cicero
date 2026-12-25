@@ -702,10 +702,10 @@ extension AppModel {
     func requestTrash(styles: [(family: Family, face: LibraryFace)]) {
         let present = styles.filter { !$0.face.isMissingFile }
         guard !present.isEmpty else { return }
-        let families = present.reduce(into: [Family]()) { list, style in
-            if !list.contains(where: { $0.id == style.family.id }) { list.append(style.family) }
-        }
-        let whole = families.filter { family in family.faces.allSatisfy { face in present.contains { $0.family.id == family.id && $0.face.id == face.id } } }
+        var seen = Set<String>()
+        let families = present.map(\.family).filter { seen.insert($0.id).inserted }
+        let chosen = Set(present.map { SelectedStyle(familyID: $0.family.id, faceID: $0.face.id) })
+        let whole = families.filter { family in family.faces.allSatisfy { chosen.contains(SelectedStyle(familyID: family.id, faceID: $0.id)) } }
         let title: String = if present.count == 1 {
             String(localized: "“\(present[0].family.name + " " + present[0].face.face.styleName)”")
         } else if families.count == 1 {
@@ -780,11 +780,18 @@ extension AppModel {
 
     private func restore(families names: [String], from before: UserData) {
         var data = self.data
+        let restored = Set(names)
+        func returning(in families: [String]) -> Set<String> {
+            names.count < 10 ? restored.filter(families.contains) : restored.intersection(families)
+        }
+        var present = data.sets.map { returning(in: $0.families) }
+        let folders = before.sets.compactMap { old in
+            data.sets.firstIndex { $0.id == old.id }.map { (index: $0, families: returning(in: old.families), styles: old.styles) }
+        }
         for name in names {
-            for old in before.sets where old.families.contains(name) || old.styles[name] != nil {
-                guard let index = data.sets.firstIndex(where: { $0.id == old.id }) else { continue }
-                if old.families.contains(name), !data.sets[index].families.contains(name) { data.sets[index].families.append(name) }
-                if let styles = old.styles[name], data.sets[index].styles[name] == nil { data.sets[index].styles[name] = styles }
+            for old in folders {
+                if old.families.contains(name), present[old.index].insert(name).inserted { data.sets[old.index].families.append(name) }
+                if let styles = old.styles[name], data.sets[old.index].styles[name] == nil { data.sets[old.index].styles[name] = styles }
             }
             if data.familyTags[name] == nil { data.familyTags[name] = before.familyTags[name] }
             if data.familyRatings[name] == nil { data.familyRatings[name] = before.familyRatings[name] }

@@ -762,16 +762,17 @@ public struct ActivationEngine: Sendable {
 
     public func trashPlan(for faces: [LibraryFace], onlineOnly: [String] = [], removing families: [String], in library: Library, title: String) -> TrashPlan? {
         var paths: [String] = []
+        var set = Set<String>()
         var protectedCount = 0
-        for path in faces.flatMap({ [$0.face.path] + $0.otherCopies }) + onlineOnly where !paths.contains(path) {
+        for path in faces.flatMap({ [$0.face.path] + $0.otherCopies }) + onlineOnly where !set.contains(path) {
             if Self.isProtected(path) {
                 protectedCount += 1
             } else {
                 paths.append(path)
+                set.insert(path)
             }
         }
         guard !paths.isEmpty else { return nil }
-        let set = Set(paths)
         let removing = Set(families)
         let chosen = Set(faces.flatMap { [$0.id] + $0.copies.map(\.face.id) })
         var otherFamilies = library.families
