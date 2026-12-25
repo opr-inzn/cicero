@@ -61,6 +61,11 @@ public struct SyncPlace: Hashable, Sendable {
         return (path as NSString).abbreviatingWithTildeInPath
     }
 
+    static func uploadResult(_ answer: Bool?, for path: String) -> Bool? {
+        if answer == nil, path.hasPrefix(NSHomeDirectory() + "/Dropbox/") { return true }
+        return answer
+    }
+
     public static func providerName(for path: String) -> String? {
         if ActivationEngine.cloudService(ofPath: path) == .iCloudDrive { return String(localized: "iCloud Drive") }
         if path.hasPrefix(NSHomeDirectory() + "/Dropbox/") { return "Dropbox" }

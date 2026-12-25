@@ -223,7 +223,7 @@ extension UserData {
             var polls = 0
             var sawPending = false
             while !Task.isCancelled, let self, ready, on, revision == version, host?.data.fontLibrary?.url == library {
-                let answer = await askUpload(file, version: version)
+                let answer = SyncPlace.uploadResult(await askUpload(file, version: version), for: library.path)
                 guard !Task.isCancelled, ready, on, version == revision, host?.data.fontLibrary?.url == library else { return }
                 let now = uploadNow()
                 if answer == false {
