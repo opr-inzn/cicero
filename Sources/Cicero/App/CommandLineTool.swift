@@ -34,9 +34,14 @@ enum CommandLineTool {
         var isMade: Bool { linked == to.path }
         var replacesAnother: Bool {
             guard !isMade, linked != nil || FileManager.default.fileExists(atPath: at.path) else { return false }
-            let isTool = at == CommandLineTool.link
-            return isTool || linked.map { !$0.contains(".app/Contents/Resources/") || !$0.hasSuffix(to.lastPathComponent) } ?? true
+            let script = to.pathComponents.suffix(2).joined(separator: "/")
+            return at == CommandLineTool.link || linked?.hasSuffix(".app/Contents/Resources/\(script)") != true
         }
+        var isBlockedByFolder: Bool {
+            var isFolder: ObjCBool = false
+            return linked == nil && FileManager.default.fileExists(atPath: at.path, isDirectory: &isFolder) && isFolder.boolValue
+        }
+        var temporary: URL { at.deletingLastPathComponent().appendingPathComponent(".cicero-\(UUID().uuidString)") }
     }
 
     nonisolated static let prefix = URL(fileURLWithPath: ProcessInfo.processInfo.environment["CICERO_INSTALL_PREFIX"].flatMap { $0.isEmpty ? nil : $0 } ?? "/usr/local")
@@ -119,11 +124,11 @@ enum CommandLineTool {
     nonisolated private static func make(_ links: [Link]) async -> Outcome {
         let fm = FileManager.default
         var needPassword: [Link] = []
-        for link in links {
+        for link in links where !link.isBlockedByFolder {
             let folder = link.at.deletingLastPathComponent()
             try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
             if fm.isWritableFile(atPath: folder.path) {
-                let new = folder.appendingPathComponent(".cicero-\(UUID().uuidString)")
+                let new = link.temporary
                 try? fm.createSymbolicLink(at: new, withDestinationURL: link.to)
                 // rename replaces a file in one step and refuses a folder, so nothing is lost when it fails.
                 if rename(new.path, link.at.path) != 0 { try? fm.removeItem(at: new) }
@@ -133,7 +138,8 @@ enum CommandLineTool {
             }
         }
         let script = needPassword.map {
-            "/bin/mkdir -p \(quoted($0.at.deletingLastPathComponent().path)) && /bin/ln -sfn \(quoted($0.to.path)) \(quoted($0.at.path))"
+            let new = quoted($0.temporary.path)
+            return "/bin/mkdir -p \(quoted($0.at.deletingLastPathComponent().path)) && /bin/ln -s \(quoted($0.to.path)) \(new) && /bin/mv -fh \(new) \(quoted($0.at.path)) || { /bin/rm -f \(new); false; }"
         }
         if await runAsAdministrator(script, prompt: String(localized: "Cicero wants to install its CLI in \(prefix.path).")) { return .cancelled }
         return links.allSatisfy(\.isMade) ? .done : .failed
