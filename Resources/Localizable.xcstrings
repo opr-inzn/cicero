@@ -2907,6 +2907,22 @@
         }
       }
     },
+    "%@s": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@er"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Années %@"
+          }
+        }
+      }
+    },
     "%lld Families": {
       "localizations": {
         "de": {
@@ -3127,22 +3143,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld styles dans %lld fichiers."
-          }
-        }
-      }
-    },
-    "%llds": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%llder"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Années %lld"
           }
         }
       }
