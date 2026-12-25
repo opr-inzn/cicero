@@ -875,7 +875,7 @@ public final class LibraryScanner: Sendable {
         return Find(input: input, found: found, reach: reach, listed: last.listed, walks: walks)
     }
 
-    private static func isListed(_ path: String, in folder: URL, includingHidden: Bool) -> Bool {
+    static func isListed(_ path: String, in folder: URL, includingHidden: Bool) -> Bool {
         let components = path.dropFirst(folder.path.count + 1).split(separator: "/")
         if !includingHidden, components.contains(where: { $0.hasPrefix(".") }) { return false }
         var url = folder
