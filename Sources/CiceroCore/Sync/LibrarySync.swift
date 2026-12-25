@@ -1008,7 +1008,7 @@ extension LibrarySync {
     public func publishActive(_ values: [String: Bool], at date: Date, stamp: SyncStamp? = nil, root: String, current: UserData? = nil) -> Bool {
         if let before, let current, var next = stored, next.followsActive, next.lastFolder == root,
            before.stored?.library == next.library {
-            if current.syncCommit == next.syncCommit {
+            if current.syncCommit == next.syncCommit, next.syncCommit != before.stored?.syncCommit {
                 next.session.setActive(values, at: date, stamp: stamp)
                 guard SyncStore.save(next, support: support, pending: true) else { return false }
                 stored = next
