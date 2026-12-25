@@ -644,13 +644,13 @@ extension AppModel: SyncHost {
                 guard model.syncOn, !model.sync.removing, model.data.fontLibrary?.url == root,
                       await service.released == copies else { return }
                 let records = model.data.records
-                let next = await model.engine.reclaim(copies, in: root, records: records)
+                let (next, waiting) = await model.engine.reclaim(copies, in: root, records: records)
                 guard model.syncOn, !model.sync.removing, model.data.fontLibrary?.url == root, model.data.records == records else { return }
                 if next != records {
                     model.data.records = next
                     model.rescanQuietly()
                 }
-                if await model.saveSync() { await service.reclaimed(copies, root: root.path) }
+                if waiting != copies, await model.saveSync() { await service.reclaimed(copies, waiting: waiting, root: root.path) }
             }
         }
         if syncOn { resumeShare() }

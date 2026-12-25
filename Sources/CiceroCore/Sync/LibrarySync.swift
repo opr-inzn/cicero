@@ -1164,9 +1164,9 @@ extension LibrarySync {
 
     public var released: [OfficeCopy]? { enabled && before == nil ? stored?.released : nil }
 
-    public func reclaimed(_ copies: [OfficeCopy], root: String) {
+    public func reclaimed(_ copies: [OfficeCopy], waiting: [OfficeCopy], root: String) {
         guard released == copies, stored?.lastFolder == root else { return }
-        stored?.released = nil
+        stored?.released = waiting.isEmpty ? nil : waiting
         isSaved = false
         save()
     }

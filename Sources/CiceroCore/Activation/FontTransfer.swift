@@ -222,7 +222,7 @@ extension ActivationEngine {
                         try fm.copyItem(atPath: path, toPath: localStage)
                         Self.unlock(Self.url(localStage))
                         guard let made = SharedFontStamp(localStage), made == original else { throw CocoaError(.fileWriteUnknown) }
-                        copy = try OfficeCopy.marked(localStage, path: local.path, stamp: made, support: locations.support, source: target.path, stagedSource: temp.path)
+                        copy = try OfficeCopy.marked(localStage, path: local.path, stamp: made, support: locations.support, source: target.path, stagedSource: temp.path, made: true)
                     }
                 } catch {
                     discardStagingCopy(temp.path, keeping: path)
@@ -236,7 +236,7 @@ extension ActivationEngine {
                 do {
                     try fm.copyItem(atPath: path, toPath: localStage)
                     guard let made = SharedFontStamp(localStage), made == original else { throw CocoaError(.fileWriteUnknown) }
-                    copy = try OfficeCopy.marked(localStage, path: local.path, stamp: made, support: locations.support, source: target.path)
+                    copy = try OfficeCopy.marked(localStage, path: local.path, stamp: made, support: locations.support, source: target.path, made: true)
                 } catch {
                     discardStagingCopy(localStage, keeping: path)
                     throw error
@@ -271,7 +271,7 @@ extension ActivationEngine {
                 try JoinOffer.checkpoint("published")
                 if file.adopted == true {
                     guard result.records.office[target] == nil, let stamp = SharedFontStamp(source), stamp.digest == file.target.digest else { throw CocoaError(.fileReadUnknown) }
-                    result.records.office[target] = try OfficeCopy.marked(source, path: source, stamp: stamp, support: locations.support, source: target)
+                    result.records.office[target] = try OfficeCopy.marked(source, path: source, stamp: stamp, support: locations.support, source: target, made: false)
                 } else if intoLibrary, let old = file.previousCopy {
                     guard old.owns(old.path), old.digest == file.target.digest else { throw CocoaError(.fileReadUnknown) }
                     result.records.office[target] = old.relocatingSource(to: target, in: locations.userFonts)

@@ -18,6 +18,7 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
     private let size: Int64?
     let digest: Data
     private let mark: String?
+    let made: Bool?
     public let sourceInode: UInt64?
     public let sourceVolume: Int64?
     public let sourceVolumeUUID: String?
@@ -27,7 +28,8 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
 
     init(path: String, stamp: SharedFontStamp, mark: String? = nil,
          sourceInode: UInt64? = nil, sourceVolume: Int64? = nil,
-         sourceVolumeUUID: String? = nil, sourceModified: Int64? = nil, sourceDigest: Data? = nil) {
+         sourceVolumeUUID: String? = nil, sourceModified: Int64? = nil, sourceDigest: Data? = nil, made: Bool? = nil) {
+        self.made = made
         self.mark = mark
         self.path = path
         inode = stamp.attributes.inode
@@ -55,7 +57,7 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
         return id
     }
 
-    static func marked(_ staged: String, path: String, stamp: SharedFontStamp, support: URL? = nil, source: String? = nil, sourceInode: UInt64? = nil, stagedSource: String? = nil, officeID: UUID? = nil) throws -> Self {
+    static func marked(_ staged: String, path: String, stamp: SharedFontStamp, support: URL? = nil, source: String? = nil, sourceInode: UInt64? = nil, stagedSource: String? = nil, officeID: UUID? = nil, made: Bool? = nil) throws -> Self {
         var mark = UUID().uuidString
         let file = stagedSource ?? source
         let srcAttrs = file.flatMap { SharedFontStamp.Attributes($0) }
@@ -70,7 +72,7 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
                     sourceVolume: srcAttrs?.volume,
                     sourceVolumeUUID: file.flatMap(volumeUUID(for:)),
                     sourceModified: srcAttrs?.modified,
-                    sourceDigest: source != nil ? stamp.digest : nil)
+                    sourceDigest: source != nil ? stamp.digest : nil, made: made)
     }
 
     var origin: (inode: UInt64, path: String)? {
@@ -173,7 +175,7 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
         let updated = "\(identity):\(original.attributes.inode):\(source)"
         let copy = Self(path: path, stamp: local, mark: updated, sourceInode: original.attributes.inode,
                         sourceVolume: original.attributes.volume, sourceVolumeUUID: Self.volumeUUID(for: source),
-                        sourceModified: original.attributes.modified, sourceDigest: digest)
+                        sourceModified: original.attributes.modified, sourceDigest: digest, made: made)
         guard updated.withCString({ fsetxattr(fd, Self.attribute, $0, updated.utf8.count, 0, XATTR_CREATE) }) == 0 ||
               errno == EEXIST && copy.owns(path) else { return nil }
         return copy
@@ -193,7 +195,7 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
         guard updated.withCString({ fsetxattr(file.fileDescriptor, Self.attribute, $0, updated.utf8.count, 0, XATTR_REPLACE) }) == 0 else { return self }
         return Self(path: path, stamp: stamp, mark: updated, sourceInode: original.attributes.inode,
                     sourceVolume: original.attributes.volume, sourceVolumeUUID: uuid,
-                    sourceModified: original.attributes.modified, sourceDigest: original.digest)
+                    sourceModified: original.attributes.modified, sourceDigest: original.digest, made: made)
     }
 
     func release(in folder: URL? = nil) throws {
@@ -683,7 +685,7 @@ extension ActivationEngine {
                         Self.unlock(staged)
                         guard let made = SharedFontStamp(staged.path), made == item.stamp else { throw CocoaError(.fileReadUnknown) }
                         let copy = try OfficeCopy.marked(staged.path, path: item.destination.path, stamp: made,
-                                                         source: item.info.source, sourceInode: item.stamp.attributes.inode, officeID: officeID)
+                                                         source: item.info.source, sourceInode: item.stamp.attributes.inode, officeID: officeID, made: true)
                         try Self.runFileHook(hook, .stageCopy(source: item.info.source, destination: staged.path), after: true)
                         return StagedOfficeItem(source: item.info.source, destination: item.destination, staged: staged, copy: copy,
                                                 originalActive: item.info.originalActive, replacedCopy: item.replacedCopy)

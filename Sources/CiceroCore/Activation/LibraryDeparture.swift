@@ -66,7 +66,7 @@ extension ActivationEngine {
         })
         result.departure = LibraryDeparture(roots: roots, records: pending, destinations: destinations, expected: expected, offer: data.pendingShare)
         let released = pending.office.compactMap { path, copy -> OfficeCopy? in
-            guard shared(path), copy.origin != nil, copy.owns(copy.path, in: locations.userFonts) else { return nil }
+            guard shared(path), copy.made == true, copy.origin != nil, copy.owns(copy.path, in: locations.userFonts) else { return nil }
             return copy
         }
         if !released.isEmpty { result.departure?.released = released }
@@ -118,8 +118,11 @@ extension ActivationEngine {
                 }
             }
             let source = Self.url(path)
-            let current = SharedFontStamp(path)
-            let expected = current?.digest ?? plan.expected?[path]
+            let activeCopy = plan.records.office[path].flatMap { copy in
+                temporary == nil && isInsideUserFonts(copy.path) && copy.matchesContents(copy.path) && isOn(copy.path) ? copy : nil
+            }
+            let current = activeCopy == nil ? SharedFontStamp(path) : nil
+            let expected = activeCopy?.digest ?? current?.digest ?? plan.expected?[path]
             var local = target
             if let temporaryDigest = expected, temporary != nil {
                 local = target.deletingLastPathComponent().appendingPathComponent(Self.temporaryName(temporaryDigest, for: source))
@@ -179,23 +182,36 @@ extension ActivationEngine {
         return result
     }
 
-    @concurrent public func reclaim(_ released: [OfficeCopy], in root: URL, records: ActivationRecords) async -> ActivationRecords {
+    @concurrent public func reclaim(_ released: [OfficeCopy], in root: URL, records: ActivationRecords) async -> (ActivationRecords, [OfficeCopy]) {
         var next = records
-        let paths = Set(released.map(\.path))
-        guard let offer = try? JoinOffer(paths: paths, former: nil, root: root, active: paths) else { return records }
+        var waiting = [OfficeCopy]()
         var taken = Set(records.office.values.map(\.path))
-        for copy in released {
+        let eligible = released.filter { copy in
+            guard copy.made == true, !taken.contains(copy.path), !Self.isAbsent(copy.path),
+                  records.temporary[copy.path] == nil else { return false }
+            guard let local = SharedFontStamp(copy.path) else { waiting.append(copy); return false }
+            return local.attributes.inode == copy.inode && local.attributes.volume == copy.volume &&
+                local.attributes.modified == copy.modified && local.digest == copy.digest &&
+                registrar.isActive(Self.url(copy.path), scope: .persistent)
+        }
+        let paths = Set(eligible.map(\.path))
+        guard !paths.isEmpty else { return (records, waiting) }
+        guard let offer = try? JoinOffer(paths: paths, former: nil, root: root, active: paths) else { return (records, waiting + eligible) }
+        for copy in eligible {
             let path = copy.path
-            guard let source = offer.matches[path], next.office[source] == nil, !taken.contains(path),
-                  !next.temporary.keys.contains(source), !next.temporary.keys.contains(path),
-                  registrar.isActive(Self.url(path), scope: .persistent),
-                  let restored = copy.reclaim(source: source, locations: locations) else { continue }
+            guard let source = offer.matches[path] else {
+                if offer.waiting || offer.readFailure == true { waiting.append(copy) }
+                continue
+            }
+            guard next.office[source] == nil, !taken.contains(path), next.temporary[source] == nil,
+                  registrar.isActive(Self.url(path), scope: .persistent) else { continue }
+            guard let restored = copy.reclaim(source: source, locations: locations) else { waiting.append(copy); continue }
             taken.insert(path)
             next.inPlace.remove(path)
             next.inPlace.insert(source)
             next.office[source] = restored
         }
-        return next
+        return (next, waiting)
     }
 
     private func keepCopy(_ source: URL, at target: URL, digest: Data) throws {
@@ -225,7 +241,9 @@ extension ActivationEngine {
               let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
         for name in names {
             let path = folder.appendingPathComponent(name).path
-            guard data.records.temporary[path] == nil, !data.records.inPlace.contains(path),
+            let stem = (name as NSString).deletingPathExtension
+            guard stem.utf8.count == 64, stem.allSatisfy(\.isHexDigit), FontFormat.isFontFile(name),
+                  data.records.temporary[path] == nil, !data.records.inPlace.contains(path),
                   let stamp = SharedFontStamp(path), Self.temporaryName(stamp.digest, for: Self.url(path)) == name,
                   !isOn(path), SharedFontStamp.Attributes(path) == stamp.attributes else { continue }
             try? FileManager.default.removeItem(atPath: path)
