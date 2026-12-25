@@ -439,6 +439,10 @@ final class AppModel {
     private(set) var toast: String?
     private(set) var toastUndo: (() -> Void)?
     @ObservationIgnored private var heldToasts: [(message: String, undo: (() -> Void)?)] = []
+    @ObservationIgnored private var remoteChanges = [String: ActiveFont.Match]()
+    @ObservationIgnored private var earlierFaces = [String: [LibraryFace]]()
+    @ObservationIgnored private var earlierRecords: ActivationRecords?
+    @ObservationIgnored private var protectingToast = false
 
     // MARK: Compare
 
@@ -589,6 +593,7 @@ final class AppModel {
         }
         center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
+                self?.showRemoteChanges()
                 if self?.syncOn == true {
                     self?.pollSync(activated: true)
                 } else { self?.scheduleSync() }
@@ -1771,17 +1776,60 @@ final class AppModel {
 
     static let undoTime = Duration.seconds(6)
 
+    func reportActive(_ changes: [ActiveFont.Match], records: ActivationRecords) {
+        if earlierRecords == nil { earlierRecords = records }
+        for change in changes {
+            if earlierFaces[change.path] == nil { earlierFaces[change.path] = change.faces }
+            remoteChanges[change.path] = change
+        }
+        showRemoteChanges()
+    }
+
+    private func showRemoteChanges() {
+        guard NSApp.isActive, !protectingToast, importing == nil, earlierImportPrompt == nil,
+              let records = earlierRecords, !remoteChanges.isEmpty else { return }
+        let faces = earlierFaces.values.flatMap { $0 }
+        let messages = [true, false].compactMap { on -> String? in
+            let items = remoteChanges.values.filter { ($0.action == .turnOn) == on }
+            guard !items.isEmpty else { return nil }
+            let sender = activeSender(items.flatMap(\.edits))
+            let name = items[0].faces[0].face.familyName
+            if items.count == 1 { return on ? String(localized: "\(name) turned on from \(sender).") : String(localized: "\(name) turned off from \(sender).") }
+            return on ? String(localized: "\(items.count.plain) fonts turned on from \(sender).") : String(localized: "\(items.count.plain) fonts turned off from \(sender).")
+        }
+        earlierRecords = nil
+        earlierFaces.removeAll()
+        remoteChanges.removeAll()
+        presentToast(messages.joined(separator: " "), remote: true) { [weak self] in
+            self?.restore(faces, records: records, syncActive: true)
+        }
+    }
+
     func showToast(_ message: String, undo: (() -> Void)? = nil) {
         let message = message.isEmpty || ".!?…".contains(message.last!) ? message : message + "."
-        if importing != nil || earlierImportPrompt != nil {
+        if protectingToast || importing != nil || earlierImportPrompt != nil {
             if undo != nil || !heldToasts.contains(where: { $0.message == message && $0.undo == nil }) { heldToasts.append((message, undo)) }
             return
         }
+        presentToast(message, remote: false, undo: undo)
+    }
+
+    private func presentToast(_ message: String, remote: Bool, undo: (() -> Void)?) {
+        protectingToast = remote
         toast = message
         toastUndo = undo
         toastTask?.cancel()
         toastTask = Task { [weak self] in
-            try? await Task.sleep(for: undo == nil ? .seconds(3) : Self.undoTime)
+            if remote {
+                try? await Task.sleep(for: .seconds(3))
+                guard !Task.isCancelled, let self else { return }
+                self.protectingToast = false
+                if self.heldToasts.isEmpty && (self.remoteChanges.isEmpty || !NSApp.isActive) {
+                    try? await Task.sleep(for: .seconds(3))
+                }
+            } else {
+                try? await Task.sleep(for: undo == nil ? .seconds(3) : Self.undoTime)
+            }
             guard !Task.isCancelled, let self else { return }
             self.toast = nil
             self.toastUndo = nil
@@ -1790,13 +1838,16 @@ final class AppModel {
     }
 
     private func showHeldToast() {
-        guard importing == nil, earlierImportPrompt == nil, toast == nil, !heldToasts.isEmpty else { return }
+        guard importing == nil, earlierImportPrompt == nil, toast == nil else { return }
+        if NSApp.isActive, !remoteChanges.isEmpty { return showRemoteChanges() }
+        guard !heldToasts.isEmpty else { return }
         let held = heldToasts.removeFirst()
         showToast(held.message, undo: held.undo)
     }
 
     func undoToast() {
         let undo = toastUndo
+        protectingToast = false
         toastTask?.cancel()
         toast = nil
         toastUndo = nil

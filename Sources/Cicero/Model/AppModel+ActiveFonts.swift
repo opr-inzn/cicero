@@ -137,18 +137,7 @@ extension AppModel {
             if !applied.isEmpty {
                 done += applied.flatMap(\.edits)
                 model.rescanQuietly()
-                if NSApp.isActive, !applied.isEmpty {
-                    let faces = applied.flatMap(\.faces)
-                    let messages = [true, false].compactMap { on -> String? in
-                        let items = applied.filter { ($0.action == .turnOn) == on }
-                        guard !items.isEmpty else { return nil }
-                        let sender = model.activeSender(items.flatMap(\.edits))
-                        let name = items[0].faces[0].face.familyName
-                        if items.count == 1 { return on ? String(localized: "\(name) turned on from \(sender).") : String(localized: "\(name) turned off from \(sender).") }
-                        return on ? String(localized: "\(items.count.plain) fonts turned on from \(sender).") : String(localized: "\(items.count.plain) fonts turned off from \(sender).")
-                    }
-                    model.showToast(messages.joined(separator: " ")) { [weak model] in model?.restore(faces, records: records, syncActive: true) }
-                }
+                model.reportActive(applied, records: records)
             }
             let released = Set(applied.filter { $0.action == .turnOff }.map(\.path))
             let incomplete = Set(off.filter { !released.contains($0.path) }.flatMap(\.edits))
