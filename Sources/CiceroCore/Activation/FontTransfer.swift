@@ -17,6 +17,7 @@ private struct FontTransfer: Codable {
         var localStage: String { stagedOffice ?? holding + ".copy" }
     }
 
+    var staging: [String: String]?
     var group: URL?
     var former: String?
     var id = UUID()
@@ -109,6 +110,32 @@ extension ActivationEngine {
         else { try fm.createDirectory(at: folder, withIntermediateDirectories: true) }
         let local = intoLibrary && Self.disk(of: folder.path).map { $0 == Self.disk(of: locations.userFonts.path) } == true
         let staging = local ? locations.userFonts : folder
+        let stagingNames = Dictionary(uniqueKeysWithValues: paths.map { path in
+            (path, ".cicero-\(owner)-\(UUID()).\(Self.url(path).pathExtension).tmp")
+        })
+        if let offer {
+            var required = [String: Int64]()
+            var manifest = [String: String]()
+            for (source, name) in stagingNames {
+                guard let size = SharedFontStamp.Attributes(source)?.size else { throw CocoaError(.fileReadUnknown) }
+                if offer.matches[source] == nil && offer.aliases[source] == nil {
+                    required[staging.path, default: 0] += size
+                    manifest[staging.appendingPathComponent(name).path] = source
+                }
+                if active.contains(source), records.temporary[source] == nil, records.office[source] == nil {
+                    required[locations.userFonts.path, default: 0] += size
+                    manifest[locations.userFonts.appendingPathComponent(name + ".copy").path] = source
+                }
+            }
+            for (path, bytes) in required {
+                if let free = try Self.url(path).resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity,
+                   bytes > Int64(free) { throw CocoaError(.fileWriteOutOfSpace) }
+            }
+            plan.staging = manifest
+            try JSONEncoder().encode(plan).write(to: transferNote, options: .atomic)
+            guard UserDataStore.syncToDisk(transferNote) else { throw CocoaError(.fileWriteUnknown) }
+            plan.staging = nil
+        }
         let total = paths.count * 2
         var published: [String: OfficeCopy] = [:]
         let ordered = paths.sorted()
@@ -120,7 +147,7 @@ extension ActivationEngine {
                   !temporary || offer != nil, !localCopies.contains(path),
                   let original = SharedFontStamp(path) else { throw CocoaError(.fileReadUnknown) }
             let source = Self.url(path)
-            let holding = source.deletingLastPathComponent().appendingPathComponent(".cicero-\(owner)-\(UUID()).\(source.pathExtension).tmp").path
+            let holding = source.deletingLastPathComponent().appendingPathComponent(stagingNames[path]!).path
             let topLevel = source.deletingLastPathComponent().path == locations.userFonts.path
             let localStage = topLevel ? holding + ".copy" : locations.userFonts.appendingPathComponent(Self.url(holding).lastPathComponent + ".copy").path
             let on = active.contains(path)
@@ -143,7 +170,7 @@ extension ActivationEngine {
                 let parent = intoLibrary ? installer.installFolder(for: path, family: nil) : folder
                 let destination = returning[path].map(Self.url) ?? Self.uniqueURL(for: source.lastPathComponent, in: parent, taken: taken)
                 guard destination.standardizedFileURL.path.hasPrefix(folder.path + "/"), !Self.exists(destination.path) else { throw CocoaError(.fileWriteFileExists) }
-                let temp = staging.appendingPathComponent(".cicero-\(owner)-\(UUID()).\(source.pathExtension).tmp")
+                let temp = staging.appendingPathComponent(stagingNames[path]!)
                 do {
                     try fm.copyItem(at: source, to: temp)
                     Self.unlock(temp)
@@ -183,6 +210,7 @@ extension ActivationEngine {
                                     targetWasOn: temporary && registrar.isActive(Self.url(target.path), scope: .session)))
             progress(plan.files.count, total)
         }
+        try JoinOffer.checkpoint("staged")
         for file in plan.files where file.staged != nil {
             try Task.checkCancellation()
             try plan.prepare(Self.url(file.target.path).deletingLastPathComponent())
@@ -296,6 +324,15 @@ extension ActivationEngine {
         guard let data = try? Data(contentsOf: transferNote) else { return false }
         guard let plan = try? JSONDecoder().decode(FontTransfer.self, from: data) else {
             return (try? recoverTransfer()) != nil
+        }
+        if let staging = plan.staging {
+            guard let owner = try? OfficeCopy.identity(locations.support) else { return false }
+            for (temp, source) in staging where Self.exists(temp) {
+                guard Self.url(temp).lastPathComponent.hasPrefix(".cicero-\(owner)-"),
+                      isInsideUserFonts(temp) || isInFontLibrary(temp) else { return false }
+                discardStagingCopy(temp, keeping: source)
+                if Self.exists(temp) { return false }
+            }
         }
         let committed = records.transfer == plan.id
         var finished = true
