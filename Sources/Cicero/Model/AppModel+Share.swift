@@ -83,10 +83,10 @@ extension AppModel {
         if joining && damaged {
             let alert = NSAlert()
             alert.messageText = String(localized: "Join without sharing personal fonts?")
-            alert.informativeText = String(localized: "Cicero couldn’t read this Mac’s sync history. Fonts in your Fonts folder will stay on this Mac.")
-            alert.addButton(withTitle: String(localized: "Cancel"))
+            alert.informativeText = String(localized: "Cicero couldn’t read this Mac’s sync history. Fonts in your Fonts folder will stay on this Mac. Folders and tags deleted on your other Macs can come back.")
             alert.addButton(withTitle: String(localized: "Join"))
-            guard alert.runModal() == .alertSecondButtonReturn else { return false }
+            alert.addButton(withTitle: String(localized: "Cancel"))
+            guard alert.runModal() == .alertFirstButtonReturn else { return false }
         }
         let returning = joining && (damaged || known != nil && (id == nil || known == id))
         let (result, failed) = await shareOffer(root: root, old: old, id: id, returning: returning)

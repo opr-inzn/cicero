@@ -396,7 +396,7 @@ public actor LibrarySync {
         guard before == nil, status != .problem(.newerVersion) else { return .failed(.newerVersion) }
         let token = advance()
         forgetFolder()
-        let result = await readFolder(in: library)
+        let result = await readFolder(in: library, current: data.fontLibrary?.url)
         guard generation == token else { return .failed(.noAccess) }
         let folder = SyncFolder(library: library)
         switch result {
@@ -434,7 +434,7 @@ public actor LibrarySync {
     public func recover(_ data: UserData, in library: URL, reviewing: Bool = true, expected: Review? = nil, at date: Date = Date(), appPath: @Sendable (String, String) -> String) async -> Join {
         guard before == nil, var old = stored, !old.needsJoin else { return .failed(.needsJoin) }
         let token = advance()
-        let read = await readFolder(in: library)
+        let read = await readFolder(in: library, current: data.fontLibrary?.url)
         guard token == generation else { return .failed(.notDownloaded) }
         let files: Read
         switch read {
@@ -925,7 +925,7 @@ public actor LibrarySync {
                 }
                 removedByLibrary[id] = removed
                 if var next = stored, next.library == id, next.removedHere != true, removed.contains(next.session.device) {
-                    if !next.isOn, let local, !SyncPlace.sameFolder(local, library) {
+                    if !next.isOn, local.map({ !SyncPlace.sameFolder($0, library) }) ?? true {
                         next.session.leave()
                         next.hasWritten = false
                         next.pendingUpload = nil
@@ -1243,9 +1243,9 @@ extension SyncState {
         var accepted = [String: SyncEntry]()
         while let first = votes.first {
             let targets = Set(votes.map(\.target))
-            let vote = votes.first { !targets.contains($0.carrier) } ?? first
+            let vote = votes.first { !targets.contains($0.carrier) && !targets.contains($0.entry.stamp.device) } ?? first
             accepted[vote.target] = vote.entry
-            votes.removeAll { $0.carrier == vote.target || $0.target == vote.target || $0.target == vote.carrier }
+            votes.removeAll { $0.carrier == vote.target || $0.entry.stamp.device == vote.target || $0.target == vote.target || $0.target == vote.carrier }
         }
         return accepted
     }

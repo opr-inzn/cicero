@@ -166,7 +166,8 @@ extension AppModel {
     }
 
     private func removalInProgress(_ faces: [LibraryFace]) -> ActivationResult {
-        ActivationResult(records: data.records, succeeded: 0, failed: faces.map(\.face.path), message: String(localized: "This Mac was removed from sync."))
+        let message = sync.removing || sync.removalNotice ? String(localized: "This Mac was removed from sync.") : String(localized: "The font library changed. Try again.")
+        return ActivationResult(records: data.records, succeeded: 0, failed: faces.map(\.face.path), message: message)
     }
 
     func runWantedDeactivation(_ faces: [LibraryFace], intent: ActiveIntent?) async -> ActivationResult {
