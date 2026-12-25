@@ -52,9 +52,10 @@ BIN_DIR="$("${BUILD[@]}" --show-bin-path)"
 
 APP=build/Cicero.app
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks" "$APP/Contents/Helpers"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp "$BIN_DIR/Cicero" "$APP/Contents/MacOS/Cicero"
 if [[ -n "$CLI" ]]; then
+    mkdir -p "$APP/Contents/Helpers"
     # Not in Contents/MacOS: on a disk that ignores case, cicero is Cicero, the app.
     cp "$BIN_DIR/cicero-tool" "$APP/Contents/Helpers/cicero"
     mkdir -p "$APP/Contents/Resources/zsh" "$APP/Contents/Resources/bash" "$APP/Contents/Resources/fish"
