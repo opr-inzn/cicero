@@ -137,7 +137,8 @@ public actor LibrarySync {
     public var hasRecord: Bool { stored != nil }
     public var deviceID: String? { stored?.session.device }
     public var libraryID: UUID? { stored?.library }
-    public var frozen: Bool { stored?.removedHere == true }
+    public var removalRoot: String? { stored?.removedHere == true ? stored?.lastFolder : nil }
+    public private(set) var removalNotice = false
     private var freshActive = false
     public var enabled: Bool { stored?.isOn == true }
     private let support: URL
@@ -196,7 +197,7 @@ public actor LibrarySync {
         return "\(file):\(stamp.file):\(stamp.modified):\(stamp.size)"
     }
 
-    public var damagedFiles: [String] { seen.filter { $0.value.library == nil }.keys.sorted() }
+    public var damagedFiles: [String] { seen.filter { !$0.value.ignored && $0.value.library == nil }.keys.sorted() }
 
     public func damagedName(_ file: String) -> String? { seen[file]?.name }
 
@@ -220,6 +221,7 @@ public actor LibrarySync {
         leavingStatus = nil
         (before, recorded, isSaved) = (nil, nil, true)
         heldDate = nil
+        removalNotice = false
         switch SyncStore.load(for: data, support: support) {
         case .none:
             (stored, status) = (nil, expectsRecord ? .problem(.needsJoin) : .off)
@@ -228,6 +230,11 @@ public actor LibrarySync {
         case .newer:
             (stored, status) = (nil, .problem(.newerVersion))
         case .session(_, var stored):
+            if let notice = stored.removalNotice {
+                removalNotice = notice
+                (self.stored, status) = (nil, .off)
+                return
+            }
             if stored.session.checkHardware(hardware) { isSaved = false }
             if !isWhole { (stored.needsJoin, isSaved) = (true, false) }
             self.stored = stored
@@ -299,7 +306,7 @@ public actor LibrarySync {
     public func stop(replacing: Bool = false, leavingFrom: String? = nil, folder: String? = nil) -> Bool {
         generation &+= 1
         guard before == nil else { return false }
-        guard let old = stored, old.isOn || replacing || frozen && leavingFrom != nil else { return true }
+        guard let old = stored, old.isOn || replacing else { return true }
         if let leavingFrom {
             var next = old
             next.isOn = false
@@ -329,8 +336,7 @@ public actor LibrarySync {
     func cancelLeaving() {
         guard stored?.leavingFrom != nil else { return }
         stored?.leavingFrom = nil
-        let resume = !frozen
-        stored?.isOn = resume
+        stored?.isOn = true
         status = leavingStatus ?? .on
         leavingStatus = nil
         isSaved = false
@@ -434,6 +440,7 @@ public actor LibrarySync {
     // MARK: Turning it on
 
     public func start(in library: URL, data: UserData, replacingLibrary: Bool = false, selected: UUID? = nil, at date: Date = Date()) async -> Start {
+        guard removalRoot == nil else { return .failed(.removed) }
         guard before == nil else { return .failed(.cantWrite) }
         if status == .problem(.newerVersion), stored == nil { return .failed(.newerVersion) }
         let token = advance()
@@ -507,6 +514,7 @@ public actor LibrarySync {
 
     public func join(in library: URL, data: UserData, prefersOwn: Bool, replacingLibrary: Bool = false, selected: UUID? = nil, expected: Review? = nil, at date: Date = Date(),
                      appPath: @Sendable (_ bundleID: String, _ name: String) -> String = SyncSession.usualAppPath) async -> Join {
+        guard removalRoot == nil else { return .failed(.removed) }
         guard before == nil else { return .failed(.cantWrite) }
         if status == .problem(.newerVersion), stored == nil { return .failed(.newerVersion) }
         let token = advance()
@@ -733,6 +741,7 @@ public actor LibrarySync {
         generation &+= 1
         save()
         guard isSaved else { return false }
+        if enabled { removalNotice = false }
         if let leaving, let old = before?.stored, old.removedHere != true, old.library != stored?.library {
             SyncFolder(library: leaving).retire(old)
         }
@@ -872,6 +881,7 @@ public actor LibrarySync {
                 removedByLibrary[id] = removed
                 if var next = stored, next.library == id, next.removedHere != true, removed.contains(next.session.device) {
                     next.removedHere = true
+                    next.lastFolder = next.lastFolder ?? library.path
                     next.isOn = false
                     next.needsJoin = true
                     next.resetActive()
@@ -1070,7 +1080,35 @@ extension LibrarySync {
 }
 
 extension LibrarySync {
-    func removeMac(_ fileName: String, root: String) -> Bool {
+    public func prepareRemoval() -> String? {
+        save()
+        return isSaved ? removalRoot : nil
+    }
+
+    public func finishRemoval(_ root: String) -> Bool {
+        guard root == removalRoot, isSaved, before == nil, saveNotice(true) else { return false }
+        generation &+= 1
+        forgetFolder()
+        (stored, recorded, heldDate, status, isSaved) = (nil, nil, nil, .off, true)
+        SyncStore.forgetEdit(support)
+        return true
+    }
+
+    public func dismissRemoval() -> Bool {
+        guard removalNotice, stored == nil, before == nil else { return false }
+        return saveNotice(false)
+    }
+
+    private func saveNotice(_ show: Bool) -> Bool {
+        var empty = StoredSync(library: UUID(), session: SyncSession(hardware: hardware))
+        empty.isOn = false
+        empty.removalNotice = show
+        guard SyncStore.save(empty, support: support) else { return false }
+        removalNotice = show
+        return true
+    }
+
+    public func removeMac(_ fileName: String, root: String) -> Bool {
         guard isExchanged, before == nil, var next = stored, next.isOn, next.lastFolder == root,
               let item = seen[fileName], let file = item.file, file.library == next.library,
               file.device != next.session.device, UUID(uuidString: file.device) != nil,

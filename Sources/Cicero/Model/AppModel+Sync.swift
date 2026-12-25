@@ -60,9 +60,13 @@ extension AppModel: SyncHost {
             await sync.open(service, data: data, modified: modified ?? .distantPast, whole: whole, expectsRecord: UserDefaults.standard.bool(forKey: "sync.hasRecord"))
             await loadDecisions()
             if await service.hasRecord { UserDefaults.standard.set(true, forKey: "sync.hasRecord") }
-            if sync.frozen { freezeSharedLibrary() }
+            if sync.removalNotice { UserDefaults.standard.removeObject(forKey: "sync.hasRecord") }
+            if sync.removing {
+                stopWaitingForLibrary()
+                pauseSharingFonts()
+            }
             if syncOn { sync.lastExchange = UserDefaults.standard.object(forKey: "sync.lastExchange") as? Date }
-            if let message = syncMessage { showToast(message) }
+            if !sync.removing, let message = syncMessage { showToast(message) }
             watchSync()
             resumeShare()
             if syncOn { updateProblems() }
@@ -186,7 +190,7 @@ extension AppModel: SyncHost {
     }
 
     func refreshSharedFiles(_ new: Library) {
-        guard !sync.frozen else { return }
+        guard !sync.removing else { return }
         sharedScan &+= 1
         let scan = sharedScan
         sharedRecheck?.cancel()
@@ -355,12 +359,68 @@ extension AppModel: SyncHost {
         }
     }
 
-    func freezeSharedLibrary() {
-        sync.freeze()
-        sharedScan &+= 1
+    func removeMac(_ mac: LibrarySync.Mac) {
+        guard canStartSync, syncOn, syncStatus == .on, let root = sharedRoot, let service = sync.service,
+              sync.macs.contains(mac) else { return }
+        let provider = SyncPlace.providerName(for: root) ?? String(localized: "your cloud service")
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Remove “\(mac.name)” from sync?")
+        alert.informativeText = String(localized: "Your fonts, tags and notes stay. If \(mac.name) opens Cicero again, fonts that are on there stay on, and it has to join again. To cut its access to the files, sign it out of \(provider) too.")
+        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\r"
+        alert.addButton(withTitle: String(localized: "Remove")).hasDestructiveAction = true
+        guard alert.runModal() == .alertSecondButtonReturn else { return }
+        guard canStartSync, syncOn, syncStatus == .on, root == sharedRoot, sync.macs.contains(mac) else {
+            return showToast(String(localized: "The list of Macs changed. Check it and try again."))
+        }
+        sync.busy = true
+        Task {
+            let removed = await service.removeMac(mac.id, root: root)
+            sync.busy = false
+            if !removed { showToast(String(localized: "Couldn’t remove “\(mac.name)” from sync. Check the shared folder and try again.")) }
+            await runSync(.exchange)
+        }
+    }
+
+    static let removalMessage = String(localized: "This Mac was removed from sync. Fonts that are on stay on, the others stay in the shared library.")
+
+    func scheduleRemoval() {
+        if !sync.removing { sync.beginRemoval() }
+        sync.status = .problem(.removed)
+        stopWaitingForLibrary()
+        pauseSharingFonts()
         cancelSharedDownload()
         watchSync()
-        if data.pendingShare != nil { Task { _ = await finishShare(stopping: true) } }
+        enqueue { await $0.completeRemoval() }
+    }
+
+    func completeRemoval() async {
+        guard sync.removing, officeAvailable else { return }
+        guard let root = await sync.service?.prepareRemoval(), await saveSync() else {
+            sync.status = .problem(.cantWrite)
+            return
+        }
+        let current = data
+        guard let next = try? await engine.detaching(current, from: root),
+              current.records == data.records, current.fontLibraryPath == data.fontLibraryPath,
+              current.pendingShare == data.pendingShare, !store.isReadOnly else {
+            sync.status = .problem(.cantWrite)
+            return
+        }
+        data.applyRemoval(next)
+        guard await saveSync(), await sync.finishRemoval(root) else {
+            sync.status = .problem(.cantWrite)
+            return
+        }
+        UserDefaults.standard.removeObject(forKey: "sync.hasRecord")
+        UserDefaults.standard.removeObject(forKey: "sync.lastExchange")
+        if let offer = current.pendingShare, next.pendingShare == nil {
+            let support = locations.support
+            Task.detached { offer.forgetCache(in: support) }
+        }
+        await loadDecisions()
+        watchSync()
+        rescan(check: true)
+        showToast(Self.removalMessage)
     }
 
     func watchSync() {
@@ -394,7 +454,7 @@ extension AppModel: SyncHost {
             sync.folderShared = nil
             sync.ownSyncFile = nil
         }
-        guard !sync.frozen, officeAvailable, let url = data.fontLibrary?.url else { return }
+        guard !sync.removing, officeAvailable, let url = data.fontLibrary?.url else { return }
         syncWatcher = FolderWatcher(syncFiles: true) { [weak self] _ in
             guard let self else { return }
             if syncOn { scheduleSync() } else { checkSharing() }
@@ -404,14 +464,14 @@ extension AppModel: SyncHost {
     }
 
     func checkSharing() {
-        guard !sync.frozen, !syncOn, let root = data.fontLibrary?.url else { return }
+        guard !sync.removing, !syncOn, let root = data.fontLibrary?.url else { return }
         sharingCheck?.cancel()
         sharingCheck = Task { [weak self, service = sync.service] in
             let own = await service?.ownFile(in: root)
             guard !Task.isCancelled else { return }
             self?.sync.ownSyncFile = own
             let shared = await Task.detached(priority: .utility) { SyncPlace.isShared(root, ownFile: own) }.value
-            guard !Task.isCancelled, let self, !sync.frozen, !syncOn, data.fontLibrary?.url == root else { return }
+            guard !Task.isCancelled, let self, !sync.removing, !syncOn, data.fontLibrary?.url == root else { return }
             sharingCheck = nil
             if sync.confirmSharing(shared) {
                 updateProblems()
@@ -450,7 +510,7 @@ extension AppModel: SyncHost {
     }
 
     func sharingStillMatches(_ expected: String?) async -> Bool {
-        guard !sync.frozen else { return false }
+        guard !sync.removing else { return false }
         if let expected { return data.fontLibrary?.path == expected }
         guard let root = data.fontLibrary?.url else { return true }
         await waitForSharing()
@@ -482,7 +542,7 @@ extension AppModel: SyncHost {
     }
 
     func scheduleSync() {
-        guard !sync.frozen else { return }
+        guard !sync.removing else { return }
         guard sync.ready, syncDelay == nil else { return }
         syncDelay = Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
@@ -499,6 +559,7 @@ extension AppModel: SyncHost {
     }
 
     func runSync(_ action: SyncFlow.Action, quiet: Bool = false) async {
+        guard !sync.removing else { return }
         if quiet && (syncOptions.working != nil || syncOptions.preparingShare) {
             scheduleSync()
             return
@@ -526,7 +587,7 @@ extension AppModel: SyncHost {
         await loadDecisions()
         if hasActiveChanges && syncStatus == .on { followActive() }
         if action != .exchange, sync.question == nil { discardShareOffer() }
-        if wasOn && sync.frozen { freezeSharedLibrary() }
+        if sync.removing { scheduleRemoval() }
         else if wasOn && !syncOn { data.pendingShare = nil }
         if syncOn { resumeShare() }
         if action == .exchange, syncOn, !syncBusy, !sync.retry, !sync.blocked, syncStatus == .on {
@@ -539,7 +600,7 @@ extension AppModel: SyncHost {
         }
         if syncOn { UserDefaults.standard.set(true, forKey: "sync.hasRecord") }
         UserDefaults.standard.set(sync.lastExchange, forKey: "sync.lastExchange")
-        if previous != syncStatus, let message = syncMessage { showToast(message) }
+        if !sync.removing, previous != syncStatus, let message = syncMessage { showToast(message) }
         if sync.retry { scheduleSync() }
     }
 

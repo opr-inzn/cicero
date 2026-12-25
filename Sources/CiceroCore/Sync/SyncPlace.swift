@@ -168,10 +168,17 @@ public struct SyncPlace: Hashable, Sendable {
     public func details() async -> (count: Int, macs: [String]) {
         let folder = SyncFolder(library: url)
         guard Self.directory(folder.url) else { return (0, []) }
-        var macs: [String] = []
+        var peers = [UUID: [SyncFile]]()
         for name in (try? folder.names()) ?? [] where !Reachability.isOnlineOnly(folder.path(name)) {
             if Task.isCancelled { break }
-            if case .file(let file) = await folder.read(name)?.contents { macs.append(file.name) }
+            if case .file(var file) = await folder.read(name)?.contents {
+                file.state.entries = file.state.entries.filter { $0.key.text.hasPrefix("removed/") }
+                peers[file.library, default: []].append(file)
+            }
+        }
+        let macs = peers.values.flatMap { group in
+            let removed = SyncState.removedDevices(group.map(\.state))
+            return group.filter { !removed.contains($0.device) }.map(\.name)
         }
         let files = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants])
         var count = 0

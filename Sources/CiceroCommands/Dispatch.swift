@@ -121,7 +121,7 @@ public enum WriteDispatcher {
 extension WriteDispatcher {
     static func repairIfNeeded(_ environment: ToolEnvironment) async throws {
         let support = environment.locations.support
-        guard !SyncStore.isFrozen(support: support) else { throw CommandError(.failed, String(localized: "This Mac was removed from sync.")) }
+        guard !SyncStore.removalPending(support: support) else { throw CommandError(.failed, String(localized: "This Mac was removed from sync.")) }
         let journal = ActivationJournal.read(support: support)
         let hasMoves = AppFolderMoves.exists(support: support)
         var engine = ActivationEngine(locations: environment.locations, registrar: environment.registrar)

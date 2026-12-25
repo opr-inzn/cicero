@@ -303,7 +303,8 @@ extension UserData {
         await service.open(data, modified: modified, isWhole: whole, expectsRecord: expectsRecord)
         if edited == nil { edited = await service.heldDate }
         status = await service.status
-        frozen = await service.frozen
+        removing = await service.removalRoot != nil
+        removalNotice = await service.removalNotice
         on = await service.enabled
         if on, data.fontLibrary == nil, await service.stop() {
             on = false
@@ -364,7 +365,7 @@ extension UserData {
         pending = false
         question = nil
         on = await service.enabled
-        if on { frozen = false }
+        if on { removalNotice = false }
         return true
     }
 
@@ -403,7 +404,7 @@ extension UserData {
     }
 
     public func leave(on host: any SyncHost, publish: () -> Bool) async -> Bool {
-        guard ready, on || frozen, !busy, let service, let path = host.data.fontLibrary?.path else { return false }
+        guard ready, on, !busy, let service, let path = host.data.fontLibrary?.path else { return false }
         busy = true
         defer { busy = false }
         guard await finish(host, service), await service.stop(leavingFrom: path) else { return false }
@@ -411,16 +412,33 @@ extension UserData {
             await service.cancelLeaving()
             return false
         }
-        frozen = false
         stopped()
         return true
     }
 
-    public private(set) var frozen = false
+    public private(set) var removing = false
+    public private(set) var removalNotice = false
 
-    public func freeze() {
+    public func finishRemoval(_ root: String) async -> Bool {
+        guard removing, await service?.finishRemoval(root) == true else { return false }
+        removing = false
+        removalNotice = true
+        folderShared = false
+        ownSyncFile = nil
+        status = .off
+        return true
+    }
+
+    public func dismissRemoval() async {
+        if await service?.dismissRemoval() == true { removalNotice = false }
+    }
+
+    public func beginRemoval() {
         stopped()
-        frozen = true
+        removing = true
+        blocked = false
+        retry = false
+        deletion = nil
         status = .problem(.removed)
         uploadTask?.cancel()
         edited = nil
@@ -475,7 +493,8 @@ extension UserData {
 
     private func perform(_ request: Action, on host: any SyncHost, quiet: Bool) async {
         await performAction(request, on: host, quiet: quiet)
-        if !frozen, await service?.frozen == true { freeze() }
+        if !removing, await service?.removalRoot != nil { beginRemoval() }
+        if on { removalNotice = false }
     }
 
     private func performAction(_ request: Action, on host: any SyncHost, quiet: Bool) async {

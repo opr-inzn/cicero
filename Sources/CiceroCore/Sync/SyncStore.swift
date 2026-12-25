@@ -8,6 +8,7 @@ public struct StoredSync: Codable, Sendable {
     var library: UUID
     var isOn = true
     var removedHere: Bool?
+    var removalNotice: Bool?
     var damagedBaseline: Set<String>?
     var awaitingActive: [String: SyncStamp]?
     var approvedActive: [String: SyncStamp]?
@@ -162,7 +163,7 @@ public enum SyncStore {
         return SyncPlace.isShared(root, ownFile: own)
     }
 
-    public static func isFrozen(support: URL) -> Bool {
+    public static func removalPending(support: URL) -> Bool {
         guard case .session(_, let record) = read(fileName, support: support) else { return false }
         return record.removedHere == true
     }

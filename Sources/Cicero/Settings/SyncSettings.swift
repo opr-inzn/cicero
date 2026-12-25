@@ -10,14 +10,12 @@ struct SyncSettings: View {
         let root: String?
         let sharing: Bool
         let on: Bool
-        let frozen: Bool
         let ready: Bool
     }
 
     private struct Search: Equatable {
         let picks: Int
         let on: Bool
-        let frozen: Bool
         let ready: Bool
     }
 
@@ -31,7 +29,22 @@ struct SyncSettings: View {
 
     var body: some View {
         Form {
-            if let path = model.waitingForLibrary {
+            if flow.removalNotice {
+                Section {
+                    LabeledContent(AppModel.removalMessage) {
+                        Button("Dismiss") { Task { await flow.dismissRemoval() } }
+                    }
+                }
+            }
+            if flow.removing {
+                Section {
+                    if problem == .cantWrite {
+                        LabeledContent("Cicero couldn’t finish leaving sync. Check both folders and the space on this Mac.") {
+                            Button("Try Again") { model.scheduleRemoval() }
+                        }
+                    } else { ProgressView().controlSize(.small) }
+                }
+            } else if let path = model.waitingForLibrary {
                 let name = SyncPlace.providerName(for: path) ?? (path as NSString).lastPathComponent
                 Section {
                     LabeledContent {
@@ -71,18 +84,6 @@ struct SyncSettings: View {
                         }
                     }
                 }
-            } else if flow.frozen {
-                Section {
-                    LabeledContent {
-                        Button("Keep a Copy") { model.afterExchange { model.turnOffSync() } }
-                        Button("Join Again") { model.afterExchange { model.retrySync() } }
-                    } label: {
-                        Text("This Mac was removed from sync.")
-                        Text("Your fonts stay as they are. Join again, or keep a copy of the library on this Mac only.")
-                    }
-                    .disabled(waiting)
-                    if problem != .removed, let message = model.syncMessage { Text(message) }
-                }
             } else if flow.on {
                 connected
             } else {
@@ -95,14 +96,14 @@ struct SyncSettings: View {
                 .id(question.id)
                 .interactiveDismissDisabled()
         }
-        .task(id: Count(fingerprint: model.library.fingerprint, root: model.sharedRoot, sharing: model.data.pendingShare != nil, on: flow.on, frozen: flow.frozen, ready: model.syncReady && model.hasScanned)) {
-            if !flow.frozen && model.syncReady && model.hasScanned && model.data.pendingShare == nil { await setup.countFonts(model) }
+        .task(id: Count(fingerprint: model.library.fingerprint, root: model.sharedRoot, sharing: model.data.pendingShare != nil, on: flow.on, ready: model.syncReady && model.hasScanned)) {
+            if model.syncReady && model.hasScanned && model.data.pendingShare == nil { await setup.countFonts(model) }
         }
-        .task(id: Search(picks: setup.picks, on: flow.on, frozen: flow.frozen, ready: model.syncReady && setup.working == nil && model.waitingForLibrary == nil)) {
+        .task(id: Search(picks: setup.picks, on: flow.on, ready: model.syncReady && setup.working == nil && model.waitingForLibrary == nil)) {
             guard model.syncReady, setup.working == nil, model.waitingForLibrary == nil else { return }
             var quick = false
             while !Task.isCancelled {
-                if !flow.frozen && model.syncReady && setup.working == nil && flow.question == nil && model.waitingForLibrary == nil {
+                if model.syncReady && setup.working == nil && flow.question == nil && model.waitingForLibrary == nil {
                     await setup.refresh(model, quick: quick)
                     quick = true
                 }
@@ -290,6 +291,8 @@ struct SyncSettings: View {
             LabeledContent(AppModel.computer) { Text("This Mac") }
             ForEach(flow.macs) { mac in
                 LabeledContent(mac.name) {
+                    Button("Remove") { model.afterExchange { model.removeMac(mac) } }
+                        .disabled(waiting || flow.status != .on)
                     if let date = mac.changed { Text("Last synced: \(AppModel.syncTime(date))") }
                 }
             }
