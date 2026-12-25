@@ -14,7 +14,7 @@ extension AppModel {
         let trimmed = new.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed != old, data.tags.contains(old) else { return }
         guard !data.tags.contains(trimmed) else { return showToast(String(localized: "There’s already a tag called “\(trimmed)”")) }
-        data.renameTag(old, to: trimmed)
+        data.renameTag(old, to: trimmed, recording: syncOn || UserDefaults.standard.bool(forKey: "sync.hasRecord"))
         if selectedItems.contains(.tag(old)) {
             selectSidebarItems(Set(selectedItems.map { $0 == .tag(old) ? .tag(trimmed) : $0 }))
         }
