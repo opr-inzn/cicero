@@ -17,6 +17,7 @@ extension AppModel {
         let active = shareActive, locations = locations, engine = engine, current = library
         let copies = Set(data.records.office.values.map(\.path))
         let known = await sync.service?.libraryID
+        let id = await JoinOffer.identity(in: root)
         let result = await Task.detached(priority: .utility) { () -> JoinOffer? in
             let former = old.flatMap { path -> String? in
                 let url = URL(fileURLWithPath: path, isDirectory: true)
@@ -34,14 +35,13 @@ extension AppModel {
             }
             guard !paths.isEmpty else { return nil }
             let on = active.union(paths.filter { engine.isOn($0) })
-            return try? JoinOffer(paths: paths, former: former, root: root, active: on, library: current, support: locations.support)
+            return try? JoinOffer(paths: paths, former: former, root: root, active: on, library: current, support: locations.support, libraryID: id)
         }.value
         guard !Task.isCancelled, previous == data.fontLibrary?.path, syncReady, !syncBusy else { return false }
         guard var offer = result else {
             if !joining { syncOptions.message = String(localized: "No local fonts are ready to share. Check that they’re downloaded.") }
             return true
         }
-        let id = await JoinOffer.identity(in: root)
         guard !Task.isCancelled, previous == data.fontLibrary?.path, !syncBusy else { return false }
         let returning = joining ? known != nil && (id == nil || known == id) : old != nil
         offer.libraryID = id

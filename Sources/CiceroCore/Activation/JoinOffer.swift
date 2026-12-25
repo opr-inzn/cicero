@@ -83,7 +83,8 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         return result
     }
 
-    public init(paths: Set<String>, former: String?, root: URL, active: Set<String>, library: Library? = nil, support: URL? = nil, previous: JoinOffer? = nil) throws {
+    public init(paths: Set<String>, former: String?, root: URL, active: Set<String>, library: Library? = nil, support: URL? = nil, previous: JoinOffer? = nil, libraryID: UUID? = nil) throws {
+        self.libraryID = libraryID ?? previous?.libraryID
         self.paths = paths
         self.former = former
         self.root = root
@@ -97,7 +98,7 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         cacheID = previous?.cacheID ?? UUID()
         let cache = support.flatMap { directory in cacheID.map { Self.cache(directory, id: $0) } }
         let cachedHashes = cache.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode([String: Data].self, from: $0) } ?? [:]
-        let saved = support.flatMap { Self.originals(in: $0, former: former, root: root) } ?? [:]
+        let saved = support.flatMap { Self.originals(in: $0, former: former, root: root, id: self.libraryID) } ?? [:]
         for path in paths.sorted() {
             try Task.checkCancellation()
             var info = stat()
@@ -194,13 +195,18 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         let root: String
         let hashes: [String: Data]
 
-        static func file(_ support: URL) -> URL { support.appendingPathComponent("private-copy.json") }
+        static func file(_ support: URL, _ id: UUID?) -> URL {
+            support.appendingPathComponent(id.map { "private-copy-" + $0.uuidString + ".json" } ?? "private-copy.json")
+        }
     }
 
-    private static func originals(in support: URL, former: String?, root: URL) -> [String: Data]? {
-        guard let former, let bytes = try? Data(contentsOf: OriginalFiles.file(support)),
+    private static func originals(in support: URL, former: String?, root: URL, id: UUID?) -> [String: Data]? {
+        guard let former else { return nil }
+        let file = OriginalFiles.file(support, id)
+        let keyed = id != nil && FileManager.default.fileExists(atPath: file.path)
+        guard let bytes = try? Data(contentsOf: keyed ? file : OriginalFiles.file(support, nil)),
               let saved = try? JSONDecoder().decode(OriginalFiles.self, from: bytes),
-              saved.folder == StoredSync.identity(former), saved.root == root.path else { return nil }
+              saved.folder == StoredSync.identity(former), keyed || saved.root == root.path else { return nil }
         return saved.hashes
     }
 
