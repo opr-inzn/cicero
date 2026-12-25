@@ -26,7 +26,7 @@ extension UserData {
         repairHierarchy()
     }
 
-    private static func undone(_ now: [SmartRule], from before: [SmartRule], to after: [SmartRule]) -> [SmartRule] {
+    static func undone(_ now: [SmartRule], from before: [SmartRule], to after: [SmartRule]) -> [SmartRule] {
         undone(now, from: before, to: after, by: \.id) { now, before, after in
             var rule = now
             rule.rules = undone(now.rules, from: before.rules, to: after.rules)
