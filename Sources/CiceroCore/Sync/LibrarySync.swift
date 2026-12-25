@@ -77,6 +77,11 @@ public actor LibrarySync {
         return SyncFolder(library: library).url.appendingPathComponent(stored.session.device + "." + SyncFolder.fileExtension)
     }
 
+    public var ownFile: String? {
+        guard let stored, stored.hasWritten, UUID(uuidString: stored.session.device) != nil else { return nil }
+        return stored.session.device + "." + SyncFolder.fileExtension
+    }
+
     public var hasRecord: Bool { stored != nil }
     public var enabled: Bool { stored?.isOn == true }
     private let support: URL

@@ -176,7 +176,7 @@ import CiceroCore
                 }
                 if let remote, !list.contains(where: { $0.id == remote.id }) { list.append(remote) }
                 for place in [manual, selected?.place].compactMap({ $0 }) where remote == nil {
-                    guard Reachability.isOnLocalDisk(place.url.path), SyncPlace.directory(place.url) else { continue }
+                    guard Reachability.isOnLocalDisk(place.url.path), SyncPlace.directory(place.url.resolvingSymlinksInPath()) else { continue }
                     if selected?.id == place.url.path && selected?.library == true { continue }
                     let path = place.url.resolvingSymlinksInPath().path
                     if !found.contains(where: { $0.url.resolvingSymlinksInPath().path.hasPrefix(path + "/") }) {
@@ -243,7 +243,7 @@ import CiceroCore
                 let same = SyncPlace.sameFolder(url, old)
                 let refusal = same ? nil : ActivationEngine.refusal(forFontLibraryAt: url, current: old, folders: folders, locations: locations)
                 guard refusal == nil else { return (url, refusal, .ordinary, false) }
-                let arrival = await SyncPlace.arriving(in: url, search: true)
+                let arrival = await SyncPlace.arriving(in: url, search: true, waitForDownloads: false)
                 if case .ready(let shared) = arrival { return (url, nil, arrival, recorded && SyncPlace.sameFolder(shared, old)) }
                 return (url, nil, arrival, recorded && same && row.resuming)
             }

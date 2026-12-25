@@ -30,6 +30,21 @@ public struct SyncPlace: Hashable, Sendable {
 
     public static func hasMarker(_ url: URL) -> Bool { directory(SyncFolder(library: url).url) }
 
+    public static func isShared(_ library: URL, ownFile: String?) -> Bool {
+        let folder = SyncFolder(library: library)
+        var info = stat()
+        guard lstat(folder.url.path, &info) == 0 else {
+            return errno != ENOENT || !directory(library.resolvingSymlinksInPath())
+        }
+        guard info.st_mode & S_IFMT == S_IFDIR, !Reachability.isOnlineOnly(folder.url.path),
+              let entries = try? Reachability.listing({ try FileManager.default.contentsOfDirectory(atPath: folder.url.path) }) else { return true }
+        for entry in entries {
+            guard entry == ownFile || entry == ".DS_Store",
+                  lstat(folder.path(entry), &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return true }
+        }
+        return false
+    }
+
     public static func displayPath(_ path: String, home: String = NSHomeDirectory()) -> String {
         let drive = home + "/Library/Mobile Documents/com~apple~CloudDocs/"
         let storage = home + "/Library/CloudStorage/"
@@ -98,7 +113,7 @@ public struct SyncPlace: Hashable, Sendable {
     }
 
     @concurrent
-    public static func arriving(in root: URL, search: Bool) async -> LibraryArrival {
+    public static func arriving(in root: URL, search: Bool, waitForDownloads: Bool = true) async -> LibraryArrival {
         var url = root.resolvingSymlinksInPath()
         if search {
             let places = libraries(in: [Self(name: "", url: url)], limit: 600)
@@ -106,7 +121,7 @@ public struct SyncPlace: Hashable, Sendable {
             if let match = places.first { url = match.url }
         }
         let arrival = ActivationEngine.libraryArrival(in: url, fetch: true)
-        guard arrival == .problem(.notDownloaded) else { return arrival }
+        guard waitForDownloads, arrival == .problem(.notDownloaded) else { return arrival }
         let folder = SyncFolder(library: ActivationEngine.sharedLibrary(in: url) ?? url)
         guard let names = try? folder.names() else { return arrival }
         for name in names where Reachability.isOnlineOnly(folder.path(name)) {

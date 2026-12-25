@@ -340,6 +340,7 @@ public struct ActivationEngine: Sendable {
     public var trashAsAdministrator: @Sendable ([URL]) async -> Set<String> = { await AdministratorTrash.move($0) }
     public var fontLibrary: URL?
     public var syncing = false
+    public var ownSyncFile: String?
     public var officeEnabled = false
     public var pauseOffice: @Sendable (Int) -> Bool = { _ in false }
     public var installsIntoFontLibrary = false
