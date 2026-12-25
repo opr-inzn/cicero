@@ -3,6 +3,7 @@
 #   --install      also copies it to /Applications
 #   --debug        a debug build, for a quick look at a change: it compiles with less CPU and memory, but the app runs slower and
 #                  there are no debug symbols in build/dSYMs. Not for measuring speed, and never signed with SIGN_IDENTITY
+#   --no-cli       leaves out the cicero command and the packages only it needs, to compile less. Never with SIGN_IDENTITY
 #   SIGN_IDENTITY  codesigning identity (default: ad-hoc "-"). A real identity also enables the hardened runtime
 #                  and a secure timestamp, as notarization needs. An ad-hoc build is a dev build (-D CICERO_DEV):
 #                  there the Delete key neither deactivates nor moves fonts to the Trash. A dev build is signed with the
@@ -17,16 +18,21 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-INSTALL= CONFIGURATION=release
+INSTALL= CONFIGURATION=release CLI=1
 for ARG in "$@"; do
     case $ARG in
         --install) INSTALL=1 ;;
         --debug) CONFIGURATION=debug ;;
+        --no-cli) CLI= ;;
         *) echo "Unknown option $ARG" >&2; exit 64 ;;
     esac
 done
 if [[ $CONFIGURATION == debug && ( "${SIGN_IDENTITY:--}" != "-" || "${MEASURE:-}" == 1 ) ]]; then
     echo "A debug build is only for a quick look: not with SIGN_IDENTITY or MEASURE=1" >&2
+    exit 64
+fi
+if [[ -z "$CLI" && "${SIGN_IDENTITY:--}" != "-" ]]; then
+    echo "A build for users has the cicero command: no --no-cli with SIGN_IDENTITY" >&2
     exit 64
 fi
 
@@ -35,6 +41,7 @@ SDK="$(xcrun --sdk macosx --show-sdk-path)"
 BUILD=(swift build -c "$CONFIGURATION" --arch arm64 -Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$SDK")
 [[ "${MEASURE:-}" == 1 ]] && BUILD+=(-Xswiftc -DCICERO_MEASURE)
 [[ "${SIGN_IDENTITY:--}" == "-" ]] && BUILD+=(-Xswiftc -DCICERO_DEV)
+[[ -n "$CLI" ]] || BUILD+=(--product Cicero)
 "${BUILD[@]}"
 BIN_DIR="$("${BUILD[@]}" --show-bin-path)"
 
@@ -42,23 +49,25 @@ APP=build/Cicero.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks" "$APP/Contents/Helpers"
 cp "$BIN_DIR/Cicero" "$APP/Contents/MacOS/Cicero"
-# Not in Contents/MacOS: on a disk that ignores case, cicero is Cicero, the app.
-cp "$BIN_DIR/cicero-tool" "$APP/Contents/Helpers/cicero"
-mkdir -p "$APP/Contents/Resources/zsh" "$APP/Contents/Resources/bash" "$APP/Contents/Resources/fish"
-"$BIN_DIR/cicero-tool" --generate-completion-script zsh > "$APP/Contents/Resources/zsh/_cicero"
-"$BIN_DIR/cicero-tool" --generate-completion-script bash > "$APP/Contents/Resources/bash/cicero"
-"$BIN_DIR/cicero-tool" --generate-completion-script fish > "$APP/Contents/Resources/fish/cicero.fish"
-if [[ "$(head -1 "$APP/Contents/Resources/zsh/_cicero")" != "#compdef cicero" ]]; then
-    echo "The zsh completion script isn't for the command cicero" >&2
-    exit 1
-fi
-if [[ "$(tail -1 "$APP/Contents/Resources/bash/cicero")" != "complete -o filenames -F _cicero cicero" ]]; then
-    echo "The bash completion script isn't for the command cicero" >&2
-    exit 1
-fi
-if ! grep -qx "complete -c 'cicero' -f" "$APP/Contents/Resources/fish/cicero.fish" || grep -q 'cicero-tool' "$APP/Contents/Resources/fish/cicero.fish"; then
-    echo "The fish completion script isn't for the command cicero" >&2
-    exit 1
+if [[ -n "$CLI" ]]; then
+    # Not in Contents/MacOS: on a disk that ignores case, cicero is Cicero, the app.
+    cp "$BIN_DIR/cicero-tool" "$APP/Contents/Helpers/cicero"
+    mkdir -p "$APP/Contents/Resources/zsh" "$APP/Contents/Resources/bash" "$APP/Contents/Resources/fish"
+    "$BIN_DIR/cicero-tool" --generate-completion-script zsh > "$APP/Contents/Resources/zsh/_cicero"
+    "$BIN_DIR/cicero-tool" --generate-completion-script bash > "$APP/Contents/Resources/bash/cicero"
+    "$BIN_DIR/cicero-tool" --generate-completion-script fish > "$APP/Contents/Resources/fish/cicero.fish"
+    if [[ "$(head -1 "$APP/Contents/Resources/zsh/_cicero")" != "#compdef cicero" ]]; then
+        echo "The zsh completion script isn't for the command cicero" >&2
+        exit 1
+    fi
+    if [[ "$(tail -1 "$APP/Contents/Resources/bash/cicero")" != "complete -o filenames -F _cicero cicero" ]]; then
+        echo "The bash completion script isn't for the command cicero" >&2
+        exit 1
+    fi
+    if ! grep -qx "complete -c 'cicero' -f" "$APP/Contents/Resources/fish/cicero.fish" || grep -q 'cicero-tool' "$APP/Contents/Resources/fish/cicero.fish"; then
+        echo "The fish completion script isn't for the command cicero" >&2
+        exit 1
+    fi
 fi
 # LC_ALL=C and -a, or grep stops at the first bytes that aren't UTF-8.
 if [[ "${MEASURE:-}" != 1 ]] && { nm "$APP/Contents/MacOS/Cicero" 2>/dev/null | grep -qE "MeasureRun|12Measurements" \
@@ -78,8 +87,8 @@ if [[ "${MEASURE:-}" != 1 && $CONFIGURATION == release ]]; then
     mkdir -p "$DSYMS"
     dsymutil "$APP/Contents/MacOS/Cicero" -o "$DSYMS/Cicero.dSYM"
     # Not cicero.dSYM, which is Cicero.dSYM on a disk that ignores case.
-    dsymutil "$APP/Contents/Helpers/cicero" -o "$DSYMS/cicero-cli.dSYM"
-    strip -S -x "$APP/Contents/MacOS/Cicero" "$APP/Contents/Helpers/cicero"
+    [[ -z "$CLI" ]] || dsymutil "$APP/Contents/Helpers/cicero" -o "$DSYMS/cicero-cli.dSYM"
+    strip -S -x "$APP/Contents/MacOS/Cicero" ${CLI:+"$APP/Contents/Helpers/cicero"}
 fi
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 mkdir -p "$APP/Contents/Resources/en.lproj"
@@ -120,7 +129,7 @@ fi
 for CODE in "$SPARKLE/Versions/B/Autoupdate" "$SPARKLE/Versions/B/Updater.app" "$SPARKLE"; do
     "${SIGN[@]}" "$CODE"
 done
-"${SIGN[@]}" --identifier com.maximilianinzinger.Cicero.cli "$APP/Contents/Helpers/cicero"
+[[ -z "$CLI" ]] || "${SIGN[@]}" --identifier com.maximilianinzinger.Cicero.cli "$APP/Contents/Helpers/cicero"
 "${SIGN[@]}" --entitlements Resources/Cicero.entitlements "$APP"
 codesign --verify --deep --strict "$APP"
 

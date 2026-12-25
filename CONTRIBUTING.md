@@ -23,6 +23,7 @@ You need macOS 15 or later on Apple silicon, and Swift 6.2 (Xcode or the Command
 swift build                    # build
 ./scripts/build-app.sh         # build build/Cicero.app
 ./scripts/build-app.sh --debug     # the same, faster to build and slower to run
+./scripts/build-app.sh --no-cli    # without the cicero command, a third less work for a first release build
 ./scripts/build-app.sh --install   # and copy it to /Applications
 ```
 
