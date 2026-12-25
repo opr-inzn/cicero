@@ -829,9 +829,10 @@ extension AppModel {
             let response = if let window = NSApp.keyWindow { await alert.beginSheetModal(for: window) } else { alert.runModal() }
             sync.busy = false
             if sync.retry { scheduleSync() }
-            guard response == .alertFirstButtonReturn, canStartSync, syncOn, current == data.fontLibrary?.url else { return }
+            guard response == .alertFirstButtonReturn, syncOn, current == data.fontLibrary?.url else { return }
+            guard canStartSync else { return showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done")) }
             if !available { await runSync(.stop) }
-            else if useDefault { useLibraryFolder(destination, copy: true, turnOff: true) }
+            else if useDefault { useLibraryFolder(destination, copy: true, turnOff: true, direct: true) }
             else { changeFontLibrary(copy: true, turnOff: true) }
         }
     }
@@ -885,7 +886,7 @@ extension AppModel {
         useLibraryFolder(url, reconnect: reconnect, sharedMove: sharedMove, copy: copy, turnOff: turnOff)
     }
 
-    func useLibraryFolder(_ url: URL, reconnect: Bool = false, sharedMove: Bool = false, copy: Bool = false, turnOff: Bool = false, waiting: String? = nil) {
+    func useLibraryFolder(_ url: URL, reconnect: Bool = false, sharedMove: Bool = false, copy: Bool = false, turnOff: Bool = false, direct: Bool = false, waiting: String? = nil) {
         let sharing = reconnect || sharedMove || copy
         guard syncOn == sharing, !syncBusy, job == nil else { return }
         let current = data.fontLibrary?.url, folders = data.scannedFolders(), locations = locations
@@ -919,7 +920,6 @@ extension AppModel {
             if (sharedMove || copy), !(await Reachability.waitForReads()) {
                 return showToast(String(localized: "Wait for the download to finish first"))
             }
-            let direct = turnOff && url.path == locations.defaultFontLibrary.path
             if direct {
                 guard await Task.detached(operation: {
                     ActivationEngine.canCopyToDefault(folders: folders, locations: locations)

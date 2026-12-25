@@ -73,10 +73,20 @@ extension ActivationEngine {
         }
     }
 
+    private static func emptyLibraryFolder(_ folder: String) -> Bool {
+        guard isFolder(folder), let items = try? Reachability.listing({ try FileManager.default.contentsOfDirectory(atPath: folder) }) else { return false }
+        if items.isEmpty { return true }
+        var info = stat()
+        return items == [".DS_Store"] && lstat(folder + "/.DS_Store", &info) == 0 && info.st_mode & S_IFMT == S_IFREG
+    }
+
     static func removeIfEmpty(_ folder: String) -> Bool {
-        let fm = FileManager.default
-        guard let items = try? Reachability.listing({ try fm.contentsOfDirectory(atPath: folder) }), items.allSatisfy({ $0 == ".DS_Store" }) else { return false }
-        for item in items { try? fm.removeItem(atPath: (folder as NSString).appendingPathComponent(item)) }
+        guard emptyLibraryFolder(folder) else { return false }
+        let metadata = folder + "/.DS_Store"
+        var info = stat()
+        if lstat(metadata, &info) == 0 {
+            guard info.st_mode & S_IFMT == S_IFREG, unlink(metadata) == 0 else { return false }
+        }
         return rmdir(folder) == 0
     }
 
@@ -130,14 +140,15 @@ extension ActivationEngine {
     public static func canCopyToDefault(folders: [WatchedFolder], locations: Locations) -> Bool {
         let target = locations.defaultFontLibrary
         guard canStartLibrary(at: target, folders: folders, locations: locations),
-              isAbsent(target.path) || (try? FileManager.default.contentsOfDirectory(atPath: target.path))?.isEmpty == true else { return false }
+              isAbsent(target.path) || emptyLibraryFolder(target.path) else { return false }
         var parent = target.deletingLastPathComponent()
         while isAbsent(parent.path), parent.path != "/" { parent.deleteLastPathComponent() }
         return isFolder(parent.path) && FileManager.default.isWritableFile(atPath: parent.path)
     }
 
     public static func missingCopySpace(_ files: [String], from source: URL, to destination: URL) -> Int64 {
-        var parent = destination.deletingLastPathComponent()
+        let source = source.resolvingSymlinksInPath()
+        var parent = destination.resolvingSymlinksInPath()
         while !exists(parent.path), parent.path != "/" { parent.deleteLastPathComponent() }
         var here = stat(), there = stat()
         guard stat(source.path, &here) == 0, stat(parent.path, &there) == 0,
@@ -163,10 +174,14 @@ extension ActivationEngine {
                                  staged: (@Sendable (UInt64) throws -> Void)? = nil,
                                  report: (@Sendable (Int, Int) -> Void)? = nil) async throws -> Int {
         let fm = FileManager.default
-        guard let fontLibrary, Self.isFolder(fontLibrary.path),
+        guard let fontLibrary, Self.isFolder(fontLibrary.resolvingSymlinksInPath().path),
               !destination.resolvingSymlinksInPath().path.hasPrefix(fontLibrary.resolvingSymlinksInPath().path + "/") else { throw POSIXError(.EINVAL) }
         let parent = destination.deletingLastPathComponent()
         try fm.createDirectory(at: parent, withIntermediateDirectories: true)
+        guard fm.isWritableFile(atPath: parent.path),
+              Self.isAbsent(destination.path) || Self.emptyLibraryFolder(destination.path) &&
+                Self.disk(of: destination.path) == Self.disk(of: parent.path) && fm.isWritableFile(atPath: destination.path)
+        else { throw POSIXError(.EACCES) }
         let staging = parent.appendingPathComponent(".library-" + stagingID.uuidString)
         try fm.createDirectory(at: staging, withIntermediateDirectories: false)
         defer { Self.clearStaging(staging) }
@@ -199,7 +214,7 @@ extension ActivationEngine {
             if originals.count % 50 == 0 || originals.count == files.count { report?(originals.count, files.count) }
         }
         try check()
-        guard Self.isFolder(fontLibrary.path), try Set(names()) == Set(files) else { throw POSIXError(.ESTALE) }
+        guard Self.isFolder(fontLibrary.resolvingSymlinksInPath().path), try Set(names()) == Set(files) else { throw POSIXError(.ESTALE) }
         for (path, stamp) in originals {
             try check()
             guard SharedFontStamp(path, previous: stamp) == stamp else { throw POSIXError(.ESTALE) }
@@ -209,7 +224,7 @@ extension ActivationEngine {
         try staged?(info.st_ino)
         try check()
         let existed = Self.exists(destination.path)
-        if existed && rmdir(destination.path) != 0 { throw POSIXError(.EEXIST) }
+        if existed && !Self.removeIfEmpty(destination.path) { throw POSIXError(.EEXIST) }
         guard Self.renameExclusively(staging.path, to: destination.path) else {
             if existed { try? fm.createDirectory(at: destination, withIntermediateDirectories: false) }
             throw POSIXError(.EIO)
@@ -268,9 +283,7 @@ extension ActivationEngine {
         let persistent = records.inPlace.subtracting(records.office.keys).filter(isLibrary).sorted()
         let session = records.temporary.keys.filter(isLibrary).sorted()
         let newWasThere = Self.exists(new)
-        if newWasThere {
-            guard let items = try? Reachability.listing({ try fm.contentsOfDirectory(atPath: new) }), items.allSatisfy({ $0 == ".DS_Store" }) else { return failure }
-        }
+        if newWasThere && !Self.emptyLibraryFolder(new) { return failure }
         let original = records
         let stagingID = UUID()
         let move = LibraryMove(old: old, new: new, kept: held.map { ($0 as NSString).lastPathComponent }.sorted(),
@@ -630,8 +643,13 @@ extension ActivationEngine {
     }
 
     public static func fontLibraryFolder(in folder: URL) -> URL {
+        fontLibraryFolder(in: folder, diskAt: disk(of:))
+    }
+
+    static func fontLibraryFolder(in folder: URL, diskAt: (String) -> dev_t?) -> URL {
         let fm = FileManager.default
-        if let items = try? Reachability.listing({ try fm.contentsOfDirectory(atPath: folder.path) }), items.allSatisfy({ $0 == ".DS_Store" }) { return folder }
+        if let disk = diskAt(folder.path), disk == diskAt(folder.deletingLastPathComponent().path),
+           emptyLibraryFolder(folder.path) { return folder }
         var name = "Cicero Library", number = 1
         while (try? fm.attributesOfItem(atPath: folder.appendingPathComponent(name).path)) != nil {
             number += 1
