@@ -445,7 +445,7 @@ final class AppModel {
     @ObservationIgnored private var latestProgress: ScanProgress?
     @ObservationIgnored private var progressDue = false
     @ObservationIgnored private var runningOperations = 0
-    @ObservationIgnored private var queuedOperations = 0
+    @ObservationIgnored private var queuedOperations = 0 { didSet { updateWorking() } }
     @ObservationIgnored private var changeSeenBeforeScan: Int?
     @ObservationIgnored private var operationCount = 0
     @ObservationIgnored private var expectations: [Expectation] = []
@@ -1558,7 +1558,12 @@ final class AppModel {
         return true
     }
 
-    var isWorking: Bool { queuedOperations > 0 || commandRequests?.isAnswering == true }
+    private(set) var isWorking = false
+
+    func updateWorking() {
+        let working = queuedOperations > 0 || commandRequests?.isAnswering == true
+        if working != isWorking { isWorking = working }
+    }
 
     var quitWaitMessage: String? {
         if let job { return job.waitMessage }

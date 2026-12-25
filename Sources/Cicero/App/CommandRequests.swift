@@ -9,7 +9,7 @@ final class CommandRequests {
     private let support: URL
     private weak var model: AppModel?
     private var source: DispatchSourceFileSystemObject?
-    private var working = false
+    private var working = false { didSet { model?.updateWorking() } }
 
     var isAnswering: Bool { working }
 
