@@ -110,13 +110,6 @@ struct ImportPrompt: Identifiable, Sendable {
     var source: ImportedLibrary.Source { library.source }
 }
 
-struct ImportCopyPlan: Sendable {
-    let sources: Set<String>
-    let plan: ActivationEngine.CopyPlan
-    let installsIntoFontLibrary: Bool
-    let destinationRoot: String
-    let destinationVolume: String
-}
 
 enum ImportStage: Equatable {
     case preparing
@@ -305,7 +298,7 @@ extension AppModel {
         return String(localized: "Stopped. The \(count.plain) font files copied so far stay in your library (\(on.plain) active, as in \(appName)). \(again)")
     }
 
-    func performImport(_ prompt: ImportPrompt, choices: ImportChoices, precomputedPlan: ImportCopyPlan? = nil,
+    func performImport(_ prompt: ImportPrompt, choices: ImportChoices, precomputedPlan: ActivationEngine.CopyPlan? = nil,
                        stage: @escaping @Sendable (ImportStage) -> Void) async -> ImportSummary? {
         let imported = prompt.library
         guard startJob(.importing) else { return nil }
@@ -314,7 +307,7 @@ extension AppModel {
         let baseData = data
         let locations = locations
         let prepared = await Task.detached(priority: .userInitiated) { () -> (
-            files: [(path: String, source: String)], sources: [String], read: [String], showAdobe: Bool, on: Set<String>, reusePlan: ActivationEngine.CopyPlan?
+            files: [(path: String, source: String)], sources: [String], read: [String], showAdobe: Bool, on: Set<String>
         ) in
             var data = baseData
             let files = LibraryImport.fontFiles(imported, choices: choices, data: &data, locations: locations)
@@ -322,20 +315,7 @@ extension AppModel {
             let read = LibraryImport.filesAlreadyRead(imported, choices: choices, data: data, locations: locations)
             let activePaths = choices.activate ? Set(imported.active.compactMap(\.path)) : []
             let on = Set(files.filter { activePaths.contains($0.path) }.map(\.source))
-            let reuse: ActivationEngine.CopyPlan?
-            let currentRoot = data.installsIntoFontLibrary
-                ? (data.fontLibrary?.url ?? locations.defaultFontLibrary)
-                : locations.userFonts
-            let currentDest = ActivationEngine.destinationIdentity(for: currentRoot)
-            if let precomputedPlan, precomputedPlan.installsIntoFontLibrary == data.installsIntoFontLibrary,
-               precomputedPlan.destinationRoot == currentDest.root,
-               precomputedPlan.destinationVolume == currentDest.volume,
-               Set(sources) == precomputedPlan.sources {
-                reuse = precomputedPlan.plan
-            } else {
-                reuse = nil
-            }
-            return (files, sources, read, data.showAdobeAppFolders, on, reuse)
+            return (files, sources, read, data.showAdobeAppFolders, on)
         }.value
         guard !Task.isCancelled else { return nil }
         var downloaded = false
@@ -364,7 +344,7 @@ extension AppModel {
         }.value
         guard !Task.isCancelled else { return nil }
         let keepOn = imported.source == .fontBase
-        let planToUse = downloaded ? nil : prepared.reusePlan
+        let planToUse = downloaded ? nil : precomputedPlan
         #if CICERO_MEASURE
         let copyMeasure = Measurements.begin("import.copy")
         #endif

@@ -693,7 +693,7 @@ public struct ActivationEngine: Sendable {
 
     public func placeForInstall(_ paths: [String]) async -> (placed: [String: String], new: Set<String>, failed: [String]) {
         if !installsIntoFontLibrary {
-            let installed = await installOff(Array(Set(paths).sorted()), on: []) { _, _ in }
+            let installed = await installOff(Array(Set(paths).sorted())) { _, _ in }
             return (installed.placed, Set(installed.new), installed.failed)
         }
         var placed: [String: String] = [:], new = Set<String>(), failed: [String] = []

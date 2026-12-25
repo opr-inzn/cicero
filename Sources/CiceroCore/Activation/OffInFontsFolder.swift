@@ -6,33 +6,12 @@ extension ActivationEngine {
     static let offBatchSize = 20
 
     private static let disabling = DispatchGroup()
-    private static let keptOff = Mutex<[String: (entry: TurningOffEntry?, count: Int)]>([:])
-
-    static func keepOff(_ entries: some Sequence<TurningOffEntry>) {
-        keptOff.withLock { kept in
-            for entry in entries {
-                let count = (kept[entry.path]?.count ?? 0) + 1
-                kept[entry.path] = (entry, count)
-            }
-        }
-    }
-
-    static func keepOff(_ paths: some Sequence<String>) {
-        let entries = paths.map { ($0, TurningOffEntry.capture($0)) }
-        keptOff.withLock { kept in
-            for (path, entry) in entries {
-                let count = (kept[path]?.count ?? 0) + 1
-                kept[path] = (entry ?? kept[path]?.entry, count)
-            }
-        }
-    }
+    private static let keptOff = Mutex<[String: Int]>([:])
 
     static func letGoOfKeptOff(_ paths: some Sequence<String>) {
         keptOff.withLock { kept in
             for path in paths {
-                if let current = kept[path] {
-                    kept[path] = current.count > 1 ? (current.entry, current.count - 1) : nil
-                }
+                if let count = kept[path] { kept[path] = count > 1 ? count - 1 : nil }
             }
         }
     }
@@ -68,14 +47,6 @@ extension ActivationEngine {
             } else if (try? fm.removeItem(at: list)) == nil || !UserDataStore.syncDirectory(locations.support) { ok = false }
         }
         return ok
-    }
-
-    static func isKeptOff(_ path: String) -> Bool {
-        keptOff.withLock { $0[path] != nil }
-    }
-
-    static func keptOffSnapshot() -> [String: TurningOffEntry?] {
-        keptOff.withLock { $0.mapValues(\.entry) }
     }
 
     var turningOffList: URL { locations.support.appendingPathComponent("turning-off.json", isDirectory: false) }
@@ -310,62 +281,14 @@ extension ActivationEngine {
         let currentDest = Self.destinationIdentity(for: copyDestinationRoot)
         guard precomputed.destinationRoot == currentDest.root,
               precomputed.destinationVolume == currentDest.volume else { return copyPlan(files) }
-        var toStat = Set(precomputed.stamps.keys)
-        for (src, dst) in precomputed.inAlready { toStat.insert(src); toStat.insert(dst) }
-        for (src, canon) in precomputed.sameAs { toStat.insert(src); toStat.insert(canon) }
-        for item in precomputed.toCopy { toStat.insert(item.path) }
-        let statList = Array(toStat)
-        let statValues = statList.concurrentMap { CopyPlan.FileStamp.read($0) }
-        var current: [String: CopyPlan.FileStamp] = [:]
-        current.reserveCapacity(statList.count)
-        for (path, stamp) in zip(statList, statValues) where stamp != nil { current[path] = stamp }
-        func unchanged(_ path: String) -> Bool {
-            !precomputed.onlineOnly.contains(path) && precomputed.stamps[path] != nil && current[path] == precomputed.stamps[path]
+        let sources = Set(precomputed.inAlready.keys).union(precomputed.sameAs.keys).union(precomputed.toCopy.map(\.path))
+        guard precomputed.onlineOnly.isEmpty, sources == Set(files) else { return copyPlan(files) }
+        let paths = sources.union(precomputed.inAlready.values).union(precomputed.sameAs.values)
+        let unchanged = Array(paths).concurrentMap { path in
+            guard let stamp = precomputed.stamps[path] else { return false }
+            return CopyPlan.FileStamp.read(path) == stamp
         }
-
-        var kept = CopyPlan()
-        kept.destinationRoot = currentDest.root
-        kept.destinationVolume = currentDest.volume
-        var replanSet = Set<String>(), keptToCopyIndex: [String: [(path: String, size: Int64)]] = [:]
-        for (src, dst) in precomputed.inAlready {
-            if unchanged(src), unchanged(dst) {
-                kept.inAlready[src] = dst; kept.stamps[src] = precomputed.stamps[src]; kept.stamps[dst] = precomputed.stamps[dst]
-            } else { replanSet.insert(src) }
-        }
-        for item in precomputed.toCopy {
-            if unchanged(item.path), let stamp = current[item.path] {
-                kept.toCopy.append(item); kept.stamps[item.path] = stamp
-                let key = item.folder.path + "/" + Self.nameKey((item.path as NSString).lastPathComponent)
-                keptToCopyIndex[key, default: []].append((item.path, stamp.size))
-            } else { replanSet.insert(item.path) }
-        }
-        for (src, canon) in precomputed.sameAs {
-            if unchanged(src), unchanged(canon), !replanSet.contains(canon) {
-                kept.sameAs[src] = canon; kept.stamps[src] = precomputed.stamps[src]
-            } else { replanSet.insert(src) }
-        }
-        let known = Set(kept.inAlready.keys).union(kept.sameAs.keys).union(kept.toCopy.map(\.path))
-        for file in files where !known.contains(file) { replanSet.insert(file) }
-        guard !replanSet.isEmpty else { return precomputed }
-
-        var seen = Set<String>()
-        let fresh = copyPlan(files.filter { replanSet.contains($0) && seen.insert($0).inserted })
-        kept.inAlready.merge(fresh.inAlready) { _, n in n }
-        kept.sameAs.merge(fresh.sameAs) { _, n in n }
-        kept.stamps.merge(fresh.stamps) { _, n in n }
-        kept.onlineOnly.formUnion(fresh.onlineOnly)
-        var redirected: [String: String] = [:]
-        for item in fresh.toCopy {
-            let key = item.folder.path + "/" + Self.nameKey((item.path as NSString).lastPathComponent)
-            let size = fresh.stamps[item.path]?.size ?? -1
-            if let existing = keptToCopyIndex[key]?.first(where: { $0.size == size && Self.isIdenticalCopy(item.path, of: $0.path) }) {
-                kept.sameAs[item.path] = existing.path; redirected[item.path] = existing.path
-            } else {
-                kept.toCopy.append(item); keptToCopyIndex[key, default: []].append((item.path, size))
-            }
-        }
-        if !redirected.isEmpty { for (src, canon) in kept.sameAs { if let target = redirected[canon] { kept.sameAs[src] = target } } }
-        return kept
+        return unchanged.contains(false) ? copyPlan(files) : precomputed
     }
 
     static func numberedStemKey(for name: String) -> String? {
@@ -449,8 +372,7 @@ extension ActivationEngine {
     }
 
     @concurrent
-    public func installOff(_ files: [String], on: Set<String> = [], keepOnWhenCancelled: Bool = false,
-                           plan precomputed: CopyPlan? = nil,
+    public func installOff(_ files: [String], plan precomputed: CopyPlan? = nil,
                            progress: @escaping @Sendable (Int, Int) -> Void) async
         -> (placed: [String: String], new: [String], failed: [String]) {
         // Without it, macOS slows an app it can't see (App Nap) and lets the Mac sleep, and every wait for fontd here takes far longer.
@@ -462,9 +384,6 @@ extension ActivationEngine {
         let total = plan.toCopy.count
         var placed = plan.inAlready
         var new: [String] = []
-        let onSources = on.union(plan.sameAs.filter { on.contains($0.key) }.map(\.value))
-        var stagedOn = Set<String>()
-        var onSoFar: [String] = []
         var intoFontsFolderSoFar: [TurningOffEntry] = []
         var lookedAt = TurnOffAgain()
         var lastLook = ContinuousClock.now
@@ -543,8 +462,10 @@ extension ActivationEngine {
             for (staged, destination) in moved {
                 guard let source = sourceOf(staged) else { continue }
                 placed[source] = destination; new.append(destination)
-                if stagedOn.contains(staged) { onSoFar.append(destination) }
-                else if let entry = TurningOffEntry.capture(destination) { intoFontsFolderSoFar.append(entry); Self.keepOff([entry]) }
+                if let entry = TurningOffEntry.capture(destination) {
+                    intoFontsFolderSoFar.append(entry)
+                    Self.keptOff.withLock { $0[destination, default: 0] += 1 }
+                }
             }
         }
         var runStaging: URL?, extraStagingDirs: [URL] = []
@@ -588,9 +509,8 @@ extension ActivationEngine {
                     var intoFontsFolder: [String: String] = [:], sources: [String: String] = [:]
                     for result in stagedResults.compactMap({ $0 }) {
                         intoFontsFolder[result.staged] = result.destination; sources[result.staged] = result.source
-                        if onSources.contains(result.source) { stagedOn.insert(result.staged) }
                     }
-                    let moved = await moveIntoFontsFolderOff(intoFontsFolder, staysOn: stagedOn, preservingDateAdded: false)
+                    let moved = await moveIntoFontsFolderOff(intoFontsFolder, preservingDateAdded: false)
                     recordMoved(moved.placed) { sources[$0] }
                     for staged in moved.failed { if let source = sources[staged], let destination = intoFontsFolder[staged] { again[staged] = (destination, source) } }
                     batchesSinceLook += 1; done += slice.count
@@ -600,7 +520,7 @@ extension ActivationEngine {
         if !again.isEmpty, !Task.isCancelled {
             var patient = self
             patient.confirmationWait = max(confirmationWait, Self.retryWait)
-            let moved = await patient.moveIntoFontsFolderOff(again.mapValues(\.destination), staysOn: stagedOn, preservingDateAdded: false, cancellable: true)
+            let moved = await patient.moveIntoFontsFolderOff(again.mapValues(\.destination), preservingDateAdded: false, cancellable: true)
             recordMoved(moved.placed) { again[$0]?.source }
         }
         for (staged, item) in again where Self.exists(staged) {
@@ -610,14 +530,10 @@ extension ActivationEngine {
         if let runStaging { _ = Self.removeIfEmpty(runStaging.path) }
         // In a task of its own, also once cancelled, as the copies stay: in a cancelled task the waits would be cut short.
         let cancelled = Task.isCancelled
-        let turningOff = cancelled && !keepOnWhenCancelled ? onSoFar.compactMap { TurningOffEntry.capture($0) } : []
-        if !intoFontsFolderSoFar.isEmpty || !turningOff.isEmpty {
-            let engine = self, entries = intoFontsFolderSoFar + turningOff, earlier = lookedAt
-            Self.keepOff(turningOff)
+        if !intoFontsFolderSoFar.isEmpty {
+            let engine = self, entries = intoFontsFolderSoFar, earlier = lookedAt
             await Task {
                 var lookedAt = earlier
-                let matchingOff = turningOff.filter { $0.diskMatch() == .matches }
-                if !matchingOff.isEmpty { _ = await engine.registrar.setEnabled(matchingOff.map { Self.url($0.path) }, false) }
                 await engine.turnOffAtLast(entries, state: &lookedAt, cancelled: cancelled)
             }.value
         }
@@ -675,7 +591,7 @@ extension ActivationEngine {
 
     @discardableResult
     func turnOffAgain(_ entries: [TurningOffEntry], state: inout TurnOffAgain, atMost: Int = Self.lookingAtMost) async -> Int {
-        let kept = Self.keptOffSnapshot()
+        let kept = Self.keptOff.withLock { $0 }
         guard !kept.isEmpty else { return 0 }
         let off = registrar.offFontPaths()
         let prefix = locations.userFonts.path + "/", aliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
@@ -709,7 +625,7 @@ extension ActivationEngine {
         // An On waits for any disable that already took its snapshot.
         Self.disabling.enter()
         defer { Self.disabling.leave() }
-        let stillKept = Self.keptOffSnapshot()
+        let stillKept = Self.keptOff.withLock { $0 }
         let turningOff = (on + stillMatchingUnreg.filter { taken.contains($0.path) }).filter {
             stillKept[$0.path] != nil && $0.diskMatch() == .matches
         }
@@ -717,16 +633,6 @@ extension ActivationEngine {
         let stillOn = await registrar.setEnabled(turningOff.map { Self.url($0.path) }, false)
         state.settled.formUnion(stillMatchingUnreg.map(\.path).filter { taken.contains($0) && !stillOn.contains($0) })
         return on.count + stillMatchingUnreg.count
-    }
-
-    @discardableResult
-    func turnOffAgain(_ paths: [String], state: inout TurnOffAgain, atMost: Int = Self.lookingAtMost) async -> Int {
-        let kept = Self.keptOffSnapshot()
-        let entries = paths.compactMap { path -> TurningOffEntry? in
-            if let existing = kept[path] ?? nil { return existing }
-            return TurningOffEntry.capture(path)
-        }
-        return await turnOffAgain(entries, state: &state, atMost: atMost)
     }
 
     public func installedAlready(_ path: String, into folder: URL? = nil) -> String? {

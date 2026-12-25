@@ -466,7 +466,7 @@ struct ImportSheet: View {
         let copyingBoth: Int
         let copyingFontFolder: Int
         let copyingOtherFiles: Int
-        let reusablePlan: ImportCopyPlan
+        let reusablePlan: ActivationEngine.CopyPlan
     }
 
     private func findCopies() async {
@@ -476,7 +476,6 @@ struct ImportSheet: View {
         let library = library
         let baseData = model.data
         let locations = model.locations
-        let installsIntoFontLibrary = baseData.installsIntoFontLibrary
         var all = choices
         all.fontFolder = true
         all.otherFiles = true
@@ -527,10 +526,6 @@ struct ImportSheet: View {
                 .sorted { $0.value.count != $1.value.count ? $0.value.count > $1.value.count : $0.key < $1.key }
                 .map { ($0.key as NSString).abbreviatingWithTildeInPath }
             let namedFolders = folders.count > 3 ? Array(folders.prefix(2)) + [String(localized: "\((folders.count - 2).plain) other folders")] : folders
-            let reusable = ImportCopyPlan(sources: Set(sources), plan: plan,
-                                          installsIntoFontLibrary: installsIntoFontLibrary,
-                                          destinationRoot: plan.destinationRoot,
-                                          destinationVolume: plan.destinationVolume)
             return CopySummary(
                 totalToCopy: toCopy.count,
                 fontFolderCopying: fontFolderCopying,
@@ -544,7 +539,7 @@ struct ImportSheet: View {
                 copyingBoth: copying(for: bothPicked),
                 copyingFontFolder: copying(for: fontFolderPaths),
                 copyingOtherFiles: copying(for: otherPaths),
-                reusablePlan: reusable
+                reusablePlan: plan
             )
         }
         let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
