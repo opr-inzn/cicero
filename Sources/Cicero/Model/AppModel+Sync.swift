@@ -50,6 +50,7 @@ extension AppModel: SyncHost {
     func openSync(modified: Date?, whole: Bool) {
         let name = SCDynamicStoreCopyComputerName(nil, nil) as String? ?? ProcessInfo.processInfo.hostName
         let service = LibrarySync(support: locations.support, hardware: ThisMac.hardware, name: name)
+        sync.didUpload = { UserDefaults.standard.set($0, forKey: "sync.lastExchange") }
         syncOpening = Task { [self, data] in
             await sync.open(service, data: data, modified: modified ?? .distantPast, whole: whole, expectsRecord: UserDefaults.standard.bool(forKey: "sync.hasRecord"))
             if await service.hasRecord { UserDefaults.standard.set(true, forKey: "sync.hasRecord") }
