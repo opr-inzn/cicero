@@ -2139,3 +2139,33 @@ extension Array where Element: Sendable {
 private struct Slots<T>: @unchecked Sendable {
     let base: UnsafeMutablePointer<T>
 }
+
+extension Library {
+    public func excludingVersions(_ hidden: Set<String>, folders: [WatchedFolder]) -> Library {
+        guard !hidden.isEmpty else { return self }
+        let visible = families.compactMap { family -> Family? in
+            guard family.faces.contains(where: { hidden.contains($0.face.path) || !hidden.isDisjoint(with: $0.otherCopies) }) else { return family }
+            let faces = family.faces.compactMap { face -> LibraryFace? in
+                let kept = ([FaceCopy(face)] + face.copies).filter { !hidden.contains($0.face.path) }
+                guard let first = kept.first else { return nil }
+                return LibraryFace(face: first.face, state: first.state, copies: Array(kept.dropFirst()),
+                                   dateAdded: face.dateAdded, app: first.app, folderIDs: face.folderIDs, isMissingFile: face.isMissingFile)
+            }
+            guard !faces.isEmpty else { return nil }
+            return Family(name: family.id, faces: faces, state: LibraryScanner.familyState(of: faces),
+                          folderIDs: family.folderIDs, manufacturer: family.manufacturer)
+        }
+        var result = Library(families: visible, unreadableFiles: unreadableFiles, activePaths: activePaths,
+                             fingerprint: fingerprint ^ hidden.hashValue, changedPaths: changedPaths, unavailableFolders: unavailableFolders,
+                             onlineOnlyFiles: onlineOnlyFiles, offlineFamilies: offlineFamilies, offlinePaths: offlinePaths,
+                             onlineOnlyFamilies: onlineOnlyFamilies, neverOnDisk: neverOnDisk, goneFiles: goneFiles, watchedFolders: folders)
+        result.sharedStamps = sharedStamps
+        result.unreadShared = unreadShared
+        result.changedAtLaunch = changedAtLaunch
+        result.staleOfficeOrigins = staleOfficeOrigins
+        result.invalidOfficeCopies = invalidOfficeCopies
+        result.missingOfficeSources = missingOfficeSources
+        result.unavailableOfficeSources = unavailableOfficeSources
+        return result
+    }
+}

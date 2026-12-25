@@ -242,7 +242,7 @@ public struct SyncSession: Sendable {
                 if !names.contains(where: { $0.value == here && theirs[SyncKey(field, $0.key)] == there }) {
                     items[key] = kind == .foundry ? .foundry : .classification
                 }
-            case .order, .setFamily, .setStyle, .familyTag: break
+            case .order, .setFamily, .setStyle, .familyTag, .fontOrigin, .fontChoice: break
             }
         }
         var result = Differences()

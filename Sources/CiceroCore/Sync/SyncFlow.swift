@@ -16,6 +16,8 @@ extension UserData {
         sets = source.sets
         smartSets = source.smartSets
         tags = source.tags
+        fontOrigins = source.fontOrigins
+        fontChoices = source.fontChoices
         familyTags = source.familyTags
         tagColors = source.tagColors
         familyRatings = source.familyRatings
