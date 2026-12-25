@@ -150,7 +150,7 @@ extension WriteDispatcher {
             }
         }
         if journal != nil { ActivationJournal.remove(support: support) }
-        if hasMoves { AppFolderMoves.remove(support: support) }
+        if hasMoves { AppFolderMoves.remove(recorded: data.records.appFolderOrigins, support: support) }
         if data.records.needsActivationRecovery {
             let snapshot = data
             let intent = ActiveIntent(data: data, support: support) { edits, date, stamp in
@@ -284,7 +284,7 @@ final class ClosedAppWriter: Writer {
             data.forgetInstalledAddedFiles()
         }
         if !saveFailed, hadMoves {
-            AppFolderMoves.remove(recorded: Set(data.records.appFolderOrigins.keys), support: environment.locations.support)
+            AppFolderMoves.remove(recorded: data.records.appFolderOrigins, support: environment.locations.support)
         }
         return result
     }

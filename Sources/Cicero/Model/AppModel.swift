@@ -643,7 +643,7 @@ final class AppModel {
             let support = model.locations.support, locs = model.locations
             var repairedLegacy = false
             @MainActor func runLegacyRepair(_ apply: @escaping @Sendable (ActivationRecords) -> (records: ActivationRecords, present: Bool),
-                                            remove: @escaping @Sendable () -> Void) async -> Bool {
+                                            remove: @escaping @Sendable (ActivationRecords) -> Void) async -> Bool {
                 let before = model.data.records
                 let (after, present) = await Task.detached(priority: .utility) { apply(before) }.value
                 guard present else { return true }
@@ -655,16 +655,16 @@ final class AppModel {
                         return false
                     }
                 }
-                await Task.detached(priority: .utility) { remove() }.value
+                await Task.detached(priority: .utility) { remove(after) }.value
                 return true
             }
             guard await runLegacyRepair({ before in
                 guard let journal = ActivationJournal.read(support: support) else { return (before, false) }
                 return (journal.repair(before, registrar: CoreTextRegistrar(), locations: locs), true)
-            }, remove: { ActivationJournal.remove(support: support) }) else { return }
+            }, remove: { _ in ActivationJournal.remove(support: support) }) else { return }
             guard await runLegacyRepair({ before in
                 AppFolderMoves.exists(support: support) ? (AppFolderMoves.recover(before, support: support), true) : (before, false)
-            }, remove: { AppFolderMoves.remove(support: support) }) else { return }
+            }, remove: { AppFolderMoves.remove(recorded: $0.appFolderOrigins, support: support) }) else { return }
             if !(await model.engine.finishTransfer(records: model.data.records)) {
                 model.showToast(String(localized: "Some fonts couldn’t be moved. Reconnect both folders and reopen Cicero."))
             } else { model.engine.clearTransfer(&model.data.records) }

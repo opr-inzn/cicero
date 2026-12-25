@@ -54,7 +54,8 @@ extension ActivationEngine {
         }
 
         private var legacy = false
-        private enum CodingKeys: CodingKey { case path, inode, volume, volumeUUID, digest, crossVolume }
+        var disableOnly = false
+        private enum CodingKeys: CodingKey { case path, inode, volume, volumeUUID, digest, crossVolume, disableOnly }
 
         func encode(to encoder: Encoder) throws {
             if legacy {
@@ -69,6 +70,7 @@ extension ActivationEngine {
             try c.encodeIfPresent(volumeUUID, forKey: .volumeUUID)
             try c.encode(digest, forKey: .digest)
             try c.encode(crossVolume, forKey: .crossVolume)
+            if disableOnly { try c.encode(true, forKey: .disableOnly) }
         }
 
         var needsCapture: Bool { legacy }
@@ -90,6 +92,7 @@ extension ActivationEngine {
             volumeUUID = try c.decodeIfPresent(String.self, forKey: .volumeUUID)
             digest = try c.decode(Data.self, forKey: .digest)
             crossVolume = try c.decodeIfPresent(Bool.self, forKey: .crossVolume) ?? false
+            disableOnly = try c.decodeIfPresent(Bool.self, forKey: .disableOnly) ?? false
         }
 
         static func volumeUUID(for path: String) -> String? {
@@ -571,13 +574,19 @@ extension ActivationEngine {
         guard let data = try? Data(contentsOf: list) else { return nil }
         guard let saved = try? JSONDecoder().decode([TurningOffEntry].self, from: data) else { return nil }
         guard saved.contains(where: \.needsCapture) else { return saved }
+        let written = try? list.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         var seen = Set<String>()
         var entries = [TurningOffEntry]()
         for entry in saved where isInsideFontsFolder(entry.path) && seen.insert(entry.path).inserted {
             if !entry.needsCapture { entries.append(entry); continue }
             switch entry.diskMatch() {
             case .absent, .replaced: continue
-            case .unreadable, .matches: entries.append(TurningOffEntry.capture(entry.path) ?? entry)
+            case .unreadable, .matches:
+                if let written, let added = Self.dateAdded(of: Self.url(entry.path)), added.timeIntervalSince(written) > 600 { continue }
+                if var captured = TurningOffEntry.capture(entry.path) {
+                    captured.disableOnly = true
+                    entries.append(captured)
+                } else { entries.append(entry) }
             }
         }
         if entries != saved, (try? noteTurningOff(entries, in: list)) == nil { return nil }
@@ -617,7 +626,7 @@ extension ActivationEngine {
                 }
                 for entry in partition(entries.filter { isInsideFontsFolder($0.path) }) {
                     if registrar.isActive(Self.url(entry.path), scope: .persistent) { active.append(entry) }
-                    else if !isListedOff(entry.path, in: offBefore, prefix: prefix, aliases: aliases) { unregistered.append(entry) }
+                    else if !entry.disableOnly && !isListedOff(entry.path, in: offBefore, prefix: prefix, aliases: aliases) { unregistered.append(entry) }
                 }
                 var regFailed = Set<String>(), registeredNow: [TurningOffEntry] = []
                 if !unregistered.isEmpty {

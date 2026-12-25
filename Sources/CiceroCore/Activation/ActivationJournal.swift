@@ -110,7 +110,10 @@ public struct AppFolderMoves: Codable, Sendable {
         guard !entries.isEmpty else { return }
         try lock.withLock { _ in
             let url = url(support: support)
-            var list = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(AppFolderMoves.self, from: $0) } ?? AppFolderMoves()
+            var list = AppFolderMoves()
+            do {
+                list = try JSONDecoder().decode(AppFolderMoves.self, from: Data(contentsOf: url))
+            } catch CocoaError.fileReadNoSuchFile {}
             for entry in entries {
                 list.moves.append(Move(moved: entry.moved, origin: entry.origin, digest: ActivationJournal.digest(of: entry.origin)))
             }
@@ -137,15 +140,14 @@ public struct AppFolderMoves: Codable, Sendable {
         return records
     }
 
-    public static func remove(recorded: Set<String>, support: URL) {
+    public static func remove(recorded: [String: String], support: URL) {
         lock.withLock { _ in
             let url = url(support: support)
             guard let data = try? Data(contentsOf: url),
-                  var list = try? JSONDecoder().decode(AppFolderMoves.self, from: data) else {
-                try? FileManager.default.removeItem(at: url)
-                return
-            }
-            list.moves.removeAll { recorded.contains($0.moved) }
+                  var list = try? JSONDecoder().decode(AppFolderMoves.self, from: data) else { return }
+            let count = list.moves.count
+            list.moves.removeAll { recorded[$0.moved] == $0.origin }
+            guard list.moves.count != count else { return }
             if list.moves.isEmpty {
                 try? FileManager.default.removeItem(at: url)
             } else if let encoded = try? JSONEncoder().encode(list) {
@@ -153,9 +155,5 @@ public struct AppFolderMoves: Codable, Sendable {
                 _ = UserDataStore.syncToDisk(url)
             }
         }
-    }
-
-    public static func remove(support: URL) {
-        lock.withLock { _ in try? FileManager.default.removeItem(at: url(support: support)) }
     }
 }

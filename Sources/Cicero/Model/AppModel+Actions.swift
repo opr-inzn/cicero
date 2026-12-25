@@ -426,7 +426,7 @@ extension AppModel {
         if hadMoves {
             let support = locations.support
             let store = store
-            let recorded = Set(data.records.appFolderOrigins.keys)
+            let recorded = data.records.appFolderOrigins
             Task.detached(priority: .utility) {
                 if store.flush(durably: true) { AppFolderMoves.remove(recorded: recorded, support: support) }
             }
