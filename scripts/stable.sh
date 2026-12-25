@@ -37,8 +37,6 @@ if [[ -n "${CICERO_STABLE_NIGHTLY:-}" && "$NIGHTLY" != "v${CICERO_STABLE_NIGHTLY
 fi
 COMMIT=$(git rev-parse "$NIGHTLY^{commit}")
 git merge-base --is-ancestor "$COMMIT" origin/main || { echo "$NIGHTLY isn't on main." >&2; exit 1; }
-git cat-file -e "$COMMIT:scripts/stable.sh" 2>/dev/null ||
-    { echo "$NIGHTLY is older than stable.sh, so its scripts can't build a stable version. Wait for a newer nightly." >&2; exit 1; }
 SHIPPED=$(git tag --points-at "$COMMIT" 'v[0-9]*' | grep -v -e '-nightly\.' | head -1 || true)
 [[ -z "$SHIPPED" ]] || { echo "$NIGHTLY is $SHIPPED already. Wait for a newer nightly." >&2; exit 1; }
 VERSION=${CICERO_STABLE_VERSION:-${NIGHTLY%%-nightly.*}}

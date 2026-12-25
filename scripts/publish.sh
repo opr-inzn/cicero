@@ -59,6 +59,7 @@ fi
 ./scripts/make-appcast.sh "$DMG"
 
 ASSET_DIR=$(mktemp -d)
+trap 'rm -rf "${ASSET_DIR:?}"' EXIT
 BUILD=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' Resources/Info.plist)
 cp "$DMG" "$ASSET_DIR/Cicero.dmg"
 cp "$DMG" "$ASSET_DIR/Cicero-$VERSION-$BUILD.dmg"
@@ -81,7 +82,6 @@ if [[ -n "$NIGHTLY" ]]; then
         [[ -z "$REPLACED_FEED" ]] || printf '%s\n' "$REPLACED_FEED" >> "$COUNTS"
         echo "Replaced nightly v$VERSION in place and updated $LATEST's feed. The old download counts are in $COUNTS."
     else
-        # Upload the nightly release first so the feed never points to a missing release.
         gh release create "v$VERSION" "${NIGHTLY_ASSETS[@]}" \
             --title "Cicero $VERSION" --notes "$NOTES" --target "$(git rev-parse HEAD)" --prerelease --latest=false
         gh release upload "$LATEST" "$ASSET_DIR/appcast.xml" --clobber
@@ -106,4 +106,3 @@ else
             --title "Cicero $VERSION" --notes "$NOTES" --target "$(git rev-parse HEAD)" --latest
     fi
 fi
-rm -rf "$ASSET_DIR"

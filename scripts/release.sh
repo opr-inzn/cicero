@@ -69,7 +69,9 @@ rm -rf "${ARCHIVE:?}/$SYMBOLS"
 ditto "build/dSYMs/$SYMBOLS" "$ARCHIVE/$SYMBOLS"
 
 # Notarize and staple the app itself, so it also opens offline once copied out of the DMG.
-ZIP="$(mktemp -d)/Cicero.zip"
+ZIP_DIR=$(mktemp -d)
+trap 'rm -rf "${ZIP_DIR:?}"' EXIT
+ZIP="$ZIP_DIR/Cicero.zip"
 ditto -c -k --keepParent build/Cicero.app "$ZIP"
 notarize "$ZIP"
 xcrun stapler staple build/Cicero.app
