@@ -857,10 +857,6 @@ private struct TesterControls: Layout {
         Cache(roles: subviews.map { $0[RoleKey.self] }, sizes: subviews.map { $0.sizeThatFits(.unspecified) })
     }
 
-    func updateCache(_ cache: inout Cache, subviews: Subviews) {
-        cache = makeCache(subviews: subviews)
-    }
-
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
         let proposed = proposal.width.flatMap { $0.isFinite ? $0 : nil }
         guard !fitsOneRow(width: proposed, cache) else {
@@ -1343,7 +1339,7 @@ private struct StyleRows: View {
         let showsFormat = Set(kinds).count > 1
         let others = [statusWidth, showsWeight ? 56 : 0, showsFormat ? 56 : 0].reduce(0, +) + axes.map(\.width).reduce(0, +)
         let gaps = CGFloat(2 + (showsWeight ? 1 : 0) + (showsFormat ? 1 : 0) + axes.count) * Self.gap
-        let styleIdealWidth = Self.width(fitting: family.faces.map(\.face.styleName), in: .preferredFont(forTextStyle: .body), minimum: 140, maximum: .greatestFiniteMagnitude)
+        let styleIdealWidth = Self.width(fitting: family.faces.map(\.face.styleName), in: .preferredFont(forTextStyle: .body), minimum: 140)
         let result = Metrics(axes: axes, statusWidth: statusWidth, showsWeight: showsWeight, showsFormat: showsFormat,
                              styleIdealWidth: styleIdealWidth, others: others, gaps: gaps)
         metricsCache.key = (family.id, ids, states, kinds)
@@ -1439,9 +1435,9 @@ private struct StyleRows: View {
         value.formatted(.number.grouping(.never).precision(.fractionLength(0...1)))
     }
 
-    private static func width(fitting texts: [String], in font: NSFont, minimum: CGFloat = 56, maximum: CGFloat = .infinity) -> CGFloat {
+    private static func width(fitting texts: [String], in font: NSFont, minimum: CGFloat = 56) -> CGFloat {
         let widest = texts.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
-        return min(max(minimum, widest.rounded(.up)), maximum)
+        return max(minimum, widest.rounded(.up))
     }
 
     private func row(styleWidth: CGFloat, statusWidth: CGFloat, showsWeight: Bool, showsFormat: Bool,

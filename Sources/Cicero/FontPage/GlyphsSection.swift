@@ -270,7 +270,7 @@ struct GlyphsSection: View {
                 self.section(prepared, style: style, index: index, after: previous, previousIsBar: previousIsBar, categories: categories, lifted: lifted)
             case .ligatures(let group, let category):
                 LigaturesSection(family: family.id, face: style.face, weight: style.weight, variations: style.variations,
-                                 columns: columns, groups: [group], characters: ligatureCharacters, generation: generation,
+                                 columns: columns, group: group, characters: ligatureCharacters, generation: generation,
                                  selection: selection, vector: { vector($0, style: style) }, hasOutline: { hasOutline($0, style: style) }, copyVectors: { copyVectors($0, style: style) },
                                  copyCharacters: { copyCharacters($0, style: style) }, overlay: { overlay($0, solid: $1, style: style) },
                                  firstIndex: index, category: category, after: previous, previousIsBar: previousIsBar, categories: categories, lifted: lifted)
@@ -352,7 +352,7 @@ struct GlyphsSection: View {
                     if let glyph = GlyphVectors.glyph(of: scalar, in: GlyphVectors.font(style.face, weight: style.weight, variations: style.variations)) {
                         GlyphMetrics(face: style.face, glyph: glyph, weight: style.weight, variations: style.variations)
                     } else {
-                        character(scalar, style: style, size: 96)
+                        character(scalar, style: style)
                             .frame(minHeight: 130)
                     }
                 }
@@ -646,7 +646,8 @@ struct GlyphsSection: View {
     }
 
     @ViewBuilder
-    private func character(_ scalar: UInt32, style: Style, size: CGFloat) -> some View {
+    private func character(_ scalar: UInt32, style: Style) -> some View {
+        let size: CGFloat = 96
         let font = FontLoader.shared.font(style.face, size: size, weight: style.weight, variations: style.variations)
         // A combining mark, or one a font keeps in private use, like a Thai tone mark shifted left, set on its own has nothing to sit on and shows nothing.
         if let glyph = GlyphVectors.glyph(of: scalar, in: font), Self.isCombining(scalar) || Self.takesNoRoom(glyph, in: font) {

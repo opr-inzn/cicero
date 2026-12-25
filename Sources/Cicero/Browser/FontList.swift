@@ -263,30 +263,26 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
         raw.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     }
 
-    @MainActor func tooltip(for column: FontListColumn, model: AppModel) -> String? {
-        switch column {
-        case .added where hasMultipleAddedDates:
-            let calendar = Calendar.current
-            var days: [(day: Date, styles: [String])] = []
-            var indices: [Date: Int] = [:]
-            for face in family.faces {
-                guard let date = face.dateAdded else { continue }
-                let day = calendar.startOfDay(for: date)
-                if let index = indices[day] {
-                    days[index].styles.append(face.face.styleName)
-                } else {
-                    indices[day] = days.count
-                    days.append((day, [face.face.styleName]))
-                }
+    @MainActor var addedDatesTooltip: String? {
+        guard hasMultipleAddedDates else { return nil }
+        let calendar = Calendar.current
+        var days: [(day: Date, styles: [String])] = []
+        var indices: [Date: Int] = [:]
+        for face in family.faces {
+            guard let date = face.dateAdded else { continue }
+            let day = calendar.startOfDay(for: date)
+            if let index = indices[day] {
+                days[index].styles.append(face.face.styleName)
+            } else {
+                indices[day] = days.count
+                days.append((day, [face.face.styleName]))
             }
-            guard days.count > 1 else { return nil }
-            return days.sorted { $0.day < $1.day }.map { entry in
-                let label = entry.day.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year())
-                return "\(label): \(entry.styles.joined(separator: ", "))"
-            }.joined(separator: "\n")
-        default:
-            return nil
         }
+        guard days.count > 1 else { return nil }
+        return days.sorted { $0.day < $1.day }.map { entry in
+            let label = entry.day.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year())
+            return "\(label): \(entry.styles.joined(separator: ", "))"
+        }.joined(separator: "\n")
     }
 
     @MainActor static func cell(_ source: CoverageSource, for family: Family, model: AppModel) -> CoverageCell? {
@@ -689,7 +685,7 @@ struct FontList: View {
                         .fixedSize()
                         .hidden()
                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                            recordFit(column, width: width - 2 * FontListRow.inset, in: columns, widths: widths)
+                            recordFit(column, width: width - 2 * FontListRow.inset, widths: widths)
                         }
                     }
                 }
@@ -729,11 +725,7 @@ struct FontList: View {
             return
         }
         if expand {
-            expandedIDs.insert(family.id)
-            FontLoader.shared.prefetch(family.faces.map(\.face))
-            if shownColumns.contains(where: { $0.isSeries || $0.isSingleSet }) {
-                model.loadCoverage(for: family)
-            }
+            self.expand(family)
         } else {
             expandedIDs.remove(family.id)
             if model.selectedStyles.contains(where: { $0.familyID == family.id }) {
@@ -745,6 +737,14 @@ struct FontList: View {
                     model.selectedStyles = others
                 }
             }
+        }
+    }
+
+    private func expand(_ family: Family) {
+        expandedIDs.insert(family.id)
+        FontLoader.shared.prefetch(family.faces.map(\.face))
+        if shownColumns.contains(where: { $0.isSeries || $0.isSingleSet }) {
+            model.loadCoverage(for: family)
         }
     }
 
@@ -767,11 +767,7 @@ struct FontList: View {
             guard shown.count == 1, let id = shown.first,
                   let family = families.first(where: { $0.id == id }),
                   family.faces.count > 1, !expandedIDs.contains(id) else { return false }
-            expandedIDs.insert(id)
-            FontLoader.shared.prefetch(family.faces.map(\.face))
-            if shownColumns.contains(where: { $0.isSeries || $0.isSingleSet }) {
-                model.loadCoverage(for: family)
-            }
+            expand(family)
             return true
         }
         if let selected = model.selectedStyle {
@@ -1143,7 +1139,7 @@ struct FontList: View {
     private func divider(for column: FontListColumn, in columns: [FontListColumn], widths: [FontListColumn: CGFloat]) -> some View {
         let endResize = {
             if let dragWidths {
-                setWidths(dragWidths, in: columns, changed: resizing.map { [$0.column] })
+                setWidths(dragWidths, changed: resizing.map { [$0.column] })
                 self.dragWidths = nil
             }
             resizing = nil
@@ -1234,7 +1230,7 @@ struct FontList: View {
         fitting = targets
     }
 
-    private func recordFit(_ column: FontListColumn, width: CGFloat, in columns: [FontListColumn], widths: [FontListColumn: CGFloat]) {
+    private func recordFit(_ column: FontListColumn, width: CGFloat, widths: [FontListColumn: CGFloat]) {
         guard fitting.contains(column) else { return }
         let cap = max(360, (visibleWidth * 0.45).rounded())
         let measured = min(cap, max(column.minimumWidth, width.rounded(.up)))
@@ -1243,7 +1239,7 @@ struct FontList: View {
             measuredWidths = [:]
             var fitted = widths
             fitted[column] = measured
-            setWidths(fitted, in: columns, changed: [column])
+            setWidths(fitted, changed: [column])
             return
         }
         measuredWidths[column] = measured
@@ -1255,7 +1251,7 @@ struct FontList: View {
         let changed = Set(measuredWidths.keys)
         fitting = []
         measuredWidths = [:]
-        setWidths(fitted, in: columns, changed: changed)
+        setWidths(fitted, changed: changed)
     }
 
     private func fitColumnsAction(_ columns: [FontListColumn]) -> FitColumnsAction {
@@ -1267,7 +1263,7 @@ struct FontList: View {
     private func fitToWindow(_ columns: [FontListColumn]) {
         guard visibleWidth > 0 else { return }
         let infoRoom = self.infoRoom
-        setWidths(fitted(columns, in: visibleWidth), in: columns)
+        setWidths(fitted(columns, in: visibleWidth))
         if infoRoom > 0 { heldWidths = widths.merging(fitted(columns, in: availableWidth)) { $1 } }
     }
 
@@ -1307,7 +1303,7 @@ struct FontList: View {
         return fitted
     }
 
-    private func setWidths(_ widths: [FontListColumn: CGFloat], in columns: [FontListColumn], changed: Set<FontListColumn>? = nil) {
+    private func setWidths(_ widths: [FontListColumn: CGFloat], changed: Set<FontListColumn>? = nil) {
         var saved = savedWidths
         for (column, width) in widths where column != .status && changed?.contains(column) ?? true {
             saved[column] = max(column.minimumWidth, width.rounded())
@@ -1655,7 +1651,7 @@ struct FontListRow: View {
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .optionalHelp(row.tooltip(for: .added, model: model))
+                .optionalHelp(row.addedDatesTooltip)
             }
         case .format:
             HStack(alignment: .firstTextBaseline, spacing: 4) {

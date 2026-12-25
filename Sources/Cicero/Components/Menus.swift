@@ -95,7 +95,7 @@ struct FamilyMenu: View {
             }
         } else {
             Button("Add to Compare", systemImage: "rectangle.split.1x2") {
-                _ = model.addToCompare(families.map(\.id))
+                model.addToCompare(families.map(\.id))
                 (toolboxWatcher?.openWindow ?? openWindow)(id: WindowID.compare)
             }
         }
@@ -168,7 +168,7 @@ private struct FolderMembershipMenuItems: View {
 
     var body: some View {
         ForEach(model.orderedSetRows(parentID: parentID), id: \.set.id) { entry in
-            if entry.children.isEmpty {
+            if !entry.hasChildren {
                 Toggle(entry.set.name, isOn: isMember(entry.set.id))
             } else {
                 Menu(entry.set.name) {

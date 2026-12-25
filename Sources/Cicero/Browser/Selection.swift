@@ -93,7 +93,7 @@ enum FamilySelection {
 
 enum FamilyLayout {
     case list
-    case grid(columns: Int, groups: [Int] = [])
+    case grid(columns: Int, groups: [Int])
 }
 
 struct DeselectsOnEmptyClick: ViewModifier {

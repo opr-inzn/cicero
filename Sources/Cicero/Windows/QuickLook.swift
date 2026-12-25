@@ -399,7 +399,7 @@ private struct FamilyQuickLook: View {
                         .padding(.horizontal, Self.inset)
                         .padding(.bottom, 15 * scale)
                     ForEach(family.faces) { style in
-                        QuickLookText(text: style.face.styleName, face: style.face, size: 22 * scale, weight: style.face.styleWeight)
+                        QuickLookText(text: style.face.styleName, face: style.face, size: 22 * scale)
                             .frame(minHeight: 22 * scale * 1.25)
                             .padding(.horizontal, Self.inset)
                     }
@@ -429,14 +429,14 @@ private struct FamilyQuickLook: View {
             if preview.sampleText.isEmpty {
                 VStack(alignment: .leading, spacing: 14 * scale) {
                     QuickLookText(text: model.scriptSamples.text(PreviewSettings.tileSample, for: face), face: face, size: 96 * scale,
-                                  weight: face.styleWeight, variations: variations)
+                                  variations: variations)
                         .minimumScaleFactor(0.4)
                     QuickLookText(text: model.scriptSamples.text(Self.alphabet, for: face, long: true), face: face, size: 24 * scale,
-                                  weight: face.styleWeight, variations: variations, lineLimit: nil, lineHeight: 24 * scale * 1.2)
+                                  variations: variations, lineLimit: nil, lineHeight: 24 * scale * 1.2)
                 }
             } else {
                 QuickLookText(text: model.scriptSamples.text(PreviewVariable.filled(preview.sampleText, family: family.name, face: face), for: face, long: true), face: face, size: 56 * scale,
-                              weight: face.styleWeight, variations: variations, lineLimit: nil)
+                              variations: variations, lineLimit: nil)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -528,7 +528,6 @@ private struct QuickLookText: View {
     let text: String
     let face: FontFace
     let size: Double
-    var weight: Double = 400
     var variations: [String: Double] = [:]
     var lineLimit: Int? = 1
     var lineHeight: Double?
@@ -536,7 +535,7 @@ private struct QuickLookText: View {
 
     var body: some View {
         if readPath == face.path || FontLoader.shared.hasDescriptors(for: face.path) {
-            FontText(text: text, face: face, size: size, weight: weight, variations: variations,
+            FontText(text: text, face: face, size: size, weight: face.styleWeight, variations: variations,
                      lineLimit: lineLimit, lineHeight: lineHeight, cached: false)
         } else {
             Text(text)

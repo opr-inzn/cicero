@@ -343,7 +343,7 @@ struct CiceroCommands: Commands {
                     if selection.count > 1 {
                         model.compare(selection)
                     } else {
-                        _ = model.addToCompare(selection.map(\.id))
+                        model.addToCompare(selection.map(\.id))
                     }
                 }
                 openWindow(id: WindowID.compare)

@@ -614,7 +614,7 @@ extension AppModel {
         } else if let id = similarFamilyID {
             if let family = shownLibrary.family(id), data.lists(family) {
                 let kind = similarStyle.map(family.kind(of:))
-                base = [family] + similarFamilies(to: family, kind: kind, limit: SimilarFonts.longestList)
+                base = [family] + similarFamilies(to: family, kind: kind)
             } else {
                 base = []
             }
@@ -645,10 +645,6 @@ extension AppModel {
         return selectedItems == [.recent] ? Family.latestFirst(listed) : listed
     }
 
-    private func listedFamilies(matching query: SearchQuery = SearchQuery(""), rules: ((Family) -> Bool)? = nil) -> [Family] {
-        finishListed(baseListedFamilies(), matching: query, rules: rules)
-    }
-
     var hasOwnOrder: Bool { similarFamilyID != nil || externalSimilar != nil || selectedItems == [.recent] }
     var listsInLibraryOrder: Bool { !hasOwnOrder && documentList == nil }
 
@@ -659,7 +655,7 @@ extension AppModel {
         key.rules = []
         key.matchAll = true
         if suggestedFamiliesCache?.key != key {
-            let listed = listedFamilies()
+            let listed = finishListed(baseListedFamilies())
             suggestedFamiliesCache = (key, listed, listed.map { $0.name.lowercased() })
         }
         guard let (_, candidates, names) = suggestedFamiliesCache else { return [] }

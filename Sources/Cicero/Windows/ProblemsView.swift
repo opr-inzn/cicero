@@ -426,7 +426,7 @@ private struct GroupHeading: View {
             Text(kind.groupExplanation)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: Self.balancedWidth(of: kind.groupExplanation, upTo: 720), alignment: .leading)
+                .frame(maxWidth: Self.balancedWidth(of: kind.groupExplanation), alignment: .leading)
         }
         .padding(.horizontal, ConflictColumn.inset)
         .padding(.top, isFirst ? 24 : 56)
@@ -435,7 +435,8 @@ private struct GroupHeading: View {
 }
 
 private extension GroupHeading {
-    static func balancedWidth(of text: String, upTo widest: CGFloat) -> CGFloat {
+    static func balancedWidth(of text: String) -> CGFloat {
+        let widest: CGFloat = 720
         let font = NSFont.preferredFont(forTextStyle: .body)
         let attributed = NSAttributedString(string: text, attributes: [.font: font])
         let lineHeight = NSLayoutManager().defaultLineHeight(for: font)

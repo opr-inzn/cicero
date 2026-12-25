@@ -5,9 +5,8 @@ import Sparkle
 
 @Observable
 final class Updates {
-    enum Track: String, CaseIterable, Identifiable {
+    enum Track: String, CaseIterable {
         case stable, nightly
-        var id: Self { self }
         var title: String { self == .stable ? String(localized: "Stable") : String(localized: "Nightly") }
     }
 
@@ -93,8 +92,6 @@ final class Updates {
     @ObservationIgnored private var removal: Task<Void, Never>?
     @ObservationIgnored private var removals = 0
     @ObservationIgnored private var lastLook = Date()
-    @ObservationIgnored private var lookTimer: Timer?
-    @ObservationIgnored private var wakeObserver: NSObjectProtocol?
     private(set) var latest: [Track: Release] = [:]
     @ObservationIgnored private var checkingNewTrack = false
     @ObservationIgnored private var showsTrackResult = false
@@ -131,10 +128,10 @@ final class Updates {
             checkOnLaunch = true
             DispatchQueue.main.async { [weak self] in self?.checkIfWaiting() }
         }
-        lookTimer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in
+        _ = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.lookIfDue() }
         }
-        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+        _ = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.lookIfDue() }
             }

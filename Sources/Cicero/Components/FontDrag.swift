@@ -651,7 +651,7 @@ private struct FamilyDrag: ViewModifier {
 struct FontDropTarget: NSViewRepresentable {
     var isOver: ((Bool) -> Void)?
     var files: FileDrops?
-    var perform: (([FontDrag]) -> Void)?
+    var perform: ([FontDrag]) -> Void
     var accepts: ((CGPoint, CGSize) -> Bool)?
 
     init(isOver: ((Bool) -> Void)? = nil, files: FileDrops? = nil, accepts: ((CGPoint, CGSize) -> Bool)? = nil, perform: @escaping ([FontDrag]) -> Void) {
@@ -659,10 +659,6 @@ struct FontDropTarget: NSViewRepresentable {
         self.files = files
         self.accepts = accepts
         self.perform = perform
-    }
-
-    init(files: FileDrops) {
-        self.files = files
     }
 
     struct FileDrops {

@@ -494,14 +494,14 @@ private final class ScrollOrderTracker {
     var lastIdleMove: (from: CGFloat, to: CGFloat, date: Date)?
     var selfMoveTarget: CGFloat?
 
-    func position(of id: String, in order: FamilyOrder, library: Library? = nil, ascending: Bool = true) -> Int? {
+    func position(of id: String, in order: FamilyOrder, library: Library?, ascending: Bool) -> Int? {
         if let library {
             return Self.libraryOrderIndex(of: id, in: order.families, library: library, ascending: ascending)
         }
         return map(for: order)[id]
     }
 
-    func first(among ids: [String], in order: FamilyOrder, library: Library? = nil, ascending: Bool = true) -> String? {
+    func first(among ids: [String], in order: FamilyOrder, library: Library?, ascending: Bool) -> String? {
         if let library {
             var bestID: String?
             var bestIndex = Int.max
@@ -831,7 +831,7 @@ struct Loaded<Value> {
 }
 
 extension View {
-    func loading<ID: Hashable, Value>(_ state: Binding<Loaded<Value>?>, for id: ID, cached: @escaping @MainActor () -> Value? = { nil },
+    func loading<ID: Hashable, Value>(_ state: Binding<Loaded<Value>?>, for id: ID, cached: @escaping @MainActor () -> Value?,
                                       _ work: @escaping @MainActor () async -> Value) -> some View {
         let useCached = {
             if state.wrappedValue?.id != AnyHashable(id), let value = cached() { state.wrappedValue = Loaded(id: id, value: value) }

@@ -1239,7 +1239,7 @@ extension AppModel {
     }
 
     func keepOn(_ faces: [LibraryFace]) {
-        let targets = faces.filter { $0.canActivate && !isExpected($0, at: .on) }
+        let targets = faces.filter { $0.canActivate && !isExpected($0) }
         guard !targets.isEmpty else { return }
         performActivation(targets)
     }
@@ -2147,14 +2147,11 @@ extension AppModel {
         return result
     }
 
-    func orderedSetRows(parentID: UUID? = nil, depth: Int = 0) -> [(set: FontSet, depth: Int, children: [FontSet])] {
+    func orderedSetRows(parentID: UUID?) -> [(set: FontSet, hasChildren: Bool)] {
         let byParent = Dictionary(grouping: data.sets, by: \.parentID)
         let listKey = parentID.map { "sets.\($0)" } ?? SidebarSection.sets.rawValue
         let sets = data.sidebar.ordered(byParent[parentID] ?? [], in: listKey) { "set.\($0.id)" }
-        return sets.map { set in
-            let kids = data.sidebar.ordered(byParent[set.id] ?? [], in: "sets.\(set.id)") { "set.\($0.id)" }
-            return (set, depth, kids)
-        }
+        return sets.map { ($0, byParent[$0.id] != nil) }
     }
 
     func isLocationExpanded(_ id: UUID) -> Bool { data.sidebar.expanded.contains("folder.\(id)") }
@@ -2214,15 +2211,13 @@ extension AppModel {
         }
     }
 
-    var selectionTitle: String { selectionTitle(joinedBy: String(localized: "and")) }
-
-    func selectionTitle(joinedBy conjunction: String) -> String {
+    var selectionTitle: String {
         if let name = similarName { return String(localized: "Similar to \(name)") }
         if let list = externalSimilar { return String(localized: "Similar to \(list.name)") }
         if let list = documentList { return String(localized: "Fonts in “\(list.name)”") }
         let item = selection ?? .all
         if selectedItems.count > 1 {
-            return orderedSelectionRows.map(\.title).listed(conjunction)
+            return orderedSelectionRows.map(\.title).listed(String(localized: "and"))
         }
         if case .subfolder(_, let rel) = item { return (rel as NSString).lastPathComponent }
         let rows = if case .folder = item { topLevelLocationRows } else { rows(inList: sidebarList(of: item)) }
@@ -2452,10 +2447,10 @@ extension AppModel {
 
     func compare(_ families: [Family]) {
         compareEntries = []
-        _ = addToCompare(families.map(\.id))
+        addToCompare(families.map(\.id))
     }
 
-    func addToCompare(_ names: [String]) -> Bool {
+    func addToCompare(_ names: [String]) {
         let new = names.filter { name in family(name) != nil && !compareEntries.contains { $0.familyID == name } }
         let added = new.prefix(Self.compareLimit - compareEntries.count)
         for name in added {
@@ -2464,7 +2459,6 @@ extension AppModel {
         if added.count < new.count {
             showToast(String(localized: "Compare holds up to \(Self.compareLimit.plain) styles"))
         }
-        return !added.isEmpty
     }
 
     func compare(styles: [(family: Family, face: LibraryFace)]) {
@@ -2511,7 +2505,7 @@ extension AppModel {
         if compareEntries.contains(where: { $0.familyID == familyID }) {
             compareEntries.removeAll { $0.familyID == familyID }
         } else {
-            _ = addToCompare([familyID])
+            addToCompare([familyID])
         }
     }
 

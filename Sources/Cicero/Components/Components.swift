@@ -431,8 +431,8 @@ extension EmptyState where Actions == EmptyView {
         self.init(title, systemImage: systemImage, description: description) {}
     }
 
-    static func search(text: String = "") -> Self {
-        EmptyState(text.isEmpty ? "No Results" : "No Results for “\(text)”", systemImage: "magnifyingglass",
+    static func search(text: String) -> Self {
+        EmptyState("No Results for “\(text)”", systemImage: "magnifyingglass",
                    description: Text("Check the spelling or try a new search."))
     }
 }
@@ -1023,10 +1023,6 @@ struct FlowLayout: Layout {
         }
     }
 
-    func updateCache(_ cache: inout [Child], subviews: Subviews) {
-        cache = makeCache(subviews: subviews)
-    }
-
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout [Child]) -> CGSize {
         let width = proposal.width ?? .infinity
         let fitted = fittedChildren(cache, subviews: subviews, width: width)
@@ -1270,7 +1266,7 @@ private struct PreviewOptions: View {
             .help("Line spacing, as a percentage of the font size, when a sample takes more than one line")
     }
 
-    private func row(_ title: String, _ value: Binding<Double>, range: ClosedRange<Double>, step: Double = 1, unit: String = "") -> some View {
+    private func row(_ title: String, _ value: Binding<Double>, range: ClosedRange<Double>, step: Double = 1, unit: String) -> some View {
         LabeledContent(title) {
             HStack {
                 ValueSlider(value: value, range: range, step: step)

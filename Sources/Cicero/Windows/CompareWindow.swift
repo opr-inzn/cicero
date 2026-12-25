@@ -81,7 +81,7 @@ struct CompareWindow: View {
         .onChange(of: isAdding) { if !$1 { focused = true } }
         .onDisappear { model.compareEntries = [] }
         .background(Color.canvas)
-        .background(FontDropTarget { drags in _ = model.addToCompare(drags.flatMap(\.families)) })
+        .background(FontDropTarget { drags in model.addToCompare(drags.flatMap(\.families)) })
         .task(id: waiting) {
             guard !waiting.isEmpty else { return }
             await FontLoader.shared.read(waiting)

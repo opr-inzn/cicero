@@ -36,13 +36,13 @@ extension AppModel {
         }
     }
 
-    func similarFamilies(to family: Family, kind: SearchQuery.Style?, limit: Int) -> [Family] {
+    func similarFamilies(to family: Family, kind: SearchQuery.Style?) -> [Family] {
         var table = similarFonts
         if !table.contains(family.id, kind: kind), covers(family, kind: kind) {
             similarCache = nil
             table = similarFonts
         }
-        return table.nearest(to: family.id, kind: kind, limit: limit).compactMap(library.family)
+        return table.nearest(to: family.id, kind: kind, limit: SimilarFonts.longestList).compactMap(library.family)
     }
 
     func canShowSimilar(_ family: Family, style: LibraryFace?) -> Bool {

@@ -574,7 +574,7 @@ private struct BlockList: View {
 }
 
 private extension View {
-    func popoverListInsets(top: CGFloat = 5, bottom: CGFloat = 5) -> some View {
+    func popoverListInsets(top: CGFloat, bottom: CGFloat = 5) -> some View {
         safeAreaPadding(.top, top).safeAreaPadding(.bottom, bottom)
     }
 }

@@ -1346,9 +1346,9 @@ final class AppModel {
         var scan: Int?
     }
 
-    func isExpected(_ face: LibraryFace, at position: SwitchPosition) -> Bool {
+    func isExpected(_ face: LibraryFace) -> Bool {
         let current = applyingScan ?? lastEndedScan
-        return expectations.last { ($0.scan.map { $0 > current } ?? true) && $0.faces[face.id] != nil }?.faces[face.id] == position
+        return expectations.last { ($0.scan.map { $0 > current } ?? true) && $0.faces[face.id] != nil }?.faces[face.id] == .on
     }
 
     func expect(_ faces: [LibraryFace], at position: SwitchPosition) -> Int {
