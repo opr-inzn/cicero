@@ -189,6 +189,25 @@ extension ActivationEngine {
     }
 
 
+    @concurrent public func recoverVersions(_ groups: [SharedVersions.Group], records: ActivationRecords) async -> ActivationRecords {
+        guard records.pendingOffice == nil else { return records }
+        var result = records
+        for group in groups {
+            guard let target = group.chosen, records.unsettled[target.path] == nil else { continue }
+            for item in group.items where item.digest != target.digest {
+                let path = item.path
+                guard let copy = records.office[path], copy.sharedDigest == item.digest,
+                      records.temporary[path] == nil, records.unsettled[path] == nil,
+                      Self.isAbsent(copy.path), !registrar.isActive(Self.url(copy.path)), !registrar.isActive(Self.url(path)),
+                      item.verified, hasPermanentVersion(target.path, digest: target.digest, records: records) else { continue }
+                result.office[path] = nil
+                result.inPlace.remove(path)
+                result.sharedActivations[path] = nil
+            }
+        }
+        return result
+    }
+
     func hasPermanentVersion(_ path: String, digest: String, records: ActivationRecords) -> Bool {
         guard records.inPlace.contains(path), records.temporary[path] == nil,
               SharedVersions.Item.digest(path) == digest else { return false }

@@ -191,6 +191,7 @@ extension AppModel: SyncHost {
             sharedWait = SharedFileWait()
             return
         }
+        if syncOn { recoverVersions(root: root, scan: scan) }
         let active = data.records.inPlace.union(data.records.temporary.keys)
         deferredReplacements.formIntersection(active)
         let changed = active.filter { new.replaced($0, since: library) }
