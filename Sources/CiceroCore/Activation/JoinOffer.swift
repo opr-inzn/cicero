@@ -65,6 +65,15 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         if pending.isEmpty { waiting = false }
     }
 
+    public static func identity(in root: URL) async -> UUID? {
+        let folder = SyncFolder(library: root)
+        guard let names = try? folder.names() else { return nil }
+        for name in names {
+            if let result = await folder.read(name), case .file(let file) = result.contents { return file.library }
+        }
+        return nil
+    }
+
     public func stillCurrent(active: Set<String>) -> Bool {
         folderID == StoredSync.identity(root.path) && self.active == paths.intersection(active)
             && sources.allSatisfy { SharedFontStamp.Attributes($0.key) == $0.value }

@@ -37,6 +37,8 @@ public struct UserData: Codable, Equatable, Sendable {
     public var tagColors: [String: TagColor] = [:]
     public var familyRatings: [String: Int] = [:]
     var tagRenames: [String: String]?
+    public var pendingShare: JoinOffer?
+    public var shareLocation: UUID?
     var syncCommit: UUID?
     public var familyNotes: [String: String] = [:]
     public var activations: [String: ActivationHistory] = [:]
@@ -118,6 +120,8 @@ public struct UserData: Codable, Equatable, Sendable {
         tagColors = try value(.tagColors, [String: String]()).compactMapValues(TagColor.init(rawValue:))
         familyRatings = try value(.familyRatings, d.familyRatings).filter { (1...5).contains($0.value) }
         tagRenames = try c.decodeIfPresent([String: String].self, forKey: .tagRenames)
+        pendingShare = try c.decodeIfPresent(JoinOffer.self, forKey: .pendingShare)
+        shareLocation = try c.decodeIfPresent(UUID.self, forKey: .shareLocation)
         syncCommit = try c.decodeIfPresent(UUID.self, forKey: .syncCommit)
         familyNotes = try value(.familyNotes, d.familyNotes).filter { !$0.value.isEmpty }
         activations = try value(.activations, d.activations)

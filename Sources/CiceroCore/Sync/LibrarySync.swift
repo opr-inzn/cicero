@@ -114,6 +114,7 @@ public actor LibrarySync {
     public func ownFile(in folder: URL) -> String? { stored?.ownFile(in: folder) }
 
     public var hasRecord: Bool { stored != nil }
+    public var libraryID: UUID? { stored?.library }
     public var enabled: Bool { stored?.isOn == true }
     private let support: URL
     private let hardware: String
