@@ -27,18 +27,25 @@ public enum FontBaseImport {
 
     public static func read(_ url: URL, home: URL = FileManager.default.homeDirectoryForCurrentUser) throws -> ImportedLibrary {
         guard let leveldb = leveldb(in: url) else { throw Failure.notALibrary }
-        let values: [String: JSValue]
+        var values: [String: JSValue] = [:]
         var incomplete = false
-        do {
-            values = try ChromiumIndexedDB.values(in: leveldb, database: "fontbase", store: "fontbase_db") { key in
-                switch key {
-                case nil, "fontbase_settings", "fontbase_pathsAll", "fontbase_fontsAll", "fontbase_collectionsAll",
-                     "fontbase_fontsTagsUser", "fontbase_fontsStatus": incomplete = true
-                default: break
+        // FontBase writes while it's open, so a file read at that moment can end in half a record.
+        for attempt in 1...3 {
+            incomplete = false
+            do {
+                values = try ChromiumIndexedDB.values(in: leveldb, database: "fontbase", store: "fontbase_db") { key in
+                    switch key {
+                    case nil, "fontbase_settings", "fontbase_pathsAll", "fontbase_fontsAll", "fontbase_collectionsAll",
+                         "fontbase_fontsTagsUser", "fontbase_fontsStatus": incomplete = true
+                    default: break
+                    }
                 }
+            } catch {
+                guard attempt < 3 else { throw Failure.notALibrary }
+                incomplete = true
             }
-        } catch {
-            throw Failure.notALibrary
+            guard incomplete, attempt < 3 else { break }
+            Thread.sleep(forTimeInterval: 0.4)
         }
         guard values["fontbase_pathsAll"] != nil || values["fontbase_settings"] != nil else { throw Failure.notALibrary }
         var library = Reader(values: values, home: home.path).library(copies: isThisMacs(url, home: home) ? copiesFolder(home: home) : nil)
