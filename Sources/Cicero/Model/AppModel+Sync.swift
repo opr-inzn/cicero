@@ -134,6 +134,7 @@ extension AppModel: SyncHost {
             var candidates = [String: Set<String>]()
             for path in new.sharedPaths[first] ?? [] where path.hasPrefix(root + "/") && !versions.hidden.contains(path) { candidates[path] = new.sharedNames[path] }
             guard let path = item.matching(candidates, replacing: old, at: Date()) else { continue }
+            guard await blockedReplacements([path], in: new).isEmpty else { continue }
             let faces = await item.verified(path, in: new)
             guard !faces.isEmpty, sharedScan == scan, syncOn, data.fontLibrary?.path == root,
                   data.records.sharedActivations[old] == item else { continue }
@@ -177,13 +178,14 @@ extension AppModel: SyncHost {
         let downloads = Set(downloadingPaths.values.joined()).union(new.onlineOnlyFiles.values.joined())
         let paths = recorded.filter { path in
             guard path.hasPrefix(root + "/"), !downloads.contains(path), !new.offlinePaths.contains(path) else { return false }
-            if new.missingOfficeSources.contains(path) { return !syncOn || (versionsExchanged && !versions.protected.contains(path)) }
+            if syncOn && !new.scannedSharedFile(path) && (!versionsExchanged || versions.protected.contains(path)) { return false }
+            if new.missingOfficeSources.contains(path) { return true }
             guard shared, !new.unavailableOfficeSources.contains(path) else { return false }
             if !new.scannedSharedFile(path) { return !new.unreadableFiles.contains(path) }
             return active.contains(path) && !failedRegistrations.contains(path) && (!new.activePaths.contains(path) || deferredReplacements.contains(path))
         }
         let missing = paths.filter { !new.scannedSharedFile($0) }
-        rememberSharedFonts(new, root: root, active: active, missing: missing.union(versions.protected.filter { library.sharedNames[$0] != nil }))
+        rememberSharedFonts(new, root: root, active: active, missing: missing)
         let confirmed = sharedWait.confirmed(missing)
         let remaining = paths.subtracting(missing).union(confirmed)
         if let deadline = sharedWait.nextCheck(excluding: confirmed) {
@@ -194,7 +196,7 @@ extension AppModel: SyncHost {
             guard model.sharedScan == scan, model.libraryShared == shared, model.data.fontLibrary?.path == root else { return }
             let records = model.data.records
             let current = records.inPlace.union(records.temporary.keys).union(records.installedCopies.keys)
-            let blocked = model.syncOn ? model.blockedReplacements(remaining.intersection(model.deferredReplacements), in: new) : []
+            let blocked = model.syncOn ? await model.blockedReplacements(remaining.intersection(model.deferredReplacements), in: new) : []
             guard model.sharedScan == scan, model.data.records == records else { return }
             let pending = remaining.subtracting(blocked).intersection(current.union(records.office.keys)).subtracting(model.downloadingPaths.values.joined())
             let replacements = pending.intersection(model.deferredReplacements)
@@ -396,7 +398,7 @@ extension AppModel: SyncHost {
             try? await Task.sleep(for: .seconds(3))
             guard let self, !Task.isCancelled else { return }
             syncDelay = nil
-            await runSync(.exchange)
+            await runSync(.exchange, quiet: true)
         }
     }
 
@@ -407,6 +409,10 @@ extension AppModel: SyncHost {
     }
 
     func runSync(_ action: SyncFlow.Action, quiet: Bool = false) async {
+        if quiet && (syncOptions.working != nil || syncOptions.preparingShare) {
+            scheduleSync()
+            return
+        }
         if syncOpening == nil {
             guard syncReady else { return }
             switch action {

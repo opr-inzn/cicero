@@ -19,7 +19,7 @@ extension AppModel {
             decisions = FontDecisions()
             versionsExchanged = false
         }
-        if before != decisions.choices || ready != versionsExchanged && !library.missingOfficeSources.isEmpty { rescanQuietly() }
+        if before != decisions.choices || ready != versionsExchanged && (!library.missingOfficeSources.isEmpty || !data.records.sharedActivations.isEmpty) { rescanQuietly() }
     }
 
     func sourceMac(_ item: SharedVersions.Item) -> String {
@@ -35,26 +35,29 @@ extension AppModel {
             let valid = await Task.detached(priority: .utility) { expected.allSatisfy { $0.items.allSatisfy(\.verified) } }.value
             let current = Dictionary(uniqueKeysWithValues: model.versions.groups.map { ($0.id, $0.items.map(\.digest)) })
             let edits = Dictionary(uniqueKeysWithValues: expected.compactMap { group in answers[group.id].map { (group.id, group.answer($0)) } })
-            guard valid, !all || model.versions.groups.count(where: { $0.chosen == nil }) == expected.count, model.syncOn, model.sharedRoot == root, model.decisions.choices == before,
+            guard valid, expected.allSatisfy({ answers[$0.id] != "both" || $0.canKeepBoth }), !all || model.versions.groups.count(where: { $0.chosen == nil }) == expected.count, model.syncOn, model.sharedRoot == root, model.decisions.choices == before,
                   expected.allSatisfy({ current[$0.id] == $0.items.map(\.digest) }),
                   await service.decide(edits, at: click, in: root) else {
                 model.showToast(String(localized: "Couldn’t save the choice. Check the files and try again."))
                 model.rescanQuietly()
                 return
             }
+            model.sync.versionEdited()
             await model.loadDecisions()
             model.scheduleSync()
         }
     }
 
-    func trashUnused(_ items: [SharedVersions.Item]) {
-        guard canTrashVersions, let root = sharedRoot, !items.isEmpty else { return }
-        let before = decisions.choices
+    func trashUnused(_ items: [SharedVersions.Item], before: [String: String]) {
+        guard canTrashVersions, let root = sharedRoot, let service = sync.service, before == decisions.choices else {
+            showToast(String(localized: "The choices changed. Check the versions again."))
+            return
+        }
         enqueue { model in
-            var winnersByPath = [String: [SharedVersions.Item]]()
+            var groups = [String: SharedVersions.Group]()
             for group in model.versions.groups {
-                guard let winner = group.chosen else { continue }
-                for item in group.items { winnersByPath[item.path, default: []].append(winner) }
+                guard group.chosen != nil else { continue }
+                for item in group.items { groups[item.path] = group }
             }
             var seen = Set<String>()
             var failed = false
@@ -65,13 +68,8 @@ extension AppModel {
                       model.versions.hidden.contains(path), path.hasPrefix(root + "/"),
                       !model.library.activePaths.contains(path), model.data.records.office[path] == nil,
                       model.data.records.temporary[path] == nil, !model.data.records.inPlace.contains(path) else { failed = true; continue }
-                let winners = winnersByPath[path] ?? []
-                let moved = await Task.detached(priority: .utility) {
-                    let directory = URL(fileURLWithPath: root).resolvingSymlinksInPath().path
-                    guard URL(fileURLWithPath: path).resolvingSymlinksInPath().path.hasPrefix(directory + "/"),
-                          !winners.isEmpty, winners.allSatisfy(\.verified), item.verified, !engine.isOn(path) else { return false }
-                    do { try Trash.move(URL(fileURLWithPath: path)); return true } catch { return false }
-                }.value
+                guard let group = groups[path], let answer = before[group.id], group.canDiscard(item, decisions: model.decisions) else { failed = true; continue }
+                let moved = await service.discardVersion(item, group: group, root: root, answer: answer, accepted: model.sync.acceptedUpload, engine: engine)
                 if !moved { failed = true }
             }
             if failed { model.showToast(String(localized: "Some versions couldn’t be moved to the Trash. Check the files and try again.")) }
@@ -107,12 +105,15 @@ extension AppModel {
         return names
     }
 
-    private func versionBlocker(_ faces: [LibraryFace], apps: [String: String]) -> String? {
+    private var linkedStyles: [(FontSet.Lookup, [String])] {
+        data.sets.filter { !$0.apps.isEmpty }.map { (data.lookup(ofSetSubtree: $0.id), $0.apps.map(\.bundleID)) }
+    }
+
+    private func versionBlocker(_ faces: [LibraryFace], apps: [String: String], links: [(FontSet.Lookup, [String])]) -> String? {
         var ids = Self.documentApps
-        for set in data.sets where !set.apps.isEmpty {
-            let members = data.members(ofSet: set.id)
-            if faces.contains(where: { members.families.contains($0.face.familyName) || members.styles[$0.face.familyName]?.contains($0.face.postScriptName) == true }) {
-                ids.formUnion(set.apps.map(\.bundleID))
+        for (members, idsForSet) in links {
+            if faces.contains(where: { members.contains(style: $0.face.postScriptName, of: $0.face.familyName) }) {
+                ids.formUnion(idsForSet)
             }
         }
         for folder in data.folders where faces.contains(where: { $0.face.path.hasPrefix(folder.path + "/") }) {
@@ -131,21 +132,22 @@ extension AppModel {
         rescanQuietly()
     }
 
-    private func waitForVersion(_ id: String, _ item: SharedVersions.Item, faces: [LibraryFace], apps: [String: String]) -> Bool {
+    private func waitForVersion(_ id: String, _ item: SharedVersions.Item, faces: [LibraryFace], apps: [String: String], links: [(FontSet.Lookup, [String])]) -> Bool {
         if versionOverrides[id] == item.digest { return false }
         let failed = versionRetries[id] == item.digest
-        let detail = failed ? String(localized: "Couldn’t update") : versionBlocker(faces, apps: apps)
+        let detail = failed ? String(localized: "Couldn’t update") : versionBlocker(faces, apps: apps, links: links)
         guard let detail else { return false }
         versionBlocks[id] = WaitingVersion(id: id, item: item, detail: detail, failed: failed)
         return true
     }
 
-    func blockedReplacements(_ paths: Set<String>, in new: Library) -> Set<String> {
+    func blockedReplacements(_ paths: Set<String>, in new: Library) async -> Set<String> {
         guard !paths.isEmpty else { return [] }
-        let apps = Self.runningApps()
+        let items = await Task.detached { new.versionItems(at: paths) }.value
+        let apps = Self.runningApps(), links = linkedStyles
         var blocked = Set<String>()
-        for item in new.versionItems(at: paths) {
-            if waitForVersion(item.path, item, faces: item.faces, apps: apps) { blocked.insert(item.path) }
+        for item in items {
+            if waitForVersion(item.path, item, faces: item.faces, apps: apps, links: links) { blocked.insert(item.path) }
             else { versionOverrides[item.path] = nil; versionBlocks[item.path] = nil }
         }
         return blocked
@@ -168,24 +170,39 @@ extension AppModel {
         versionOverrides = versionOverrides.filter { ids.contains($0.key) }
         versionRetries = versionRetries.filter { ids.contains($0.key) }
         guard !pending.isEmpty else { return }
-        let apps = Self.runningApps()
+        let apps = Self.runningApps(), links = linkedStyles
         let scan = sharedScan, choices = decisions.choices
-        let ready = pending.filter { !waitForVersion($0.id, $0.chosen!, faces: $0.pending.flatMap(\.faces), apps: apps) }
+        let ready = pending.filter { !waitForVersion($0.id, $0.chosen!, faces: $0.pending.flatMap(\.faces), apps: apps, links: links) }
         guard !ready.isEmpty else { return }
         enqueue { model in
-            let apps = Self.runningApps()
+            guard await model.prepareActivation() else { return }
+            var changed = false
             for group in ready {
-                guard let target = group.chosen, model.syncOn, model.sharedScan == scan, model.sharedRoot == root, model.decisions.choices == choices else { break }
-                if model.waitForVersion(group.id, target, faces: group.pending.flatMap(\.faces), apps: apps) { continue }
-                if target.active && target.faces[0].state.temporaryScope == nil {
-                    let valid = await Task.detached { target.verified }.value
-                    guard valid, model.sharedScan == scan, model.decisions.choices == choices else { model.versionRetries[group.id] = target.digest; break }
+                guard let target = group.chosen, model.syncOn, model.sharedScan == scan, model.sharedRoot == root,
+                      model.decisions.choices == choices, choices[group.id]?.components(separatedBy: ",").first == target.digest else { break }
+                for releasing in [false, true] {
+                    guard let answer = choices[group.id],
+                          await model.sync.service?.hasChoice(group.id, answer: answer, root: root) == true,
+                          model.syncOn, model.sharedScan == scan, model.sharedRoot == root, model.decisions.choices == choices else { break }
+                    let faces = group.pending.flatMap(\.faces)
+                    if model.waitForVersion(group.id, target, faces: faces, apps: Self.runningApps(), links: links) { break }
+                    let records = model.data.records
+                    let result = await model.engine.applyVersion(group, records: records, releasing: releasing)
+                    guard model.data.records == records else { return }
+                    if result.records != records {
+                        model.data.records = result.records
+                        changed = true
+                        guard await model.saveSync() else { model.versionRetries[group.id] = target.digest; break }
+                    }
+                    if !result.failed.isEmpty {
+                        model.versionRetries[group.id] = target.digest
+                        changed = true
+                        break
+                    }
                 }
                 model.versionOverrides[group.id] = nil
-                let result = await model.runWantedSwitch(group.switches, trashingCopies: false)
-                if !result.failed.isEmpty { model.versionRetries[group.id] = target.digest; model.showToast(result.message) }
             }
-            model.rescanQuietly()
+            if changed { model.rescanQuietly() }
         }
     }
 }

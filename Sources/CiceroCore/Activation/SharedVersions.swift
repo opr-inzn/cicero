@@ -17,7 +17,6 @@ public struct SharedVersions: Sendable {
         public var verified: Bool { Self.digest(local ?? path) == digest }
         public static func digest(_ path: String) -> String? { SharedFontStamp(path)?.digest.base64EncodedString() }
 
-
         var number: [Int]? {
             guard let version else { return nil }
             var parts = [Int]()
@@ -47,13 +46,20 @@ public struct SharedVersions: Sendable {
             return sorted[0].number == sorted[1].number ? nil : sorted[0]
         }
         public func answer(_ digest: String) -> String { ([digest] + items.map(\.digest)).joined(separator: ",") }
+        public var canKeepBoth: Bool { items.allSatisfy(\.available) }
+        public func canDiscard(_ item: Item, decisions: FontDecisions) -> Bool {
+            guard let chosen, chosen.digest != item.digest, item.available, !item.active,
+                  items.contains(where: { $0.path == item.path && $0.digest == item.digest }),
+                  let answer = decisions.choices[id]?.components(separatedBy: ",") else { return false }
+            return answer.first == chosen.digest && answer.dropFirst().contains(item.digest)
+        }
         public var pending: [Item] {
             guard let chosen else { return [] }
             return items.filter { $0.active && $0.digest != chosen.digest && $0.faces[0].state.temporaryScope == nil }
         }
         public var switches: [CopySwitch] {
             guard let target = chosen?.faces.first, !pending.isEmpty else { return [] }
-            return [CopySwitch(target: target.state.isActive && target.state.temporaryScope == nil ? nil : target, others: pending.flatMap(\.faces), approvedDigest: chosen?.digest)]
+            return [CopySwitch(target: target, others: pending.flatMap(\.faces))]
         }
     }
 
@@ -65,16 +71,32 @@ public struct SharedVersions: Sendable {
     public init() {}
 
     public init(_ library: Library, decisions: FontDecisions, records: ActivationRecords, previous: Library) {
-        let missing = library.unavailableOfficeSources
+        let active = records.inPlace.union(records.temporary.keys).union(records.office.keys)
+        let missing = active.filter { library.sharedStamps[$0] == nil }
         var paths = Set(library.sharedPaths.values.lazy.filter { $0.count > 1 }.joined())
-        if !missing.isEmpty { paths.formUnion(library.sharedStamps.keys); paths.formUnion(missing) }
-        self.init(faces: library.versionFaces(at: paths), stamps: library.sharedStamps, decisions: decisions, records: records, prior: previous.sharedPaths)
-        if !library.unreadShared.isEmpty { protected.formUnion(missing); groups = [] }
+        var hold = Set<String>()
+        for path in missing {
+            let keys = records.sharedActivations[path]?.faces ?? library.missingStyles[path] ?? previous.sharedNames[path] ?? []
+            if !library.unreadShared.isEmpty { hold.insert(path) }
+            for key in keys {
+                let peers = library.sharedPaths[key] ?? []
+                if !peers.isEmpty || library.unavailableStyles[key] != nil { hold.insert(path) }
+                paths.formUnion(peers)
+            }
+        }
+        paths.formUnion(missing)
+        self.init(faces: library.versionFaces(at: paths), stamps: library.sharedStamps, decisions: decisions, records: records, unavailable: library.unavailableStyles)
+        protected.formUnion(hold)
     }
 
-    init(faces: [LibraryFace], stamps: [String: SharedFontStamp], decisions: FontDecisions, records: ActivationRecords, prior: [String: Set<String>] = [:]) {
+    init(faces: [LibraryFace], stamps: [String: SharedFontStamp], decisions: FontDecisions, records: ActivationRecords, prior: [String: Set<String>] = [:], unavailable: [String: Set<String>] = [:]) {
+        let known = Dictionary(grouping: faces, by: { SharedActivation.key($0.face) })
+        for (key, members) in known {
+            let paths = Set(members.map(\.face.path)).union(prior[key] ?? [])
+            for path in paths where paths.count > 1 && records.office[path] != nil && stamps[path] == nil { protected.insert(path) }
+        }
         let files = Dictionary(grouping: faces, by: { $0.face.path })
-        var styles = [String: [Item]](), collections = Set<String>()
+        var styles = [String: [Item]](), collections = Set(unavailable.keys)
         for (path, faces) in files {
             if faces.count != 1 { collections.formUnion(faces.map { SharedActivation.key($0.face) }); continue }
             let key = SharedActivation.key(faces[0].face)
@@ -89,9 +111,7 @@ public struct SharedVersions: Sendable {
         for (key, files) in styles where !collections.contains(key) {
             let answer = decisions.choices[key]?.components(separatedBy: ",") ?? []
             let seen = Set(answer.dropFirst())
-            let local = files.filter { $0.local != nil }
             let remote = files.filter { $0.local == nil }
-            for item in local where remote.contains(where: { $0.digest != item.digest }) { protected.insert(item.path) }
             let variants = Dictionary(grouping: files, by: \.digest)
             let items = variants.keys.sorted().compactMap { digest in
                 let copies = variants[digest]!.sorted { $0.path < $1.path }
@@ -101,13 +121,8 @@ public struct SharedVersions: Sendable {
             paths.formUnion(files.map(\.path))
             let choice = Set(variants.keys).isSubset(of: seen) ? answer.first : nil
             if choice == "both" { continue }
-            var chosen = remote.first { $0.digest == choice }
+            let chosen = remote.first { $0.digest == choice }
             if choice != nil && chosen == nil && remote.count < 2 { continue }
-            if let old = local.first, remote.count == 1, answer.isEmpty,
-               prior[key] == [old.path] || records.sharedActivations[old.path]?.excluded == [],
-               (old.path as NSString).deletingLastPathComponent == (remote[0].path as NSString).deletingLastPathComponent {
-                chosen = remote[0]
-            }
             if let chosen {
                 for item in files where item.digest != chosen.digest && !item.active { hidden.insert(item.path) }
             }
@@ -121,7 +136,8 @@ extension Library {
     func versionFaces(at paths: Set<String>) -> [LibraryFace] {
         guard !paths.isEmpty else { return [] }
         var result = [LibraryFace]()
-        for family in families {
+        let names = Set(paths.flatMap { sharedNames[$0] ?? missingStyles[$0] ?? [] }.map { String($0.prefix { $0 != "\0" }) })
+        for family in names.compactMap(family) {
             for face in family.faces {
                 if paths.contains(face.face.path) { result.append(face) }
                 for copy in face.copies where paths.contains(copy.face.path) { result.append(copy.libraryFace) }
@@ -137,5 +153,47 @@ extension Library {
             return SharedVersions.Item(faces: faces, digest: stamp.digest.base64EncodedString(),
                                        modified: Date(timeIntervalSince1970: Double(stamp.attributes.modified) / 1e9))
         }
+    }
+}
+
+extension ActivationEngine {
+    func hasPermanentVersion(_ path: String, digest: String, records: ActivationRecords) -> Bool {
+        guard records.inPlace.contains(path), records.temporary[path] == nil,
+              SharedVersions.Item.digest(path) == digest else { return false }
+        let working = records.office[path]?.path ?? path
+        return registrar.isActive(Self.url(working), scope: .persistent) &&
+            (working == path || SharedVersions.Item.digest(working) == digest)
+    }
+
+    @concurrent public func applyVersion(_ group: SharedVersions.Group, records: ActivationRecords, releasing: Bool) async -> SettleResult {
+        let failure = SettleResult(records: records, failed: [group.id])
+        guard let target = group.chosen, let change = group.switches.first,
+              target.verified, FontFileReader.faces(atPath: target.path).count == 1 else { return failure }
+        for old in group.pending {
+            let path = old.path
+            guard records.inPlace.contains(path), records.temporary[path] == nil,
+                  registrar.isActive(Self.url(records.office[path]?.path ?? path), scope: .persistent),
+                  SharedVersions.Item.digest(records.office[path]?.path ?? path) == old.digest,
+                  old.available ? old.verified : !Self.exists(path) else { return failure }
+        }
+        let on = hasPermanentVersion(target.path, digest: target.digest, records: records)
+        if target.active && records.temporary[target.path] == nil && !on { return failure }
+        if !releasing && on { return SettleResult(records: records) }
+        var copy = records
+        let paths = releasing ? Set(change.others.map(\.face.path)) : [target.path]
+        guard paths.isDisjoint(with: records.unsettled.keys), records.pendingOffice == nil else { return failure }
+        for path in paths {
+            var entry = UnsettledEntry.capture(path, wantOn: !releasing)
+            if !releasing { entry.useCopy = true }
+            copy.unsettled[path] = entry
+        }
+        guard releasing ? hasPermanentVersion(target.path, digest: target.digest, records: records) : target.verified else { return failure }
+        // Never save a switch as an ordinary activation that could replay without its choice or app checks.
+        var result = await settle(paths, records: copy)
+        for path in paths { result.records.unsettled[path] = nil }
+        if !releasing && !hasPermanentVersion(target.path, digest: target.digest, records: result.records) {
+            result.failed.insert(target.path)
+        }
+        return result
     }
 }

@@ -394,6 +394,7 @@ extension AppModel {
                 #if CICERO_MEASURE
                 let applyMeasure = Measurements.begin("import.apply")
                 #endif
+                let decisions = model.decisions, syncing = model.syncOn
                 let applied = await Task.detached(priority: .userInitiated) {
                     var copiedPaths: [String: String] = [:]
                     copiedPaths.reserveCapacity(placed.count)
@@ -421,14 +422,16 @@ extension AppModel {
                         || updated.showCreativeCloudFonts != baseData.showCreativeCloudFonts
                     let tagDots = AppModel.computeTagDots(for: updated)
                     let changes = scanned.map { $0.activationChanges(since: previousLibrary, locations: locations) }
-                    return (updated: updated, result: result, faces: faces, more: more,
+                    let versions = syncing ? scanned.map { SharedVersions($0, decisions: decisions, records: updated.records, previous: previousLibrary) } : nil
+                    let visible = scanned?.excludingVersions(versions?.hidden ?? [], folders: updated.scannedFolders())
+                    return (updated: updated, result: result, faces: faces, more: more, visible: visible, versions: versions,
                             hasGroupChange: hasGroupChange, tagDots: tagDots, changes: changes)
                 }.value
                 #if CICERO_MEASURE
                 applyMeasure.end(detail: "\(applied.result.sets) sets")
                 #endif
                 let nextGroupRevision = applied.hasGroupChange ? currentGroupRevision &+ 1 : currentGroupRevision
-                let preparedScan = if let scanned {
+                let preparedScan = if let scanned = applied.visible {
                     await model.prepare(scanned, data: applied.updated, nextGroupRevision: nextGroupRevision)
                 } else {
                     nil as AppModel.PreparedScan?
@@ -441,7 +444,7 @@ extension AppModel {
                 #endif
                 var updated = applied.updated
                 updated.sidebar.mergeImportChanges(from: baseData.sidebar, current: model.data.sidebar)
-                model.applyImported(data: updated, scanned: scanned, prepared: preparedScan,
+                model.applyImported(data: updated, scanned: applied.visible, versions: applied.versions ?? SharedVersions(), prepared: preparedScan,
                                     changes: applied.changes, tagDots: applied.tagDots, hasGroupChange: applied.hasGroupChange)
                 let targets = Set((faces + more).map(\.face.path))
                 let leftovers = choices.removeCopies && scanned != nil ? imported.leftoverCopyOrigins : [:]

@@ -1015,7 +1015,7 @@ final class AppModel {
         pendingScope = nil
     }
 
-    func applyImported(data updated: UserData, scanned: Library?, prepared: PreparedScan?, changes: Library.ActivationChanges?,
+    func applyImported(data updated: UserData, scanned: Library?, versions: SharedVersions, prepared: PreparedScan?, changes: Library.ActivationChanges?,
                        tagDots precomputedDots: [String: [TagDot]], hasGroupChange: Bool) {
         if !store.isReadOnly {
             let oldValue = data
@@ -1045,7 +1045,7 @@ final class AppModel {
             lastScan = Date()
             adoptFontRowDetails(prepared.rows)
             if syncOn, data.fontLibrary != nil { scannedShared = true }
-            apply(scanned, scan: id, changes: changes, preparedGroups: prepared.groups)
+            apply(scanned, scan: id, changes: changes, preparedGroups: prepared.groups, preparedVersions: versions)
         } else {
             if hasGroupChange { refreshGroups() }
             rescan()
@@ -1156,7 +1156,7 @@ final class AppModel {
         rebuildScanID = rescan()
     }
 
-    private func apply(_ new: Library, scan id: Int, changes: Library.ActivationChanges, preparedGroups: ScannedGroups? = nil, preparedVersions: SharedVersions? = nil) {
+    private func apply(_ new: Library, scan id: Int, changes: Library.ActivationChanges, preparedGroups: ScannedGroups? = nil, preparedVersions: SharedVersions) {
         let signpost = Signposts.library.beginInterval("Apply")
         defer { Signposts.library.endInterval("Apply", signpost) }
         #if CICERO_MEASURE
@@ -1171,8 +1171,7 @@ final class AppModel {
         defer { guessClassifications() }
         // Looking for gone added files every time touches their folder, which may be one macOS asks about, like Downloads.
         if !store.isReadOnly, !new.goneFiles.isEmpty || !data.missingFontFiles.isEmpty { data.noteGoneFiles(new.goneFiles) }
-        versions = preparedVersions ?? (syncOn ? SharedVersions(new, decisions: decisions, records: data.records, previous: library) : SharedVersions())
-        let new = preparedVersions == nil ? new.excludingVersions(versions.hidden, folders: data.scannedFolders()) : new
+        versions = preparedVersions
         if libraryShared || !data.records.office.isEmpty { refreshSharedFiles(new) }
         checkVersions()
         if syncOn {

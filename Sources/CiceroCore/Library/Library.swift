@@ -94,17 +94,26 @@ public struct Library: Sendable {
     public let fingerprint: Int
     fileprivate(set) var changedAtLaunch: Set<String> = []
     public internal(set) var unreadShared = Set<String>()
+    var missingStyles = [String: Set<String>]()
+    var unavailableStyles = [String: Set<String>]()
     public private(set) var sharedNames = [String: Set<String>]()
     public private(set) var sharedPaths = [String: Set<String>]()
     var sharedStamps: [String: SharedFontStamp] = [:] {
         didSet {
-            if sharedStamps.isEmpty { sharedNames = [:]; sharedPaths = [:]; return }
+            if sharedStamps.isEmpty { sharedNames = [:]; sharedPaths = [:]; missingStyles = [:]; return }
             if !sharedNames.isEmpty, oldValue.keys == sharedStamps.keys { return }
+            missingStyles = [:]
             sharedNames = [:]
             sharedPaths = [:]
             for family in families {
                 for item in family.faces {
-                    for face in [item.face] + item.copies.map(\.face) where sharedStamps[face.path] != nil {
+                    for face in [item.face] + item.copies.map(\.face) {
+                        guard sharedStamps[face.path] != nil else {
+                            if missingOfficeSources.contains(face.path) || unavailableOfficeSources.contains(face.path) {
+                                missingStyles[face.path, default: []].insert(SharedActivation.key(face))
+                            }
+                            continue
+                        }
                         let key = SharedActivation.key(face)
                         sharedNames[face.path, default: []].insert(key)
                         sharedPaths[key, default: []].insert(face.path)
@@ -606,10 +615,10 @@ public final class LibraryScanner: Sendable {
                 }
                 return state.shared
             }
-            let online = reach.onlineOnly[WatchedFolder.fontLibraryID] ?? []
+            let online = reach.onlineOnlyPaths
             let cached = online.isEmpty ? [:] : loadCache()
             for path in online where path.hasPrefix(root + "/") {
-                guard let current = SharedFontStamp.Attributes(path, online: true) else { continue }
+                guard let current = SharedFontStamp.Attributes(path, online: true) else { unreadShared.insert(path); continue }
                 if let old = previous[path] {
                     if !old.attributes.sameVersion(as: current) || cached[path] == nil { unreadShared.insert(path) }
                 } else if cached[path].map({ current.sameVersion(as: $0.stamp) }) != true {
@@ -630,6 +639,7 @@ public final class LibraryScanner: Sendable {
                 let stamps = batch.contains { previous[$0] == nil } ? batch.concurrentMap(stamp) : batch.map(stamp)
                 for (path, stamp) in zip(batch, stamps) {
                     guard let stamp else {
+                        unreadShared.insert(path)
                         state.withLock { state in if state.lastFindScan == number { state.lastFind = nil } }
                         continue
                     }
@@ -666,8 +676,18 @@ public final class LibraryScanner: Sendable {
         signposter.endInterval("Find", finding)
         try Task.checkCancellation()
 
+        func markUnavailable(_ library: inout Library, files: [String: CachedFile]) {
+            library.unreadShared = unreadShared
+            guard input.syncing, let root = input.folders.first(where: { $0.id == WatchedFolder.fontLibraryID })?.path else { return }
+            library.unreadShared.formUnion(library.unreadableFiles.filter { $0.hasPrefix(root + "/") })
+            for (path, file) in files where (reach.onlineOnlyPaths.contains(path) || file.faces.count > 1 && found[path] != nil) && path.hasPrefix(root + "/") {
+                for face in file.faces { library.unavailableStyles[SharedActivation.key(face), default: []].insert(path) }
+            }
+        }
+
         let digest = Self.scanDigest(found: found, input: input, reach: reach)
         if !rereadAll, FaceCache.hasCurrentHeader(at: cacheURL, requireNonEmpty: !found.isEmpty) {
+            let cached = input.syncing && state.withLock({ $0.last == nil && $0.restoredDigest == digest }) ? loadCache() : [:]
             let reused: Library? = state.withLock { state in
                 guard state.last == nil, let restored = state.restored, state.restoredDigest == digest, number > state.lastBuiltScan else { return nil }
                 let inputs = Self.inputHash(found: found, records: input.records, reach: reach, syncing: input.syncing)
@@ -680,7 +700,7 @@ public final class LibraryScanner: Sendable {
                 library.missingOfficeSources = missingOfficeSources
                 library.unavailableOfficeSources = unavailableOfficeSources
                 library.sharedStamps = shared
-                library.unreadShared = unreadShared
+                markUnavailable(&library, files: cached)
                 state.built = true
                 state.lastStamps = found.mapValues(\.stamp)
                 state.exactStamps = Self.coverageStamps(from: found)
@@ -732,7 +752,7 @@ public final class LibraryScanner: Sendable {
             library.missingOfficeSources = missingOfficeSources
             library.unavailableOfficeSources = unavailableOfficeSources
             library.sharedStamps = shared
-            library.unreadShared = unreadShared
+            library.unreadShared = unreadShared.union(last.library.unreadableFiles.filter { shared[$0] != nil })
             return library
         }
         let allRead = found.allSatisfy { files[$0.key]?.stamp == $0.value.stamp }
@@ -766,7 +786,7 @@ public final class LibraryScanner: Sendable {
             library.missingOfficeSources = missingOfficeSources
             library.unavailableOfficeSources = unavailableOfficeSources
             library.sharedStamps = shared
-            library.unreadShared = unreadShared
+            markUnavailable(&library, files: files)
             state.lastBuiltScan = number
             state.last = (inputs, library)
             return library
@@ -2177,13 +2197,14 @@ extension Library {
                              fingerprint: fingerprint ^ hidden.hashValue, changedPaths: changedPaths, unavailableFolders: unavailableFolders,
                              onlineOnlyFiles: onlineOnlyFiles, offlineFamilies: offlineFamilies, offlinePaths: offlinePaths,
                              onlineOnlyFamilies: onlineOnlyFamilies, neverOnDisk: neverOnDisk, goneFiles: goneFiles, watchedFolders: folders)
+        result.missingOfficeSources = missingOfficeSources
+        result.unavailableOfficeSources = unavailableOfficeSources
+        result.unavailableStyles = unavailableStyles
         result.sharedStamps = sharedStamps
         result.unreadShared = unreadShared
         result.changedAtLaunch = changedAtLaunch
         result.staleOfficeOrigins = staleOfficeOrigins
         result.invalidOfficeCopies = invalidOfficeCopies
-        result.missingOfficeSources = missingOfficeSources
-        result.unavailableOfficeSources = unavailableOfficeSources
         return result
     }
 }

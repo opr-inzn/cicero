@@ -426,15 +426,6 @@ extension ActivationRunner {
             }
         }
         var wishes = await UnsettledEntry.capture(permanent, wantOn: true)
-        for change in switches {
-            guard let digest = change.approvedDigest, let path = change.target?.face.path, let entry = wishes[path] else { continue }
-            let valid = await Task.detached(priority: .utility) {
-                SharedVersions.Item.digest(path) == digest && ActivationEngine.matchesUnsettledSource(path, entry: entry)
-            }.value
-            guard valid else {
-                return ActivationResult(records: current().records, succeeded: 0, failed: [path], message: String(localized: "The font changed. Check its version again."))
-            }
-        }
         for (path, var entry) in await UnsettledEntry.capture(Set(dependencies.keys), wantOn: false) {
             entry.after = dependencies[path]?.sorted() ?? []
             wishes[path] = entry
