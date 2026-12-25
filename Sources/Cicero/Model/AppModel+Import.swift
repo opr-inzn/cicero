@@ -78,7 +78,9 @@ extension AppModel {
     func importFiles(among urls: [URL]) -> Set<URL> {
         let fontExplorer = urls.filter { FontExplorerImport.fileExtensions.contains($0.pathExtension.lowercased()) }
         let fontBook = urls.filter { $0.pathExtension.lowercased() == FontBookImport.fileExtension }
-        if let file = fontExplorer.first {
+        if fontExplorer.count > 1 || !fontExplorer.isEmpty && !fontBook.isEmpty {
+            showToast(String(localized: "Open each FontExplorer X library or backup separately"))
+        } else if let file = fontExplorer.first {
             readImport([file], source: .fontExplorer, origin: String(localized: "“\(file.lastPathComponent)”"))
         } else if !fontBook.isEmpty {
             readImport(fontBook, source: .fontBook, origin: fontBook.count == 1 ? String(localized: "“\(fontBook[0].lastPathComponent)”") : String(localized: "\(fontBook.count.plain) collections"))
@@ -337,6 +339,6 @@ extension LibraryFace {
 extension ImportedLibrary {
     var isEmpty: Bool {
         fontFolder == nil && otherFiles.isEmpty && sets.isEmpty && smartSets.isEmpty && tags.isEmpty && classifications.isEmpty && ratings.isEmpty
-            && history.isEmpty && active.isEmpty
+            && comments.isEmpty && history.isEmpty && active.isEmpty
     }
 }
