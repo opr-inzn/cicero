@@ -7140,7 +7140,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cicero hat seine Zeile zu %@ hinzugefügt. Wenn die Tab-Taste in einem neuen Terminal-Fenster keine cicero-Befehle vervollständigt, verschieben Sie diese Zeile weiter an den Anfang der Datei:\n\n%@"
+            "value": "Cicero hat seine Zeile zu %@ hinzugefügt. Wenn die Tab-Taste in einem neuen Terminal-Fenster keine cicero-Befehle vervollständigt, verschieben Sie diese Zeile in der Datei weiter nach oben:\n\n%@"
           }
         },
         "fr": {
