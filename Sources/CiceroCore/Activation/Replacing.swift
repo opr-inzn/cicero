@@ -284,6 +284,7 @@ extension ActivationEngine {
             }
             let trashed = didTrash(Self.url(aside ?? replacement.old))
             guard trashed || aside != nil else {
+                _ = await registrar.unregister([Self.url(new)], scope: .persistent)
                 try? fm.removeItem(atPath: new)
                 failed.append(replacement.old)
                 continue
