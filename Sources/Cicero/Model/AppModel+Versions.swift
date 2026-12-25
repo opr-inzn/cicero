@@ -60,7 +60,7 @@ extension AppModel {
             let open = model.versions.groups.filter { $0.chosen == nil }
             let ids = Set(expected.map(\.id))
             let both = answers.values.allSatisfy { $0 == "both" }
-            let current = open.filter { all || (both ? $0.family == expected.first?.family : ids.contains($0.id)) }
+            let current = all ? open : both ? open.filter { $0.family == expected.first?.family } : model.versions.groups.filter { ids.contains($0.id) }
             let edits = Dictionary(uniqueKeysWithValues: expected.compactMap { group in answers[group.id].map { (group.id, group.answer($0)) } })
             guard valid, !edits.isEmpty, edits.count == answers.count, model.syncOn, model.sharedRoot == root,
                   Set(current.map(\.id)) == ids, expected.allSatisfy({ answers[$0.id] != "both" || $0.canKeepBoth }),
@@ -105,6 +105,30 @@ extension AppModel {
                 guard group.chosen != nil else { continue }
                 for item in group.items { groups[item.path] = group }
             }
+            let paths = Set(items.map(\.path))
+            let recovery = model.versions.groups.filter { group in
+                group.chosen != nil && group.items.contains { paths.contains($0.path) && model.data.records.office[$0.path] != nil }
+            }
+            if !recovery.isEmpty {
+                guard await service.versionStatus.0.choices == before, model.sharedRoot == root,
+                      model.canTrashVersions, model.decisions.choices == before else {
+                    LibrarySync.DiscardFailure.exchange.report()
+                    return model.showToast(LibrarySync.DiscardFailure.exchange.message)
+                }
+                let records = model.data.records
+                let updated = await model.engine.recoverVersions(recovery, records: records, only: paths)
+                guard model.data.records == records, model.sharedRoot == root else {
+                    LibrarySync.DiscardFailure.revision.report()
+                    return model.showToast(LibrarySync.DiscardFailure.revision.message)
+                }
+                if updated != records {
+                    model.data.records = updated
+                    guard await model.saveSync() else {
+                        LibrarySync.DiscardFailure.save.report()
+                        return model.showToast(LibrarySync.DiscardFailure.save.message)
+                    }
+                }
+            }
             var seen = Set<String>()
             var messages = [String]()
             func failed(_ step: LibrarySync.DiscardFailure) {
@@ -116,9 +140,9 @@ extension AppModel {
                 let path = item.path
                 if let block = model.trashBlock { failed(block); break }
                 guard model.sharedRoot == root, model.decisions.choices == before else { failed(.choice); break }
-                guard !model.library.activePaths.contains(path), !item.active else { failed(.active); continue }
-                guard model.data.records.office[path] == nil, model.data.records.temporary[path] == nil,
-                      !model.data.records.inPlace.contains(path) else { failed(.records); continue }
+                guard model.data.records.office[path] == nil else { failed(.records); continue }
+                guard !model.library.activePaths.contains(path), !item.active, model.data.records.temporary[path] == nil,
+                      !model.data.records.inPlace.contains(path) else { failed(.active); continue }
                 guard path.hasPrefix(root + "/"), let group = groups[path], item.available,
                       group.items.contains(where: { $0.path == path && $0.digest == item.digest }) else { failed(.file); continue }
                 guard model.versions.hidden.contains(path), let answer = before[group.id] else { failed(.choice); continue }
@@ -292,7 +316,9 @@ private extension LibrarySync.DiscardFailure {
         case .exchange, .revision: String(localized: "Wait for Cicero to sync and try again.")
         case .upload: String(localized: "The choice is still uploading. Try again shortly.")
         case .file, .attributes: String(localized: "The file changed or hasn’t downloaded. Check it in Finder.")
-        case .active, .records: String(localized: "The font is still on. Turn it off and try again.")
+        case .records: String(localized: "An older copy of this font is still in your Fonts folder. Check it in Finder.")
+        case .active: String(localized: "Cicero couldn’t confirm the font is off. Check it in All Fonts.")
+        case .save: String(localized: "Cicero couldn’t save the change. Check your disk space and try again.")
         case .move: String(localized: "macOS couldn’t move the file to the Trash. Check its permissions in Finder.")
         }
     }

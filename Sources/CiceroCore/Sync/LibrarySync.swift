@@ -1020,7 +1020,7 @@ extension LibrarySync {
 
 extension LibrarySync {
     public enum DiscardFailure: String, Sendable {
-        case choice, eligibility, revision, exchange, upload, file, attributes, active, records, move
+        case choice, eligibility, revision, exchange, upload, file, attributes, active, records, save, move
 
         public func report() {
             Signposts.sync.error("Unused version kept at step \(rawValue, privacy: .public)")

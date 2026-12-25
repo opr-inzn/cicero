@@ -190,21 +190,28 @@ extension ActivationEngine {
     }
 
 
-    @concurrent public func recoverVersions(_ groups: [SharedVersions.Group], records: ActivationRecords) async -> ActivationRecords {
+    @concurrent public func recoverVersions(_ groups: [SharedVersions.Group], records: ActivationRecords, only: Set<String>? = nil) async -> ActivationRecords {
         guard records.pendingOffice == nil else { return records }
         var result = records
         for group in groups {
             guard let target = group.chosen, records.unsettled[target.path] == nil else { continue }
             for item in group.items where item.digest != target.digest {
                 let path = item.path
-                guard let copy = records.office[path], copy.sharedDigest == item.digest,
+                guard only?.contains(path) != false, let copy = records.office[path], copy.sharedDigest == item.digest,
                       records.temporary[path] == nil, records.unsettled[path] == nil,
                       !registrar.isActive(Self.url(copy.path)), !registrar.isActive(Self.url(path)),
                       hasPermanentVersion(target.path, digest: target.digest, records: records) else { continue }
                 if item.available {
-                    guard Self.isAbsent(copy.path), item.verified else { continue }
+                    guard item.verified else { continue }
                 } else {
                     guard item.local == copy.path, Self.isAbsent(path), copy.owns(copy.path, in: locations.userFonts) else { continue }
+                }
+                if !Self.isAbsent(copy.path) {
+                    if item.available {
+                        guard OfficeCopy.recover(copy.path, support: locations.support)?.origin?.path == path,
+                              Self.isIdenticalCopy(path, of: copy.path) else { continue }
+                    }
+                    guard !isOn(path), !isOn(copy.path), copy.owns(copy.path, in: locations.userFonts) else { continue }
                     do { _ = try trash(Self.url(copy.path)) } catch { continue }
                     guard Self.isAbsent(copy.path) else { continue }
                 }
