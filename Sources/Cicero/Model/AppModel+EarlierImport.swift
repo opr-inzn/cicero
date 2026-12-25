@@ -145,7 +145,7 @@ extension AppModel {
                 return
             }
             let plan = await ActivationRunner.importPlan(targets: wantedOn, outgoing: outgoing, placed: installed.placed)
-            let outcome = await model.applyWanted(plan.wishes, intent: model.activeIntent)
+            let outcome = await model.applyWanted(plan.wishes)
             let allVerified = await model.engine.verifiedImport(installed.placed, active: outgoing, outcome: outcome)
             var note = outcome?.result.message ?? ""
             if plan.skipped.isEmpty && allVerified {

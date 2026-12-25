@@ -153,20 +153,20 @@ extension AppModel {
         return outcome
     }
 
-    func runWantedActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil) async -> ActivationResult {
-        var result = await ActivationRunner.change(faces, on: true, named: named, intent: activeIntent, store: store, engine: engine, current: { self.data }, publish: publishActivation)
+    func runWantedActivation(_ faces: [LibraryFace], intent: ActiveIntent?, named: [LibraryFace]? = nil, note: String? = nil) async -> ActivationResult {
+        var result = await ActivationRunner.change(faces, on: true, named: named, intent: intent, store: store, engine: engine, current: { self.data }, publish: publishActivation)
         if result.failed.isEmpty {
             if let note { result.message += ". " + note }
         }
         return result
     }
 
-    func runWantedDeactivation(_ faces: [LibraryFace]) async -> ActivationResult {
+    func runWantedDeactivation(_ faces: [LibraryFace], intent: ActiveIntent?) async -> ActivationResult {
         let keys = Set(faces.map { SharedActivation.key($0.face) })
         if !data.records.sharedActivations.isEmpty {
             data.records.sharedActivations = data.records.sharedActivations.filter { $0.value.faces.isDisjoint(with: keys) }
         }
-        return await ActivationRunner.change(faces, on: false, intent: activeIntent, store: store, engine: engine, current: { self.data }, publish: publishActivation)
+        return await ActivationRunner.change(faces, on: false, intent: intent, store: store, engine: engine, current: { self.data }, publish: publishActivation)
     }
 
     func runWantedSwitch(_ switches: [CopySwitch], trashingCopies: Bool, temporarily: Bool = false) async -> ActivationResult {
@@ -175,15 +175,16 @@ extension AppModel {
     }
 
     func runWantedInstall(_ paths: [String], moving: Bool, first: String?) async -> ActivationResult {
-        await ActivationRunner.install(paths, moving: moving, first: first, store: store, engine: engine, current: { self.data }, publish: publishActivation)
+        await ActivationRunner.install(paths, moving: moving, first: first, intent: activeIntent, store: store, engine: engine, current: { self.data }, publish: publishActivation)
     }
 
     func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil) {
+        let intent = activeIntent
         afterDownloading(faces.map(\.face.path).filter { data.records.office[$0] == nil }, to: .turnOn) { [self] in
             let operation = expect(faces, at: .on)
             enqueue { model in
                 let records = model.data.records
-                let result = await model.runWantedActivation(faces, named: named, note: note)
+                let result = await model.runWantedActivation(faces, intent: intent, named: named, note: note)
                 model.finish(result, operation: operation, undo: model.undo(restoring: named ?? faces, result: result, records: records, syncActive: true))
             }
         }
@@ -327,10 +328,11 @@ extension AppModel {
     }
 
     func performDeactivation(_ faces: [LibraryFace]) {
+        let intent = activeIntent
         let (operation, changing) = expectDeactivated(faces)
         enqueue { model in
             let records = model.data.records
-            let result = await model.runWantedDeactivation(faces)
+            let result = await model.runWantedDeactivation(faces, intent: intent)
             model.finish(result, operation: operation, undo: model.undo(restoring: changing, result: result, records: records, syncActive: true))
         }
     }

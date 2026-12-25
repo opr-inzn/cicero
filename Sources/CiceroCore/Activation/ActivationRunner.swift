@@ -252,7 +252,8 @@ public enum ActivationRunner {
         if latest.records != current().records, !(await save(latest)) { return failure() }
         result.records = latest.records
         if let intent {
-            let paths = Set(wishes.keys).subtracting(result.failed)
+            let moving = wishes.filter { $0.value.handoff }
+            let paths = Set(wishes.keys).subtracting(result.failed).subtracting(moving.keys).subtracting(moving.values.flatMap(\.after))
             let on = result.confirmedOn.intersection(paths).subtracting(original.inPlace)
             let off = result.confirmedOff.intersection(paths).subtracting(original.temporary.keys)
             await intent.record(on: on, off: off, engine: engine)
@@ -515,7 +516,7 @@ extension ActivationRunner {
     }
 
     @MainActor
-    public static func install(_ paths: [String], moving: Bool, first: String? = nil, store: UserDataStore, engine: ActivationEngine,
+    public static func install(_ paths: [String], moving: Bool, first: String? = nil, intent: ActiveIntent? = nil, store: UserDataStore, engine: ActivationEngine,
                                current: () -> UserData, publish: (UserData) -> Void) async -> ActivationResult {
         guard await store.prepareForActivation() else {
             return ActivationResult(records: current().records, succeeded: 0, failed: paths, message: String(localized: "Couldn’t back up the setup before installing fonts."))
@@ -527,7 +528,7 @@ extension ActivationRunner {
             if moving { cleanup.append(.move(source: source, destination: path)) }
             if placement.new.contains(path) || path == first { cleanup.append(.failedInstall(path: path, source: source)) }
         }
-        let outcome = await run(wishes, store: store, engine: engine, current: current, publish: publish, cleanup: cleanup)
+        let outcome = await run(wishes, store: store, engine: engine, current: current, publish: publish, cleanup: cleanup, intent: intent)
         let placed = placement.placed.filter { outcome.result.confirmedOn.contains($0.value) }
         let failed = paths.filter { placed[$0] == nil }
         let message = await Task.detached {

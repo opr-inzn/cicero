@@ -190,7 +190,7 @@ final class AppRequestWriter: Writer {
                 let records = model.data.records
                 let result = untilQuit
                     ? await model.engine.activateTemporarily(faces, records: records)
-                    : await model.runWantedActivation(faces)
+                    : await model.runWantedActivation(faces, intent: model.activeIntent)
                 let scan = model.finish(result, operation: operation, undo: model.undo(restoring: faces, result: result, records: records))
                 continuation.resume(returning: (result, scan))
             }
@@ -224,7 +224,7 @@ final class AppRequestWriter: Writer {
             let queued = model.enqueue { model in
                 let (operation, changing) = model.expectDeactivated(faces)
                 let records = model.data.records
-                let result = await model.runWantedDeactivation(faces)
+                let result = await model.runWantedDeactivation(faces, intent: model.activeIntent)
                 let scan = model.finish(result, operation: operation, undo: model.undo(restoring: changing, result: result, records: records))
                 continuation.resume(returning: (result, scan))
             }

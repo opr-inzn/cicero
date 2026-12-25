@@ -6,11 +6,11 @@ extension AppModel {
         guard syncOn, activeSync, let service = sync.service, let root = sharedRoot else { return nil }
         return ActiveIntent { [weak self] edits, date in
             guard let self, syncOn, activeSync, sharedRoot == root else { return }
-            guard await service.publishActive(edits, at: date, root: root) else {
+            sync.versionEdited()
+            guard await service.publishActive(edits, at: date, root: root, current: data) else {
                 showToast(String(localized: "Couldn’t save the sync record. Check your disk space."))
                 return
             }
-            sync.versionEdited()
             scheduleSync()
         }
     }
@@ -46,8 +46,13 @@ extension AppModel {
                 if await service.consumeActive(answer, root: root) { model.activePrompt = [] }
                 return
             }
+            model.heldActive.formIntersection(changes)
             let pending = changes.filter { !model.heldActive.contains($0) }
-            guard !pending.isEmpty else { model.activePrompt = []; return }
+            guard !pending.isEmpty else {
+                model.hasActiveChanges = false
+                model.activePrompt = []
+                return
+            }
             let scan = model.sharedScan, records = model.data.records
             let matches = await ActiveFont.matches(pending, library: model.library, versions: model.versions, records: records, engine: model.engine)
             guard model.sharedScan == scan, model.data.records == records, model.syncOn, model.activeSync, model.sharedRoot == root else { return }
@@ -69,6 +74,8 @@ extension AppModel {
                 wishes.merge(await UnsettledEntry.capture(Set(off.map(\.path)), wantOn: false)) { first, _ in first }
                 guard Set(await service.activeChanges) == Set(changes), model.sharedScan == scan, model.data.records == records,
                       model.syncOn, model.activeSync, model.sharedRoot == root else { return }
+                let running = Self.runningApps()
+                guard off.allSatisfy({ model.versionBlocker($0.faces, apps: running, links: model.linkedStyles) == nil }) else { return }
                 model.heldActive.formUnion(actions.flatMap(\.edits))
                 guard let outcome = await model.applyWanted(wishes) else { return }
                 let result = outcome.result
@@ -88,8 +95,9 @@ extension AppModel {
                     model.showToast(messages.joined(separator: " ")) { [weak model] in model?.restore(faces, records: records, syncActive: true) }
                 }
             }
-            if !done.isEmpty, await service.consumeActive(done, root: root) {
-                model.heldActive.subtract(done)
+            if !done.isEmpty {
+                if await service.consumeActive(done, root: root) { model.heldActive.subtract(done) }
+                else { model.heldActive.formUnion(done) }
             }
         }
     }

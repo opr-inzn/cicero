@@ -70,7 +70,8 @@ public actor LibrarySync {
 
         func needsCheckIn(at date: Date?) -> Bool {
             guard let date, let file, !stamp.onlineOnly else { return false }
-            return date.timeIntervalSince(file.checkedIn ?? Date(timeIntervalSince1970: stamp.modified)) >= 86_400
+            let last = file.checkedIn ?? Date(timeIntervalSince1970: stamp.modified)
+            return date.timeIntervalSince(last) + stamp.modified.ulp >= 86_400
         }
 
         var nextDownload: ContinuousClock.Instant?
@@ -938,7 +939,18 @@ extension LibrarySync {
         return saved
     }
 
-    public func publishActive(_ values: [String: Bool], at date: Date, root: String) -> Bool {
+    public func publishActive(_ values: [String: Bool], at date: Date, root: String, current: UserData? = nil) -> Bool {
+        if let before, let current, var next = stored, next.followsActive, next.lastFolder == root,
+           before.stored?.library == next.library {
+            if current.syncCommit == next.syncCommit {
+                next.session.setActive(values, at: date)
+                guard SyncStore.save(next, support: support, pending: true) else { return false }
+                stored = next
+                isExchanged = false
+                return true
+            }
+            discard()
+        }
         let saved = editActive(root) { next in
             guard next.followsActive, !values.isEmpty else { return false }
             next.session.setActive(values, at: date)
