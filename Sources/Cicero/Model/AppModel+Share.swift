@@ -2,8 +2,11 @@ import AppKit
 import CiceroCore
 
 private final class ShareDetails: NSTextField {
+    var checked = ""
+    var unchecked = ""
+
     @objc func update(_ sender: NSButton) {
-        isHidden = sender.state != .on
+        stringValue = sender.state == .on ? checked : unchecked
     }
 }
 
@@ -48,11 +51,15 @@ extension AppModel {
         }.value
     }
 
-    func shareOffer(root: URL, old: String?, id: UUID?) async -> (JoinOffer?, Bool) {
+    func shareOffer(root: URL, old: String?, id: UUID?, returning: Bool = false) async -> (JoinOffer?, Bool) {
         let active = shareActive, locations = locations, engine = engine, current = library
         let sources = await shareSources(root: root, old: old)
         let result = await Task.detached(priority: .utility) { () -> JoinOffer? in
-            let (paths, former, _) = sources
+            let (all, former, _) = sources
+            let paths = returning ? all.filter { path in
+                guard let former else { return false }
+                return path.hasPrefix(former + "/") && !path.hasPrefix(locations.userFonts.path + "/")
+            } : all
             guard !paths.isEmpty else { return nil }
             let on = active.union(paths.filter { engine.isOn($0) })
             return try? JoinOffer(paths: paths, former: former, root: root, active: on, library: current, support: locations.support, libraryID: id)
@@ -72,7 +79,8 @@ extension AppModel {
         let locations = locations
         let known = await sync.service?.libraryID
         let id = await JoinOffer.identity(in: root)
-        let (result, failed) = await shareOffer(root: root, old: old, id: id)
+        let returning = joining && known != nil && (id == nil || known == id)
+        let (result, failed) = await shareOffer(root: root, old: old, id: id, returning: returning)
         var keepCache = false
         defer {
             if !keepCache, let result { Task.detached { result.forgetCache(in: locations.support) } }
@@ -87,7 +95,6 @@ extension AppModel {
             }
             return true
         }
-        let returning = joining && known != nil && (id == nil || known == id)
         if returning {
             offer.keepIdentical()
             if offer.paths.isEmpty { return true }
@@ -103,10 +110,10 @@ extension AppModel {
         alert.suppressionButton?.title = count == 1 ? String(localized: "Sync the font in \(place)") : String(localized: "Sync the \(count.plain) fonts in \(place)")
         alert.suppressionButton?.state = joining || old == nil ? .on : .off
         if returning {
-            alert.messageText = String(localized: "Use the shared library?")
-            alert.suppressionButton?.title = count == 1
-                ? String(localized: "Use the shared library for the font this Mac already has")
-                : String(localized: "Use the shared library for the \(count.plain) fonts this Mac already has")
+            alert.messageText = count == 1
+                ? String(localized: "Use the shared library for the font in this Mac’s Cicero Library?")
+                : String(localized: "Use the shared library for the \(count.plain) fonts in this Mac’s Cicero Library?")
+            alert.suppressionButton?.title = String(localized: "Use the shared library")
         }
         var lines = [String(localized: "Fonts move to the shared library. Fonts that are on stay on, and fonts that are off stay off.")]
         if !joining, old != nil { lines.append(String(localized: "Sharing this copy could bring back fonts deleted on your other Macs.")) }
@@ -125,6 +132,8 @@ extension AppModel {
         alert.informativeText = lines.joined(separator: "\n\n")
         if !trash.isEmpty, let button = alert.suppressionButton {
             let details = ShareDetails(wrappingLabelWithString: trash)
+            details.checked = trash
+            details.unchecked = String(localized: "This Mac’s own copies stay where they are.")
             details.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
             details.preferredMaxLayoutWidth = 320
             details.setFrameSize(details.fittingSize)
@@ -303,7 +312,10 @@ extension AppModel {
                 return pending.leftOut.sorted().prefix(5).map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
             }.value
             let left = pending.leftOut.count + max(0, pending.movedToTrash - count)
-            var summary = (stopping ? String(localized: "Sharing stopped.") + " " : "") + String(localized: "Shared \(pending.sharedCount.plain).")
+            var summary = stopping ? String(localized: "Sharing stopped.") + " " : ""
+            if let reused = pending.reusedCount {
+                summary += reused == 1 ? String(localized: "1 font uses the shared library now.") : String(localized: "\(reused.plain) fonts use the shared library now.")
+            } else { summary += String(localized: "Shared \(pending.sharedCount.plain).") }
             if count > 0 { summary += " " + String(localized: "Moved to the Trash: \(count.plain).") }
             if left > 0 { summary += " " + String(localized: "Left out: \(left.plain).") }
             let extra = pending.leftOut.count - 5

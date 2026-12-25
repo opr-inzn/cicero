@@ -126,10 +126,10 @@ extension AppModel {
                         model.activeCheckAgain = true
                         break
                     }
-                    model.heldActive.formUnion(item.edits)
                     model.data.records = result.records
                     if result.records != before, !(await model.saveSync()) { return }
-                    if result.confirmedOff.contains(item.path) { applied.append(item) }
+                    if result.confirmedOff.contains(item.path), !result.failed.contains(item.path) { applied.append(item) }
+                    else { model.heldActive.formUnion(item.edits) }
                 }
             }
             model.activeScan = scan
@@ -150,6 +150,9 @@ extension AppModel {
                     model.showToast(messages.joined(separator: " ")) { [weak model] in model?.restore(faces, records: records, syncActive: true) }
                 }
             }
+            let released = Set(applied.filter { $0.action == .turnOff }.map(\.path))
+            let incomplete = Set(off.filter { !released.contains($0.path) }.flatMap(\.edits))
+            done.removeAll { incomplete.contains($0) }
             if !done.isEmpty {
                 if await service.consumeActive(done, root: root) {
                     model.heldActive.subtract(done)

@@ -54,6 +54,7 @@ public struct JoinOffer: Codable, Equatable, Sendable {
     public var paused = false
     public var approved = false
     private(set) var identicalOnly: Bool?
+    public var reusedCount: Int? { identicalOnly == true ? sharedCount + movedToTrash : nil }
     public var libraryID: UUID?
     public private(set) var waiting = false
     public private(set) var trashCount = 0
@@ -209,7 +210,8 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         identicalOnly = true
         waiting = false
         downloads = nil
-        restrict(to: Set(matches.keys))
+        guard let former else { restrict(to: []); return }
+        restrict(to: Set(matches.keys.filter { $0.hasPrefix(former + "/") }))
     }
 
     struct OriginalFiles: Codable {
@@ -283,7 +285,7 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         matches = matches.filter { selected.contains($0.key) }
         aliases = aliases.filter { selected.contains($0.key) }
         active.formIntersection(selected)
-        trashCount = Set(matches.keys).union(aliases.keys).subtracting(active).count
+        trashCount = identicalOnly == true ? matches.count : Set(matches.keys).union(aliases.keys).subtracting(active).count
     }
 
     public func remaining(after batch: Self, placed: [String: String] = [:]) -> Self {

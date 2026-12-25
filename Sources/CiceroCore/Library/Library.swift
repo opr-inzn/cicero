@@ -96,6 +96,7 @@ public struct Library: Sendable {
     public internal(set) var unreadShared = Set<String>()
     var missingStyles = [String: Set<String>]()
     var unavailableStyles = [String: Set<String>]()
+    var onlineShared = [String: SharedFontStamp]()
     public private(set) var sharedNames = [String: Set<String>]()
     public private(set) var sharedPaths = [String: Set<String>]()
     var sharedStamps: [String: SharedFontStamp] = [:] {
@@ -602,6 +603,7 @@ public final class LibraryScanner: Sendable {
             if found[source] != nil { found[copy.path] = nil }
         }
         var unreadShared = Set<String>()
+        var onlineShared = [String: SharedFontStamp]()
         var shared: [String: SharedFontStamp] = [:]
         if input.syncing, let root = input.folders.first(where: { $0.id == WatchedFolder.fontLibraryID })?.path {
             let previous = state.withLock { state in
@@ -623,7 +625,8 @@ public final class LibraryScanner: Sendable {
             for path in online where path.hasPrefix(root + "/") {
                 guard let current = SharedFontStamp.Attributes(path, online: true) else { unreadShared.insert(path); continue }
                 if let old = previous[path] {
-                    if !old.attributes.sameVersion(as: current) || cached[path] == nil { unreadShared.insert(path) }
+                    if old.attributes.sameVersion(as: current) { onlineShared[path] = old }
+                    if onlineShared[path] == nil || cached[path] == nil { unreadShared.insert(path) }
                 } else if cached[path].map({ current.sameVersion(as: $0.stamp) }) != true {
                     unreadShared.insert(path)
                 }
@@ -680,6 +683,7 @@ public final class LibraryScanner: Sendable {
         try Task.checkCancellation()
 
         func markUnavailable(_ library: inout Library, files: [String: CachedFile]) {
+            library.onlineShared = onlineShared
             library.unreadShared = unreadShared
             guard input.syncing, let root = input.folders.first(where: { $0.id == WatchedFolder.fontLibraryID })?.path else { return }
             library.unreadShared.formUnion(library.unreadableFiles.filter { $0.hasPrefix(root + "/") })
@@ -2202,6 +2206,7 @@ extension Library {
                              onlineOnlyFamilies: onlineOnlyFamilies, neverOnDisk: neverOnDisk, goneFiles: goneFiles, watchedFolders: folders)
         result.missingOfficeSources = missingOfficeSources
         result.unavailableOfficeSources = unavailableOfficeSources
+        result.onlineShared = onlineShared
         result.unavailableStyles = unavailableStyles
         result.sharedStamps = sharedStamps
         result.unreadShared = unreadShared

@@ -140,11 +140,19 @@ public struct ActiveIntent: Sendable {
             if !keys.isEmpty { result[path]?.activeClick = ActiveClick(styles: keys, date: date, stamp: stamp) }
         }
         let external = wishes.filter { path, wish in
-            !path.hasPrefix(root + "/") && !wish.handoff && !engine.isInInactiveFolder(path) &&
+            !path.hasPrefix(root + "/") && !wish.handoff && engine.followsCopy(path, records: records) &&
                 (wish.wantOn ? !records.inPlace.contains(path) : records.temporary[path] == nil)
         }
         guard !external.isEmpty else { return result }
         var bySize = [Int64: [String]]()
+        var online = library?.onlineShared ?? [:]
+        if library == nil, let bytes = try? Data(contentsOf: engine.locations.caches.appendingPathComponent("shared.cache")) {
+            online = SharedFontStamp.decode(bytes) ?? [:]
+        }
+        var cached = [Data: [String]]()
+        for (path, stamp) in online where engine.isInFontLibrary(path) {
+            cached[stamp.digest, default: []].append(path)
+        }
         if library == nil, let folder = engine.fontLibrary, let files = try? JoinOffer.files(in: folder) {
             for file in files {
                 let path = folder.appendingPathComponent(file).path
@@ -157,7 +165,11 @@ public struct ActiveIntent: Sendable {
             let keys = styles[path] ?? Set(FontFileReader.faces(atPath: source).map(SharedActivation.key))
             guard !keys.isEmpty else { continue }
             let candidates = library.map { index in Set(keys.flatMap { index.sharedPaths[$0] ?? [] }) } ?? Set(bySize[local.size] ?? [])
-            guard candidates.contains(where: { engine.isInFontLibrary($0) && SharedFontStamp($0, previous: library?.sharedStamps[$0]) == local }) else { continue }
+            let known = cached[local.digest]?.contains { path in
+                guard let attributes = SharedFontStamp.Attributes(path, online: true) else { return false }
+                return online[path]?.attributes.sameVersion(as: attributes) == true
+            } == true
+            guard known || candidates.contains(where: { engine.isInFontLibrary($0) && SharedFontStamp($0, previous: library?.sharedStamps[$0]) == local }) else { continue }
             result[path]?.activeClick = ActiveClick(styles: keys, date: date, stamp: stamp)
         }
         return result
@@ -182,6 +194,19 @@ public struct ActiveIntent: Sendable {
 }
 
 extension ActivationEngine {
+    func followsCopy(_ path: String, records: ActivationRecords) -> Bool {
+        guard !Self.isProtected(path), !isInInactiveFolder(path), !path.hasPrefix(locations.allUsersFonts.path + "/"),
+              records.appFolderOrigins[path] == nil, WatchedFolder.detectAppName(forPath: path) == nil,
+              !appFontFolders.contains(where: { path.hasPrefix($0.path + "/") }) else { return false }
+        if isInsideUserFonts(path) { return true }
+        var watched = false
+        for folder in identityFolders where path.hasPrefix(folder.path + "/") {
+            if folder.appName != nil || WatchedFolder.builtInIDs.contains(folder.id) { return false }
+            watched = true
+        }
+        return watched
+    }
+
     @concurrent public func releaseActive(_ path: String, records: ActivationRecords) async -> SettleResult {
         guard records.pendingOffice == nil, records.temporary[path] == nil, records.unsettled[path] == nil else {
             return SettleResult(records: records, failed: [path])
@@ -219,7 +244,7 @@ extension ActiveFont {
         var found = [String: [ActiveFont]]()
         let active = library.activePaths.union(records.inPlace).union(records.office.keys)
         var missing = [String: Set<String>]()
-        for (path, styles) in library.missingStyles where active.contains(path) {
+        for (path, styles) in library.missingStyles where active.contains(path) && engine.isInFontLibrary(path) {
             for style in styles { missing[style, default: []].insert(path) }
         }
         let names = Set(edits.map { String($0.style.prefix { $0 != "\0" }) })
@@ -229,11 +254,18 @@ extension ActiveFont {
             for face in family.faces {
                 for row in [face] + face.copies.map(\.libraryFace) {
                     let path = row.face.path
-                    guard active.contains(path), !engine.isInFontLibrary(path), !engine.isInInactiveFolder(path) else { continue }
+                    guard active.contains(path), !engine.isInFontLibrary(path), row.app == nil, row.canDeactivate,
+                          row.state.temporaryScope == nil, records.temporary[path] == nil,
+                          engine.followsCopy(path, records: records) else { continue }
                     let key = SharedActivation.key(row.face)
-                    guard let shared = library.sharedPaths[key],
-                          let stamp = SharedFontStamp(records.office[path]?.path ?? path),
-                          shared.contains(where: { library.sharedStamps[$0] == stamp && SharedFontStamp($0, previous: stamp) == stamp }) else { continue }
+                    let shared = (library.sharedPaths[key] ?? []).union(library.unavailableStyles[key] ?? [])
+                    guard !shared.isEmpty, let stamp = SharedFontStamp(records.office[path]?.path ?? path),
+                          shared.contains(where: { other in
+                              if let cached = library.onlineShared[other], let current = SharedFontStamp.Attributes(other, online: true) {
+                                  return cached == stamp && cached.attributes.sameVersion(as: current)
+                              }
+                              return library.sharedStamps[other] == stamp && SharedFontStamp(other, previous: stamp) == stamp
+                          }) else { continue }
                     external[key, default: []].insert(path)
                     localFaces[path, default: []].append(row)
                 }
@@ -243,7 +275,18 @@ extension ActiveFont {
             var paths = library.sharedPaths[edit.style] ?? []
             paths.formUnion(external[edit.style] ?? [])
             if !edit.on { paths.formUnion(missing[edit.style] ?? []) }
-            let turningOffHere = !edit.on && !paths.isDisjoint(with: active)
+            let used = paths.intersection(active)
+            if !edit.on, !used.isEmpty {
+                let permanent = used.filter { records.temporary[$0] == nil }
+                guard permanent.allSatisfy({ records.unsettled[$0] == nil }) else { continue }
+                if permanent.count > 1 {
+                    let stamps = permanent.compactMap { SharedFontStamp(records.office[$0]?.path ?? $0) }
+                    guard stamps.count == permanent.count, Set(stamps).count == 1 else { continue }
+                }
+                for path in permanent { found[path, default: []].append(edit) }
+                if !permanent.isEmpty { continue }
+            }
+            let turningOffHere = !edit.on && !used.isEmpty
             if !turningOffHere && (library.unavailableStyles[edit.style] != nil || !library.unreadShared.isEmpty) { continue }
             let group = groups[edit.style]
             guard let path = edit.path(paths, active: active, chosen: group?.chosen?.path),

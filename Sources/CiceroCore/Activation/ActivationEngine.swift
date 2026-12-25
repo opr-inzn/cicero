@@ -531,7 +531,9 @@ public struct ActivationEngine: Sendable {
     public var fontLibrary: URL?
     public var syncing = false
     public var ownSyncFile: String?
+    var identityFolders: [WatchedFolder] = []
     public mutating func configureLibrary(_ data: UserData) {
+        identityFolders = data.folders
         fontLibrary = data.fontLibrary?.url
         installsIntoFontLibrary = fontLibrary != nil
         forcedOffice = nil

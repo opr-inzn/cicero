@@ -176,6 +176,9 @@ extension ActivationEngine {
                   let original = SharedFontStamp(path) else { throw CocoaError(.fileReadUnknown) }
             let source = Self.url(path)
             if let offer {
+                if offer.identicalOnly == true {
+                    guard former != nil, !isInsideUserFonts(path), offer.matches[path] != nil else { throw CocoaError(.fileReadUnknown) }
+                }
                 let from = former ?? locations.userFonts
                 guard LibraryScanner.isListed(path, in: from, includingHidden: false),
                       offer.matches[path].map({ !active.contains(path) || records.office[$0] == nil }) ?? true else { throw CocoaError(.fileReadUnknown) }
