@@ -487,7 +487,7 @@ public enum ProblemDetector {
         let fontLibrary = context.data.fontLibrary.map { $0.path + "/" }
         for family in context.library.families where family.faces.contains(where: { !$0.otherCopies.isEmpty }) {
             var copies: [(style: FaceID, folder: String)] = []
-            var copyPaths: [(style: FaceID, path: String)] = []
+            var copyPaths: [String] = []
             for face in family.faces {
                 for path in [face.face.path] + face.otherCopies where !ActivationEngine.isProtected(path) {
                     let origin = records.installedCopies[path]
@@ -495,12 +495,12 @@ public enum ProblemDetector {
                     guard origin != nil || (isActive ? records.inPlace.contains(path) || records.temporary[path] != nil : context.isInWatchedFolder(path))
                     else { continue }
                     copies.append((face.id, ((origin ?? path) as NSString).deletingLastPathComponent))
-                    copyPaths.append((face.id, path))
+                    copyPaths.append(path)
                 }
             }
             let placed = CopyChooser.places(of: copies, folders: context.data.folders, locations: context.locations)
             var place: [String: String] = [:]
-            for (copy, spot) in zip(copyPaths, placed) { place[copy.path] = spot.key }
+            for (copy, spot) in zip(copyPaths, placed) { place[copy] = spot.key }
 
             var paths: [String] = []
             var groups: [[String]] = []
@@ -694,7 +694,7 @@ public enum ProblemDetector {
     }
 }
 
-private final class IdenticalCopyCache: @unchecked Sendable {
+private final class IdenticalCopyCache {
     private struct Stamp: Hashable {
         var path: String
         var device: Int32

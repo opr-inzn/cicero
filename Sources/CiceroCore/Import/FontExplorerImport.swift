@@ -400,7 +400,7 @@ private struct Reader {
         var inLibrary: [String] = []
         var absentLibrary: (path: String, files: Int)?
         let libraryIsHere = backupFolder == nil && newLibrary.map { fm.fileExists(atPath: $0) } == true
-        var seenOtherFiles = Set(library.otherFiles)
+        var seenOtherFiles = Set<String>()
         for id in order {
             guard let container = containers[id], !container.isSystem, !container.isCloud else { continue }
             if let newLibrary, container.path.hasPrefix(newLibrary + "/") {
@@ -408,7 +408,6 @@ private struct Reader {
                     missing += 1
                     continue
                 }
-                library.fontFolderCount += 1
                 inLibrary.append(String(container.path.dropFirst(newLibrary.count + 1)))
             } else if fm.fileExists(atPath: container.path) {
                 if seenOtherFiles.insert(container.path).inserted { library.otherFiles.append(container.path) }
@@ -422,7 +421,6 @@ private struct Reader {
             library.bundledFonts = bundled(in: backupFolder, files: inLibrary)
         } else if let newLibrary, !fm.fileExists(atPath: newLibrary), library.fontFolderCount > 0 {
             absentLibrary = (newLibrary, library.fontFolderCount)
-            library.fontFolderCount = 0
             library.fontFolderFiles = []
         }
         if library.fontFolderCount == 0 { library.fontFolder = nil }

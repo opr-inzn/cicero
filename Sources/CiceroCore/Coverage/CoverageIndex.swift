@@ -185,7 +185,6 @@ public final class CoverageIndex: Sendable {
     private static let binaryVersion: UInt32 = 2
     private static let previousBinaryVersion: UInt32 = 1
 
-    @discardableResult
     private func loadIfNeeded(removingOldFile: Bool = true) -> Bool {
         if state.withLock({ $0.loaded }) { return false }
         return loadLock.withLock { _ in
@@ -295,7 +294,6 @@ public final class CoverageIndex: Sendable {
         }
     }
 
-    @discardableResult
     private func write(_ entries: [FaceID: Entry]) -> Bool {
         let signpost = Signposts.library.beginInterval("Save coverage")
         defer { Signposts.library.endInterval("Save coverage", signpost) }
@@ -373,7 +371,6 @@ struct BinaryCacheFiles: Sendable {
         return nil
     }
 
-    @discardableResult
     func write(_ data: Data) -> Bool {
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard (try? data.write(to: file, options: .atomic)) != nil else { return false }

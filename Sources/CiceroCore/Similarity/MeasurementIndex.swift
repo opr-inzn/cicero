@@ -373,7 +373,6 @@ public final class MeasurementIndex: Sendable {
         }
     }
 
-    @discardableResult
     private func write(_ entries: [FaceID: Entry], tagNames: [String]?) -> Bool {
         let signpost = Signposts.library.beginInterval("Save letters")
         defer { Signposts.library.endInterval("Save letters", signpost) }

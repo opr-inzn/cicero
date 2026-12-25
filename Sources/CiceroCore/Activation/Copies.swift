@@ -151,8 +151,9 @@ public enum CopyChooser {
             if choice.isInUse, !becomesPermanent { change.target = nil }
             switches.append(change)
         }
-        let (alsoTurnsOff, _) = affectedStyles(moving: source.choices.map(\.style), leaving: leaving, library: library)
-        return CopySwitchPlan(switches: switches, styles: source.choices.map(\.style), alsoTurnsOff: alsoTurnsOff,
+        let styles = source.choices.map(\.style)
+        let (alsoTurnsOff, _) = affectedStyles(moving: styles, leaving: leaving, library: library)
+        return CopySwitchPlan(switches: switches, styles: styles, alsoTurnsOff: alsoTurnsOff,
                               leavesOtherCopiesOn: leavesOtherCopiesOn)
     }
 
@@ -171,13 +172,8 @@ public enum CopyChooser {
         var locked: [(face: LibraryFace, copies: [FaceCopy])] = []
         var leaving = Set<String>()
         for face in faces {
-            guard !face.state.isActive else {
-                switches.append(CopySwitch(target: face, others: []))
-                styles.append(face)
-                continue
-            }
             let chosen = face.face.path
-            let otherActive = face.copies.filter { $0.state.isActive && records.installedCopies[$0.face.path] != chosen }
+            let otherActive = face.state.isActive ? [] : face.copies.filter { $0.state.isActive && records.installedCopies[$0.face.path] != chosen }
             guard !otherActive.isEmpty else {
                 switches.append(CopySwitch(target: face, others: []))
                 styles.append(face)

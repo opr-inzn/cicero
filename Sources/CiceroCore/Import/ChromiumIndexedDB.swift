@@ -69,7 +69,7 @@ enum ChromiumIndexedDB {
 
     static func blobNumber(_ entry: [UInt8], index: Int) -> Int? {
         var reader = IndexedDBBytes(entry)
-        for position in 0... {
+        for position in 0...1001 {
             guard let isFile = try? reader.byte(), let number = try? reader.varint(), (try? reader.stringWithLength()) != nil else { return nil }
             if position == index { return number }
             if isFile != 0 {
@@ -77,7 +77,6 @@ enum ChromiumIndexedDB {
             } else {
                 guard (try? reader.varint()) != nil else { return nil }
             }
-            if position > 1000 { return nil }
         }
         return nil
     }

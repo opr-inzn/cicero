@@ -426,7 +426,7 @@ private enum SFNTWrapper {
 
         let tables: [(String, Data)] = [
             ("CFF ", cff), ("head", head), ("hhea", hhea), ("hmtx", hmtx), ("maxp", maxp),
-        ].sorted { $0.0 < $1.0 }
+        ]
 
         let count = tables.count
         var out = Data()

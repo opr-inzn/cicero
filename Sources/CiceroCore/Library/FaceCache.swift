@@ -206,10 +206,6 @@ struct ByteReader {
     var offset = 0
     var faceVersion = FaceCache.version
 
-    init(buffer: UnsafeRawBufferPointer) {
-        self.buffer = buffer
-    }
-
     var remaining: Int { buffer.count - offset }
 
     private mutating func take(_ count: Int) throws -> Int {

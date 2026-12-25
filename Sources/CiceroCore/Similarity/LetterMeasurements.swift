@@ -29,10 +29,6 @@ public struct LetterMeasurements: Equatable, Sendable {
         case outline
     }
 
-    init(values: [Float]) {
-        self.values = values
-    }
-
     public subscript(_ measure: Measure) -> Float { values[measure.rawValue] }
 
     private static let fewest = 10

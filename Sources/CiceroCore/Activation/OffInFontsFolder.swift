@@ -358,7 +358,7 @@ extension ActivationEngine {
                 continue
             }
             if destination == locations.userFonts {
-                intoFontsFolder[path] = destination.appendingPathComponent((path as NSString).lastPathComponent, isDirectory: false).path
+                intoFontsFolder[path] = same
                 continue
             }
             let target = Self.uniqueURL(for: (path as NSString).lastPathComponent, in: destination)

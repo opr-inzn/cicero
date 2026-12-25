@@ -3,10 +3,8 @@ import Foundation
 import Synchronization
 
 public struct FontFeatureGroup: Identifiable, Sendable {
-    public enum Kind: Int, Sendable, Comparable {
+    public enum Kind: Sendable, Comparable {
         case stylisticSets, figures, letterCase, ligatures, alternates, spacing, eastAsian, localized, characterVariants
-
-        public static func < (a: Kind, b: Kind) -> Bool { a.rawValue < b.rawValue }
 
         public var name: String {
             switch self {
@@ -45,7 +43,6 @@ public struct FontFeatureGroup: Identifiable, Sendable {
 
             let isOpenType: Bool
             let defaultSetting: FeatureSetting?
-            let otherSettings: Set<FeatureSetting>
             let otherOrderedSettings: [FeatureSetting]
             let otherDefaultSetting: FeatureSetting?
             let otherOwns: [FeatureSetting.Feature]
@@ -97,7 +94,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         public func shown(in settings: [FeatureSetting]) -> String? {
             if let context = figureContext {
                 let mine = chosen(in: settings).setting
-                let other = settings.first { context.otherSettings.contains($0) }
+                let other = settings.first { context.otherOrderedSettings.contains($0) }
                 if let mine, !context.isMasked(mine, by: other, mySettings: self.settings) {
                     return mine.key
                 }
@@ -114,7 +111,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
             if shown(in: settings) == targetID { return false }
             let targetSetting = choices.first { $0.id == targetID }?.setting
             let mine = chosen(in: settings).setting
-            let other = settings.first { context.otherSettings.contains($0) }
+            let other = settings.first { context.otherOrderedSettings.contains($0) }
             return context.drawings[FigureContext.Pair(mine: targetSetting, other: other)]
                 == context.drawings[FigureContext.Pair(mine: mine, other: other)]
         }
@@ -141,9 +138,9 @@ public struct FontFeatureGroup: Identifiable, Sendable {
 
             let mine = self.settings
             let currentSavedA = chosen(in: settings).setting
-            let currentSavedB = settings.first { context.otherSettings.contains($0) }
+            let currentSavedB = settings.first { context.otherOrderedSettings.contains($0) }
             let searchA = search.first { mine.contains($0) }
-            let searchB = search.first { context.otherSettings.contains($0) }
+            let searchB = search.first { context.otherOrderedSettings.contains($0) }
             let beforeA = currentSavedA ?? searchA
             let beforeB = currentSavedB ?? searchB
 
@@ -215,7 +212,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
 
             let hasStale = settings.contains { setting in
                 let isMine = mine.contains(setting) || setting == resting || owns.contains(setting.feature)
-                let isOther = context.otherSettings.contains(setting) || setting == context.otherResting || context.otherOwns.contains(setting.feature)
+                let isOther = context.otherOrderedSettings.contains(setting) || setting == context.otherResting || context.otherOwns.contains(setting.feature)
                 return (isMine && setting != currentSavedA) || (isOther && setting != currentSavedB)
             }
             if !hasStale, saveA == currentSavedA, saveB == currentSavedB {
@@ -223,7 +220,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
             }
             let kept = settings.filter { setting in
                 !mine.contains(setting) && setting != resting && !owns.contains(setting.feature)
-                    && !context.otherSettings.contains(setting) && setting != context.otherResting && !context.otherOwns.contains(setting.feature)
+                    && !context.otherOrderedSettings.contains(setting) && setting != context.otherResting && !context.otherOwns.contains(setting.feature)
             }
             let added = saveB != nil && saveB == currentSavedB
                 ? [saveB, saveA].compactMap { $0 }
@@ -268,7 +265,9 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                         let otTags = FontFileReader.featureTags(CTFontCopyTable(font, CTFontTableTag(kCTFontTableGSUB), []) as Data?)
                             .union(FontFileReader.featureTags(CTFontCopyTable(font, CTFontTableTag(kCTFontTableGPOS), []) as Data?))
                         if otTags.contains("pwid") && !otTags.contains("pkna") {
-                            return AATOption(option, tag: "pwid")
+                            var option = option
+                            option.tag = "pwid"
+                            return option
                         }
                     }
                     return option
@@ -372,12 +371,8 @@ public struct FontFeatureGroup: Identifiable, Sendable {
             let rank = { (choice: Choice, offset: Int) in positionOrder.firstIndex(of: choice.name) ?? positionOrder.count + offset }
             return rank(a.element, a.offset) < rank(b.element, b.offset)
         }.map(\.element)
-        let isInferior = { (choice: Choice) in
-            choice.name == "Inferiors"
-        }
-        let isScientific = { (choice: Choice) in
-            choice.name == "Scientific Inferiors"
-        }
+        let isInferior = { (choice: Choice) in choice.name == "Inferiors" }
+        let isScientific = { (choice: Choice) in choice.name == "Scientific Inferiors" }
         if let inferior = positions.first(where: isInferior)?.setting, let scientific = positions.first(where: isScientific)?.setting,
            draws(face, with: inferior, sameAs: scientific) {
             positions.removeAll(where: isScientific)
@@ -534,8 +529,8 @@ public struct FontFeatureGroup: Identifiable, Sendable {
     private struct AATOption {
         let selector: Int
         let name: String
-        let tag: String?
-        let isDefault: Bool
+        var tag: String?
+        var isDefault: Bool
 
         init?(_ selector: [String: Any]) {
             guard let id = selector[kCTFontFeatureSelectorIdentifierKey as String] as? Int,
@@ -544,20 +539,6 @@ public struct FontFeatureGroup: Identifiable, Sendable {
             self.name = name
             tag = selector[kCTFontOpenTypeFeatureTag as String] as? String
             isDefault = selector[kCTFontFeatureSelectorDefaultKey as String] as? Bool ?? false
-        }
-
-        init(_ option: AATOption, isDefault: Bool) {
-            selector = option.selector
-            name = option.name
-            tag = option.tag
-            self.isDefault = isDefault
-        }
-
-        init(_ option: AATOption, tag: String?) {
-            selector = option.selector
-            name = option.name
-            self.tag = tag
-            isDefault = option.isDefault
         }
     }
 
@@ -647,7 +628,9 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         guard !on.isEmpty, off.keys.allSatisfy({ key in on.contains { $0.selector == key } }) else { return [] }
         return on.map { option in
             guard let offIsDefault = off[option.selector] else { return option }
-            return AATOption(option, isDefault: option.isDefault || !offIsDefault)
+            var option = option
+            option.isDefault = option.isDefault || !offIsDefault
+            return option
         }
     }
 
@@ -942,7 +925,6 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         let styleContext = Control.FigureContext(
             isOpenType: isOpenType,
             defaultSetting: styleDefaultSetting,
-            otherSettings: Set(widthSettings),
             otherOrderedSettings: widthSettings,
             otherDefaultSetting: widthDefaultSetting,
             otherOwns: width.owns,
@@ -955,7 +937,6 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         let widthContext = Control.FigureContext(
             isOpenType: isOpenType,
             defaultSetting: widthDefaultSetting,
-            otherSettings: Set(styleSettings),
             otherOrderedSettings: styleSettings,
             otherDefaultSetting: styleDefaultSetting,
             otherOwns: style.owns,
