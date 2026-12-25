@@ -50,15 +50,28 @@ grep -qx "## $VERSION" CHANGELOG.md || { echo "Add a \"## $VERSION\" section to 
 echo "Releasing Cicero $VERSION, signed by $IDENTITY"
 
 notarize() {
-    local out id
-    out=$(xcrun notarytool submit "$1" --keychain-profile "$PROFILE" --keychain "$NOTARY_KEYCHAIN" --wait 2>&1) || true
-    echo "$out"
-    if ! grep -q "status: Accepted" <<<"$out"; then
-        id=$(sed -n 's/^ *id: //p' <<<"$out" | head -1)
-        [[ -n "$id" ]] && xcrun notarytool log "$id" --keychain-profile "$PROFILE" --keychain "$NOTARY_KEYCHAIN"
-        echo "Notarization of $1 failed." >&2
-        exit 1
-    fi
+    local out try id="" uploaded=""
+    local login=(--keychain-profile "$PROFILE" --keychain "$NOTARY_KEYCHAIN")
+    for try in 1 2 3 4 5; do
+        if [[ -n "$uploaded" ]]; then
+            out=$(xcrun notarytool wait "$id" "${login[@]}" --timeout 5m 2>&1) || true
+        else
+            out=$(xcrun notarytool submit "$1" "${login[@]}" --wait --timeout 5m 2>&1) || true
+            id=$(sed -n 's/^ *id: //p' <<<"$out" | head -1)
+            # notarytool prints the id before the upload, and an id whose upload failed never gets a result.
+            if grep -q "Successfully uploaded file" <<<"$out"; then uploaded=1; fi
+        fi
+        echo "$out"
+        if grep -q "status: Accepted" <<<"$out"; then return; fi
+        if grep -Eq "status: (Invalid|Rejected)" <<<"$out"; then break; fi
+        if [[ $try -lt 5 ]]; then
+            echo "No result from Apple's notary service (try $try of 5). Trying again in $((try * 30)) seconds." >&2
+            sleep $((try * 30))
+        fi
+    done
+    if [[ -n "$id" ]]; then xcrun notarytool log "$id" "${login[@]}" || true; fi
+    echo "Notarization of $1 failed." >&2
+    exit 1
 }
 
 SIGN_IDENTITY="$IDENTITY" ./scripts/build-app.sh
