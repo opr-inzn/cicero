@@ -145,7 +145,7 @@ public final class LibraryContext: @unchecked Sendable {
         var families: [String: [Family]] = [:]
         families.reserveCapacity(library.families.count)
         for family in library.families {
-            // By bytes: “≠” typed as one character or as “=” and a stroke is equal to Swift, but the two fold differently.
+            // By bytes: “↚” as one character or as “←” and a stroke is equal to Swift, but the two fold differently.
             let id = Names.fold(family.id), name = family.name.utf8.elementsEqual(family.id.utf8) ? id : Names.fold(family.name)
             families[id, default: []].append(family)
             if name != id { families[name, default: []].append(family) }
