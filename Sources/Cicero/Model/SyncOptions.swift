@@ -60,7 +60,7 @@ import CiceroCore
         panel.canCreateDirectories = true
         defer { picks += 1 }
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let place = SyncPlace(name: url.lastPathComponent, url: url)
+        let place = SyncPlace(name: SyncPlace.providerName(for: url.path) ?? url.lastPathComponent, url: url)
         manual = place
         select(Row(place: place, library: false, service: false))
         remote = nil
@@ -202,9 +202,9 @@ import CiceroCore
             if let current {
                 let parent = current.deletingLastPathComponent()
                 if on, parent.path != NSHomeDirectory(), parent.path != "/", parent.path != "/Volumes" {
-                    roots.append(SyncPlace(name: parent.lastPathComponent, url: parent))
+                    roots.append(SyncPlace(name: SyncPlace.providerName(for: parent.path) ?? parent.lastPathComponent, url: parent))
                 }
-                if !on && !resume { roots.append(SyncPlace(name: current.lastPathComponent, url: current)) }
+                if !on && !resume { roots.append(SyncPlace(name: SyncPlace.providerName(for: current.path) ?? current.lastPathComponent, url: current)) }
             }
             let found = SyncPlace.libraries(in: roots, limit: 100, local: true)
             let currentPath = current?.resolvingSymlinksInPath().path

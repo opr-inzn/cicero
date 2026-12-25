@@ -51,12 +51,43 @@ public struct SyncPlace: Hashable, Sendable {
         }
     }
 
+    private static let personal = Set(["my drive", "meine ablage", "mi unidad", "mon drive", "il mio drive", "meu drive", "mijn drive", "マイドライブ"])
+    private static let shared = Set(["shared drives", "geteilte ablagen", "unidades compartidas", "drives partagés", "drive condivisi", "drives compartilhados", "gedeelde drives", "共有ドライブ"])
+    private static let computers = Set(["computers", "computer", "ordenadores", "computadoras", "ordinateurs", "computadores", "パソコン"])
+
+    private static func googleFolder(_ root: URL) -> URL? {
+        let folders = directories(root).filter {
+            let name = $0.lastPathComponent.lowercased()
+            return !shared.contains(name) && !computers.contains(name) && FileManager.default.isWritableFile(atPath: $0.path)
+        }.sorted { $0.path < $1.path }
+        return folders.first { personal.contains($0.lastPathComponent.lowercased()) } ?? folders.first
+    }
+
+    private static func accountFolder(_ path: String) -> String? {
+        guard let range = path.range(of: "/Library/CloudStorage/"),
+              let folder = path[range.upperBound...].split(separator: "/").first else { return nil }
+        return String(folder)
+    }
+
+    public static func account(for path: String, among paths: [String]) -> String? {
+        guard let folder = accountFolder(path), let split = folder.firstIndex(of: "-"),
+              let provider = providerName(for: path), ["Google Drive", "OneDrive", "Box"].contains(provider),
+              paths.contains(where: { providerName(for: $0) == provider && accountFolder($0) != folder }) else { return nil }
+        return String(folder[folder.index(after: split)...])
+    }
+
     public static func displayPath(_ path: String, home: String = NSHomeDirectory()) -> String {
         let drive = home + "/Library/Mobile Documents/com~apple~CloudDocs/"
         let storage = home + "/Library/CloudStorage/"
         if path == drive.dropLast() || path == drive { return String(localized: "iCloud Drive") }
         if path.hasPrefix(drive) { return String(localized: "iCloud Drive") + "/" + path.dropFirst(drive.count) }
-        if path.hasPrefix(storage) { return String(path.dropFirst(storage.count)) }
+        if path.hasPrefix(storage) {
+            let relative = path.dropFirst(storage.count)
+            guard let name = providerName(for: path), ["Google Drive", "OneDrive", "Box"].contains(name) else { return String(relative) }
+            var parts = relative.split(separator: "/").dropFirst()
+            if name == "Google Drive", let first = parts.first, personal.contains(first.lowercased()) { parts = parts.dropFirst() }
+            return ([name] + parts.map(String.init)).joined(separator: "/")
+        }
         if path.hasPrefix(home + "/Dropbox/") { return String(path.dropFirst(home.count + 1)) }
         return (path as NSString).abbreviatingWithTildeInPath
     }
@@ -69,9 +100,11 @@ public struct SyncPlace: Hashable, Sendable {
     public static func providerName(for path: String) -> String? {
         if ActivationEngine.cloudService(ofPath: path) == .iCloudDrive { return String(localized: "iCloud Drive") }
         if path.hasPrefix(NSHomeDirectory() + "/Dropbox/") { return "Dropbox" }
-        guard let range = path.range(of: "/Library/CloudStorage/"),
-              let folder = path[range.upperBound...].split(separator: "/").first else { return nil }
-        return ["Dropbox", "Google Drive", "OneDrive", "Box"].first { folder.hasPrefix($0.replacingOccurrences(of: " ", with: "")) }
+        guard let folder = accountFolder(path) else { return nil }
+        return ["Dropbox", "Google Drive", "OneDrive", "Box"].first {
+            let base = $0.replacingOccurrences(of: " ", with: "")
+            return folder == base || folder.hasPrefix(base + "-")
+        }
     }
 
     public static func services(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [Self] {
@@ -82,7 +115,12 @@ public struct SyncPlace: Hashable, Sendable {
         for url in providers where directory(url) {
             let folder = url.lastPathComponent
             let name = providerName(for: url.path) ?? folder
-            places.append(Self(name: places.contains(where: { $0.name == name }) ? folder : name, url: url))
+            if name == "Google Drive" {
+                if let own = googleFolder(url) { places.append(Self(name: name, url: own)) }
+            } else {
+                let duplicate = name == "Dropbox" && places.contains { $0.name == name }
+                places.append(Self(name: duplicate ? folder : name, url: url))
+            }
         }
         return places
     }
@@ -93,6 +131,10 @@ public struct SyncPlace: Hashable, Sendable {
         for place in places {
             if local && !Reachability.isOnLocalDisk(place.url.path) { continue }
             var level = [place.url]
+            let parent = place.url.deletingLastPathComponent()
+            if parent.lastPathComponent.hasPrefix("GoogleDrive-"), parent.deletingLastPathComponent().lastPathComponent == "CloudStorage" {
+                level += directories(parent, local: local).filter { shared.contains($0.lastPathComponent.lowercased()) }
+            }
             var left = depth
             while !level.isEmpty && !Task.isCancelled {
                 var next = [URL]()

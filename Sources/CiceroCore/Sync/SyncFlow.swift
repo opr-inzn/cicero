@@ -317,6 +317,9 @@ extension UserData {
         removalNotice = await service.removalNotice
         missingOnRemoval = await service.missingOnRemoval
         on = await service.enabled
+        if on, SyncPlace.providerName(for: data.fontLibraryPath) != nil, await service.pendingUpload != nil {
+            waitingForUpload = true
+        }
         if on, data.fontLibrary == nil, await service.stop() {
             on = false
             status = .problem(.needsJoin)

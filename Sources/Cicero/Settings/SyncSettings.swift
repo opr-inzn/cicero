@@ -147,11 +147,23 @@ struct SyncSettings: View {
                 }
                 if setup.loaded {
                     LabeledContent {
-                        PopUpPicker(options: setup.rows.map { (title: title($0), value: Optional($0.id)) } + [(title: String(localized: "Another Folder"), value: nil)],
-                                    selection: Binding(get: { setup.selected?.id }, set: { id in
-                                        if let row = setup.rows.first(where: { $0.id == id }) { setup.select(row) } else { setup.choose() }
-                                    }))
-                            .id(setup.picks)
+                        let rows = setup.rows
+                        let paths = rows.map(\.id)
+                        if let selected = setup.selected, paths.contains(where: { SyncPlace.account(for: $0, among: paths) != nil }) {
+                            let items = rows.map { row in
+                                PullDownButton.Item(title: row.library ? SyncPlace.displayPath(row.id) : row.place.name,
+                                                    subtitle: SyncPlace.account(for: row.id, among: paths), checked: row.id == selected.id)
+                            }
+                            PullDownButton(title: selected.place.name, items: items + [.divider, .init(title: String(localized: "Another Folder"))]) { index in
+                                if rows.indices.contains(index) { setup.select(rows[index]) } else { setup.choose() }
+                            }
+                        } else {
+                            PopUpPicker(options: setup.rows.map { (title: title($0), value: Optional($0.id)) } + [(title: String(localized: "Another Folder"), value: nil)],
+                                        selection: Binding(get: { setup.selected?.id }, set: { id in
+                                            if let row = setup.rows.first(where: { $0.id == id }) { setup.select(row) } else { setup.choose() }
+                                        }))
+                                .id(setup.picks)
+                        }
                     } label: {
                         Text("Cicero’s Library")
                         if let row = setup.selected { Text(SyncPlace.displayPath((row.library ? row.place.url : row.folder).path)) }
@@ -254,9 +266,11 @@ struct SyncSettings: View {
             LabeledContent {
                 let rows = alternatives
                 let name = SyncPlace.providerName(for: library.path) ?? library.url.lastPathComponent
-                let current = PullDownButton.Item(title: SyncPlace.displayPath(library.path), checked: true)
+                let paths = [library.path] + rows.map(\.id)
+                let current = PullDownButton.Item(title: SyncPlace.displayPath(library.path), subtitle: SyncPlace.account(for: library.path, among: paths), checked: true)
                 let others = rows.map { row in
-                    PullDownButton.Item(title: SyncPlace.displayPath(row.id), subtitle: row.macs.isEmpty ? nil : row.macs.listed(), enabled: !waiting)
+                    let details = [SyncPlace.account(for: row.id, among: paths), row.macs.isEmpty ? nil : row.macs.listed()].compactMap { $0 }
+                    return PullDownButton.Item(title: SyncPlace.displayPath(row.id), subtitle: details.isEmpty ? nil : details.joined(separator: " · "), enabled: !waiting)
                 }
                 let change = PullDownButton.Item(title: String(localized: "Another Folder"), enabled: !waiting && model.librarySettingsAvailable && problem != .folderMissing)
                 let reveal = PullDownButton.Item(title: String(localized: "Show in Finder"))
