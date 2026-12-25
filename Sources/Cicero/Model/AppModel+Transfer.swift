@@ -220,7 +220,7 @@ extension AppModel {
             alert.informativeText = [alert.informativeText, note].filter { !$0.isEmpty }.joined(separator: " ")
         }
         if let offer, offer.trashCount > 0 {
-            alert.informativeText += " " + (offer.trashCount == 1 ? String(localized: "One identical inactive font goes to the Trash.") : String(localized: "\(offer.trashCount.plain) identical inactive fonts go to the Trash together."))
+            alert.informativeText += " " + (offer.trashCount == 1 ? String(localized: "1 identical inactive font goes to the Trash.") : String(localized: "\(offer.trashCount.plain) identical inactive fonts go to the Trash together."))
         }
         let button = intoLibrary ? String(localized: "Share") : String(localized: "Move to Fonts Folder")
         alert.addButton(withTitle: syncOn ? button : String(localized: "Move"))

@@ -149,20 +149,15 @@ struct SyncSettings: View {
                     LabeledContent {
                         let rows = setup.rows
                         let paths = rows.map(\.id)
-                        if let selected = setup.selected, paths.contains(where: { SyncPlace.account(for: $0, among: paths) != nil }) {
-                            let items = rows.map { row in
-                                PullDownButton.Item(title: row.library ? SyncPlace.displayPath(row.id) : row.place.name,
-                                                    subtitle: SyncPlace.account(for: row.id, among: paths), checked: row.id == selected.id)
-                            }
-                            PullDownButton(title: selected.place.name, items: items + [.divider, .init(title: String(localized: "Another Folder"))]) { index in
-                                if rows.indices.contains(index) { setup.select(rows[index]) } else { setup.choose() }
-                            }
-                        } else {
-                            PopUpPicker(options: setup.rows.map { (title: title($0), value: Optional($0.id)) } + [(title: String(localized: "Another Folder"), value: nil)],
-                                        selection: Binding(get: { setup.selected?.id }, set: { id in
-                                            if let row = setup.rows.first(where: { $0.id == id }) { setup.select(row) } else { setup.choose() }
-                                        }))
-                                .id(setup.picks)
+                        let accounts = paths.contains { SyncPlace.account(for: $0, among: paths) != nil }
+                        let items = rows.map { row in
+                            PullDownButton.Item(title: accounts && row.library ? SyncPlace.displayPath(row.id) : accounts ? row.place.name : title(row),
+                                                subtitle: SyncPlace.account(for: row.id, among: paths), checked: row.id == setup.selected?.id)
+                        }
+                        let another = String(localized: "Another Folder")
+                        let label = setup.selected.map { accounts ? $0.place.name : title($0) } ?? another
+                        PullDownButton(title: label, items: items + [.divider, .init(title: another)]) { index in
+                            if rows.indices.contains(index) { setup.select(rows[index]) } else { setup.choose() }
                         }
                     } label: {
                         Text("Cicero’s Library")
@@ -200,7 +195,8 @@ struct SyncSettings: View {
     @ViewBuilder private var personalFonts: some View {
         let count = setup.pendingFamilies
         let offer = model.data.pendingShare
-        if offer != nil || count > 0 || setup.unreadable || setup.shareSummary != nil {
+        let failures = setup.shareFailures.count
+        if offer != nil || count > 0 || setup.unreadable || failures > 0 {
             Section {
                 LabeledContent {
                     if canDownload && waitingShare {
@@ -215,7 +211,7 @@ struct SyncSettings: View {
                         } else {
                             Button("Pause") { model.pauseSharingFonts() }.disabled(setup.finishingShare)
                         }
-                    } else if count > 0 {
+                    } else if count > 0 || failures > 0 {
                         Button("Details") {
                             model.afterExchange {
                                 guard model.canStartSync, model.syncOn, model.data.pendingShare == nil else { return }
@@ -224,7 +220,10 @@ struct SyncSettings: View {
                         }.disabled(waiting)
                     }
                 } label: {
-                    if count > 0 && offer == nil {
+                    if failures > 0 && offer == nil {
+                        Text(failures == 1 ? String(localized: "1 font couldn’t be shared.") : String(localized: "\(failures.plain) fonts couldn’t be shared."))
+                            .foregroundStyle(.orange)
+                    } else if count > 0 && offer == nil {
                         Text(count == 1 ? String(localized: "1 font is only on this Mac") : String(localized: "\(count.plain) fonts are only on this Mac"))
                     } else { Text("Fonts on this Mac") }
                     if let offer {
@@ -233,9 +232,6 @@ struct SyncSettings: View {
                         else if offer.waiting { Text("Waiting for fonts to download before sharing.") }
                         else { Text("Sharing \(done.plain) of \(offer.total.plain)…") }
                     } else {
-                        if let summary = setup.shareSummary {
-                            Text(summary).foregroundStyle(setup.shareWarning ? Color.orange : Color.secondary)
-                        }
                         if setup.unreadable {
                             Text("Some fonts couldn’t be read. Check the files and try again.").foregroundStyle(.orange)
                         }
@@ -324,11 +320,12 @@ struct SyncSettings: View {
         if problem == nil {
             if !model.failedRegistrations.isEmpty {
                 Section {
-                    Text("Some synced fonts couldn’t be reactivated.")
-                    Button("Try Again") {
-                        for path in model.failedRegistrations { model.versionRetries[path] = nil }
-                        model.failedRegistrations.removeAll()
-                        model.rescanQuietly()
+                    LabeledContent("Some synced fonts couldn’t be reactivated.") {
+                        Button("Try Again") {
+                            for path in model.failedRegistrations { model.versionRetries[path] = nil }
+                            model.failedRegistrations.removeAll()
+                            model.rescanQuietly()
+                        }
                     }
                 }
             }
@@ -363,9 +360,11 @@ struct SyncSettings: View {
         }
         if model.syncOn && !model.versionBlocks.isEmpty {
             Section {
-                Button("Waiting to Update") {
-                    model.selectSidebarItems([.problems])
-                    model.showLibraryWindow()
+                LabeledContent("New versions are waiting") {
+                    Button("Show") {
+                        model.selectSidebarItems([.problems])
+                        model.showLibraryWindow()
+                    }
                 }
             }
         }

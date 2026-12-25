@@ -71,7 +71,7 @@ extension AppModel {
         guard !syncOptions.preparingShare, syncReady else { return false }
         syncOptions.preparingShare = true
         defer { syncOptions.preparingShare = false }
-        syncOptions.shareSummary = nil
+        syncOptions.shareFailures = []
         syncOptions.message = nil
         discardShareOffer()
         let previous = data.fontLibrary?.path
@@ -126,7 +126,7 @@ extension AppModel {
         } else if offer.waiting && offer.maximumTrash > 0 {
             trash = String(localized: "Up to \(offer.maximumTrash.plain) identical inactive fonts may go to the Trash after downloads finish.")
         } else if offer.trashCount > 0 {
-            trash = offer.trashCount == 1 ? String(localized: "One identical inactive font goes to the Trash.") : String(localized: "\(offer.trashCount.plain) identical inactive fonts go to the Trash together.")
+            trash = offer.trashCount == 1 ? String(localized: "1 identical inactive font goes to the Trash.") : String(localized: "\(offer.trashCount.plain) identical inactive fonts go to the Trash together.")
         }
         if !returning, !offer.leftOut.isEmpty { lines.append(String(localized: "Unavailable fonts and unchanged copies of deleted fonts stay on this Mac.")) }
         alert.informativeText = lines.joined(separator: "\n\n")
@@ -176,7 +176,7 @@ extension AppModel {
               choices.offer.former == nil || choices.offer.former == earlierLibrary,
               data.fontLibrary?.url == choices.offer.root, await service.rememberOmissions(reviewed.omissions, library: id),
               syncReady, syncOn, sync.service === service, data.fontLibrary?.url == choices.offer.root, data.pendingShare == nil else { return false }
-        syncOptions.shareSummary = nil
+        syncOptions.shareFailures = []
         syncOptions.message = nil
         syncOptions.countRevision &+= 1
         syncOptions.pendingFamilies = 0
@@ -316,7 +316,7 @@ extension AppModel {
         guard data.pendingShare != nil else { return true }
         if stopping { pauseSharingFonts() }
         syncOptions.finishingShare = true
-        syncOptions.shareSummary = nil
+        syncOptions.shareFailures = []
         syncOptions.message = nil
         defer { syncOptions.finishingShare = false }
         data.pendingShare?.ending = true
@@ -324,7 +324,7 @@ extension AppModel {
         var finished = false
         await enqueued { model in
             guard let pending = model.data.pendingShare, await model.saveSync(),
-                  let count = await model.engine.finishSharing(pending, records: model.data.records),
+                  await model.engine.finishSharing(pending, records: model.data.records) != nil,
                   model.data.pendingShare == pending else { return }
             model.engine.clearTransfer(&model.data.records)
             if let former = pending.former, let id = model.data.shareLocation,
@@ -338,23 +338,21 @@ extension AppModel {
                 return
             }
             let support = model.locations.support
-            let names = await Task.detached(priority: .utility) {
+            let (shared, failures) = await Task.detached(priority: .utility) {
                 pending.forgetCache(in: support)
-                return pending.leftOut.sorted().prefix(5).map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
+                return (pending.sharedFamilies, pending.failures)
             }.value
-            let left = pending.leftOut.count + max(0, pending.movedToTrash - count)
-            var summary = stopping ? String(localized: "Sharing stopped.") + " " : ""
-            if let reused = pending.reusedCount {
-                summary += reused == 1 ? String(localized: "1 font uses the shared library now.") : String(localized: "\(reused.plain) fonts use the shared library now.")
-            } else { summary += String(localized: "Shared \(pending.sharedCount.plain).") }
-            if count > 0 { summary += " " + String(localized: "Moved to the Trash: \(count.plain).") }
-            if left > 0 { summary += " " + String(localized: "Left out: \(left.plain).") }
-            let extra = pending.leftOut.count - 5
-            let list = extra > 0 ? String(localized: "\(names) and \(extra.plain) more") : names
-            model.syncOptions.shareWarning = left > 0
-            model.syncOptions.shareSummary = list.isEmpty ? summary : summary + " " + list
+            model.syncOptions.shareFailures = failures
             await model.syncOptions.countFonts(model)
-            model.showToast(summary)
+            if stopping {
+                model.showToast(String(localized: "Sharing stopped."))
+            } else if shared.count == 1 {
+                model.showToast(String(localized: "\(shared[0]) is shared now."))
+            } else if !shared.isEmpty {
+                model.showToast(String(localized: "\(shared.count.plain) fonts are shared now."))
+            } else if failures.isEmpty {
+                model.showToast(String(localized: "Finished sharing this Mac’s fonts."))
+            }
             finished = true
         }
         if !finished {

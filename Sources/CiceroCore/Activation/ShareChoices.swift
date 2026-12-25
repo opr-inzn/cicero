@@ -12,14 +12,16 @@ public struct ShareChoices: Sendable {
 
     public let rows: [Row]
     public let pendingCount: Int
-    public private(set) var selected: Set<String>
-    public private(set) var selectedCount: Int
+    public private(set) var selected = Set<String>()
+    public private(set) var selectedCount = 0
+    public let hasEarlier: Bool
+    private var copies = [Data: Int]()
     public let offer: JoinOffer
     private let hashes: [String: Data]
 
     public var omissions: [String: Data] { hashes.filter { !selected.contains($0.key) } }
-    public var trashCount: Int { offer.waiting ? 0 : selected.count - Set(selected.compactMap { hashes[$0] }).count }
-    public var maximumTrash: Int { offer.inactiveCount(in: selected) }
+    public private(set) var trashCount = 0
+    public private(set) var maximumTrash = 0
 
     public init(offer: JoinOffer, support: URL, ignored: [String: Data], library: Library? = nil,
                 describe: ((String) -> [(String, String)])? = nil) throws {
@@ -48,7 +50,7 @@ public struct ShareChoices: Sendable {
             try Task.checkCancellation()
             let earlier = offer.former.map { path.hasPrefix($0 + "/") } ?? false
             var faces = describe?(path) ?? known[path] ?? FontNames.fonts(inFiles: [path]).map { ($0.family, $0.style) }
-            if faces.isEmpty { faces = [((path as NSString).lastPathComponent, "")] }
+            if faces.isEmpty { faces = [(String(localized: "Unknown family"), "")] }
             for (name, style) in faces {
                 let key = Key(name: name, earlier: earlier)
                 files[key, default: []].insert(path)
@@ -56,7 +58,7 @@ public struct ShareChoices: Sendable {
                 styles[key, default: []].insert(style)
             }
         }
-        var result = [Row](), selected = Set<String>(), checked = 0
+        var result = [Row]()
         var remaining = paths
         while let first = remaining.popFirst() {
             var group = Set([first]), queue = [first], keys = Set<Key>()
@@ -70,13 +72,9 @@ public struct ShareChoices: Sendable {
             }
             let earlier = offer.former.map { first.hasPrefix($0 + "/") } ?? false
             let omitted = group.filter { ignored[$0] == hashes[$0] }
-            if !earlier && omitted.isEmpty {
-                selected.formUnion(group)
-                checked += 1
-            }
             let names = keys.map(\.name).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
             result.append(Row(id: group.min() ?? first, names: names, styles: keys.reduce(0) { $0 + styles[$1, default: []].count },
-                              earlier: earlier, ignored: omitted.count == group.count, paths: group))
+                              earlier: earlier, ignored: !omitted.isEmpty, paths: group))
         }
         rows = result.sorted {
             if $0.ignored != $1.ignored { return !$0.ignored }
@@ -84,21 +82,31 @@ public struct ShareChoices: Sendable {
             return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
         }
         pendingCount = rows.count { !$0.ignored }
-        self.selected = selected
-        selectedCount = checked
+        hasEarlier = rows.contains(where: \.earlier)
+        for row in rows where !row.ignored && !row.earlier { toggle(row) }
     }
 
     public mutating func toggle(_ row: Row) {
-        if selected.contains(row.id) {
-            selected.subtract(row.paths)
-            selectedCount -= 1
-        } else {
-            selected.formUnion(row.paths)
-            selectedCount += 1
+        let delta = selected.contains(row.id) ? -1 : 1
+        if delta > 0 { selected.formUnion(row.paths) }
+        else { selected.subtract(row.paths) }
+        selectedCount += delta
+        maximumTrash += delta * offer.inactiveCount(in: row.paths)
+        guard !offer.waiting else { return }
+        for path in row.paths {
+            guard let digest = hashes[path] else { continue }
+            let before = copies[digest, default: 0]
+            copies[digest] = before + delta
+            if before > 0 && before + delta > 0 { trashCount += delta }
         }
     }
 
     public func approvedOffer() -> JoinOffer? {
-        selected.isEmpty ? nil : offer.selecting(selected)
+        guard !selected.isEmpty else { return nil }
+        var result = offer.selecting(selected)
+        result.groups = rows.filter { selected.contains($0.id) }.map {
+            JoinOffer.Group(name: $0.names.listed(), paths: $0.paths)
+        }
+        return result
     }
 }

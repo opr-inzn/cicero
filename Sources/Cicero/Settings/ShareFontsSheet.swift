@@ -6,15 +6,27 @@ struct ShareFontsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var choices: ShareChoices?
     @State private var failed = false
+    @State private var empty = false
     @State private var saving = false
     @State private var unavailable = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            Text("Share fonts with your other Macs?").font(.title2.bold())
+            let failures = model.syncOptions.shareFailures
+            if !failures.isEmpty {
+                VersionList {
+                    ForEach(failures.indices, id: \.self) { index in
+                        VStack(alignment: .leading) {
+                            Text(failures[index].name)
+                            Text(failures[index].reason).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                    }
+                }
+            }
             if let choices {
-                let count = choices.rows.count
-                Text(count == 1 ? String(localized: "Share 1 font with your other Macs?") : String(localized: "Share \(count.plain) fonts with your other Macs?"))
-                    .font(.title2.bold())
                 Text("They move to the shared library. Fonts that are on stay on.")
                 VersionList {
                     ForEach(choices.rows) { row in
@@ -22,15 +34,21 @@ struct ShareFontsSheet: View {
                         line(row, checked: choices.selected.contains(row.id))
                     }
                 }
-                if choices.rows.contains(where: \.earlier) {
+                if choices.hasEarlier {
                     Text("Sharing fonts from your earlier library could bring back fonts deleted on your other Macs.")
                 }
                 if choices.selectedCount > 0 {
                     warnings(choices)
                 }
+                if unavailable {
+                    Text("Fonts that can’t be read right now aren’t listed.").font(.callout).foregroundStyle(.secondary)
+                }
+                if choices.offer.hasDeleted {
+                    Text("Fonts you deleted from the shared library aren’t listed.").font(.callout).foregroundStyle(.secondary)
+                }
                 Text("Fonts you leave out stay on this Mac, and Cicero won’t ask about them again.")
                     .font(.callout).foregroundStyle(.secondary)
-            } else if !failed {
+            } else if !failed && !empty {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity)
             }
             if failed {
@@ -106,13 +124,17 @@ struct ShareFontsSheet: View {
                 Text("Up to \(choices.maximumTrash.plain) identical inactive fonts may go to the Trash after downloads finish.")
             }
         } else if choices.trashCount == 1 {
-            Text("One identical inactive font goes to the Trash.")
+            Text("1 identical inactive font goes to the Trash.")
         } else if choices.trashCount > 1 {
             Text("\(choices.trashCount.plain) identical inactive fonts go to the Trash together.")
         }
-        if unavailable || !choices.offer.leftOut.isEmpty {
-            Text("Unavailable fonts and unchanged copies of deleted fonts stay on this Mac.")
-        }
+    }
+
+    private func noFonts() {
+        model.syncOptions.countRevision &+= 1
+        model.syncOptions.pendingFamilies = 0
+        empty = true
+        if model.syncOptions.shareFailures.isEmpty { dismiss() }
     }
 
     private func load() async {
@@ -121,16 +143,31 @@ struct ShareFontsSheet: View {
         let former = model.earlierLibrary
         let id = await JoinOffer.identity(in: root)
         let (offer, unreadable) = await model.shareOffer(root: root, old: former, id: id)
-        guard let offer else { failed = true; return }
+        guard !Task.isCancelled, model.syncOn, model.data.fontLibrary?.url == root, model.earlierLibrary == former else {
+            let support = model.locations.support
+            Task.detached { offer?.forgetCache(in: support) }
+            failed = true
+            return
+        }
+        guard let offer else {
+            if unreadable { failed = true } else { noFonts() }
+            return
+        }
         guard !Task.isCancelled, let id, await model.sync.service?.libraryID == id,
-              let prepared = await model.shareChoices(offer), !prepared.rows.isEmpty,
+              let prepared = await model.shareChoices(offer),
               !Task.isCancelled, model.syncOn, model.data.fontLibrary?.url == root, model.earlierLibrary == former else {
             let support = model.locations.support
             Task.detached { offer.forgetCache(in: support) }
             failed = true
             return
         }
-        unavailable = unreadable
+        guard !prepared.rows.isEmpty else {
+            let support = model.locations.support
+            Task.detached { offer.forgetCache(in: support) }
+            noFonts()
+            return
+        }
+        unavailable = unreadable || model.syncOptions.unreadable
         choices = prepared
     }
 }

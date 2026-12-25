@@ -27,7 +27,7 @@ struct SettingsWindow: View {
             }
             model.syncOptions.delayedBlock = model.transientSyncBlock
         }
-        .onDisappear { model.syncOptions.shareSummary = nil; model.syncOptions.delayedBlock = false }
+        .onDisappear { model.syncOptions.shareFailures = []; model.syncOptions.delayedBlock = false }
         .onChange(of: model.showsSyncSettings, showSyncIfAsked)
         .onChange(of: updates.showsGeneralSettings, showGeneralIfAsked)
         .confirmationDialog(

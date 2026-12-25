@@ -8,6 +8,47 @@ public struct JoinOffer: Codable, Equatable, Sendable {
     public let former: String?
     public private(set) var paths: Set<String>
     public private(set) var readFailure: Bool?
+    struct Group: Codable, Equatable, Sendable {
+        let name: String
+        let paths: Set<String>
+    }
+
+    var groups: [Group]?
+    private var deleted: Set<String>?
+    public var hasDeleted: Bool { deleted?.isEmpty == false }
+    private enum Reason: String, Codable {
+        case activation, locked, duplicate
+    }
+    private var reasons: [String: Reason]?
+    private mutating func note(_ reason: Reason, for path: String) {
+        if reasons == nil { reasons = [:] }
+        reasons?[path] = reason
+    }
+
+    public struct Failure: Sendable {
+        public let name: String
+        public let reason: String
+    }
+
+    public var failedFamilies: [String] { failures.map(\.name) }
+    public var failures: [Failure] {
+        let failed = leftOut.subtracting(deleted ?? [])
+        return groups?.compactMap { group in
+            guard let path = group.paths.first(where: failed.contains) else { return nil }
+            let reason: String = switch reasons?[path] {
+            case .activation: String(localized: "The font’s activation changed.")
+            case .locked: String(localized: "Cicero couldn’t move the original file.")
+            case .duplicate: String(localized: "An identical copy is already in use or would have to go to the Trash.")
+            case nil: String(localized: "The file changed or couldn’t be read.")
+            }
+            return Failure(name: group.name, reason: reason)
+        } ?? []
+    }
+    public var sharedFamilies: [String] {
+        let remaining = leftOut.union(paths)
+        return groups?.compactMap { $0.paths.isDisjoint(with: remaining) ? $0.name : nil } ?? []
+    }
+
     private var skipped: Set<String>?
     private var downloads: Set<String>?
     private var completed: Int?
@@ -109,6 +150,9 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         var pending: [Data: [String]] = [:]
         var sizes = Set<Int64>(), names = Set<String>()
         var excluded = Set<String>(), hashes = [String: Data]()
+        reasons = previous?.reasons
+        groups = previous?.groups
+        deleted = previous?.deleted
         shareID = previous?.shareID
         groupDay = previous?.groupDay
         cacheID = previous?.cacheID ?? UUID()
@@ -138,6 +182,7 @@ public struct JoinOffer: Codable, Equatable, Sendable {
                 if cached?.attributes != stamp.attributes { reads += 1; bytesRead += stamp.size }
             }
             if active.contains(path), pending[stamp.digest]?.contains(where: active.contains) == true {
+                note(.duplicate, for: path)
                 excluded.insert(path)
                 continue
             }
@@ -181,7 +226,12 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         if !waiting {
             for (hash, paths) in pending {
                 let kept = paths.filter { saved[$0] != hash }
-                excluded.formUnion(Set(paths).subtracting(kept))
+                if kept.count != paths.count {
+                    let removed = Set(paths).subtracting(kept)
+                    if deleted == nil { deleted = [] }
+                    deleted?.formUnion(removed)
+                    excluded.formUnion(removed)
+                }
                 pending[hash] = kept
             }
         }
@@ -240,6 +290,7 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         let allowed = Set(approved.matches.keys).union(approved.aliases.keys).subtracting(approved.active)
         let extra = Set(matches.keys).union(aliases.keys).subtracting(active).subtracting(allowed)
         guard !extra.isEmpty else { return }
+        for path in extra { note(.duplicate, for: path) }
         skipped = leftOut.union(extra)
         restrict(to: paths.subtracting(extra))
     }
@@ -248,15 +299,22 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         var next = self
         var omitted = Set<String>()
         for path in paths {
-            guard active.contains(path) == now.contains(path), let current = SharedFontStamp.Attributes(path),
+            guard active.contains(path) == now.contains(path) else {
+                next.note(.activation, for: path)
+                omitted.insert(path)
+                continue
+            }
+            guard let current = SharedFontStamp.Attributes(path),
                   current == sources[path], access(path, R_OK) == 0 else { omitted.insert(path); continue }
             var info = stat()
             guard lstat(path, &info) == 0, info.st_flags & UInt32(UF_IMMUTABLE | UF_APPEND | SF_IMMUTABLE | SF_APPEND) == 0 else {
+                next.note(.locked, for: path)
                 omitted.insert(path)
                 continue
             }
             if let match = matches[path] {
                 if active.contains(path) && (records.office[match] != nil || now.contains(match) || records.temporary[match] != nil) {
+                    next.note(.duplicate, for: path)
                     omitted.insert(path)
                     continue
                 }
@@ -293,6 +351,7 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         var rest = self
         var omitted = batch.leftOut
         for (alias, first) in aliases where omitted.contains(first) { omitted.insert(alias) }
+        rest.reasons = batch.reasons
         rest.skipped = leftOut.union(omitted)
         rest.restrict(to: paths.subtracting(batch.paths).subtracting(omitted))
         for (file, first) in rest.aliases {
@@ -349,6 +408,7 @@ extension JoinOffer {
 
     func selecting(_ selected: Set<String>) -> Self {
         var next = self
+        next.skipped = nil
         next.restrict(to: selected)
         var replacements = [String: String]()
         for (alias, first) in next.aliases.sorted(by: { $0.key < $1.key }) where !selected.contains(first) {

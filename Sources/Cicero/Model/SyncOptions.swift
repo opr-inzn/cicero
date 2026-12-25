@@ -23,8 +23,7 @@ import CiceroCore
     var transferringShare = false
     var finishingShare = false
     var shareProgress = 0
-    var shareSummary: String?
-    var shareWarning = false
+    var shareFailures = [JoinOffer.Failure]()
     var share = true
     var fonts = Set<String>()
     var pendingFamilies = 0

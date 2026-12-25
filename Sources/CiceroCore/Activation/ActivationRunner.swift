@@ -565,10 +565,12 @@ extension ActivationRunner {
                 ? installed.isEmpty && failed.isEmpty ? "" : ActivationEngine.installMessage(placed: installed, failed: failed)
                 : outcome.result.message
             if !retained.isEmpty {
-                let copies = ActivationEngine.message("Copied", "copy", succeeded: retained.count, failed: 0,
-                                                       done: FontNames.describe(FontNames.fonts(inFiles: Array(retained))))
-                let reason = ActivationEngine.message("Moved", "move", succeeded: 0, failed: retained.count)
-                detail = [detail, copies, reason].filter { !$0.isEmpty }.joined(separator: ". ")
+                let families = FontNames.fonts(inFiles: retained.compactMap { placed[$0] }).map(\.family)
+                let names = FontNames.describe(families: families) ?? (retained.count == 1
+                    ? String(localized: "1 font") : String(localized: "\(retained.count.plain) fonts"))
+                let copies = retained.count == 1 ? String(localized: "Copied \(names). The original couldn’t be moved.")
+                    : String(localized: "Copied \(names). The originals couldn’t be moved.")
+                detail = [detail, copies].filter { !$0.isEmpty }.joined(separator: ". ")
             }
             return detail
         }.value
