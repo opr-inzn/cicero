@@ -29,7 +29,7 @@ extension UserData {
         let locationIDs = mergeLocations(other, exists: exists)
         let characterSetIDs = mergeCharacterSets(other, prefersOther)
         let setIDs = mergeSets(other, prefersOther)
-        mergeSmartSets(other, prefersOther, setIDs: setIDs) { rule in
+        let smartIDs = mergeSmartSets(other, prefersOther, setIDs: setIDs) { rule in
             switch rule.field {
             case .set:
                 if let id = UUID(uuidString: rule.value).flatMap({ setIDs[$0] }) { rule.value = id.uuidString }
@@ -52,13 +52,14 @@ extension UserData {
         if joining {
             for (list, order) in other.sidebar.order where SyncState.syncs(order: list) {
                 func mapped(_ key: String) -> String {
-                    guard let dot = key.firstIndex(of: "."), ["set", "sets"].contains(String(key[..<dot])),
-                          let id = UUID(uuidString: String(key[key.index(after: dot)...])), let target = setIDs[id] else { return key }
+                    guard let dot = key.firstIndex(of: "."), ["set", "sets", "smartset"].contains(String(key[..<dot])),
+                          let id = UUID(uuidString: String(key[key.index(after: dot)...])), let target = (key.hasPrefix("smartset.") ? smartIDs : setIDs)[id] else { return key }
                     return String(key[...dot]) + target.uuidString
                 }
                 var seen = Set<String>()
                 let key = mapped(list)
-                sidebar.order[key] = (order.map(mapped) + (sidebar.order[key] ?? [])).filter { seen.insert($0).inserted }
+                let own = sidebar.order[key] ?? [], incoming = order.map(mapped)
+                sidebar.order[key] = (prefersOther ? incoming + own : own + incoming).filter { seen.insert($0).inserted }
             }
         } else {
             mergeOrder(of: other, setIDs: setIDs, before: before)
@@ -242,7 +243,8 @@ extension UserData {
         return ids
     }
 
-    private mutating func mergeSmartSets(_ other: UserData, _ prefersOther: Bool, setIDs: [UUID: UUID], rules change: (inout SmartRule) -> Void) {
+    private mutating func mergeSmartSets(_ other: UserData, _ prefersOther: Bool, setIDs: [UUID: UUID], rules change: (inout SmartRule) -> Void) -> [UUID: UUID] {
+        var mapped = [UUID: UUID]()
         var taken = Set(other.smartSets.map(\.id))
         for smart in other.smartSets {
             var new = smart
@@ -254,11 +256,13 @@ extension UserData {
                 smartSets.append(new)
                 continue
             }
+            mapped[smart.id] = smartSets[index].id
             taken.insert(smartSets[index].id)
             guard prefersOther else { continue }
             new.id = smartSets[index].id
             smartSets[index] = new
         }
+        return mapped
     }
 
     private mutating func mergeOrder(of other: UserData, setIDs: [UUID: UUID], before: UserData) {
