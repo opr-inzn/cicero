@@ -12,7 +12,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if [[ -n "${CICERO_SKIP_VERSION_CHECK:-}" ]]; then
+if [[ "${CICERO_SKIP_VERSION_CHECK:-}" == 1 ]]; then
     echo "Not checking the version against the published one." >&2
     exit 0
 fi
