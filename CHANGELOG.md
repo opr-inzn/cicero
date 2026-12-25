@@ -26,6 +26,7 @@ Each version’s notes here become its release notes on the [releases page](http
 - **Temporary activation by default:** in **Preferences → General**, set **Default activation** to **Temporary**. Fonts you activate then turn off again when Cicero quits. To keep one on, choose **Activate Permanently** (⌥⌘↩).
 - **Undo keeps your later changes:** Undo after deleting a folder or tag keeps what you changed since.
 - **Export several locations:** exporting several locations includes all their styles.
+- **Backups tell you what’s missing:** if some font files are gone when you back up, Cicero says how many it saved.
 - Performance improvements and bug fixes.
 
 ## 0.14.0
