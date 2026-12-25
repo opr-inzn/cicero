@@ -278,6 +278,11 @@ extension AppModel: SyncHost {
     func watchSync() {
         pollSync(activated: false)
         let root = syncOn ? data.fontLibrary?.path : nil
+        let defaults = UserDefaults.standard
+        if let old = defaults.string(forKey: "sync.downloadRoot"), old != root {
+            sharedDownloads.stopped = false
+        }
+        defaults.set(root, forKey: "sync.downloadRoot")
         if recheckRoot != root {
             scannedShared = false
             pendingDownload = nil
