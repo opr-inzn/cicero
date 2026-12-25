@@ -428,11 +428,15 @@ public struct ActivationEngine: Sendable {
                 failed.append(path)
             }
         }
-        if moving { removeOriginals(of: copies) }
-        let message = Self.message(moving ? "Moved" : "Copied", moving ? "move" : "copy", succeeded: copies.count, failed: failed.count,
-                                   done: FontNames.describe(FontNames.fonts(inFiles: copies.map(\.destination))),
+        let completed = moving ? removeOriginals(of: copies) : copies
+        if completed.count != copies.count {
+            let removed = Set(completed.map(\.source))
+            failed += copies.map(\.source).filter { !removed.contains($0) }
+        }
+        let message = Self.message(moving ? "Moved" : "Copied", moving ? "move" : "copy", succeeded: completed.count, failed: failed.count,
+                                   done: FontNames.describe(FontNames.fonts(inFiles: completed.map(\.destination))),
                                    undone: FontNames.describe(FontNames.fonts(inFiles: failed)))
-        var result = ActivationResult(records: records, succeeded: copies.count, failed: failed, message: String(localized: "\(message) into “\(name)”"))
+        var result = ActivationResult(records: records, succeeded: completed.count, failed: failed, message: String(localized: "\(message) into “\(name)”"))
         result.placed = Dictionary(copies.map { ($0.source, $0.destination) }, uniquingKeysWith: { first, _ in first })
         return result
     }
