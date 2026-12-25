@@ -19,7 +19,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 DRY_RUN=
-[[ "${1:-}" == "--dry-run" ]] && DRY_RUN=1
+case "$*" in
+    "") ;;
+    --dry-run) DRY_RUN=1 ;;
+    *) echo "Usage: ./scripts/nightly.sh [--dry-run]" >&2; exit 1 ;;
+esac
 
 [[ "$(git rev-parse --abbrev-ref HEAD)" == main ]] || { echo "Nightlies are built from main." >&2; exit 1; }
 git fetch -q --force --tags origin main
