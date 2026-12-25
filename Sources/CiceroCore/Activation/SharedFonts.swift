@@ -153,6 +153,14 @@ extension ActivationEngine {
         return wishes
     }
 
+    private func restoreSessions(_ backups: [String: URL]) async {
+        for (path, backup) in backups {
+            guard !registrar.isActive(Self.url(path)), let copy = try? SessionCopies(support: locations.support).restore(backup, for: path) else { continue }
+            SessionCopies.pin(path, to: copy)
+            _ = await registrar.register([copy], scope: .session)
+        }
+    }
+
     @concurrent
     public func refreshSharedFiles(_ paths: Set<String>, records: ActivationRecords, scanned: Library? = nil, replacements: Set<String> = [], confirmed: Set<String> = []) async -> (records: ActivationRecords, failed: Set<String>, recheck: Set<String>) {
         guard let fontLibrary else { return (records, [], []) }
@@ -212,11 +220,28 @@ extension ActivationEngine {
         let persistent = records.inPlace.intersection(affected).subtracting(records.office.keys)
         let session = affected.intersection(records.temporary.keys)
         if !persistent.isEmpty { _ = await registrar.unregister(persistent.map(Self.url), scope: .persistent) }
-        if !session.isEmpty { _ = await registrar.unregister(session.map(Self.url), scope: .session) }
-        guard present() else { return (records, [], paths) }
+        var backups = [String: URL]()
+        defer { for url in backups.values { try? FileManager.default.removeItem(at: url) } }
+        for path in session {
+            guard let copy = SessionCopies.copy(of: Self.url(path)) else { continue }
+            let backup = copy.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
+            do {
+                try FileManager.default.copyItem(at: copy, to: backup)
+                backups[path] = backup
+            } catch { recheck.insert(path) }
+        }
+        let releasing = session.subtracting(recheck)
+        if !releasing.isEmpty { recheck.formUnion(await registrar.unregister(releasing.map(Self.url), scope: .session)) }
+        gone.subtract(recheck)
+        changed.subtract(recheck)
+        guard present() else {
+            await restoreSessions(backups)
+            return (records, [], paths)
+        }
         let restore = changed.union(inactive).subtracting(records.office.keys)
         let failed = await registerAndConfirm(Array(records.inPlace.intersection(restore)), scope: .persistent)
         let temporary = await registerAndConfirm(Array(restore.intersection(records.temporary.keys)), scope: .session)
+        if !temporary.isEmpty { await restoreSessions(backups.filter { temporary.contains($0.key) }) }
         guard present() else { return (records, [], paths) }
         for path in gone where !Self.exists(path) {
             if let copy = updated.office[path], copy.owns(copy.path) {
