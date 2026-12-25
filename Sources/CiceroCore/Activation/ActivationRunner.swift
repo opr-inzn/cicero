@@ -326,17 +326,30 @@ extension ActivationRunner {
         var result = ActivationResult(records: current().records, succeeded: done.count, failed: settled.failed.sorted(), message: settled.message)
         guard outcome.saved else { return result }
         result.switched = plan.switched
+        var separate = plan.separate
+        if on, engine.installsIntoFontLibrary, !separate.isEmpty {
+            let parked = Set(separate.map(\.face.path).filter { before.appFolderOrigins[$0] == nil && engine.isInInactiveFolder($0) })
+            if !parked.isEmpty {
+                separate.removeAll { parked.contains($0.face.path) }
+                let moved = await install(parked.sorted(), moving: true, store: store, engine: engine, current: current, publish: publish)
+                result.records = moved.records
+                result.succeeded += moved.succeeded
+                result.failed += moved.failed
+                result.placed = moved.placed
+                result.message = [result.message, moved.message].filter { !$0.isEmpty }.joined(separator: ". ")
+            }
+        }
         for (path, origin) in plan.origins { result.records.installedCopies[path] = origin }
-        if !plan.separate.isEmpty {
-            let other = on ? await engine.activate(plan.separate, method: .inPlace, records: result.records)
-                : await engine.deactivate(plan.separate, records: result.records)
+        if !separate.isEmpty {
+            let other = on ? await engine.activate(separate, method: .inPlace, records: result.records)
+                : await engine.deactivate(separate, records: result.records)
             result.records = other.records
             result.succeeded += other.succeeded
             result.failed += other.failed
             result.keptNote = other.keptNote
             if result.message.isEmpty { result.message = other.message }
         }
-        if result.failed.isEmpty && settled.message.isEmpty {
+        if result.failed.isEmpty && settled.message.isEmpty && result.placed.isEmpty {
             if let names = FontNames.describe(named ?? faces) {
                 result.message = on ? String(localized: "\(names) activated") : String(localized: "\(names) deactivated")
             } else {
@@ -354,7 +367,8 @@ extension ActivationEngine {
         for face in faces where !face.isAdobeFonts {
             let path = face.face.path
             let moved = records.appFolderOrigins[path] != nil
-            if on ? moved : ((face.app != nil && !moved) || face.state.temporaryScope != nil) {
+            let parked = on && isInInactiveFolder(path) && !records.inPlace.contains(path) && records.temporary[path] == nil
+            if on ? (moved || parked) : ((face.app != nil && !moved) || face.state.temporaryScope != nil) {
                 separate.append(face)
             } else { permanent.append(face) }
         }

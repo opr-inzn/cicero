@@ -59,7 +59,7 @@ A backup doesn’t hold settings that belong to one Mac: the appearance, **Open 
 
 ## Restore a backup
 
-Cicero saves your previous setup as **Before Update** in Backups before switching to format 6, which Cicero 0.14.0 can open read-only.
+Before Cicero saves your library in the new way for the first time, it keeps your previous setup as **Before Update** in Backups. This is a setup file (`.json`). **Restore Library** only opens `.cicerobackup` files. Cicero 0.14.0 can then open your library but can’t change it.
 
 1. Choose **File → Restore Library**, or click **Restore** next to **Library**, under **Maintenance** in **Preferences → General**.
 2. Choose a `.cicerobackup` file.
