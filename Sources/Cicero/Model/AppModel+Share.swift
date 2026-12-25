@@ -15,20 +15,14 @@ extension AppModel {
         }
     }
 
-    func prepareShare(in root: URL, joining: Bool) async -> Bool {
-        guard !syncOptions.preparingShare, syncReady else { return false }
-        syncOptions.preparingShare = true
-        defer { syncOptions.preparingShare = false }
-        syncOptions.shareSummary = nil
-        syncOptions.message = nil
-        discardShareOffer()
-        let previous = data.fontLibrary?.path
-        let old = joining ? (syncOn ? nil : previous) : data.shareLocation.flatMap { id in data.folders.first { $0.id == id }?.path }
-        let active = shareActive, locations = locations, engine = engine, current = library
-        let copies = Set(data.records.office.values.map(\.path))
-        let known = await sync.service?.libraryID
-        let id = await JoinOffer.identity(in: root)
-        let result = await Task.detached(priority: .utility) { () -> JoinOffer? in
+    var earlierLibrary: String? {
+        data.shareLocation.flatMap { id in data.folders.first { $0.id == id }?.path }
+    }
+
+    func shareSources(root: URL, old: String?) async -> (Set<String>, String?, Bool) {
+        let locations = locations, copies = Set(data.records.office.values.map(\.path))
+        return await Task.detached(priority: .utility) {
+            var unreadable = false
             let former = old.flatMap { path -> String? in
                 let url = URL(fileURLWithPath: path, isDirectory: true)
                 guard !SyncPlace.sameFolder(root, url), !SyncPlace.isShared(url, ownFile: nil) else { return nil }
@@ -38,11 +32,31 @@ extension AppModel {
             for path in [locations.userFonts.path, former].compactMap({ $0 }) {
                 let folder = URL(fileURLWithPath: path, isDirectory: true)
                 guard !SyncPlace.sameFolder(folder, root) else { continue }
-                let visible = (try? JoinOffer.files(in: folder, local: true)) ?? []
+                guard FileManager.default.fileExists(atPath: path) else { continue }
+                guard let visible = try? JoinOffer.files(in: folder, local: true) else { unreadable = true; continue }
                 paths.formUnion(visible.map { folder.appendingPathComponent($0).path }.filter {
                     !copies.contains($0) && !locations.isInInactiveFolder($0)
                 })
             }
+            return (paths, former, unreadable)
+        }.value
+    }
+
+    func prepareShare(in root: URL, joining: Bool) async -> Bool {
+        guard !syncOptions.preparingShare, syncReady else { return false }
+        syncOptions.preparingShare = true
+        defer { syncOptions.preparingShare = false }
+        syncOptions.shareSummary = nil
+        syncOptions.message = nil
+        discardShareOffer()
+        let previous = data.fontLibrary?.path
+        let old = joining ? (syncOn ? nil : previous) : earlierLibrary
+        let active = shareActive, locations = locations, engine = engine, current = library
+        let sources = await shareSources(root: root, old: old)
+        let known = await sync.service?.libraryID
+        let id = await JoinOffer.identity(in: root)
+        let result = await Task.detached(priority: .utility) { () -> JoinOffer? in
+            let (paths, former, _) = sources
             guard !paths.isEmpty else { return nil }
             let on = active.union(paths.filter { engine.isOn($0) })
             return try? JoinOffer(paths: paths, former: former, root: root, active: on, library: current, support: locations.support, libraryID: id)
@@ -255,13 +269,14 @@ extension AppModel {
                 return pending.leftOut.sorted().prefix(5).map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
             }.value
             let left = pending.leftOut.count + max(0, pending.movedToTrash - count)
-            var summary = String(localized: "Shared \(pending.sharedCount.plain).")
+            var summary = (stopping ? String(localized: "Sharing stopped.") + " " : "") + String(localized: "Shared \(pending.sharedCount.plain).")
             if count > 0 { summary += " " + String(localized: "Moved to the Trash: \(count.plain).") }
             if left > 0 { summary += " " + String(localized: "Left out: \(left.plain).") }
             let extra = pending.leftOut.count - 5
             let list = extra > 0 ? String(localized: "\(names) and \(extra.plain) more") : names
             model.syncOptions.shareWarning = left > 0
             model.syncOptions.shareSummary = list.isEmpty ? summary : summary + " " + list
+            await model.syncOptions.countFonts(model)
             model.showToast(summary)
             finished = true
         }

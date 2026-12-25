@@ -307,7 +307,7 @@ struct LibrarySettingsRow: View {
             Button(String(localized: "Change")) {
                 model.afterExchange { if model.syncOn { changingLibrary = true } else { model.changeFontLibrary() } }
             }
-            .disabled(model.syncOptions.working != nil || model.sync.question != nil || model.waitingForLibrary != nil || model.job != nil || model.sync.controlsBusy || !model.librarySettingsAvailable)
+            .disabled(!model.syncControlsAvailable || !model.librarySettingsAvailable)
             .alert(String(localized: "Change Cicero’s Library?"), isPresented: $changingLibrary) {
                 Button(String(localized: "Move for All Macs")) { model.afterExchange { model.changeFontLibrary(sharedMove: true) } }
                 Button(String(localized: "Leave Sync on This Mac")) { model.afterExchange { model.changeFontLibrary(copy: true) } }

@@ -139,7 +139,7 @@ struct VersionSections: View {
             }
             if !unused.isEmpty {
                 heading("Unused Versions", "You chose another version of these fonts. They stay in the shared library until you move them to the Trash on all your Macs.") {
-                    if query.isEmpty { Button("Move All to Trash") { sheet = .trash(unused.flatMap(\.rows).flatMap(\.items), model.decisions.choices) }.disabled(!model.canTrashVersions).help("Available once your choice is uploaded.") }
+                    if query.isEmpty { Button("Move All to Trash") { sheet = .trash(unused.flatMap(\.rows).flatMap(\.items), model.decisions.choices) }.disabled(!model.canTrashVersions).help(model.canTrashVersions ? Text("") : Text("Available once your choice is uploaded.")) }
                 }
                 table(unused, unused: true)
             }
@@ -169,7 +169,7 @@ struct VersionSections: View {
             version.frame(width: widths[.version], alignment: .leading)
             modified.frame(width: widths[.modified], alignment: .leading)
             detail.frame(width: widths[.details], alignment: .leading)
-            action.frame(width: (widths[.actions] ?? 92) - ConflictColumn.spacing, alignment: .trailing)
+            action.frame(maxWidth: .infinity, alignment: .trailing)
         }
         .lineLimit(1)
         .padding(.horizontal, ConflictColumn.inset)
@@ -197,7 +197,7 @@ struct VersionSections: View {
                     .padding(.horizontal, ConflictColumn.inset)
                     .padding(.top, 14)
                     .padding(.bottom, 5)
-                    ForEach(Array(family.rows.enumerated()), id: \.offset) { index, row in
+                    ForEach(Array(family.rows.enumerated()), id: \.element.id) { index, row in
                         line(row, unused: unused)
                             .frame(minHeight: 26)
                             .background { ListRowBackground(isSelected: false, isStriped: index % 2 == 1, joinsAbove: false, joinsBelow: false) }

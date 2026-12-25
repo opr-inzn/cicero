@@ -21,7 +21,13 @@ struct SettingsWindow: View {
             showGeneralIfAsked()
             showSyncIfAsked()
         }
-        .onDisappear { model.syncOptions.shareSummary = nil }
+        .task(id: model.transientSyncBlock) {
+            if model.transientSyncBlock {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            }
+            model.syncOptions.delayedBlock = model.transientSyncBlock
+        }
+        .onDisappear { model.syncOptions.shareSummary = nil; model.syncOptions.delayedBlock = false }
         .onChange(of: model.showsSyncSettings, showSyncIfAsked)
         .onChange(of: updates.showsGeneralSettings, showGeneralIfAsked)
         .confirmationDialog(

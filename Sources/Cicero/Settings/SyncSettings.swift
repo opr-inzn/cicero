@@ -88,7 +88,7 @@ struct SyncSettings: View {
             Section {
                 LabeledContent {
                     Button(setup.selected?.library == true ? String(localized: "Join") : String(localized: "Turn On")) {
-                        if let row = setup.selected { setup.begin(row, on: model) }
+                        if let row = setup.selected { model.afterExchange { setup.begin(row, on: model) } }
                     }
                     .disabled(waiting || !setup.loaded || setup.selected == nil || setup.selected?.library != true && !setup.counted)
                 } label: {
@@ -168,12 +168,17 @@ struct SyncSettings: View {
                 Text("Fonts on this Mac")
                 if let offer {
                     let done = min(offer.total, max(offer.done, setup.shareProgress))
-                    if offer.paused { Text("Paused at \(done.plain) of \(offer.total.plain)") }
+                    if offer.paused { Text("Paused at \(offer.done.plain) of \(offer.total.plain)") }
                     else if offer.waiting { Text("Waiting for fonts to download before sharing.") }
                     else { Text("Sharing \(done.plain) of \(offer.total.plain)…") }
                 } else {
                     if let summary = setup.shareSummary {
                         Text(summary).foregroundStyle(setup.shareWarning ? Color.orange : Color.secondary)
+                    }
+                    if count > 0, setup.formerCount == count {
+                        Text(count == 1 ? String(localized: "1 font in your earlier Cicero Library isn’t synced yet.") : String(localized: "\(count.plain) fonts in your earlier Cicero Library aren’t synced yet."))
+                    } else if setup.formerCount > 0 {
+                        Text("\(count.plain) fonts on this Mac aren’t synced yet.")
                     } else if count > 0 {
                         Text(count == 1 ? String(localized: "1 font in your Fonts folder isn’t synced yet.") : String(localized: "\(count.plain) fonts in your Fonts folder aren’t synced yet."))
                     }

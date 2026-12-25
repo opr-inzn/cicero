@@ -29,6 +29,9 @@ import CiceroCore
     var fonts = Set<String>()
     var counted = false
     var unreadable = false
+    var formerCount = 0
+    var delayedBlock = false
+    var pendingClick = false
     @ObservationIgnored private var search: Task<Void, Never>?
     private var remote: Row?
     private(set) var cancelCheck: (() -> Void)?
@@ -65,11 +68,20 @@ import CiceroCore
     func countFonts(_ model: AppModel) async {
         if !model.syncOn { counted = false }
         guard model.hasScanned else { return }
-        let paths = await model.personalFonts()
-        guard !Task.isCancelled else { return }
-        let prefix = model.locations.userFonts.path + "/"
-        unreadable = model.library.unreadableFiles.contains { $0.hasPrefix(prefix) }
-        fonts = paths
+        if model.syncOn, let root = model.data.fontLibrary?.url {
+            let (paths, former, failed) = await model.shareSources(root: root, old: model.earlierLibrary)
+            guard !Task.isCancelled, model.syncOn, model.data.fontLibrary?.url == root else { return }
+            let prefix = model.locations.userFonts.path + "/"
+            unreadable = failed || model.library.unreadableFiles.contains { path in
+                path.hasPrefix(prefix) || former.map { path.hasPrefix($0 + "/") } == true
+            }
+            formerCount = former.map { folder in paths.count { $0.hasPrefix(folder + "/") } } ?? 0
+            fonts = paths
+        } else {
+            let paths = await model.personalFonts()
+            guard !Task.isCancelled, !model.syncOn else { return }
+            fonts = paths
+        }
         counted = true
     }
 
@@ -340,20 +352,33 @@ import CiceroCore
 }
 
 extension AppModel {
-    var canStartSync: Bool { syncControlsAvailable && !syncBusy }
-
-    func afterExchange(_ action: @escaping @MainActor () -> Void) {
-        guard syncBusy else { action(); return }
-        guard !sync.controlsBusy else { return }
-        let current = data.fontLibrary, on = syncOn
-        Task {
-            await sync.waitForExchange()
-            guard current == data.fontLibrary, on == syncOn, !syncBusy, sync.question == nil, syncOptions.working == nil else { return }
-            action()
-        }
+    var transientSyncBlock: Bool {
+        !syncReady || syncBusy || job != nil || isWorking || trashPlan != nil
     }
 
     var syncControlsAvailable: Bool {
-        syncReady && !syncOptions.preparingShare && !sync.controlsBusy && job == nil && !isWorking && trashPlan == nil && waitingForLibrary == nil && sync.question == nil
+        !syncOptions.delayedBlock && !syncOptions.preparingShare && syncOptions.working == nil &&
+            sync.question == nil && waitingForLibrary == nil && !sync.controlsBusy
+    }
+
+    var canStartSync: Bool {
+        !transientSyncBlock && !syncOptions.preparingShare && waitingForLibrary == nil && sync.question == nil
+    }
+
+    func afterExchange(_ action: @escaping @MainActor () -> Void) {
+        guard !syncOptions.pendingClick, syncControlsAvailable else { return }
+        guard transientSyncBlock else { action(); return }
+        let current = data.fontLibrary, on = syncOn, status = syncStatus
+        syncOptions.pendingClick = true
+        Task {
+            defer { syncOptions.pendingClick = false }
+            while transientSyncBlock {
+                if sync.question != nil || syncOptions.working != nil { return }
+                if syncBusy && !sync.controlsBusy { await sync.waitForExchange() }
+                else { try? await Task.sleep(for: .milliseconds(40)) }
+            }
+            guard current == data.fontLibrary, on == syncOn, syncStatus == status, canStartSync, syncOptions.working == nil else { return }
+            action()
+        }
     }
 }
