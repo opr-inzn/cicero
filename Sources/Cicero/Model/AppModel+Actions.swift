@@ -162,7 +162,11 @@ extension AppModel {
     }
 
     func runWantedDeactivation(_ faces: [LibraryFace]) async -> ActivationResult {
-        await ActivationRunner.change(faces, on: false, store: store, engine: engine, current: { self.data }, publish: publishActivation)
+        let keys = Set(faces.map { SharedActivation.key($0.face) })
+        if !data.records.sharedActivations.isEmpty {
+            data.records.sharedActivations = data.records.sharedActivations.filter { $0.value.faces.isDisjoint(with: keys) }
+        }
+        return await ActivationRunner.change(faces, on: false, store: store, engine: engine, current: { self.data }, publish: publishActivation)
     }
 
     func runWantedSwitch(_ switches: [CopySwitch], trashingCopies: Bool, temporarily: Bool = false) async -> ActivationResult {
@@ -1147,6 +1151,9 @@ extension AppModel {
             let result = await ActivationRunner.moveToTrash(plan, store: model.store, engine: model.engine,
                                                              current: { model.data }, publish: model.publishActivation)
             if result.failed.isEmpty && !model.store.isReadOnly {
+                for path in plan.paths where model.data.records.sharedActivations[path] != nil {
+                    model.data.records.sharedActivations[path] = nil
+                }
                 model.data.forgetTrashed(before.removedFamilies, keeping: before.keeping)
                 model.selectedIDs.subtract(plan.removedFamilies)
                 if let open = model.openFamilyID, plan.removedFamilies.contains(open) { model.openFamilyID = nil }

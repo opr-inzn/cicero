@@ -236,6 +236,10 @@ extension ActivationEngine {
                     continue
                 }
             }
+            if syncing, var memory = updated.sharedActivations[path] {
+                memory.until = Date().addingTimeInterval(86400)
+                updated.sharedActivations[path] = memory
+            }
             updated.office[path] = nil
             updated.inPlace.remove(path)
             updated.temporary[path] = nil
@@ -285,5 +289,50 @@ public struct SharedDownloads {
 
     public static func needsPermission(bytes: Int64, free: Int64) -> Bool {
         free - bytes < 1_000_000_000 || bytes > 100_000_000 && free - bytes < 10_000_000_000
+    }
+}
+
+
+public struct SharedActivation: Codable, Equatable, Sendable {
+    public let faces: Set<String>
+    public let temporary: TemporaryRecord?
+    public var until: Date
+    public var excluded: Set<String>?
+
+    public init(faces: Set<String>, temporary: TemporaryRecord?, until: Date) {
+        self.faces = faces
+        self.temporary = temporary
+        self.until = until
+    }
+
+    public func matching(_ candidates: [String: Set<String>], at date: Date) -> String? {
+        guard until > date, !faces.isEmpty else { return nil }
+        let matches = candidates.filter { $0.value == faces && excluded?.contains($0.key) != true }
+        return matches.count == 1 ? matches.keys.first : nil
+    }
+
+    public static func key(_ face: FontFace) -> String {
+        face.familyName + "\0" + face.postScriptName
+    }
+
+    @concurrent public static func index(_ library: Library, under root: String) async -> [Set<String>: [String: Set<String>]] {
+        var names: [String: Set<String>] = [:]
+        for family in library.families {
+            for item in family.faces {
+                for face in [item.face] + item.copies.map(\.face) where face.path.hasPrefix(root + "/") && library.scannedSharedFile(face.path) {
+                    names[face.path, default: []].insert(key(face))
+                }
+            }
+        }
+        var result: [Set<String>: [String: Set<String>]] = [:]
+        for (path, faces) in names { result[faces, default: [:]][path] = faces }
+        return result
+    }
+
+    @concurrent public func verified(_ path: String, in library: Library) async -> [LibraryFace] {
+        guard let stamp = library.sharedStamps[path], SharedFontStamp(path, previous: stamp) == stamp else { return [] }
+        let loaded = FontFileReader.faces(atPath: path)
+        guard Set(loaded.map(Self.key)) == faces, SharedFontStamp(path, previous: stamp) == stamp else { return [] }
+        return loaded.map { LibraryFace(face: $0, state: .inactive) }
     }
 }

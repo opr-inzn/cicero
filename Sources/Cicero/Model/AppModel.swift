@@ -161,6 +161,7 @@ final class AppModel {
     var failedRegistrations = Set<String>()
     @ObservationIgnored var recheckRoot: String?
     var deferredReplacements = Set<String>()
+    @ObservationIgnored var sharedSession = Set<String>()
     @ObservationIgnored var sharedWait = SharedFileWait()
     @ObservationIgnored var sharedScan = 0
     @ObservationIgnored var sharedRecheck: Task<Void, Never>?

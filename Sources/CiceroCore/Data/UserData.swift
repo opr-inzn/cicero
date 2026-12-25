@@ -857,7 +857,7 @@ public struct UnsettledEntry: Codable, Equatable, Sendable {
 
 public struct ActivationRecords: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
-        case installedCopies, office, transfer, inPlace, copiedSources, temporary, appFolderOrigins, unsettled, officePreference, pendingOffice
+        case installedCopies, office, transfer, sharedActivations, inPlace, copiedSources, temporary, appFolderOrigins, unsettled, officePreference, pendingOffice
     }
 
     public var installedCopies: [String: String] = [:]
@@ -865,6 +865,7 @@ public struct ActivationRecords: Codable, Equatable, Sendable {
     var transfer: UUID?
     public var inPlace: Set<String> = []
     public var copiedSources: Set<String>?
+    public var sharedActivations: [String: SharedActivation] = [:]
     public var temporary: [String: TemporaryRecord] = [:]
     public var appFolderOrigins: [String: String] = [:]
     public var officePreference: Bool?
@@ -880,6 +881,7 @@ public struct ActivationRecords: Codable, Equatable, Sendable {
         transfer = try c.decodeIfPresent(UUID.self, forKey: .transfer)
         inPlace = try c.decodeIfPresent(Set<String>.self, forKey: .inPlace) ?? []
         copiedSources = try c.decodeIfPresent(Set<String>.self, forKey: .copiedSources)?.intersection(inPlace)
+        sharedActivations = try c.decodeIfPresent([String: SharedActivation].self, forKey: .sharedActivations) ?? [:]
         temporary = try c.decodeIfPresent([String: TemporaryRecord].self, forKey: .temporary) ?? [:]
         appFolderOrigins = try c.decodeIfPresent([String: String].self, forKey: .appFolderOrigins) ?? [:]
         officePreference = try c.decodeIfPresent(Bool.self, forKey: .officePreference)
@@ -894,6 +896,7 @@ public struct ActivationRecords: Codable, Equatable, Sendable {
         try c.encodeIfPresent(transfer, forKey: .transfer)
         try c.encode(inPlace, forKey: .inPlace)
         try c.encodeIfPresent(copiedSources, forKey: .copiedSources)
+        if !sharedActivations.isEmpty { try c.encode(sharedActivations, forKey: .sharedActivations) }
         try c.encode(temporary, forKey: .temporary)
         try c.encode(appFolderOrigins, forKey: .appFolderOrigins)
         try c.encodeIfPresent(officePreference, forKey: .officePreference)

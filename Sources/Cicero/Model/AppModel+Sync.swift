@@ -23,7 +23,7 @@ extension AppModel: SyncHost {
     var syncIndicator: SyncFlow.Indicator? {
         let state = sync.indicator(waiting: waitingForLibrary != nil)
         if syncOn, !failedRegistrations.isEmpty { return .problem }
-        if syncOn, state == .synced, !scannedShared || isShowingPart || !deferredReplacements.isEmpty { return .syncing }
+        if syncOn, state == .synced, !scannedShared || isShowingPart || !deferredReplacements.isEmpty || data.records.sharedActivations.values.contains(where: { $0.until != .distantFuture && $0.until > Date() }) { return .syncing }
         guard syncOn, state != .problem, !unreadFonts.isEmpty else { return state }
         return sharedDownloads.stopped || sharedFailure != nil || (!normalNetwork && !sharedManual) ? .fonts : .syncing
     }
@@ -93,6 +93,81 @@ extension AppModel: SyncHost {
         }
     }
 
+    private func rememberSharedFonts(_ new: Library, root: String, active: Set<String>, missing: Set<String>) {
+        guard syncOn, syncReady else { return }
+        var memory = data.records.sharedActivations.filter { path, item in
+            path.hasPrefix(root + "/") && (item.until == .distantFuture ? active.contains(path) : item.until > Date() && (item.temporary == nil || sharedSession.contains(path)))
+        }
+        let needed = active.filter { path in
+            path.hasPrefix(root + "/") && (memory[path] == nil || memory[path]?.temporary != data.records.temporary[path] || new.replaced(path, since: library))
+        }
+        if !needed.isEmpty {
+            for path in needed { memory[path] = nil }
+            var names: [String: Set<String>] = [:]
+            for source in [new, library] {
+                for family in source.families {
+                    for item in family.faces {
+                        for face in [item.face] + item.copies.map(\.face) where needed.contains(face.path) && memory[face.path] == nil {
+                            names[face.path, default: []].insert(SharedActivation.key(face))
+                        }
+                    }
+                }
+                for (path, faces) in names {
+                    let temporary = data.records.temporary[path]
+                    if let temporary, temporary.scope != .untilQuit { continue }
+                    memory[path] = SharedActivation(faces: faces, temporary: temporary, until: .distantFuture)
+                    if temporary != nil { sharedSession.insert(path) }
+                }
+            }
+        }
+        let newlyMissing = missing.filter { memory[$0] != nil && memory[$0]?.excluded == nil }
+        if !newlyMissing.isEmpty {
+            var copies: [String: Set<String>] = [:]
+            for family in library.families {
+                for item in family.faces {
+                    for face in [item.face] + item.copies.map(\.face) where face.path.hasPrefix(root + "/") {
+                        copies[SharedActivation.key(face), default: []].insert(face.path)
+                    }
+                }
+            }
+            for path in newlyMissing {
+                guard let names = memory[path]?.faces else { continue }
+                memory[path]?.excluded = Set(names.flatMap { copies[$0] ?? [] }).subtracting([path])
+            }
+        }
+        if memory != data.records.sharedActivations { data.records.sharedActivations = memory }
+        sharedSession.formIntersection(memory.keys)
+    }
+
+    private func restoreSharedFonts(_ new: Library, root: String, scan: Int) async {
+        let waiting = data.records.sharedActivations.filter { $0.value.until != .distantFuture }
+        guard syncOn, !waiting.isEmpty else { return }
+        let index = await SharedActivation.index(new, under: root)
+        let counts = Dictionary(grouping: waiting.values, by: \.faces)
+        for (old, item) in waiting {
+            guard counts[item.faces]?.count == 1, let path = item.matching(index[item.faces] ?? [:], at: Date()) else { continue }
+            let faces = await item.verified(path, in: new)
+            guard !faces.isEmpty, sharedScan == scan, syncOn, data.fontLibrary?.path == root,
+                  data.records.sharedActivations[old] == item else { continue }
+            if !data.records.inPlace.contains(path), data.records.temporary[path] == nil, !new.activePaths.contains(path) {
+                let result = if item.temporary != nil {
+                    await engine.activateTemporarily(faces, records: data.records)
+                } else {
+                    await runWantedActivation(faces)
+                }
+                guard result.failed.isEmpty, result.records.inPlace.contains(path) || result.records.temporary[path] != nil else {
+                    failedRegistrations.insert(path)
+                    continue
+                }
+                if item.temporary != nil { data.records = result.records }
+            }
+            data.records.sharedActivations[old] = nil
+            sharedSession.remove(old)
+            failedRegistrations.remove(path)
+        }
+        if waiting.keys.contains(where: { data.records.sharedActivations[$0] == nil }) { rescanQuietly() }
+    }
+
     func refreshSharedFiles(_ new: Library) {
         sharedScan &+= 1
         let scan = sharedScan
@@ -120,12 +195,13 @@ extension AppModel: SyncHost {
             return active.contains(path) && !failedRegistrations.contains(path) && (!new.activePaths.contains(path) || deferredReplacements.contains(path))
         }
         let missing = paths.filter { !new.scannedSharedFile($0) }
+        rememberSharedFonts(new, root: root, active: active, missing: missing)
         let confirmed = sharedWait.confirmed(missing)
         let remaining = paths.subtracting(missing).union(confirmed)
         if let deadline = sharedWait.nextCheck(excluding: confirmed) {
             recheckSharedFiles(missing, root: root, at: deadline)
         }
-        guard !remaining.isEmpty else { return }
+        guard !remaining.isEmpty || syncOn && data.records.sharedActivations.values.contains(where: { $0.until != .distantFuture }) else { return }
         enqueue { model in
             guard model.sharedScan == scan, model.libraryShared == shared, model.data.fontLibrary?.path == root else { return }
             let records = model.data.records
@@ -149,6 +225,7 @@ extension AppModel: SyncHost {
                 if result.records.office != records.office { model.rescanQuietly() }
             }
             guard model.sharedScan == scan, model.libraryShared == shared, model.data.fontLibrary?.path == root else { return }
+            await model.restoreSharedFonts(new, root: root, scan: scan)
             let copies = pending.intersection(result.records.office.keys).subtracting(result.recheck)
                 .subtracting(new.invalidOfficeCopies).intersection(new.activePaths).intersection(replacements)
             let failedCopies = copies.isEmpty ? [] : await model.reconcileOffice(only: copies)
