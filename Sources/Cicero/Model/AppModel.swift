@@ -513,7 +513,10 @@ final class AppModel {
             Task { @MainActor [weak self] in
                 guard let self, !self.store.isReadOnly else { return }
                 self.enqueue { model in
-                    _ = await model.engine.reconcileLate(paths, records: model.data.records)
+                    guard !model.store.isReadOnly else { return }
+                    let failed = await model.engine.reconcileLate(paths, records: model.data.records)
+                    if !failed.isEmpty { model.showToast(String(localized: "Some fonts changed after macOS took too long to respond. Check their status.")) }
+                    model.rescanQuietly()
                 }
             }
         })

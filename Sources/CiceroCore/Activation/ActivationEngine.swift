@@ -24,6 +24,38 @@ extension FontRegistrar {
 public struct CoreTextRegistrar: FontRegistrar {
     private let onLateCompletion: (@Sendable (Set<String>) -> Void)?
 
+    private let waiting = OSAllocatedUnfairLock(initialState: [String: (count: Int, on: Bool)]())
+
+    private func timedOut(_ paths: Set<String>, enabling: Bool, failed: Set<String>) {
+        guard onLateCompletion != nil else { return }
+        waiting.withLock { state in
+            for path in paths {
+                state[path] = ((state[path]?.count ?? 0) + 1, enabling != failed.contains(path))
+            }
+        }
+    }
+
+    func confirmed(on: Set<String>, off: Set<String>) {
+        waiting.withLock { state in
+            for path in Array(state.keys) {
+                if on.contains(path) { state[path]?.on = true }
+                else if off.contains(path) { state[path]?.on = false }
+            }
+        }
+    }
+
+    func finishWaiting(_ paths: Set<String>) -> Set<String> {
+        waiting.withLock { state in
+            var on = Set<String>()
+            for path in paths {
+                guard let entry = state[path] else { continue }
+                if entry.on { on.insert(path) }
+                if entry.count == 1 { state[path] = nil } else { state[path]?.count -= 1 }
+            }
+            return on
+        }
+    }
+
     public init(onLateCompletion: (@Sendable (Set<String>) -> Void)? = nil) {
         self.onLateCompletion = onLateCompletion
     }
@@ -48,6 +80,9 @@ public struct CoreTextRegistrar: FontRegistrar {
         }
         let ignored = Self.given(result.ignored, among: urls)
         let failed = Self.given(result.failed, among: urls)
+        if result.timedOut, scope == .persistent {
+            timedOut(Set(urls.map { $0.path(percentEncoded: false) }), enabling: true, failed: failed)
+        }
         // A file turned off in macOS stays off when registered again, and so does a new one registered for good where a file turned off was a moment ago, until fontd notices the old one went.
         let candidates = urls.filter { url in
             let path = url.path(percentEncoded: false)
@@ -67,10 +102,14 @@ public struct CoreTextRegistrar: FontRegistrar {
     public func unregister(_ urls: [URL], scope: CTFontManagerScope) async -> Set<String> {
         let urls = Self.deduplicated(urls)
         guard !urls.isEmpty else { return [] }
-        let failed = await Self.perform(urls, ignoring: .notRegistered, undone: { Self.isActive($0, scope: scope) }, onLate: scope == .persistent ? onLateCompletion : nil) { handler in
+        let result = await Self.perform(urls, ignoring: .notRegistered, undone: { Self.isActive($0, scope: scope) }, onLate: scope == .persistent ? onLateCompletion : nil) { handler in
             CTFontManagerUnregisterFontURLs(urls as CFArray, scope, handler)
-        }.failed
-        return Self.given(failed, among: urls)
+        }
+        let failed = Self.given(result.failed, among: urls)
+        if result.timedOut, scope == .persistent {
+            timedOut(Set(urls.map { $0.path(percentEncoded: false) }), enabling: false, failed: failed)
+        }
+        return failed
     }
 
     public func unregisterNow(_ urls: [URL], scope: CTFontManagerScope) {
@@ -104,7 +143,11 @@ public struct CoreTextRegistrar: FontRegistrar {
             }
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.fontdTimeout(for: urls.count)) { _ = resume(true) }
         }
-        if timedOut { return await Self.boundedPending(urls, enabled: enabled, timeout: 5) }
+        if timedOut {
+            let failed = await Self.boundedPending(urls, enabled: enabled, timeout: 5)
+            self.timedOut(allPaths, enabling: enabled, failed: failed)
+            return failed
+        }
         let parentLinks = Self.parentLinkedPrefixes(for: urls)
         var pending = urls.filter { Self.isActive($0, parentLinks: parentLinks) != enabled }
         let deadline = ContinuousClock.now + .seconds(1)

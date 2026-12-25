@@ -155,6 +155,7 @@ extension ActivationEngine {
         } else {
             message = ""
         }
+        (registrar as? CoreTextRegistrar)?.confirmed(on: confirmedOn, off: confirmedOff)
         return SettleResult(records: updated, confirmedOn: confirmedOn, confirmedOff: confirmedOff,
                             failed: failed, message: message)
     }
@@ -168,6 +169,9 @@ extension ActivationEngine {
             wantedPersistent.insert(source)
             if let copy = records.office[source] { wantedPersistent.insert(copy.path) }
         }
+        let timedOut = (registrar as? CoreTextRegistrar)?.finishWaiting(paths) ?? []
+        let owned = Set(records.office.values.map(\.path))
+        wantedPersistent.formUnion(timedOut.filter { isInsideFontsFolder($0) && !owned.contains($0) && records.unsettled[$0] == nil })
         wantedPersistent.formUnion(activeInFonts.intersection(paths))
         let missing = paths.intersection(wantedPersistent).filter { !registrar.isActive(Self.url($0), scope: .persistent) && Self.exists($0) }
         var failed = await registerAndConfirm(Array(missing), scope: .persistent)

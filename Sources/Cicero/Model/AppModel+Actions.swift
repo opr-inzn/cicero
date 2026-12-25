@@ -461,7 +461,11 @@ extension AppModel {
                     if let outcome = await model.applyWanted(wishes) {
                         failed += outcome.result.failed.sorted()
                         if !outcome.result.failed.isEmpty, failure == nil { failure = outcome.result.message }
-                    } else { return }
+                    } else {
+                        let scan = model.rescan()
+                        for operation in operations { model.settle(operation, after: scan) }
+                        return
+                    }
                 }
                 if !sessionOff.isEmpty {
                     let res = await model.engine.deactivate(sessionOff, records: model.data.records)
