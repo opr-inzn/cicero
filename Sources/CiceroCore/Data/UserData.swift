@@ -11,7 +11,7 @@ public struct UserData: Codable, Equatable, Sendable {
     public var isFromNewerVersion: Bool { version > Self.currentVersion }
     // Only a Smart Folder group, Weight, Width, Figures, newer Kind value or the CFF2 Format needs 5: a version 4 build would drop or misread it when it saves.
     public var savedVersion: Int {
-        if records.officePreference != nil || records.pendingOffice != nil || !records.office.isEmpty || records.transfer != nil || !records.unsettled.isEmpty { return 6 }
+        if departure != nil || records.officePreference != nil || records.pendingOffice != nil || !records.office.isEmpty || records.transfer != nil || !records.unsettled.isEmpty { return 6 }
         let newerFields: Set<SmartRule.Field> = [.group, .weight, .width, .figures]
         let newerKinds: Set<String> = ["color", "opticalSize"]
         return smartSets.contains {
