@@ -44,8 +44,8 @@ extension ActivationEngine {
         let message = !online.isEmpty
             ? (online.count == 1 ? String(localized: "1 font file is online only, so it wasn’t activated. Download it first") : String(localized: "\(online.count.plain) font files are online only, so they weren’t activated. Download them first"))
             : failed.isEmpty
-            ? (succeeded == 1 ? String(localized: "Activated 1 file") : String(localized: "Activated \(succeeded) files"))
-            : String(localized: "Couldn’t activate \(failed.count) of \(failed.count + succeeded) files")
+            ? (succeeded == 1 ? String(localized: "Activated 1 file") : String(localized: "Activated \(succeeded.plain) files"))
+            : String(localized: "Couldn’t activate \(failed.count.plain) of \((failed.count + succeeded).plain) files")
         var result = ActivationResult(records: records, succeeded: succeeded, failed: failed, message: message)
         result.onlineOnly = online
         return result

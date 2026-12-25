@@ -18,15 +18,13 @@ Each version’s notes here become its release notes on the [releases page](http
 - **Expand or collapse all families:** in the list, choose **View → Expand All** (⌥⌘→) to see the styles of every family, and **View → Collapse All** (⌥⌘←) to hide them again.
 - **Preview Pane:** in the list, choose **View → Show Preview Pane** (⇧⌘P) to see big samples of the selected fonts under the list. You can also drag a font to the bottom of the list to show it there.
 - **Preview sizes for each view:** in the list, the Preview column now has its own size. Set it in **Preview Options** or with ⌘+ and ⌘−, and the rows grow with it. The Preview Pane has its own **Size** and **Leading**. With **Single Line**, which is on at first, each sample keeps to one line, so the pane doesn’t jump while you browse. Turn it off to show long samples on more lines. The grid keeps its own size.
-- **Cicero in French and German:** if French or German is your Mac’s language, Cicero’s menus, windows and messages are in that language. To pick a language for Cicero only, open System Settings → General → Language & Region → Applications.
+- **Cicero in German:** if German is your Mac’s language, Cicero’s menus, windows and messages are in that language. To pick a language for Cicero only, open System Settings → General → Language & Region → Applications.
 - **CLI & MCP in Preferences:** choose whether AI agents may use Cicero, copy the setup for Claude, ChatGPT, Codex, Antigravity, Gemini CLI, Grok Build (Cursor), Pi, Visual Studio Code or another agent, and install the CLI, which was in the Cicero menu before. Agents work without the CLI installed.
 - **More for the CLI and AI agents:** find similar fonts, OpenType features and fonts for a language, check which fonts a document uses and turn on the missing ones, and turn on single styles or a tag’s families. Make smart folders, move folders, add locations, recolor tags and export fonts. Moving fonts to the Trash, importing and conflicts open in Cicero, where you decide. See [the CLI](help/command-line.md).
 - **Merge two Macs:** when you restore a backup, choose **Merge with this Mac’s setup** to add its folders, tags, ratings and notes to what you have. Where both differ, this Mac’s version stays.
 - **Better crash reports:** when Cicero crashes or stops responding, the note it sends now says where in Cicero’s code the problem happened, so it can be fixed faster. It never includes your files or fonts.
 - **Temporary activation by default:** in **Preferences → General**, set **Default activation** to **Temporary**. Fonts you activate then turn off again when Cicero quits. To keep one on, choose **Activate Permanently** (⌥⌘↩).
-- **Undo keeps your later changes:** Undo after deleting a folder or tag keeps what you changed since.
 - **Export several locations:** exporting several locations includes all their styles.
-- **Backups tell you what’s missing:** if some font files are gone when you back up, Cicero says how many it saved.
 - Performance improvements and bug fixes.
 
 ## 0.14.0

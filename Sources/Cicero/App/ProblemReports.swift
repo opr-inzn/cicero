@@ -74,8 +74,13 @@ final class ProblemReports: NSObject, MXMetricManagerSubscriber, NSSharingServic
         Task {
             try? await Task.sleep(for: .seconds(3))
             while NSApp.modalWindow != nil || !NSApp.isActive { try? await Task.sleep(for: .seconds(2)) }
-            isWaitingToAsk = false
-            ask()
+            // Not from this task: while the alert is open, no other main-actor task would run and requests from the CLI would fail.
+            RunLoop.main.perform {
+                MainActor.assumeIsolated {
+                    self.isWaitingToAsk = false
+                    self.ask()
+                }
+            }
         }
     }
 
@@ -140,8 +145,10 @@ final class ProblemReports: NSObject, MXMetricManagerSubscriber, NSSharingServic
     }
 
     private static func pending() -> [URL] {
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        return files.filter { ["ips", "json"].contains($0.pathExtension) }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isRegularFileKey])) ?? []
+        // Only files: a folder here would be deleted with everything in it when a report isn't sent.
+        return files.filter { ["ips", "json"].contains($0.pathExtension) && (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
     private static func takeOut(_ reports: [URL]) -> [URL] {

@@ -304,7 +304,7 @@ struct CopySourcesMenu: View {
         var details: [String] = []
         if let version = source.version { details.append(String(localized: "version \(version)")) }
         if styles.count > 1 && source.choices.count < styles.count {
-            details.append(source.choices.count == 1 ? String(localized: "1 style") : String(localized: "\(source.choices.count) styles"))
+            details.append(source.choices.count == 1 ? String(localized: "1 style") : String(localized: "\(source.choices.count.plain) styles"))
         }
         return details.isEmpty ? source.name : "\(source.name) (\(details.joined(separator: ", ")))"
     }
@@ -332,7 +332,7 @@ struct RatingMenuItems: View {
 enum Rating {
     static func stars(_ count: Int) -> String { String(repeating: "★", count: count) }
 
-    static func description(_ count: Int) -> String { count == 1 ? String(localized: "1 star") : String(localized: "\(count) stars") }
+    static func description(_ count: Int) -> String { count == 1 ? String(localized: "1 star") : String(localized: "\(count.plain) stars") }
 }
 
 struct RatingStars: View {

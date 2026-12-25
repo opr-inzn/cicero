@@ -85,7 +85,7 @@ struct EarlierImportSheet: View {
         }
         let state = switch prompt.onCount {
         case 0: total == 1 ? String(localized: "The copy is inactive, as the font is now.") : String(localized: "The copies are inactive, as the fonts are now.")
-        case total: total == 1 ? String(localized: "The font is active now, and its copy will be too.") : String(localized: "The fonts are active now, and their copies will be too.")
+        case prompt.styleCount: total == 1 ? String(localized: "The font is active now, and its copy will be too.") : String(localized: "The fonts are active now, and their copies will be too.")
         case 1: String(localized: "The 1 style that’s active now stays active. The others are added as inactive.")
         default: String(localized: "The \(prompt.onCount.plain) styles that are active now stay active. The others are added as inactive.")
         }

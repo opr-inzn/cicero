@@ -162,8 +162,8 @@ public enum FeatureAlternates {
     static func name(of tag: String, in names: [String: String]) -> String {
         if let name = names[tag] { return name }
         if let number = Int(tag.dropFirst(2)) {
-            if tag.hasPrefix("ss") { return String(localized: "Stylistic Set \(number)") }
-            if tag.hasPrefix("cv") { return String(localized: "Character Variant \(number)") }
+            if tag.hasPrefix("ss") { return String(localized: "Stylistic Set \(number.plain)") }
+            if tag.hasPrefix("cv") { return String(localized: "Character Variant \(number.plain)") }
         }
         return standardNames[tag] ?? tag
     }

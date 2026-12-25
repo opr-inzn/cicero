@@ -348,7 +348,7 @@ public enum ProblemDetector {
             }
             problems.append(Problem(
                 id: "installedTwice.\(family.id)", kind: .installedTwice, title: family.name, family: family.id,
-                summary: copies.count == 1 ? String(localized: "Active from \(paths.count) files.") : String(localized: "\(copies.count) styles active from \(paths.count) files."),
+                summary: copies.count == 1 ? String(localized: "Active from \(paths.count.plain) files.") : String(localized: "\(copies.count.plain) styles active from \(paths.count.plain) files."),
                 files: files, fixes: [], fileFixes: fileFixes,
                 copyGroups: copies.map { $0.sorted() }, trashable: Set(trashable + leavesAdobeFonts), newest: context.newest(of: paths),
                 leavesAdobeFonts: Set(leavesAdobeFonts)
@@ -460,7 +460,7 @@ public enum ProblemDetector {
             }
             return Problem(
                 id: "sharedNames.\(families.joined(separator: "|"))", kind: .sharedNames,
-                title: (families.count > 4 ? Array(families.prefix(3)) + [String(localized: "\(families.count - 3) more")] : families).listed(),
+                title: (families.count > 4 ? Array(families.prefix(3)) + [String(localized: "\((families.count - 3).plain) more")] : families).listed(),
                 summary: summary, files: problemFiles, fixes: [],
                 fileFixes: Dictionary(uniqueKeysWithValues: problemFiles.map { file in
                     (file.path, [ProblemFix.reveal([file.path])] + (files[file.path]!.id.map { [.deactivate([$0])] } ?? []))
@@ -470,7 +470,7 @@ public enum ProblemDetector {
     }
 
     private static func abridged(_ items: [String]) -> [String] {
-        items.count > 7 ? Array(items.prefix(6)) + [String(localized: "\(items.count - 6) more")] : items
+        items.count > 7 ? Array(items.prefix(6)) + [String(localized: "\((items.count - 6).plain) more")] : items
     }
 
     private static func sorted(_ names: [String]) -> [String] {
@@ -596,10 +596,10 @@ public enum ProblemDetector {
             let summary: String
             if hasCrossPlace {
                 summary = allIdentical
-                    ? (styles == 1 ? String(localized: "Identical copies.") : String(localized: "Identical copies, \(styles) styles."))
-                    : (styles == 1 ? String(localized: "In \(paths.count) files.") : String(localized: "\(styles) styles in \(paths.count) files."))
+                    ? (styles == 1 ? String(localized: "Identical copies.") : String(localized: "Identical copies, \(styles.plain) styles."))
+                    : (styles == 1 ? String(localized: "In \(paths.count.plain) files.") : String(localized: "\(styles.plain) styles in \(paths.count.plain) files."))
             } else {
-                let base = styles == 1 ? String(localized: "Identical copies") : String(localized: "Identical copies, \(styles) styles")
+                let base = styles == 1 ? String(localized: "Identical copies") : String(localized: "Identical copies, \(styles.plain) styles")
                 summary = (states.count == 1 ? "\(base) · \(states.first!)" : base) + "."
             }
             problems.append(Problem(

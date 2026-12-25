@@ -666,6 +666,7 @@ struct FontList: View {
                 model.selectedStyles.removeAll { !shown.contains($0.familyID) }
             }
         }
+        .onChange(of: showsCoverage ? FamilyOrder(families) : nil, initial: true) { if showsCoverage { model.loadCoverageInPlaces(families) } }
         .onChange(of: model.isInfoShown) { _, _ in heldWidths = nil }
         .onChange(of: visibleWidth) { heldWidths = nil }
         .onChange(of: columns) { heldWidths = nil }
@@ -1126,7 +1127,11 @@ struct FontList: View {
     }
 
     private func setShown(_ shown: Bool, _ column: FontListColumn) {
-        if !shown, model.shownSort == column { model.sort(by: .name) }
+        if !shown, model.sortColumn == column {
+            let keepsOwnOrder = model.shownSort == nil
+            model.sort(by: .name)
+            model.keepsOwnOrder = keepsOwnOrder
+        }
         if column.isStandard {
             hiddenColumns = Self.updating(hiddenColumns, column, adding: !shown)
         } else {

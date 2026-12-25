@@ -167,7 +167,7 @@ extension ActivationEngine {
             ? String(localized: "Cicero’s Library moved to \(place)")
             : (failedRegistration.count == 1
                 ? String(localized: "Cicero’s Library moved to \(place), but 1 font couldn’t be reactivated")
-                : String(localized: "Cicero’s Library moved to \(place), but \(failedRegistration.count) fonts couldn’t be reactivated"))
+                : String(localized: "Cicero’s Library moved to \(place), but \(failedRegistration.count.plain) fonts couldn’t be reactivated"))
         return ActivationResult(records: records, succeeded: 1, failed: failedRegistration, message: message)
     }
 
