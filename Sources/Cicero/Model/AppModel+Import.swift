@@ -101,8 +101,7 @@ extension AppModel {
                 showToast(job?.waitMessage ?? "")
             case .success(let library) where library.isEmpty:
                 library.discard()
-                let message = source == .fontBook ? String(localized: "No collections Cicero can import") : String(localized: "Nothing found to import")
-                showToast(source != .fontBook && !library.notes.isEmpty ? message + ". " + library.notes.listed() : message)
+                showToast(source == .fontBook ? String(localized: "No collections Cicero can import") : String(localized: "Nothing found to import"))
             case .success(let library):
                 let waits = source == .fontBase && urls.count == 1 && FontBaseImport.isThisMacs(urls[0])
                 let prompt = ImportPrompt(library: library, origin: origin, urls: urls, waitsForQuit: waits)
@@ -230,7 +229,7 @@ extension AppModel {
             if !onFromApp.isEmpty {
                 let off = await model.engine.deactivate(onFromApp, records: model.data.records)
                 model.data.records = off.records
-                if !off.failed.isEmpty { warnings.append(off.message) }
+                if !off.failed.isEmpty { warnings.append(off.message + ".") }
             }
             let input = model.scanInput
             let scanned = try? await model.scanner.scan(input) { progress in
@@ -288,22 +287,25 @@ extension AppModel {
                     }
                 }.value
             }
-            let targets = faces + more
+            let online = Set(Reachability.onlineOnly(among: (faces + more).map(\.face.path)).paths)
+            let targets = (faces + more).filter { !online.contains($0.face.path) }
             if !targets.isEmpty {
-                if await model.downloadFirst(targets.map(\.face.path), to: .turnOn) {
-                    let operation = model.expect(targets, at: .on)
-                    let records = model.data.records
-                    var on = await model.engine.activate(targets, method: .inPlace, records: records)
-                    let failed = FailedFiles(on, faces: targets, records: records)
-                    result.activated = turnedOn.count { failed.paths(of: $0).isEmpty }
-                    let named = turnedOn + more
-                    if on.failed.isEmpty { on.message = FontNames.describe(named).map { String(localized: "\($0) activated") } ?? "" }
-                    else { warnings.append(on.message) }
-                    model.finish(on, operation: operation, undo: model.undo(restoring: named, result: on, records: records))
+                let operation = model.expect(targets, at: .on)
+                let records = model.data.records
+                var on = await model.engine.activate(targets, method: .inPlace, records: records)
+                let failed = FailedFiles(on, faces: targets, records: records)
+                let named = (turnedOn + more).filter { !online.contains($0.face.path) }
+                result.activated = turnedOn.count { !online.contains($0.face.path) && failed.paths(of: $0).isEmpty }
+                if on.failed.isEmpty {
+                    on.message = FontNames.describe(named).map { String(localized: "\($0) activated") } ?? ""
                 } else {
-                    warnings.append(String(localized: "Couldn’t download the fonts to activate them"))
+                    warnings.append(on.message + ".")
+                    on.message = ""
                 }
+                model.finish(on, operation: operation, undo: model.undo(restoring: named, result: on, records: records))
             }
+            let later = (faces + more).filter { online.contains($0.face.path) }
+            if !later.isEmpty { model.performActivation(later) }
             result.activationWarnings = warnings
             summary = result
         }
