@@ -18,10 +18,6 @@ extension ActivationEngine {
                 let kept = entries.filter { !targets.contains($0.path) }
                 guard kept.count != entries.count else { continue }
                 remaining = kept.isEmpty ? nil : try? JSONEncoder().encode(kept)
-            } else if let paths = try? JSONDecoder().decode([String].self, from: data) {
-                let kept = paths.filter { !targets.contains($0) }
-                guard kept.count != paths.count else { continue }
-                remaining = kept.isEmpty ? nil : try? JSONEncoder().encode(kept)
             } else { continue }
             if let remaining {
                 if !UserDataStore.writeAtomically(remaining, to: list, in: locations.support, syncDirectory: true) { ok = false }
@@ -57,7 +53,36 @@ extension ActivationEngine {
             self.volumeUUID = volumeUUID; self.digest = digest; self.crossVolume = crossVolume
         }
 
+        private var legacy = false
+        private enum CodingKeys: CodingKey { case path, inode, volume, volumeUUID, digest, crossVolume }
+
+        func encode(to encoder: Encoder) throws {
+            if legacy {
+                var value = encoder.singleValueContainer()
+                try value.encode(path)
+                return
+            }
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(path, forKey: .path)
+            try c.encode(inode, forKey: .inode)
+            try c.encode(volume, forKey: .volume)
+            try c.encodeIfPresent(volumeUUID, forKey: .volumeUUID)
+            try c.encode(digest, forKey: .digest)
+            try c.encode(crossVolume, forKey: .crossVolume)
+        }
+
+        var needsCapture: Bool { legacy }
+
         init(from decoder: Decoder) throws {
+            if let text = try? decoder.singleValueContainer().decode(String.self) {
+                path = text
+                inode = 0
+                volume = 0
+                digest = Data()
+                crossVolume = false
+                legacy = true
+                return
+            }
             let c = try decoder.container(keyedBy: CodingKeys.self)
             path = try c.decode(String.self, forKey: .path)
             inode = try c.decode(UInt64.self, forKey: .inode)
@@ -81,7 +106,7 @@ extension ActivationEngine {
             var info = stat()
             if lstat(path, &info) != 0 { return errno == ENOENT ? .absent : .unreadable }
             guard info.st_mode & S_IFMT == S_IFREG else { return .replaced }
-            guard let stamp = SharedFontStamp(path) else { return .unreadable }
+            guard !legacy, let stamp = SharedFontStamp(path) else { return .unreadable }
             guard stamp.digest == digest else { return .replaced }
             if crossVolume {
                 guard let volumeUUID else { return volume == stamp.attributes.volume ? .matches : .replaced }
@@ -544,32 +569,18 @@ extension ActivationEngine {
 
     private func turningOffEntries(in list: URL) -> [TurningOffEntry]? {
         guard let data = try? Data(contentsOf: list) else { return nil }
-        if let entries = try? JSONDecoder().decode([TurningOffEntry].self, from: data) { return entries }
-        guard let paths = try? JSONDecoder().decode([String].self, from: data) else { return nil }
+        guard let saved = try? JSONDecoder().decode([TurningOffEntry].self, from: data) else { return nil }
+        guard saved.contains(where: \.needsCapture) else { return saved }
+        var seen = Set<String>()
         var entries = [TurningOffEntry]()
-        var unreadable = [String]()
-        for path in Set(paths) where isInsideFontsFolder(path) {
-            var info = stat()
-            guard lstat(path, &info) == 0 else {
-                if errno != ENOENT { unreadable.append(path) }
-                continue
+        for entry in saved where isInsideFontsFolder(entry.path) && seen.insert(entry.path).inserted {
+            if !entry.needsCapture { entries.append(entry); continue }
+            switch entry.diskMatch() {
+            case .absent, .replaced: continue
+            case .unreadable, .matches: entries.append(TurningOffEntry.capture(entry.path) ?? entry)
             }
-            guard info.st_mode & S_IFMT == S_IFREG else { continue }
-            if let entry = TurningOffEntry.capture(path) { entries.append(entry) }
-            else { unreadable.append(path) }
         }
-        if !unreadable.isEmpty {
-            guard let encoded = try? JSONEncoder().encode(unreadable) else { return nil }
-            if entries.isEmpty {
-                if unreadable.count != paths.count {
-                    _ = UserDataStore.writeAtomically(encoded, to: list, in: locations.support, syncDirectory: true)
-                }
-                return nil
-            }
-            let pending = newTurningOffList()
-            guard UserDataStore.writeAtomically(encoded, to: pending, in: locations.support, syncDirectory: true) else { return nil }
-        }
-        guard (try? noteTurningOff(entries, in: list)) != nil else { return nil }
+        if entries != saved, (try? noteTurningOff(entries, in: list)) == nil { return nil }
         return entries
     }
 
