@@ -474,8 +474,8 @@ private struct FamilyHeading: View {
             }
         }
         .padding(.horizontal, ConflictColumn.inset)
-        .padding(.top, 14)
-        .padding(.bottom, problem.kind == .sharedNames ? 2 : 5)
+        .padding(.top, 16)
+        .padding(.bottom, 6)
     }
 
     private var heading: String {
@@ -579,7 +579,7 @@ private struct ConflictRowView: View {
                     .frame(width: actions, alignment: .trailing)
             }
         }
-        .frame(minHeight: 22)
+        .frame(minHeight: row.fixes.isEmpty ? 22 : 32)
         .foregroundStyle(isMarked ? .secondary : blocker != nil ? .tertiary : .primary)
         .padding(.horizontal, ConflictColumn.inset)
         .padding(.vertical, 2)

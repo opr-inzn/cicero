@@ -200,11 +200,11 @@ struct VersionSections: View {
                         }
                     }
                     .padding(.horizontal, ConflictColumn.inset)
-                    .padding(.top, 14)
-                    .padding(.bottom, 5)
+                    .padding(.top, 16)
+                    .padding(.bottom, 6)
                     ForEach(Array(family.rows.enumerated()), id: \.element.id) { index, row in
                         line(row, unused: unused)
-                            .frame(minHeight: 26)
+                            .frame(minHeight: 36)
                             .background { ListRowBackground(isSelected: false, isStriped: index % 2 == 1, joinsAbove: false, joinsBelow: false) }
                     }
                 }
