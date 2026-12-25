@@ -133,8 +133,15 @@ extension AppModel {
         performActivation(targets)
     }
 
-    func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil) {
+    func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil, keepingOn: Bool = false) {
+        let folders = keepingOn ? data.folders : []
         afterDownloading(faces.map(\.face.path), to: .turnOn) { [self] in
+            var faces = faces
+            if keepingOn, folders != data.folders {
+                let staying = data.folders.flatMap { FolderPath.prefixes(of: $0) }
+                faces = faces.filter { data.records.inPlace.contains($0.face.path) || staying.contains(where: $0.face.path.hasPrefix) }
+                guard !faces.isEmpty else { return }
+            }
             let operation = expect(faces, at: .on)
             enqueue { model in
                 let records = model.data.records
@@ -968,6 +975,9 @@ extension AppModel {
                 showToast(message) { [weak self] in
                     guard let self else { return }
                     self.data.undoChange(from: before, to: after)
+                    if after.activatesLocationFonts, !self.data.folders.contains(where: { $0.id == added[0].id }) {
+                        _ = self.turnOffKeptFonts(in: added, preserving: before.records.inPlace)
+                    }
                     self.rescan()
                 }
             } else if added.count == 1 {
@@ -1248,20 +1258,26 @@ extension AppModel {
     func keepOn(_ faces: [LibraryFace]) {
         let targets = faces.filter { $0.canActivate && !isExpected($0, at: .on) }
         guard !targets.isEmpty else { return }
-        performActivation(targets)
+        performActivation(targets, keepingOn: true)
     }
 
-    private func turnOffKeptFonts(in folders: [WatchedFolder]) -> [LibraryFace] {
+    private func turnOffKeptFonts(in folders: [WatchedFolder], preserving previous: Set<String>? = nil) -> [LibraryFace] {
         let removed = folders.flatMap { FolderPath.prefixes(of: $0) }
-        let inPlace = data.records.inPlace
+        var inPlace = data.records.inPlace
+        if let previous {
+            inPlace.formUnion(faces(in: folders).filter { isExpected($0, at: .on) }.map(\.face.path))
+            inPlace.subtract(previous)
+        }
         guard !removed.isEmpty, !inPlace.isEmpty else { return [] }
         let inRemoved = { (path: String) in inPlace.contains(path) && removed.contains(where: path.hasPrefix) }
         let candidates = library.families.flatMap(\.faces)
             .filter { inRemoved($0.face.path) || $0.otherCopies.contains(where: inRemoved) }
             .flatMap(\.everyCopy)
-            .filter { copy in
-                guard case .active(.inPlace) = copy.state, copy.app == nil else { return false }
-                return inRemoved(copy.face.path) && !locations.isInInactiveFolder(copy.face.path)
+            .compactMap { copy -> LibraryFace? in
+                guard copy.app == nil, inRemoved(copy.face.path), !locations.isInInactiveFolder(copy.face.path) else { return nil }
+                if case .active(.inPlace) = copy.state { return copy }
+                guard previous != nil, isExpected(copy, at: .on) else { return nil }
+                return LibraryFace(face: copy.face, state: .active(.inPlace))
             }
         guard !candidates.isEmpty else { return [] }
         let leaving = Set(folders.map(\.id))
@@ -1279,6 +1295,7 @@ extension AppModel {
         }
         let operation = expect(rowsOff, at: .off)
         enqueue { model in
+            let targets = previous == nil ? targets : targets.filter { model.data.records.inPlace.contains($0.face.path) }
             var result = await model.engine.deactivate(targets, records: model.data.records)
             if result.failed.isEmpty { result.message = "" }
             model.finish(result, operation: operation)
