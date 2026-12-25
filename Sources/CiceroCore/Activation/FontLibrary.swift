@@ -164,6 +164,13 @@ extension ActivationEngine {
         try? fm.removeItem(at: folder)
     }
 
+    private func movedCopies(_ copies: [String: OfficeCopy], moved: (String) -> String) -> [String: OfficeCopy] {
+        Dictionary(copies.map { path, copy in
+            let target = moved(path)
+            return (target, path == target ? copy : copy.relocatingSource(to: target, in: locations.userFonts))
+        }, uniquingKeysWith: { first, _ in first })
+    }
+
     @concurrent
     public func moveFontLibrary(to destination: URL, records: ActivationRecords, copy: Bool = false, shared: Bool = false) async -> ActivationResult {
         let fm = FileManager.default
@@ -229,7 +236,7 @@ extension ActivationEngine {
         }
         records.installedCopies = Dictionary(records.installedCopies.map { (moved($0.key), moved($0.value)) }, uniquingKeysWith: { first, _ in first })
         records.inPlace = Set(records.inPlace.map(moved))
-        records.office = Dictionary(records.office.map { (moved($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+        records.office = movedCopies(records.office, moved: moved)
         records.temporary = Dictionary(records.temporary.map { (moved($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
         var failedRegistration: [String] = []
         if !persistent.isEmpty {
@@ -527,7 +534,7 @@ extension ActivationEngine {
         let failed = installed.isEmpty ? [] : await registerAndConfirm(installed.map(moved), scope: .persistent)
         let failedTemporary = temporary.isEmpty ? [] : await registerAndConfirm(temporary.map(moved), scope: .session)
         records.inPlace = Set(records.inPlace.map(moved))
-        records.office = Dictionary(records.office.map { (moved($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+        records.office = movedCopies(records.office, moved: moved)
         records.temporary = Dictionary(records.temporary.map { (moved($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
         records.installedCopies = Dictionary(records.installedCopies.map { (moved($0.key), moved($0.value)) }, uniquingKeysWith: { first, _ in first })
         records.inPlace.subtract(failed)

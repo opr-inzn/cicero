@@ -191,7 +191,7 @@ extension ActivationEngine {
                 guard lstat(file, &info) == 0, let paths = byInode[info.st_ino] else { continue }
                 let stamp = SharedFontStamp(file)
                 guard let path = paths.first(where: { updated.office[$0] != nil && (stamp == nil || updated.office[$0]?.digest == stamp?.digest) }) else { continue }
-                updated.office[file] = updated.office.removeValue(forKey: path)
+                updated.office[file] = updated.office.removeValue(forKey: path)?.relocatingSource(to: file, in: locations.userFonts)
                 if updated.inPlace.remove(path) != nil { updated.inPlace.insert(file) }
                 updated.installedCopies[file] = updated.installedCopies.removeValue(forKey: path)
                 gone.remove(path)

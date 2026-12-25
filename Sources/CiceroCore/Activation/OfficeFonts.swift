@@ -142,8 +142,32 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
     }
 
     private func hasMark(_ mark: String, at file: String) -> Bool {
-        var bytes = [UInt8](repeating: 0, count: mark.utf8.count)
-        return getxattr(file, Self.attribute, &bytes, bytes.count, 0, XATTR_NOFOLLOW) == bytes.count && bytes.elementsEqual(mark.utf8)
+        var bytes = [UInt8](repeating: 0, count: max(mark.utf8.count, 4096))
+        let count = getxattr(file, Self.attribute, &bytes, bytes.count, 0, XATTR_NOFOLLOW)
+        guard count > 0 else { return false }
+        let actual = bytes.prefix(count)
+        if actual.elementsEqual(mark.utf8) { return true }
+        // A stop after changing the origin can leave the saved record with the previous path and inode.
+        let parts = mark.split(separator: ":", maxSplits: 5)
+        guard parts.count == 6 else { return false }
+        let current = actual.split(separator: 58, maxSplits: 5)
+        return current.count == 6 && zip(current.prefix(4), parts).allSatisfy { $0.elementsEqual($1.utf8) }
+    }
+
+    func relocatingSource(to source: String, in folder: URL) -> Self {
+        guard let mark, origin != nil, let original = SharedFontStamp(source), original.digest == digest,
+              let uuid = Self.volumeUUID(for: source), let file = try? FileHandle(forReadingFrom: URL(fileURLWithPath: path)) else { return self }
+        defer { try? file.close() }
+        var info = stat()
+        guard fstat(file.fileDescriptor, &info) == 0, info.st_ino == inode, Int64(info.st_dev) == volume,
+              owns(path, in: folder), let stamp = SharedFontStamp(path), stamp.digest == digest,
+              stamp.attributes.inode == inode, SharedFontStamp.Attributes(source) == original.attributes else { return self }
+        let identity = mark.split(separator: ":", maxSplits: 4).prefix(4).joined(separator: ":")
+        let updated = "\(identity):\(original.attributes.inode):\(source)"
+        guard updated.withCString({ fsetxattr(file.fileDescriptor, Self.attribute, $0, updated.utf8.count, 0, XATTR_REPLACE) }) == 0 else { return self }
+        return Self(path: path, stamp: stamp, mark: updated, sourceInode: original.attributes.inode,
+                    sourceVolume: original.attributes.volume, sourceVolumeUUID: uuid,
+                    sourceModified: original.attributes.modified, sourceDigest: original.digest)
     }
 
     func release(in folder: URL? = nil) throws {
