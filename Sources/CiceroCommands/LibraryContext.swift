@@ -123,7 +123,7 @@ public final class LibraryContext: @unchecked Sendable {
                 throw CommandError(.unreadableUserData, "Cicero’s data can’t be read (\(url.path)). Open Cicero: it keeps the file aside and starts again.")
             }
             data.updateLicenseTags()
-        } else if FileManager.default.fileExists(atPath: url.path) {
+        } else if ActivationEngine.exists(url.path) {
             throw CommandError(.unreadableUserData, "Cicero’s data can’t be read (\(url.path)).")
         } else {
             data = UserData()
