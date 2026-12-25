@@ -206,8 +206,9 @@ extension ActivationRunner {
         }
         let outcome = await run(wishes, store: store, engine: engine, current: current, publish: publish, cleanup: Array(cleanup))
         let result = outcome.result
-        return ActivationResult(records: current().records, succeeded: result.confirmedOn.count, failed: result.failed.sorted(),
-                                message: result.failed.isEmpty ? String(localized: "Switched") : result.message)
+        let failed = result.failed.subtracting(result.skipped)
+        let message = outcome.saved ? ActivationEngine.message("Switched", "switch", succeeded: result.confirmedOn.count, failed: failed.count) : result.message
+        return ActivationResult(records: current().records, succeeded: result.confirmedOn.count, failed: failed.sorted(), message: message)
     }
 
     @MainActor

@@ -17,6 +17,7 @@ public struct SettleResult: Equatable, Sendable {
     public var confirmedOn: Set<String>
     public var confirmedOff: Set<String>
     public var failed: Set<String>
+    var skipped = Set<String>()
     public var message: String
 
     public init(records: ActivationRecords, confirmedOn: Set<String> = [], confirmedOff: Set<String> = [],
@@ -57,6 +58,7 @@ extension ActivationEngine {
         var done = 0
         progress?(0, total)
         var updated = records, confirmedOn = Set<String>(), confirmedOff = Set<String>(), failed = Set<String>()
+        var skipped = Set<String>()
         var newlyActivated = Set<String>(), aborted = false
 
         do {
@@ -65,6 +67,7 @@ extension ActivationEngine {
                     entry.after.contains { dep in !confirmedOn.contains(dep) && !(remaining[dep]?.wantOn == true) }
                 }.keys
                 if !dropped.isEmpty {
+                    skipped.formUnion(dropped)
                     for path in dropped { remaining.removeValue(forKey: path); failed.insert(path); done += 1 }
                     progress?(done, total)
                     continue
@@ -156,8 +159,10 @@ extension ActivationEngine {
             message = ""
         }
         (registrar as? CoreTextRegistrar)?.confirmed(on: confirmedOn, off: confirmedOff)
-        return SettleResult(records: updated, confirmedOn: confirmedOn, confirmedOff: confirmedOff,
-                            failed: failed, message: message)
+        var result = SettleResult(records: updated, confirmedOn: confirmedOn, confirmedOff: confirmedOff,
+                                  failed: failed, message: message)
+        result.skipped = skipped
+        return result
     }
 
     @concurrent
