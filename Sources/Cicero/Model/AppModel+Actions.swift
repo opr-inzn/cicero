@@ -693,7 +693,13 @@ extension AppModel {
     }
 
     func replaceWarning(_ duplicate: AddedDuplicate) -> String {
-        if replacesSharedFile(duplicate) { return String(localized: "Replacing files in Cicero’s Library affects every Mac using this folder.") }
+        let detail = replacementDetails(duplicate)
+        guard replacesSharedFile(duplicate) else { return detail }
+        let warning = String(localized: "Replacing files in Cicero’s Library affects every Mac using this folder.")
+        return duplicate.replacesSeveralCopies || !spareCopies(duplicate).isEmpty ? warning + " " + detail : warning
+    }
+
+    private func replacementDetails(_ duplicate: AddedDuplicate) -> String {
         let spare = spareCopies(duplicate)
         let replaced = duplicate.replacements.map(\.old).filter { !spare.contains($0) }
         let files = places(of: replaced), count = replaced.count.plain
@@ -800,7 +806,7 @@ extension AppModel {
                         alert.addButton(withTitle: String(localized: "Cancel"))
                         alert.addButton(withTitle: String(localized: "Continue"))
                         guard alert.runModal() == .alertSecondButtonReturn else { return }
-                    } else if !confirmLibraryDestination(url) { return }
+                    } else if ownSyncFile != nil, !confirmLibraryDestination(url) { return }
                 }
                 shared = nil
             }
@@ -850,6 +856,7 @@ extension AppModel {
             guard !reconnect else { return showToast(String(localized: "Choose the folder that contains “Cicero Sync”.")) }
             let destination = await Task.detached { ActivationEngine.fontLibraryFolder(in: url) }.value
             let files = await Task.detached(priority: .userInitiated) { current.map { ActivationEngine.filesToMove(in: $0, locations: locations) } ?? [] }.value
+            await waitForSharing()
             let copying = copy || (!sharing && libraryShared)
             let needed = copying ? files.filter { FontFormat.fileExtensions.contains(($0 as NSString).pathExtension.lowercased()) } : files
             guard await downloadFirst(needed, files: .files, to: .move) else { return }
@@ -919,6 +926,10 @@ extension AppModel {
 
     func requestTrash(_ faces: [LibraryFace], onlineOnly: [String] = [], removing families: [String], title: String) {
         guard !refusesWhileReading() else { return }
+        afterSharingCheck { $0.presentTrash(faces, onlineOnly: onlineOnly, removing: families, title: title) }
+    }
+
+    private func presentTrash(_ faces: [LibraryFace], onlineOnly: [String], removing families: [String], title: String) {
         guard let plan = engine.trashPlan(for: faces, onlineOnly: onlineOnly, removing: families, in: library, title: title, office: data.records.office) else {
             return showToast(String(localized: "Fonts that come with macOS or an app can’t be moved to the Trash"))
         }
@@ -929,13 +940,13 @@ extension AppModel {
         guard !store.isReadOnly, !refusesWhileReading() else { return }
         let shared = trashSharedRoot
         enqueue { model in
-            guard shared == model.sharedRoot else { return model.sharingChanged() }
+            let touchesLibrary = plan.paths.contains(where: model.engine.isInFontLibrary)
             let required = Set(plan.sharedPlaceholders).union(plan.officeSources.keys)
             if !required.isEmpty {
                 guard await model.downloadFirst(Array(required), to: .trash) else { return }
             }
-            guard await model.sharingStillMatches(shared) else { return model.sharingChanged() }
-            let before = TrashUndo(plan: plan, data: model.data, library: model.library, shared: shared)
+            if touchesLibrary, !(await model.sharingStillMatches(shared)) { return model.sharingChanged() }
+            let before = TrashUndo(plan: plan, data: model.data, library: model.library, shared: model.syncOn || touchesLibrary ? shared : nil)
             let result = await ActivationRunner.moveToTrash(plan, store: model.store, engine: model.engine,
                                                              current: { model.data }, publish: model.publishActivation)
             if result.failed.isEmpty && !model.store.isReadOnly {

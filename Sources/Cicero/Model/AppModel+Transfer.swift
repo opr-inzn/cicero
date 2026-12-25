@@ -40,9 +40,8 @@ extension AppModel {
                     let old = root.isEmpty ? model.locations.defaultFontLibrary : URL(fileURLWithPath: root, isDirectory: true)
                     engine.fontLibrary = old
                     if old.path != destination.path {
-                        let marker = await Task.detached { SyncPlace.hasMarker(old) }.value
-                        let shared = model.libraryShared || marker
-                        let moved = await engine.moveFontLibrary(to: destination, records: records, copy: shared)
+                        engine.ownSyncFile = await model.sync.service?.ownFile(in: old)
+                        let moved = await engine.moveFontLibrary(to: destination, records: records)
                         guard moved.failed.isEmpty else { throw CocoaError(.fileWriteUnknown) }
                         records = moved.records
                     }
@@ -123,15 +122,22 @@ extension AppModel {
 
     func requestTransfer(_ paths: Set<String>, title: String, intoLibrary: Bool, returning: [String: String] = [:]) {
         guard !refusesWhileReading() else { return }
+        afterSharingCheck { $0.presentTransfer(paths, title: title, intoLibrary: intoLibrary, returning: returning) }
+    }
+
+    private func presentTransfer(_ paths: Set<String>, title: String, intoLibrary: Bool, returning: [String: String]) {
         let alert = NSAlert()
         let approvedRoot = sharedRoot
         let shared = approvedRoot != nil
         if shared {
             alert.messageText = intoLibrary ? String(localized: "Share \(title) with your other Macs?") : String(localized: "Keep \(title) on this Mac only?")
             if !syncOn {
-                alert.informativeText = intoLibrary
-                    ? String(localized: "Sync is off on this Mac. Other Macs using this folder will still get the files.")
-                    : String(localized: "Sync is off on this Mac. Other Macs using this folder will lose the files.")
+                alert.messageText = intoLibrary ? String(localized: "Move \(title) to Cicero’s Library?") : String(localized: "Move \(title) to your Fonts folder?")
+                if intoLibrary {
+                    alert.informativeText = paths.count == 1 ? String(localized: "Sync is off on this Mac. Other Macs using this folder will still get the file.") : String(localized: "Sync is off on this Mac. Other Macs using this folder will still get the files.")
+                } else {
+                    alert.informativeText = paths.count == 1 ? String(localized: "Sync is off on this Mac. Other Macs using this folder will lose the file.") : String(localized: "Sync is off on this Mac. Other Macs using this folder will lose the files.")
+                }
             } else if intoLibrary {
                 alert.informativeText = paths.count == 1 ? String(localized: "It moves to Cicero’s Library and is off on your other Macs at first.") : String(localized: "They move to Cicero’s Library and are off on your other Macs at first.")
             } else {
@@ -148,7 +154,7 @@ extension AppModel {
             alert.informativeText = paths.count == 1 ? String(localized: "Microsoft Office on this Mac can use it in your Fonts folder.") : String(localized: "Microsoft Office on this Mac can use them in your Fonts folder.")
         }
         let button = intoLibrary ? String(localized: "Share") : String(localized: "Move to Fonts Folder")
-        alert.addButton(withTitle: shared ? button : String(localized: "Move"))
+        alert.addButton(withTitle: syncOn ? button : String(localized: "Move"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         if alert.runModal() == .alertFirstButtonReturn {
             Task { _ = await transfer(paths, intoLibrary: intoLibrary, approvedRoot: approvedRoot, returning: returning) }

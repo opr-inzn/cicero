@@ -80,6 +80,7 @@ struct DuplicatesSheet: View {
                     Label(model.replaceWarning(duplicate), systemImage: "exclamationmark.triangle.fill")
                         .font(.callout)
                         .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 12)

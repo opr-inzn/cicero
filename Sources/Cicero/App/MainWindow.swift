@@ -177,11 +177,13 @@ struct MainWindow: View {
             : plan.includesCopies
                 ? String(localized: "\(count) font files, including copies in other folders, will be moved to the Trash and deactivated in every app.")
                 : String(localized: "\(count) font files will be moved to the Trash and deactivated in every app.")]
-        if let shared {
+        if let shared, syncing || plan.paths.contains(where: { $0.hasPrefix(shared + "/") }) {
             let everywhere = plan.paths.count { $0.hasPrefix(shared + "/") }
             let local = plan.paths.count - everywhere
             parts = []
-            if everywhere > 0 {
+            if !syncing {
+                parts.append(everywhere == 1 ? String(localized: "1 font file moves to the Trash from Cicero’s Library.") : String(localized: "\(everywhere.plain) font files move to the Trash from Cicero’s Library."))
+            } else if everywhere > 0 {
                 parts.append(everywhere == 1 ? String(localized: "1 font file moves to the Trash on all your Macs.") : String(localized: "\(everywhere.plain) font files move to the Trash on all your Macs."))
             }
             if local > 0 {
@@ -507,10 +509,10 @@ private struct ReplaceAlerts: ViewModifier {
     private func replaceMessage(_ prompt: DuplicatePrompt) -> String {
         let several = prompt.duplicates.filter(model.warnsBeforeReplacing)
         var lines = several.prefix(3).map { String(localized: "\($0.family) is \(model.replacedPlaces($0)).") }
+        if several.count > 3 { lines.append(String(localized: "And \((several.count - 3).plain) more.")) }
         if several.contains(where: model.replacesSharedFile) {
             lines.append(String(localized: "Replacing files in Cicero’s Library affects every Mac using this folder."))
         }
-        if several.count > 3 { lines.append(String(localized: "And \((several.count - 3).plain) more.")) }
         let spare = several.map { ($0.family, model.spareCopies($0).count) }.filter { $0.1 > 0 }
         guard !spare.isEmpty else {
             let goes = several.reduce(0) { $0 + $1.replacements.count } == 1
