@@ -696,7 +696,7 @@ extension AppModel {
         let detail = replacementDetails(duplicate)
         guard replacesSharedFile(duplicate) else { return detail }
         let warning = String(localized: "Replacing files in Cicero’s Library affects every Mac using this folder.")
-        return duplicate.replacesSeveralCopies || !spareCopies(duplicate).isEmpty ? warning + " " + detail : warning
+        return duplicate.replacesSeveralCopies || !spareCopies(duplicate).isEmpty || duplicate.replacements.contains(where: { !engine.isInFontLibrary($0.old) }) ? warning + " " + detail : warning
     }
 
     private func replacementDetails(_ duplicate: AddedDuplicate) -> String {
@@ -951,7 +951,7 @@ extension AppModel {
                 guard await model.downloadFirst(Array(required), to: .trash) else { return }
             }
             if touchesLibrary, !(await model.sharingStillMatches(shared)) { return model.sharingChanged() }
-            let before = TrashUndo(plan: plan, data: model.data, library: model.library, shared: model.syncOn || touchesLibrary ? shared : nil)
+            let before = TrashUndo(plan: plan, data: model.data, library: model.library, shared: model.syncOn ? shared : nil)
             let result = await ActivationRunner.moveToTrash(plan, store: model.store, engine: model.engine,
                                                              current: { model.data }, publish: model.publishActivation)
             if result.failed.isEmpty && !model.store.isReadOnly {
