@@ -20,6 +20,33 @@ public struct JoinOffer: Codable, Equatable, Sendable {
     var reads = 0
     var bytesRead: Int64 = 0
 
+    public static func files(in root: URL) throws -> [String] {
+        let resolved = root.resolvingSymlinksInPath()
+        let keys: [URLResourceKey] = [.isHiddenKey, .isDirectoryKey, .isRegularFileKey, .isPackageKey, .isSymbolicLinkKey]
+        var error: Error?
+        guard let walk = FileManager.default.enumerator(at: resolved, includingPropertiesForKeys: keys, options: [.skipsPackageDescendants], errorHandler: { _, cause in
+            error = cause
+            return false
+        }) else { throw CocoaError(.fileReadUnknown) }
+        var result = [String]()
+        for case let file as URL in walk {
+            try Task.checkCancellation()
+            let name = file.lastPathComponent
+            let values = try file.resourceValues(forKeys: Set(keys))
+            if values.isDirectory == true {
+                if values.isHidden == true || values.isPackage == true || name.hasPrefix(".") || name == SyncFolder.name { walk.skipDescendants() }
+                continue
+            }
+            guard values.isRegularFile == true, values.isSymbolicLink != true else { continue }
+            let placeholder = name.hasPrefix(".") && name.hasSuffix(".icloud")
+            let font = placeholder ? String(name.dropFirst().dropLast(7)) : name
+            guard !font.hasPrefix("."), FontFormat.isFontFile(font), placeholder || values.isHidden != true else { continue }
+            result.append(String(file.path.dropFirst(resolved.path.count + 1)))
+        }
+        if let error { throw error }
+        return result
+    }
+
     public init(paths: Set<String>, former: String?, root: URL, active: Set<String>, library: Library? = nil) throws {
         self.paths = paths
         self.former = former
@@ -39,7 +66,7 @@ public struct JoinOffer: Codable, Equatable, Sendable {
             names.insert((path as NSString).lastPathComponent)
             pending[stamp.digest, default: []].append(path)
         }
-        let files = try Reachability.listing { try FileManager.default.subpathsOfDirectory(atPath: root.path) }
+        let files = try Reachability.listing { try Self.files(in: root) }
         var first: [String] = [], rest: [String] = []
         for relative in files {
             if relative.hasPrefix(SyncFolder.name + "/") { continue }
