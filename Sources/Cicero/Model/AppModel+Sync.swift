@@ -402,7 +402,12 @@ extension AppModel: SyncHost {
         }
     }
 
-    static let removalMessage = String(localized: "This Mac was removed from sync. Fonts that are on stay on, the others stay in the shared library.")
+    var removalMessage: String {
+        let count = sync.missingOnRemoval
+        if count == 0 { return String(localized: "This Mac was removed from sync. Fonts that are on stay on, the others stay in the shared library.") }
+        if count == 1 { return String(localized: "This Mac was removed from sync. 1 font couldn’t be kept because its file is gone.") }
+        return String(localized: "This Mac was removed from sync. \(count.plain) fonts couldn’t be kept because their files are gone.")
+    }
 
     func scheduleRemoval() {
         if !sync.removing { sync.beginRemoval() }
@@ -435,14 +440,21 @@ extension AppModel: SyncHost {
         guard await saveSync() else { return }
         let saved = data
         let next: UserData
-        do { next = try await engine.detaching(saved, from: root) }
+        do {
+            next = try await engine.detaching(saved, from: root) { [self] plan in
+                guard saved.records == data.records, saved.fontLibraryPath == data.fontLibraryPath,
+                      saved.departure == data.departure, officeAvailable else { return false }
+                data.departure = plan
+                return await saveSync()
+            }
+        }
         catch let incomplete as LibraryDeparture.Incomplete { next = incomplete.data }
         catch { return }
         guard saved.records == data.records, saved.fontLibraryPath == data.fontLibraryPath,
-              saved.departure == data.departure, officeAvailable else { return }
-        appSets.relocate(saved.departure, to: next.records)
+              officeAvailable else { return }
+        appSets.relocate(data.departure, to: next.records)
         data.applyRemoval(next)
-        guard await saveSync(), next.departure?.finished == true, await sync.finishRemoval(root) else { return }
+        guard await saveSync(), next.departure?.finished == true, await sync.finishRemoval(root, missing: next.departure?.missing ?? 0) else { return }
         data.departure = nil
         engine.clearTemporaryCopies(data)
         UserDefaults.standard.removeObject(forKey: "sync.hasRecord")
@@ -454,7 +466,7 @@ extension AppModel: SyncHost {
         await loadDecisions()
         watchSync()
         rescan(check: true)
-        showToast(Self.removalMessage)
+        showToast(removalMessage)
     }
 
     func watchSync() {

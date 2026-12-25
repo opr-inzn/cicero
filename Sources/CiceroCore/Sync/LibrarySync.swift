@@ -154,6 +154,7 @@ public actor LibrarySync {
     public var libraryID: UUID? { stored?.library ?? returning?.library }
     public var removalRoot: String? { stored?.removedHere == true ? stored?.lastFolder : nil }
     public private(set) var removalNotice = false
+    public private(set) var missingOnRemoval = 0
     private var freshActive = false
     public var enabled: Bool { stored?.isOn == true }
     private let support: URL
@@ -249,6 +250,7 @@ public actor LibrarySync {
         case .session(_, var stored):
             if let notice = stored.removalNotice {
                 if isWhole && stored.needsJoin { returning = stored }
+                missingOnRemoval = stored.missingOnRemoval ?? 0
                 removalNotice = notice
                 (self.stored, status) = (nil, .off)
                 return
@@ -551,6 +553,7 @@ public actor LibrarySync {
         if var previous = stored ?? returning, (replacingLibrary && !previous.needsJoin || returning != nil), previous.library == id {
             previous.needsJoin = false
             previous.removalNotice = nil
+            previous.missingOnRemoval = nil
             previous.lastFolder = library.path
             if !previous.isOn { previous.resetActive() }
             previous.isOn = true
@@ -1120,13 +1123,15 @@ extension LibrarySync {
         return isSaved ? removalRoot : nil
     }
 
-    public func finishRemoval(_ root: String) -> Bool {
+    public func finishRemoval(_ root: String, missing: Int = 0) -> Bool {
         guard root == removalRoot, isSaved, before == nil, let stored = self.stored else { return false }
         var history = StoredSync(library: stored.library, session: stored.session)
         history.session.leave()
         history.isOn = false
         history.needsJoin = true
         history.removalNotice = true
+        history.missingOnRemoval = missing
+        missingOnRemoval = missing
         guard SyncStore.save(history, support: support) else { return false }
         returning = history
         removalNotice = true

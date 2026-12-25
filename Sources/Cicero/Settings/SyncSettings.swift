@@ -31,7 +31,7 @@ struct SyncSettings: View {
         Form {
             if flow.removalNotice {
                 Section {
-                    LabeledContent(AppModel.removalMessage) {
+                    LabeledContent(model.removalMessage) {
                         Button("Dismiss") { Task { await flow.dismissRemoval() } }
                     }
                 }

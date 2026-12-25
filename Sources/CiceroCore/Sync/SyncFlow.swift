@@ -305,6 +305,7 @@ extension UserData {
         status = await service.status
         removing = await service.removalRoot != nil
         removalNotice = await service.removalNotice
+        missingOnRemoval = await service.missingOnRemoval
         on = await service.enabled
         if on, data.fontLibrary == nil, await service.stop() {
             on = false
@@ -418,9 +419,11 @@ extension UserData {
 
     public private(set) var removing = false
     public private(set) var removalNotice = false
+    public private(set) var missingOnRemoval = 0
 
-    public func finishRemoval(_ root: String) async -> Bool {
-        guard removing, await service?.finishRemoval(root) == true else { return false }
+    public func finishRemoval(_ root: String, missing: Int = 0) async -> Bool {
+        guard removing, await service?.finishRemoval(root, missing: missing) == true else { return false }
+        missingOnRemoval = missing
         removing = false
         removalNotice = true
         folderShared = false

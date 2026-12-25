@@ -9,6 +9,9 @@ public struct LibraryDeparture: Codable, Equatable, Sendable {
     let roots: Set<String>
     let records: ActivationRecords
     var destinations: [String: URL]
+    var expected: [String: Data]?
+    var verified: [String: OfficeCopy]?
+    public fileprivate(set) var missing: Int?
     public var linkedPaths: [String: String] {
         destinations.compactMapValues { $0.path }.filter { records.temporary[$0.key]?.scope == .whileAppsRun }
     }
@@ -47,7 +50,10 @@ extension ActivationEngine {
         pending.transfer = records.transfer
         pending.office = records.office.filter { shared($0.key) || data.pendingShare != nil }
         pending.temporary = records.temporary.filter { shared($0.key) }
-        result.departure = LibraryDeparture(roots: roots, records: pending, destinations: destinations, offer: data.pendingShare)
+        let expected = Dictionary(uniqueKeysWithValues: destinations.keys.compactMap { path in
+            (pending.office[path]?.digest ?? SharedFontStamp(path)?.digest).map { (path, $0) }
+        })
+        result.departure = LibraryDeparture(roots: roots, records: pending, destinations: destinations, expected: expected, offer: data.pendingShare)
         records.transfer = nil
         records.office = records.office.filter { !shared($0.key) }
         records.inPlace = records.inPlace.filter { !shared($0) }
@@ -66,9 +72,10 @@ extension ActivationEngine {
         return result
     }
 
-    @concurrent public func detaching(_ data: UserData, from root: String) async throws -> UserData {
+    @concurrent public func detaching(_ data: UserData, from root: String,
+                                       saveCopies: @MainActor @Sendable (LibraryDeparture) async -> Bool = { _ in true }) async throws -> UserData {
         var result = try await beginDeparture(data, from: root)
-        guard let plan = result.departure, !plan.finished else { return result }
+        guard var plan = result.departure, !plan.finished else { return result }
         guard await finishTransfer(records: plan.records, departing: plan.roots) else { throw CocoaError(.fileWriteUnknown) }
         if let offer = plan.offer {
             guard await finishSharing(offer, records: plan.records) != nil else { throw CocoaError(.fileWriteUnknown) }
@@ -81,31 +88,60 @@ extension ActivationEngine {
             try OfficeCopy.releaseShared(in: locations, root: path, records: plan.records)
         }
         let session = Self.currentSession()
-        var pending = [String: URL]()
+        var verified = [String: OfficeCopy]()
         for (path, target) in plan.destinations {
             let temporary = plan.records.temporary[path]
-            if let temporary, temporary.session != session { continue }
+            if let temporary, temporary.session != session || !registrar.isActive(Self.url(path), scope: .session) && !registrar.isActive(target, scope: .session) {
+                plan.destinations[path] = nil
+                continue
+            }
+            if let copy = plan.verified?[path], copy.owns(copy.path) {
+                verified[path] = copy
+                continue
+            }
+            var local = target
+            if temporary == nil, let copy = plan.records.office[path], isInsideUserFonts(copy.path), copy.matchesContents(copy.path) {
+                local = Self.url(copy.path)
+            } else if let digest = plan.expected?[path], SharedFontStamp(target.path)?.digest == digest {
+                local = target
+            } else if Self.diskIsThere(path), Self.isAbsent(path),
+                      plan.roots.contains(where: { path.hasPrefix($0 + "/") && (Self.isAbsent($0) || FileManager.default.isReadableFile(atPath: $0)) }) {
+                plan.destinations[path] = nil
+                plan.missing = (plan.missing ?? 0) + 1
+                continue
+            } else {
+                if Self.exists(target.path) {
+                    local = Self.uniqueURL(for: target.lastPathComponent, in: target.deletingLastPathComponent())
+                    plan.destinations[path] = local
+                }
+                do { try keepCopy(Self.url(path), at: local) } catch { continue }
+            }
+            guard let stamp = SharedFontStamp(local.path), UserDataStore.syncToDisk(local),
+                  UserDataStore.syncDirectory(local.deletingLastPathComponent()) else { continue }
+            verified[path] = OfficeCopy(path: local.path, stamp: stamp)
+        }
+        plan.verified = verified
+        guard await saveCopies(plan) else { throw CocoaError(.fileWriteUnknown) }
+        result.departure = plan
+        var pending = plan.destinations
+        for (path, copy) in verified {
+            let temporary = plan.records.temporary[path]
             let scope: CTFontManagerScope = temporary == nil ? .persistent : .session
             let original = Self.url(path)
-            if temporary != nil && !registrar.isActive(original, scope: scope) && !registrar.isActive(target, scope: scope) { continue }
+            let local = Self.url(copy.path)
             do {
-                let local: URL
-                if temporary == nil, let copy = plan.records.office[path], isInsideUserFonts(copy.path), copy.matchesContents(copy.path) {
-                    local = Self.url(copy.path)
-                } else {
-                    try keepCopy(original, at: target)
-                    local = target
-                }
+                guard copy.owns(local.path) else { continue }
                 if !registrar.isActive(local, scope: scope) {
                     guard await registerAndConfirm([local.path], scope: scope).isEmpty else { throw CocoaError(.fileWriteUnknown) }
                 }
-                guard registrar.isActive(local, scope: scope) else { throw CocoaError(.fileWriteUnknown) }
+                guard registrar.isActive(local, scope: scope), copy.owns(local.path) else { throw CocoaError(.fileWriteUnknown) }
                 if registrar.isActive(original, scope: scope) {
                     _ = await registrar.unregister([original], scope: scope)
                     guard !registrar.isActive(original, scope: scope) else { throw CocoaError(.fileWriteUnknown) }
                 }
                 if let temporary { result.records.temporary[local.path] = temporary }
-            } catch { pending[path] = target }
+                pending[path] = nil
+            } catch { continue }
         }
         result.departure?.destinations = pending
         guard pending.isEmpty else { throw LibraryDeparture.Incomplete(data: result) }
