@@ -128,6 +128,7 @@ extension UserData {
     public func indicator(waiting: Bool) -> Indicator? {
         if waiting { return .syncing }
         if case .problem = status { return .problem }
+        if on && !damaged.isEmpty { return .problem }
         guard on else { return nil }
         if blocked || question != nil { return .waiting }
         if providerStalled || waitingForUpload { return .upload }
@@ -249,7 +250,7 @@ extension UserData {
         sendingTimeout?.cancel()
         sendingTimeout = nil
         if waitingForUpload { waitingForUpload = false }
-        if !blocked, status == .on, question == nil {
+        if !blocked, damaged.isEmpty, status == .on, question == nil {
             let date = Date()
             lastExchange = date
             didUpload?(date)

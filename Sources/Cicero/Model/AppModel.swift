@@ -158,9 +158,9 @@ final class AppModel {
     var syncBusy: Bool { sync.busy }
     var syncStatus: LibrarySync.Status { sync.status }
     var syncOpening: Task<Void, Never>?
-    @ObservationIgnored var failedRegistrations = Set<String>()
+    var failedRegistrations = Set<String>()
     @ObservationIgnored var recheckRoot: String?
-    @ObservationIgnored var deferredReplacements = Set<String>()
+    var deferredReplacements = Set<String>()
     @ObservationIgnored var sharedWait = SharedFileWait()
     @ObservationIgnored var sharedScan = 0
     @ObservationIgnored var sharedRecheck: Task<Void, Never>?

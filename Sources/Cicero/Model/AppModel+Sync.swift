@@ -22,7 +22,8 @@ extension SyncFlow.Indicator {
 extension AppModel: SyncHost {
     var syncIndicator: SyncFlow.Indicator? {
         let state = sync.indicator(waiting: waitingForLibrary != nil)
-        if syncOn, state == .synced, !scannedShared || isShowingPart { return .syncing }
+        if syncOn, !failedRegistrations.isEmpty { return .problem }
+        if syncOn, state == .synced, !scannedShared || isShowingPart || !deferredReplacements.isEmpty { return .syncing }
         guard syncOn, state != .problem, !unreadFonts.isEmpty else { return state }
         return sharedDownloads.stopped || sharedFailure != nil || (!normalNetwork && !sharedManual) ? .fonts : .syncing
     }

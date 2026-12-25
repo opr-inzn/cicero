@@ -156,6 +156,13 @@ struct SyncSettings: View {
                 } else if problem == nil {
                     let state = model.syncIndicator ?? .waiting
                     Text(state == .synced ? model.syncDetail ?? state.title(in: model.data.fontLibraryPath) : state.title(in: model.data.fontLibraryPath))
+                    if !model.failedRegistrations.isEmpty {
+                        Text("Some synced fonts couldn’t be reactivated.")
+                        Button("Try Again") {
+                            model.failedRegistrations.removeAll()
+                            model.rescanQuietly()
+                        }
+                    }
                     if let failure = model.sharedFailure { Text(failure) }
                 } else if let date = flow.lastExchange { Text("Last synced: \(AppModel.syncTime(date))") }
                 if flow.blocked {
