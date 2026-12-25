@@ -225,7 +225,7 @@ struct ProblemsView: View {
         .padding(.horizontal, ConflictColumn.inset)
         .frame(height: 28)
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .bottom) { Divider().padding(.horizontal, ListRowBackground.inset) }
+        .overlay(alignment: .bottom) { Divider().padding(.horizontal, ConflictColumn.inset) }
         .padding(.top, 8)
     }
 

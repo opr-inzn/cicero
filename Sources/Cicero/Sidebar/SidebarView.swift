@@ -11,7 +11,6 @@ struct SidebarView: View {
     @State private var highlight = SidebarHighlight()
     @State private var drag = SidebarDrag()
     @State private var fit = SidebarFit()
-    @State private var syncHeight: CGFloat = 0
 
     var body: some View {
         let indicator = model.syncIndicator
@@ -31,26 +30,23 @@ struct SidebarView: View {
                     RoundedRectangle(cornerRadius: 12)
                         .strokeBorder(Color.accentColor, lineWidth: 3)
                         .padding(4)
-                        .padding(.bottom, indicator == nil ? 0 : syncHeight)
                         .allowsHitTesting(false)
                 }
             }
-            .softBottomScrollEdge(updates.offeredVersion != nil || indicator != nil)
+            .softBottomScrollEdge(updates.offeredVersion != nil && indicator == nil)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if indicator == nil { SidebarUpdateButton() }
             }
-            .bottomBar {
-                if let indicator {
-                    ZStack(alignment: .bottom) {
-                        SidebarSyncButton(state: indicator)
-                            .padding(.vertical, 8)
-                        SidebarUpdateButton()
-                    }
-                    .contentShape(Rectangle())
-                    .background { Color.clear.contentShape(Rectangle()).onTapGesture {} }
-                    .contextMenu { EditSidebarButton(model: model) }
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { syncHeight = $0 }
+            .clipped()
+            if let indicator {
+                ZStack(alignment: .bottom) {
+                    SidebarSyncButton(state: indicator)
+                        .padding(.vertical, 8)
+                    SidebarUpdateButton()
                 }
+                .contentShape(Rectangle())
+                .background { Color.clear.contentShape(Rectangle()).onTapGesture {} }
+                .contextMenu { EditSidebarButton(model: model) }
             }
         }
         .background { SidebarSnapReader(fit: fit) }

@@ -187,7 +187,8 @@ struct VersionSections: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .frame(height: 28)
-                .overlay(alignment: .bottom) { Divider().padding(.horizontal, ListRowBackground.inset) }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .bottom) { Divider().padding(.horizontal, ConflictColumn.inset) }
                 .padding(.top, 8)
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(families) { family in
