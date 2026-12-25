@@ -157,7 +157,7 @@ struct SyncSettings: View {
                     let state = model.syncIndicator ?? .waiting
                     Text(state == .synced ? model.syncDetail ?? state.title(in: model.data.fontLibraryPath) : state.title(in: model.data.fontLibraryPath))
                     if let failure = model.sharedFailure { Text(failure) }
-                } else if let date = flow.lastExchange { Text("Last synced: \(time(date))") }
+                } else if let date = flow.lastExchange { Text("Last synced: \(AppModel.syncTime(date))") }
                 if flow.blocked {
                     Text(flow.automatic ? "Sync continues once you finish editing in the main window."
                         : "Something is still open or running in the main window. Finish it, then try again.")
@@ -175,7 +175,7 @@ struct SyncSettings: View {
             LabeledContent(SCDynamicStoreCopyComputerName(nil, nil) as String? ?? ProcessInfo.processInfo.hostName) { Text("This Mac") }
             ForEach(flow.macs) { mac in
                 LabeledContent(mac.name) {
-                    if let date = mac.changed { Text("Last change: \(time(date))") }
+                    if let date = mac.changed { Text("Last change: \(AppModel.syncTime(date))") }
                 }
             }
             if flow.macs.isEmpty && problem == nil {
@@ -195,10 +195,6 @@ struct SyncSettings: View {
         }
         damage
         if let message = setup.message { Text(message).foregroundStyle(.orange) }
-    }
-
-    private func time(_ date: Date) -> String {
-        date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .shortened)
     }
 
     private var canStartFresh: Bool {

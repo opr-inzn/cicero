@@ -34,10 +34,17 @@ extension AppModel: SyncHost {
         if let syncMessage { return syncMessage }
         if let sharedFailure { return sharedFailure }
         guard let last = sync.lastExchange else { return nil }
-        let time = Calendar.current.isDateInToday(last)
-            ? last.formatted(date: .omitted, time: .shortened)
-            : last.formatted(date: .abbreviated, time: .shortened)
-        return String(localized: "Last synced: \(time)")
+        return String(localized: "Last synced: \(Self.syncTime(last))")
+    }
+
+    static func syncTime(_ date: Date) -> String {
+        let today = Calendar.current.isDateInToday(date)
+        guard Calendar.current.isDateInYesterday(date) else { return date.formatted(date: today ? .omitted : .abbreviated, time: .shortened) }
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        formatter.doesRelativeDateFormatting = true
+        return formatter.string(from: date)
     }
 
     func openSync(modified: Date?, whole: Bool) {
