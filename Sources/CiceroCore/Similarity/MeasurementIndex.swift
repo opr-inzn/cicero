@@ -252,7 +252,7 @@ public final class MeasurementIndex: Sendable {
         let font = CTFontCreateWithFontDescriptor(descriptor, 0, nil)
         guard FontFiles.isOwn(font, for: face, file: FontFiles.ownFile(of: fromFile, for: face, in: list)) else { return nil }
         guard let axis = face.weightAxis else { return font }
-        let weighted = CTFontDescriptorCreateCopyWithVariation(descriptor, NSNumber(value: AxisTag.weight), min(max(400, axis.minimum), axis.maximum))
+        let weighted = CTFontDescriptorCreateCopyWithVariation(descriptor, NSNumber(value: AxisTag.weight), min(max(face.drawnWeight(400), axis.minimum), axis.maximum))
         return CTFontCreateWithFontDescriptor(weighted, 0, nil)
     }
 
