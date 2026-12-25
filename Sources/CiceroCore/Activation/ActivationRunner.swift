@@ -322,14 +322,20 @@ extension ActivationRunner {
             let stillOn = await engine.endSessionRegistrations(Array(undo))
             on.subtract(undo.subtracting(stillOn))
             failed.formUnion(stillOn)
+            let activated = on.intersection(untilQuit)
+            let confirmedSessions = await Task.detached(priority: .userInitiated) {
+                var records = ActivationRecords()
+                let session = ActivationEngine.currentSession()
+                for path in activated { records.temporary[path] = TemporaryRecord(scope: .untilQuit, session: session) }
+                engine.verifyDisabledSessions(Array(activated), records: &records)
+                return records.temporary
+            }.value
             var latest = current()
             let prior = latest.records
-            let activated = on.intersection(untilQuit)
             for path in released { latest.records.temporary[path] = nil }
-            let session = ActivationEngine.currentSession()
             for path in activated {
                 latest.records.unsettled[path] = nil
-                latest.records.temporary[path] = TemporaryRecord(scope: .untilQuit, session: session)
+                latest.records.temporary[path] = confirmedSessions[path]
             }
             if !(await persist(latest, store: store, current: current, publish: publish, previous: prior, sessions: activated.union(released))) {
                 _ = await engine.endSessionRegistrations(Array(activated.subtracting(prior.temporary.keys)))

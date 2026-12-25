@@ -43,7 +43,7 @@ public struct ActivationJournal: Codable, Equatable, Sendable {
             if let origin = records.appFolderOrigins[path] {
                 if !fm.fileExists(atPath: path), fm.fileExists(atPath: origin) {
                     records.appFolderOrigins[path] = nil
-                    if turningOn, registrar.isActive(URL(fileURLWithPath: origin, isDirectory: false)) { records.inPlace.insert(origin) }
+                    if turningOn, registrar.isActive(URL(fileURLWithPath: origin, isDirectory: false), scope: .persistent) { records.inPlace.insert(origin) }
                 }
                 continue
             }
@@ -62,8 +62,9 @@ public struct ActivationJournal: Codable, Equatable, Sendable {
                 continue
             }
             guard exists || records.office[path] != nil || pending[path] != nil else { continue }
-            var on = registrar.isActive(URL(fileURLWithPath: path, isDirectory: false))
-            if let copy = pending[path] ?? records.office[path], copy.owns(copy.path), registrar.isActive(URL(fileURLWithPath: copy.path, isDirectory: false)) {
+            let file = URL(fileURLWithPath: path, isDirectory: false)
+            var on = registrar.isActive(file, scope: .persistent)
+            if let copy = pending[path] ?? records.office[path], copy.owns(copy.path), registrar.isActive(URL(fileURLWithPath: copy.path, isDirectory: false), scope: .persistent) {
                 if turningOn { records.office[path] = copy }
                 on = true
             }
@@ -71,7 +72,7 @@ public struct ActivationJournal: Codable, Equatable, Sendable {
                 records.inPlace.insert(path)
             } else if !turningOn, !on {
                 records.inPlace.remove(path)
-                records.temporary[path] = nil
+                if !registrar.isActive(file, scope: .session) { records.temporary[path] = nil }
             }
         }
         return records

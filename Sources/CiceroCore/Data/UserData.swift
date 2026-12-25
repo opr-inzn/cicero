@@ -891,6 +891,7 @@ public struct ActivationRecords: Codable, Equatable, Sendable {
 }
 
 public struct TemporaryRecord: Codable, Equatable, Sendable {
+    public var disabledDuringSession: Bool?
     public var scope: TemporaryScope
     public var session: String
     public var apps: [String]?

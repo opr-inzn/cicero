@@ -10,13 +10,13 @@ extension ActivationEngine {
               replacements.allSatisfy({ $0.stamp == nil || SharedFontStamp($0.old, previous: $0.stamp) == $0.stamp }) else {
             return ActivationResult(records: records, succeeded: 0, failed: olds, message: String(localized: "A font file changed. Check it before replacing it."))
         }
-        let persistent = olds.filter { records.inPlace.contains($0) && records.office[$0] == nil || isInsideUserFonts($0) && registrar.isActive(Self.url($0)) }
+        let persistent = olds.filter { records.inPlace.contains($0) && records.office[$0] == nil || isInsideUserFonts($0) && registrar.isActive(Self.url($0), scope: .persistent) }
         let session = olds.filter { records.temporary[$0] != nil }
         let off = Set(olds.filter { isInsideFontsFolder($0) && records.temporary[$0] == nil && !registrar.isActive(Self.url($0)) })
         let spareCopies = spareCopies(among: replacements, records: records)
         var records = records
         if !persistent.isEmpty { _ = await registrar.unregister(persistent.map(Self.url), scope: .persistent) }
-        if !session.isEmpty { _ = await registrar.unregister(session.map(Self.url), scope: .session) }
+        if !session.isEmpty { _ = await endSessionRegistrations(session) }
 
         var stagedFiles: [URL] = []
         defer { for staged in stagedFiles { Self.removeStaged(staged) } }
@@ -111,6 +111,7 @@ extension ActivationEngine {
         if !sessionBack.isEmpty {
             let stuck = await registerAndConfirm(sessionBack, scope: .session)
             for path in stuck { records.temporary[path] = nil }
+            verifyDisabledSessions(sessionBack, records: &records)
             notReactivated += sessionBack.filter(stuck.contains)
         }
 

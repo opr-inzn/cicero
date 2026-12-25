@@ -40,6 +40,7 @@ extension ActivationEngine {
                 }
             }
         }
+        verifyDisabledSessions(register, records: &records)
         failed += online
         let message = !online.isEmpty
             ? (online.count == 1 ? String(localized: "1 font file is online only, so it wasn’t activated. Download it first") : String(localized: "\(online.count.plain) font files are online only, so they weren’t activated. Download them first"))

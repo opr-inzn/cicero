@@ -243,6 +243,7 @@ extension ActivationEngine {
         }
         let missing = await registerAndConfirm(Array(restore.keys), scope: .session)
         for (path, previous) in restore where !missing.contains(path) { records.temporary[path] = previous.0 }
+        verifyDisabledSessions(Array(restore.keys), records: &records)
     }
 
     private static func missingTrashSource(_ path: String, entry: UnsettledEntry) -> Bool {
@@ -283,6 +284,7 @@ extension ActivationEngine {
         // CoreText can report only the session scope while it hides a permanent registration of the same file.
         let refused = await endSessionRegistrations(for: (fontsFolder + wantInPlace).map(\.path), records: &records, failed: &failed)
         if !refused.isEmpty {
+            verifyDisabledSessions(Array(refused), records: &records)
             fontsFolder.removeAll { refused.contains($0.path) }
             wantInPlace.removeAll { refused.contains($0.path) }
         }

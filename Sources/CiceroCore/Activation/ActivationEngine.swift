@@ -603,7 +603,7 @@ public struct ActivationEngine: Sendable {
             stuckSession = await registrar.unregister(wereTemporary.map(Self.url), scope: .session)
             for path in wereTemporary where !stuckSession.contains(path) {
                 records.temporary[path] = nil
-                if !registrar.isActive(Self.url(path)) { stillOff.insert(path) }
+                if !registrar.isActive(Self.url(path), scope: .persistent) { stillOff.insert(path) }
             }
         }
         let enabled = Set(inFontsFolders).subtracting(stillOff).subtracting(stuckSession)
@@ -765,7 +765,9 @@ public struct ActivationEngine: Sendable {
         for face in targets where !face.isAdobeFonts {
             let path = face.face.path
             if records.temporary[path] != nil, face.state.isActive {
-                records.temporary[path] = TemporaryRecord(scope: .untilQuit, session: session)
+                records.temporary[path]?.scope = .untilQuit
+                records.temporary[path]?.session = session
+                records.temporary[path]?.apps = nil
                 done.insert(path)
                 succeeded += 1
             } else if !face.state.isActive {
@@ -783,6 +785,7 @@ public struct ActivationEngine: Sendable {
                 succeeded += 1
             }
         }
+        verifyDisabledSessions(toRegister, records: &records)
         for path in done { records.unsettled[path] = nil }
         let message: String
         if failed.isEmpty, let name = Self.names(of: versions, in: done) {
@@ -1046,14 +1049,12 @@ public struct ActivationEngine: Sendable {
         var failed: [String] = []
         var succeeded = 0
         // Not one that's off in the Fonts folder: one that stays would go on again.
-        let persistent = plan.paths.filter { records.inPlace.contains($0) || isInsideUserFonts($0) && registrar.isActive(Self.url($0)) }
+        let persistent = plan.paths.filter { records.inPlace.contains($0) || isInsideUserFonts($0) && registrar.isActive(Self.url($0), scope: .persistent) }
         if !persistent.isEmpty {
             _ = await registrar.unregister(persistent.map(Self.url), scope: .persistent)
         }
         let session = plan.paths.filter { records.temporary[$0] != nil }
-        if !session.isEmpty {
-            _ = await registrar.unregister(session.map(Self.url), scope: .session)
-        }
+        if !session.isEmpty { _ = await endSessionRegistrations(session) }
         var inTrash: [String: String] = [:]
         func trashed(_ path: String) {
             records.installedCopies[path] = nil
@@ -1103,6 +1104,7 @@ public struct ActivationEngine: Sendable {
         let keptSession = session.filter(failed.contains)
         if !keptSession.isEmpty {
             for path in await registerAndConfirm(keptSession, scope: .session) { records.temporary[path] = nil }
+            verifyDisabledSessions(keptSession, records: &records)
         }
         let message: String
         if failed.isEmpty {
@@ -1182,6 +1184,11 @@ public struct ActivationEngine: Sendable {
         var leftovers: [String] = []
         var earlier: [String] = []
         for (path, record) in records.temporary {
+            // Older sessions could take a file off the disabled list. Only a verified session can distinguish a later permanent activation.
+            if record.session != session, record.disabledDuringSession == true, isInsideFontsFolder(path) {
+                records.temporary[path] = nil
+                continue
+            }
             switch record.scope {
             case .untilQuit: leftovers.append(path)
             case .whileAppsRun: if record.session != session { earlier.append(path) }
@@ -1191,7 +1198,7 @@ public struct ActivationEngine: Sendable {
             let stillOn = await endSessionRegistrations(leftovers)
             for path in leftovers where !stillOn.contains(path) { records.temporary[path] = nil }
         }
-        let stillOn = earlier.filter { isInsideFontsFolder($0) && registrar.isActive(Self.url($0), scope: .session) }
+        let stillOn = earlier.filter { isInsideFontsFolder($0) && registrar.isActive(Self.url($0)) }
         if !stillOn.isEmpty { _ = await registrar.setEnabled(stillOn.map(Self.url), false) }
         for path in earlier { records.temporary[path] = nil }
         return records
@@ -1203,7 +1210,21 @@ public struct ActivationEngine: Sendable {
         let persistent = records.inPlace.subtracting(records.office.keys).filter(lost).sorted()
         let session = records.temporary.keys.filter(lost).sorted()
         let failed = await registerAndConfirm(persistent, scope: .persistent).union(await registerAndConfirm(session, scope: .session))
+        var records = records
+        verifyDisabledSessions(session, records: &records)
         return ActivationResult(records: records, succeeded: persistent.count + session.count - failed.count, failed: failed.sorted(), message: "")
+    }
+
+    func verifyDisabledSessions(_ paths: [String], records: inout ActivationRecords) {
+        let fonts = paths.filter { records.temporary[$0] != nil && isInsideFontsFolder($0) }
+        guard !fonts.isEmpty else { return }
+        let off = registrar.offFontPaths()
+        let prefix = locations.userFonts.path + "/"
+        let aliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
+        for path in fonts {
+            let verified = isListedOff(path, in: off, prefix: prefix, aliases: aliases) && registrar.isActive(Self.url(path), scope: .session)
+            records.temporary[path]?.disabledDuringSession = verified ? true : nil
+        }
     }
 
     func endSessionRegistrations(_ paths: [String]) async -> Set<String> {

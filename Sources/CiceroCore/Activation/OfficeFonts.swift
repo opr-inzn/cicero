@@ -206,8 +206,8 @@ extension ActivationEngine {
         result.failed += updated.failed
         if !deferred.isEmpty, !updated.failed.isEmpty {
             for path in updated.failed where deferred.contains(path) {
-                let copyActive = result.records.office[path].map { registrar.isActive(Self.url($0.path)) } ?? false
-                if !copyActive && !registrar.isActive(Self.url(path)) {
+                let copyActive = result.records.office[path].map { registrar.isActive(Self.url($0.path), scope: .persistent) } ?? false
+                if !copyActive && !registrar.isActive(Self.url(path), scope: .persistent) {
                     if result.records.inPlace.remove(path) != nil { result.succeeded = max(0, result.succeeded - 1) }
                 }
             }

@@ -2829,7 +2829,15 @@ extension AppModel {
         // Clearing them makes macOS forget the fonts Cicero uses where they are, for good or for a while: on again.
         if clearedSystem {
             await enqueued { model in
-                let result = await model.engine.registerAgain(model.data.records)
+                let prior = model.data.records
+                let result = await model.engine.registerAgain(prior)
+                if result.records.temporary != prior.temporary {
+                    var records = model.data.records
+                    for (path, entry) in result.records.temporary where records.temporary[path] == prior.temporary[path] {
+                        records.temporary[path] = entry
+                    }
+                    model.data.records = records
+                }
                 if !result.failed.isEmpty {
                     model.showToast(result.failed.count == 1 ? String(localized: "Couldn’t reactivate 1 font") : String(localized: "Couldn’t reactivate \(result.failed.count.plain) fonts"))
                 }
