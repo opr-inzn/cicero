@@ -8,7 +8,7 @@ struct ToolsSettings: View {
     @State private var serverStarts: Bool?
     @State private var completion: TabCompletion.State?
     @State private var isTurningOnCompletion = false
-    @State private var completionFailure: String?
+    @State private var completionFailure: (place: String, hasLine: Bool)?
     @State private var copied: AgentSetup?
 
     private var tool: CommandLineTool.State { .shared }
@@ -70,11 +70,13 @@ struct ToolsSettings: View {
         .task(id: tool.installed) {
             completion = tool.installed ? await TabCompletion.state() : nil
         }
-        .alert("Couldn’t Turn On Tab Completion", isPresented: Binding(get: { completionFailure != nil }, set: { if !$0 { completionFailure = nil } }),
+        .alert(completionFailure?.hasLine == true ? "Tab Completion May Not Work Yet" : "Couldn’t Turn On Tab Completion", isPresented: Binding(get: { completionFailure != nil }, set: { if !$0 { completionFailure = nil } }),
                presenting: completionFailure) { _ in
             Button("OK", role: .cancel) {}
-        } message: { place in
-            Text("Add this line to \(place):\n\n\(TabCompletion.line)")
+        } message: { failure in
+            Text(failure.hasLine
+                ? "Cicero added its line to \(failure.place). If Tab doesn’t complete cicero commands in a new Terminal window, move this line nearer to the top of the file:\n\n\(TabCompletion.line)"
+                : "Add this line to \(failure.place):\n\n\(TabCompletion.line)")
         }
     }
 
@@ -93,7 +95,7 @@ struct ToolsSettings: View {
             let isOn = await TabCompletion.turnOn(file)
             completion = await TabCompletion.state()
             isTurningOnCompletion = false
-            if !isOn { completionFailure = (file.path as NSString).abbreviatingWithTildeInPath }
+            if !isOn { completionFailure = ((file.path as NSString).abbreviatingWithTildeInPath, TabCompletion.hasLine(file)) }
         }
     }
 

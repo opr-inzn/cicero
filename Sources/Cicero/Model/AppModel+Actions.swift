@@ -133,7 +133,7 @@ extension AppModel {
         performActivation(targets)
     }
 
-    func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil, keepingOn: Bool = false) {
+    func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil, keepingOn: Bool = false, added: AddedLocations? = nil) {
         let folders = keepingOn ? data.folders : []
         afterDownloading(faces.map(\.face.path), to: .turnOn) { [self] in
             var faces = faces
@@ -150,7 +150,12 @@ extension AppModel {
                 if let note, result.failed.isEmpty, !result.message.isEmpty {
                     result.message += ". " + note
                 }
-                model.finish(result, operation: operation, undo: model.undo(restoring: named ?? faces, result: result, records: records))
+                var undo = model.undo(restoring: named ?? faces, result: result, records: records)
+                if let added, !result.message.isEmpty, added.folders.allSatisfy({ folder in model.data.folders.contains { $0.id == folder.id } }) {
+                    result.message = added.message.withFullStop + " " + result.message
+                    undo = added.undo
+                }
+                model.finish(result, operation: operation, undo: undo)
             }
         }
     }
@@ -961,30 +966,32 @@ extension AppModel {
 
         if !added.isEmpty {
             data.sidebar.hidden.remove(SidebarSection.folders.key)
-            rescan()
-            if !absorbedNames.isEmpty, added.count == 1 {
-                let outerName = data.named(added[0]).localizedDisplayName
-                let message = if absorbedNames.count == 1 {
+            let scan = rescan()
+            let outerName = data.named(added[0]).localizedDisplayName
+            let message = if !absorbedNames.isEmpty, added.count == 1 {
+                if absorbedNames.count == 1 {
                     String(localized: "“\(absorbedNames[0])” is now inside “\(outerName)”")
                 } else if absorbedNames.count > 3 {
                     String(localized: "\(absorbedNames.count.plain) locations are now inside “\(outerName)”")
                 } else {
                     String(localized: "\(absorbedNames.map { String(localized: "“\($0)”") }.listed()) are now inside “\(outerName)”")
                 }
-                let after = data
-                showToast(message) { [weak self] in
-                    guard let self else { return }
-                    self.data.undoChange(from: before, to: after)
-                    if after.activatesLocationFonts, !self.data.folders.contains(where: { $0.id == added[0].id }) {
-                        _ = self.turnOffKeptFonts(in: added, preserving: before.records.inPlace)
-                    }
-                    self.rescan()
-                }
             } else if added.count == 1 {
-                showToast(String(localized: "Added “\(URL(fileURLWithPath: added[0].path).lastPathComponent)” as a location"))
+                String(localized: "Added “\(URL(fileURLWithPath: added[0].path).lastPathComponent)” as a location")
             } else {
-                showToast(String(localized: "Added \(added.count.plain) locations"))
+                String(localized: "Added \(added.count.plain) locations")
             }
+            let after = data
+            let undo = { [weak self] in
+                guard let self else { return }
+                self.data.undoChange(from: before, to: after)
+                let gone = added.filter { folder in !self.data.folders.contains { $0.id == folder.id } }
+                if after.activatesLocationFonts { _ = self.turnOffKeptFonts(in: gone, preserving: before.records.inPlace) }
+                self.deselect { item in item.location.map { location in gone.contains { $0.id == location.id } } ?? false }
+                self.rescan()
+            }
+            addedLocations = AddedLocations(scan: scan, folders: added, message: message, undo: undo)
+            showToast(message, undo: undo)
             return
         }
         if let inside = alreadyInside {
@@ -1255,10 +1262,10 @@ extension AppModel {
         }
     }
 
-    func keepOn(_ faces: [LibraryFace]) {
+    func keepOn(_ faces: [LibraryFace], added: AddedLocations? = nil) {
         let targets = faces.filter { $0.canActivate && !isExpected($0, at: .on) }
         guard !targets.isEmpty else { return }
-        performActivation(targets, keepingOn: true)
+        performActivation(targets, keepingOn: true, added: added)
     }
 
     private func turnOffKeptFonts(in folders: [WatchedFolder], preserving previous: Set<String>? = nil) -> [LibraryFace] {
@@ -2488,15 +2495,30 @@ extension AppModel {
     }
 
     func addToCompare(_ names: [String]) -> Bool {
-        let new = names.filter { name in family(name) != nil && !compareEntries.contains { $0.familyID == name } }
-        let added = new.prefix(Self.compareLimit - compareEntries.count)
-        for name in added {
-            compareEntries.append(CompareEntry(familyID: name, tint: nextCompareTint))
+        addToCompare(names.map { (family: $0, style: nil) })
+    }
+
+    func addToCompare(_ drags: [FontDrag]) {
+        _ = addToCompare(drags.flatMap { drag in
+            drag.families.map { name in
+                (family: name, style: drag.style.flatMap { style in family(name)?.faces.first { $0.face.postScriptName == style }?.id })
+            }
+        })
+    }
+
+    private func addToCompare(_ wanted: [(family: String, style: FaceID?)]) -> Bool {
+        let before = compareEntries.count
+        for (name, style) in wanted {
+            guard let family = shownLibrary.family(name) else { continue }
+            let shown = { (style: FaceID?) in (style.flatMap(family.face(matching:)) ?? family.regular).id }
+            guard !compareEntries.contains(where: { $0.familyID == name && (style == nil || shown($0.style) == shown(style)) }) else { continue }
+            guard !isCompareFull else {
+                showToast(String(localized: "Compare holds up to \(Self.compareLimit.plain) styles"))
+                break
+            }
+            compareEntries.append(CompareEntry(familyID: name, style: style, tint: nextCompareTint))
         }
-        if added.count < new.count {
-            showToast(String(localized: "Compare holds up to \(Self.compareLimit.plain) styles"))
-        }
-        return !added.isEmpty
+        return compareEntries.count > before
     }
 
     func compare(styles: [(family: Family, face: LibraryFace)]) {
@@ -2510,12 +2532,7 @@ extension AppModel {
     }
 
     func addStyleToCompare(_ family: Family, style: FaceID) {
-        guard !compareEntries.contains(where: { $0.familyID == family.id && $0.style == style }) else { return }
-        guard !isCompareFull else {
-            showToast(String(localized: "Compare holds up to \(Self.compareLimit.plain) styles"))
-            return
-        }
-        compareEntries.append(CompareEntry(familyID: family.id, style: style, tint: nextCompareTint))
+        _ = addToCompare([(family: family.id, style: style)])
     }
 
     func compareAnotherStyle(of id: UUID, besides shown: Set<FaceID>) {

@@ -38,6 +38,9 @@ public struct WeightAxis: Hashable, Codable, Sendable {
         self.maximum = maximum
         self.defaultValue = defaultValue
     }
+
+    // One font's weight axis runs from 0.48 to 3.2, with its Regular at 1.
+    var hasOwnScale: Bool { maximum < 100 }
 }
 
 public struct VariationAxis: Hashable, Codable, Sendable {
@@ -289,6 +292,10 @@ public struct FontFace: Hashable, Codable, Sendable, Identifiable {
 
     public var styleWeight: Double {
         axes.first { $0.tag == "wght" }?.value ?? Double(weight)
+    }
+
+    public func drawnWeight(_ weight: Double) -> Double {
+        weightAxis?.hasOwnScale == true ? styleWeight : weight
     }
 
     public var styleWidth: Double {
@@ -806,8 +813,9 @@ public struct Family: Identifiable, Hashable, Sendable {
                 // The instance at the font's origin, the regular weight of those there, rather than the first one, which in SF Pro is Compressed.
                 guard let foundIndex = variable else { variable = index; continue }
                 let found = faces[foundIndex]
+                let regular = candidate.face.weightAxis.flatMap { $0.hasOwnScale ? $0.defaultValue : nil } ?? 400
                 if candidate.face.isAtOrigin && (!found.face.isAtOrigin
-                    || abs(candidate.face.styleWeight - 400) < abs(found.face.styleWeight - 400)) {
+                    || abs(candidate.face.styleWeight - regular) < abs(found.face.styleWeight - regular)) {
                     variable = index
                 }
             } else if best.map({ rank(index) < rank($0) }) ?? true {

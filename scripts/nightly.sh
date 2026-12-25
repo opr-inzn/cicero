@@ -73,12 +73,22 @@ echo "Cicero $VERSION, from $(git rev-parse --short HEAD) on main, $(git rev-lis
 echo "$NOTES"
 [[ -z "$DRY_RUN" ]] || exit 0
 
-trap 'git checkout -q -- Resources/Info.plist CHANGELOG.md help/version-history.md' EXIT
-WITH_NOTES=$(mktemp -t cicero-changelog)
+CHANGELOG=$(mktemp -d -t cicero-changelog)
+cleanup() {
+    # Merged, not checked out: notes written in CHANGELOG.md during the build would be lost.
+    if git merge-file -p -q CHANGELOG.md "$CHANGELOG/with-notes" "$CHANGELOG/before" > "$CHANGELOG/after"; then
+        cat "$CHANGELOG/after" > CHANGELOG.md
+    else
+        echo "CHANGELOG.md changed during the build, so it still has the notes of $VERSION. Take them out by hand." >&2
+    fi
+    rm -r "$CHANGELOG"
+    git checkout -q -- Resources/Info.plist help/version-history.md
+}
+cp CHANGELOG.md "$CHANGELOG/before"
 NOTES="$NOTES" awk '!done && /^## [0-9]/ { print ENVIRON["NOTES"] "\n"; done = 1 } { print }' \
-    CHANGELOG.md > "$WITH_NOTES"
-cat "$WITH_NOTES" > CHANGELOG.md
-rm "$WITH_NOTES"
+    CHANGELOG.md > "$CHANGELOG/with-notes"
+trap cleanup EXIT
+cat "$CHANGELOG/with-notes" > CHANGELOG.md
 
 ./scripts/release.sh "$VERSION"
 CICERO_BUILD_ONLY=1 ./scripts/publish.sh

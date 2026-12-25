@@ -4,7 +4,8 @@ enum LibraryCache {
     private static let magic: UInt32 = 0x4243_4C43
     private static let legacyVersion: UInt32 = 2
     private static let withLocalLabels: UInt32 = 3
-    private static let version: UInt32 = 4
+    private static let withOldRegulars: UInt32 = 4
+    private static let version: UInt32 = 5
 
     struct Decoded: Sendable {
         var library: Library
@@ -127,7 +128,7 @@ enum LibraryCache {
             do {
                 guard try reader.u32() == magic else { return nil }
                 let savedVersion = try reader.u32()
-                guard [version, withLocalLabels, legacyVersion].contains(savedVersion) else { return nil }
+                guard [version, withOldRegulars, withLocalLabels, legacyVersion].contains(savedVersion) else { return nil }
                 let facesVersion = try reader.u32()
                 guard FaceCache.readable.contains(facesVersion) else { return nil }
                 reader.faceVersion = facesVersion

@@ -141,6 +141,9 @@ public enum CompareCommand {
             }.map { (family, $0) }
         }
         guard found.count > 1 else { return found.first }
+        if Set(found.map(\.0.id)).count == 1 {
+            throw CommandError(.ambiguous, "“\(found[0].0.id)” has more than one style called “\(typed)”. Compare its styles with --all-styles.", suggestions: [found[0].0.id])
+        }
         throw CommandError(.ambiguous, "More than one family has a style called “\(typed)”. Compare those families with --all-styles.",
                            suggestions: found.map(\.0.id))
     }
@@ -191,9 +194,7 @@ struct Sample {
         let font = FontLoader.shared.ownFont(style.face, size: size, cached: false)
         self.font = font
         missing = font.map { font in
-            CoverageSearch.scalars(in: text).filter {
-                Unicode.Scalar($0)?.properties.isDefaultIgnorableCodePoint != true && !font.has($0)
-            }
+            CoverageSearch.scalars(in: text).filter { !font.has($0) }
         } ?? []
         isOnlineOnly = font == nil && Reachability.isOnlineOnly(style.face.path)
     }
@@ -330,7 +331,7 @@ enum SampleSheet {
         let breaks = { (scalar: Unicode.Scalar) in scalar.properties.isWhitespace || scalar.properties.generalCategory == .control }
         let checked = Set(CoverageSearch.scalars(in: text))
         for (index, scalar) in scalars.enumerated() {
-            if !checked.contains(scalar.value) || scalar.properties.isDefaultIgnorableCodePoint || font.has(scalar.value) {
+            if !checked.contains(scalar.value) || font.has(scalar.value) {
                 layout.unicodeScalars.append(scalar)
                 continue
             }

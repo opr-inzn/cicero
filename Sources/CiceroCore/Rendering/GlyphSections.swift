@@ -916,6 +916,7 @@ public struct GlyphSection: Identifiable, Sendable {
         name(of: scalar).map { name in
             name.capitalized.split(separator: " ", omittingEmptySubsequences: false).enumerated()
                 .map { index, word in
+                    if word == "Cjk" { return "CJK" }
                     guard index > 0 else { return String(word) }
                     if word == "And" { return "&" }
                     return smallWords.contains(word.lowercased()) ? word.lowercased() : String(word)

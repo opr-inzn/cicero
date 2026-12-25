@@ -35,9 +35,9 @@ public struct ActivationTargets: Codable, Sendable, Equatable {
         var missing: [String] = []
     }
 
-    func check() throws {
+    func check(takesDocument: Bool = true) throws {
         guard [!families.isEmpty, folder != nil, tag != nil, document != nil].count(where: \.self) == 1 else {
-            throw CommandError.invalid("Give families, --folder, --tag or --document: one of them.")
+            throw CommandError.invalid(takesDocument ? "Give families, --folder, --tag or --document: one of them." : "Give families, --folder or --tag: one of them.")
         }
         guard styles.isEmpty || families.count == 1 else { throw CommandError.invalid("--style goes with one family.") }
     }
