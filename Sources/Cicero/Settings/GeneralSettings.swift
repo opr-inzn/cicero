@@ -9,6 +9,7 @@ struct GeneralSettings: View {
     @AppStorage(UsageStatistics.defaultsKey) private var sharesUsageStatistics = true
     @AppStorage(DockIcon.showsKey) private var showsDockIcon = true
     @AppStorage(DockIcon.showsMenuBarKey) private var showsMenuBarIcon = false
+    @State private var officeInstalled = false
     @State private var candidates = (paths: Set<String>(), mixed: Set<String>())
     @State private var isClearingCaches = false
     @State private var loginItem = LoginItem.status
@@ -48,7 +49,7 @@ struct GeneralSettings: View {
             }
             Section("Installation") {
                 if !model.syncOn { LibrarySettingsRow() }
-                OfficeAvailabilityRow(candidates: candidates)
+                if officeInstalled || model.officeProgress != nil { OfficeAvailabilityRow(candidates: candidates) }
                 if !model.syncOn, case let count = model.onlineOnlyCount(inFolder: WatchedFolder.fontLibraryID), count > 0 {
                     let scope = DownloadScope(folder: WatchedFolder.fontLibraryID)
                     LabeledContent {
@@ -77,8 +78,8 @@ struct GeneralSettings: View {
                 }
                 .formRowCentered()
             }
-            .task(id: model.officeProgress == nil ? [model.library.fingerprint, model.dataRevision] : []) {
-                guard model.officeProgress == nil else { return }
+            .task(id: officeInstalled && model.officeProgress == nil ? [model.library.fingerprint, model.dataRevision] : []) {
+                guard officeInstalled, model.officeProgress == nil else { return }
                 let plan = await model.engine.officeCandidates(in: model.library, records: model.data.records)
                 if !Task.isCancelled { candidates = plan }
             }
@@ -204,9 +205,13 @@ struct GeneralSettings: View {
         }
         .fontCacheSheet(isPresented: $isClearingCaches)
         .backupSheet(isPresented: $isBackingUp)
-        .onAppear { loginItem = LoginItem.status }
+        .onAppear {
+            loginItem = LoginItem.status
+            officeInstalled = AppModel.officeInstalled
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             loginItem = LoginItem.status
+            officeInstalled = AppModel.officeInstalled
         }
     }
 
