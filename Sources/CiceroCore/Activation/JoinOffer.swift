@@ -17,6 +17,10 @@ public struct JoinOffer: Codable, Equatable, Sendable {
     public var done: Int { sharedCount + movedToTrash + leftOut.count }
     public var total: Int { done + paths.count }
 
+    func group(in support: URL) -> URL? {
+        shareID.map { support.appendingPathComponent("Cicero Duplicates " + $0.uuidString, isDirectory: true) }
+    }
+
     public mutating func beginSharing() {
         if shareID == nil { shareID = UUID() }
     }
@@ -27,6 +31,7 @@ public struct JoinOffer: Codable, Equatable, Sendable {
 
     public func forgetCache(in support: URL) {
         if let cacheID { try? FileManager.default.removeItem(at: Self.cache(support, id: cacheID)) }
+        if let group = group(in: support) { try? FileManager.default.removeItem(at: group.appendingPathExtension("count")) }
     }
     public var leftOut: Set<String> { skipped ?? [] }
     public var matchedPaths: Set<String> { Set(matches.values) }
