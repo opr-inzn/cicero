@@ -400,6 +400,29 @@ private struct SyncRadio: NSViewRepresentable {
     }
 }
 
+struct SyncDestructiveButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let button = Button {} label: { configuration.label }
+            .buttonStyle(.bordered)
+            .allowsHitTesting(false)
+        if isEnabled {
+            let red = Color(nsColor: .systemRed)
+            button.hidden()
+                .background {
+                    let fill = red.opacity(configuration.isPressed ? 0.4 : 0.28)
+                    if #available(macOS 26, *) { Capsule().fill(fill) }
+                    else { RoundedRectangle(cornerRadius: 6).fill(fill) }
+                }
+                .overlay { configuration.label.foregroundStyle(red) }
+                .contentShape(.rect)
+        } else {
+            button
+        }
+    }
+}
+
 struct SyncChoice: View {
     @Environment(AppModel.self) private var model
     let question: SyncFlow.Question
@@ -457,6 +480,7 @@ struct SyncChoice: View {
                     Button("Join") { answer(flow.keepOwn) }.keyboardShortcut(.defaultAction)
                 } else if flow.keepOwn {
                     Button("Remove on All Macs", role: .destructive) { answer(true) }
+                        .buttonStyle(SyncDestructiveButtonStyle())
                 } else {
                     Button("Keep Synced Version") { answer(false) }
                 }

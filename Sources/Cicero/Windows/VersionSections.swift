@@ -402,7 +402,7 @@ struct VersionSections: View {
             }
             .disabled(!enabled)
             if destructive {
-                button.buttonStyle(.bordered).tint(.red).foregroundStyle(.red).keyboardShortcut(nil)
+                button.buttonStyle(SyncDestructiveButtonStyle()).keyboardShortcut(nil)
             } else {
                 button.buttonStyle(.borderedProminent)
             }
