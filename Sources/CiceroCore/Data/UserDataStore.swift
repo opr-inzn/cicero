@@ -86,6 +86,17 @@ public final class UserDataStore: Sendable {
         }
     }
 
+    public func saveLibraryCopy(_ data: UserData, encoded: Data? = nil) -> Bool {
+        queue.sync {
+            let generation = pending.withLock { $0.generation }
+            let count = publicationCount
+            // After rename the disk already points to the copy, even if syncing the directory fails.
+            guard write(data, durably: true, prepared: encoded) || publicationCount != count else { return false }
+            pending.withLock { if $0.generation == generation { $0.data = nil } }
+            return true
+        }
+    }
+
     public func save(_ data: UserData) {
         let generation = pending.withLock { pending in
             pending.data = data
@@ -184,13 +195,13 @@ public final class UserDataStore: Sendable {
     }
 
     @discardableResult
-    private func write(_ data: UserData, durably: Bool) -> Bool {
+    private func write(_ data: UserData, durably: Bool, prepared: Data? = nil) -> Bool {
         guard !isReadOnly else { return false }
         var data = data
         let nextVersion = data.savedVersion
         guard backUpBeforeUpdateIfNeeded(nextVersion: nextVersion) else { return false }
         data.version = nextVersion
-        guard let encoded = try? Self.encoded(data) else { return false }
+        guard let encoded = prepared ?? (try? Self.encoded(data)) else { return false }
         do {
             try saveHook?(data, false)
             guard Self.writeAtomically(encoded, to: fileURL, in: supportURL, syncDirectory: durably, published: { publications.withLock { $0 &+= 1 } }) else { return false }

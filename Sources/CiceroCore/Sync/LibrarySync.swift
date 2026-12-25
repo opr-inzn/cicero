@@ -228,12 +228,21 @@ public actor LibrarySync {
         return true
     }
 
-    public func finishLeaving() {
+    func cancelLeaving() {
+        guard stored?.leavingFrom != nil else { return }
+        stored?.leavingFrom = nil
+        stored?.isOn = true
+        status = .on
+        isSaved = false
+        save()
+    }
+
+    public func finishLeaving(retire: Bool = true) {
         guard let old = stored, let path = old.leavingFrom else { return }
         stored?.leavingFrom = nil
         isSaved = false
         save()
-        if isSaved { SyncFolder(library: URL(fileURLWithPath: path)).retire(old) }
+        if isSaved && retire { SyncFolder(library: URL(fileURLWithPath: path)).retire(old) }
     }
 
     public func fresh(in library: URL, data: UserData, departing: URL? = nil, at date: Date = Date()) async -> Start {

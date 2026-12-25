@@ -255,6 +255,27 @@ extension UserData {
         damaged = notes
     }
 
+    public func leave(on host: any SyncHost, publish: () -> Bool) async -> Bool {
+        guard ready, on, !busy, let service, let path = host.data.fontLibrary?.path else { return false }
+        busy = true
+        defer { busy = false }
+        guard await finish(host, service), await service.stop(leavingFrom: path) else { return false }
+        guard publish() else {
+            await service.cancelLeaving()
+            return false
+        }
+        stopped()
+        return true
+    }
+
+    private func stopped() {
+        resetDetails()
+        progressTask?.cancel()
+        if showingProgress { showingProgress = false }
+        if on { folderShared = true }
+        (on, status, question, damaged) = (false, .off, nil, [:])
+    }
+
     public func run(_ request: Action, on host: any SyncHost) async {
         guard ready, let service, !busy else { retry = true; return }
         if blocked && host.canApplySync { blocked = false }
@@ -268,11 +289,7 @@ extension UserData {
         guard await finish(host, service) else { return }
         if request == .stop || request == .leave || request == .replace {
             guard await service.stop(replacing: request == .replace, leavingFrom: request == .leave ? host.data.fontLibrary?.path : nil, folder: host.data.fontLibrary?.path) else { status = .problem(.cantWrite); return }
-            resetDetails()
-            progressTask?.cancel()
-            if showingProgress { showingProgress = false }
-            if on { folderShared = true }
-            (on, status, question, damaged) = (false, .off, nil, [:])
+            stopped()
             return
         }
         var action = request
