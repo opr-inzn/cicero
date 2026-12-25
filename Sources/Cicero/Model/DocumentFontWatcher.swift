@@ -15,6 +15,7 @@ final class DocumentFontWatcher {
     private var polling: Task<Void, Never>?
     private var isAsleep = false
     private var lastFonts: [App: [DocumentFont]] = [:]
+    private var notFound: [App: [DocumentFont]] = [:]
     private var matcher: (fingerprint: Int, matcher: FontMatcher)?
     private var files: [String: (saved: Date?, fonts: [DocumentFont])] = [:]
     private static let interval: Duration = .milliseconds(500)
@@ -76,9 +77,11 @@ final class DocumentFontWatcher {
         case .files(let paths)?:
             answer = await fonts(inFiles: paths)
         }
-        guard !Task.isCancelled, answer != lastFonts[app], let model, model.hasScanned else { return true }
-        lastFonts[app] = answer
+        guard !Task.isCancelled, let model, model.hasScanned else { return true }
         let library = model.library
+        let isSame = answer == lastFonts[app]
+        if isSame, matcher?.fingerprint == library.fingerprint || notFound[app, default: []].isEmpty { return true }
+        lastFonts[app] = answer
         let activeMatcher: FontMatcher
         if let cached = matcher, cached.fingerprint == library.fingerprint {
             activeMatcher = cached.matcher
@@ -88,7 +91,9 @@ final class DocumentFontWatcher {
             matcher = (library.fingerprint, built)
             activeMatcher = built
         }
-        let wanted = DocumentFonts.match(answer, using: activeMatcher).compactMap(\.face).filter { face in
+        let matches = DocumentFonts.match(isSame ? notFound[app, default: []] : answer, using: activeMatcher)
+        notFound[app] = matches.filter { $0.face == nil }.map(\.font)
+        let wanted = matches.compactMap(\.face).filter { face in
             let forApps = model.data.records.temporary[face.face.path]?.scope == .whileAppsRun
             let parked = model.data.records.appFolderOrigins[face.face.path] != nil
             return (forApps || !face.state.isActive) && (face.app == nil || parked) && !face.isAdobeFonts

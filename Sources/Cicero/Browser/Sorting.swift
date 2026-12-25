@@ -18,7 +18,7 @@ extension AppModel {
     }
 
     var sortedFamilies: [Family] {
-        guard let column = shownSort, column != .name || !sortsAscending else { return visibleFamilies }
+        guard let column = shownSort, column != .name || !sortsAscending || !listsInLibraryOrder else { return visibleFamilies }
         let coverage = column.isSeries || column.isSingleSet ? [column] : []
         return fontRows(sortedBy: sortOrder(column), coverageColumns: coverage).families
     }
@@ -48,7 +48,7 @@ struct FamilyGroup: Identifiable {
         return { family in
             let start = family.year.map { $0 >= 2010 ? $0 : $0 / 10 * 10 }
             if let known = titles[start] { return known }
-            let title = start.map { $0 >= 2010 ? String($0) : String(localized: "\($0)s") } ?? String(localized: "Unknown Year")
+            let title = start.map { $0 >= 2010 ? String($0) : String(localized: "\($0.plain)s") } ?? String(localized: "Unknown Year")
             titles[start] = title
             return title
         }

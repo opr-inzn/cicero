@@ -280,15 +280,17 @@ extension Family {
             let mismatch = (variable && nearest.face.axes.isEmpty)
                 || (opticalSize && !nearest.face.hasOpticalSize)
                 || (color && !nearest.face.isColor)
-            return (mismatch ? face(for: SearchQuery.Style(), weight: weight, variable: variable, opticalSize: opticalSize, color: color) : nearest, weight)
+            let face = mismatch ? face(for: SearchQuery.Style(), weight: weight, variable: variable, opticalSize: opticalSize, color: color) : nearest
+            return (face, face.face.drawnWeight(weight))
         }
         guard let named = style.weight else {
-            return (face(for: style, weight: weight, variable: variable, opticalSize: opticalSize, color: color), weight)
+            let face = face(for: style, weight: weight, variable: variable, opticalSize: opticalSize, color: color)
+            return (face, face.face.drawnWeight(weight))
         }
         let face = face(for: style, weight: Double(named), variable: variable, opticalSize: opticalSize, color: color)
         // Where a variable style of the named weight sits on its axis, as not every font's weight axis is on the OS/2 scale (one has its Light at 450).
         let isNamed = face.face.weightAxis != nil && FontFace.weightBucket(face.face.namedWeight) == FontFace.weightBucket(Double(named))
-        return (face, isNamed ? face.face.styleWeight : Double(named))
+        return (face, isNamed ? face.face.styleWeight : face.face.drawnWeight(Double(named)))
     }
 
     public func kind(of face: LibraryFace) -> SearchQuery.Style {
@@ -367,6 +369,12 @@ extension Family {
 }
 
 extension FontFace {
+    public var commonWeight: Double {
+        guard weightAxis?.hasOwnScale == true else { return styleWeight }
+        let name = StyleName(styleName)
+        return name.weight.map(Double.init) ?? (name.isRegular ? 400 : Double(weight))
+    }
+
     var namedWeight: Double {
         // By its name first: a Bold its file classes at 400 is still Bold.
         let name = StyleName(styleName)

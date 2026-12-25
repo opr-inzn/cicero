@@ -1663,6 +1663,7 @@ public final class LibraryScanner: Sendable {
                 hasher.combine(face.folderIDs)
                 hasher.combine(face.dateAdded)
                 hasher.combine(stamps[face.id])
+                for copy in face.copies { hasher.combine(files[copy.face.path]?.stamp) }
             }
         }
         hasher.combine(unreadable)

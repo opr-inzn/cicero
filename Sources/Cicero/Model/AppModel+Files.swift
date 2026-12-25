@@ -10,6 +10,13 @@ struct OpenedFiles {
     var folderAssignments: [(parentID: UUID, rootName: String?, groups: [(relativePath: String, paths: Set<String>, names: Set<String>)])] = []
 }
 
+struct AddedLocations {
+    let scan: Int
+    let folders: [WatchedFolder]
+    let message: String
+    let undo: () -> Void
+}
+
 struct AddNote {
     var message = ""
     var installedAll = false
@@ -476,7 +483,7 @@ extension AppModel {
                 }
                 model.data.fontFiles.removeAll { copies[$0] != nil }
                 model.data.forgetInstalledAddedFiles()
-                let message = (messages + [skipNote]).filter { !$0.isEmpty }.joined(separator: ". ")
+                let message = (messages + [skipNote]).filter { !$0.isEmpty }.map(\.withFullStop).joined(separator: " ")
                 let found = shown.union(copies.values).union(existing).union(replaced)
                 guard let then, !found.isEmpty else {
                     if !message.isEmpty { model.showToast(message) }
@@ -586,7 +593,7 @@ extension AppModel {
             family.faces.contains { paths.contains($0.face.path) || $0.otherCopies.contains(where: paths.contains) }
         }
         let say = { (more: String) in
-            let message = [opened.note.message, more].filter { !$0.isEmpty }.joined(separator: ". ")
+            let message = [opened.note.message, more].filter { !$0.isEmpty }.map(\.withFullStop).joined(separator: " ")
             if !message.isEmpty { self.showToast(message) }
         }
         guard !found.isEmpty else {
