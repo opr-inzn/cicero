@@ -286,7 +286,7 @@ public struct WatchedFolder: Codable, Hashable, Identifiable, Sendable {
     public static let adobeAppsID = UUID(uuidString: "00000000-0000-0000-0000-00000000AD0B")!
     public static let adobeFontsID = UUID(uuidString: "00000000-0000-0000-0000-0000AD0BEF00")!
     public static let addedFilesID = UUID(uuidString: "00000000-0000-0000-0000-0000000ADDED")!
-    static let builtInIDs: Set = [inactiveFolderID, fontLibraryID, adobeAppsID, adobeFontsID, addedFilesID]
+    public static let builtInIDs: Set = [inactiveFolderID, fontLibraryID, adobeAppsID, adobeFontsID, addedFilesID]
 
     public init(id: UUID = UUID(), path: String, appName: String? = nil, apps: [LinkedApp] = [], showsSubfolders: Bool? = nil) {
         self.id = id

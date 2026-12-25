@@ -1884,7 +1884,10 @@ extension AppModel {
                 let added = Set(data.fontFiles)
                 return { _, files in files.contains(where: added.contains) != negate }
             }
-            guard let folder = folder(location.id) else { return { _, _ in negate } }
+            guard let folder = folder(location.id) else {
+                let matches = WatchedFolder.builtInIDs.contains(location.id) && negate
+                return { _, _ in matches }
+            }
             let prefixes = FolderPath.prefixes(of: folder, relativePath: location.relativePath)
             return { _, files in files.contains { path in prefixes.contains(where: path.hasPrefix) } != negate }
         case .rating:
