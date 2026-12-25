@@ -288,6 +288,7 @@ public actor LibrarySync {
         stored?.lastFolder = folder ?? old.lastFolder ?? recorded?.fontLibrary?.path
         stored?.heldRemovals = nil
         stored?.isOn = false
+        stored?.seenActive = nil
         stored?.leavingFrom = nil
         isSaved = false
         save()
@@ -510,6 +511,7 @@ public actor LibrarySync {
 
     private func stage(_ data: UserData, in library: URL, id: UUID, state: SyncState, prefersOwn: Bool, written: Bool, date: Date, appPath: @Sendable (String, String) -> String) -> Join {
         var joining = StoredSync(library: id, session: stored?.session ?? SyncSession(hardware: hardware))
+        joining.activeDisabled = stored?.activeDisabled
         joining.lastFolder = library.path
         joining.hasWritten = written
         joining.chosenLibrary = groups.count > 1 ? id : nil
@@ -597,7 +599,8 @@ public actor LibrarySync {
         if read.notHere.contains(fileName) || read.library.isEmpty && !read.notHere.isEmpty { return failed(.notDownloaded) }
         if read.library.isEmpty && read.damaged.contains(where: { $0 != fileName }) { return failed(.damagedFile) }
         let due = seen[fileName]?.needsCheckIn(at: checkInAt) == true
-        if isExchanged, !due, seen[fileName]?.library == next.library {
+        let baseline = next.followsActive && next.seenActive == nil && read.damaged.isEmpty && read.notHere.isEmpty
+        if isExchanged, !baseline, !due, seen[fileName]?.library == next.library {
             status = .on
             return Exchange(status: .on, damaged: read.damaged, notHere: read.notHere)
         }
@@ -609,6 +612,7 @@ public actor LibrarySync {
             exchange.deferred = true
             arrived = data
         }
+        if baseline && !exchange.deferred { next.baselineActive() }
         let publish = there != next.session.state || seen[fileName]?.library != next.library
         if !publish, due, let folder, let own = seen[fileName], var file = own.file,
            file.device == next.session.device, !Task.isCancelled {
@@ -878,5 +882,53 @@ extension LibrarySync {
               pendingUpload == nil || pendingUpload == accepted && !requiresConfirmation,
               !engine.isOn(item.path), paths.compactMap({ SharedFontStamp.Attributes($0.path) }) == verified else { return false }
         do { try Trash.move(URL(fileURLWithPath: item.path)); return true } catch { return false }
+    }
+}
+
+extension LibrarySync {
+    public var activeEnabled: Bool { stored?.activeDisabled != true }
+
+    public var activeChanges: [ActiveFont] {
+        guard let stored, stored.followsActive, let seen = stored.seenActive else { return [] }
+        return stored.session.state.activeFonts.filter { $0.stamp.device != stored.session.device && seen[$0.style] != $0.stamp }
+    }
+
+    private func editActive(_ root: String, _ edit: (inout StoredSync) -> Bool) -> Bool {
+        guard before == nil, var next = stored, next.isOn, next.lastFolder == root,
+              edit(&next), SyncStore.save(next, support: support) else { return false }
+        generation &+= 1
+        stored = next
+        return true
+    }
+
+    public func setActiveSync(_ enabled: Bool, root: String) -> Bool {
+        let saved = editActive(root) { next in
+            next.activeDisabled = !enabled
+            next.seenActive = nil
+            return true
+        }
+        if saved { isExchanged = false }
+        return saved
+    }
+
+    public func publishActive(_ values: [String: Bool], at date: Date, root: String) -> Bool {
+        let saved = editActive(root) { next in
+            guard next.followsActive, !values.isEmpty else { return false }
+            next.session.setActive(values, at: date)
+            return true
+        }
+        if saved { isExchanged = false }
+        return saved
+    }
+
+    public func consumeActive(_ batch: [ActiveFont], root: String) -> Bool {
+        editActive(root) { next in
+            guard next.followsActive, next.seenActive != nil else { return false }
+            for item in batch {
+                guard next.session.state.entries[SyncKey(text: "active/" + item.style)]?.stamp == item.stamp else { return false }
+                next.seenActive?[item.style] = item.stamp
+            }
+            return true
+        }
     }
 }

@@ -1,6 +1,6 @@
 import Foundation
 
-public struct SyncStamp: Comparable, Hashable, Sendable {
+public struct SyncStamp: Codable, Comparable, Hashable, Sendable {
     public var time: Int64
     public var count: Int
     public var device: String

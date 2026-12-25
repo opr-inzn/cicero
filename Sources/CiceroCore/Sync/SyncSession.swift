@@ -410,3 +410,12 @@ extension SyncSession {
         state.merge(edits)
     }
 }
+
+extension SyncSession {
+    mutating func setActive(_ values: [String: Bool], at date: Date) {
+        let stamp = tick(date)
+        for (style, on) in values {
+            state.entries[SyncKey(text: "active/" + style)] = SyncEntry(value: on ? "1" : "0", stamp: stamp)
+        }
+    }
+}

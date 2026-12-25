@@ -36,7 +36,7 @@ public struct SyncFile: Codable, Equatable, Sendable {
     private static func minimumVersion(_ state: SyncState) -> Int {
         var minimum = 4
         for (key, entry) in state.entries {
-            if key.text.hasPrefix("fontChoice/") || key.text.hasPrefix("fontOrigin/") { continue }
+            if key.text.hasPrefix("active/") || key.text.hasPrefix("fontChoice/") || key.text.hasPrefix("fontOrigin/") { continue }
             if !entry.extra.isEmpty || key.kind == nil { return currentDataVersion }
             if key.kind == .characterSet && entry.value.first == "{" { return 6 }
             guard key.kind == .smartRules else { continue }
