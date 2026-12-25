@@ -29,7 +29,7 @@ public enum SmartRules {
         }
         let rest = words.dropFirst().joined(separator: " ")
         let offered = comparisons.filter { field.comparisons.contains($0.comparison) }
-        let typedComparison = comparisons.first { rest.lowercased().hasPrefix($0.words + " ") }
+        let typedComparison = comparisons.first { (rest.lowercased() + " ").hasPrefix($0.words + " ") }
         guard let found = offered.first(where: { $0.comparison == typedComparison?.comparison }) else {
             throw CommandError(.invalidArgument, "“\(text)” needs a comparison and a value after “\(first)”. The comparisons:", suggestions: offered.map(\.words))
         }
