@@ -257,7 +257,7 @@ import CiceroCore
             case .ready(let shared):
                 if !row.library && !resume { return offer(shared, name: place.name) }
                 await model.runSync(resume ? .start : .join(shared))
-            case .waiting, .problem(.notDownloaded):
+            case .downloadFolder, .waiting, .problem(.notDownloaded):
                 model.waitForLibrary(url, joining: true)
                 return
             case .ambiguous:

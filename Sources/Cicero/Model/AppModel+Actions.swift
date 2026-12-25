@@ -792,6 +792,9 @@ extension AppModel {
             case .ambiguous:
                 return showToast(String(localized: "Choose one of the libraries inside this folder."))
             case .ready(let root): shared = root
+            case .downloadFolder:
+                if waiting != nil { stopWaitingForLibrary() }
+                return showToast(String(localized: "Download this folder in the Finder, then try again."))
             case .waiting:
                 if sharing { return showToast(String(localized: "Wait for this folder to download, then try again.")) }
                 if waiting == nil { waitForLibrary(url) }
