@@ -126,16 +126,16 @@ extension WriteDispatcher {
         guard journal != nil || hasMoves else { return }
         var data = try LibraryContext.loadUserData(environment)
         var changed = false
+        if let journal {
+            data.records = journal.repair(data.records, registrar: environment.registrar, locations: environment.locations)
+            changed = true
+        }
         if hasMoves {
             let recovered = AppFolderMoves.recover(data.records, support: support)
             if recovered != data.records {
                 data.records = recovered
                 changed = true
             }
-        }
-        if let journal {
-            data.records = journal.repair(data.records, registrar: environment.registrar, locations: environment.locations)
-            changed = true
         }
         let store = UserDataStore(locations: environment.locations)
         if changed { store.save(data) }
