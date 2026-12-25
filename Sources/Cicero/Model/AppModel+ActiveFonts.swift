@@ -4,7 +4,7 @@ import CiceroCore
 extension AppModel {
     var activeIntent: ActiveIntent? {
         guard syncOn, activeSync, let service = sync.service, let root = sharedRoot else { return nil }
-        return ActiveIntent(service: service) { [weak self] edits, date, stamp in
+        return ActiveIntent(service: service, library: library) { [weak self] edits, date, stamp in
             guard let self, syncOn, activeSync, sharedRoot == root else { return false }
             sync.versionEdited()
             guard await service.publishActive(edits, at: date, stamp: stamp, root: root, current: data) else {

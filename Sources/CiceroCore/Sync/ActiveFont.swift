@@ -88,6 +88,7 @@ struct ActiveClick: Codable, Equatable, Sendable {
 
 public struct ActiveIntent: Sendable {
     private let date = Date()
+    private var library: Library?
     private let stamp: SyncStamp?
     private let session: @Sendable () async -> SyncSession?
     private let publish: @MainActor @Sendable ([String: Bool], Date, SyncStamp?) async -> Bool
@@ -99,7 +100,8 @@ public struct ActiveIntent: Sendable {
         return copy
     }
 
-    public init(service: LibrarySync, publish: @escaping @MainActor @Sendable ([String: Bool], Date, SyncStamp?) async -> Bool) {
+    public init(service: LibrarySync, library: Library? = nil, publish: @escaping @MainActor @Sendable ([String: Bool], Date, SyncStamp?) async -> Bool) {
+        self.library = library
         stamp = service.reserveActive(at: date)
         session = { await service.activeSession }
         self.publish = publish
@@ -136,6 +138,27 @@ public struct ActiveIntent: Sendable {
             let source = records.office[path]?.path ?? path
             let keys = styles[path] ?? Set(FontFileReader.faces(atPath: source).map(SharedActivation.key))
             if !keys.isEmpty { result[path]?.activeClick = ActiveClick(styles: keys, date: date, stamp: stamp) }
+        }
+        let external = wishes.filter { path, wish in
+            !path.hasPrefix(root + "/") && !wish.handoff && !engine.isInInactiveFolder(path) &&
+                (wish.wantOn ? !records.inPlace.contains(path) : records.temporary[path] == nil)
+        }
+        guard !external.isEmpty else { return result }
+        var bySize = [Int64: [String]]()
+        if library == nil, let folder = engine.fontLibrary, let files = try? JoinOffer.files(in: folder) {
+            for file in files {
+                let path = folder.appendingPathComponent(file).path
+                if let size = SharedFontStamp.Attributes(path)?.size { bySize[size, default: []].append(path) }
+            }
+        }
+        for path in external.keys {
+            let source = records.office[path]?.path ?? path
+            guard let local = SharedFontStamp(source) else { continue }
+            let keys = styles[path] ?? Set(FontFileReader.faces(atPath: source).map(SharedActivation.key))
+            guard !keys.isEmpty else { continue }
+            let candidates = library.map { index in Set(keys.flatMap { index.sharedPaths[$0] ?? [] }) } ?? Set(bySize[local.size] ?? [])
+            guard candidates.contains(where: { engine.isInFontLibrary($0) && SharedFontStamp($0, previous: library?.sharedStamps[$0]) == local }) else { continue }
+            result[path]?.activeClick = ActiveClick(styles: keys, date: date, stamp: stamp)
         }
         return result
     }
@@ -199,23 +222,43 @@ extension ActiveFont {
         for (path, styles) in library.missingStyles where active.contains(path) {
             for style in styles { missing[style, default: []].insert(path) }
         }
+        let names = Set(edits.map { String($0.style.prefix { $0 != "\0" }) })
+        var external = [String: Set<String>]()
+        var localFaces = [String: [LibraryFace]]()
+        for family in names.compactMap(library.family) {
+            for face in family.faces {
+                for row in [face] + face.copies.map(\.libraryFace) {
+                    let path = row.face.path
+                    guard active.contains(path), !engine.isInFontLibrary(path), !engine.isInInactiveFolder(path) else { continue }
+                    let key = SharedActivation.key(row.face)
+                    guard let shared = library.sharedPaths[key],
+                          let stamp = SharedFontStamp(records.office[path]?.path ?? path),
+                          shared.contains(where: { library.sharedStamps[$0] == stamp && SharedFontStamp($0, previous: stamp) == stamp }) else { continue }
+                    external[key, default: []].insert(path)
+                    localFaces[path, default: []].append(row)
+                }
+            }
+        }
         for edit in edits {
             var paths = library.sharedPaths[edit.style] ?? []
+            paths.formUnion(external[edit.style] ?? [])
             if !edit.on { paths.formUnion(missing[edit.style] ?? []) }
             let turningOffHere = !edit.on && !paths.isDisjoint(with: active)
             if !turningOffHere && (library.unavailableStyles[edit.style] != nil || !library.unreadShared.isEmpty) { continue }
             let group = groups[edit.style]
             guard let path = edit.path(paths, active: active, chosen: group?.chosen?.path),
                   group == nil || group?.chosen != nil || active.contains(path),
-                  records.unsettled[path] == nil, engine.isInFontLibrary(path) else { continue }
+                  records.unsettled[path] == nil, engine.isInFontLibrary(path) || localFaces[path] != nil else { continue }
             found[path, default: []].append(edit)
         }
         let faces = Dictionary(grouping: library.versionFaces(at: Set(found.keys)), by: { $0.face.path })
         var matches = [Match]()
         for (path, changes) in found {
             guard let edit = changes.max(by: { $0.stamp < $1.stamp }),
-                  let rows = faces[path], !rows.isEmpty else { continue }
-            if edit.on || !active.contains(path) {
+                  let rows = localFaces[path] ?? faces[path], !rows.isEmpty else { continue }
+            if localFaces[path] != nil {
+                guard !edit.on || engine.isOn(records.office[path]?.path ?? path) else { continue }
+            } else if edit.on || !active.contains(path) {
                 guard let stamp = library.sharedStamps[path], SharedFontStamp(path, previous: stamp) == stamp,
                       Set(FontFileReader.faces(atPath: path).map(SharedActivation.key)) == library.sharedNames[path],
                       SharedFontStamp(path, previous: stamp) == stamp else { continue }
