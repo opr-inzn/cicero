@@ -294,9 +294,10 @@ public struct LibraryBackup: Sendable {
                 throw Failure.notABackup
             }
             guard manifest.format <= BackupManifest.currentFormat else { throw Failure.newerFormat }
-            guard let data = try? Data(contentsOf: folder.appendingPathComponent("user-data.json")),
-                  let userData = try? JSONDecoder().decode(UserData.self, from: data)
-            else { throw Failure.notABackup }
+            guard let data = try? Data(contentsOf: folder.appendingPathComponent("user-data.json")) else { throw Failure.notABackup }
+            guard let userData = try? JSONDecoder().decode(UserData.self, from: data) else {
+                throw UserData.isFromNewerVersion(data) ? Failure.newerFormat : Failure.notABackup
+            }
             guard !userData.isFromNewerVersion else { throw Failure.newerFormat }
             return BackupContents(manifest: manifest, userData: userData, folder: folder, tempRoot: root)
         } catch {
