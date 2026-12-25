@@ -61,7 +61,7 @@ struct VersionSections: View {
     }
 
     private enum Confirmation: Identifiable {
-        case newest([FamilyRows]), trash([Item]), update(WaitingVersion)
+        case newest([FamilyRows]), trash([Item], [String: String]), update(WaitingVersion)
         var id: String {
             switch self {
             case .newest: "newest"
@@ -139,7 +139,7 @@ struct VersionSections: View {
             }
             if !unused.isEmpty {
                 heading("Unused Versions", "You chose another version of these fonts. They stay in the shared library until you move them to the Trash on all your Macs.") {
-                    if query.isEmpty { Button("Move All to Trash") { sheet = .trash(unused.flatMap(\.rows).flatMap(\.items)) }.disabled(!model.canTrashVersions) }
+                    if query.isEmpty { Button("Move All to Trash") { sheet = .trash(unused.flatMap(\.rows).flatMap(\.items), model.decisions.choices) }.disabled(!model.canTrashVersions).help("Available once your choice is uploaded.") }
                 }
                 table(unused, unused: true)
             }
@@ -188,7 +188,7 @@ struct VersionSections: View {
                     HStack {
                         Text(family.name).fontWeight(.semibold)
                         Spacer()
-                        if !unused && !family.groups.isEmpty {
+                        if !unused && !family.groups.isEmpty && family.groups.allSatisfy(\.canKeepBoth) {
                             Button("Keep Both") {
                                 model.chooseVersions(Dictionary(uniqueKeysWithValues: family.groups.map { ($0.id, "both") }), expected: family.groups)
                             }
@@ -232,8 +232,9 @@ struct VersionSections: View {
             switch choice {
             case .newest(let families):
                 let eligible = families.filter(\.eligible)
-                Text(eligible.count == 1 ? String(localized: "Use the newest version of 1 font on all your Macs?") :
-                    String(localized: "Use the newest version of \(eligible.count.plain) fonts on all your Macs?"))
+                let count = eligible.reduce(0) { $0 + $1.groups.count }
+                Text(count == 1 ? String(localized: "Use the newest version of 1 font on all your Macs?") :
+                    String(localized: "Use the newest version of \(count.plain) fonts on all your Macs?"))
                     .font(.title2.bold())
                 if !eligible.isEmpty {
                     Text("Active fonts stay active and change to the new version. The older files stay in your library, unused.")
@@ -258,15 +259,15 @@ struct VersionSections: View {
                     }
                     model.chooseVersions(choices, expected: families.flatMap(\.groups), all: true)
                 }
-            case .trash(let items):
+            case .trash(let items, let before):
                 Text("Move all unused versions to the Trash on all your Macs?").font(.title2.bold())
                 Text("This removes these files from the shared library on every Mac.")
-                Text(([AppModel.computer] + model.sync.macs.map(\.name)).joined(separator: ", ")).foregroundStyle(.secondary)
+                Text(([String(localized: "\(AppModel.computer) (this Mac)")] + model.sync.macs.map(\.name)).joined(separator: ", ")).foregroundStyle(.secondary)
                 ScrollView {
                     Text(items.map { String($0.path.dropFirst((model.sharedRoot?.count ?? 0) + 1)) }.joined(separator: "\n"))
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }.frame(height: min(240, CGFloat(items.count) * 22 + 12))
-                buttons("Move All to Trash", destructive: true) { model.trashUnused(items) }
+                buttons("Move All to Trash", destructive: true) { model.trashUnused(items, before: before) }
             case .update(let waiting):
                 Text("Update “\(waiting.item.faces[0].face.fullName)” now?").font(.title2.bold())
                 Text("Text in open documents can move.")
