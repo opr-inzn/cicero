@@ -26,9 +26,13 @@ MINIMUM_SYSTEM=$(plist LSMinimumSystemVersion)
 DMG="${1:-build/Cicero-$VERSION.dmg}"
 [[ -f "$DMG" ]] || { echo "Missing $DMG — run ./scripts/release.sh first." >&2; exit 1; }
 # The feed must name the build the DMG holds, or updates repeat forever.
-BUILT=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" build/Cicero.app/Contents/Info.plist 2>/dev/null || true)
+MOUNT=$(mktemp -d)
+trap 'hdiutil detach -quiet "$MOUNT" 2>/dev/null || true; rmdir "$MOUNT" 2>/dev/null || true' EXIT
+hdiutil attach -quiet -nobrowse -readonly -mountpoint "$MOUNT" "$DMG" || { echo "Couldn't open $DMG." >&2; exit 1; }
+BUILT=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$MOUNT/Cicero.app/Contents/Info.plist" 2>/dev/null || true)
+hdiutil detach -quiet "$MOUNT"
 [[ "$BUILT" == "$BUILD" ]] ||
-    { echo "build/Cicero.app is build ${BUILT:-(missing)}, Info.plist says $BUILD — run ./scripts/release.sh again." >&2; exit 1; }
+    { echo "$DMG holds build ${BUILT:-(missing)}, Info.plist says $BUILD: run ./scripts/release.sh again." >&2; exit 1; }
 ./scripts/check-version.sh
 
 if [[ "$VERSION" =~ -nightly\.[0-9.]+$ ]]; then
