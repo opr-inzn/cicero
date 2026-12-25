@@ -164,11 +164,10 @@ struct SyncSettings: View {
     }
 
     private func title(_ row: SyncOptions.Row) -> String {
-        let name = row.library ? String(localized: "Your library in \(row.place.name)") : row.place.name
-        if setup.rows.contains(where: { $0.id != row.id && $0.place.name == row.place.name && $0.library == row.library }) {
-            return name + " (\(SyncPlace.displayPath(row.id)))"
+        if setup.rows.contains(where: { $0.id != row.id && $0.place.name == row.place.name }) {
+            return SyncPlace.displayPath(row.id)
         }
-        return name
+        return row.place.name
     }
 
     private var resuming: Bool {
