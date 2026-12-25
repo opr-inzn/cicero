@@ -3,7 +3,7 @@ import Foundation
 public enum Trash {
     static func permissionDenied(_ error: NSError) -> Bool {
         func denied(_ error: NSError) -> Bool {
-            error.domain == NSCocoaErrorDomain && error.code == NSFileWriteNoPermission ||
+            error.domain == NSCocoaErrorDomain && error.code == CocoaError.Code.fileWriteNoPermission.rawValue ||
             error.domain == NSPOSIXErrorDomain && (error.code == EACCES || error.code == EPERM)
         }
         return denied(error) || (error.userInfo[NSUnderlyingErrorKey] as? NSError).map(denied) == true
