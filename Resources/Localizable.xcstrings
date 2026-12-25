@@ -10837,6 +10837,22 @@
         }
       }
     },
+    "Couldn’t Read Your Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Bibliothek konnte nicht gelesen werden"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de lire votre bibliothèque"
+          }
+        }
+      }
+    },
     "Couldn’t Remove the Cicero CLI": {
       "localizations": {
         "de": {
@@ -26363,6 +26379,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Le fichier est placé dans la corbeille et le fichier ajouté prend sa place."
+          }
+        }
+      }
+    },
+    "The file with your folders, tags and settings is damaged, so Cicero started without them. It kept the damaged file as “%@”. If you have a backup, choose File → Restore Library.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei mit Ihren Ordnern, Tags und Einstellungen ist beschädigt, daher ist Cicero ohne sie gestartet. Cicero hat die beschädigte Datei als „%@“ behalten. Wenn Sie eine Sicherung haben, wählen Sie Ablage → Bibliothek wiederherstellen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier contenant vos dossiers, tags et réglages est endommagé, Cicero a donc démarré sans eux. Il a conservé le fichier endommagé sous le nom « %@ ». Si vous avez une sauvegarde, choisissez Fichier → Restaurer la bibliothèque."
           }
         }
       }

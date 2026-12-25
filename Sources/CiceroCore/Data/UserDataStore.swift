@@ -7,6 +7,7 @@ public final class UserDataStore: Sendable {
     private let pending = Mutex<Pending>(Pending())
     private let failureHandler = Mutex<(@Sendable () -> Void)?>(nil)
     private let readOnly = Mutex<String?>(nil)
+    private let damagedFile = Mutex<URL?>(nil)
 
     private struct Pending {
         var data: UserData?
@@ -27,6 +28,8 @@ public final class UserDataStore: Sendable {
 
     public var readOnlyMessage: String { readOnly.withLock { $0 } ?? UserData.newerVersionMessage }
 
+    public var keptDamagedFile: URL? { damagedFile.withLock { $0 } }
+
     public func load() -> UserData {
         var exists = stat()
         if lstat(fileURL.path, &exists) == 0 {
@@ -46,21 +49,23 @@ public final class UserDataStore: Sendable {
                 return UserData()
             }
             // Keep a damaged file for the user instead of silently writing over it.
-            if !setAside() { readOnly.withLock { $0 = UserData.unreadableMessage } }
+            let kept = setAside()
+            damagedFile.withLock { $0 = kept }
+            if kept == nil { readOnly.withLock { $0 = UserData.unreadableMessage } }
             return UserData()
         }
         return UserData()
     }
 
-    private func setAside() -> Bool {
+    private func setAside() -> URL? {
         let fm = FileManager.default
         for number in 1...1000 {
             let name = number == 1 ? "user-data.unreadable.json" : "user-data.unreadable \(number).json"
             let destination = fileURL.deletingLastPathComponent().appendingPathComponent(name, isDirectory: false)
             guard !fm.fileExists(atPath: destination.path) else { continue }
-            return (try? fm.moveItem(at: fileURL, to: destination)) != nil
+            return (try? fm.moveItem(at: fileURL, to: destination)) != nil ? destination : nil
         }
-        return false
+        return nil
     }
 
     public func save(_ data: UserData) {

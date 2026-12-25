@@ -1477,6 +1477,26 @@ final class AppModel {
         refreshGroups()
     }
 
+    func warnAboutDamagedFile() {
+        guard let file = store.keptDamagedFile else { return }
+        Task {
+            while NSApp.modalWindow != nil { try? await Task.sleep(for: .seconds(1)) }
+            // Not from the task itself: a modal alert there holds up all other work on the main actor until it closes.
+            RunLoop.main.perform { MainActor.assumeIsolated { Self.showDamagedFile(file) } }
+        }
+    }
+
+    private static func showDamagedFile(_ file: URL) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "Couldn’t Read Your Library")
+        alert.informativeText = String(localized: "The file with your folders, tags and settings is damaged, so Cicero started without them. It kept the damaged file as “\(file.lastPathComponent)”. If you have a backup, choose File → Restore Library.")
+        alert.addButton(withTitle: String(localized: "OK"))
+        alert.addButton(withTitle: String(localized: "Reveal in Finder"))
+        NSApp.bringForward()
+        if alert.runModal() == .alertSecondButtonReturn { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+    }
+
     func ask(overActivationSheets: Bool = false, next: Bool = false, _ show: @escaping (AppModel) -> Void) {
         guard isAsking(overActivationSheets: overActivationSheets) else { return show(self) }
         pendingPrompts.insert((overActivationSheets, show), at: next ? 0 : pendingPrompts.endIndex)

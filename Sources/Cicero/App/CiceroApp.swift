@@ -421,6 +421,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         ProblemReports.shared.start()
         PreferencesItem.keepNamed()
         WindowList.start()
+        model?.warnAboutDamagedFile()
     }
 
     // A change half made when Cicero quits would leave fonts on or off that its records don't know about.
