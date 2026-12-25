@@ -1086,7 +1086,7 @@ public struct ActivationEngine: Sendable {
             }
         }
         let kept = persistent.filter { failed.contains($0) && records.office[$0] == nil }
-        if !kept.isEmpty { _ = await registrar.register(kept.map(Self.url), scope: .persistent) }
+        if !kept.isEmpty { _ = await registerAndConfirm(kept, scope: .persistent) }
         let keptSession = session.filter(failed.contains)
         if !keptSession.isEmpty {
             for path in await registerAndConfirm(keptSession, scope: .session) { records.temporary[path] = nil }
@@ -1226,7 +1226,7 @@ public struct ActivationEngine: Sendable {
         let elsewhere = paths.filter { !isInsideFontsFolder($0) }
         if !inFontsFolders.isEmpty { registrar.disableNow(inFontsFolders.map(Self.url)) }
         if !elsewhere.isEmpty { registrar.unregisterNow(elsewhere.map(Self.url), scope: .session) }
-        for path in paths where records.inPlace.contains(path) || !registrar.isActive(Self.url(path)) { records.temporary[path] = nil }
+        for path in paths where !registrar.isActive(Self.url(path), scope: .session) { records.temporary[path] = nil }
         return records
     }
 
@@ -1276,7 +1276,11 @@ public struct ActivationEngine: Sendable {
     func registerAndConfirm(_ paths: [String], scope: CTFontManagerScope) async -> Set<String> {
         guard !paths.isEmpty else { return [] }
         let signpost = Signposts.activation.beginInterval("Register", "\(paths.count) files")
-        var stuck = await registrar.register(paths.map(Self.url), scope: scope)
+        // CoreText reports only one scope per file. Never hide another owner’s registration.
+        let other: CTFontManagerScope = scope == .session ? .persistent : .session
+        let occupied = Set(paths.filter { registrar.isActive(Self.url($0), scope: other) })
+        let available = paths.filter { !occupied.contains($0) }
+        var stuck = available.isEmpty ? occupied : await registrar.register(available.map(Self.url), scope: scope).union(occupied)
         Signposts.activation.endInterval("Register", signpost)
         let confirming = Signposts.activation.beginInterval("Confirm")
         var pending = paths.filter { !stuck.contains($0) && !registrar.isActive(Self.url($0), scope: scope) }

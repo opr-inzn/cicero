@@ -233,14 +233,14 @@ extension ActivationEngine {
         records.temporary = Dictionary(records.temporary.map { (moved($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
         var failedRegistration: [String] = []
         if !persistent.isEmpty {
-            let stuck = await registrar.register(persistent.map { Self.url(moved($0)) }, scope: .persistent)
+            let stuck = await registerAndConfirm(persistent.map(moved), scope: .persistent)
             for path in stuck {
                 records.inPlace.remove(path)
                 failedRegistration.append(path)
             }
         }
         if !session.isEmpty {
-            let stuck = await registrar.register(session.map { Self.url(moved($0)) }, scope: .session)
+            let stuck = await registerAndConfirm(session.map(moved), scope: .session)
             for path in stuck {
                 records.temporary[path] = nil
                 failedRegistration.append(path)
@@ -389,8 +389,8 @@ extension ActivationEngine {
         func lost(_ path: String) -> Bool { Self.exists(path) && !registrar.isActive(Self.url(path)) }
         let persistent = move.persistent.filter { records.inPlace.contains($0) && lost($0) }
         let session = move.session.filter { records.temporary[$0] != nil && lost($0) }
-        if !persistent.isEmpty { _ = await registrar.register(persistent.map(Self.url), scope: .persistent) }
-        if !session.isEmpty { _ = await registrar.register(session.map(Self.url), scope: .session) }
+        if !persistent.isEmpty { _ = await registerAndConfirm(persistent, scope: .persistent) }
+        if !session.isEmpty { _ = await registerAndConfirm(session, scope: .session) }
         return complete
     }
 
@@ -508,8 +508,8 @@ extension ActivationEngine {
         let installed = persistent.filter(present), temporary = session.filter(present)
         if !persistent.isEmpty { _ = await registrar.unregister(persistent.map(Self.url), scope: .persistent) }
         if !session.isEmpty { _ = await registrar.unregister(session.map(Self.url), scope: .session) }
-        let failed = installed.isEmpty ? [] : await registrar.register(installed.map { Self.url(moved($0)) }, scope: .persistent)
-        let failedTemporary = temporary.isEmpty ? [] : await registrar.register(temporary.map { Self.url(moved($0)) }, scope: .session)
+        let failed = installed.isEmpty ? [] : await registerAndConfirm(installed.map(moved), scope: .persistent)
+        let failedTemporary = temporary.isEmpty ? [] : await registerAndConfirm(temporary.map(moved), scope: .session)
         records.inPlace = Set(records.inPlace.map(moved))
         records.office = Dictionary(records.office.map { (moved($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
         records.temporary = Dictionary(records.temporary.map { (moved($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })

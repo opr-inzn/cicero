@@ -99,6 +99,12 @@ extension ActivationEngine {
                     let promoted = waveOn.map(\.path).filter { confirmedOn.contains($0) && updated.temporary[$0] != nil }
                     let stuck = await endSessionRegistrations(for: promoted, records: &updated, failed: &failed)
                     confirmedOn.subtract(stuck)
+                    let undoCopies = stuck.filter { !records.inPlace.contains($0) && updated.office[$0] != nil }
+                    if !undoCopies.isEmpty {
+                        var undone = Set<String>()
+                        try await settleOff(waveOn.filter { undoCopies.contains($0.path) }, records: &updated,
+                                            confirmedOff: &undone, failed: &failed)
+                    }
                     newlyActivated.formUnion(confirmedOn.subtracting(beforeOn).subtracting(alreadyOn))
                     done += waveOn.count
                     progress?(done, total)
@@ -135,6 +141,7 @@ extension ActivationEngine {
         }
 
         if !aborted {
+            await restoreSessions(after: failed, before: records, records: &updated)
             for key in processedKeys {
                 guard var entry = records.unsettled[key] else { continue }
                 if failed.contains(key), entry.refresh == true, !entry.retry {
@@ -215,6 +222,24 @@ extension ActivationEngine {
         return stuck
     }
 
+    private func restoreSessions(after failures: Set<String>, before: ActivationRecords, records: inout ActivationRecords) async {
+        let paths = failures.filter { path in
+            guard before.temporary[path] != nil, records.temporary[path] == nil, !records.inPlace.contains(path),
+                  let entry = before.unsettled[path], entry.wantOn else { return false }
+            return Self.matchesUnsettledSource(path, entry: entry)
+        }
+        guard !paths.isEmpty else { return }
+        // An accepted registration can still be invisible when confirmation times out. Cancel it before a session can hide it.
+        let originals = paths.filter { !isInsideFontsFolder($0) }
+        let refused = originals.isEmpty ? Set<String>() : await registrar.unregister(originals.map(Self.url), scope: .persistent)
+        let restore = paths.subtracting(refused).filter { path in
+            guard let entry = before.unsettled[path] else { return false }
+            return Self.matchesUnsettledSource(path, entry: entry)
+        }
+        let missing = await registerAndConfirm(Array(restore), scope: .session)
+        for path in restore.subtracting(missing) { records.temporary[path] = before.temporary[path] }
+    }
+
     private static func missingTrashSource(_ path: String, entry: UnsettledEntry) -> Bool {
         guard entry.trashRollback == true, let volume = entry.volumeUUID, diskIsThere(path), isAbsent(path) else { return false }
         var folder = url(path).deletingLastPathComponent()
@@ -233,8 +258,11 @@ extension ActivationEngine {
                 continue
             }
             guard Self.matchesUnsettledSource(item.path, entry: item.entry) else { failed.insert(item.path); continue }
-            if isInsideFontsFolder(item.path) { fontsFolder.append(item) }
-            else if ((item.entry.useCopy ?? (officeEnabled && installsIntoFontLibrary)) && WatchedFolder.detectAppName(forPath: item.path) == nil) || records.office[item.path] != nil { wantOffice.append(item) }
+            if isInsideFontsFolder(item.path) {
+                if records.temporary[item.path] == nil && registrar.isActive(Self.url(item.path), scope: .session) {
+                    failed.insert(item.path)
+                } else { fontsFolder.append(item) }
+            } else if ((item.entry.useCopy ?? (officeEnabled && installsIntoFontLibrary)) && WatchedFolder.detectAppName(forPath: item.path) == nil) || records.office[item.path] != nil { wantOffice.append(item) }
             else { wantInPlace.append(item) }
         }
         if !fontsFolder.isEmpty {
@@ -248,12 +276,15 @@ extension ActivationEngine {
             if !needEnable.isEmpty { _ = await registrar.setEnabled(needEnable.map(Self.url), true) }
         }
         // CoreText can report only the session scope while it hides a permanent registration of the same file.
-        let promoting = (fontsFolder + wantInPlace).filter { records.temporary[$0.path] != nil }
-        if !promoting.isEmpty {
-            let refused = await registrar.unregister(promoting.map { Self.url($0.path) }, scope: .session)
-            failed.formUnion(refused)
+        let originals = wantOffice.filter {
+            !($0.entry.useCopy ?? (officeEnabled && installsIntoFontLibrary)) || WatchedFolder.detectAppName(forPath: $0.path) != nil
+        }
+        let refused = await endSessionRegistrations(for: (fontsFolder + wantInPlace + originals).map(\.path),
+                                                     records: &records, failed: &failed)
+        if !refused.isEmpty {
             fontsFolder.removeAll { refused.contains($0.path) }
             wantInPlace.removeAll { refused.contains($0.path) }
+            wantOffice.removeAll { refused.contains($0.path) }
         }
         if !fontsFolder.isEmpty {
             let stillNeed = fontsFolder.map(\.path).filter { !registrar.isActive(Self.url($0), scope: .persistent) }
@@ -290,24 +321,6 @@ extension ActivationEngine {
                         records.inPlace.remove(item.path)
                     }
                 }
-            }
-        }
-        if !promoting.isEmpty {
-            var restore = [String]()
-            for item in promoting {
-                let path = item.path
-                guard Self.matchesUnsettledSource(path, entry: item.entry) else { continue }
-                if registrar.isActive(Self.url(path), scope: .persistent) {
-                    if !isInsideFontsFolder(path) { records.inPlace.insert(path) }
-                    records.temporary[path] = nil
-                    failed.remove(path)
-                    confirmedOn.insert(path)
-                } else if !registrar.isActive(Self.url(path), scope: .session) {
-                    restore.append(path)
-                }
-            }
-            if !restore.isEmpty {
-                for path in await registerAndConfirm(restore, scope: .session) { records.temporary[path] = nil }
             }
         }
         for useCopy in [false, true] {
