@@ -261,8 +261,6 @@ extension UserData {
                         exchanged()
                     }
                     acceptedUpload = uploadID
-                    await service?.finishRemovals(in: library, accepted: uploadID)
-                    guard !Task.isCancelled, version == revision, ready, on else { return }
                     let unknown = answer == nil && uploadID != nil && SyncPlace.providerName(for: library.path) != nil
                     sendingTimeout?.cancel()
                     sendingTimeout = nil
@@ -305,6 +303,7 @@ extension UserData {
         await service.open(data, modified: modified, isWhole: whole, expectsRecord: expectsRecord)
         if edited == nil { edited = await service.heldDate }
         status = await service.status
+        frozen = await service.frozen
         on = await service.enabled
         if on, data.fontLibrary == nil, await service.stop() {
             on = false
@@ -365,6 +364,7 @@ extension UserData {
         pending = false
         question = nil
         on = await service.enabled
+        if on { frozen = false }
         return true
     }
 
@@ -403,7 +403,7 @@ extension UserData {
     }
 
     public func leave(on host: any SyncHost, publish: () -> Bool) async -> Bool {
-        guard ready, on, !busy, let service, let path = host.data.fontLibrary?.path else { return false }
+        guard ready, on || frozen, !busy, let service, let path = host.data.fontLibrary?.path else { return false }
         busy = true
         defer { busy = false }
         guard await finish(host, service), await service.stop(leavingFrom: path) else { return false }
@@ -411,8 +411,19 @@ extension UserData {
             await service.cancelLeaving()
             return false
         }
+        frozen = false
         stopped()
         return true
+    }
+
+    public private(set) var frozen = false
+
+    public func freeze() {
+        stopped()
+        frozen = true
+        status = .problem(.removed)
+        uploadTask?.cancel()
+        edited = nil
     }
 
     private func stopped() {
@@ -463,6 +474,11 @@ extension UserData {
     }
 
     private func perform(_ request: Action, on host: any SyncHost, quiet: Bool) async {
+        await performAction(request, on: host, quiet: quiet)
+        if !frozen, await service?.frozen == true { freeze() }
+    }
+
+    private func performAction(_ request: Action, on host: any SyncHost, quiet: Bool) async {
         guard ready, let service, !busy else {
             if busy && request == .exchange { Signposts.sync.notice("Exchange skipped while busy") }
             else if !ready { Signposts.sync.notice("Sync not ready") }
@@ -561,14 +577,6 @@ extension UserData {
             let exchange = await service.exchange(current, in: url, canApply: host.canApplySync, sendsLargeDeletion: choice == true, expected: question?.snapshot,
                                                   at: date, checkInAt: networkAvailable ? Date() : nil, appPath: appPath)
             guard ready else { return }
-            if exchange.status == .problem(.removed) {
-                on = false
-                status = exchange.status
-                question = nil
-                macs = []
-                uploadTask?.cancel()
-                return
-            }
             if exchange.wrote {
                 uploadTask?.cancel()
                 upload = UploadWait()

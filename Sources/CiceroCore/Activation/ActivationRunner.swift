@@ -155,7 +155,6 @@ public enum ActivationRunner {
                            office: Bool? = nil, cleanup: [ActivationCleanup] = [],
                            defaults: UserDefaults? = nil, recovering: Bool = false, intent: ActiveIntent? = nil, staleOfficeOrigins: Set<String> = [], onlyInPlace: Bool = false,
                            progress: (@Sendable (Int, Int) -> Void)? = nil) async -> ActivationOutcome {
-        let original = current().records
         var wishes = wishes
         var data = current()
         func failure() -> ActivationOutcome {
@@ -196,6 +195,10 @@ public enum ActivationRunner {
                 wishes = wishes.filter { data.records.canMakeAvailable($0.key) }
                 guard !wishes.isEmpty else { return ActivationOutcome(result: SettleResult(records: data.records), saved: true) }
             }
+            if let intent {
+                wishes = await intent.capture(wishes, records: data.records, engine: engine)
+                data = current()
+            }
             let previous = data.records
             data.records.unsettled.merge(wishes) { _, latest in latest }
             if let office { data.records.pendingOffice = office }
@@ -221,6 +224,7 @@ public enum ActivationRunner {
             settling.unsettled[path]?.retry = true
         }
         var result = await engine.settle(records: settling, progress: progress)
+        if let intent, !(await intent.record(pending, result: result)) { return failure() }
         var merged = current()
         for (path, entry) in pending where merged.records.unsettled[path] == entry {
             if result.records.inPlace.contains(path) { merged.records.inPlace.insert(path) }
@@ -251,13 +255,6 @@ public enum ActivationRunner {
         }
         if latest.records != current().records, !(await save(latest)) { return failure() }
         result.records = latest.records
-        if let intent {
-            let moving = wishes.filter { $0.value.handoff }
-            let paths = Set(wishes.keys).subtracting(result.failed).subtracting(moving.keys).subtracting(moving.values.flatMap(\.after))
-            let on = result.confirmedOn.intersection(paths).subtracting(original.inPlace)
-            let off = result.confirmedOff.intersection(paths).subtracting(original.temporary.keys)
-            await intent.record(on: on, off: off, engine: engine)
-        }
         return ActivationOutcome(result: result, saved: true, cleaned: cleaned)
     }
 }
@@ -339,7 +336,7 @@ extension ActivationRunner {
             let parked = Set(separate.map(\.face.path).filter { before.appFolderOrigins[$0] == nil && engine.isInInactiveFolder($0) })
             if !parked.isEmpty {
                 separate.removeAll { parked.contains($0.face.path) }
-                let moved = await install(parked.sorted(), moving: true, store: store, engine: engine, current: current, publish: publish)
+                let moved = await install(parked.sorted(), moving: true, intent: intent, store: store, engine: engine, current: current, publish: publish)
                 result.records = moved.records
                 result.succeeded += moved.succeeded
                 result.failed += moved.failed

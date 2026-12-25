@@ -20,6 +20,10 @@ public struct ActiveFont: Hashable, Sendable {
         return paths.count == 1 ? paths.first : nil
     }
 
+    public static func families(_ entries: [ActiveFont]) -> Int {
+        Set(entries.map { $0.style.prefix { $0 != "\0" } }).count
+    }
+
     public static func asks(_ families: Int, preference: Bool) -> Bool { preference && families > 100 }
 }
 
@@ -35,6 +39,12 @@ extension SyncState {
 extension StoredSync {
     var followsActive: Bool { isOn && !needsJoin && activeDisabled != true }
 
+    mutating func resetActive() {
+        seenActive = nil
+        damagedBaseline = nil
+        approvedActive = nil
+    }
+
     mutating func baselineActive() {
         seenActive = Dictionary(uniqueKeysWithValues: session.state.activeFonts.map { ($0.style, $0.stamp) })
     }
@@ -49,23 +59,82 @@ extension SyncStore {
     }
 }
 
+struct ActiveClick: Codable, Equatable, Sendable {
+    let styles: Set<String>
+    let date: Date
+}
+
 public struct ActiveIntent: Sendable {
     private let date = Date()
-    private let publish: @MainActor @Sendable ([String: Bool], Date) async -> Void
+    private var styles = [String: Set<String>]()
 
-    public init(_ publish: @escaping @MainActor @Sendable ([String: Bool], Date) async -> Void) {
+    public func including(_ faces: [LibraryFace]) -> Self {
+        var copy = self
+        for row in faces { copy.styles[row.face.path, default: []].insert(SharedActivation.key(row.face)) }
+        return copy
+    }
+    private let publish: @MainActor @Sendable ([String: Bool], Date) async -> Bool
+
+    public init(_ publish: @escaping @MainActor @Sendable ([String: Bool], Date) async -> Bool) {
         self.publish = publish
     }
 
-    @concurrent func record(on: Set<String>, off: Set<String>, engine: ActivationEngine) async {
-        var edits = [String: Bool]()
-        for path in off.union(on) where engine.isInFontLibrary(path) {
-            for face in FontFileReader.faces(atPath: path) {
-                let key = SharedActivation.key(face)
-                edits[key] = edits[key] == true || on.contains(path)
+    static func paths(_ wishes: [String: UnsettledEntry], records: ActivationRecords, root: String) -> Set<String> {
+        let moving = wishes.filter { $0.value.handoff && $0.key.hasPrefix(root + "/") }
+        return Set(wishes.keys.filter { path in
+            guard path.hasPrefix(root + "/"), let wish = wishes[path], !wish.handoff else { return false }
+            return wish.wantOn ? !records.inPlace.contains(path) : records.temporary[path] == nil
+        }).subtracting(moving.values.flatMap(\.after))
+    }
+
+    @concurrent func capture(_ wishes: [String: UnsettledEntry], records: ActivationRecords, engine: ActivationEngine) async -> [String: UnsettledEntry] {
+        guard let root = engine.fontLibrary?.path else { return wishes }
+        var result = wishes
+        for path in Self.paths(wishes, records: records, root: root) where engine.isInFontLibrary(path) {
+            let source = records.office[path]?.path ?? path
+            let keys = (styles[path] ?? []).union(FontFileReader.faces(atPath: source).map(SharedActivation.key))
+            if !keys.isEmpty { result[path]?.activeClick = ActiveClick(styles: keys, date: date) }
+        }
+        return result
+    }
+
+    func record(_ pending: [String: UnsettledEntry], result: SettleResult) async -> Bool {
+        var batches = [Date: [String: Bool]]()
+        for (path, entry) in pending {
+            guard let click = entry.activeClick, !result.failed.contains(path),
+                  (entry.wantOn ? result.confirmedOn : result.confirmedOff).contains(path) else { continue }
+            for key in click.styles {
+                if batches[click.date]?[key] != true { batches[click.date, default: [:]][key] = entry.wantOn }
             }
         }
-        if !edits.isEmpty { await publish(edits, date) }
+        for (date, edits) in batches.sorted(by: { $0.key < $1.key }) {
+            guard await publish(edits, date) else { return false }
+        }
+        return true
+    }
+}
+
+extension ActivationEngine {
+    @concurrent public func releaseActive(_ path: String, records: ActivationRecords) async -> SettleResult {
+        guard records.pendingOffice == nil, records.temporary[path] == nil, records.unsettled[path] == nil else {
+            return SettleResult(records: records, failed: [path])
+        }
+        var copy = records
+        copy.unsettled[path] = .capture(path, wantOn: false)
+        var result = await settle([path], records: copy)
+        result.records.unsettled = records.unsettled
+        return result
+    }
+}
+
+extension ActivationRecords {
+    public mutating func cancelRestorations(_ styles: Set<String>) -> Set<String> {
+        var waiting = Set<String>()
+        for (path, item) in sharedActivations where item.temporary == nil && !item.faces.isDisjoint(with: styles) {
+            if let deferred = item.waitingPath { waiting.insert(deferred) }
+            sharedActivations[path] = nil
+        }
+        return waiting
     }
 }
 
@@ -81,11 +150,19 @@ extension ActiveFont {
                                            records: ActivationRecords, engine: ActivationEngine) async -> [Match] {
         let groups = Dictionary(uniqueKeysWithValues: versions.groups.map { ($0.id, $0) })
         var found = [String: [ActiveFont]]()
+        let active = library.activePaths.union(records.inPlace).union(records.office.keys)
+        var missing = [String: Set<String>]()
+        for (path, styles) in library.missingStyles where active.contains(path) {
+            for style in styles { missing[style, default: []].insert(path) }
+        }
         for edit in edits {
-            guard let paths = library.sharedPaths[edit.style], library.unavailableStyles[edit.style] == nil else { continue }
+            var paths = library.sharedPaths[edit.style] ?? []
+            if !edit.on { paths.formUnion(missing[edit.style] ?? []) }
+            let turningOffHere = !edit.on && !paths.isDisjoint(with: active)
+            if !turningOffHere && (library.unavailableStyles[edit.style] != nil || !library.unreadShared.isEmpty) { continue }
             let group = groups[edit.style]
-            guard let path = edit.path(paths, active: library.activePaths, chosen: group?.chosen?.path),
-                  group == nil || group?.chosen != nil || library.activePaths.contains(path),
+            guard let path = edit.path(paths, active: active, chosen: group?.chosen?.path),
+                  group == nil || group?.chosen != nil || active.contains(path),
                   records.unsettled[path] == nil, engine.isInFontLibrary(path) else { continue }
             found[path, default: []].append(edit)
         }
@@ -93,12 +170,14 @@ extension ActiveFont {
         var matches = [Match]()
         for (path, changes) in found {
             guard let edit = changes.max(by: { $0.stamp < $1.stamp }),
-                  let rows = faces[path], !rows.isEmpty, let stamp = library.sharedStamps[path],
-                  SharedFontStamp(path, previous: stamp) == stamp,
-                  Set(FontFileReader.faces(atPath: path).map(SharedActivation.key)) == library.sharedNames[path],
-                  SharedFontStamp(path, previous: stamp) == stamp else { continue }
-            let active = engine.isOn(records.office[path]?.path ?? path)
-            let action = edit.action(active: active, temporary: records.temporary[path] != nil, blocked: false)
+                  let rows = faces[path], !rows.isEmpty else { continue }
+            if edit.on || !active.contains(path) {
+                guard let stamp = library.sharedStamps[path], SharedFontStamp(path, previous: stamp) == stamp,
+                      Set(FontFileReader.faces(atPath: path).map(SharedActivation.key)) == library.sharedNames[path],
+                      SharedFontStamp(path, previous: stamp) == stamp else { continue }
+            }
+            let registered = engine.isOn(records.office[path]?.path ?? path)
+            let action = edit.action(active: registered || !edit.on && active.contains(path), temporary: records.temporary[path] != nil, blocked: false)
             matches.append(Match(edits: changes, faces: rows, action: action))
         }
         return matches

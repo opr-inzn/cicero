@@ -10,7 +10,7 @@ struct SyncFolder {
         case noAccess
     }
 
-    struct Stamp: Equatable, Codable {
+    struct Stamp: Equatable {
         var modified: Double
         var size: Int64
         var file: UInt64
@@ -21,7 +21,13 @@ struct SyncFolder {
         }
     }
 
+    struct Header: Decodable, Sendable {
+        let device: String
+        let library: UUID
+    }
+
     enum Contents {
+        case unreadable(Header, SyncFile.Failure)
         case file(SyncFile)
         case damaged
         case newer
@@ -118,6 +124,9 @@ struct SyncFolder {
         do {
             return (.file(try SyncFile(data)), stamp)
         } catch {
+            if let text = try? SyncFile.unpacked(data), let header = try? JSONDecoder().decode(Header.self, from: text) {
+                return (.unreadable(header, error), stamp)
+            }
             return (error == .newer ? .newer : .damaged, stamp)
         }
     }
@@ -131,13 +140,6 @@ struct SyncFolder {
             do { try contents.write(to: target, options: .atomic) } catch { return nil }
             return stamp(name)
         }
-    }
-
-    func trashRemoved(_ name: String, stamp expected: Stamp, trash: @escaping @Sendable (URL) -> Bool) async -> Bool {
-        await coordinate(name, replacing: true) { target in
-            guard !expected.onlineOnly, stamp(name) == expected else { return false }
-            return trash(target)
-        } ?? false
     }
 
     func retire(_ old: StoredSync) {

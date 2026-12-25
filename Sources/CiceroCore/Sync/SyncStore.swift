@@ -8,7 +8,8 @@ public struct StoredSync: Codable, Sendable {
     var library: UUID
     var isOn = true
     var removedHere: Bool?
-    var retiring: [String: SyncFolder.Stamp]?
+    var damagedBaseline: Set<String>?
+    var approvedActive: [String: SyncStamp]?
     var activeDisabled: Bool?
     var seenActive: [String: SyncStamp]?
     var needsJoin = false
@@ -95,7 +96,12 @@ public enum SyncStore {
         if case .newer = saved { return saved }
         if case .newer = pending { return pending }
         if case .session(let session, var record) = saved, let old = record.leavingFrom {
-            record.isOn = data.fontLibrary?.path == old
+            let stayed = data.fontLibrary?.path == old
+            record.isOn = stayed && record.removedHere != true
+            if !stayed {
+                record.removedHere = nil
+                record.resetActive()
+            }
             if !record.isOn {
                 record.lastFolder = old
                 record.heldRemovals = nil
@@ -153,6 +159,11 @@ public enum SyncStore {
         var own: String?
         if case .session(_, let record) = read(fileName, support: support) { own = record.ownFile(in: root) }
         return SyncPlace.isShared(root, ownFile: own)
+    }
+
+    public static func isFrozen(support: URL) -> Bool {
+        guard case .session(_, let record) = read(fileName, support: support) else { return false }
+        return record.removedHere == true
     }
 
     public static func isOn(support: URL, data: UserData? = nil) -> Bool {

@@ -121,6 +121,7 @@ public enum WriteDispatcher {
 extension WriteDispatcher {
     static func repairIfNeeded(_ environment: ToolEnvironment) async throws {
         let support = environment.locations.support
+        guard !SyncStore.isFrozen(support: support) else { throw CommandError(.failed, String(localized: "This Mac was removed from sync.")) }
         let journal = ActivationJournal.read(support: support)
         let hasMoves = AppFolderMoves.exists(support: support)
         var engine = ActivationEngine(locations: environment.locations, registrar: environment.registrar)
@@ -154,8 +155,12 @@ extension WriteDispatcher {
         if journal != nil { ActivationJournal.remove(support: support) }
         if hasMoves { AppFolderMoves.remove(support: support) }
         if data.records.needsActivationRecovery {
+            let snapshot = data
+            let intent = ActiveIntent { edits, date in
+                SyncStore.publishActive(edits, at: date, data: snapshot, support: support)
+            }
             let outcome = await ActivationRunner.run([:], store: store, engine: engine, current: { data }, publish: { data = $0 },
-                                                     defaults: environment.defaults, recovering: true)
+                                                     defaults: environment.defaults, recovering: true, intent: intent)
             guard outcome.saved, outcome.result.failed.isEmpty else { throw CommandError(.failed, outcome.result.message) }
         }
     }
@@ -218,7 +223,9 @@ final class ClosedAppWriter: Writer {
     private func change(_ faces: [LibraryFace], on: Bool) async throws -> ActivationResult {
         let support = environment.locations.support
         let intent = SyncStore.isOn(support: support, data: data) ? ActiveIntent { edits, date in
-            if !SyncStore.publishActive(edits, at: date, data: self.data, support: support) { self.saveFailed = true }
+            let saved = SyncStore.publishActive(edits, at: date, data: self.data, support: support)
+            if !saved { self.saveFailed = true }
+            return saved
         } : nil
         let result = await ActivationRunner.change(faces, on: on, intent: intent, store: store, engine: engine, current: { self.data },
                                                    publish: { self.data = $0 })

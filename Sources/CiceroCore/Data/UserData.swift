@@ -804,6 +804,7 @@ public struct UnsettledEntry: Codable, Equatable, Sendable {
     public var modified: Int64?
     public var volumeUUID: String?
     public var after: [String]
+    var activeClick: ActiveClick?
     public var handoff = false
     public var useCopy: Bool?
     var latePromotion: Bool?
@@ -835,6 +836,7 @@ public struct UnsettledEntry: Codable, Equatable, Sendable {
         size = try c.decodeIfPresent(Int64.self, forKey: .size)
         modified = try c.decodeIfPresent(Int64.self, forKey: .modified)
         volumeUUID = try c.decodeIfPresent(String.self, forKey: .volumeUUID)
+        activeClick = try c.decodeIfPresent(ActiveClick.self, forKey: .activeClick)
         handoff = try c.decodeIfPresent(Bool.self, forKey: .handoff) ?? false
         useCopy = try c.decodeIfPresent(Bool.self, forKey: .useCopy)
         latePromotion = try c.decodeIfPresent(Bool.self, forKey: .latePromotion)
