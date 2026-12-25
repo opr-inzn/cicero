@@ -418,7 +418,7 @@ private struct GroupHeading: View {
                 Text(kind.groupTitle)
                     .font(.title2.bold())
                     .alignmentGuide(VerticalAlignment.center) { $0[.firstTextBaseline] - NSFont.preferredFont(forTextStyle: .title2).capHeight / 2 }
-                if model.libraryShared { ConflictScope(shared: false) }
+                if model.syncOn { ConflictScope(shared: false) }
                 Spacer(minLength: 0)
                 let forgettable = problems.filter { $0.fixes.contains(where: \.isForget) }
                 if kind == .missing && forgettable.count > 1 {

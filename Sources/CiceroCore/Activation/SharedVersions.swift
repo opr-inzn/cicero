@@ -12,9 +12,11 @@ public struct SharedVersions: Sendable {
                   faces.allSatisfy({ $0.face.version.map(FontFace.displayVersion) == first }) else { return nil }
             return first
         }
-        public var verified: Bool { Self.digest(path) == digest }
+        var local: String?
+        public var available: Bool { local == nil }
+        public var verified: Bool { Self.digest(local ?? path) == digest }
         public static func digest(_ path: String) -> String? { SharedFontStamp(path)?.digest.base64EncodedString() }
-        var keys: Set<String> { Set(faces.map { SharedActivation.key($0.face) }) }
+
 
         var number: [Int]? {
             guard let version else { return nil }
@@ -34,102 +36,83 @@ public struct SharedVersions: Sendable {
         public let items: [Item]
         public let chosen: Item?
         public var newest: Item? {
-            guard items.count > 1 else { return nil }
+            guard items.count > 1, items.allSatisfy({ $0.local == nil }) else { return nil }
             let first = items[0]
             guard items.allSatisfy({ item in
-                item.number != nil && item.faces.count == first.faces.count &&
+                item.number != nil && item.version?.split(separator: ".").dropFirst().map(\.count) == first.version?.split(separator: ".").dropFirst().map(\.count) &&
                 URL(fileURLWithPath: item.path).pathExtension.lowercased() == URL(fileURLWithPath: first.path).pathExtension.lowercased() &&
-                zip(first.faces, item.faces).allSatisfy { a, b in
-                    SharedActivation.key(a.face) == SharedActivation.key(b.face) &&
-                    a.face.formatTitle == b.face.formatTitle && a.face.axes == b.face.axes
-                }
+                item.faces[0].face.formatTitle == first.faces[0].face.formatTitle && item.faces[0].face.axes == first.faces[0].face.axes
             }) else { return nil }
             let sorted = items.sorted { $1.number!.lexicographicallyPrecedes($0.number!) }
             return sorted[0].number == sorted[1].number ? nil : sorted[0]
         }
+        public func answer(_ digest: String) -> String { ([digest] + items.map(\.digest)).joined(separator: ",") }
         public var pending: [Item] {
             guard let chosen else { return [] }
-            return items.filter { $0.active && $0.digest != chosen.digest && $0.keys.isSubset(of: chosen.keys) }
+            return items.filter { $0.active && $0.digest != chosen.digest && $0.faces[0].state.temporaryScope == nil }
         }
         public var switches: [CopySwitch] {
-            guard let chosen else { return [] }
-            let old = pending.flatMap(\.faces).filter { $0.state.isActive }
-            return chosen.faces.compactMap { target in
-                let others = old.filter { SharedActivation.key($0.face) == SharedActivation.key(target.face) }
-                return others.isEmpty ? nil : CopySwitch(target: target.state.isActive ? nil : target, others: others)
-            }
+            guard let target = chosen?.faces.first, !pending.isEmpty else { return [] }
+            return [CopySwitch(target: target.state.isActive && target.state.temporaryScope == nil ? nil : target, others: pending.flatMap(\.faces), approvedDigest: chosen?.digest)]
         }
     }
 
     public private(set) var groups = [Group]()
     public private(set) var hidden = Set<String>()
     public private(set) var paths = Set<String>()
+    public private(set) var protected = Set<String>()
 
     public init() {}
 
-    public init(_ library: Library, data: UserData) {
-        guard !library.sharedStamps.isEmpty else { self.init(); return }
+    public init(_ library: Library, decisions: FontDecisions, records: ActivationRecords) {
+        let missing = library.unavailableOfficeSources
         var paths = Set(library.sharedPaths.values.lazy.filter { $0.count > 1 }.joined())
-        let missing = Self.missingChoices(data)
-        if !missing.isEmpty {
-            let remaining = Set(missing.flatMap { $0.split(separator: ",").map(String.init) })
-            for (path, stamp) in library.sharedStamps where remaining.contains(stamp.digest.base64EncodedString()) {
-                paths.insert(path)
-            }
-        }
-        let faces = library.versionFaces(at: paths)
-        self.init(faces: faces, stamps: library.sharedStamps, data: data)
+        if !missing.isEmpty { paths.formUnion(library.sharedStamps.keys); paths.formUnion(missing) }
+        self.init(faces: library.versionFaces(at: paths), stamps: library.sharedStamps, decisions: decisions, records: records)
+        if !library.unreadShared.isEmpty { protected.formUnion(missing); groups = []; hidden = [] }
     }
 
-    private static func missingChoices(_ data: UserData) -> [String] {
-        data.fontChoices.compactMap { key, digest in
-            key.contains(",") && data.fontChoices["deleted/" + digest] != nil ? key : nil
-        }
-    }
-
-    init(faces: [LibraryFace], stamps: [String: SharedFontStamp], data: UserData) {
-        let files = Dictionary(grouping: faces.filter { stamps[$0.face.path] != nil }, by: { $0.face.path })
-        var styles = [String: [Item]]()
+    init(faces: [LibraryFace], stamps: [String: SharedFontStamp], decisions: FontDecisions, records: ActivationRecords) {
+        let files = Dictionary(grouping: faces, by: { $0.face.path })
+        var styles = [String: [Item]](), collections = Set<String>()
         for (path, faces) in files {
-            guard let stamp = stamps[path] else { continue }
-            let item = Item(faces: faces.sorted { SharedActivation.key($0.face) < SharedActivation.key($1.face) },
-                            digest: stamp.digest.base64EncodedString(), modified: Date(timeIntervalSince1970: Double(stamp.attributes.modified) / 1e9))
-            for key in item.keys { styles[key, default: []].append(item) }
-        }
-        var used = Set<String>(), seen = Set<String>()
-        for (key, files) in styles {
-            guard files.count > 1 else { used.insert(files[0].path); continue }
-            let variants = Dictionary(grouping: files, by: { $0.digest })
-            var items = [Item]()
-            for copies in variants.values {
-                let ordered = copies.sorted { $0.path < $1.path }
-                items.append(ordered.first(where: { $0.active }) ?? ordered[0])
-            }
-            items.sort { $0.digest < $1.digest }
-            guard items.count > 1 else { used.formUnion(files.map(\.path)); continue }
-            let id = items.map(\.digest).joined(separator: ",")
-            let choice = data.fontChoices[id]
-            let chosen = items.first { $0.digest == choice }
-            for item in files {
-                if chosen == nil || chosen?.digest == item.digest || item.active { used.insert(item.path) }
-                else { hidden.insert(item.path) }
-            }
-            paths.formUnion(items.map(\.path))
-            guard choice != "both", seen.insert(id).inserted,
-                  let face = items[0].faces.first(where: { SharedActivation.key($0.face) == key }) else { continue }
-            groups.append(Group(id: id, family: face.face.familyName, items: items, chosen: chosen))
-        }
-        let missing = Self.missingChoices(data)
-        if !missing.isEmpty {
-            let all = Dictionary(grouping: styles.values.joined(), by: \.digest)
-            for id in missing.sorted() where !seen.contains(id) {
-                guard let choice = data.fontChoices[id], all[choice] == nil else { continue }
-                let available = id.split(separator: ",").compactMap { all[String($0)]?.min { $0.path < $1.path } }
-                guard let first = available.first, available.count == 1, paths.insert(first.path).inserted else { continue }
-                groups.append(Group(id: id, family: first.faces[0].face.familyName, items: available, chosen: nil))
+            if faces.count != 1 { collections.formUnion(faces.map { SharedActivation.key($0.face) }); continue }
+            let key = SharedActivation.key(faces[0].face)
+            if let stamp = stamps[path] {
+                styles[key, default: []].append(Item(faces: faces, digest: stamp.digest.base64EncodedString(),
+                    modified: Date(timeIntervalSince1970: Double(stamp.attributes.modified) / 1e9)))
+            } else if let copy = records.office[path], faces[0].state.isActive {
+                styles[key, default: []].append(Item(faces: faces, digest: copy.digest.base64EncodedString(),
+                    modified: Date(timeIntervalSince1970: Double(copy.modified) / 1e9), local: copy.path))
             }
         }
-        hidden.subtract(used)
+        for (key, files) in styles where !collections.contains(key) {
+            let answer = decisions.choices[key]?.components(separatedBy: ",") ?? []
+            let seen = Set(answer.dropFirst())
+            let local = files.filter { $0.local != nil }
+            let remote = files.filter { $0.local == nil }
+            for item in local where !remote.isEmpty || seen.contains(item.digest) { protected.insert(item.path) }
+            let variants = Dictionary(grouping: files, by: \.digest)
+            let items = variants.keys.sorted().compactMap { digest in
+                let copies = variants[digest]!.sorted { $0.path < $1.path }
+                return copies.first(where: { $0.active }) ?? copies.first
+            }
+            guard items.count > 1 else { continue }
+            paths.formUnion(files.map(\.path))
+            let choice = Set(variants.keys).isSubset(of: seen) ? answer.first : nil
+            if choice == "both" { continue }
+            var chosen = remote.first { $0.digest == choice }
+            if choice != nil && chosen == nil { continue }
+            if let old = local.first, remote.count == 1, choice == nil,
+               let memory = records.sharedActivations[old.path], memory.excluded?.contains(remote[0].path) == false,
+               (old.path as NSString).deletingLastPathComponent == (remote[0].path as NSString).deletingLastPathComponent {
+                chosen = remote[0]
+            }
+            if let chosen {
+                for item in files where item.digest != chosen.digest && !item.active { hidden.insert(item.path) }
+            }
+            groups.append(Group(id: key, family: items[0].faces[0].face.familyName, items: items, chosen: chosen))
+        }
         groups.sort { ($0.family, $0.id) < ($1.family, $1.id) }
     }
 }

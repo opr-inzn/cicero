@@ -777,3 +777,29 @@ public actor LibrarySync {
         return .success(read)
     }
 }
+
+extension LibrarySync {
+    public var versionStatus: (FontDecisions, Bool, UUID?) { (stored?.session.state.fontDecisions ?? FontDecisions(), isExchanged, pendingUpload) }
+
+    public func addedFonts(_ paths: Set<String>, in root: String) {
+        guard let stored, stored.isOn, stored.lastFolder == root else { return }
+        let url = support.appendingPathComponent("origins-" + stored.library.uuidString)
+        let hashes = paths.compactMap(SharedVersions.Item.digest)
+        guard !hashes.isEmpty else { return }
+        var saved = (try? JSONDecoder().decode(Set<String>.self, from: Data(contentsOf: url))) ?? []
+        saved.formUnion(hashes)
+        try? JSONEncoder().encode(saved).write(to: url, options: .atomic)
+    }
+
+    public func decide(_ answers: [String: String], at date: Date, in root: String, candidates: Set<String> = []) -> Bool {
+        guard before == nil, var next = stored, next.isOn, next.lastFolder == root else { return false }
+        let url = support.appendingPathComponent("origins-" + next.library.uuidString)
+        let origins = candidates.isEmpty ? [] : (try? JSONDecoder().decode(Set<String>.self, from: Data(contentsOf: url))) ?? []
+        next.session.choose(answers, at: date, origins: candidates.intersection(origins))
+        guard next.session.state != stored?.session.state, SyncStore.save(next, support: support) else { return false }
+        generation &+= 1
+        stored = next
+        isExchanged = false
+        return true
+    }
+}

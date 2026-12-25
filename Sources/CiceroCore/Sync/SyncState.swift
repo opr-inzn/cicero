@@ -57,7 +57,7 @@ public struct SyncKey: Hashable, Sendable {
     enum Kind: String, CaseIterable {
         case setName, setParent, setFamily, setStyle, setApp
         case smartName, smartParent, smartRules
-        case tag, familyTag, fontOrigin, fontChoice
+        case tag, familyTag
         case rating, note, foundry, foundryName
         case classification, familyClassification, classificationName
         case characterSet, order

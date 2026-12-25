@@ -126,8 +126,7 @@ public struct CoreTextRegistrar: FontRegistrar {
     }
 
     public func unregister(_ urls: [URL], scope: CTFontManagerScope) async -> Set<String> {
-        let sources = Self.deduplicated(urls)
-        let urls = scope == .session ? sources.map { SessionCopies.copy(of: $0) ?? $0 } : sources
+        let urls = Self.deduplicated(urls)
         guard !urls.isEmpty else { return [] }
         let gate = DispatchGroup()
         gate.enter()
@@ -139,17 +138,11 @@ public struct CoreTextRegistrar: FontRegistrar {
         if result.timedOut, scope == .persistent {
             timedOut(Set(urls.map { $0.path(percentEncoded: false) }), enabling: false, failed: failed)
         }
-        if scope == .session {
-            let originals = SessionCopies.originals()
-            SessionCopies.release(sources)
-            return Set(failed.map { originals[$0] ?? $0 })
-        }
         return failed
     }
 
     public func unregisterNow(_ urls: [URL], scope: CTFontManagerScope) {
-        let sources = Self.deduplicated(urls)
-        let urls = scope == .session ? sources.map { SessionCopies.copy(of: $0) ?? $0 } : sources
+        let urls = Self.deduplicated(urls)
         guard !urls.isEmpty else { return }
         let finished = DispatchSemaphore(value: 0)
         CTFontManagerUnregisterFontURLs(urls as CFArray, scope) { _, done in
@@ -157,7 +150,6 @@ public struct CoreTextRegistrar: FontRegistrar {
             return true
         }
         _ = finished.wait(timeout: .now() + 3)
-        if scope == .session { SessionCopies.release(sources) }
     }
 
     public func setEnabled(_ urls: [URL], _ enabled: Bool) async -> Set<String> {
@@ -306,10 +298,7 @@ public struct CoreTextRegistrar: FontRegistrar {
     }
 
     public func activeFontURLs() -> [URL] {
-        let urls = CTFontManagerCopyAvailableFontURLs() as? [URL] ?? []
-        let originals = SessionCopies.originals()
-        guard !originals.isEmpty else { return urls }
-        return urls.map { url in originals[url.path].map { URL(fileURLWithPath: $0, isDirectory: false) } ?? url }
+        CTFontManagerCopyAvailableFontURLs() as? [URL] ?? []
     }
 
     public func offFontPaths() -> Set<String> {
@@ -317,11 +306,11 @@ public struct CoreTextRegistrar: FontRegistrar {
     }
 
     public func isActive(_ url: URL) -> Bool {
-        Self.isActive(url) || SessionCopies.copy(of: url).map { Self.isActive($0, scope: .session) } == true
+        Self.isActive(url)
     }
 
     public func isActive(_ url: URL, scope: CTFontManagerScope) -> Bool {
-        Self.isActive(url, scope: scope) || (scope == .session && SessionCopies.copy(of: url).map { Self.isActive($0, scope: scope) } == true)
+        Self.isActive(url, scope: scope)
     }
 
     private static func isActive(_ url: URL) -> Bool {
@@ -1219,14 +1208,6 @@ public struct ActivationEngine: Sendable {
     @concurrent
     public func reconcileTemporary(_ records: ActivationRecords) async -> ActivationRecords {
         var records = records
-        if registrar is CoreTextRegistrar {
-            let copies = SessionCopies(support: locations.support)
-            for path in records.temporary.keys {
-                guard let url = copies.existing(path) else { continue }
-                if registrar.isActive(url, scope: .session) { SessionCopies.pin(path, to: url) }
-                else { copies.remove(path) }
-            }
-        }
         let session = Self.currentSession()
         var leftovers: [String] = []
         var earlier: [String] = []
@@ -1371,30 +1352,10 @@ public struct ActivationEngine: Sendable {
         let other: CTFontManagerScope = scope == .session ? .persistent : .session
         let occupied = Set(paths.concurrentFilter { registrar.isActive(Self.url($0), scope: other) })
         let available = paths.filter { !occupied.contains($0) }
-        var stuck = occupied
-        if scope == .session, syncing, registrar is CoreTextRegistrar {
-            let copies = SessionCopies(support: locations.support)
-            var urls = [URL]()
-            for path in available {
-                let url = Self.url(path)
-                if !isInFontLibrary(path) || registrar.isActive(url, scope: .session) {
-                    urls.append(SessionCopies.copy(of: url) ?? url)
-                } else if let copy = try? copies.prepare(path) {
-                    SessionCopies.pin(path, to: copy)
-                    urls.append(copy)
-                } else { stuck.insert(path) }
-            }
-            let originals = SessionCopies.originals()
-            let failed = await registrar.register(urls, scope: scope)
-            stuck.formUnion(failed.map { originals[$0] ?? $0 })
-            SessionCopies.release(stuck.map(Self.url))
-        } else if !available.isEmpty {
-            stuck.formUnion(await registrar.register(available.map(Self.url), scope: scope))
-        }
-        let refused = stuck
+        let stuck = available.isEmpty ? occupied : await registrar.register(available.map(Self.url), scope: scope).union(occupied)
         Signposts.activation.endInterval("Register", signpost)
         let confirming = Signposts.activation.beginInterval("Confirm")
-        var pending = paths.concurrentFilter { !refused.contains($0) && !registrar.isActive(Self.url($0), scope: scope) }
+        var pending = paths.concurrentFilter { !stuck.contains($0) && !registrar.isActive(Self.url($0), scope: scope) }
         // A file CoreText took without an error can show as on only a moment later.
         let deadline = ContinuousClock.now + confirmationWait
         while !pending.isEmpty, ContinuousClock.now < deadline {

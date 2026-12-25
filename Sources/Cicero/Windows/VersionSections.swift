@@ -3,11 +3,11 @@ import SwiftUI
 
 extension AppModel {
     var versionConflictCount: Int {
-        libraryShared ? Set(versions.groups.lazy.filter { $0.chosen == nil }.map(\.family)).count : 0
+        syncOn ? Set(versions.groups.lazy.filter { $0.chosen == nil }.map(\.family)).count : 0
     }
 
     func showsVersions(matching query: String) -> Bool {
-        guard libraryShared else { return false }
+        guard syncOn else { return false }
         func matches(_ item: SharedVersions.Item, family: String) -> Bool {
             query.isEmpty || family.localizedCaseInsensitiveContains(query) ||
                 item.path.localizedCaseInsensitiveContains(query) || sourceMac(item).localizedCaseInsensitiveContains(query)
@@ -83,7 +83,7 @@ struct VersionSections: View {
         return Dictionary(grouping: groups, by: \.family).compactMap { name, groups in
             var rows = [Row]()
             var bySplit = [Split: [(Group, Item)]]()
-            var combine = groups.count > 1 && model.library.family(name)?.faces.count == groups.count
+            var combine = groups.count > 1
             for group in groups {
                 let newest = group.newest?.digest
                 var seen = Set<Split>()
@@ -128,17 +128,17 @@ struct VersionSections: View {
         VStack(alignment: .leading, spacing: 0) {
             if !choices.isEmpty {
                 heading("Different Versions", "Your Macs brought different versions of these fonts into the shared library. Choose the one all your Macs use. Until then, each Mac keeps its own.") {
-                    Button("Use Newest for All") { sheet = .newest(choices) }
+                    if query.isEmpty { Button("Use Newest for All") { sheet = .newest(choices) }.disabled(!choices.contains(where: \.eligible)) }
                 }
                 table(choices)
             }
             if !waiting.isEmpty {
-                heading("Waiting to Update", "Close the apps shown to let Cicero update these fonts. If an update failed, try again. Text in open documents can move.") { EmptyView() }
+                heading("Waiting to Update", model.versionBlocks.values.contains(where: \.failed) ? "Close the apps shown to let Cicero update these fonts. If an update failed, try again. Text in open documents can move." : "Another Mac has a new version, but an open app here may be using the font. It updates when you close the app. Text in open documents can move.") { EmptyView() }
                 table(waiting)
             }
             if !unused.isEmpty {
                 heading("Unused Versions", "You chose another version of these fonts. They stay in the shared library until you move them to the Trash on all your Macs.") {
-                    Button("Move All to Trash") { sheet = .trash(unused.flatMap(\.rows).flatMap(\.items)) }
+                    if query.isEmpty { Button("Move All to Trash") { sheet = .trash(unused.flatMap(\.rows).flatMap(\.items)) }.disabled(!model.canTrashVersions) }
                 }
                 table(unused, unused: true)
             }
@@ -187,12 +187,10 @@ struct VersionSections: View {
                     HStack {
                         Text(family.name).fontWeight(.semibold)
                         Spacer()
-                        if family.groups.contains(where: { $0.items.count == 1 }) {
-                            Text("The chosen version is missing. Choose another version.").foregroundStyle(.secondary)
-                        } else if !unused && !family.groups.isEmpty {
+                        if !unused && !family.groups.isEmpty {
                             Button("Keep Both") {
-                                model.chooseVersions(Dictionary(uniqueKeysWithValues: family.groups.map { ($0.id, "both") }))
-                            }.controlSize(.small)
+                                model.chooseVersions(Dictionary(uniqueKeysWithValues: family.groups.map { ($0.id, "both") }), expected: family.groups)
+                            }
                         }
                     }
                     .padding(.horizontal, ConflictColumn.inset)
@@ -217,14 +215,15 @@ struct VersionSections: View {
         let detail = row.waiting?.detail ?? (unused ? String(localized: "Not used") : item.active ? String(localized: "Active") : String(localized: "Inactive"))
         let name = HStack {
             Text(row.name).truncationMode(.middle)
-            if row.newest { Text("Newest").font(.caption).foregroundStyle(.secondary) }
+            if row.newest { Text("Newest").font(.caption).foregroundStyle(.green).padding(.horizontal, 6).background(.green.opacity(0.12), in: Capsule()) }
         }
         let action = Button(row.waiting.map { $0.failed ? String(localized: "Retry") : String(localized: "Update") } ?? String(localized: "Use")) {
-            if let waiting = row.waiting { sheet = .update(waiting) }
-            else { model.chooseVersions(row.answers) }
-        }.controlSize(.small)
+            if let waiting = row.waiting, waiting.failed { model.updateVersion(waiting) }
+            else if let waiting = row.waiting { sheet = .update(waiting) }
+            else { model.chooseVersions(row.answers, expected: model.versions.groups.filter { row.answers[$0.id] != nil }) }
+        }
         return columns(name.help(paths), Label(source, systemImage: "desktopcomputer").help(source), Text(item.version ?? String(localized: "Unknown")),
-                       Text(date, format: .dateTime.month().day().year()), Text(detail).foregroundStyle(.secondary).help(detail), action)
+                       Text(date, format: .dateTime.month().day().year()), Text(detail).foregroundStyle(.secondary).help(detail), action.disabled(!item.available))
     }
 
     @ViewBuilder private func confirmation(_ choice: Confirmation) -> some View {
@@ -253,12 +252,12 @@ struct VersionSections: View {
                     for family in eligible {
                         for group in family.groups { choices[group.id] = group.newest?.digest }
                     }
-                    model.chooseVersions(choices)
+                    model.chooseVersions(choices, expected: families.flatMap(\.groups))
                 }
             case .trash(let items):
                 Text("Move all unused versions to the Trash on all your Macs?").font(.title2.bold())
                 Text("This removes these files from the shared library on every Mac.")
-                if !model.sync.macs.isEmpty { Text(model.sync.macs.map(\.name).joined(separator: ", ")).foregroundStyle(.secondary) }
+                Text(([AppModel.computer] + model.sync.macs.map(\.name)).joined(separator: ", ")).foregroundStyle(.secondary)
                 ScrollView {
                     Text(items.map { String($0.path.dropFirst((model.sharedRoot?.count ?? 0) + 1)) }.joined(separator: "\n"))
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -286,12 +285,15 @@ struct VersionSections: View {
                     Text("\(family.name) · \(row.name)").fontWeight(.semibold)
                     Spacer()
                     let old = Set(previous).sorted().joined(separator: ", ")
-                    Text("\(old) → \(item.version ?? "") from \(model.sourceMac(item))").foregroundStyle(.secondary)
+                    let change = "\(old) → \(item.version ?? "")"
+                    if model.decisions.origins[item.digest] != nil && model.sourceMac(item) != String(localized: "Unknown") {
+                        Text("\(change) from \(model.sourceMac(item))").foregroundStyle(.secondary)
+                    } else { Text(change).foregroundStyle(.secondary) }
                 }
             }
         }
         .padding(10)
-        .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+        .overlay { RoundedRectangle(cornerRadius: 6).stroke(.quaternary) }
     }
 
     private func exclusion(_ family: FamilyRows) -> String {

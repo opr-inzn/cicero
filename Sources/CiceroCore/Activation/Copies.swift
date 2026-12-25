@@ -42,6 +42,7 @@ public struct CopySource: Identifiable, Hashable, Sendable {
 public struct CopySwitch: Sendable {
     public var target: LibraryFace?
     public var others: [LibraryFace]
+    var approvedDigest: String?
     var replacesPermanent: Bool { others.contains { $0.state.isActive && $0.state.temporaryScope == nil } }
 }
 

@@ -89,11 +89,13 @@ final class AppModel {
     private(set) var scanProgress: ScanProgress?
     var versions = SharedVersions()
     var versionDevice: String?
-    var pendingOrigins = [String: Set<String>]()
+    var decisions = FontDecisions()
+    var versionUpload: UUID?
+    var versionsExchanged = false
+    var canTrashVersions: Bool { syncOn && versionsExchanged && (versionUpload == nil || sync.acceptedUpload == versionUpload) }
     var versionBlocks = [String: WaitingVersion]()
     var versionOverrides = [String: String]()
     var versionRetries = [String: String]()
-    @ObservationIgnored var versionCheck: Task<Void, Never>?
     private(set) var problems: [Problem] = []
     private(set) var coverageRevision = 0
     private(set) var coverageClears = 0
@@ -197,7 +199,6 @@ final class AppModel {
                 return showToast(store.readOnlyMessage)
             }
             if !publishingActivation { store.save(data) }
-            if libraryShared, data.fontChoices != oldValue.fontChoices { rescanQuietly() }
             if data.fontLibrary?.path != oldValue.fontLibrary?.path { watchSync() }
             if syncOn, data.fontLibrary?.path != oldValue.fontLibrary?.path {
                 sync.resetDetails()
@@ -838,7 +839,9 @@ final class AppModel {
                 let sharedRoot = input.syncing ? input.folders.first { $0.id == WatchedFolder.fontLibraryID }?.path : nil
                 guard let self else { return }
                 let snapshot = await self.data
-                let versions = input.syncing ? SharedVersions(scanned, data: snapshot) : SharedVersions()
+                let decisions = await self.decisions
+                let syncing = await self.syncOn
+                let versions = syncing ? SharedVersions(scanned, decisions: decisions, records: snapshot.records) : SharedVersions()
                 let library = scanned.excludingVersions(versions.hidden, folders: input.folders)
                 let prepared = await self.prepare(library)
                 var previous = await self.library
@@ -850,7 +853,7 @@ final class AppModel {
                         try Task.checkCancellation()
                         let current = self.library
                         guard current.hasSameSnapshot(as: previous) else { return current }
-                        if self.data.fontChoices != snapshot.fontChoices {
+                        if self.decisions.choices != decisions.choices || self.syncOn != syncing {
                             self.finishScan(id)
                             self.endScan(id, applied: false)
                             self.rescanQuietly()
@@ -1168,7 +1171,7 @@ final class AppModel {
         defer { guessClassifications() }
         // Looking for gone added files every time touches their folder, which may be one macOS asks about, like Downloads.
         if !store.isReadOnly, !new.goneFiles.isEmpty || !data.missingFontFiles.isEmpty { data.noteGoneFiles(new.goneFiles) }
-        versions = preparedVersions ?? (libraryShared ? SharedVersions(new, data: data) : SharedVersions())
+        versions = preparedVersions ?? (syncOn ? SharedVersions(new, decisions: decisions, records: data.records) : SharedVersions())
         let new = preparedVersions == nil ? new.excludingVersions(versions.hidden, folders: data.scannedFolders()) : new
         if libraryShared || !data.records.office.isEmpty { refreshSharedFiles(new) }
         checkVersions()
@@ -1228,7 +1231,7 @@ final class AppModel {
             openWaitingFiles()
         }
         if first || rebuilding || !hasSameGroups(previous, new) {
-            if let preparedGroups, versions.hidden.isEmpty { applyGroups(preparedGroups) } else { refreshGroups() }
+            if let preparedGroups { applyGroups(preparedGroups) } else { refreshGroups() }
         }
         if selectedIDs.contains(where: { new.family($0) == nil }) { selectedIDs = selectedIDs.filter { new.family($0) != nil } }
         let isGone = { (style: SelectedStyle) in

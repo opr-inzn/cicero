@@ -33,8 +33,6 @@ public struct UserData: Codable, Equatable, Sendable {
     public var sets: [FontSet] = []
     public var smartSets: [SmartSet] = []
     public var tags: [String] = []
-    public var fontOrigins: [String: String] = [:]
-    public var fontChoices: [String: String] = [:]
     public var familyTags: [String: [String]] = [:]
     public var tagColors: [String: TagColor] = [:]
     public var familyRatings: [String: Int] = [:]
@@ -118,8 +116,6 @@ public struct UserData: Codable, Equatable, Sendable {
         sets = try value(.sets, d.sets)
         smartSets = try value(.smartSets, d.smartSets)
         tags = try value(.tags, d.tags)
-        fontOrigins = try value(.fontOrigins, d.fontOrigins)
-        fontChoices = try value(.fontChoices, d.fontChoices)
         familyTags = try value(.familyTags, d.familyTags)
         tagColors = try value(.tagColors, [String: String]()).compactMapValues(TagColor.init(rawValue:))
         familyRatings = try value(.familyRatings, d.familyRatings).filter { (1...5).contains($0.value) }

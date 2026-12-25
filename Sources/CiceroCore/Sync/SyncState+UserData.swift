@@ -40,8 +40,6 @@ extension SyncState {
 
     public static func values(of data: UserData) -> [SyncKey: String] {
         var values: [SyncKey: String] = [:]
-        for (key, value) in data.fontOrigins { values[SyncKey(.fontOrigin, key)] = value }
-        for (key, value) in data.fontChoices { values[SyncKey(.fontChoice, key)] = value }
         for set in data.sets {
             let id = set.id.uuidString
             values[SyncKey(.setName, id)] = set.name
@@ -79,8 +77,6 @@ extension SyncState {
 
     func applied(to data: UserData, appPath: (_ bundleID: String, _ name: String) -> String) -> UserData {
         var data = data
-        data.fontChoices = [:]
-        data.fontOrigins = [:]
         var names: [UUID: String] = [:], parents: [UUID: UUID] = [:]
         var families: [UUID: Set<String>] = [:], styles: [UUID: [String: Set<String>]] = [:], apps: [UUID: [String: String]] = [:]
         var smartNames: [UUID: String] = [:], smartParents: [UUID: UUID] = [:], smartRules: [UUID: SyncedRules] = [:]
@@ -106,8 +102,6 @@ extension SyncState {
                     smartRules[id] = rules
                 }
             case .tag: tags[first] = entry.value
-            case .fontOrigin: data.fontOrigins[first] = entry.value
-            case .fontChoice: data.fontChoices[first] = entry.value
             case .familyTag: tagged[first, default: []].insert(parts[1])
             case .rating: ratings[first] = Int(entry.value).flatMap { (1...5).contains($0) ? $0 : nil }
             case .note: notes[first] = entry.value.isEmpty ? nil : entry.value

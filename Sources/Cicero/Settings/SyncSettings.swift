@@ -184,7 +184,7 @@ struct SyncSettings: View {
                     }
                 }
             }
-            if model.libraryShared && !model.versionBlocks.isEmpty {
+            if model.syncOn && !model.versionBlocks.isEmpty {
                 Button("Waiting to Update") {
                     model.selectSidebarItems([.problems])
                     model.showLibraryWindow()

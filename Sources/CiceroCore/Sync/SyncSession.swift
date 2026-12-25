@@ -242,7 +242,7 @@ public struct SyncSession: Sendable {
                 if !names.contains(where: { $0.value == here && theirs[SyncKey(field, $0.key)] == there }) {
                     items[key] = kind == .foundry ? .foundry : .classification
                 }
-            case .order, .setFamily, .setStyle, .familyTag, .fontOrigin, .fontChoice: break
+            case .order, .setFamily, .setStyle, .familyTag: break
             }
         }
         var result = Differences()
@@ -371,5 +371,37 @@ extension SyncSession: Codable {
         try c.encode(time, forKey: .time)
         try c.encode(count, forKey: .count)
         try c.encode(needsApply, forKey: .needsApply)
+    }
+}
+
+public struct FontDecisions: Equatable, Sendable {
+    public var choices = [String: String]()
+    public var origins = [String: String]()
+    public init() {}
+}
+
+extension SyncState {
+    var fontDecisions: FontDecisions {
+        var result = FontDecisions()
+        for (key, entry) in entries where !entry.isDeleted {
+            if key.text.hasPrefix("fontChoice/") { result.choices[String(key.text.dropFirst(11))] = entry.value }
+            if key.text.hasPrefix("fontOrigin/") { result.origins[String(key.text.dropFirst(11))] = entry.value }
+        }
+        return result
+    }
+}
+
+extension SyncSession {
+    mutating func choose(_ answers: [String: String], at date: Date, origins: Set<String> = []) {
+        var edits = SyncState()
+        let stamp = SyncStamp(time: Int64(date.timeIntervalSince1970 * 1000), count: 0, device: device)
+        for (key, answer) in answers {
+            edits.entries[SyncKey(text: "fontChoice/" + key)] = SyncEntry(value: answer, stamp: stamp)
+        }
+        for hash in origins {
+            let key = SyncKey(text: "fontOrigin/" + hash)
+            if state.entries[key] == nil { edits.entries[key] = SyncEntry(value: device, stamp: stamp) }
+        }
+        state.merge(edits)
     }
 }

@@ -16,8 +16,6 @@ extension UserData {
         sets = source.sets
         smartSets = source.smartSets
         tags = source.tags
-        fontOrigins = source.fontOrigins
-        fontChoices = source.fontChoices
         familyTags = source.familyTags
         tagColors = source.tagColors
         familyRatings = source.familyRatings
@@ -111,6 +109,7 @@ extension UserData {
     @ObservationIgnored var uploadAnswer: (URL) async -> Bool? = { file in
         await Task.detached(priority: .utility) { SyncFolder.uploaded(file.path) }.value
     }
+    public private(set) var acceptedUpload: UUID?
     @ObservationIgnored public var didUpload: ((Date) -> Void)?
     @ObservationIgnored private var acceptAfter: SuspendingClock.Instant?
     @ObservationIgnored private var upload = UploadWait()
@@ -218,6 +217,7 @@ extension UserData {
 
     private func checkUpload(_ file: URL, host: any SyncHost, library: URL, version: Int, wrote: Bool, uploadID: UUID?) {
         if !wrote, let uploadTask, !uploadTask.isCancelled { return }
+        if wrote { acceptedUpload = nil }
         let previous = uploadTask
         previous?.cancel()
         uploadTask = Task { [weak self, weak host] in
@@ -229,6 +229,7 @@ extension UserData {
                 guard !Task.isCancelled, ready, on, version == revision, host?.data.fontLibrary?.url == library else { return }
                 let now = uploadNow()
                 if answer == false {
+                    acceptedUpload = nil
                     sawPending = true
                     if !sending { showSending() }
                 } else if (answer == true && sawPending) || (acceptAfter.map { now >= $0 } ?? true) {
@@ -239,6 +240,7 @@ extension UserData {
                         guard !Task.isCancelled, version == revision, ready, on else { return }
                         exchanged()
                     }
+                    acceptedUpload = uploadID
                     let unknown = answer == nil && uploadID != nil && SyncPlace.providerName(for: library.path) != nil
                     sendingTimeout?.cancel()
                     sendingTimeout = nil
