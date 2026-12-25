@@ -197,25 +197,33 @@ extension UserData {
         }
     }
 
+    private func askUpload(_ file: URL, version: Int) async -> Bool? {
+        let delay = providerDelay
+        let timeout = Task { [weak self] in
+            do { try await Task.sleep(for: delay, clock: .suspending) } catch { return }
+            guard let self, ready, on, revision == version, !blocked, question == nil, status == .on else { return }
+            waitingForUpload = true
+        }
+        defer { timeout.cancel() }
+        return await uploadAnswer(file)
+    }
+
     private func checkUpload(_ file: URL, host: any SyncHost, library: URL, version: Int, wrote: Bool) {
-        if wrote {
-            acceptAfter = uploadNow() + .seconds(10)
-            upload = UploadWait()
-            if !sending { showSending() }
-        } else if let uploadTask, !uploadTask.isCancelled { return }
+        if !wrote, let uploadTask, !uploadTask.isCancelled { return }
         let previous = uploadTask
         previous?.cancel()
         uploadTask = Task { [weak self, weak host] in
             await previous?.value
             var polls = 0
+            var sawPending = false
             while !Task.isCancelled, let self, ready, on, revision == version, host?.data.fontLibrary?.url == library {
-                let answer = await uploadAnswer(file)
+                let answer = await askUpload(file, version: version)
                 guard !Task.isCancelled, ready, on, version == revision, host?.data.fontLibrary?.url == library else { return }
                 let now = uploadNow()
                 if answer == false {
-                    acceptAfter = nil
+                    sawPending = true
                     if !sending { showSending() }
-                } else if acceptAfter == nil || now >= acceptAfter! {
+                } else if (answer == true && sawPending) || (acceptAfter.map { now >= $0 } ?? true) {
                     acceptAfter = nil
                     upload = UploadWait()
                     uploaded()
@@ -318,6 +326,7 @@ extension UserData {
         incoming = (base, data)
         defer { incoming = nil }
         guard ready, await host.receiveSync(data, revision: revision) else {
+            Signposts.sync.notice("Incoming snapshot rejected by queue")
             await service.discard()
             retry = true
             return false
@@ -396,11 +405,16 @@ extension UserData {
     private func perform(_ request: Action, on host: any SyncHost, quiet: Bool) async {
         guard ready, let service, !busy else {
             if busy && request == .exchange { Signposts.sync.notice("Exchange skipped while busy") }
+            else if !ready { Signposts.sync.notice("Sync not ready") }
+            else if service == nil { Signposts.sync.notice("Missing sync service") }
             retry = true
             return
         }
         if blocked && host.canApplySync { blocked = false }
-        if request == .exchange && !on && status == .problem(.needsJoin) { return }
+        if request == .exchange && !on && status == .problem(.needsJoin) {
+            Signposts.sync.notice("Exchange requires joining")
+            return
+        }
         if request == .exchange && question != nil && !pending {
             Signposts.sync.notice("Exchange skipped for a pending question")
             retry = false
@@ -408,9 +422,12 @@ extension UserData {
         }
         busy = true
         retry = false
-        if request != .exchange || on { blocked = false }
+        if request != .exchange { blocked = false }
         defer { busy = false }
-        guard await finish(host, service) else { return }
+        guard await finish(host, service) else {
+            Signposts.sync.notice("Pending save failed")
+            return
+        }
         if request == .stop || request == .leave || request == .replace {
             guard await service.stop(replacing: request == .replace, leavingFrom: request == .leave ? host.data.fontLibrary?.path : nil, folder: host.data.fontLibrary?.path) else { status = .problem(.cantWrite); return }
             stopped()
@@ -467,8 +484,14 @@ extension UserData {
             }
             let exchange = await service.exchange(current, in: url, canApply: host.canApplySync, sendsLargeDeletion: choice == true, at: date, appPath: appPath)
             guard ready else { return }
+            if exchange.wrote {
+                uploadTask?.cancel()
+                upload = UploadWait()
+                acceptAfter = uploadNow() + .seconds(10)
+                if !sending { showSending() }
+            }
+            blocked = exchange.deferred && !host.canApplySync
             if exchange.deferred {
-                blocked = !host.canApplySync
                 if !blocked { retry = true }
                 Signposts.sync.notice("Incoming changes waiting for editor")
             }
