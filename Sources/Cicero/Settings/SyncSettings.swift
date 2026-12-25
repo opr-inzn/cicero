@@ -3,7 +3,6 @@ import SwiftUI
 
 struct SyncSettings: View {
     @Environment(AppModel.self) private var model
-    @State private var removing: LibrarySync.Mac?
     @AppStorage("sync.dismissed") private var dismissed = ""
 
     private struct Count: Equatable {
@@ -91,26 +90,6 @@ struct SyncSettings: View {
             }
         }
         .formStyle(.grouped)
-        .alert("Remove “\(removing?.name ?? "")” from sync?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { mac in
-            Button("Remove", role: .destructive) {
-                model.enqueue { model in
-                    guard model.syncOn, let root = model.sharedRoot,
-                          await model.sync.service?.removeMac(mac.id, root: root) == true else {
-                        model.showToast(String(localized: "Couldn’t remove this Mac. Try again."))
-                        model.scheduleSync()
-                        return
-                    }
-                    model.sync.versionEdited()
-                    model.scheduleSync()
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: { mac in
-            let provider = ActivationEngine.cloudService(ofPath: model.data.fontLibraryPath) == .iCloudDrive ? "iCloud" : SyncPlace.providerName(for: model.data.fontLibraryPath)
-            let instruction = provider.map { String(localized: "To cut its access to the files, sign it out of \($0) too.") }
-                ?? String(localized: "To cut its access to the files, stop sharing this folder with it.")
-            Text("Your fonts, tags and notes stay. If \(mac.name) opens Cicero again, it has to join again. \(instruction)")
-        }
         .sheet(item: Binding(get: { flow.question }, set: { _ in })) { question in
             SyncChoice(question: question)
                 .id(question.id)
@@ -311,7 +290,6 @@ struct SyncSettings: View {
             ForEach(flow.macs) { mac in
                 LabeledContent(mac.name) {
                     if let date = mac.changed { Text("Last synced: \(AppModel.syncTime(date))") }
-                    Button("Remove") { removing = mac }.disabled(waiting || problem != nil || !model.versionsExchanged)
                 }
             }
             if flow.macs.isEmpty && problem == nil {

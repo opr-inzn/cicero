@@ -1070,7 +1070,7 @@ extension LibrarySync {
 }
 
 extension LibrarySync {
-    public func removeMac(_ fileName: String, root: String) -> Bool {
+    func removeMac(_ fileName: String, root: String) -> Bool {
         guard isExchanged, before == nil, var next = stored, next.isOn, next.lastFolder == root,
               let item = seen[fileName], let file = item.file, file.library == next.library,
               file.device != next.session.device, UUID(uuidString: file.device) != nil,
