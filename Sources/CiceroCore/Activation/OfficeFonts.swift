@@ -440,7 +440,10 @@ extension ActivationEngine {
                     continue
                 }
                 if info.stamp == nil || (isWanted && info.stamp?.digest == copy.digest) {
-                    if info.copyActive != active {
+                    if active && !info.copyActive && registrar.isActive(destination, scope: .session) {
+                        fail(info.source)
+                        processed += 1
+                    } else if info.copyActive != active {
                         if active { enableExisting.append((info.source, copy, info.originalActive)) } else { disableExisting.append((info.source, copy)) }
                     } else {
                         if active && info.originalActive {
@@ -558,6 +561,9 @@ extension ActivationEngine {
                     if info.originalActive { unregisterOriginals.append(info.source) }
                     if let old = replacedCopy { retireAfterRenewal.append(RemovedOfficeItem(source: info.source, copy: old, wasOn: info.copyActive, replacing: true)) }
                     done += 1; processed += 1
+                } else if registrar.isActive(Self.url(refreshed.path), scope: .session) {
+                    fail(info.source)
+                    processed += 1
                 } else {
                     restoredToEnable.append((info.source, refreshed, info.originalActive, replacedCopy))
                 }
