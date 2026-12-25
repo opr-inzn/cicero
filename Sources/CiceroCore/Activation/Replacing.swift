@@ -131,7 +131,7 @@ extension ActivationEngine {
             message = Self.message("Replaced", "replace", succeeded: 0, failed: failed.count,
                                    undone: FontNames.describe(FontNames.fonts(inFiles: failed)))
         } else {
-            let names = FontNames.describe(FontNames.fonts(inFiles: done.map(new))) ?? (done.count == 1 ? String(localized: "1 file") : String(localized: "\(done.count) files"))
+            let names = FontNames.describe(FontNames.fonts(inFiles: done.map(new))) ?? (done.count == 1 ? String(localized: "1 file") : String(localized: "\(done.count.plain) files"))
             let trashed = done.count - keptAside
             let whereOld: String
             if keptAside == 0 {
@@ -297,6 +297,7 @@ extension ActivationEngine {
             }
             let trashed = didTrash(Self.url(aside ?? replacement.old))
             guard trashed || aside != nil else {
+                _ = await registrar.unregister([Self.url(new)], scope: .persistent)
                 try? fm.removeItem(atPath: new)
                 failed.append(replacement.old)
                 continue

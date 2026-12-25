@@ -103,7 +103,7 @@ extension ActivationEngine {
     public static func hasFontFiles(in folder: URL) -> Bool {
         return Reachability.listing {
             guard let enumerator = FileManager.default.enumerator(
-                at: folder, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsPackageDescendants]
+                at: folder.resolvingSymlinksInPath(), includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsPackageDescendants]
             ) else { return false }
             while let next = enumerator.nextObject() {
                 guard let url = next as? URL else { continue }
@@ -396,7 +396,7 @@ extension ActivationEngine {
             ? String(localized: "Cicero’s Library moved to \(place)")
             : (failedRegistration.count == 1
                 ? String(localized: "Cicero’s Library moved to \(place), but 1 font couldn’t be reactivated")
-                : String(localized: "Cicero’s Library moved to \(place), but \(failedRegistration.count) fonts couldn’t be reactivated"))
+                : String(localized: "Cicero’s Library moved to \(place), but \(failedRegistration.count.plain) fonts couldn’t be reactivated"))
         return ActivationResult(records: records, succeeded: 1, failed: failedRegistration, message: message)
     }
 

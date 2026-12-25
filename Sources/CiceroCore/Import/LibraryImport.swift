@@ -31,8 +31,9 @@ public struct ImportSummary: Equatable, Sendable {
     public var classifiedFamilies = 0
     public var classifications = 0
     public var notedFamilies = 0
-    public var activationNote = ""
+    public var historyChanged = false
     public var activated = 0
+    public var activationWarnings: [String] = []
     public var removedCopies = 0
     public var notFound = 0
     public var emptySets: [String] = []
@@ -400,6 +401,7 @@ public enum LibraryImport {
                 var merged = data.activations[family] ?? ActivationHistory()
                 merged.count = max(merged.count, history.count)
                 merged.last = [merged.last, history.last].compactMap { $0 }.max()
+                if merged != data.activations[family] { summary.historyChanged = true }
                 data.activations[family] = merged
             }
         }

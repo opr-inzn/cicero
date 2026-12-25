@@ -694,11 +694,15 @@ public struct ActivationEngine: Sendable {
                 failed.append(path)
             }
         }
-        if moving { removeOriginals(of: copies) }
-        let message = Self.message(moving ? "Moved" : "Copied", moving ? "move" : "copy", succeeded: copies.count, failed: failed.count,
-                                   done: FontNames.describe(FontNames.fonts(inFiles: copies.map(\.destination))),
+        let completed = moving ? removeOriginals(of: copies) : copies
+        if completed.count != copies.count {
+            let removed = Set(completed.map(\.source))
+            failed += copies.map(\.source).filter { !removed.contains($0) }
+        }
+        let message = Self.message(moving ? "Moved" : "Copied", moving ? "move" : "copy", succeeded: completed.count, failed: failed.count,
+                                   done: FontNames.describe(FontNames.fonts(inFiles: completed.map(\.destination))),
                                    undone: FontNames.describe(FontNames.fonts(inFiles: failed)))
-        var result = ActivationResult(records: records, succeeded: copies.count, failed: failed, message: String(localized: "\(message) into “\(name)”"))
+        var result = ActivationResult(records: records, succeeded: completed.count, failed: failed, message: String(localized: "\(message) into “\(name)”"))
         result.placed = Dictionary(copies.map { ($0.source, $0.destination) }, uniquingKeysWith: { first, _ in first })
         return result
     }
@@ -820,7 +824,7 @@ public struct ActivationEngine: Sendable {
         if failed.isEmpty, let name = Self.names(of: versions, in: done) {
             message = String(localized: "\(name) activated until Cicero quits")
         } else if failed.isEmpty {
-            message = succeeded <= 1 ? String(localized: "Activated until Cicero quits") : String(localized: "Activated \(succeeded) files until Cicero quits")
+            message = succeeded <= 1 ? String(localized: "Activated until Cicero quits") : String(localized: "Activated \(succeeded.plain) files until Cicero quits")
         } else {
             message = Self.message("Activated", "activate", succeeded: succeeded, failed: failed.count,
                                    undone: Self.names(of: versions, in: Set(failed)))
@@ -938,10 +942,16 @@ public struct ActivationEngine: Sendable {
             ? (locked.count == 1 ? String(localized: "This font is managed by macOS or another app") : String(localized: "These fonts are managed by macOS or another app"))
             : Self.message("Deactivated", "deactivate", succeeded: succeeded, failed: failed.count + locked.count,
                            done: Self.names(of: faces, in: done), undone: Self.names(of: faces, in: Set(failed + locked)))
+        let notMoved = Set(failed + locked)
+        if !notMoved.isEmpty, notMoved.isSubset(of: movingOut), notMoved.allSatisfy({ access(($0 as NSString).deletingLastPathComponent, W_OK) != 0 && errno == EACCES }) {
+            let families = Set(faces.filter { notMoved.contains($0.face.path) }.map(\.face.familyName))
+            let reason = notMoved.count == 1 || succeeded == 0 && families.count == 1 ? String(localized: "You don’t have permission to change the folder it’s in.") : String(localized: "You don’t have permission to change the folder they’re in.")
+            message += ". \(reason)"
+        }
         let keptOn = kept.subtracting(failed)
         let note = keptOn.isEmpty ? nil : Self.keptNote(faces.filter { keptOn.contains($0.face.path) })
         if let note {
-            message = succeeded == 0 && failed.isEmpty && locked.isEmpty ? note : "\(message). \(note)"
+            message = succeeded == 0 && failed.isEmpty && locked.isEmpty ? note : "\(message)\(message.hasSuffix(".") ? "" : ".") \(note)"
         }
         var result = ActivationResult(records: records, succeeded: succeeded, failed: failed + locked, message: message)
         result.keptNote = note
@@ -1046,7 +1056,7 @@ public struct ActivationEngine: Sendable {
             .filter { !families.contains($0.id) && $0.faces.contains { set.contains($0.face.path) || $0.otherCopies.contains(where: set.contains) } }
             .map(\.id)
         var plan = TrashPlan(
-            title: allowed.count == 1 ? String(localized: "“\((allowed[0] as NSString).lastPathComponent)”") : String(localized: "\(allowed.count) Files"),
+            title: allowed.count == 1 ? String(localized: "“\((allowed[0] as NSString).lastPathComponent)”") : String(localized: "\(allowed.count.plain) Files"),
             paths: allowed, otherFamilies: otherFamilies, protectedCount: paths.count - allowed.count, removedFamilies: [],
             includesCopies: false, spareCopiesOf: library
         )
@@ -1144,11 +1154,11 @@ public struct ActivationEngine: Sendable {
         }
         let message: String
         if failed.isEmpty {
-            message = succeeded <= 1 ? String(localized: "Moved to the Trash") : String(localized: "Moved \(succeeded) files to the Trash")
+            message = succeeded <= 1 ? String(localized: "Moved to the Trash") : String(localized: "Moved \(succeeded.plain) files to the Trash")
         } else if succeeded == 0 {
-            message = failed.count == 1 ? String(localized: "Couldn’t move the file to the Trash") : String(localized: "Couldn’t move \(failed.count) files to the Trash")
+            message = failed.count == 1 ? String(localized: "Couldn’t move the file to the Trash") : String(localized: "Couldn’t move \(failed.count.plain) files to the Trash")
         } else {
-            message = String(localized: "Couldn’t move \(failed.count) of \(succeeded + failed.count) files to the Trash")
+            message = String(localized: "Couldn’t move \(failed.count.plain) of \((succeeded + failed.count).plain) files to the Trash")
         }
         var result = ActivationResult(records: records, succeeded: succeeded, failed: failed, message: message)
         result.trashed = inTrash
@@ -1235,8 +1245,8 @@ public struct ActivationEngine: Sendable {
             for path in leftovers where !stillOn.contains(path) { records.temporary[path] = nil }
         }
         let stillOn = earlier.filter { isInsideFontsFolder($0) && registrar.isActive(Self.url($0)) }
-        if !stillOn.isEmpty { _ = await registrar.setEnabled(stillOn.map(Self.url), false) }
-        for path in earlier { records.temporary[path] = nil }
+        let failed = stillOn.isEmpty ? [] : await registrar.setEnabled(stillOn.map(Self.url), false)
+        for path in earlier where !failed.contains(path) { records.temporary[path] = nil }
         return records
     }
 
@@ -1516,15 +1526,7 @@ public struct ActivationEngine: Sendable {
         var plan: [(origin: String, destination: URL)] = []
         for path in paths {
             let name = Self.url(path).lastPathComponent
-            var destination = Self.uniqueURL(for: name, in: inactive)
-            let stem = (name as NSString).deletingPathExtension
-            let ext = (name as NSString).pathExtension
-            var number = 2
-            while reserved.contains(destination.path.lowercased()) {
-                let next = ext.isEmpty ? "\(stem) \(number)" : "\(stem) \(number).\(ext)"
-                destination = Self.uniqueURL(for: next, in: inactive)
-                number += 1
-            }
+            let destination = Self.uniqueURL(for: name, in: inactive, taken: reserved)
             reserved.insert(destination.path.lowercased())
             plan.append((origin: path, destination: destination))
         }
@@ -1648,15 +1650,15 @@ public struct ActivationEngine: Sendable {
                 }
             }
             return switch verb {
-            case "activate": String(localized: "Activated \(succeeded) files")
-            case "deactivate": String(localized: "Deactivated \(succeeded) files")
-            case "install": String(localized: "Installed \(succeeded) files")
-            case "move": String(localized: "Moved \(succeeded) files")
-            case "copy": String(localized: "Copied \(succeeded) files")
-            case "switch": String(localized: "Switched \(succeeded) files")
-            case "update": String(localized: "Updated \(succeeded) files")
-            case "replace": String(localized: "Replaced \(succeeded) files")
-            default: "\(past) \(succeeded) files"
+            case "activate": String(localized: "Activated \(succeeded.plain) files")
+            case "deactivate": String(localized: "Deactivated \(succeeded.plain) files")
+            case "install": String(localized: "Installed \(succeeded.plain) files")
+            case "move": String(localized: "Moved \(succeeded.plain) files")
+            case "copy": String(localized: "Copied \(succeeded.plain) files")
+            case "switch": String(localized: "Switched \(succeeded.plain) files")
+            case "update": String(localized: "Updated \(succeeded.plain) files")
+            case "replace": String(localized: "Replaced \(succeeded.plain) files")
+            default: "\(past) \(succeeded.plain) files"
             }
         }
         if succeeded == 0 {
@@ -1687,26 +1689,26 @@ public struct ActivationEngine: Sendable {
                 }
             }
             return switch verb {
-            case "activate": String(localized: "Couldn’t activate \(failed) files")
-            case "deactivate": String(localized: "Couldn’t deactivate \(failed) files")
-            case "install": String(localized: "Couldn’t install \(failed) files")
-            case "move": String(localized: "Couldn’t move \(failed) files")
-            case "copy": String(localized: "Couldn’t copy \(failed) files")
-            case "switch": String(localized: "Couldn’t switch \(failed) files")
-            case "update": String(localized: "Couldn’t update \(failed) files")
-            case "replace": String(localized: "Couldn’t replace \(failed) files")
+            case "activate": String(localized: "Couldn’t activate \(failed.plain) files")
+            case "deactivate": String(localized: "Couldn’t deactivate \(failed.plain) files")
+            case "install": String(localized: "Couldn’t install \(failed.plain) files")
+            case "move": String(localized: "Couldn’t move \(failed.plain) files")
+            case "copy": String(localized: "Couldn’t copy \(failed.plain) files")
+            case "switch": String(localized: "Couldn’t switch \(failed.plain) files")
+            case "update": String(localized: "Couldn’t update \(failed.plain) files")
+            case "replace": String(localized: "Couldn’t replace \(failed.plain) files")
             default: "Couldn’t \(verb) \(failed) files"
             }
         }
         return switch verb {
-        case "activate": String(localized: "Couldn’t activate \(failed) of \(total) files")
-        case "deactivate": String(localized: "Couldn’t deactivate \(failed) of \(total) files")
-        case "install": String(localized: "Couldn’t install \(failed) of \(total) files")
-        case "move": String(localized: "Couldn’t move \(failed) of \(total) files")
-        case "copy": String(localized: "Couldn’t copy \(failed) of \(total) files")
-        case "switch": String(localized: "Couldn’t switch \(failed) of \(total) files")
-        case "update": String(localized: "Couldn’t update \(failed) of \(total) files")
-        case "replace": String(localized: "Couldn’t replace \(failed) of \(total) files")
+        case "activate": String(localized: "Couldn’t activate \(failed.plain) of \(total.plain) files")
+        case "deactivate": String(localized: "Couldn’t deactivate \(failed.plain) of \(total.plain) files")
+        case "install": String(localized: "Couldn’t install \(failed.plain) of \(total.plain) files")
+        case "move": String(localized: "Couldn’t move \(failed.plain) of \(total.plain) files")
+        case "copy": String(localized: "Couldn’t copy \(failed.plain) of \(total.plain) files")
+        case "switch": String(localized: "Couldn’t switch \(failed.plain) of \(total.plain) files")
+        case "update": String(localized: "Couldn’t update \(failed.plain) of \(total.plain) files")
+        case "replace": String(localized: "Couldn’t replace \(failed.plain) of \(total.plain) files")
         default: "Couldn’t \(verb) \(failed) of \(total) files"
         }
     }

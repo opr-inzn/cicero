@@ -20,7 +20,7 @@ enum GlyphVectors {
         return glyphs[0]
     }
 
-    static func copy(_ outline: GlyphOutline, style: String, fallback: String, clip: SampleClip) {
+    static func copy(_ outline: GlyphOutline, style: String, fallback: String, clip: SampleClip) -> Bool {
         let item = NSPasteboardItem()
         let svg = outline.svg
         if let file = temporaryFile(outline.fileName(style: style, fallback: fallback), Data(svg.utf8)) {
@@ -32,15 +32,14 @@ enum GlyphVectors {
         item.setString(svg, forType: .string)
         if let data = clip.data { item.setData(data, forType: .sampleClip) }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.writeObjects([item])
+        return NSPasteboard.general.writeObjects([item])
     }
 
     static func copyFiles(_ vectors: [GlyphVector]) -> Int {
         let files = files(vectors).compactMap { $0 }
         guard !files.isEmpty else { return 0 }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.writeObjects(files.map { $0 as NSURL })
-        return files.count
+        return NSPasteboard.general.writeObjects(files.map { $0 as NSURL }) ? files.count : 0
     }
 
     static func files(_ vectors: [GlyphVector]) -> [URL?] {

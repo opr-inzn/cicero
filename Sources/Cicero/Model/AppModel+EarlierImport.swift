@@ -8,6 +8,7 @@ struct EarlierImportPrompt: Identifiable {
     let files: [String]
     let copying: Int
     let onCount: Int
+    let styleCount: Int
     let smartSets: [String]
 }
 
@@ -38,10 +39,10 @@ extension AppModel {
                 return (existing, copying)
             }.value
             guard !files.isEmpty, job == nil, importing == nil, FontExplorerImport.earlierImportLocation(in: data)?.id == folder.id else { return }
-            let onCount = library.faces(inFiles: Set(files)).filter { isOnWhereItIs($0) }.count
+            let styles = library.faces(inFiles: Set(files))
             let prompt = EarlierImportPrompt(folder: folder, name: data.folderNames[folder.id.uuidString] ?? folder.localizedDisplayName,
                                              files: files, copying: copying,
-                                             onCount: onCount, smartSets: smartSets)
+                                             onCount: styles.count { isOnWhereItIs($0) }, styleCount: styles.count, smartSets: smartSets)
             ask { model in
                 guard model.job == nil else { return }
                 model.earlierImportPrompt = prompt
@@ -50,9 +51,9 @@ extension AppModel {
     }
 
     private func earlierImportCandidates(in folder: WatchedFolder) -> [String] {
-        let prefix = folder.path + "/"
-        return Set(faces(in: [folder]).flatMap { [$0.face.path] + $0.otherCopies })
-            .filter { $0.hasPrefix(prefix) }.sorted()
+        let prefixes = FolderPath.prefixes(of: folder)
+        return Set(library.families.flatMap(\.faces).flatMap { [$0.face.path] + $0.otherCopies })
+            .filter { prefixes.contains(where: $0.hasPrefix) }.sorted()
     }
 
     private func earlierImportFiles(in folder: WatchedFolder) async -> [String] {
@@ -66,7 +67,7 @@ extension AppModel {
         data.records.inPlace.contains(face.face.path) || face.state.source == .otherApp
     }
 
-    func copyEarlierImport(_ prompt: EarlierImportPrompt, stage: @escaping @Sendable (ImportStage) -> Void) async -> Int? {
+    func copyEarlierImport(_ prompt: EarlierImportPrompt, stage: @escaping @Sendable (ImportStage) -> Void) async -> (count: Int, warnings: [String])? {
         let intent = activeIntent
         guard startJob(.copyingEarlierImport) else { return nil }
         defer { endJob(.copyingEarlierImport) }
@@ -126,6 +127,7 @@ extension AppModel {
         let folder = prompt.folder
         var reportCount = false
         let copied = Set(files)
+        var warnings: [String] = []
         await enqueued { model in
             let on = model.library.faces(inFiles: copied).filter { model.isOnWhereItIs($0) }
             let input = model.scanInput
@@ -151,14 +153,17 @@ extension AppModel {
             var note = outcome?.result.message ?? ""
             if plan.skipped.isEmpty && allVerified {
                 model.forgetFolders([folder.id])
-                reportCount = note.isEmpty
+                reportCount = true
             } else if outcome != nil {
                 let kept = String(localized: "Some fonts couldn’t switch to the new copies, so the earlier location was kept")
                 note = [kept, note].filter { !$0.isEmpty }.joined(separator: ". ")
             }
-            if !note.isEmpty { model.showToast(note) }
+            if !note.isEmpty {
+                if reportCount { warnings.append(note) }
+                else { model.showToast(note) }
+            }
             model.rescan()
         }
-        return reportCount ? installed.new.count : nil
+        return reportCount ? (installed.new.count, warnings) : nil
     }
 }

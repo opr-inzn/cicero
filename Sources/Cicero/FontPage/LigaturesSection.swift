@@ -136,7 +136,7 @@ struct LigaturesSection: View {
 
     private func copyVector(_ ligature: Ligature, in group: LigatureGroup) {
         guard let outline = outline(ligature) else { return NSSound.beep() }
-        GlyphVectors.copy(outline, style: face.fullName, fallback: Self.fileFallback(ligature), clip: sampleClip(ligature, in: group))
+        guard GlyphVectors.copy(outline, style: face.fullName, fallback: Self.fileFallback(ligature), clip: sampleClip(ligature, in: group)) else { return NSSound.beep() }
         CellPopover.shared.close()
         model.showToast(String(localized: "“\(ligature.text)” copied to clipboard as a vector"))
     }

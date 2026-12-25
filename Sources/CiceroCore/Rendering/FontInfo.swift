@@ -36,7 +36,7 @@ public struct FontInfo: Sendable {
             guard let names else { return (CTFontCopyName(font, key) as String?)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? fallback }
             return names.english(id)
         }
-        func label(_ text: String, _ id: Int) -> String { names == nil ? text : String(localized: "\(text) (ID \(id))") }
+        func label(_ text: String, _ id: Int) -> String { names == nil ? text : String(localized: "\(text) (ID \(id.plain))") }
         let axes = font == nil ? [] : FontLoader.shared.axes(of: face)
         func range(_ tag: String) -> String? {
             axes.first { $0.tag == tag && !$0.isHidden }.map { axis in

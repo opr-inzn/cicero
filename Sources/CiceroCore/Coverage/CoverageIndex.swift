@@ -133,6 +133,12 @@ public final class CoverageIndex: Sendable {
         state.withLock { $0.entries[face]?.coverage }
     }
 
+    public func coverage(of face: FaceID, stamp: CoverageStamp?) -> FaceCoverage? {
+        state.withLock { state in
+            state.entries[face].flatMap { entry in stamp.map { $0 == entry.stamp } ?? true ? entry.coverage : nil }
+        }
+    }
+
     public func snapshot() -> Snapshot {
         state.withLock { Snapshot(entries: $0.entries) }
     }

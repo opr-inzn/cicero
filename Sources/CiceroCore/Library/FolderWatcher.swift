@@ -45,6 +45,7 @@ public final class FolderWatcher {
         fileFolders = parents.map { LibraryScanner.realPath($0) + "/" }
         aliases = Set(watched).map { (LibraryScanner.realPath($0) + "/", $0 + "/") }.sorted { $0.resolved.count > $1.resolved.count }
         guard watched != self.watched else { return }
+        let since = FSEventsGetCurrentEventId()
         stop()
         self.watched = watched
         guard !watched.isEmpty else { return }
@@ -75,7 +76,7 @@ public final class FolderWatcher {
         Self.creating.async { [weak self] in
             var context = FSEventStreamContext(version: 0, info: info, retain: nil, release: nil, copyDescription: nil)
             nonisolated(unsafe) let stream = FSEventStreamCreate(
-                nil, callback, &context, watched as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.5, flags
+                nil, callback, &context, watched as CFArray, since, 0.5, flags
             )
             let late = ContinuousClock.now - started > .seconds(1)
             DispatchQueue.main.async {
@@ -88,7 +89,7 @@ public final class FolderWatcher {
                     self.stream = stream
                     FSEventStreamSetDispatchQueue(stream, .main)
                     FSEventStreamStart(stream)
-                    // Changes while the stream was being made aren't in it.
+                    // A disk without a history of its own, like a server, doesn’t report changes from before the stream was made.
                     if late { self.onChange(nil) }
                 }
             }

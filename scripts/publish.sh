@@ -59,11 +59,28 @@ fi
 ./scripts/make-appcast.sh "$DMG"
 
 ASSET_DIR=$(mktemp -d)
+trap 'rm -rf "${ASSET_DIR:?}"' EXIT
+trap 'exit 1' INT TERM
 BUILD=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' Resources/Info.plist)
 cp "$DMG" "$ASSET_DIR/Cicero.dmg"
 cp "$DMG" "$ASSET_DIR/Cicero-$VERSION-$BUILD.dmg"
 cp build/appcast.xml "$ASSET_DIR/appcast.xml"
 COUNTS=docs/downloads.tsv
+save_counts() {
+    local rows
+    [[ -f "$COUNTS" ]] || printf 'saved\trelease\tfile\tdownloads\n' > "$COUNTS"
+    for rows in "$@"; do [[ -z "$rows" ]] || printf '%s\n' "$rows" >> "$COUNTS"; done
+}
+upload_feed() {
+    local try kept="$HOME/Library/Application Support/Cicero Releases/appcast.xml"
+    for try in 1 2 3 4 5; do
+        gh release upload "$LATEST" "$ASSET_DIR/appcast.xml" --clobber && return
+        (( try == 5 )) || sleep $(( try * 10 ))
+    done
+    mkdir -p "${kept%/*}" && cp "$ASSET_DIR/appcast.xml" "$kept"
+    echo "Couldn't upload the feed, so nobody is offered v$VERSION and $LATEST may have no feed. On this Mac, run: gh release upload $LATEST \"$kept\" --clobber -R opr-inzn/cicero" >&2
+    return 1
+}
 if [[ -n "$NIGHTLY" ]]; then
     LATEST=$(gh release view --json tagName --jq .tagName)
     NIGHTLY_ASSETS=("$ASSET_DIR/Cicero.dmg" "$ASSET_DIR/Cicero-$VERSION-$BUILD.dmg")
@@ -74,19 +91,17 @@ if [[ -n "$NIGHTLY" ]]; then
         REPLACED=$(gh release view "v$VERSION" --json assets --jq '.assets[] | [.name, .downloadCount] | @tsv' |
             awk -F '\t' -v saved="$SAVED" -v release="v$VERSION" -v build="$BUILD" -v version="$VERSION" \
                 '$1 == "Cicero.dmg" || $1 == "Cicero-" version "-" build ".dmg" { print saved "\t" release "\t" $1 "\t" $2 }')
+        save_counts "$REPLACED"
         gh release upload "v$VERSION" "${NIGHTLY_ASSETS[@]}" --clobber
-        gh release upload "$LATEST" "$ASSET_DIR/appcast.xml" --clobber
-        [[ -f "$COUNTS" ]] || printf 'saved\trelease\tfile\tdownloads\n' > "$COUNTS"
-        [[ -z "$REPLACED" ]] || printf '%s\n' "$REPLACED" >> "$COUNTS"
-        [[ -z "$REPLACED_FEED" ]] || printf '%s\n' "$REPLACED_FEED" >> "$COUNTS"
+        save_counts "$REPLACED_FEED"
+        upload_feed
         echo "Replaced nightly v$VERSION in place and updated $LATEST's feed. The old download counts are in $COUNTS."
     else
         # Upload the nightly release first so the feed never points to a missing release.
         gh release create "v$VERSION" "${NIGHTLY_ASSETS[@]}" \
             --title "Cicero $VERSION" --notes "$NOTES" --target "$(git rev-parse HEAD)" --prerelease --latest=false
-        gh release upload "$LATEST" "$ASSET_DIR/appcast.xml" --clobber
-        [[ -f "$COUNTS" ]] || printf 'saved\trelease\tfile\tdownloads\n' > "$COUNTS"
-        [[ -z "$REPLACED_FEED" ]] || printf '%s\n' "$REPLACED_FEED" >> "$COUNTS"
+        save_counts "$REPLACED_FEED"
+        upload_feed
         echo "Published Cicero $VERSION as a pre-release; the feed of $LATEST offers it to nightly users."
     fi
 else
@@ -97,13 +112,11 @@ else
         REPLACED=$(gh release view "v$VERSION" --json assets --jq '.assets[] | [.name, .downloadCount] | @tsv' |
             awk -F '\t' -v saved="$SAVED" -v release="v$VERSION" -v build="$BUILD" -v version="$VERSION" \
                 '$1 == "Cicero.dmg" || $1 == "appcast.xml" || $1 == "Cicero-" version "-" build ".dmg" { print saved "\t" release "\t" $1 "\t" $2 }')
+        save_counts "$REPLACED"
         gh release upload "v$VERSION" "${ASSETS[@]}" --clobber
-        [[ -f "$COUNTS" ]] || printf 'saved\trelease\tfile\tdownloads\n' > "$COUNTS"
-        [[ -z "$REPLACED" ]] || printf '%s\n' "$REPLACED" >> "$COUNTS"
         echo "Replaced v$VERSION in place. The old download counts are in $COUNTS."
     else
         gh release create "v$VERSION" "${ASSETS[@]}" \
             --title "Cicero $VERSION" --notes "$NOTES" --target "$(git rev-parse HEAD)" --latest
     fi
 fi
-rm -rf "$ASSET_DIR"

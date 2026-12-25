@@ -683,7 +683,7 @@ private struct InfoRows: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .loading($info, for: FileFace(face.face), cached: { [face = face.face] in
+        .loading($info, for: model.fileFace(face.face), cached: { [face = face.face] in
             CiceroCore.FontInfo.cached(face) ?? (FontLoader.shared.wouldWait(for: face.path) ? nil : CiceroCore.FontInfo.read(face))
         }) { [face = face.face] in
             await Task.detached(priority: .userInitiated) { CiceroCore.FontInfo.read(face) }.value
@@ -812,7 +812,8 @@ private struct NoteRow: View {
         }
         .onChange(of: model.note(of: family)) { if editing == family.id, !isComposing, !isFocused || text == loaded { load() } }
         .onChange(of: isFocused) { if !isFocused { save(); load() } }
-        .onChange(of: text != loaded) {
+        .onChange(of: text) {
+            model.noteDraft = text == loaded ? nil : editing.map { (family: $0, text: text) }
             if text != loaded { model.syncEditors.insert(editor) } else { model.syncEditors.remove(editor) }
         }
         .onDisappear { save(); model.syncEditors.remove(editor) }
@@ -838,9 +839,10 @@ private struct NoteRow: View {
 
     private func save() {
         defer { model.syncEditors.remove(editor) }
-        guard text != loaded, let editing, let family = model.family(editing) else { return }
-        model.setNote(text, for: family)
-        loaded = text
+        guard text != loaded, let editing else { return }
+        model.setNote(text, forFamily: editing)
+        loaded = model.data.familyNotes[editing] ?? ""
+        model.noteDraft = nil
     }
 }
 

@@ -16,7 +16,8 @@ public enum CoverageSearch {
         var seen: Set<UInt32> = []
         var scalars: [UInt32] = []
         for scalar in text.precomposedStringWithCanonicalMapping.unicodeScalars
-        where scalar.isCheckable && seen.insert(scalar.value).inserted {
+        // Not a variation selector, as the one that asks for an emoji, which no font maps to a glyph of its own.
+        where scalar.isCheckable && !scalar.properties.isDefaultIgnorableCodePoint && seen.insert(scalar.value).inserted {
             scalars.append(scalar.value)
         }
         return scalars

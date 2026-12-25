@@ -286,7 +286,11 @@ final class AppModel {
 
     // MARK: Navigation
 
+    @ObservationIgnored var releaseFocus: ((_ onlyText: Bool) -> Void)?
     var selection: SidebarItem? = .all {
+        willSet {
+            if newValue != selection { releaseFocus?(newValue != nil && (newValue == .problems) == (selection == .problems)) }
+        }
         didSet {
             if selection != nil, similarFamilyID != nil { similarFamilyID = nil }
             if selection != nil, documentList != nil { documentList = nil }
@@ -331,6 +335,7 @@ final class AppModel {
         return (family, face)
     }
     var openFamilyID: String? {
+        willSet { if newValue != openFamilyID { releaseFocus?(true) } }
         didSet {
             // The page cleans up the saved texts of styles its family doesn't have: opened half read, it would delete those of the styles still to come.
             if let id = openFamilyID, isStillReading(id) {
@@ -436,6 +441,8 @@ final class AppModel {
     var earlierImportPrompt: EarlierImportPrompt? {
         didSet { showHeldToast() }
     }
+    @ObservationIgnored var noteDraft: (family: String, text: String)?
+    @ObservationIgnored var addedLocations: AddedLocations?
     @ObservationIgnored var documentMatchesCache: (report: UUID, fingerprint: Int, matches: [DocumentFontMatch])?
     private(set) var toast: String?
     private(set) var toastUndo: (() -> Void)?
@@ -543,7 +550,8 @@ final class AppModel {
         guessesClassifications = !asks && defaults.object(forKey: Self.guessesClassificationsKey) as? Bool ?? true
         let modified = try? locations.support.appendingPathComponent("user-data.json").resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         if appLock == nil { store.markReadOnly(UserData.lockUnavailableMessage) }
-        data = store.load()
+        let hasSync = defaults.bool(forKey: "sync.hasRecord") || SyncStore.hasRecord(support: locations.support)
+        data = store.load(startFreshIfDamaged: !hasSync)
         let whole = store.hasSavedData
         if data.fontLibraryPath.isEmpty { data.fontLibraryPath = locations.defaultFontLibrary.path }
         if guessesClassifications { classificationGuesses = guesser.guesses }
@@ -551,7 +559,7 @@ final class AppModel {
         refreshTagDots()
         restoreGroups()
         restoreLibrary()
-        if appLock != nil, !store.isReadOnly, UserDefaults.standard.bool(forKey: "sync.hasRecord") || SyncStore.hasRecord(support: locations.support) {
+        if appLock != nil, !store.isReadOnly, hasSync {
             openSync(modified: modified, whole: whole)
         } else if officeAvailable { watchSync() }
         if appLock != nil, !store.isReadOnly, let path = UserDefaults.standard.string(forKey: "sync.waiting") {
@@ -746,6 +754,7 @@ final class AppModel {
         sharedRecheck?.cancel()
         syncWatcher = nil
         commandRequests?.stop()
+        if let noteDraft { setNote(noteDraft.text, forFamily: noteDraft.family) }
         #if CICERO_MEASURE
         let measuring = Measurements.begin("quit.endUntilQuit")
         let untilQuit = data.records.temporary.values.count { $0.scope == .untilQuit }
@@ -1101,6 +1110,7 @@ final class AppModel {
         quietLocations = quietLocations.filter { $0.value > id }
         if let quiet = quietEverywhere, quiet <= id { quietEverywhere = nil }
         lastEndedScan = max(lastEndedScan, id)
+        if let added = addedLocations, added.scan <= id { addedLocations = nil }
         #if CICERO_MEASURE
         endedScans += 1
         #endif
@@ -1154,16 +1164,41 @@ final class AppModel {
         }
     }
 
+    func fileFace(_ face: FontFace) -> FileFace {
+        // Read here, or a view whose font keeps its names in a new file isn't updated: the loader's generations aren't observable.
+        _ = library
+        return FileFace(face)
+    }
+
+    func currentCoverage(of face: FaceID) -> FaceCoverage? {
+        coverage.coverage(of: face, stamp: scanner.knownStamps()[face.path])
+    }
+
     func loadCoverage(for family: Family) {
-        let missing = family.faces.map(\.face).filter { !loadingCoverage.contains($0.id) && coverage.coverage(of: $0.id) == nil }
+        loadCoverage(of: family.faces.map(\.face))
+    }
+
+    func loadCoverageInPlaces(_ families: [Family]) {
+        guard !shownPlaces.isEmpty else { return }
+        let whole = shownLibrary
+        loadCoverage(of: families.compactMap { family in
+            guard let all = whole.family(family.id), let style = all.face(matching: family.regular.id), style.id != all.regular.id else { return nil }
+            return style.face
+        })
+    }
+
+    private func loadCoverage(of faces: [FontFace]) {
+        let stamps = scanner.knownStamps()
+        let missing = faces.filter { !loadingCoverage.contains($0.id) && coverage.coverage(of: $0.id, stamp: stamps[$0.id.path]) == nil }
         guard !missing.isEmpty else { return }
         let index = coverage, clears = coverageClears
         loadingCoverage.formUnion(missing.map(\.id))
         Task {
-            for face in missing {
+            for (number, face) in missing.enumerated() {
                 _ = await index.coverage(computing: face)
                 guard self.coverageClears == clears else { return }
                 self.loadingCoverage.remove(face.id)
+                if number % 200 == 199 { self.coverageRevision &+= 1 }
             }
             if missing.contains(where: { index.coverage(of: $0.id) != nil }) { self.coverageRevision &+= 1 }
         }
@@ -1345,14 +1380,19 @@ final class AppModel {
         let linkedPaths = linked.flatMap { FolderPath.prefixes(of: $0) }
         let activePaths = active.flatMap { FolderPath.prefixes(of: $0) }
         var seen = Set<FaceID>()
-        let faces = unseen.filter { face in
+        var faces = unseen.filter { face in
             let path = face.face.path
             guard !linkedPaths.contains(where: path.hasPrefix) else { return false }
             if back.contains(path) { return true }
             return activePaths.contains(where: path.hasPrefix) && !turnedOn.contains(path) && !ownDownloads.contains(path)
                 && (!away.contains(path) || data.records.inPlace.contains(path))
         }
-        keepOn(faces.filter { seen.insert($0.id).inserted })
+        faces = faces.filter { seen.insert($0.id).inserted }
+        let added = addedLocations.flatMap { added in
+            let prefixes = added.folders.flatMap { FolderPath.prefixes(of: $0) }
+            return faces.allSatisfy { face in prefixes.contains(where: face.face.path.hasPrefix) } ? added : nil
+        }
+        keepOn(faces, added: added)
     }
 
     @discardableResult
@@ -1840,7 +1880,7 @@ final class AppModel {
     }
 
     func showToast(_ message: String, undo: (() -> Void)? = nil) {
-        let message = message.isEmpty || ".!?…".contains(message.last!) ? message : message + "."
+        let message = message.withFullStop
         if protectingToast || importing != nil || earlierImportPrompt != nil {
             if undo != nil || !heldToasts.contains(where: { $0.message == message && $0.undo == nil }) { heldToasts.append((message, undo)) }
             return
@@ -1935,6 +1975,26 @@ final class AppModel {
         classificationGuesses = guesser.guesses
         guessRevision &+= 1
         refreshGroups()
+    }
+
+    func warnAboutDamagedFile() {
+        guard let file = store.keptDamagedFile else { return }
+        Task {
+            while NSApp.modalWindow != nil { try? await Task.sleep(for: .seconds(1)) }
+            // Not from the task itself: a modal alert there holds up all other work on the main actor until it closes.
+            RunLoop.main.perform { MainActor.assumeIsolated { Self.showDamagedFile(file) } }
+        }
+    }
+
+    private static func showDamagedFile(_ file: URL) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "Couldn’t Read Your Library")
+        alert.informativeText = String(localized: "The file with your folders, tags and settings is damaged, so Cicero started without them. It kept the damaged file as “\(file.lastPathComponent)”. If you have a backup, choose File → Restore Library.")
+        alert.addButton(withTitle: String(localized: "OK"))
+        alert.addButton(withTitle: String(localized: "Reveal in Finder"))
+        NSApp.bringForward()
+        if alert.runModal() == .alertSecondButtonReturn { NSWorkspace.shared.activateFileViewerSelecting([file]) }
     }
 
     func ask(overActivationSheets: Bool = false, next: Bool = false, _ show: @escaping (AppModel) -> Void) {
@@ -2332,4 +2392,8 @@ nonisolated final class SavedLibraryRead: @unchecked Sendable {
             }
         }
     }
+}
+
+extension String {
+    var withFullStop: String { isEmpty || ".!?…".contains(last!) ? self : self + "." }
 }

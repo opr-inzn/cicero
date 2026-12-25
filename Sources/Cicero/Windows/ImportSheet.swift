@@ -102,7 +102,11 @@ struct ImportSheet: View {
             let fresh = await model.reread(prompt)
             guard !Task.isCancelled else { return }
             isRereading = false
-            guard let fresh else { return }
+            guard let fresh else {
+                model.showToast(String(localized: "Couldn’t read FontBase’s library again. Try importing it again"))
+                dismiss()
+                return
+            }
             let before = prompt.library
             let defaults = ImportChoices(for: fresh.library)
             let oldSets = Set(before.sets.map(\.id))
@@ -617,7 +621,7 @@ struct ImportSheet: View {
                     : String(localized: "When FontBase opens, it activates them again from its own copies, so they’re active twice. Deactivate them in FontBase to prevent this."))
             }
         }
-        if !summary.activationNote.isEmpty { lines.append(summary.activationNote) }
+        lines += summary.activationWarnings
         if summary.removedCopies > 0 {
             lines.append(summary.removedCopies == 1 ? String(localized: "1 copy \(appName) left in your Fonts folder moved to the Trash.")
                 : String(localized: "\(summary.removedCopies.plain) copies \(appName) left in your Fonts folder moved to the Trash."))
@@ -631,6 +635,7 @@ struct ImportSheet: View {
         if summary.notedFamilies > 0 {
             lines.append(summary.notedFamilies == 1 ? String(localized: "1 family with a note from its comments.") : String(localized: "\(summary.notedFamilies.plain) families with notes from their comments."))
         }
+        if summary.historyChanged { lines.append(String(localized: "Activation history updated.")) }
         if lines.isEmpty { lines.append(String(localized: "Nothing new: Cicero has all of it from before.")) }
         if summary.notFound > 0 {
             let n = summary.notFound

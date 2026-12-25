@@ -9,14 +9,16 @@ public struct UserData: Codable, Equatable, Sendable {
 
     public var version = currentVersion
     public var isFromNewerVersion: Bool { version > Self.currentVersion }
-    // Only a Smart Folder group, Weight, Width, Figures, newer Kind value or the CFF2 Format needs 5: a version 4 build would drop or misread it when it saves.
+    // Only the Temporary default, a Smart Folder group, Weight, Width, Figures, newer Kind or Status value or the CFF2 Format needs 5: a version 4 build would drop or misread it when it saves.
     public var savedVersion: Int {
         if departure != nil || records.officePreference != nil || records.pendingOffice != nil || !records.office.isEmpty || records.transfer != nil || !records.unsettled.isEmpty { return 6 }
+        if activatesTemporarily { return 5 }
         let newerFields: Set<SmartRule.Field> = [.group, .weight, .width, .figures]
         let newerKinds: Set<String> = ["color", "opticalSize"]
         return smartSets.contains {
             $0.rules.contains {
                 newerFields.contains($0.field) || ($0.field == .kind && newerKinds.contains($0.value))
+                    || ($0.field == .status && ["hasActive", "hasInactive"].contains($0.value))
                     || ($0.field == .format && $0.value == FontFormat.openTypePostScript2.rawValue)
             }
         } ? 5 : 4
@@ -239,7 +241,7 @@ public struct UserData: Codable, Equatable, Sendable {
         var folder = folder
         folder.customName = folderNames[folder.id.uuidString]
         if folder.customName == nil, folder.id != WatchedFolder.fontLibraryID, folder.id == fontLibraryLocation?.id {
-            folder.customName = WatchedFolder(id: WatchedFolder.fontLibraryID, path: fontLibraryPath).displayName
+            folder.isFormerFontLibrary = true
         }
         return folder
     }
@@ -336,13 +338,14 @@ public struct WatchedFolder: Codable, Hashable, Identifiable, Sendable {
     public var apps: [LinkedApp]
     public var showsSubfolders: Bool?
     public var customName: String?
+    public var isFormerFontLibrary = false
 
     public static let inactiveFolderID = UUID(uuidString: "00000000-0000-0000-0000-0000000DEAD0")!
     public static let fontLibraryID = UUID(uuidString: "00000000-0000-0000-0000-000000F0711B")!
     public static let adobeAppsID = UUID(uuidString: "00000000-0000-0000-0000-00000000AD0B")!
     public static let adobeFontsID = UUID(uuidString: "00000000-0000-0000-0000-0000AD0BEF00")!
     public static let addedFilesID = UUID(uuidString: "00000000-0000-0000-0000-0000000ADDED")!
-    static let builtInIDs: Set = [inactiveFolderID, fontLibraryID, adobeAppsID, adobeFontsID, addedFilesID]
+    public static let builtInIDs: Set = [inactiveFolderID, fontLibraryID, adobeAppsID, adobeFontsID, addedFilesID]
 
     public init(id: UUID = UUID(), path: String, appName: String? = nil, apps: [LinkedApp] = [], showsSubfolders: Bool? = nil) {
         self.id = id
@@ -372,25 +375,29 @@ public struct WatchedFolder: Codable, Hashable, Identifiable, Sendable {
     public var displayName: String {
         if let customName { return customName }
         if id == Self.inactiveFolderID { return "Inactive" }
-        if id == Self.fontLibraryID { return "Cicero’s Library" }
+        if id == Self.fontLibraryID || isFormerFontLibrary { return "Cicero’s Library" }
         if id == Self.adobeAppsID { return "Proofing" }
         if id == Self.adobeFontsID { return "Adobe Fonts" }
         if id == Self.addedFilesID { return "Added Fonts" }
         let last = url.lastPathComponent
-        guard last.caseInsensitiveCompare("Fonts") == .orderedSame else { return last }
+        guard isNamedAfterParent else { return last }
         return url.deletingLastPathComponent().lastPathComponent + " Fonts"
     }
 
     public var localizedDisplayName: String {
         if let customName { return customName }
         if id == Self.inactiveFolderID { return String(localized: "Inactive") }
-        if id == Self.fontLibraryID { return String(localized: "Cicero’s Library") }
+        if id == Self.fontLibraryID || isFormerFontLibrary { return String(localized: "Cicero’s Library") }
         if id == Self.adobeAppsID { return String(localized: "Proofing") }
         if id == Self.adobeFontsID { return String(localized: "Adobe Fonts") }
         if id == Self.addedFilesID { return String(localized: "Added Fonts") }
         let last = url.lastPathComponent
-        guard last.caseInsensitiveCompare("Fonts") == .orderedSame else { return last }
+        guard isNamedAfterParent else { return last }
         return String(localized: "\(url.deletingLastPathComponent().lastPathComponent) Fonts")
+    }
+
+    private var isNamedAfterParent: Bool {
+        url.lastPathComponent.caseInsensitiveCompare("Fonts") == .orderedSame && url.deletingLastPathComponent().path != "/Volumes"
     }
 
     private static let adobeFolderSuffix = "/application support/adobe/fonts"

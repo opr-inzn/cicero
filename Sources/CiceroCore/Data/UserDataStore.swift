@@ -8,6 +8,7 @@ public final class UserDataStore: Sendable {
     private let pending = Mutex<Pending>(Pending())
     private let failureHandler = Mutex<(@Sendable () -> Void)?>(nil)
     private let readOnly = Mutex<String?>(nil)
+    private let damagedFile = Mutex<URL?>(nil)
 
     private struct Pending {
         var data: UserData?
@@ -38,8 +39,9 @@ public final class UserDataStore: Sendable {
     public func markReadOnly(_ message: String) {
         readOnly.withLock { if $0 == nil { $0 = message } }
     }
+    public var keptDamagedFile: URL? { damagedFile.withLock { $0 } }
 
-    public func load() -> UserData {
+    public func load(startFreshIfDamaged: Bool = false) -> UserData {
         var exists = stat()
         if lstat(fileURL.path, &exists) == 0 {
             // A file that is there but can't be read is never written over: the next save would replace the user's data.
@@ -57,19 +59,11 @@ public final class UserDataStore: Sendable {
                 // Never a newer Cicero's file, which only holds what this one can't read: it stays, untouched, for that Cicero.
                 return UserData()
             }
-            if !isReadOnly {
-                for index in 1...1000 {
-                    let name = index == 1 ? "user-data.unreadable.json" : "user-data.unreadable \(index).json"
-                    let target = supportURL.appendingPathComponent(name)
-                    if FileManager.default.fileExists(atPath: target.path) {
-                        if (try? Data(contentsOf: target)) == data { break }
-                    } else {
-                        try? data.write(to: target, options: .withoutOverwriting)
-                        break
-                    }
-                }
-            }
-            readOnly.withLock { $0 = UserData.unreadableMessage }
+            // Keep a damaged file for the user instead of silently writing over it.
+            guard !isReadOnly else { return UserData() }
+            let kept = setAside(data, moving: startFreshIfDamaged)
+            damagedFile.withLock { $0 = kept }
+            if kept == nil || !startFreshIfDamaged { markReadOnly(UserData.unreadableMessage) }
             return UserData()
         }
         if errno != ENOENT { markReadOnly(UserData.unreadableMessage) }
@@ -95,6 +89,21 @@ public final class UserDataStore: Sendable {
             pending.withLock { if $0.generation == generation { $0.data = nil } }
             return true
         }
+    }
+
+    private func setAside(_ data: Data, moving: Bool) -> URL? {
+        let fm = FileManager.default
+        for number in 1...1000 {
+            let name = number == 1 ? "user-data.unreadable.json" : "user-data.unreadable \(number).json"
+            let destination = fileURL.deletingLastPathComponent().appendingPathComponent(name, isDirectory: false)
+            if fm.fileExists(atPath: destination.path) {
+                if !moving, (try? Data(contentsOf: destination)) == data { return destination }
+                continue
+            }
+            if !moving { return (try? data.write(to: destination, options: .withoutOverwriting)) != nil ? destination : nil }
+            return (try? fm.moveItem(at: fileURL, to: destination)) != nil ? destination : nil
+        }
+        return nil
     }
 
     public func save(_ data: UserData) {

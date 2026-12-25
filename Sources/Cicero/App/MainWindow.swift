@@ -40,6 +40,7 @@ struct MainWindow: View {
         .background { QuickLookHost() }
         .background { WindowReader { TextEditingKeys.mainWindow = $0 } }
         .onAppear {
+            model.releaseFocus = { [startFocus] in startFocus.release(onlyText: $0) }
             TextEditingKeys.clearSearchRules = { [model] in
                 guard !model.searchRules.isEmpty, model.openFamilyID == nil else { return false }
                 model.searchRules = []
@@ -247,6 +248,16 @@ final class StartFocus {
     @ObservationIgnored var owner: UUID?
     @ObservationIgnored var ownerIsEmpty = false
     @ObservationIgnored var shown: Set<UUID> = []
+
+    // Before the focused view is torn down, or AppKit hands the cursor to the toolbar's search field.
+    func release(onlyText: Bool = false) {
+        guard let window = TextEditingKeys.mainWindow, let view = window.firstResponder as? NSView else { return }
+        if onlyText, !(view is NSText) || TextEditingKeys.isInRulesPanel(view) { return }
+        if (view as? NSText)?.delegate is NSSearchField { return }
+        // Not a rename in the sidebar: ending it can change the selection, in the middle of a change of it.
+        guard !sequence(first: view, next: \.superview).contains(where: { $0 is NSOutlineView }), window.makeFirstResponder(nil) else { return }
+        isPending = true
+    }
 }
 
 extension EnvironmentValues {
@@ -591,6 +602,7 @@ private extension MainWindow {
     }
 
     func growWindow(sidebarCollapsed collapsed: Bool) {
+        if !collapsed { autoHide.hidSidebar = false }
         guard let window = TextEditingKeys.mainWindow, !window.styleMask.contains(.fullScreen) else { return }
         if collapsed {
             if let from = autoHide.grownFrom, window.frame == autoHide.grownTo { window.animator().setFrame(from, display: true) }

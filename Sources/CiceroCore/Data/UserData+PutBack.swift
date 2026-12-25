@@ -13,7 +13,7 @@ extension UserData {
         for index in smartSets.indices {
             guard let old = before.smartSets.first(where: { $0.id == smartSets[index].id }),
                   let changed = after.smartSets.first(where: { $0.id == old.id }) else { continue }
-            if smartSets[index].rules == changed.rules { smartSets[index].rules = old.rules }
+            smartSets[index].rules = Self.undone(smartSets[index].rules, from: old.rules, to: changed.rules)
             if smartSets[index].parentID == changed.parentID { smartSets[index].parentID = old.parentID }
         }
 

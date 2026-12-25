@@ -59,8 +59,7 @@ extension AppModel {
         let items = rows.map(\.item)
         afterDownloadingMembers(of: items, to: .export) { [self] in
             let faces = Set(faces(in: items).map(\.id))
-            var seen = Set<String>()
-            let families = items.flatMap { families(in: $0) }.filter { seen.insert($0.id).inserted }
+            let families = Family.mergedForExport(items.flatMap { families(in: $0) })
             exportFonts(families, named: rows.count == 1 ? rows[0].title : nil, including: { faces.contains($1.id) }, folders: exportFolders(for: items))
         }
     }
@@ -103,7 +102,7 @@ extension AppModel {
             }
             return showToast(message)
         }
-        let defaultName = name ?? (families.count == 1 ? families[0].name : String(localized: "\(families.count) Families"))
+        let defaultName = name ?? (families.count == 1 ? families[0].name : String(localized: "\(families.count.plain) Families"))
         guard let choice = ExportPanel.run(name: defaultName) else { return }
         // Replace in the save panel must never trash the fonts themselves, or a folder holding them.
         let kept = FontExporter.keptPaths(in: library, data: data, locations: locations)
@@ -152,15 +151,14 @@ extension AppModel {
     }
 
     func backUp(to destination: URL, fonts: [BackupFont], includeFonts: Bool, downloading: @escaping @MainActor (DownloadProgress) -> Void,
-                progress: @escaping @Sendable (BackupProgress) -> Void) async throws -> Bool {
-        guard startJob(.backingUp) else { return false }
+                progress: @escaping @Sendable (BackupProgress) -> Void) async throws -> Int? {
+        guard startJob(.backingUp) else { return nil }
         defer { endJob(.backingUp) }
-        if includeFonts, !(await downloadFirst(fonts.map { ($0.path as NSString).expandingTildeInPath }, to: .backUp, progress: downloading)) { return false }
+        if includeFonts, !(await downloadFirst(fonts.map { ($0.path as NSString).expandingTildeInPath }, to: .backUp, progress: downloading)) { return nil }
         // Replace in the save panel must never trash a font, even when the sheet hasn't counted them yet.
         let kept = FontExporter.keptPaths(in: library, data: data, locations: locations)
-        try await backup.write(to: destination, userData: data, fonts: fonts, includeFonts: includeFonts, keeping: kept,
-                               appVersion: appVersion, progress: progress)
-        return true
+        return try await backup.write(to: destination, userData: data, fonts: fonts, includeFonts: includeFonts, keeping: kept,
+                                      appVersion: appVersion, progress: progress)
     }
 
     // MARK: Restore

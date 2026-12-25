@@ -109,7 +109,7 @@ struct BackupSheet: View {
                         if runID == run, task != nil { step = .backingUp(progress) }
                     }
                 }
-                guard done else {
+                guard let done else {
                     step = nil
                     return
                 }
@@ -118,8 +118,12 @@ struct BackupSheet: View {
                     return
                 }
                 NSWorkspace.shared.activateFileViewerSelecting([destination])
-                model.showToast(include ? fonts.count == 1 ? String(localized: "Backed up your library and 1 font file") : String(localized: "Backed up your library and \(fonts.count.plain) font files")
-                    : String(localized: "Backed up your library"))
+                if include, done < fonts.count {
+                    model.showToast(String(localized: "Some files were missing. Backed up your library and \(done.plain) of \(fonts.count.plain) font files"))
+                } else {
+                    model.showToast(include ? done == 1 ? String(localized: "Backed up your library and 1 font file") : String(localized: "Backed up your library and \(done.plain) font files")
+                        : String(localized: "Backed up your library"))
+                }
                 dismiss()
             } catch is CancellationError {
                 dismiss()

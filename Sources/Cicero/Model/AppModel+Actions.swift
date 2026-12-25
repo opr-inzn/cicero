@@ -189,14 +189,26 @@ extension AppModel {
         await ActivationRunner.install(paths, moving: moving, first: first, intent: intent, store: store, engine: engine, current: { self.data }, publish: publishActivation)
     }
 
-    func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil, automatic: Bool = false, reserved: ActiveIntent? = nil) {
+    func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil, automatic: Bool = false, reserved: ActiveIntent? = nil, added: AddedLocations? = nil) {
+        let folders = automatic ? data.folders : []
         let intent = automatic ? nil : (reserved ?? activeIntent)?.including(faces)
         afterDownloading(faces.map(\.face.path).filter { data.records.office[$0] == nil }, to: .turnOn) { [self] in
+            var faces = faces
+            if automatic, folders != data.folders {
+                let staying = data.folders.flatMap { FolderPath.prefixes(of: $0) }
+                faces = faces.filter { data.records.inPlace.contains($0.face.path) || staying.contains(where: $0.face.path.hasPrefix) }
+                guard !faces.isEmpty else { return }
+            }
             let operation = expect(faces, at: .on)
             enqueue { model in
                 let records = model.data.records
-                let result = await model.runWantedActivation(faces, intent: intent, named: named, note: note)
-                model.finish(result, operation: operation, undo: model.undo(restoring: named ?? faces, result: result, records: records, syncActive: !automatic))
+                var result = await model.runWantedActivation(faces, intent: intent, named: named, note: note)
+                var undo = model.undo(restoring: named ?? faces, result: result, records: records, syncActive: !automatic)
+                if let added, !result.message.isEmpty, added.folders.allSatisfy({ folder in model.data.folders.contains { $0.id == folder.id } }) {
+                    result.message = added.message.withFullStop + " " + result.message
+                    undo = added.undo
+                }
+                model.finish(result, operation: operation, undo: undo)
             }
         }
     }
@@ -1243,7 +1255,11 @@ extension AppModel {
                     note = change.result.message
                 }
                 let forNow = faces.filter { before.onForNow.contains($0.face.path) && $0.canActivateTemporarily }
-                if !forNow.isEmpty { model.data.records = await model.engine.activateTemporarily(forNow, records: model.data.records).records }
+                if !forNow.isEmpty {
+                    let result = await model.engine.activateTemporarily(forNow, records: model.data.records)
+                    model.data.records = result.records
+                    if !result.failed.isEmpty { note = [note, result.message].filter { !$0.isEmpty }.map(\.withFullStop).joined(separator: " ") }
+                }
             }
             model.rescan()
             let message = Self.putBackMessage(back: back.count, problems: outcome.problems, unknown: unknown)
@@ -1412,26 +1428,32 @@ extension AppModel {
 
         if !added.isEmpty {
             data.sidebar.hidden.remove(SidebarSection.folders.key)
-            rescan()
-            if !absorbedNames.isEmpty, added.count == 1 {
-                let outerName = data.named(added[0]).localizedDisplayName
-                let message = if absorbedNames.count == 1 {
+            let scan = rescan()
+            let outerName = data.named(added[0]).localizedDisplayName
+            let message = if !absorbedNames.isEmpty, added.count == 1 {
+                if absorbedNames.count == 1 {
                     String(localized: "“\(absorbedNames[0])” is now inside “\(outerName)”")
                 } else if absorbedNames.count > 3 {
                     String(localized: "\(absorbedNames.count.plain) locations are now inside “\(outerName)”")
                 } else {
                     String(localized: "\(absorbedNames.map { String(localized: "“\($0)”") }.listed()) are now inside “\(outerName)”")
                 }
-                showToast(message) { [weak self, after = data] in
-                    guard let self else { return }
-                    data.putBack(from: before, removedIn: after)
-                    self.rescan()
-                }
             } else if added.count == 1 {
-                showToast(String(localized: "Added “\(URL(fileURLWithPath: added[0].path).lastPathComponent)” as a location"))
+                String(localized: "Added “\(URL(fileURLWithPath: added[0].path).lastPathComponent)” as a location")
             } else {
-                showToast(String(localized: "Added \(added.count.plain) locations"))
+                String(localized: "Added \(added.count.plain) locations")
             }
+            let after = data
+            let undo = { [weak self] in
+                guard let self else { return }
+                self.data.undoChange(from: before, to: after)
+                let gone = added.filter { folder in !self.data.folders.contains { $0.id == folder.id } }
+                if after.activatesLocationFonts { _ = self.keptFonts(in: gone, preserving: before.records.inPlace) }
+                self.deselect { item in item.location.map { location in gone.contains { $0.id == location.id } } ?? false }
+                self.rescan()
+            }
+            addedLocations = AddedLocations(scan: scan, folders: added, message: message, undo: undo)
+            showToast(message, undo: undo)
             return
         }
         if let inside = alreadyInside {
@@ -1762,23 +1784,29 @@ extension AppModel {
         }
     }
 
-    func keepOn(_ faces: [LibraryFace]) {
+    func keepOn(_ faces: [LibraryFace], added: AddedLocations? = nil) {
         let targets = faces.filter { $0.canActivate && !isExpected($0, at: .on) }
         guard !targets.isEmpty else { return }
-        performActivation(targets, automatic: true)
+        performActivation(targets, automatic: true, added: added)
     }
 
-    private func keptFonts(in folders: [WatchedFolder]) -> [LibraryFace] {
+    private func keptFonts(in folders: [WatchedFolder], preserving previous: Set<String>? = nil) -> [LibraryFace] {
         let removed = folders.flatMap { FolderPath.prefixes(of: $0) }
-        let inPlace = data.records.inPlace
+        var inPlace = data.records.inPlace
+        if let previous {
+            inPlace.formUnion(faces(in: folders).filter { isExpected($0, at: .on) }.map(\.face.path))
+            inPlace.subtract(previous)
+        }
         guard !removed.isEmpty, !inPlace.isEmpty else { return [] }
         let inRemoved = { (path: String) in inPlace.contains(path) && removed.contains(where: path.hasPrefix) }
         let candidates = library.families.flatMap(\.faces)
             .filter { inRemoved($0.face.path) || $0.otherCopies.contains(where: inRemoved) }
             .flatMap(\.everyCopy)
-            .filter { copy in
-                guard case .active(.inPlace) = copy.state, copy.app == nil else { return false }
-                return inRemoved(copy.face.path) && !locations.isInInactiveFolder(copy.face.path)
+            .compactMap { copy -> LibraryFace? in
+                guard copy.app == nil, inRemoved(copy.face.path), !locations.isInInactiveFolder(copy.face.path) else { return nil }
+                if case .active(.inPlace) = copy.state { return copy }
+                guard previous != nil, isExpected(copy, at: .on) else { return nil }
+                return LibraryFace(face: copy.face, state: .active(.inPlace))
             }
         guard !candidates.isEmpty else { return [] }
         let leaving = Set(folders.map(\.id))
@@ -1790,6 +1818,19 @@ extension AppModel {
             }
         }
         guard !targets.isEmpty else { return [] }
+        if previous != nil {
+            let goingOff = Set(targets.map(\.id))
+            let rowsOff = library.families.flatMap(\.faces).filter { row in
+                goingOff.contains(row.id) && !row.everyCopy.contains { $0.state != .inactive && !goingOff.contains($0.id) }
+            }
+            let operation = expect(rowsOff, at: .off)
+            enqueue { model in
+                let targets = targets.filter { model.data.records.inPlace.contains($0.face.path) }
+                var result = await model.runWantedDeactivation(targets, intent: nil)
+                if result.failed.isEmpty { result.message = "" }
+                model.finish(result, operation: operation)
+            }
+        }
         return targets
     }
 
@@ -1864,8 +1905,9 @@ extension AppModel {
         }
         guard undoable else { return }
         let message = removed.count > 3 ? String(localized: "\(removed.count.plain) folders deleted") : String(localized: "\(removed.map(\.name).listed()) deleted")
-        showToast(message) { [weak self, after = data] in
-            self?.data.putBack(from: before, removedIn: after)
+        let after = data
+        showToast(message) { [weak self] in
+            self?.data.undoChange(from: before, to: after)
         }
     }
 
@@ -2390,7 +2432,10 @@ extension AppModel {
                 let added = Set(data.fontFiles)
                 return { _, files in files.contains(where: added.contains) != negate }
             }
-            guard let folder = folder(location.id) else { return { _, _ in negate } }
+            guard let folder = folder(location.id) else {
+                let matches = WatchedFolder.builtInIDs.contains(location.id) && negate
+                return { _, _ in matches }
+            }
             let prefixes = FolderPath.prefixes(of: folder, relativePath: location.relativePath)
             return { _, files in files.contains { path in prefixes.contains(where: path.hasPrefix) } != negate }
         case .rating:
@@ -2495,6 +2540,10 @@ extension AppModel {
     func deleteCharacterSets(_ ids: Set<UUID>) {
         let setIDs = Set(ids.map { "custom.\($0.uuidString)" })
         data.customCharacterSets.removeAll { ids.contains($0.id) }
+        let matches = { (rule: SmartRule) in rule.field == .characterSet && setIDs.contains(rule.value) }
+        for index in data.smartSets.indices where data.smartSets[index].leafRules.contains(where: matches) {
+            data.smartSets[index].removeRules(where: matches)
+        }
         for setID in setIDs { data.sidebar.forget("charset.\(setID)") }
         deselect { if case .characterSet(let id) = $0 { setIDs.contains(id) } else { false } }
     }
@@ -2829,9 +2878,10 @@ extension AppModel {
         case (true, true, true): String(localized: "\(removedNames) removed from the library and \(deletedNames) deleted and \(hiddenNames) hidden from the sidebar")
         case (false, false, false): ""
         }
-        showToast(message) { [weak self, after = data] in
+        let after = data
+        showToast(message) { [weak self] in
             guard let self else { return }
-            data.putBack(from: before, removedIn: after)
+            self.data.undoChange(from: before, to: after)
             if !locations.isEmpty {
                 self.rescanQuietly(locations.compactMap { if case .folder(let id) = $0.item { id } else { nil } })
                 self.turnOnAgain(keptOn, records: before.records)
@@ -2847,6 +2897,7 @@ extension AppModel {
             ?? rows.first { items.contains($0.item) }?.item ?? items.first
         if selection != primary { selection = primary }
         if selectedItems != items {
+            releaseFocus?(true)
             selectedItems = items
             selectedIDs = []
             openFamilyID = nil
@@ -2973,15 +3024,30 @@ extension AppModel {
     }
 
     func addToCompare(_ names: [String]) -> Bool {
-        let new = names.filter { name in family(name) != nil && !compareEntries.contains { $0.familyID == name } }
-        let added = new.prefix(Self.compareLimit - compareEntries.count)
-        for name in added {
-            compareEntries.append(CompareEntry(familyID: name, tint: nextCompareTint))
+        addToCompare(names.map { (family: $0, style: nil) })
+    }
+
+    func addToCompare(_ drags: [FontDrag]) {
+        _ = addToCompare(drags.flatMap { drag in
+            drag.families.map { name in
+                (family: name, style: drag.style.flatMap { style in family(name)?.faces.first { $0.face.postScriptName == style }?.id })
+            }
+        })
+    }
+
+    private func addToCompare(_ wanted: [(family: String, style: FaceID?)]) -> Bool {
+        let before = compareEntries.count
+        for (name, style) in wanted {
+            guard let family = shownLibrary.family(name) else { continue }
+            let shown = { (style: FaceID?) in (style.flatMap(family.face(matching:)) ?? family.regular).id }
+            guard !compareEntries.contains(where: { $0.familyID == name && (style == nil || shown($0.style) == shown(style)) }) else { continue }
+            guard !isCompareFull else {
+                showToast(String(localized: "Compare holds up to \(Self.compareLimit.plain) styles"))
+                break
+            }
+            compareEntries.append(CompareEntry(familyID: name, style: style, tint: nextCompareTint))
         }
-        if added.count < new.count {
-            showToast(String(localized: "Compare holds up to \(Self.compareLimit.plain) styles"))
-        }
-        return !added.isEmpty
+        return compareEntries.count > before
     }
 
     func compare(styles: [(family: Family, face: LibraryFace)]) {
@@ -2995,12 +3061,7 @@ extension AppModel {
     }
 
     func addStyleToCompare(_ family: Family, style: FaceID) {
-        guard !compareEntries.contains(where: { $0.familyID == family.id && $0.style == style }) else { return }
-        guard !isCompareFull else {
-            showToast(String(localized: "Compare holds up to \(Self.compareLimit.plain) styles"))
-            return
-        }
-        compareEntries.append(CompareEntry(familyID: family.id, style: style, tint: nextCompareTint))
+        _ = addToCompare([(family: family.id, style: style)])
     }
 
     func compareAnotherStyle(of id: UUID, besides shown: Set<FaceID>) {
@@ -3055,6 +3116,7 @@ extension AppModel {
             failures += await Task.detached(priority: .userInitiated) { AppFontCaches.trash(found) }.value
             trashed.append(app.title)
         }
+        var warnings: [String] = []
         var clearedSystem = false
         for scope in scopes {
             do {
@@ -3062,7 +3124,8 @@ extension AppModel {
                 clearedSystem = true
             } catch SystemFontCaches.Failure.cancelled {
             } catch {
-                showToast(String(localized: "Couldn’t clear the macOS font caches"))
+                let warning = String(localized: "Couldn’t clear the macOS font caches")
+                if !warnings.contains(warning) { warnings.append(warning) }
             }
         }
         // Clearing them makes macOS forget the fonts Cicero uses where they are, for good or for a while: on again.
@@ -3078,12 +3141,15 @@ extension AppModel {
                     model.data.records = records
                 }
                 if !result.failed.isEmpty {
-                    model.showToast(result.failed.count == 1 ? String(localized: "Couldn’t reactivate 1 font") : String(localized: "Couldn’t reactivate \(result.failed.count.plain) fonts"))
+                    warnings.append(result.failed.count == 1 ? String(localized: "Couldn’t reactivate 1 font") : String(localized: "Couldn’t reactivate \(result.failed.count.plain) fonts"))
                 }
             }
         }
         if failures > 0 {
-            showToast(failures == 1 ? String(localized: "Couldn’t move 1 cache item to the Trash") : String(localized: "Couldn’t move \(failures.plain) cache items to the Trash"))
+            warnings.append(failures == 1 ? String(localized: "Couldn’t move 1 cache item to the Trash") : String(localized: "Couldn’t move \(failures.plain) cache items to the Trash"))
+        }
+        if !warnings.isEmpty {
+            showToast(warnings.joined(separator: ". "))
         } else if !trashed.isEmpty && !clearedSystem {
             showToast(String(localized: "Moved the \(trashed.listed()) font caches to the Trash"))
         }

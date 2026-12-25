@@ -42,6 +42,11 @@ enum TextEditingKeys {
         return panel.bounds.contains(panel.convert(event.locationInWindow, from: nil))
     }
 
+    static func isInRulesPanel(_ view: NSView) -> Bool {
+        guard let panel = rulesPanelView, panel.window === view.window else { return false }
+        return panel.bounds.intersects(panel.convert(view.bounds, from: view))
+    }
+
     private static func unfocusFieldIfClickedOutside(_ event: NSEvent) {
         if let window = event.window, window === mainWindow, window.firstResponder is SampleTextView {
             leaveSample(ifClickedOutside: event, in: window)

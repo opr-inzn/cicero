@@ -192,11 +192,12 @@ public struct LibraryBackup: Sendable {
         return stat(path, &info) == 0 ? Int64(info.st_size) : 0
     }
 
+    @discardableResult
     @concurrent
     public func write(
         to destination: URL, userData: UserData, fonts: [BackupFont], includeFonts: Bool, keeping kept: [String] = [],
         appVersion: String, progress: @escaping @Sendable (BackupProgress) -> Void
-    ) async throws {
+    ) async throws -> Int {
         let fm = FileManager.default
         // Never replace an item that is or holds a font in the backup, a Fonts folder, Cicero's folder or a watched folder: it would go to the Trash.
         let kept = [locations.userFonts.path, locations.allUsersFonts.path, locations.support.path, locations.inactiveFolder.path]
@@ -234,20 +235,23 @@ public struct LibraryBackup: Sendable {
         try await Archive.zip(folder, to: replacement.staged)
         try Task.checkCancellation()
         try replacement.commit(trash: trash)
+        return manifest.fonts.count { $0.archivePath != nil }
     }
 
     static func checkSpace(_ needs: [(folder: URL, bytes: Int64)]) throws {
         var byDisk: [dev_t: (folder: URL, bytes: Int64)] = [:]
         for need in needs {
             guard let disk = ActivationEngine.disk(of: need.folder.path) else { continue }
-            byDisk[disk, default: (need.folder, 0)].bytes += need.bytes
+            let previous = byDisk[disk]?.bytes ?? 0
+            byDisk[disk] = (need.folder, previous.addingReportingOverflow(need.bytes).overflow ? .max : previous + need.bytes)
         }
         let margin: Int64 = 50_000_000
         for need in byDisk.values {
+            let needed = min(need.bytes, Int64.max - margin) + margin
             guard let values = try? need.folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeLocalizedNameKey]),
-                  let free = values.volumeAvailableCapacityForImportantUsage, free < need.bytes + margin
+                  let free = values.volumeAvailableCapacityForImportantUsage, free < needed
             else { continue }
-            throw Failure.noSpace(needed: need.bytes + margin, disk: values.volumeLocalizedName)
+            throw Failure.noSpace(needed: needed, disk: values.volumeLocalizedName)
         }
     }
 
@@ -293,9 +297,10 @@ public struct LibraryBackup: Sendable {
                 throw Failure.notABackup
             }
             guard manifest.format <= BackupManifest.currentFormat else { throw Failure.newerFormat }
-            guard let data = try? Data(contentsOf: folder.appendingPathComponent("user-data.json")),
-                  let userData = try? JSONDecoder().decode(UserData.self, from: data)
-            else { throw Failure.notABackup }
+            guard let data = try? Data(contentsOf: folder.appendingPathComponent("user-data.json")) else { throw Failure.notABackup }
+            guard let userData = try? JSONDecoder().decode(UserData.self, from: data) else {
+                throw UserData.isFromNewerVersion(data) ? Failure.newerFormat : Failure.notABackup
+            }
             guard !userData.isFromNewerVersion else { throw Failure.newerFormat }
             return BackupContents(manifest: manifest, userData: userData, folder: folder, tempRoot: root)
         } catch {
@@ -555,9 +560,15 @@ enum Archive {
             guard at + 46 + name + extra + comment <= directory.count else { return nil }
             if size == 0xFFFF_FFFF {
                 var field = at + 46 + name
-                while field + 4 <= at + 46 + name + extra {
+                let end = field + extra
+                while field + 4 <= end {
                     let id = number(directory, field, 2), fieldSize = Int(number(directory, field + 2, 2))
-                    if id == 1, fieldSize >= 8, field + 12 <= directory.count { size = number(directory, field + 4, 8) }
+                    guard field + 4 + fieldSize <= end else { return nil }
+                    if id == 1 {
+                        guard fieldSize >= 8 else { return nil }
+                        size = number(directory, field + 4, 8)
+                        break
+                    }
                     field += 4 + fieldSize
                 }
             }
