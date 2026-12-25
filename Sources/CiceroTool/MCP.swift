@@ -1,5 +1,6 @@
 import ArgumentParser
 import CiceroCommands
+import CiceroCore
 import Foundation
 import MCP
 import System
@@ -18,13 +19,12 @@ struct MCPServer: AsyncParsableCommand {
     var readOnly = false
 
     func run() async throws {
-        // Standard output is the agent's: only the server writes there.
         let output = dup(STDOUT_FILENO)
         dup2(STDERR_FILENO, STDOUT_FILENO)
         let tools = MCPTools.all(readOnly: readOnly)
         let server = Server(
             name: "cicero",
-            version: Version.text,
+            version: AppLocation.version,
             title: "Cicero",
             instructions: MCPTools.instructions,
             capabilities: .init(tools: .init(listChanged: false))

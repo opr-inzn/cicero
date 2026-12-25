@@ -150,9 +150,7 @@ public enum Wikipedia {
 
     private static var version: String {
         if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String { return version }
-        let info = Bundle.main.executableURL?.resolvingSymlinksInPath()
-            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Info.plist")
-        return info.flatMap { NSDictionary(contentsOf: $0) }?["CFBundleShortVersionString"] as? String ?? "development"
+        return AppLocation.version
     }
 
     private struct Summary: Decodable {

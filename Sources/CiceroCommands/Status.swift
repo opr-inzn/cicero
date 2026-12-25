@@ -64,12 +64,7 @@ public enum CoverageCommand {
         let missing = wanted.filter { !coverage.scalars.contains($0) }
         answer.set("covered", missing.isEmpty)
         answer.set("missingCount", missing.count)
-        answer.set("missing", missing.map { value -> JSON in
-            var character = JSONObject()
-            character.set("character", Unicode.Scalar(value).map { String(Character($0)) } ?? "")
-            character.set("unicode", String(format: "U+%04X", value))
-            return character.json
-        })
+        answer.set("missing", missing.map(JSONObject.missingCharacter))
         return answer.json
     }
 }
@@ -105,30 +100,26 @@ public enum ListCommand {
         case .folders:
             func onlineOnly(_ id: String) -> Bool { context.library.onlineOnlyFamilies[id] != nil && context.library.family(id) == nil }
             let listed = Set(context.listedFamilies.map(\.id))
+            func folder(id: UUID, name: String, parent: UUID?, path: String, count: Int, own: Int, online: Int, smart: Bool) -> JSON {
+                var object = JSONObject()
+                object.set("id", id.uuidString)
+                object.set("name", name)
+                object.set("parent", parent?.uuidString)
+                object.set("path", path)
+                object.set("familyCount", count)
+                object.set("ownFamilyCount", own)
+                object.set("onlineOnlyFamilyCount", online)
+                object.set("smart", smart)
+                return object.json
+            }
             answer.set("folders", context.data.sets.map { set -> JSON in
                 let members = context.data.members(ofSet: set.id).families
-                var object = JSONObject()
-                object.set("id", set.id.uuidString)
-                object.set("name", set.name)
-                object.set("parent", set.parentID?.uuidString)
-                object.set("path", context.data.path(ofSet: set.id))
-                object.set("familyCount", members.count(where: listed.contains))
-                object.set("ownFamilyCount", set.memberFamilies.count(where: listed.contains))
-                object.set("onlineOnlyFamilyCount", members.count(where: onlineOnly))
-                object.set("smart", false)
-                return object.json
-            } + Names.folders(in: context.data).filter(\.isSmart).map { folder -> JSON in
-                let count = context.listedFamilies.count(where: context.filters.filter(for: folder.item))
-                var object = JSONObject()
-                object.set("id", folder.id.uuidString)
-                object.set("name", folder.name)
-                object.set("parent", folder.parentID?.uuidString)
-                object.set("path", folder.path)
-                object.set("familyCount", count)
-                object.set("ownFamilyCount", count)
-                object.set("onlineOnlyFamilyCount", 0)
-                object.set("smart", true)
-                return object.json
+                return folder(id: set.id, name: set.name, parent: set.parentID, path: context.data.path(ofSet: set.id),
+                              count: members.count(where: listed.contains), own: set.memberFamilies.count(where: listed.contains),
+                              online: members.count(where: onlineOnly), smart: false)
+            } + Names.folders(in: context.data).filter(\.isSmart).map { smart -> JSON in
+                let count = context.listedFamilies.count(where: context.filters.filter(for: smart.item))
+                return folder(id: smart.id, name: smart.name, parent: smart.parentID, path: smart.path, count: count, own: count, online: 0, smart: true)
             })
         case .locations:
             answer.set("locations", locations(context))

@@ -37,9 +37,7 @@ public enum SmartRules {
         guard !typed.isEmpty else { throw CommandError.invalid("“\(text)” needs a value.") }
         let rule = SmartRule(field: field, comparison: found.comparison, value: try value(typed, for: field, comparison: found.comparison, in: context))
         if [.weight, .width, .figures].contains(field) {
-            let positive = found.comparison == .isNot || found.comparison == .notLessThan || found.comparison == .notGreaterThan
-                ? found.comparison.opposite ?? .is : found.comparison
-            guard SearchToken(rule: SmartRule(field: field, comparison: positive, value: rule.value)) != nil else {
+            guard SearchToken(rule: SmartRule(field: field, comparison: .is, value: rule.value)) != nil else {
                 throw CommandError.invalid("“\(typed)” isn’t a \(first) Cicero knows.")
             }
         }
