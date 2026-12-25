@@ -140,10 +140,20 @@ struct SyncSettings: View {
     @ViewBuilder private var connected: some View {
         Section {
             LabeledContent {
-                Button("Turn Off") { run(.stop) }.disabled(waiting)
+                if model.libraryCopy != nil {
+                    Button("Cancel") { model.cancelLibraryCopy() }
+                } else {
+                    Button("Turn Off") { model.turnOffSync() }.disabled(waiting)
+                }
             } label: {
                 Text("Sync across Macs")
-                if problem == nil {
+                if let p = model.copyProgress {
+                    if p.total > 0 {
+                        if model.copyingFonts { Text("Copying fonts: \(p.done.plain) of \(p.total.plain)") }
+                        else { Text("Downloading fonts: \(p.done.plain) of \(p.total.plain)") }
+                        ProgressView(value: Double(p.done), total: Double(p.total))
+                    } else { ProgressView().controlSize(.small) }
+                } else if problem == nil {
                     let state = model.syncIndicator ?? .waiting
                     Text(state == .synced ? model.syncDetail ?? state.title(in: model.data.fontLibraryPath) : state.title(in: model.data.fontLibraryPath))
                     if let failure = model.sharedFailure { Text(failure) }

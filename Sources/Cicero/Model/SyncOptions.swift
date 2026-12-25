@@ -92,6 +92,16 @@ import CiceroCore
         return nil
     }
 
+    func canReachLibrary(_ url: URL?) async -> Bool {
+        guard let url else { return false }
+        let result = await check(cancellable: false) {
+            FileManager.default.isReadableFile(atPath: url.path) &&
+                (try? Reachability.listing { try FileManager.default.contentsOfDirectory(atPath: url.path) }) != nil
+        }
+        if result == nil { message = nil }
+        return result == true
+    }
+
     private func checkServer(_ place: SyncPlace, current: URL?, recorded: Bool) async -> Row? {
         await check(seconds: 5, cancellable: false) {
             let root = SyncPlace(name: place.name, url: place.url.resolvingSymlinksInPath())

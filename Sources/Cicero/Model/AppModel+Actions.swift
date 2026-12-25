@@ -792,7 +792,51 @@ extension AppModel {
         return ActivationEngine.hasFontFiles(in: folder) || data.records.inPlace.contains { $0.hasPrefix(prefix) }
     }
 
-    func changeFontLibrary(reconnect: Bool = false, sharedMove: Bool = false, copy: Bool = false) {
+    func cancelLibraryCopy() {
+        libraryCopy?.cancel()
+        copyTask?.cancel()
+        libraryCopy = nil
+    }
+
+    func turnOffSync() {
+        guard canStartSync, syncOn else { return }
+        let current = data.fontLibrary?.url, folders = data.scannedFolders(), locations = locations
+        let destination = locations.defaultFontLibrary
+        sync.busy = true
+        Task {
+            let available = await syncOptions.canReachLibrary(current)
+            let (useDefault, count) = await Task.detached {
+                guard available, let current else { return (false, 0) }
+                let usable = ActivationEngine.canCopyToDefault(folders: folders, locations: locations)
+                let files = ActivationEngine.filesToMove(in: current, locations: locations)
+                return (usable, files.filter { FontFormat.fileExtensions.contains(($0 as NSString).pathExtension.lowercased()) }.count)
+            }.value
+            guard current == data.fontLibrary?.url, syncOn else { sync.busy = false; return }
+            let alert = NSAlert()
+            alert.messageText = String(localized: "Turn off sync on this Mac?")
+            if !available {
+                alert.informativeText = String(localized: "Cicero can’t reach the shared folder, so it can’t copy your fonts. Sync stops on this Mac only.")
+            } else if useDefault {
+                let path = SyncPlace.displayPath(destination.path)
+                alert.informativeText = count == 1
+                    ? String(localized: "Cicero copies your font to \(path) and stops syncing here. The shared folder and your other Macs stay as they are.")
+                    : String(localized: "Cicero copies your \(count.plain) fonts to \(path) and stops syncing here. The shared folder and your other Macs stay as they are.")
+            } else {
+                alert.informativeText = String(localized: "Choose a folder for a copy of your fonts. Cicero stops syncing here. The shared folder and your other Macs stay as they are.")
+            }
+            alert.addButton(withTitle: String(localized: "Turn Off"))
+            alert.addButton(withTitle: String(localized: "Cancel"))
+            let response = if let window = NSApp.keyWindow { await alert.beginSheetModal(for: window) } else { alert.runModal() }
+            sync.busy = false
+            if sync.retry { scheduleSync() }
+            guard response == .alertFirstButtonReturn, canStartSync, syncOn, current == data.fontLibrary?.url else { return }
+            if !available { await runSync(.stop) }
+            else if useDefault { useLibraryFolder(destination, copy: true, turnOff: true) }
+            else { changeFontLibrary(copy: true, turnOff: true) }
+        }
+    }
+
+    func changeFontLibrary(reconnect: Bool = false, sharedMove: Bool = false, copy: Bool = false, turnOff: Bool = false) {
         let sharing = reconnect || sharedMove || copy
         guard librarySettingsAvailable, !syncBusy, syncOn == sharing, job == nil else { return }
         let panel = NSOpenPanel()
@@ -838,10 +882,10 @@ extension AppModel {
             }
             return
         }
-        useLibraryFolder(url, reconnect: reconnect, sharedMove: sharedMove, copy: copy)
+        useLibraryFolder(url, reconnect: reconnect, sharedMove: sharedMove, copy: copy, turnOff: turnOff)
     }
 
-    func useLibraryFolder(_ url: URL, reconnect: Bool = false, sharedMove: Bool = false, copy: Bool = false, waiting: String? = nil) {
+    func useLibraryFolder(_ url: URL, reconnect: Bool = false, sharedMove: Bool = false, copy: Bool = false, turnOff: Bool = false, waiting: String? = nil) {
         let sharing = reconnect || sharedMove || copy
         guard syncOn == sharing, !syncBusy, job == nil else { return }
         let current = data.fontLibrary?.url, folders = data.scannedFolders(), locations = locations
@@ -849,7 +893,20 @@ extension AppModel {
         sharedPaused = true
         pendingDownload = nil
         cancelSharedDownload()
-        Task {
+        let progress = copy ? Progress(totalUnitCount: 1) : nil
+        if copy {
+            libraryCopy = progress
+            copyProgress = WorkProgress(done: 0, total: 0)
+            copyingFonts = false
+        }
+        let task = Task {
+            defer {
+                if copy {
+                    libraryCopy = nil
+                    copyProgress = nil
+                    copyTask = nil
+                }
+            }
             defer {
                 sharedPaused = false
                 fetchSharedFonts(retry: true)
@@ -862,7 +919,13 @@ extension AppModel {
             if (sharedMove || copy), !(await Reachability.waitForReads()) {
                 return showToast(String(localized: "Wait for the download to finish first"))
             }
-            let arrival = await SyncPlace.arriving(in: url, search: false)
+            let direct = turnOff && url.path == locations.defaultFontLibrary.path
+            if direct {
+                guard await Task.detached(operation: {
+                    ActivationEngine.canCopyToDefault(folders: folders, locations: locations)
+                }).value else { return showToast(String(localized: "This folder already contains Cicero’s Library. Choose another one.")) }
+            }
+            let arrival: LibraryArrival = direct ? .ordinary : await SyncPlace.arriving(in: url, search: false)
             guard waitingForLibrary == waiting, data.fontLibrary?.url == current, job == nil else { return }
             let shared: URL?
             switch arrival {
@@ -902,7 +965,7 @@ extension AppModel {
                 return
             }
             let refusal = await Task.detached {
-                ActivationEngine.refusal(forFontLibraryAt: shared ?? url, current: current, folders: folders, locations: locations)
+                direct ? nil : ActivationEngine.refusal(forFontLibraryAt: shared ?? url, current: current, folders: folders, locations: locations)
             }.value
             if let refusal {
                 if waiting != nil { stopWaitingForLibrary() }
@@ -937,12 +1000,21 @@ extension AppModel {
                 return
             }
             guard !reconnect else { return showToast(String(localized: "Choose the folder that contains “Cicero Sync”.")) }
-            let destination = await Task.detached { ActivationEngine.fontLibraryFolder(in: url) }.value
+            let destination = direct ? url : await Task.detached { ActivationEngine.fontLibraryFolder(in: url) }.value
             let files = await Task.detached(priority: .userInitiated) { current.map { ActivationEngine.filesToMove(in: $0, locations: locations) } ?? [] }.value
             await waitForSharing()
             let copying = copy || (!sharing && libraryShared)
             let needed = copying ? files.filter { FontFormat.fileExtensions.contains(($0 as NSString).pathExtension.lowercased()) } : files
-            guard await downloadFirst(needed, files: .files, to: .move) else { return }
+            if copy, let current {
+                let missing = await Task.detached { ActivationEngine.missingCopySpace(needed, from: current, to: destination) }.value
+                if missing > 0 {
+                    let size = missing.formatted(.byteCount(style: .file))
+                    return showToast(String(localized: "Free up \(size) more space to copy your fonts, then try again."))
+                }
+            }
+            guard !Task.isCancelled, await downloadFirst(needed, files: .files, to: .move, progress: { state in
+                if copy { self.copyProgress = WorkProgress(done: state.files, total: state.totalFiles) }
+            }) else { return }
             await enqueued { model in
                 guard model.job == nil, model.data.fontLibrary?.url == current else { return }
                 guard model.syncOn == sharing else { return }
@@ -952,18 +1024,57 @@ extension AppModel {
                     return
                 }
                 guard await model.prepareActivation() else { return }
-                let result = await model.engine.moveFontLibrary(to: destination, records: model.data.records, copy: copying, shared: sharing)
-                let moved = result.succeeded > 0 || result.failed.isEmpty
-                if moved {
-                    if copy {
-                        model.sync.busy = false
-                        await model.sync.run(.leave, on: model)
-                        model.sync.busy = true
-                        if model.syncOn {
-                            _ = await model.engine.finishLibraryMove(libraryPath: model.data.fontLibraryPath, records: model.data.records)
-                            return model.showToast(String(localized: "Couldn’t stop syncing. Nothing was changed."))
-                        }
+                guard progress?.isCancelled != true else { return }
+                let original = model.data.records
+                let engine = model.engine
+                if copy {
+                    model.copyingFonts = true
+                    model.copyProgress = WorkProgress(done: 0, total: needed.count)
+                }
+                let result = await engine.moveFontLibrary(to: destination, records: original, copy: copying, shared: sharing, progress: progress) { done, total in
+                    guard copy else { return }
+                    Task { @MainActor in
+                        if model.libraryCopy === progress { model.copyProgress = WorkProgress(done: done, total: total) }
                     }
+                }
+                let moved = result.succeeded > 0 || result.failed.isEmpty
+                if copy, let current {
+                    model.libraryCopy = nil
+                    guard moved else {
+                        if progress?.isCancelled != true { model.showToast(result.message) }
+                        return
+                    }
+                    let snapshot = model.data
+                    var next = snapshot
+                    next.fontLibraryPath = destination.path
+                    next.installsIntoFontLibrary = true
+                    next.records = result.records
+                    let encoded = await Task.detached(priority: .userInitiated) { [next] in try? UserDataStore.encoded(next) }.value
+                    model.sync.busy = false
+                    let left = await model.sync.leave(on: model) {
+                        guard progress?.isCancelled != true, model.data.records == original, model.data.fontLibrary?.url == current else { return false }
+                        if model.data != snapshot {
+                            next = model.data
+                            next.fontLibraryPath = destination.path
+                            next.records = result.records
+                            return model.store.saveLibraryCopy(next)
+                        }
+                        return model.store.saveLibraryCopy(next, encoded: encoded)
+                    }
+                    model.sync.busy = true
+                    guard left else {
+                        _ = await engine.finishLibraryMove(libraryPath: current.path, records: original)
+                        if progress?.isCancelled != true { model.showToast(String(localized: "Couldn’t stop syncing. Nothing was changed.")) }
+                        return
+                    }
+                    model.data = next
+                    model.finish(result)
+                    await model.sync.service?.finishLeaving(retire: !turnOff)
+                    engine.forgetLibraryMove()
+                    model.scheduleSync()
+                    return
+                }
+                if moved {
                     model.data.fontLibraryPath = destination.path
                     model.data.installsIntoFontLibrary = true
                     if sharedMove, await model.sync.service?.rememberFolder(destination) != true { model.showToast(model.syncMessage(for: .cantWrite)) }
@@ -976,12 +1087,12 @@ extension AppModel {
                 if moved {
                     let store = model.store
                     if await Task.detached(priority: .utility, operation: { store.flush(durably: true) }).value {
-                        if copy { await model.sync.service?.finishLeaving() }
                         model.engine.forgetLibraryMove()
                     }
                 }
             }
         }
+        if copy { copyTask = task }
     }
 
     // MARK: Trash

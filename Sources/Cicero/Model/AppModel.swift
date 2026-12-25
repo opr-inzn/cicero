@@ -138,6 +138,10 @@ final class AppModel {
     var syncEditors = Set<UUID>() { didSet { resumeSync() } }
     private var unavailableOfficeSources = Set<String>()
     var officeProgress: WorkProgress?
+    var copyProgress: WorkProgress?
+    var copyingFonts = false
+    var libraryCopy: Progress?
+    @ObservationIgnored var copyTask: Task<Void, Never>?
     var transferProgress: WorkProgress?
     var transferCancelled = false
     @ObservationIgnored var transferTask: Task<ActivationResult, Error>?
