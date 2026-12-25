@@ -123,6 +123,10 @@ public enum ActivationRunner {
         for (path, entry) in pending where merged.records.unsettled[path] == entry {
             if result.records.inPlace.contains(path) { merged.records.inPlace.insert(path) }
             else { merged.records.inPlace.remove(path) }
+            if entry.trashRollback == true && !result.failed.contains(path) && !result.confirmedOn.contains(path) {
+                merged.records.installedCopies[path] = nil
+                merged.records.appFolderOrigins[path] = nil
+            }
             merged.records.office[path] = result.records.office[path]
             merged.records.temporary[path] = result.records.temporary[path]
             merged.records.unsettled[path] = result.records.unsettled[path]
@@ -155,7 +159,10 @@ extension ActivationEngine {
         let active = paths.filter { records.temporary[$0] == nil && (records.inPlace.contains($0)
             || isInsideUserFonts($0) && registrar.isActive(Self.url($0), scope: .persistent)) }
         var wishes = await UnsettledEntry.capture(Set(active), wantOn: true)
-        for path in active { wishes[path]?.useCopy = records.office[path] != nil }
+        for path in active {
+            wishes[path]?.useCopy = records.office[path] != nil
+            wishes[path]?.trashRollback = true
+        }
         return wishes
     }
 

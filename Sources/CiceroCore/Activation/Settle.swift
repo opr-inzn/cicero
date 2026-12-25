@@ -218,6 +218,13 @@ extension ActivationEngine {
                           confirmedOn: inout Set<String>, failed: inout Set<String>) async throws {
         var fontsFolder: [(path: String, entry: UnsettledEntry)] = [], wantOffice: [(path: String, entry: UnsettledEntry)] = [], wantInPlace: [(path: String, entry: UnsettledEntry)] = []
         for item in items {
+            if item.entry.trashRollback == true, Self.diskIsThere(item.path), Self.isAbsent(item.path),
+               let volume = item.entry.volumeUUID, OfficeCopy.volumeUUID(for: Self.url(item.path).deletingLastPathComponent().path) == volume,
+               records.office[item.path].map({ Self.diskIsThere($0.path) && Self.isAbsent($0.path) }) ?? true {
+                records.inPlace.remove(item.path)
+                records.office[item.path] = nil
+                continue
+            }
             guard Self.matchesUnsettledSource(item.path, entry: item.entry) else { failed.insert(item.path); continue }
             if isInsideFontsFolder(item.path) { fontsFolder.append(item) }
             else if ((item.entry.useCopy ?? (officeEnabled && installsIntoFontLibrary)) && WatchedFolder.detectAppName(forPath: item.path) == nil) || records.office[item.path] != nil { wantOffice.append(item) }
