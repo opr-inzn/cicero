@@ -1098,7 +1098,7 @@ final class AppModel {
                 if done == total || done % 200 == 0 { self.coverageRevision &+= 1 }
             }
         }
-        coverageTask = Task(priority: .medium) { [weak self] in
+        coverageTask = Task(priority: min(Task.currentPriority, .medium)) { [weak self] in
             await coverage.update(families, keepingPaths: onlineOnly, stamps: stamps, progress: report)
             guard !Task.isCancelled, let self else { return }
             self.coverageProgress = nil
@@ -1146,7 +1146,7 @@ final class AppModel {
                 }
             }
         }
-        measurementTask = Task(priority: .medium) { [weak self] in
+        measurementTask = Task(priority: min(Task.currentPriority, .medium)) { [weak self] in
             await measurements.update(families, keepingPaths: onlineOnly, stamps: stamps, progress: report)
             guard !Task.isCancelled, let self else { return }
             self.measurementProgress = nil
