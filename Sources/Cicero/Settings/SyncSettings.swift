@@ -168,7 +168,7 @@ struct SyncSettings: View {
                 if model.data.smartSets.contains(where: { $0.leafRules.contains(where: { $0.field == .folder }) }) {
                     Text("Smart Folder location rules may only work on the Mac that created them.")
                 }
-                if flow.blocked {
+                if flow.blocked, model.data.pendingShare?.paused != false {
                     Text(flow.automatic ? "Sync continues once you finish editing in the main window."
                         : "Something is still open or running in the main window. Finish it, then try again.")
                 }
@@ -209,6 +209,9 @@ struct SyncSettings: View {
                     guard let root = model.data.fontLibrary?.url else { return }
                     Task { _ = await model.prepareShare(in: root, joining: false) }
                 }.disabled(waiting)
+                if let summary = setup.shareSummary {
+                    Text(summary).foregroundStyle(setup.shareWarning ? Color.orange : Color.secondary)
+                }
             }
         }
         Section("Macs") {

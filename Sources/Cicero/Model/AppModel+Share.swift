@@ -19,6 +19,7 @@ extension AppModel {
         guard !syncOptions.preparingShare, syncReady else { return false }
         syncOptions.preparingShare = true
         defer { syncOptions.preparingShare = false }
+        syncOptions.shareSummary = nil
         syncOptions.message = nil
         discardShareOffer()
         let previous = data.fontLibrary?.path
@@ -206,6 +207,7 @@ extension AppModel {
         guard data.pendingShare != nil else { return true }
         if stopping { pauseSharingFonts() }
         syncOptions.finishingShare = true
+        syncOptions.shareSummary = nil
         syncOptions.message = nil
         defer { syncOptions.finishingShare = false }
         data.pendingShare?.ending = true
@@ -232,10 +234,13 @@ extension AppModel {
                 return pending.leftOut.sorted().prefix(5).map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
             }.value
             let left = pending.leftOut.count + max(0, pending.movedToTrash - count)
-            let summary = String(localized: "Shared \(pending.sharedCount.plain). Moved to the Trash: \(count.plain). Left out: \(left.plain).")
+            var summary = String(localized: "Shared \(pending.sharedCount.plain).")
+            if count > 0 { summary += " " + String(localized: "Moved to the Trash: \(count.plain).") }
+            if left > 0 { summary += " " + String(localized: "Left out: \(left.plain).") }
             let extra = pending.leftOut.count - 5
             let list = extra > 0 ? String(localized: "\(names) and \(extra.plain) more") : names
-            model.syncOptions.message = list.isEmpty ? summary : summary + " " + list
+            model.syncOptions.shareWarning = left > 0
+            model.syncOptions.shareSummary = list.isEmpty ? summary : summary + " " + list
             model.showToast(summary)
             finished = true
         }
