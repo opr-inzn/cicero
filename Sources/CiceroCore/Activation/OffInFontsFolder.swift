@@ -659,7 +659,10 @@ extension ActivationEngine {
                   shared?.path != stage.deletingLastPathComponent().path || attributes.changed < cutoff,
                   let stamp = SharedFontStamp(stage.path), stamp.attributes == attributes, !hasTransfer else { continue }
             if let source = OfficeCopy.recover(stage.path, support: locations.support)?.origin?.path,
-               roots.contains(where: { source.hasPrefix($0.path + "/") && LibraryScanner.isListed(source, in: $0, includingHidden: false) }),
+               roots.contains(where: { root in
+                   source.hasPrefix(root.path + "/") && LibraryScanner.realPath(source).hasPrefix(LibraryScanner.realPath(root.path) + "/") &&
+                       !source.dropFirst(root.path.count).split(separator: "/").contains(where: { $0.hasPrefix(".") })
+               }), (try? Self.url(source).resourceValues(forKeys: [.isHiddenKey]).isHidden) == false,
                Self.isIdenticalCopy(source, of: stage.path), SharedFontStamp.Attributes(stage.path) == stamp.attributes {
                 try? fm.removeItem(at: stage)
             } else {
