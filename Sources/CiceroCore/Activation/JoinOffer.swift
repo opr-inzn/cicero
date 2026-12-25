@@ -53,6 +53,7 @@ public struct JoinOffer: Codable, Equatable, Sendable {
     public var movedToTrash: Int { trashed ?? 0 }
     public var paused = false
     public var approved = false
+    private(set) var identicalOnly: Bool?
     public var libraryID: UUID?
     public private(set) var waiting = false
     public private(set) var trashCount = 0
@@ -201,6 +202,14 @@ public struct JoinOffer: Codable, Equatable, Sendable {
                 }
             }
         }
+        if previous?.identicalOnly == true { keepIdentical() }
+    }
+
+    public mutating func keepIdentical() {
+        identicalOnly = true
+        waiting = false
+        downloads = nil
+        restrict(to: Set(matches.keys))
     }
 
     struct OriginalFiles: Codable {

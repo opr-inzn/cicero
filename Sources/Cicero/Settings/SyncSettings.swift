@@ -214,6 +214,7 @@ struct SyncSettings: View {
                     } else if count > 0 {
                         Text(count == 1 ? String(localized: "1 font in your Fonts folder isn’t synced yet.") : String(localized: "\(count.plain) fonts in your Fonts folder aren’t synced yet."))
                     }
+                    if setup.formerCount > 0 { Text("Sharing this copy could bring back fonts deleted on your other Macs.") }
                     if setup.unreadable {
                         Text("Some fonts couldn’t be read. Check the files and try again.").foregroundStyle(.orange)
                     }

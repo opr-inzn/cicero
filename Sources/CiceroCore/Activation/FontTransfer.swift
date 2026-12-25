@@ -21,6 +21,7 @@ private struct FontTransfer: Codable {
     var stageSources: [String: SharedFontStamp.Attributes]?
     var staging: [String: String]?
     var group: URL?
+    var identicalOnly: Bool?
     var former: String?
     var id = UUID()
     var files: [File] = []
@@ -95,7 +96,8 @@ extension ActivationEngine {
             plan.former = offer.former
             plan.shareID = offer.shareID
             if let former = offer.former, SyncPlace.isShared(URL(fileURLWithPath: former), ownFile: nil) { throw CocoaError(.fileReadUnknown) }
-            if offer.trashCount > 0 {
+            plan.identicalOnly = offer.identicalOnly
+            if offer.trashCount > 0 || offer.identicalOnly == true {
                 let date = Date().ISO8601Format().prefix(10)
                 plan.group = offer.group(in: locations.support) ?? locations.support.appendingPathComponent("Cicero Duplicates \(date) \(plan.id.uuidString.prefix(8))")
             }
@@ -137,7 +139,7 @@ extension ActivationEngine {
                 guard let attributes = SharedFontStamp.Attributes(source) else { throw CocoaError(.fileReadUnknown) }
                 originals[source] = attributes
                 let size = attributes.size
-                if !active.contains(source), offer.matches[source] != nil || offer.aliases[source] != nil,
+                if offer.identicalOnly == true || !active.contains(source), offer.matches[source] != nil || offer.aliases[source] != nil,
                    Self.disk(of: source) != Self.disk(of: locations.support.path) {
                     required[locations.support.path, default: 0] += size
                 }
@@ -394,7 +396,7 @@ extension ActivationEngine {
                        (try? Self.url(target).resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString) != nil,
                        (try? Self.url(file.holding).resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString) != nil,
                        Self.isIdenticalCopy(file.holding, of: target) {
-                        if let group = plan.group, file.shared == true, !file.active, file.temporary != true {
+                        if let group = plan.group, file.shared == true, plan.identicalOnly == true || !file.active && file.temporary != true {
                             let parent = group.deletingLastPathComponent()
                             if Self.exists(parent.path), try parent.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == true { return false }
                             try fm.createDirectory(at: group, withIntermediateDirectories: true)

@@ -1,6 +1,12 @@
 import AppKit
 import CiceroCore
 
+private final class ShareDetails: NSTextField {
+    @objc func update(_ sender: NSButton) {
+        isHidden = sender.state != .on
+    }
+}
+
 extension AppModel {
     var shareActive: Set<String> {
         library.activePaths.union(data.records.inPlace).union(data.records.temporary.keys)
@@ -81,7 +87,11 @@ extension AppModel {
             }
             return true
         }
-        let returning = joining ? known != nil && (id == nil || known == id) : old != nil
+        let returning = joining && known != nil && (id == nil || known == id)
+        if returning {
+            offer.keepIdentical()
+            if offer.paths.isEmpty { return true }
+        }
         offer.libraryID = id
         let alert = NSAlert()
         alert.messageText = joining ? String(localized: "Share this Mac’s fonts too?") : String(localized: "Share this Mac’s fonts?")
@@ -91,18 +101,38 @@ extension AppModel {
         let place = own && personal ? String(localized: "your Fonts folder and this Mac’s Cicero Library") : own ? String(localized: "this Mac’s Cicero Library") : String(localized: "your Fonts folder")
         alert.showsSuppressionButton = true
         alert.suppressionButton?.title = count == 1 ? String(localized: "Sync the font in \(place)") : String(localized: "Sync the \(count.plain) fonts in \(place)")
-        alert.suppressionButton?.state = returning ? .off : .on
-        var lines = [String(localized: "Fonts move to the shared library. Fonts that are on stay on, and fonts that are off stay off.")]
-        if returning { lines.append(String(localized: "Sharing this copy could bring back fonts deleted on your other Macs.")) }
-        if offer.waiting && offer.maximumTrash == 1 {
-            lines.append(String(localized: "Up to 1 identical inactive font may go to the Trash after downloads finish."))
-        } else if offer.waiting && offer.maximumTrash > 0 {
-            lines.append(String(localized: "Up to \(offer.maximumTrash.plain) identical inactive fonts may go to the Trash after downloads finish."))
-        } else if offer.trashCount > 0 {
-            lines.append(offer.trashCount == 1 ? String(localized: "One identical inactive font goes to the Trash.") : String(localized: "\(offer.trashCount.plain) identical inactive fonts go to the Trash together."))
+        alert.suppressionButton?.state = joining || old == nil ? .on : .off
+        if returning {
+            alert.messageText = String(localized: "Use the shared library?")
+            alert.suppressionButton?.title = count == 1
+                ? String(localized: "Use the shared library for the font this Mac already has")
+                : String(localized: "Use the shared library for the \(count.plain) fonts this Mac already has")
         }
-        if !offer.leftOut.isEmpty { lines.append(String(localized: "Unavailable fonts and unchanged copies of deleted fonts stay on this Mac.")) }
+        var lines = [String(localized: "Fonts move to the shared library. Fonts that are on stay on, and fonts that are off stay off.")]
+        if !joining, old != nil { lines.append(String(localized: "Sharing this copy could bring back fonts deleted on your other Macs.")) }
+        var trash = ""
+        if returning {
+            lines = [String(localized: "Fonts that are on stay on.")]
+            trash = count == 1 ? String(localized: "This Mac’s own copy goes to the Trash.") : String(localized: "This Mac’s own copies go to the Trash together.")
+        } else if offer.waiting && offer.maximumTrash == 1 {
+            trash = String(localized: "Up to 1 identical inactive font may go to the Trash after downloads finish.")
+        } else if offer.waiting && offer.maximumTrash > 0 {
+            trash = String(localized: "Up to \(offer.maximumTrash.plain) identical inactive fonts may go to the Trash after downloads finish.")
+        } else if offer.trashCount > 0 {
+            trash = offer.trashCount == 1 ? String(localized: "One identical inactive font goes to the Trash.") : String(localized: "\(offer.trashCount.plain) identical inactive fonts go to the Trash together.")
+        }
+        if !returning, !offer.leftOut.isEmpty { lines.append(String(localized: "Unavailable fonts and unchanged copies of deleted fonts stay on this Mac.")) }
         alert.informativeText = lines.joined(separator: "\n\n")
+        if !trash.isEmpty, let button = alert.suppressionButton {
+            let details = ShareDetails(wrappingLabelWithString: trash)
+            details.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            details.preferredMaxLayoutWidth = 320
+            details.setFrameSize(details.fittingSize)
+            alert.accessoryView = details
+            button.target = details
+            button.action = #selector(ShareDetails.update(_:))
+            details.update(button)
+        }
         alert.addButton(withTitle: joining ? String(localized: "Join") : String(localized: "Share"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         guard alert.runModal() == .alertFirstButtonReturn else { return false }
