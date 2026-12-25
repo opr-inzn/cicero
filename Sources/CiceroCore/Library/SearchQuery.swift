@@ -291,37 +291,50 @@ extension Family {
         return (face, isNamed ? face.face.styleWeight : Double(named))
     }
 
-    public func kind(of face: LibraryFace) -> SearchQuery.Style {
-        let width = widthClass(of: face.face)
+    public func kind(of face: LibraryFace) -> SearchQuery.Style { kind(of: face, StyleNames()) }
+
+    private func kind(of face: LibraryFace, _ names: StyleNames) -> SearchQuery.Style {
+        let width = widthClass(of: face.face, names)
         return SearchQuery.Style(isItalic: face.face.isItalic, width: width == 5 ? nil : width)
     }
 
-    public var kinds: [SearchQuery.Style] {
-        let letters = faces.filter { !$0.face.isOrnaments }
+    public var kinds: [SearchQuery.Style] { kinds(StyleNames()) }
+
+    func kinds(_ names: StyleNames) -> [SearchQuery.Style] {
+        let letters = faces.filter { !names.isOrnaments($0.face) }
         var kinds: [SearchQuery.Style] = []
         for face in letters.isEmpty ? faces : letters {
-            let kind = kind(of: face)
+            let kind = kind(of: face, names)
             if !kinds.contains(kind) { kinds.append(kind) }
         }
         return kinds
     }
 
-    public var weightNeighbors: [LibraryFace] {
-        let kind = kind(of: regular), weight = regular.face.namedWeight
-        let others = faces.filter { $0.id != regular.id && $0.face.weightAxis == nil && !$0.face.isOrnaments && self.kind(of: $0) == kind }
-        let lighter = others.filter { $0.face.namedWeight < weight }.max { $0.face.namedWeight < $1.face.namedWeight }
-        let heavier = others.filter { $0.face.namedWeight > weight }.min { $0.face.namedWeight < $1.face.namedWeight }
+    public var weightNeighbors: [LibraryFace] { weightNeighbors(StyleNames()) }
+
+    func weightNeighbors(_ names: StyleNames) -> [LibraryFace] {
+        let kind = kind(of: regular, names), weight = names.weight(of: regular.face)
+        let others = faces.filter { $0.id != regular.id && $0.face.weightAxis == nil && !names.isOrnaments($0.face) && self.kind(of: $0, names) == kind }
+        let lighter = others.filter { names.weight(of: $0.face) < weight }.max { names.weight(of: $0.face) < names.weight(of: $1.face) }
+        let heavier = others.filter { names.weight(of: $0.face) > weight }.min { names.weight(of: $0.face) < names.weight(of: $1.face) }
         return [lighter, heavier].compactMap { $0 }
     }
 
-    public func representative(of kind: SearchQuery.Style) -> LibraryFace? {
-        let face = face(for: SearchQuery.Style(isItalic: kind.isItalic, width: kind.width), weight: 400)
-        let found = self.kind(of: face)
+    public func representative(of kind: SearchQuery.Style) -> LibraryFace? { representative(of: kind, StyleNames()) }
+
+    func representative(of kind: SearchQuery.Style, _ names: StyleNames) -> LibraryFace? {
+        let face = face(for: SearchQuery.Style(isItalic: kind.isItalic, width: kind.width), weight: 400, names: names)
+        let found = self.kind(of: face, names)
         return found.isItalic == kind.isItalic && found.side == kind.side ? face : nil
     }
 
     public func face(for style: SearchQuery.Style, weight: Double, variable: Bool = false, opticalSize: Bool = false, color: Bool = false) -> LibraryFace {
-        let letters = faces.filter { !$0.face.isOrnaments }
+        face(for: style, weight: weight, variable: variable, opticalSize: opticalSize, color: color, names: StyleNames())
+    }
+
+    private func face(for style: SearchQuery.Style, weight: Double, variable: Bool = false, opticalSize: Bool = false, color: Bool = false,
+                      names: StyleNames) -> LibraryFace {
+        let letters = faces.filter { !names.isOrnaments($0.face) }
         var candidates = letters.isEmpty ? faces : letters
         func keep(_ test: (LibraryFace) -> Bool) {
             let kept = candidates.filter(test)
@@ -332,9 +345,9 @@ extension Family {
         if color { keep { $0.face.isColor } }
         keep { $0.face.isItalic == style.isItalic }
         if let wanted = style.width {
-            keep { (widthClass(of: $0.face) - 5).signum() == (wanted - 5).signum() }
-            let nearest = candidates.map { abs(widthClass(of: $0.face) - wanted) }.min()
-            keep { abs(widthClass(of: $0.face) - wanted) == nearest }
+            keep { (widthClass(of: $0.face, names) - 5).signum() == (wanted - 5).signum() }
+            let nearest = candidates.map { abs(widthClass(of: $0.face, names) - wanted) }.min()
+            keep { abs(widthClass(of: $0.face, names) - wanted) == nearest }
         }
         keep { $0.face.weightAxis != nil }
         let named = ["wght"] + (style.isItalic ? ["ital", "slnt"] : []) + (style.width == nil ? [] : ["wdth"]) + (opticalSize ? ["opsz"] : [])
@@ -345,13 +358,13 @@ extension Family {
         let least = candidates.map { moved($0.face) }.min()
         keep { moved($0.face) == least }
         return candidates.min { a, b in
-            let (first, second) = (abs(a.face.namedWeight - weight), abs(b.face.namedWeight - weight))
-            return first != second ? first < second : abs(widthClass(of: a.face) - 5) < abs(widthClass(of: b.face) - 5)
+            let (first, second) = (abs(names.weight(of: a.face) - weight), abs(names.weight(of: b.face) - weight))
+            return first != second ? first < second : abs(widthClass(of: a.face, names) - 5) < abs(widthClass(of: b.face, names) - 5)
         }!
     }
 
-    func widthClass(of face: FontFace) -> Int {
-        if let named = StyleName(face.styleName).width { return named }
+    func widthClass(of face: FontFace, _ names: StyleNames = StyleNames()) -> Int {
+        if let named = names.width(of: face) { return named }
         if let value = face.axes.first(where: { $0.tag == "wdth" })?.value {
             // Against the regular's place on the axis, as not every font's width axis is in percent.
             let normal = regular.face.axes.first { $0.tag == "wdth" }?.value ?? 100
@@ -367,15 +380,32 @@ extension Family {
 }
 
 extension FontFace {
-    var namedWeight: Double {
-        // By its name first: a Bold its file classes at 400 is still Bold.
-        let name = StyleName(styleName)
-        return name.weight.map(Double.init) ?? (name.isRegular ? 400 : styleWeight)
-    }
+    var namedWeight: Double { StyleNames().weight(of: self) }
 
     static func weightBucket(_ weight: Double) -> Int {
         if weight < 90 { return 50 }
         if weight >= 950 { return 950 }
         return min(max(Int((weight / 100).rounded()) * 100, 100), 900)
+    }
+}
+
+final class StyleNames {
+    private var known: [String: (style: StyleName, isOrnaments: Bool)] = [:]
+
+    private func read(_ face: FontFace) -> (style: StyleName, isOrnaments: Bool) {
+        if let read = known[face.styleName] { return read }
+        let read = (StyleName(face.styleName), StyleName.isOrnaments(face.styleName))
+        known[face.styleName] = read
+        return read
+    }
+
+    func width(of face: FontFace) -> Int? { read(face).style.width }
+
+    func isOrnaments(_ face: FontFace) -> Bool { face.familyClass == 12 || read(face).isOrnaments }
+
+    func weight(of face: FontFace) -> Double {
+        // By its name first: a Bold its file classes at 400 is still Bold.
+        let name = read(face).style
+        return name.weight.map(Double.init) ?? (name.isRegular ? 400 : face.styleWeight)
     }
 }

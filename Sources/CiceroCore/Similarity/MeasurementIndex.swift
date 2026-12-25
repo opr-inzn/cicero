@@ -149,21 +149,16 @@ public final class MeasurementIndex: Sendable {
     }
 
     static func measuredFaces(of families: [Family]) -> [FontFace] {
-        let perFamily = families.concurrentMap { family -> [FontFace] in
+        let names = StyleNames()
+        return families.flatMap { family -> [FontFace] in
             var faces = [family.regular.face]
             let extraWeights = family.classification == .unclassified && !family.mixesSerifAndSans
-            for face in family.kinds.compactMap(family.representative(of:)) + (extraWeights ? family.weightNeighbors : [])
+            for face in family.kinds(names).compactMap({ family.representative(of: $0, names) }) + (extraWeights ? family.weightNeighbors(names) : [])
             where !faces.contains(where: { $0.id == face.id }) {
                 faces.append(face.face)
             }
             return faces
         }
-        var total = 0
-        for group in perFamily { total += group.count }
-        var result: [FontFace] = []
-        result.reserveCapacity(total)
-        for group in perFamily { result.append(contentsOf: group) }
-        return result
     }
 
     public func snapshot() -> Snapshot {

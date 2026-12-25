@@ -277,10 +277,7 @@ public struct FontFace: Hashable, Codable, Sendable, Identifiable {
         }
     }
 
-    public var isOrnaments: Bool {
-        let name = styleName.lowercased()
-        return familyClass == 12 || name.contains("ornament") || name.contains("dingbat")
-    }
+    public var isOrnaments: Bool { familyClass == 12 || StyleName.isOrnaments(styleName) }
 
     public var hasOpticalSize: Bool {
         axes.contains { $0.tag == "opsz" }
@@ -955,6 +952,11 @@ struct StyleName {
             }
         }
         if !run.isEmpty { hasOther = true }
+    }
+
+    static func isOrnaments(_ name: String) -> Bool {
+        let name = name.lowercased()
+        return name.contains("ornament") || name.contains("dingbat")
     }
 
     private static let slopes: Set<String> = ["italic", "it", "ital", "oblique", "obl", "slanted", "slant", "inclined", "kursiv", "backslant"]
