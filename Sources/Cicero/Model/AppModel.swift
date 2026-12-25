@@ -1633,10 +1633,11 @@ final class AppModel {
     @ObservationIgnored private var conflictActions = Set<String>()
     private(set) var busyConflicts = Set<String>()
 
-    func conflictAction(_ ids: Set<String>, perform: () -> Int?) {
+    func conflictAction(_ ids: Set<String>, waitForRefresh: Bool = false, perform: () -> Int?) {
         guard !ids.isEmpty, conflictActions.isDisjoint(with: ids) else { return }
         conflictActions.formUnion(ids)
         let previous = operation
+        let start = scanCount
         let scan = perform()
         let work = operation == previous ? nil : operation
         let delay = Task {
@@ -1645,7 +1646,7 @@ final class AppModel {
         }
         Task {
             await work?.value
-            if let scan {
+            if let scan = scan ?? (waitForRefresh && scanCount > start ? scanCount : nil) {
                 _ = await waitForScan(scan)
                 await operation?.value
             }

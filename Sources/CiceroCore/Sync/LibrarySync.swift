@@ -1002,8 +1002,11 @@ extension LibrarySync {
         try? JSONEncoder().encode(saved).write(to: url, options: .atomic)
     }
 
-    public func decide(_ answers: [String: String], at date: Date, in root: String, candidates: Set<String> = []) -> Bool {
+    public func decide(_ answers: [String: String], at date: Date, in root: String, candidates: Set<String> = [], expected: [String: String]? = nil) -> Bool {
         guard before == nil, var next = stored, next.isOn, next.lastFolder == root else { return false }
+        let current = next.session.state.fontDecisions.choices
+        if let expected, !answers.keys.allSatisfy({ current[$0] == expected[$0] }) { return false }
+        let answers = answers.filter { current[$0.key] != $0.value }
         let matches = candidates.isEmpty ? Set<String>() : candidates.intersection(origins(next.library))
         guard !answers.isEmpty || !matches.isEmpty else { return false }
         next.session.choose(answers, at: date, origins: matches)

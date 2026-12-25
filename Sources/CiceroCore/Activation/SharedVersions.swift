@@ -34,6 +34,7 @@ public struct SharedVersions: Equatable, Sendable {
         public let family: String
         public let items: [Item]
         public let chosen: Item?
+        public internal(set) var previousAnswer: String?
         public var newest: Item? {
             guard items.count > 1, items.allSatisfy({ $0.local == nil }) else { return nil }
             let first = items[0]
@@ -139,7 +140,7 @@ public struct SharedVersions: Equatable, Sendable {
             if let chosen {
                 for item in files where item.digest != chosen.digest && !item.active { hidden.insert(item.path) }
             }
-            groups.append(Group(id: key, family: items[0].faces[0].face.familyName, items: items, chosen: chosen))
+            groups.append(Group(id: key, family: items[0].faces[0].face.familyName, items: items, chosen: chosen, previousAnswer: decisions.choices[key]))
         }
         groups.sort { ($0.family, $0.id) < ($1.family, $1.id) }
     }

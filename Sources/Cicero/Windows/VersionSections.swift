@@ -130,12 +130,13 @@ struct VersionSections: View {
 
     var body: some View {
         let choices = families(unused: false).filter(matches)
+        let choosing = choices.contains { family in family.groups.contains { model.busyConflicts.contains($0.id) } }
         let waiting = updates.filter(matches)
         let unused = families(unused: true).filter(matches)
         VStack(alignment: .leading, spacing: 0) {
             if !choices.isEmpty {
                 heading("Different Versions", "Your Macs brought different versions of these fonts into the shared library. Choose the one all your Macs use. Until then, each Mac keeps its own.") {
-                    if query.isEmpty { Button("Use Newest for All") { sheet = .newest(choices) }.disabled(!choices.contains(where: \.eligible)) }
+                    if query.isEmpty { Button("Use Newest for All") { sheet = .newest(choices) }.disabled(choosing || !choices.contains(where: \.eligible)) }
                 }
                 table(choices)
             }
@@ -203,7 +204,7 @@ struct VersionSections: View {
                     .padding(.top, 16)
                     .padding(.bottom, 6)
                     ForEach(Array(family.rows.enumerated()), id: \.element.id) { index, row in
-                        line(row, unused: unused)
+                        line(row, unused: unused, groups: family.groups)
                             .frame(minHeight: 36)
                             .background { ListRowBackground(isSelected: false, isStriped: index % 2 == 1, joinsAbove: false, joinsBelow: false) }
                     }
@@ -213,7 +214,7 @@ struct VersionSections: View {
         .padding(.bottom, 20)
     }
 
-    private func line(_ row: Row, unused: Bool) -> some View {
+    private func line(_ row: Row, unused: Bool, groups: [Group]) -> some View {
         let item = row.items[0]
         let source = model.sourceMac(item)
         let date = row.items.map(\.modified).max() ?? item.modified
@@ -227,7 +228,7 @@ struct VersionSections: View {
         let action = Button(row.waiting.map { $0.failed ? String(localized: "Retry") : String(localized: "Update") } ?? String(localized: "Use")) {
             if let waiting = row.waiting, waiting.failed { model.updateVersion(waiting) }
             else if let waiting = row.waiting { sheet = .update(waiting) }
-            else { model.chooseVersions(row.answers, expected: model.versions.groups.filter { row.answers[$0.id] != nil }) }
+            else { model.chooseVersions(row.answers, expected: groups.filter { row.answers[$0.id] != nil }) }
         }
         return columns(name.help(paths), Label(source, systemImage: "desktopcomputer").help(source), Text(item.version ?? String(localized: "Unknown")),
                        Text(date, format: .dateTime.month().day().year()), Text(detail).foregroundStyle(.secondary).help(detail), action.disabled(!item.available || busy))

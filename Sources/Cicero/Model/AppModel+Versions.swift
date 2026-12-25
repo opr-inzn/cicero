@@ -45,22 +45,28 @@ extension AppModel {
     }
 
     func chooseVersions(_ answers: [String: String], expected: [SharedVersions.Group], all: Bool = false) {
-        conflictAction(Set(answers.keys)) {
+        conflictAction(Set(expected.map(\.id)), waitForRefresh: true) {
             saveVersions(answers, expected: expected, all: all)
             return nil
         }
     }
 
     private func saveVersions(_ answers: [String: String], expected: [SharedVersions.Group], all: Bool) {
-        let click = Date(), before = decisions.choices
+        let click = Date()
+        let before = Dictionary(uniqueKeysWithValues: expected.compactMap { group in group.previousAnswer.map { (group.id, $0) } })
         guard syncOn, let root = sharedRoot, let service = sync.service else { return }
         enqueue { model in
             let valid = await Task.detached(priority: .utility) { expected.allSatisfy { $0.items.allSatisfy(\.verified) } }.value
-            let current = Dictionary(uniqueKeysWithValues: model.versions.groups.map { ($0.id, $0.items.map(\.digest)) })
+            let open = model.versions.groups.filter { $0.chosen == nil }
+            let ids = Set(expected.map(\.id))
+            let both = answers.values.allSatisfy { $0 == "both" }
+            let current = open.filter { all || (both ? $0.family == expected.first?.family : ids.contains($0.id)) }
             let edits = Dictionary(uniqueKeysWithValues: expected.compactMap { group in answers[group.id].map { (group.id, group.answer($0)) } })
-            guard valid, expected.allSatisfy({ answers[$0.id] != "both" || $0.canKeepBoth }), !all || model.versions.groups.count(where: { $0.chosen == nil }) == expected.count, model.syncOn, model.sharedRoot == root, model.decisions.choices == before,
-                  expected.allSatisfy({ current[$0.id] == $0.items.map(\.digest) }),
-                  await service.decide(edits, at: click, in: root) else {
+            guard valid, !edits.isEmpty, edits.count == answers.count, model.syncOn, model.sharedRoot == root,
+                  Set(current.map(\.id)) == ids, expected.allSatisfy({ answers[$0.id] != "both" || $0.canKeepBoth }),
+                  ids.allSatisfy({ model.decisions.choices[$0] == before[$0] }),
+                  Dictionary(uniqueKeysWithValues: current.map { ($0.id, $0) }) == Dictionary(uniqueKeysWithValues: expected.map { ($0.id, $0) }),
+                  await service.decide(edits, at: click, in: root, expected: before) else {
                 model.showToast(String(localized: "Couldn’t save the choice. Check the files and try again."))
                 model.rescanQuietly()
                 return
@@ -282,8 +288,8 @@ extension AppModel {
 private extension LibrarySync.DiscardFailure {
     var message: String {
         switch self {
-        case .choice, .eligibility, .revision: String(localized: "The choices changed. Check the versions again.")
-        case .exchange: String(localized: "Wait for Cicero to sync and try again.")
+        case .choice, .eligibility: String(localized: "The choices changed. Check the versions again.")
+        case .exchange, .revision: String(localized: "Wait for Cicero to sync and try again.")
         case .upload: String(localized: "The choice is still uploading. Try again shortly.")
         case .file, .attributes: String(localized: "The file changed or hasn’t downloaded. Check it in Finder.")
         case .active, .records: String(localized: "The font is still on. Turn it off and try again.")
