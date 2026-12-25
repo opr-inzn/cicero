@@ -37,14 +37,13 @@ public struct FileNames: Sendable, Equatable {
         let files = Dictionary(grouping: faces, by: \.path).map { $0 }
         let read = files.concurrentMap { path, faces in
             let file = NameTableFile(path: path)
-            return faces.map { face in (face.id, file.flatMap { FileNames($0, of: face) } ?? FileNames.read(face)) }
+            let names = file.flatMap(FileNames.init)
+            return faces.map { face in (face.id, file?.holds(face) == true ? names ?? FileNames.read(face) : FileNames.read(face)) }
         }
         return Dictionary(read.joined()) { first, _ in first }
     }
 
-    private init?(_ file: NameTableFile, of face: FontFace) {
-        // The names of a variable font's styles aren't its file's own PostScript name.
-        guard !face.axes.isEmpty || file.name(6) == .some(face.postScriptName) else { return nil }
+    private init?(_ file: NameTableFile) {
         guard let copyright = file.name(0), let description = file.name(10), let designerURL = file.name(12), let manufacturerURL = file.name(11),
               let license = file.name(13), let licenseURL = file.name(14) else { return nil }
         self.init(copyright: copyright, description: description, designerURL: designerURL, manufacturerURL: manufacturerURL,
