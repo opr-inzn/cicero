@@ -23,7 +23,7 @@ extension AppModel: SyncHost {
     var syncIndicator: SyncFlow.Indicator? {
         let state = sync.indicator(waiting: waitingForLibrary != nil)
         if syncOn, !failedRegistrations.isEmpty { return .problem }
-        if syncOn, state == .synced, !scannedShared || isShowingPart || !deferredReplacements.isEmpty || data.records.sharedActivations.values.contains(where: { $0.until != .distantFuture && $0.until > Date() }) { return .syncing }
+        if syncOn, state == .synced, !scannedShared || isShowingPart || !deferredReplacements.isEmpty { return .syncing }
         guard syncOn, state != .problem, !unreadFonts.isEmpty else { return state }
         return sharedDownloads.stopped || sharedFailure != nil || (!normalNetwork && !sharedManual) ? .fonts : .syncing
     }
