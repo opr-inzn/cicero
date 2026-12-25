@@ -797,19 +797,6 @@ extension AppModel {
         }
     }
 
-    func setInstallsIntoFontLibrary(_ on: Bool) {
-        guard (!syncOn || on), !syncBusy, librarySettingsAvailable, on != data.installsIntoFontLibrary else { return }
-        var changed = data
-        if on {
-            if let location = changed.takeBackFontLibrary() { deselect { $0 == .folder(location.id) } }
-        } else {
-            changed.keepFontLibraryAsLocation(hasFonts: changed.fontLibrary.map { fontLibraryHasFonts($0.url) } ?? false)
-        }
-        changed.installsIntoFontLibrary = on
-        data = changed
-        rescan()
-    }
-
     func fontLibraryHasFonts(_ folder: URL) -> Bool {
         let prefix = folder.path + "/"
         return ActivationEngine.hasFontFiles(in: folder) || data.records.inPlace.contains { $0.hasPrefix(prefix) }
@@ -826,11 +813,14 @@ extension AppModel {
         panel.prompt = String(localized: "Choose")
         // One line: the panel cuts off a longer message.
         panel.message = String(localized: "Choose where Cicero’s Library goes. In a folder with other files, it goes into a new “Cicero Library” folder.")
-        panel.directoryURL = data.fontLibrary?.url.deletingLastPathComponent()
+        let former = sharing ? nil : data.formerFontLibrary
+        let location = data.fontLibraryLocation?.id
+        panel.directoryURL = (data.fontLibrary?.url ?? former)?.deletingLastPathComponent()
         let current = data.fontLibrary?.url, folders = data.scannedFolders(), locations = locations
         let checker = FontLibraryFolderCheck { url in
             if !sharedMove && !copy && (url.path == current?.path || url.path == current?.deletingLastPathComponent().path) { return nil }
-            return ActivationEngine.refusal(forFontLibraryAt: url, current: current, folders: folders, locations: locations)
+            let watched = url.path == former?.path ? folders.filter { $0.id != location } : folders
+            return ActivationEngine.refusal(forFontLibraryAt: url, current: current, folders: watched, locations: locations)
         }
         panel.delegate = checker
         sync.busy = true
@@ -839,6 +829,19 @@ extension AppModel {
         if sync.retry { scheduleSync() }
         withExtendedLifetime(checker) {}
         guard response == .OK, let url = panel.url?.standardizedFileURL else { return }
+        if url.path == former?.path {
+            enqueue { model in
+                guard !model.syncOn, !model.syncBusy, model.job == nil, model.data.formerFontLibrary == former,
+                      model.data.scannedFolders() == folders, await model.prepareActivation() else { return }
+                var changed = model.data
+                if let taken = changed.takeBackFontLibrary() { model.deselect { $0 == .folder(taken.id) } }
+                changed.installsIntoFontLibrary = true
+                model.data = changed
+                model.watchSync()
+                model.rescanQuietly()
+            }
+            return
+        }
         useLibraryFolder(url, reconnect: reconnect, sharedMove: sharedMove, copy: copy)
     }
 
@@ -952,6 +955,7 @@ extension AppModel {
                     if let message = model.syncMessage { model.showToast(message) }
                     return
                 }
+                guard await model.prepareActivation() else { return }
                 let result = await model.engine.moveFontLibrary(to: destination, records: model.data.records, copy: copying, shared: sharing)
                 let moved = result.succeeded > 0 || result.failed.isEmpty
                 if moved {
@@ -965,6 +969,7 @@ extension AppModel {
                         }
                     }
                     model.data.fontLibraryPath = destination.path
+                    model.data.installsIntoFontLibrary = true
                     if sharedMove, await model.sync.service?.rememberFolder(destination) != true { model.showToast(model.syncMessage(for: .cantWrite)) }
                     if !sharedMove { model.sync.status = .off }
                     model.watchSync()

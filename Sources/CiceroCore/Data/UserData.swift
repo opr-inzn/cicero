@@ -189,6 +189,11 @@ public struct UserData: Codable, Equatable, Sendable {
         return WatchedFolder(id: WatchedFolder.fontLibraryID, path: fontLibraryPath)
     }
 
+    public var formerFontLibrary: URL? {
+        guard !installsIntoFontLibrary, !fontLibraryPath.isEmpty else { return nil }
+        return URL(fileURLWithPath: fontLibraryPath, isDirectory: true).standardizedFileURL
+    }
+
     public var fontLibraryLocation: WatchedFolder? {
         guard !fontLibraryPath.isEmpty else { return nil }
         let path = URL(fileURLWithPath: fontLibraryPath).standardizedFileURL.path
