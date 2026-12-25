@@ -152,8 +152,10 @@ public struct SyncSession: Sendable {
     }
 
     private func renamedTags(in data: UserData, values: [SyncKey: String]) -> [String: String] {
-        guard tags.count == data.tags.count, tags != data.tags else { return [:] }
         let before = Set(tags), after = Set(data.tags)
+        let explicit = data.tagRenames?.filter { before.contains($0.key) && !after.contains($0.key) && after.contains($0.value) } ?? [:]
+        if !explicit.isEmpty { return explicit }
+        guard tags.count == data.tags.count, tags != data.tags else { return [:] }
         let pairs = zip(tags, data.tags).filter { $0 != $1 && !after.contains($0) && !before.contains($1) }
         guard !pairs.isEmpty else { return [:] }
         var families: [String: Set<String>] = [:]

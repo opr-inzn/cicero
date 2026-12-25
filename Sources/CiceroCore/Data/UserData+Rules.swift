@@ -77,6 +77,7 @@ extension UserData {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         if !tags.contains(trimmed) {
+            tagRenames?[trimmed] = nil
             tags.append(trimmed)
             tagColors[trimmed] = color
             sidebar.hidden.remove(SidebarPreferences.tagsSectionKey)
@@ -98,6 +99,11 @@ extension UserData {
     public mutating func renameTag(_ old: String, to new: String) -> Bool {
         let trimmed = new.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed != old, !tags.contains(trimmed), let index = tags.firstIndex(of: old) else { return false }
+        var renames = tagRenames ?? [:]
+        renames[trimmed] = nil
+        for (original, target) in renames where target == old { renames[original] = trimmed }
+        renames[old] = trimmed
+        tagRenames = renames
         tags[index] = trimmed
         let color = tagColors.removeValue(forKey: old)
         tagColors[trimmed] = color
@@ -114,6 +120,7 @@ extension UserData {
     }
 
     public mutating func deleteTags(_ names: Set<String>) {
+        tagRenames = tagRenames?.filter { !names.contains($0.value) }
         tags.removeAll(where: names.contains)
         for (family, tags) in familyTags where tags.contains(where: names.contains) {
             let left = tags.filter { !names.contains($0) }
