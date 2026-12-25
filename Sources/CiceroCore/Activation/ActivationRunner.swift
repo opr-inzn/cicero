@@ -18,18 +18,27 @@ public enum ActivationRunner {
     public static func run(_ wishes: [String: UnsettledEntry], store: UserDataStore, engine: ActivationEngine,
                            current: () -> UserData, publish: (UserData) -> Void,
                            office: Bool? = nil, cleanup: [ActivationCleanup] = [],
-                           defaults: UserDefaults? = nil,
+                           defaults: UserDefaults? = nil, recovering: Bool = false,
                            progress: (@Sendable (Int, Int) -> Void)? = nil) async -> ActivationOutcome {
         var data = current()
         func failure() -> ActivationOutcome {
-            let paths = Set(wishes.keys).union(data.records.unsettled.keys)
+            let paths = recovering ? Set(data.records.unsettled.keys) : Set(wishes.keys)
             let message = store.isReadOnly ? store.readOnlyMessage : String(localized: "Couldn’t back up the setup. Check disk space and permissions.")
             return ActivationOutcome(result: SettleResult(records: data.records, failed: paths, message: message), saved: false)
         }
-        func save(_ snapshot: UserData) async -> Bool {
+        func save(_ snapshot: UserData, previous: ActivationRecords? = nil) async -> Bool {
+            let count = store.publicationCount
             publish(snapshot)
             store.save(snapshot)
             guard await store.flushDurably() else {
+                if let previous, store.publicationCount == count {
+                    data = current()
+                    for path in wishes.keys where data.records.unsettled[path] == snapshot.records.unsettled[path] {
+                        data.records.unsettled[path] = previous.unsettled[path]
+                    }
+                    data.records.pendingOffice = previous.pendingOffice
+                    publish(data)
+                }
                 store.markReadOnly(String(localized: "Cicero couldn’t confirm the save. Check the disk and reopen Cicero before making more changes."))
                 return false
             }
@@ -45,19 +54,21 @@ public enum ActivationRunner {
         if !wishes.isEmpty || office != nil {
             guard await store.prepareForActivation() else { return failure() }
             data = current()
+            let previous = data.records
             data.records.unsettled.merge(wishes) { _, latest in latest }
             if let office { data.records.pendingOffice = office }
             for path in wishes.keys where data.records.unsettled[path]?.wantOn == true {
                 let useCopy = office ?? wishes[path]?.useCopy ?? (engine.officeEnabled && engine.installsIntoFontLibrary)
                 data.records.unsettled[path]?.useCopy = useCopy
             }
-            guard await save(data) else { return failure() }
+            guard await save(data, previous: previous) else { return failure() }
         }
-        let pending = data.records.unsettled
+        let pending = recovering ? data.records.unsettled : data.records.unsettled.filter { wishes[$0.key] != nil }
         guard !pending.isEmpty || data.records.pendingOffice != nil else {
             return ActivationOutcome(result: SettleResult(records: data.records), saved: true)
         }
         var settling = data.records
+        settling.unsettled = pending
         for (path, entry) in pending where entry.refresh == true && wishes[path] == nil {
             settling.unsettled[path]?.retry = true
         }

@@ -111,10 +111,10 @@ extension AppModel {
         return true
     }
 
-    func applyWanted(_ wishes: [String: UnsettledEntry], office: Bool? = nil, cleanup: [ActivationCleanup] = [],
+    func applyWanted(_ wishes: [String: UnsettledEntry], office: Bool? = nil, cleanup: [ActivationCleanup] = [], recovering: Bool = false,
                      progress: (@Sendable (Int, Int) -> Void)? = nil) async -> ActivationOutcome? {
         let outcome = await ActivationRunner.run(wishes, store: store, engine: engine, current: { self.data },
-                                                 publish: publishActivation, office: office, cleanup: cleanup, defaults: .standard, progress: progress)
+                                                 publish: publishActivation, office: office, cleanup: cleanup, defaults: .standard, recovering: recovering, progress: progress)
         guard outcome.saved else {
             showToast(outcome.result.message)
             return nil

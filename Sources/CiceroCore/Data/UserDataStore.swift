@@ -16,6 +16,9 @@ public final class UserDataStore: Sendable {
 
     static let coalescingDelay: TimeInterval = 0.25
 
+    private let publications = Mutex(0)
+    var publicationCount: Int { publications.withLock { $0 } }
+
     private let saveHook: (@Sendable (UserData, Bool) throws -> Void)?
 
     public init(locations: Locations, saveHook: (@Sendable (UserData, Bool) throws -> Void)? = nil) {
@@ -151,7 +154,7 @@ public final class UserDataStore: Sendable {
         }
     }
 
-    static func writeAtomically(_ data: Data, to destination: URL, in dir: URL, syncDirectory: Bool) -> Bool {
+    static func writeAtomically(_ data: Data, to destination: URL, in dir: URL, syncDirectory: Bool, published: () -> Void = {}) -> Bool {
         guard (try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)) != nil else { return false }
         let temp = dir.appendingPathComponent(".\(destination.lastPathComponent)-\(UUID().uuidString).tmp", isDirectory: false)
         let fd = open(temp.path, O_CREAT | O_EXCL | O_WRONLY, 0o644)
@@ -159,6 +162,7 @@ public final class UserDataStore: Sendable {
         let wrote = writeAll(data, to: fd) && syncDescriptor(fd)
         let closed = close(fd) == 0
         guard wrote && closed && rename(temp.path, destination.path) == 0 else { unlink(temp.path); return false }
+        published()
         return !syncDirectory || Self.syncDirectory(dir)
     }
 
@@ -189,7 +193,7 @@ public final class UserDataStore: Sendable {
         guard let encoded = try? Self.encoded(data) else { return false }
         do {
             try saveHook?(data, false)
-            guard Self.writeAtomically(encoded, to: fileURL, in: supportURL, syncDirectory: durably) else { return false }
+            guard Self.writeAtomically(encoded, to: fileURL, in: supportURL, syncDirectory: durably, published: { publications.withLock { $0 &+= 1 } }) else { return false }
             try saveHook?(data, true)
             return true
         } catch { return false }

@@ -263,7 +263,12 @@ extension ActivationEngine {
                 if !stuck.contains(item.path), Self.matchesUnsettledSource(item.path, entry: item.entry),
                    registrar.isActive(Self.url(item.path), scope: .persistent) {
                     records.inPlace.insert(item.path); confirmedOn.insert(item.path)
-                } else { failed.insert(item.path) }
+                } else {
+                    failed.insert(item.path)
+                    if item.entry.refresh == true, !registrar.isActive(Self.url(item.path), scope: .persistent) {
+                        records.inPlace.remove(item.path)
+                    }
+                }
             }
         }
         for useCopy in [false, true] {

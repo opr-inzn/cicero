@@ -158,7 +158,7 @@ extension WriteDispatcher {
         if hasMoves { AppFolderMoves.remove(support: support) }
         if !data.records.unsettled.isEmpty || data.records.pendingOffice != nil || data.records.officePreference != nil {
             let outcome = await ActivationRunner.run([:], store: store, engine: engine, current: { data }, publish: { data = $0 },
-                                                     defaults: environment.defaults)
+                                                     defaults: environment.defaults, recovering: true)
             guard outcome.saved, outcome.result.failed.isEmpty else { throw CommandError(.failed, outcome.result.message) }
         }
     }

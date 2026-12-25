@@ -75,7 +75,7 @@ extension AppModel {
 
     func settlePendingOnLaunch() async -> Bool {
         let preference = data.records.pendingOffice ?? data.records.officePreference
-        guard let outcome = await applyWanted([:]) else { return false }
+        guard let outcome = await applyWanted([:], recovering: true) else { return false }
         if let preference { officeEnabled = preference }
         if !outcome.result.message.isEmpty { showToast(outcome.result.message) }
         return true
