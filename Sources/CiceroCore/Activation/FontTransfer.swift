@@ -81,7 +81,8 @@ extension ActivationEngine {
             }
         }
         var taken = Set<String>()
-        var localNames = Set(records.office.values.map { $0.path.lowercased() })
+        let localCopies = Set(records.office.values.map(\.path))
+        var localNames = Set(localCopies.map { $0.lowercased() })
         var installer = self
         installer.installsIntoFontLibrary = true
         for path in paths {
@@ -106,21 +107,28 @@ extension ActivationEngine {
         let local = intoLibrary && Self.disk(of: folder.path).map { $0 == Self.disk(of: locations.userFonts.path) } == true
         let staging = local ? locations.userFonts : folder
         let total = paths.count * 2
-        for path in paths.sorted() {
+        var published: [String: OfficeCopy] = [:]
+        let ordered = paths.sorted()
+        for path in ordered.filter({ offer?.aliases[$0] == nil }) + ordered.filter({ offer?.aliases[$0] != nil }) {
             try Task.checkCancellation()
             let former = offer?.former.map { path.hasPrefix($0 + "/") } ?? false
             let temporary = records.temporary[path] != nil
             guard intoLibrary ? isInsideUserFonts(path) || former : isInFontLibrary(path),
-                  !temporary || offer != nil, !records.office.values.contains(where: { $0.path == path }),
+                  !temporary || offer != nil, !localCopies.contains(path),
                   let original = SharedFontStamp(path) else { throw CocoaError(.fileReadUnknown) }
             let source = Self.url(path)
             let holding = source.deletingLastPathComponent().appendingPathComponent(".cicero-\(owner)-\(UUID()).\(source.pathExtension).tmp").path
             let on = active.contains(path)
+            if offer != nil, !on, isOn(path) { throw CocoaError(.fileReadUnknown) }
             let target: OfficeCopy
             var staged: String?
             var copy: OfficeCopy?
             let match = offer?.matches[path]
-            if let match {
+            let alias = offer?.aliases[path]
+            if let alias {
+                guard !on, let prepared = published[alias], prepared.digest == original.digest else { throw CocoaError(.fileReadUnknown) }
+                target = prepared
+            } else if let match {
                 guard match.hasPrefix(folder.path + "/"), let stamp = SharedFontStamp(match), stamp == original else { throw CocoaError(.fileReadUnknown) }
                 target = OfficeCopy(path: match, stamp: stamp)
             } else if !intoLibrary, let existing = records.office[path], returning[path] == nil || returning[path] == existing.path {
@@ -163,9 +171,10 @@ extension ActivationEngine {
                     throw error
                 }
             }
+            published[path] = target
             taken.insert(target.path.lowercased())
             plan.files.append(.init(source: OfficeCopy(path: path, stamp: original), holding: holding, target: target, staged: staged, office: copy, previousCopy: staged == nil && !intoLibrary ? nil : records.office[path], active: on,
-                                    shared: match != nil, temporary: temporary, adopted: match != nil && on && !temporary && !former))
+                                    shared: match != nil || alias != nil, temporary: temporary, adopted: match != nil && on && !temporary && !former))
             progress(plan.files.count, total)
         }
         for file in plan.files where file.staged != nil {
@@ -366,6 +375,8 @@ extension ActivationEngine {
         guard finished else { return false }
         do {
             if committed, let group = plan.group, Self.exists(group.path) {
+                guard group.deletingLastPathComponent().standardizedFileURL.path == locations.support.standardizedFileURL.path,
+                      group.lastPathComponent.hasPrefix("Cicero Duplicates "), group.lastPathComponent.hasSuffix(String(plan.id.uuidString.prefix(8))) else { return false }
                 _ = try trash(group)
                 try JoinOffer.checkpoint("trashed")
             }

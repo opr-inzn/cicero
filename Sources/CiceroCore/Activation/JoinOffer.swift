@@ -15,6 +15,7 @@ public struct JoinOffer: Codable, Equatable, Sendable {
     private let folderID: String
     private var sources: [String: SharedFontStamp.Attributes] = [:]
     private var active: Set<String>
+    var aliases: [String: String] = [:]
     var matches: [String: String] = [:]
     var reads = 0
     var bytesRead: Int64 = 0
@@ -63,6 +64,16 @@ public struct JoinOffer: Codable, Equatable, Sendable {
             }
         }
         if pending.isEmpty { waiting = false }
+        if !waiting {
+            for group in pending.values where group.count > 1 {
+                let paths = group.sorted()
+                guard let first = paths.first(where: active.contains) ?? paths.first else { continue }
+                for path in paths where path != first && !active.contains(path) {
+                    aliases[path] = first
+                    trashCount += 1
+                }
+            }
+        }
     }
 
     public static func identity(in root: URL) async -> UUID? {
@@ -77,6 +88,12 @@ public struct JoinOffer: Codable, Equatable, Sendable {
     public func stillCurrent(active: Set<String>) -> Bool {
         folderID == StoredSync.identity(root.path) && self.active == paths.intersection(active)
             && sources.allSatisfy { SharedFontStamp.Attributes($0.key) == $0.value }
+    }
+
+    public func covers(_ other: Self) -> Bool {
+        let own = Set(matches.keys).union(aliases.keys).subtracting(active)
+        let next = Set(other.matches.keys).union(other.aliases.keys).subtracting(other.active)
+        return next.isSubset(of: own)
     }
 
     public func sameSources(as other: Self) -> Bool {
