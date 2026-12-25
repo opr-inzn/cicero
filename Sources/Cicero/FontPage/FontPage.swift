@@ -289,11 +289,14 @@ private struct Header: View {
             }
             .layoutPriority(1)
             Spacer(minLength: 0)
-            let titles = ActivationTitles([family])
+            let titles = ActivationTitles([family], temporarily: model.data.activatesTemporarily)
             HStack(spacing: 8) {
                 if family.hasActivatable || model.hasOnlineOnlyStyles([family]) {
-                    Button(titles.activate) { model.activate([family]) }
-                        .buttonStyle(.borderedProminent)
+                    let onlyPermanently = model.data.activatesTemporarily && !family.hasTemporarilyActivatable && !model.hasOnlineOnlyStyles([family])
+                    Button(onlyPermanently ? String(localized: "Activate Permanently") : titles.activate) {
+                        if onlyPermanently { model.activate([family]) } else { model.activateByDefault([family]) }
+                    }
+                    .buttonStyle(.borderedProminent)
                 }
                 if family.hasDeactivatable {
                     Button(titles.deactivate) { model.deactivate([family]) }

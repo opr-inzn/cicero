@@ -103,6 +103,7 @@ struct BrowserView: View {
     }
 
     static func subtitle(for model: AppModel) -> String {
+        if !model.hasScanned && model.shownLibrary.families.isEmpty { return String(localized: "Reading fonts…") }
         let families = model.visibleFamilies
         let count = families.count == 1 ? String(localized: "1 Family") : String(localized: "\(families.count.plain) Families")
         if let progress = model.coverageProgress, model.listDependsOnCoverage {
@@ -594,9 +595,7 @@ private struct EmptyBrowser: View {
         if !query.isEmpty {
             EmptyState.search(text: query)
         } else if !model.searchRules.isEmpty {
-            EmptyState("No Results", systemImage: "magnifyingglass", description: Text("Change or remove a rule.")) {
-                Button("Remove Last Rule") { model.searchRules.removeLast() }
-            }
+            EmptyState("No Results", systemImage: "magnifyingglass", description: Text("Change or remove a rule."))
         } else {
             content
         }

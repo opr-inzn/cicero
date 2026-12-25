@@ -120,6 +120,13 @@ struct GeneralSettings: View {
                     Text("Dock and menu bar")
                 }
                 .formRowCentered()
+                LabeledContent {
+                    PopUpPicker(options: [(title: String(localized: "Permanent"), value: false), (title: String(localized: "Temporary Activation", defaultValue: "Temporary"), value: true)],
+                                selection: $model.data.activatesTemporarily)
+                } label: {
+                    Text("Default activation")
+                }
+                .formRowCentered()
                 Toggle(isOn: $model.data.asksBeforeActivatingMany) {
                     Text("Ask before activating more than \(UserData.manyFamilies.plain) families at once")
                     Text("Apps load every active font as they open, so activating many at once can slow them down.")
