@@ -67,7 +67,7 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   `CoverageIndex`, which works out every family's coverage in the background and caches it on disk.
 - **Similarity** (`Similarity/`): `LetterMeasurements` measures a face's letters from their outlines (x-height,
   weight, contrast and stress, widths, spacing, slant, serifs, aperture, squareness, the a's and g's stories,
-  monospacing), with `LetterShapes`' outline runs; `LetterImages` draws 16 of its letters small, on one baseline and
+  monospacing), with `LetterShapes`' outline runs; `LetterImages` draws 19 of its letters small, on one baseline and
   x-height, with their advances, and `LetterEmbedding` turns them into 128 numbers with a small Core ML model
   learned from Google Fonts (Resources/LetterEmbedding.mlpackage, made by scripts/embedding), close together for
   faces that look alike;
