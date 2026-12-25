@@ -22,7 +22,7 @@ import CiceroCore
     var counted = false
     @ObservationIgnored private var search: Task<Void, Never>?
     private var remote: Row?
-    private static let serverQueue = DispatchQueue(label: "Cicero chosen sync folder", qos: .utility)
+    private(set) var cancelCheck: (() -> Void)?
     var message: String?
     var working: String?
     var loaded = false
@@ -33,7 +33,7 @@ import CiceroCore
     func select(_ row: Row) {
         search?.cancel()
         generation += 1
-        if row.id != manual?.url.path { manual = nil; remote = nil }
+        if row.id != manual?.url.path && row.id != remote?.id { manual = nil; remote = nil }
         chosen = true
         selected = row
         message = nil
@@ -62,39 +62,61 @@ import CiceroCore
         counted = true
     }
 
-    private func checkServer(_ place: SyncPlace, current: URL) async -> Row? {
-        let (stream, continuation) = AsyncStream<Row>.makeStream()
-        Self.serverQueue.async {
-            defer { continuation.finish() }
-            guard SyncPlace.directory(place.url) else { return }
-            if let found = SyncPlace.libraries(in: [place], depth: 1, limit: 256).first {
-                continuation.yield(Row(place: found, library: true, service: false))
-            } else {
-                continuation.yield(Row(place: place, library: false, service: false, target: place.library(current: current, service: false)))
-            }
-        }
-        let timeout = Task {
-            try? await Task.sleep(for: .seconds(5))
+    private func check<T: Sendable>(seconds: Int = 10, cancellable: Bool = true, _ work: @escaping @Sendable () async -> T?) async -> T? {
+        let (stream, continuation) = AsyncStream<T>.makeStream()
+        let task = Task.detached(priority: .utility) {
+            if let value = await work() { continuation.yield(value) }
             continuation.finish()
         }
-        defer { timeout.cancel() }
-        for await row in stream { return row }
+        let timeout = Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            continuation.finish()
+        }
+        if cancellable {
+            cancelCheck = {
+                self.cancelCheck = nil
+                continuation.finish()
+            }
+        }
+        defer {
+            task.cancel()
+            timeout.cancel()
+            if cancellable { cancelCheck = nil }
+        }
+        for await value in stream {
+            return !cancellable || cancelCheck != nil ? value : nil
+        }
+        if !Task.isCancelled && (!cancellable || cancelCheck != nil) {
+            message = String(localized: "The folder didn’t respond. Check the connection and choose it again.")
+        }
         return nil
     }
 
-    func refresh(_ model: AppModel, details: Bool = true, quick: Bool = false) async {
+    private func checkServer(_ place: SyncPlace, current: URL, recorded: Bool) async -> Row? {
+        await check(seconds: 5, cancellable: false) {
+            let root = SyncPlace(name: place.name, url: place.url.resolvingSymlinksInPath())
+            guard SyncPlace.directory(root.url) else { return nil }
+            if let found = SyncPlace.libraries(in: [root], limit: 100).first {
+                let resume = recorded && SyncPlace.sameFolder(found.url, current)
+                return Row(place: found, library: !resume, service: false, resuming: resume)
+            }
+            return Row(place: root, library: false, service: false, target: root.library(current: current, service: false))
+        }
+    }
+
+    func refresh(_ model: AppModel, quick: Bool = false) async {
         let previous = search
         previous?.cancel()
         let next = Task {
             await previous?.value
             guard !Task.isCancelled else { return }
-            await find(model, details: details, quick: quick)
+            await find(model, quick: quick)
         }
         search = next
         await withTaskCancellationHandler { await next.value } onCancel: { next.cancel() }
     }
 
-    private func find(_ model: AppModel, details: Bool, quick: Bool) async {
+    private func find(_ model: AppModel, quick: Bool) async {
         generation += 1
         let ticket = generation
         if model.syncOn { manual = nil; remote = nil; chosen = false }
@@ -103,27 +125,23 @@ import CiceroCore
         let manual = manual, on = model.syncOn, selected = chosen ? selected : nil
         let previous = rows
         let base = current ?? model.locations.defaultFontLibrary
-        if let manual, !quick, !Reachability.isOnLocalDisk(manual.url.path) {
-            let item = await checkServer(manual, current: base)
+        if let manual, !Reachability.isOnLocalDisk(manual.url.path) {
+            let item = await checkServer(manual, current: base, recorded: recorded)
             guard !Task.isCancelled, generation == ticket else { return }
             remote = item
-            if item == nil {
-                self.manual = nil
-                message = String(localized: "The folder didn’t respond. Check the connection and choose it again.")
-            }
-        }
+            if let item, self.selected?.id == manual.url.path { self.selected = item }
+            if item == nil { self.manual = nil }
+        } else { remote = nil }
         let remote = remote
         let task = Task.detached(priority: .utility) { () -> [Row] in
             let localBase = Reachability.isOnLocalDisk(base.path)
+            let server = !localBase && recorded ? current : nil
             let current = localBase ? current : nil
             let resume = recorded && current.map(SyncPlace.hasMarker) == true
             let services = SyncPlace.services()
             var roots = services
             if let manual, remote == nil, Reachability.isOnLocalDisk(manual.url.path) { roots.insert(manual, at: 0) }
-            if quick {
-                roots += previous.filter(\.library).map(\.place)
-                roots += services.map { SyncPlace(name: $0.name, url: $0.url.appendingPathComponent("Cicero Library", isDirectory: true)) }
-            }
+            if let selected, selected.library, remote == nil { roots.insert(selected.place, at: 0) }
             if let current {
                 let parent = current.deletingLastPathComponent()
                 if on, parent.path != NSHomeDirectory(), parent.path != "/", parent.path != "/Volumes" {
@@ -131,7 +149,7 @@ import CiceroCore
                 }
                 if !on && !resume { roots.append(SyncPlace(name: current.lastPathComponent, url: current)) }
             }
-            let found = SyncPlace.libraries(in: roots, depth: quick ? 1 : 2, limit: quick ? 100 : 600, local: true)
+            let found = SyncPlace.libraries(in: roots, limit: 100, local: true)
             let currentPath = current?.resolvingSymlinksInPath().path
             var list = [Row]()
             func add(_ place: SyncPlace, library: Bool) {
@@ -152,8 +170,12 @@ import CiceroCore
                 if list.isEmpty || resume {
                     for place in services where !list.contains(where: { $0.id.hasPrefix(place.url.path + "/") }) { add(place, library: false) }
                 }
-                if let remote { list.append(remote) }
-                for place in [manual, selected?.place].compactMap({ $0 }) {
+                if let server, remote?.resuming != true {
+                    let place = SyncPlace(name: server.lastPathComponent, url: server)
+                    list.insert(Row(place: place, library: false, service: false, resuming: true), at: 0)
+                }
+                if let remote, !list.contains(where: { $0.id == remote.id }) { list.append(remote) }
+                for place in [manual, selected?.place].compactMap({ $0 }) where remote == nil {
                     guard Reachability.isOnLocalDisk(place.url.path), SyncPlace.directory(place.url) else { continue }
                     if selected?.id == place.url.path && selected?.library == true { continue }
                     let path = place.url.resolvingSymlinksInPath().path
@@ -181,7 +203,6 @@ import CiceroCore
         rows = list
         self.selected = list.first { row in wanted.map { row.id == $0 || row.id.hasPrefix($0 + "/") } ?? false } ?? list.first
         loaded = true
-        guard details else { return }
         for row in list where row.library && row.id != remote?.id && (row.detail.isEmpty || !quick) {
             let info = await row.place.details()
             guard !Task.isCancelled, generation == ticket, let i = rows.firstIndex(where: { $0.id == row.id }) else { return }
@@ -190,6 +211,17 @@ import CiceroCore
             rows[i].macs = info.macs
             if self.selected?.id == row.id { self.selected = rows[i] }
         }
+    }
+
+    private func offer(_ shared: URL, name: String) {
+        let place = SyncPlace(name: name, url: shared)
+        let row = Row(place: place, library: true, service: false)
+        rows.removeAll { $0.id == row.id }
+        rows.insert(row, at: 0)
+        manual = place
+        remote = nil
+        select(row)
+        message = String(localized: "Cicero found a library here. Click Join to use it.")
     }
 
     func begin(_ row: Row, on model: AppModel) {
@@ -205,29 +237,31 @@ import CiceroCore
             let wasOn = model.syncOn
             let locations = model.locations, folders = model.data.scannedFolders()
             let place = row.place
-            let (url, refusal) = await Task.detached {
+            let recorded = UserDefaults.standard.bool(forKey: "sync.hasRecord") && model.data.fontLibrary != nil
+            let result: (URL, String?, LibraryArrival, Bool)? = await check {
                 let url = row.library ? place.url : place.startFolder(current: old, service: row.service)
-                let same = url.resolvingSymlinksInPath().path == old.resolvingSymlinksInPath().path
-                return (url, same ? nil : ActivationEngine.refusal(forFontLibraryAt: url, current: old, folders: folders, locations: locations))
-            }.value
+                let same = SyncPlace.sameFolder(url, old)
+                let refusal = same ? nil : ActivationEngine.refusal(forFontLibraryAt: url, current: old, folders: folders, locations: locations)
+                guard refusal == nil else { return (url, refusal, .ordinary, false) }
+                let arrival = await SyncPlace.arriving(in: url, search: true)
+                if case .ready(let shared) = arrival { return (url, nil, arrival, recorded && SyncPlace.sameFolder(shared, old)) }
+                return (url, nil, arrival, recorded && same && row.resuming)
+            }
+            guard let (url, refusal, arrival, resume) = result else { return }
             if let refusal { message = refusal; return }
-            let arrival = await SyncPlace.arriving(in: url, search: true)
-            guard model.canStartSync, model.syncOn == wasOn, current == model.data.fontLibraryPath else { return }
-            let recorded = UserDefaults.standard.bool(forKey: "sync.hasRecord")
-            let resume = row.resuming && model.data.fontLibrary?.path == url.path && recorded
+            guard model.canStartSync, model.syncOn == wasOn, current == model.data.fontLibraryPath else {
+                message = String(localized: "Couldn’t turn on sync. Try again.")
+                return
+            }
             switch arrival {
             case .ready(let shared):
-                if !row.library && (!resume || shared.path != url.path) {
-                    await refresh(model, details: false)
-                    return
-                }
-                await model.runSync(resume && shared.path == url.path ? .start : .join(shared))
+                if !row.library && !resume { return offer(shared, name: place.name) }
+                await model.runSync(resume ? .start : .join(shared))
             case .waiting, .problem(.notDownloaded):
                 model.waitForLibrary(url, joining: true)
                 return
             case .ambiguous:
                 message = String(localized: "Choose one of the libraries inside this folder.")
-                await refresh(model)
                 return
             case .problem(let problem):
                 message = model.syncMessage(for: problem)
@@ -237,17 +271,22 @@ import CiceroCore
                 if resume {
                     if arrival == .possible && !model.confirmLibraryDestination(url, starting: true) { return }
                 } else {
-                    let root = await Task.detached { place.library(current: old, service: row.service) }.value
-                    let files = await Task.detached { ActivationEngine.filesToMove(in: old, locations: locations) }.value
-                    guard await model.downloadFirst(files, to: .move), current == model.data.fontLibraryPath,
-                          model.canStartSync, !model.syncOn else { return }
+                    guard let root = row.target else { message = String(localized: "Couldn’t turn on sync. Try again."); return }
+                    guard let files: [String] = await check({ ActivationEngine.filesToMove(in: old, locations: locations) }) else { return }
+                    guard await model.downloadFirst(files, to: .move) else { return }
+                    guard current == model.data.fontLibraryPath, model.canStartSync, !model.syncOn else {
+                        message = String(localized: "Couldn’t turn on sync. Try again.")
+                        return
+                    }
                     let paths: Set<String> = share ? fonts.intersection(await model.personalFonts()) : []
-                    let ready = await Task.detached {
-                        let found = SyncPlace.libraries(in: [place])
-                        return found.isEmpty && place.library(current: old, service: row.service).path == root.path
-                    }.value
-                    guard ready, model.canStartSync, current == model.data.fontLibraryPath, !model.syncOn else {
-                        await refresh(model, details: false)
+                    let verified: ([SyncPlace], URL)? = await check {
+                        guard SyncPlace.directory(place.url.resolvingSymlinksInPath()) else { return nil }
+                        return (SyncPlace.libraries(in: [place], limit: 600), place.library(current: old, service: row.service))
+                    }
+                    guard let (found, destination) = verified else { return }
+                    if found.count == 1, let match = found.first { return offer(match.url, name: place.name) }
+                    guard found.isEmpty, destination.path == root.path, model.canStartSync, current == model.data.fontLibraryPath, !model.syncOn else {
+                        message = found.isEmpty ? String(localized: "Couldn’t turn on sync. Try again.") : String(localized: "Choose one of the libraries inside this folder.")
                         return
                     }
                     guard await model.transfer(paths, intoLibrary: true, destination: root) else {

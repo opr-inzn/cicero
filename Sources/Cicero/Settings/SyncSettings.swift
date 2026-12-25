@@ -37,6 +37,8 @@ struct SyncSettings: View {
                     LabeledContent {
                         if model.transferProgress != nil {
                             Button("Cancel") { model.cancelTransfer() }.disabled(model.transferCancelled)
+                        } else if let cancel = setup.cancelCheck {
+                            Button("Cancel", action: cancel)
                         } else { ProgressView().controlSize(.small) }
                     } label: {
                         Text(working)
@@ -124,7 +126,11 @@ struct SyncSettings: View {
     }
 
     private func title(_ row: SyncOptions.Row) -> String {
-        row.library ? String(localized: "Your library in \(row.place.name)") : row.place.name
+        let name = row.library ? String(localized: "Your library in \(row.place.name)") : row.place.name
+        if setup.rows.contains(where: { $0.id != row.id && $0.place.name == row.place.name && $0.library == row.library }) {
+            return name + " (\(SyncPlace.displayPath(row.id)))"
+        }
+        return name
     }
 
     private var resuming: Bool {
@@ -185,15 +191,20 @@ struct SyncSettings: View {
         date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .shortened)
     }
 
+    private var canStartFresh: Bool {
+        guard let current = model.data.fontLibrary?.path else { return false }
+        return flow.groupFolder == nil || flow.groupFolder?.path == current
+    }
+
     @ViewBuilder private func issue(_ issue: LibrarySync.Problem) -> some View {
         Section {
             LabeledContent {
                 switch issue {
                 case .folderMissing, .otherLibrary:
-                    if issue == .folderMissing { Button("Start Fresh") { run(.fresh) } }
+                    if issue == .folderMissing, canStartFresh { Button("Start Fresh") { run(.fresh) } }
                     Button("Choose Folder") { model.changeFontLibrary(reconnect: flow.on) }
                 case .damagedFile:
-                    Button("Start Fresh") { run(.fresh) }
+                    if canStartFresh { Button("Start Fresh") { run(.fresh) } }
                     if let file = flow.damaged.keys.sorted().first, let root = flow.groupFolder ?? model.data.fontLibrary?.url {
                         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([root.appendingPathComponent("Cicero Sync").appendingPathComponent(file)]) }
                     }
