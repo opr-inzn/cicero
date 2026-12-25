@@ -192,11 +192,12 @@ public struct LibraryBackup: Sendable {
         return stat(path, &info) == 0 ? Int64(info.st_size) : 0
     }
 
+    @discardableResult
     @concurrent
     public func write(
         to destination: URL, userData: UserData, fonts: [BackupFont], includeFonts: Bool, keeping kept: [String] = [],
         appVersion: String, progress: @escaping @Sendable (BackupProgress) -> Void
-    ) async throws {
+    ) async throws -> Int {
         let fm = FileManager.default
         // Never replace an item that is or holds a font in the backup, a Fonts folder, Cicero's folder or a watched folder: it would go to the Trash.
         let kept = [locations.userFonts.path, locations.allUsersFonts.path, locations.support.path, locations.inactiveFolder.path]
@@ -234,6 +235,7 @@ public struct LibraryBackup: Sendable {
         try await Archive.zip(folder, to: replacement.staged)
         try Task.checkCancellation()
         try replacement.commit(trash: trash)
+        return manifest.fonts.count { $0.archivePath != nil }
     }
 
     static func checkSpace(_ needs: [(folder: URL, bytes: Int64)]) throws {
