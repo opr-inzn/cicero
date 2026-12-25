@@ -27,8 +27,9 @@ extension AppModel {
             for path in [locations.userFonts.path, former].compactMap({ $0 }) {
                 let folder = URL(fileURLWithPath: path, isDirectory: true)
                 guard !SyncPlace.sameFolder(folder, root) else { continue }
-                paths.formUnion(ActivationEngine.filesToMove(in: folder, locations: locations).filter {
-                    FontFormat.isFontFile($0) && !copies.contains($0) && !($0 as NSString).lastPathComponent.hasPrefix(".")
+                let visible = (try? JoinOffer.files(in: folder)) ?? []
+                paths.formUnion(visible.map { folder.appendingPathComponent($0).path }.filter {
+                    !copies.contains($0) && !locations.isInInactiveFolder($0)
                 })
             }
             guard !paths.isEmpty else { return nil }
