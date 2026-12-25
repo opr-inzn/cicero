@@ -514,7 +514,7 @@ final class AppModel {
                 guard let self, !self.store.isReadOnly else { return }
                 self.enqueue { model in
                     guard !model.store.isReadOnly else { return }
-                    let failed = await model.engine.reconcileLate(paths, records: model.data.records)
+                    let failed = await model.engine.reconcileLate(paths, records: model.data.records, activeInFonts: model.library.activePaths)
                     if !failed.isEmpty { model.showToast(String(localized: "Some fonts changed after macOS took too long to respond. Check their status.")) }
                     model.rescanQuietly()
                 }

@@ -174,10 +174,9 @@ extension ActivationEngine {
             wantedPersistent.insert(source)
             if let copy = records.office[source] { wantedPersistent.insert(copy.path) }
         }
-        let timedOut = (registrar as? CoreTextRegistrar)?.finishWaiting(paths) ?? []
+        let timedOut = (registrar as? CoreTextRegistrar)?.finishWaiting(paths, fallback: activeInFonts) ?? activeInFonts.intersection(paths)
         let owned = Set(records.office.values.map(\.path))
         wantedPersistent.formUnion(timedOut.filter { isInsideFontsFolder($0) && !owned.contains($0) && records.unsettled[$0] == nil })
-        wantedPersistent.formUnion(activeInFonts.intersection(paths))
         let missing = paths.intersection(wantedPersistent).filter { !registrar.isActive(Self.url($0), scope: .persistent) && Self.exists($0) }
         var failed = await registerAndConfirm(Array(missing), scope: .persistent)
         let unwanted = paths.subtracting(wantedPersistent).filter { registrar.isActive(Self.url($0), scope: .persistent) }
@@ -338,6 +337,10 @@ extension ActivationEngine {
             let aliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
             var unregistered: [String] = []
             for path in fontsFolder {
+                if Self.isAbsent(path), !registrar.isActive(Self.url(path)) {
+                    confirmedOff.insert(path)
+                    continue
+                }
                 guard Self.exists(path), let entry = records.unsettled[path],
                       entry.wantOn || Self.matchesUnsettledSource(path, entry: entry) else { failed.insert(path); continue }
                 // Turning a Fonts-folder file off permanently while a session registration is active would disable the session too.

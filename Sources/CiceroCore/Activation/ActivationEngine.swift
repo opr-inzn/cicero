@@ -44,15 +44,22 @@ public struct CoreTextRegistrar: FontRegistrar {
         }
     }
 
-    func finishWaiting(_ paths: Set<String>) -> Set<String> {
+    func finishWaiting(_ paths: Set<String>, fallback: Set<String>) -> Set<String> {
         waiting.withLock { state in
-            var on = Set<String>()
+            var on = fallback.intersection(paths).subtracting(state.keys)
             for path in paths {
                 guard let entry = state[path] else { continue }
                 if entry.on { on.insert(path) }
                 if entry.count == 1 { state[path] = nil } else { state[path]?.count -= 1 }
             }
             return on
+        }
+    }
+
+    private func lateHandler(_ gate: DispatchGroup) -> (@Sendable (Set<String>) -> Void)? {
+        guard let onLateCompletion else { return nil }
+        return { paths in
+            gate.notify(queue: .global(qos: .utility)) { onLateCompletion(paths) }
         }
     }
 
@@ -74,7 +81,10 @@ public struct CoreTextRegistrar: FontRegistrar {
         let online = Set(unique.lazy.map { $0.path(percentEncoded: false) }.filter(Reachability.isOnlineOnly))
         let urls = online.isEmpty ? unique : unique.filter { !online.contains($0.path(percentEncoded: false)) }
         guard !urls.isEmpty else { return online }
-        let late = scope == .persistent ? onLateCompletion : nil
+        let gate = DispatchGroup()
+        gate.enter()
+        defer { gate.leave() }
+        let late = scope == .persistent ? lateHandler(gate) : nil
         let result = await Self.perform(urls, ignoring: .alreadyRegistered, undone: { !Self.isActive($0, scope: scope) }, onLate: late) { handler in
             CTFontManagerRegisterFontURLs(urls as CFArray, scope, true, handler)
         }
@@ -102,7 +112,10 @@ public struct CoreTextRegistrar: FontRegistrar {
     public func unregister(_ urls: [URL], scope: CTFontManagerScope) async -> Set<String> {
         let urls = Self.deduplicated(urls)
         guard !urls.isEmpty else { return [] }
-        let result = await Self.perform(urls, ignoring: .notRegistered, undone: { Self.isActive($0, scope: scope) }, onLate: scope == .persistent ? onLateCompletion : nil) { handler in
+        let gate = DispatchGroup()
+        gate.enter()
+        defer { gate.leave() }
+        let result = await Self.perform(urls, ignoring: .notRegistered, undone: { Self.isActive($0, scope: scope) }, onLate: scope == .persistent ? lateHandler(gate) : nil) { handler in
             CTFontManagerUnregisterFontURLs(urls as CFArray, scope, handler)
         }
         let failed = Self.given(result.failed, among: urls)
@@ -126,7 +139,10 @@ public struct CoreTextRegistrar: FontRegistrar {
     public func setEnabled(_ urls: [URL], _ enabled: Bool) async -> Set<String> {
         let urls = Self.deduplicated(urls)
         guard !urls.isEmpty else { return [] }
-        let allPaths = Set(urls.map { $0.path(percentEncoded: false) }), late = onLateCompletion
+        let gate = DispatchGroup()
+        gate.enter()
+        defer { gate.leave() }
+        let allPaths = Set(urls.map { $0.path(percentEncoded: false) }), late = lateHandler(gate)
         let timedOut = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             let state = OSAllocatedUnfairLock(initialState: (resumed: false, timedOut: false))
             let resume: @Sendable (Bool) -> Bool = { timedOut in
