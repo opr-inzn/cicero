@@ -238,14 +238,4 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         folderID == StoredSync.identity(root.path) && self.active == paths.intersection(active)
             && sources.allSatisfy { SharedFontStamp.Attributes($0.key) == $0.value }
     }
-
-    public func covers(_ other: Self) -> Bool {
-        let own = Set(matches.keys).union(aliases.keys).subtracting(active)
-        let next = Set(other.matches.keys).union(other.aliases.keys).subtracting(other.active)
-        return next.isSubset(of: own)
-    }
-
-    public func sameSources(as other: Self) -> Bool {
-        sources == other.sources && active == other.active && folderID == other.folderID
-    }
 }

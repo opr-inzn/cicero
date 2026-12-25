@@ -329,20 +329,6 @@ public struct SharedActivation: Codable, Equatable, Sendable {
         face.familyName + "\0" + face.postScriptName
     }
 
-    @concurrent public static func index(_ library: Library, under root: String) async -> [Set<String>: [String: Set<String>]] {
-        var names: [String: Set<String>] = [:]
-        for family in library.families {
-            for item in family.faces {
-                for face in [item.face] + item.copies.map(\.face) where face.path.hasPrefix(root + "/") && library.scannedSharedFile(face.path) {
-                    names[face.path, default: []].insert(key(face))
-                }
-            }
-        }
-        var result: [Set<String>: [String: Set<String>]] = [:]
-        for (path, faces) in names { result[faces, default: [:]][path] = faces }
-        return result
-    }
-
     @concurrent public func verified(_ path: String, in library: Library) async -> [LibraryFace] {
         guard let stamp = library.sharedStamps[path], SharedFontStamp(path, previous: stamp) == stamp else { return [] }
         let loaded = FontFileReader.faces(atPath: path)

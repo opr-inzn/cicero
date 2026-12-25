@@ -33,7 +33,7 @@ public struct StoredSync: Codable, Sendable {
     }
 
     func matches(_ data: UserData) -> Bool {
-        if let syncCommit { guard data.syncCommit == syncCommit else { return false } }
+        if let syncCommit, let saved = data.syncCommit { guard saved == syncCommit else { return false } }
         else if session.changes(in: data).hasChanges { return false }
         guard let lastFolder else { return false }
         guard let root = data.fontLibrary?.url else { return false }
