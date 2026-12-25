@@ -21,7 +21,7 @@ enum LibraryCache {
 
     private static let classifications: [Classification] = [.serif, .sansSerif, .monospaced, .script, .ornamental, .symbol, .unclassified]
 
-    static func encode(_ library: Library, digest: ScanDigest? = nil) -> Data {
+    static func encode(_ library: Library, digest: ScanDigest? = nil, faceVersion: UInt32 = FaceCache.version) -> Data {
         let families = library.families
         let chunkCount = families.count < 128 ? 1 : min(max(2, ProcessInfo.processInfo.activeProcessorCount * 2), 16)
         let chunkSize = (families.count + chunkCount - 1) / chunkCount
@@ -47,7 +47,7 @@ enum LibraryCache {
                 chunk.write(UInt32(family.faces.count))
                 for face in family.faces {
                     chunk.write(face.face.path)
-                    chunk.write(face.face)
+                    chunk.write(face.face, faceVersion: faceVersion)
                     chunk.write(face.app)
                     chunk.write(face.state)
                     chunk.write(face.dateAdded?.timeIntervalSinceReferenceDate)
@@ -56,7 +56,7 @@ enum LibraryCache {
                     chunk.write(UInt32(face.copies.count))
                     for copy in face.copies {
                         chunk.write(copy.face.path)
-                        chunk.write(copy.face)
+                        chunk.write(copy.face, faceVersion: faceVersion)
                         chunk.write(copy.app)
                         chunk.write(copy.state)
                     }
@@ -69,7 +69,7 @@ enum LibraryCache {
         writer.data.reserveCapacity(totalChunkBytes + 4096)
         writer.write(magic)
         writer.write(version)
-        writer.write(FaceCache.version)
+        writer.write(faceVersion)
         writer.write(Int64(library.fingerprint))
         writer.write(UInt32(encodedChunks.count))
         for chunk in encodedChunks { writer.write(UInt32(chunk.count)) }
