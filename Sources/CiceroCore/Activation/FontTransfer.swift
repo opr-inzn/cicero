@@ -54,6 +54,18 @@ private struct FontTransfer: Codable {
 }
 
 extension ActivationEngine {
+    static func spacePerDisk(_ required: [String: Int64]) throws -> [String: Int64] {
+        var roots = [dev_t: String]()
+        var totals = [String: Int64]()
+        for (path, bytes) in required {
+            guard let disk = disk(of: path) else { throw CocoaError(.fileReadUnknown) }
+            let root = roots[disk] ?? path
+            roots[disk] = root
+            totals[root, default: 0] += bytes
+        }
+        return totals
+    }
+
     private var transferNote: URL { locations.support.appendingPathComponent("font-transfer.json", isDirectory: false) }
 
     public var hasTransfer: Bool { Self.exists(transferNote.path) }
@@ -138,7 +150,7 @@ extension ActivationEngine {
                     manifest[locations.userFonts.appendingPathComponent(name + ".copy").path] = source
                 }
             }
-            for (path, bytes) in required {
+            for (path, bytes) in try Self.spacePerDisk(required) {
                 if let free = try Self.url(path).resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity,
                    bytes > Int64(free) { throw CocoaError(.fileWriteOutOfSpace) }
             }
@@ -464,8 +476,7 @@ extension ActivationEngine {
         do {
             if Self.exists(group.path) {
                 guard try group.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else { return nil }
-                let count = try fm.contentsOfDirectory(atPath: group.path).count
-                guard count <= offer.movedToTrash else { return nil }
+                let count = try fm.contentsOfDirectory(at: group, includingPropertiesForKeys: nil, options: .skipsHiddenFiles).count
                 try JSONEncoder().encode(count).write(to: receipt, options: .atomic)
                 guard UserDataStore.syncToDisk(receipt) else { return nil }
                 _ = try trash(group)
