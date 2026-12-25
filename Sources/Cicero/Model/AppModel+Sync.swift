@@ -21,6 +21,7 @@ extension SyncFlow.Indicator {
 
 extension AppModel: SyncHost {
     var syncIndicator: SyncFlow.Indicator? {
+        if sync.removalNotice { return .waiting }
         let state = sync.indicator(waiting: waitingForLibrary != nil)
         if syncOn, !failedRegistrations.isEmpty { return .problem }
         if syncOn, state != .problem, syncOptions.transferringShare { return .syncing }
@@ -63,7 +64,9 @@ extension AppModel: SyncHost {
             if sync.removalNotice { UserDefaults.standard.removeObject(forKey: "sync.hasRecord") }
             if sync.removing {
                 stopWaitingForLibrary()
-                pauseSharingFonts()
+                syncOptions.sharing?.cancel()
+            } else if self.data.departure?.finished == true {
+                self.data.departure = nil
             }
             if syncOn { sync.lastExchange = UserDefaults.standard.object(forKey: "sync.lastExchange") as? Date }
             if !sync.removing, let message = syncMessage { showToast(message) }
@@ -360,12 +363,30 @@ extension AppModel: SyncHost {
     }
 
     func removeMac(_ mac: LibrarySync.Mac) {
-        guard canStartSync, syncOn, syncStatus == .on, let root = sharedRoot, let service = sync.service,
-              sync.macs.contains(mac) else { return }
-        let provider = SyncPlace.providerName(for: root) ?? String(localized: "your cloud service")
+        guard canStartSync, syncOn, syncStatus == .on, let root = sharedRoot else { return }
+        syncOptions.pendingClick = true
+        Task {
+            defer { syncOptions.pendingClick = false }
+            await runSync(.exchange)
+            guard canStartSync, syncOn, syncStatus == .on, root == sharedRoot, !sync.retry, !sync.blocked,
+                  let current = sync.macs.first(where: { $0.device == mac.device }) else { return }
+            confirmRemoval(current, root: root)
+        }
+    }
+
+    private func confirmRemoval(_ mac: LibrarySync.Mac, root: String) {
+        guard let service = sync.service else { return }
+        let access: String
+        if ActivationEngine.cloudService(ofPath: root) == .iCloudDrive {
+            access = String(localized: "To cut its access to the files, sign it out of iCloud too.")
+        } else if SyncPlace.providerName(for: root) == "Dropbox" {
+            access = String(localized: "To cut its access to the files, sign it out of Dropbox too.")
+        } else {
+            access = String(localized: "To cut its access to the files, stop sharing this folder with it.")
+        }
         let alert = NSAlert()
         alert.messageText = String(localized: "Remove “\(mac.name)” from sync?")
-        alert.informativeText = String(localized: "Your fonts, tags and notes stay. If \(mac.name) opens Cicero again, fonts that are on there stay on, and it has to join again. To cut its access to the files, sign it out of \(provider) too.")
+        alert.informativeText = String(localized: "Your fonts, tags and notes stay. If \(mac.name) opens Cicero again, fonts that are on there stay on, and it has to join again. \(access)")
         alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\r"
         alert.addButton(withTitle: String(localized: "Remove")).hasDestructiveAction = true
         guard alert.runModal() == .alertSecondButtonReturn else { return }
@@ -387,33 +408,44 @@ extension AppModel: SyncHost {
         if !sync.removing { sync.beginRemoval() }
         sync.status = .problem(.removed)
         stopWaitingForLibrary()
-        pauseSharingFonts()
+        syncOptions.sharing?.cancel()
+        if syncOptions.transferringShare { cancelTransfer() }
         cancelSharedDownload()
         watchSync()
-        enqueue { await $0.completeRemoval() }
+        guard officeAvailable, enqueue({ await $0.completeRemoval() }) else {
+            sync.status = .problem(.cantWrite)
+            return
+        }
     }
 
     func completeRemoval() async {
-        guard sync.removing, officeAvailable else { return }
-        guard let root = await sync.service?.prepareRemoval(), await saveSync() else {
-            sync.status = .problem(.cantWrite)
-            return
+        guard sync.removing else { return }
+        defer {
+            if sync.removing {
+                sync.status = .problem(.cantWrite)
+                if data.departure != nil { rescan(check: true) }
+            }
         }
+        guard officeAvailable, let root = await sync.service?.prepareRemoval() else { return }
         let current = data
-        guard let next = try? await engine.detaching(current, from: root),
+        guard let staged = try? await engine.beginDeparture(current, from: root),
               current.records == data.records, current.fontLibraryPath == data.fontLibraryPath,
-              current.pendingShare == data.pendingShare, !store.isReadOnly else {
-            sync.status = .problem(.cantWrite)
-            return
-        }
+              current.pendingShare == data.pendingShare, officeAvailable else { return }
+        data.applyRemoval(staged)
+        guard await saveSync() else { return }
+        let saved = data
+        let next: UserData
+        do { next = try await engine.detaching(saved, from: root) }
+        catch let incomplete as LibraryDeparture.Incomplete { next = incomplete.data }
+        catch { return }
+        guard saved.records == data.records, saved.fontLibraryPath == data.fontLibraryPath,
+              saved.departure == data.departure, officeAvailable else { return }
         data.applyRemoval(next)
-        guard await saveSync(), await sync.finishRemoval(root) else {
-            sync.status = .problem(.cantWrite)
-            return
-        }
+        guard await saveSync(), next.departure?.finished == true, await sync.finishRemoval(root) else { return }
+        data.departure = nil
         UserDefaults.standard.removeObject(forKey: "sync.hasRecord")
         UserDefaults.standard.removeObject(forKey: "sync.lastExchange")
-        if let offer = current.pendingShare, next.pendingShare == nil {
+        if let offer = next.departure?.offer {
             let support = locations.support
             Task.detached { offer.forgetCache(in: support) }
         }
@@ -570,7 +602,7 @@ extension AppModel: SyncHost {
             case .start, .join: break
             default: return
             }
-            openSync(modified: nil, whole: false)
+            openSync(modified: nil, whole: store.hasSavedData)
             await syncOpening?.value
         }
         if case .join(let root, _) = action, !syncOn {

@@ -39,10 +39,10 @@ struct SyncSettings: View {
             if flow.removing {
                 Section {
                     if problem == .cantWrite {
-                        LabeledContent("Cicero couldn’t finish leaving sync. Check both folders and the space on this Mac.") {
+                        LabeledContent("Cicero couldn’t finish leaving sync. Check your Fonts folder and the free space on this Mac.") {
                             Button("Try Again") { model.scheduleRemoval() }
                         }
-                    } else { ProgressView().controlSize(.small) }
+                    } else { LabeledContent("Leaving sync…") { ProgressView().controlSize(.small) } }
                 }
             } else if let path = model.waitingForLibrary {
                 let name = SyncPlace.providerName(for: path) ?? (path as NSString).lastPathComponent
@@ -291,9 +291,9 @@ struct SyncSettings: View {
             LabeledContent(AppModel.computer) { Text("This Mac") }
             ForEach(flow.macs) { mac in
                 LabeledContent(mac.name) {
+                    if let date = mac.changed { Text("Last synced: \(AppModel.syncTime(date))") }
                     Button("Remove") { model.afterExchange { model.removeMac(mac) } }
                         .disabled(waiting || flow.status != .on)
-                    if let date = mac.changed { Text("Last synced: \(AppModel.syncTime(date))") }
                 }
             }
             if flow.macs.isEmpty && problem == nil {
