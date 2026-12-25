@@ -484,6 +484,9 @@ public actor LibrarySync {
     }
 
     private func stage(_ data: UserData, joining: StoredSync, joined: UserData, date: Date) -> Join {
+        var joined = joined, joining = joining
+        joining.syncCommit = UUID()
+        joined.syncCommit = joining.syncCommit
         if data.hasSetup, !saveSnapshot(data, at: date) { return .failed(.cantWrite) }
         guard SyncStore.save(joining, support: support, pending: true) else { removeSnapshot(); return .failed(.cantWrite) }
         before = (stored, status)
@@ -573,6 +576,8 @@ public actor LibrarySync {
         }
         if arrived != data {
             if self.stored!.session.changes(in: arrived).isLargeDeletion, !saveSnapshot(data, at: date) { return failed(.cantWrite) }
+            next.syncCommit = UUID()
+            arrived.syncCommit = next.syncCommit
             guard SyncStore.save(next, support: support, pending: true) else { removeSnapshot(); return failed(.cantWrite) }
             before = (self.stored, status)
             exchange.data = arrived

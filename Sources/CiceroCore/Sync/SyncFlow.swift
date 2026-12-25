@@ -12,6 +12,7 @@ import os
 
 extension UserData {
     public mutating func takeSyncedFields(from source: UserData) {
+        syncCommit = source.syncCommit
         sets = source.sets
         smartSets = source.smartSets
         tags = source.tags

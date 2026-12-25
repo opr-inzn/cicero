@@ -22,6 +22,7 @@ public struct StoredSync: Codable, Sendable {
     var heldRemovals: Set<String>?
     var leavingFrom: String?
     var lastFolder: String?
+    var syncCommit: UUID?
     var pendingIdentity: String?
 
     static func identity(_ path: String) -> String? {
@@ -31,7 +32,8 @@ public struct StoredSync: Codable, Sendable {
     }
 
     func matches(_ data: UserData) -> Bool {
-        guard !session.changes(in: data).hasChanges else { return false }
+        if let syncCommit { guard data.syncCommit == syncCommit else { return false } }
+        else if session.changes(in: data).hasChanges { return false }
         guard let lastFolder else { return false }
         guard let root = data.fontLibrary?.url else { return false }
         if let pendingIdentity, let current = Self.identity(root.path) { return pendingIdentity == current }

@@ -36,6 +36,7 @@ public struct UserData: Codable, Equatable, Sendable {
     public var familyTags: [String: [String]] = [:]
     public var tagColors: [String: TagColor] = [:]
     public var familyRatings: [String: Int] = [:]
+    var syncCommit: UUID?
     public var familyNotes: [String: String] = [:]
     public var activations: [String: ActivationHistory] = [:]
     public var licenseStatusesAdded = true
@@ -115,6 +116,7 @@ public struct UserData: Codable, Equatable, Sendable {
         familyTags = try value(.familyTags, d.familyTags)
         tagColors = try value(.tagColors, [String: String]()).compactMapValues(TagColor.init(rawValue:))
         familyRatings = try value(.familyRatings, d.familyRatings).filter { (1...5).contains($0.value) }
+        syncCommit = try c.decodeIfPresent(UUID.self, forKey: .syncCommit)
         familyNotes = try value(.familyNotes, d.familyNotes).filter { !$0.value.isEmpty }
         activations = try value(.activations, d.activations)
         licenseStatusesAdded = try value(.licenseStatusesAdded, false)
