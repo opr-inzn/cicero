@@ -2,6 +2,7 @@ import CiceroCore
 import SwiftUI
 
 nonisolated struct FontRow: Identifiable, Equatable, Sendable {
+    static let addedDateFormat: Date.FormatStyle = .dateTime.day(.twoDigits).month(.twoDigits).year()
     private let details: Details
     let coverage: [FontListColumn: CoverageCell]
     let rating: Int
@@ -280,7 +281,7 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
         }
         guard days.count > 1 else { return nil }
         return days.sorted { $0.day < $1.day }.map { entry in
-            let label = entry.day.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year())
+            let label = entry.day.formatted(FontRow.addedDateFormat)
             return "\(label): \(entry.styles.joined(separator: ", "))"
         }.joined(separator: "\n")
     }
@@ -1196,7 +1197,7 @@ struct FontList: View {
             }
         case .added:
             guard row.added != .distantPast else { return nil }
-            let text = row.added.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year())
+            let text = row.added.formatted(FontRow.addedDateFormat)
             return (row.hasMultipleAddedDates ? text + "+" : text, "")
         case .format:
             return (row.format, "\(family.isVariable)")
@@ -1557,7 +1558,7 @@ struct FontListRow: View {
         case .series, .characterSet: return .coverage(model.coverageCell(column, of: row))
         case .added:
             guard row.added != .distantPast else { return .empty }
-            let day = row.added.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year())
+            let day = row.added.formatted(FontRow.addedDateFormat)
             return .ending(day, isMonospaced: true, plus: row.hasMultipleAddedDates)
         case .format: return .format(row.format, isVariable: row.family.isVariable)
         }
@@ -1611,7 +1612,7 @@ struct FontListRow: View {
         case .added:
             if row.added != .distantPast {
                 let date = HStack(spacing: 0) {
-                    Text(row.added, format: .dateTime.day(.twoDigits).month(.twoDigits).year())
+                    Text(row.added, format: FontRow.addedDateFormat)
                     if row.hasMultipleAddedDates {
                         Text("+").foregroundStyle(Color.accentColor)
                     }
@@ -1753,7 +1754,7 @@ private struct FontStyleRow: View {
         case .year: return .digits(style.face.year.map(String.init) ?? "")
         case .series, .characterSet: return .coverage(model.coverageCell(column, for: style.id))
         case .added:
-            return style.dateAdded.map { .digits($0.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year())) } ?? .empty
+            return style.dateAdded.map { .digits($0.formatted(FontRow.addedDateFormat)) } ?? .empty
         case .format: return .grey(style.face.kind)
         }
     }
@@ -1787,7 +1788,7 @@ private struct FontStyleRow: View {
             coverageCell(model.coverageCell(column, for: style.id))
         case .added:
             if let added = style.dateAdded {
-                Text(added, format: .dateTime.day(.twoDigits).month(.twoDigits).year()).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                Text(added, format: FontRow.addedDateFormat).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
             }
         case .format:
             Text(style.face.kind).foregroundStyle(.secondary).lineLimit(1)

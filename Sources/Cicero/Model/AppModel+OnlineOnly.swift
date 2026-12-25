@@ -3,8 +3,7 @@ import Foundation
 
 extension AppModel {
     func isDownloading(any paths: some Collection<String>) -> Bool {
-        guard !fileDownloads.isEmpty || !downloadingPaths.isEmpty, !paths.isEmpty else { return false }
-        return downloadingPaths.values.contains { !$0.isDisjoint(with: paths) }
+        downloadingPaths.values.contains { !$0.isDisjoint(with: paths) }
     }
 
     func onlineOnlyPaths(ofSet id: UUID) -> [String] {

@@ -603,9 +603,7 @@ extension AppModel {
         let key = baseListedKey()
         if !selectionDependsOnTime, let cached = baseListedCache, cached.key == key { return cached.families }
         let base: [Family]
-        if let list = documentList {
-            base = list.families.compactMap { shownLibrary.family($0) }.filter(data.lists)
-        } else if let list = externalSimilar {
+        if let list = documentList ?? externalSimilar {
             base = list.families.compactMap { shownLibrary.family($0) }.filter(data.lists)
         } else if let id = similarFamilyID {
             if let family = shownLibrary.family(id), data.lists(family) {
@@ -761,7 +759,7 @@ extension AppModel {
     func coverageSource(of column: FontListColumn) -> CoverageSource? {
         switch column {
         case .series(let id): characterSetSeries(id).map(CoverageSource.series)
-        case .characterSet(let id): (customCharacterSets.first { $0.id == id } ?? characterSetCatalog.definition(id)).map(CoverageSource.set)
+        case .characterSet(let id): characterSet(id).map(CoverageSource.set)
         default: nil
         }
     }

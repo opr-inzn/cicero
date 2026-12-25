@@ -223,6 +223,7 @@ final class FontDragSource: NSObject, NSDraggingSource {
         var flock: Flock
         var pointer: CGPoint
         var window: NSWindow
+        var shiftX: CGFloat
         var from: [(progress: CGFloat, alpha: CGFloat)]
         var duration: CFTimeInterval
         var fadeStart: CGFloat
@@ -455,7 +456,7 @@ final class FontDragSource: NSObject, NSDraggingSource {
         }
         let short = maxTravel < 8
         let link = Self.displayLink(for: current.window, target: self, selector: #selector(fly))
-        back = Return(stage: stage, flock: current.flock, pointer: pointer, window: current.window, from: from,
+        back = Return(stage: stage, flock: current.flock, pointer: pointer, window: current.window, shiftX: shiftX, from: from,
                       duration: short ? Flock.settleDuration : Flock.returnDuration, fadeStart: short ? 0 : 0.35,
                       start: CACurrentMediaTime(), link: link)
         updateReturn(at: 0)
@@ -475,8 +476,6 @@ final class FontDragSource: NSObject, NSDraggingSource {
         CATransaction.setDisableActions(true)
         back.stage.shadow.isHidden = false
         back.stage.shadow.shadowOpacity = Float(0.2 * max(1 - elapsed / (back.duration * 0.65), 0))
-        let landingBaseX = back.flock.rowXRange.map { min(max(back.pointer.x, $0.lowerBound), $0.upperBound) } ?? back.pointer.x
-        let shiftX = landingBaseX - back.flock.homeX
         for (item, start) in zip(back.stage.layers, back.from) {
             item.container.isHidden = false
             let delay = item.flight.isFront ? 0 : min(Double(item.flight.order + 1) * 0.009, 0.045)
@@ -485,7 +484,7 @@ final class FontDragSource: NSObject, NSDraggingSource {
             let eased = Flock.springEase(raw)
             let p = start.progress * (1 - eased)
             let target = CGPoint(x: item.flight.slot.midX + back.pointer.x, y: item.flight.slot.midY + back.pointer.y)
-            let landX = item.flight.row.midX + shiftX
+            let landX = item.flight.row.midX + back.shiftX
             let center = CGPoint(x: landX + (target.x - landX) * p,
                                  y: item.flight.row.midY + (target.y - item.flight.row.midY) * p)
             let fadeT = Flock.smoothstep((raw - back.fadeStart) / (1 - back.fadeStart))

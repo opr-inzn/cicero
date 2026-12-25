@@ -29,7 +29,7 @@ extension AppModel {
 
     private func similarClassifier() -> (Family) -> String? {
         let classification = classificationNamer()
-        let unclassified = data.classificationRenames[Classification.unclassified.rawValue] ?? Classification.unclassified.rawValue
+        let unclassified = data.name(of: .unclassified)
         return { family in
             let name = classification(family)
             return name == unclassified ? nil : name

@@ -228,10 +228,7 @@ final class AppRequestWriter: Writer {
     }
 
     private func waitForScan(_ id: Int) async {
-        let deadline = ContinuousClock.now + .seconds(30)
-        while model.lastEndedScan < id, ContinuousClock.now < deadline, !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(50))
-        }
+        _ = await model.waitForScan(id, timeout: .seconds(30))
         let scanner = model.scanner
         await Task.detached(priority: .utility) { scanner.flush() }.value
     }

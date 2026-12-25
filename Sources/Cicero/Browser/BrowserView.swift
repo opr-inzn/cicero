@@ -548,7 +548,7 @@ private struct FolderOnlineOnly: View {
     let scope: DownloadScope
 
     var body: some View {
-        let count = scope.relativePath.map { model.onlineOnlyCount(inSubfolder: $0, of: scope.folder) } ?? model.onlineOnlyCount(inFolder: scope.folder)
+        let count = model.onlineOnlyFiles(in: scope).count
         EmptyState("Online Only", systemImage: "icloud.and.arrow.down",
                    description: Text(count == 1
                        ? "The font file here is online only: the cloud service keeps it off this Mac. Download it to see it. To keep it on this Mac, make the folder available offline in the Finder."

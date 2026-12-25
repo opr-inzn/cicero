@@ -388,7 +388,7 @@ private struct SidebarContent: View {
         if model.isEditingSidebar {
             return section == .folders ? rows.filter { $0.depth == 0 } : rows
         }
-        let parents = model.setParents()
+        let parents = section == .sets ? model.setParents() : [:]
         return rows.filter { model.isVisible($0.key) && model.hasVisibleAncestors($0, parents: parents) }
     }
 

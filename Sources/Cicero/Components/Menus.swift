@@ -256,8 +256,7 @@ struct StyleMenu: View {
         }
         .disabled(present.isEmpty)
         Button(one == nil ? "Copy PostScript Names" : "Copy PostScript Name", systemImage: "doc.on.doc") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(names.joined(separator: "\n"), forType: .string)
+            GlyphsSection.copy(names.joined(separator: "\n"))
         }
         Divider()
         if let family {

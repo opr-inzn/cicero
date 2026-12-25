@@ -766,7 +766,7 @@ private struct TypeTester: View {
             }
         let groups = model.pageFeatures.features(ensuring: face) ?? (loadedFeatures?.key == key ? loadedFeatures?.groups : nil) ?? []
         if !groups.isEmpty {
-            FeaturesButton(family: family, face: face, groups: groups, groupsID: AnyHashable(FileFace(face)), panel: panel)
+            FeaturesButton(family: family, face: face, groups: groups, groupsID: AnyHashable(key), panel: panel)
         }
         if !face.axes.isEmpty {
             AxesButton(family: family, panel: panel)
@@ -1379,7 +1379,7 @@ private struct StyleRows: View {
                     } style: {
                         Text(style.face.styleName)
                     } weight: {
-                        Text(Int(style.face.styleWeight.rounded()).formatted(.number.grouping(.never))).monospacedDigit().foregroundStyle(.secondary)
+                        Text(Int(style.face.styleWeight.rounded()).plain).monospacedDigit().foregroundStyle(.secondary)
                     } format: {
                         Text(style.face.kind).foregroundStyle(.secondary)
                     } axes: {

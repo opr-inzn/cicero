@@ -1,6 +1,11 @@
 import CiceroCore
 import SwiftUI
 
+private func listedStyles(_ styles: [String]) -> String {
+    let shown = styles.count > 6 ? Array(styles.prefix(5)) + [String(localized: "\((styles.count - 5).plain) more")] : styles
+    return shown.listed()
+}
+
 struct MainWindow: View {
     @Environment(AppModel.self) private var model
     @Environment(Updates.self) private var updates
@@ -79,8 +84,7 @@ struct MainWindow: View {
             Button("Cancel", role: .cancel) {}
         } message: { request in
             let styles = request.plan.alsoTurnsOff
-            let shown = styles.count > 6 ? Array(styles.prefix(5)) + [String(localized: "\((styles.count - 5).plain) more")] : styles
-            let named = shown.listed()
+            let named = listedStyles(styles)
             if styles.count == 1 {
                 Text("The file being deactivated also contains \(named). It will be deactivated too.")
             } else {
@@ -399,7 +403,7 @@ private struct LocationSwitchAlert: ViewModifier {
         var parts = [first]
         if !request.plan.alsoTurnsOff.isEmpty {
             let styles = request.plan.alsoTurnsOff
-            let shown = (styles.count > 6 ? Array(styles.prefix(5)) + [String(localized: "\((styles.count - 5).plain) more")] : styles).listed()
+            let shown = listedStyles(styles)
             let shared = request.plan.others.filter { request.plan.sharedFiles.contains($0.face.path) }
             let files = Set(shared.map(\.face.path)).count
             let places = model.activeCopyPlaces(shared.map(FaceCopy.init))

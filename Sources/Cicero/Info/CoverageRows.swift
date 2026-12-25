@@ -70,6 +70,13 @@ struct LanguagesRow: View {
     }
 }
 
+extension Language {
+    func matches(_ query: String, includingScripts: Bool) -> Bool {
+        name.localizedCaseInsensitiveContains(query) || (autonym?.localizedCaseInsensitiveContains(query) ?? false)
+            || (includingScripts && scripts.contains { $0.localizedCaseInsensitiveContains(query) })
+    }
+}
+
 private struct LanguageList: View {
     @Environment(AppModel.self) private var model
     let languages: [Language]
@@ -179,7 +186,7 @@ private struct LanguageList: View {
             cache.scalars = coverage.scalars
         }
         if cache.query == query, let results = cache.results { return results }
-        let shown = query.isEmpty ? languages : languages.filter(matches)
+        let shown = query.isEmpty ? languages : languages.filter { $0.matches(query, includingScripts: true) }
         let grouped = Dictionary(grouping: shown) { $0.scripts.first ?? String(localized: "Other") }
         let scripts = grouped.keys.sorted { (grouped[$0]?.count ?? 0) > (grouped[$1]?.count ?? 0) }.map {
             (name: $0, languages: grouped[$0] ?? [])
@@ -193,7 +200,7 @@ private struct LanguageList: View {
                 cache.unsupportedBySpeakers = list
                 return list
             }()
-            unsupported = candidates.filter(matches).map { language in
+            unsupported = candidates.filter { $0.matches(query, includingScripts: true) }.map { language in
                 let missing = cache.missingCounts[language.id] ?? {
                     let count = model.languages.missingCount(language.id, in: coverage.scalars)
                     cache.missingCounts[language.id] = count
@@ -206,11 +213,6 @@ private struct LanguageList: View {
         cache.query = query
         cache.results = results
         return results
-    }
-
-    private func matches(_ language: Language) -> Bool {
-        language.name.localizedCaseInsensitiveContains(query) || (language.autonym?.localizedCaseInsensitiveContains(query) ?? false)
-            || language.scripts.contains { $0.localizedCaseInsensitiveContains(query) }
     }
 
     private func names(_ language: Language) -> some View {

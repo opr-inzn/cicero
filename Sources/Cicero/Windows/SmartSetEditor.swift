@@ -487,9 +487,7 @@ private struct LanguagePicker: View {
     private var languages: [Language] {
         let query = search.trimmingCharacters(in: .whitespaces)
         let all = catalog.languages
-        let found = query.isEmpty ? all : all.filter {
-            $0.name.localizedCaseInsensitiveContains(query) || ($0.autonym?.localizedCaseInsensitiveContains(query) ?? false)
-        }
+        let found = query.isEmpty ? all : all.filter { $0.matches(query, includingScripts: false) }
         return found.sorted { a, b in
             a.speakers == b.speakers ? a.name.localizedStandardCompare(b.name) == .orderedAscending : a.speakers > b.speakers
         }

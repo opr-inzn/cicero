@@ -95,6 +95,10 @@ struct CiceroApp: App {
 }
 
 struct CiceroCommands: Commands {
+    private func styleTitle(_ targets: [(family: Family, face: LibraryFace)]) -> String {
+        targets.count == 1 ? "\(targets[0].family.name) \(targets[0].face.face.styleName)" : String(localized: "\(targets.count.plain) Styles")
+    }
+
     let model: AppModel
     let preview: PreviewSettings
     let updates: Updates
@@ -266,7 +270,7 @@ struct CiceroCommands: Commands {
             let canActivateTemporarily = faces.map { $0.contains(where: \.canActivateTemporarily) } ?? (selection.contains(where: \.hasTemporarilyActivatable) || online)
             Button("Activate", systemImage: temporarily ? "clock" : "checkmark.seal") {
                 if case let targets = model.selectedStyleTargets, !targets.isEmpty {
-                    let title = targets.count == 1 ? "\(targets[0].family.name) \(targets[0].face.face.styleName)" : String(localized: "\(targets.count.plain) Styles")
+                    let title = styleTitle(targets)
                     model.activateByDefault(targets.map(\.face), title: title, inShownLocation: !model.shownPlaces.isEmpty)
                 } else {
                     model.activateByDefault(model.selectedFamilies)
@@ -276,7 +280,7 @@ struct CiceroCommands: Commands {
             .disabled(temporarily ? !canActivateTemporarily : !canActivate)
             Button(temporarily ? "Activate Permanently" : "Activate Temporarily", systemImage: temporarily ? "checkmark.seal" : "clock") {
                 if case let targets = model.selectedStyleTargets, !targets.isEmpty {
-                    let title = targets.count == 1 ? "\(targets[0].family.name) \(targets[0].face.face.styleName)" : String(localized: "\(targets.count.plain) Styles")
+                    let title = styleTitle(targets)
                     model.activateOtherWay(targets.map(\.face), title: title, inShownLocation: !model.shownPlaces.isEmpty)
                 } else {
                     model.activateOtherWay(model.selectedFamilies)

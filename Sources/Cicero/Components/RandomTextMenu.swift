@@ -70,7 +70,7 @@ struct WikipediaCredit: View {
     let article: WikipediaArticle
 
     var body: some View {
-        let language = Locale(identifier: "en").localizedString(forLanguageCode: article.language) ?? article.language
+        let language = SampleSources.englishName(of: article.language)
         // In an isolate, so the arrow stays after a title in Arabic or Hebrew.
         var title = AttributedString("\u{2068}\(article.title)\u{2069} ↗")
         title.link = article.url

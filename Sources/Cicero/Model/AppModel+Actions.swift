@@ -2,6 +2,12 @@ import AppKit
 import AudioToolbox
 import CiceroCore
 
+extension Array where Element == String {
+    var uniqueNames: [String] {
+        reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+    }
+}
+
 extension AppModel {
     // MARK: Activation
 
@@ -540,7 +546,7 @@ extension AppModel {
             face.copies.filter { $0.state.isActive && installedCopies[$0.face.path] != face.face.path }
         }
         guard !others.isEmpty else { return nil }
-        let places = others.map(activeCopyPlace).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.listed()
+        let places = activeCopyPlaces(others)
         let isLocked = others.contains { !CopyChooser.canSwapOff($0) }
         return (places, isLocked)
     }
@@ -556,11 +562,11 @@ extension AppModel {
     }
 
     func activeCopyPlaces(_ copies: [FaceCopy]) -> String {
-        copies.map(activeCopyPlace).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.listed()
+        copies.map(activeCopyPlace).uniqueNames.listed()
     }
 
     func familyNames(of faces: [LibraryFace]) -> [String] {
-        let names = faces.map(\.face.familyName).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        let names = faces.map(\.face.familyName).uniqueNames
         return names.count > 3 ? Array(names.prefix(3)) + [String(localized: "\((names.count - 3).plain) more")] : names
     }
 
@@ -581,7 +587,7 @@ extension AppModel {
     func replacedPlaces(_ duplicate: AddedDuplicate) -> String { places(of: duplicate.replacements.map(\.old)) }
 
     func places(of paths: [String]) -> String {
-        let places = paths.map(placeName).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        let places = paths.map(placeName).uniqueNames
         return places.listed()
     }
 
@@ -734,7 +740,7 @@ extension AppModel {
             model.data.records = records
             model.restore(families: before.removedFamilies, from: before.data)
             if !back.isEmpty, let library = try? await model.scanner.scan(model.scanInput, progress: { _ in }) {
-                let faces = library.families.flatMap(\.faces).flatMap { [$0] + $0.copies.map(\.libraryFace) }.filter { back.contains($0.face.path) }
+                let faces = library.faces(inFiles: back)
                 let on = faces.filter { before.on.contains($0.face.path) && $0.canActivate }
                 if !on.isEmpty { model.data.records = await model.engine.activate(on, method: .inPlace, records: model.data.records).records }
                 let forNow = faces.filter { before.onForNow.contains($0.face.path) && $0.canActivateTemporarily }
@@ -839,10 +845,6 @@ extension AppModel {
             .map { URL(fileURLWithPath: $0) }
         guard !urls.isEmpty else { return }
         NSWorkspace.shared.activateFileViewerSelecting(urls)
-    }
-
-    func reveal(path: String) {
-        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
     }
 
     func reveal(paths: [String]) {
@@ -1067,7 +1069,7 @@ extension AppModel {
     func downloadOnlineOnlyFonts(in scope: DownloadScope) {
         let paths = onlineOnlyFiles(in: scope)
         guard !paths.isEmpty, downloadProgress(in: scope) == nil else { return }
-        guard isNotDownloading(paths) else { return showToast(String(localized: "Wait for the download to finish first")) }
+        guard !isDownloading(any: paths) else { return showToast(String(localized: "Wait for the download to finish first")) }
         downloads[scope] = WorkProgress(done: 0, total: paths.count)
         let wanted = Set(paths).filter { library.neverOnDisk.contains($0) || data.records.inPlace.contains($0) }
         Task { [weak self] in
@@ -1111,7 +1113,7 @@ extension AppModel {
             showToast(String(localized: "Answer the download question first"))
             return false
         }
-        guard isNotDownloading(online.paths) else {
+        guard !isDownloading(any: online.paths) else {
             showToast(String(localized: "Wait for the download to finish first"))
             return false
         }
@@ -1134,7 +1136,7 @@ extension AppModel {
         let response = if let window { await alert.beginSheetModal(for: window) } else { alert.runModal() }
         isAskingToDownload = false
         guard response == .alertFirstButtonReturn else { return false }
-        guard isNotDownloading(online.paths) else {
+        guard !isDownloading(any: online.paths) else {
             showToast(String(localized: "Wait for the download to finish first"))
             return false
         }
@@ -1192,12 +1194,8 @@ extension AppModel {
     }
 
     func downloadForCommand(_ paths: [String]) async -> (failed: [String], stopped: Bool)? {
-        guard isNotDownloading(paths) else { return nil }
+        guard !isDownloading(any: paths) else { return nil }
         return await trackedDownload(paths)
-    }
-
-    private func isNotDownloading(_ paths: [String]) -> Bool {
-        downloadingPaths.values.allSatisfy { $0.isDisjoint(with: paths) }
     }
 
     func stopFileDownloads() {
@@ -1554,8 +1552,8 @@ extension AppModel {
             return
         }
         afterDownloadingMembers(of: items, known: known) { [self] in
-            let faces = faces(in: rows.map(\.item), turningOn: true)
-            guard !faces.isEmpty else { return showToast(self.faces(in: rows.map(\.item)).isEmpty ? String(localized: "There are no fonts in \(names)") : String(localized: "Already active")) }
+            let faces = faces(in: items, turningOn: true)
+            guard !faces.isEmpty else { return showToast(self.faces(in: items).isEmpty ? String(localized: "There are no fonts in \(names)") : String(localized: "Already active")) }
             activate(faces, title: names, confirmed: confirmed)
         }
     }
@@ -1898,9 +1896,7 @@ extension AppModel {
         if let index = data.smartSets.firstIndex(where: { $0.id == smartSet.id }) {
             data.smartSets[index] = smartSet
         } else {
-            data.smartSets.append(smartSet)
-            data.sidebar.hidden.remove(SidebarSection.sets.key)
-            if let parentID = smartSet.parentID { data.sidebar.collapsed.remove("set.\(parentID)") }
+            data.addSmartSet(smartSet)
             selection = .smartSet(smartSet.id)
             if smartSetFromSearch == smartSet.id { clearSearch() }
         }
@@ -1908,10 +1904,7 @@ extension AppModel {
     }
 
     func deleteSmartSets(_ ids: Set<UUID>) {
-        var data = data
-        data.smartSets.removeAll { ids.contains($0.id) }
-        for id in ids { data.sidebar.forget("smartset.\(id)") }
-        self.data = data
+        data.deleteSmartSets(ids)
         deselect { if case .smartSet(let id) = $0 { ids.contains(id) } else { false } }
     }
 
@@ -2178,9 +2171,7 @@ extension AppModel {
                 SidebarRow(key: "classification.\($0)", title: Classification.localizedName($0), icon: classificationIcon($0), item: .classification($0))
             }
         case .characterSets:
-            return characterSets.map {
-                SidebarRow(key: "charset.\($0.id)", title: $0.name, icon: $0.isCustom ? "character.cursor.ibeam" : "textformat.abc", item: .characterSet($0.id))
-            }
+            return characterSets.map(characterSetRow)
         }
     }
 
@@ -2342,13 +2333,14 @@ extension AppModel {
         return SidebarSection(rawValue: list).map(allRows(for:)) ?? []
     }
 
+    private func characterSetRow(_ set: CharacterSetDefinition) -> SidebarRow {
+        SidebarRow(key: "charset.\(set.id)", title: set.name, icon: set.isCustom ? "character.cursor.ibeam" : "textformat.abc", item: .characterSet(set.id))
+    }
+
     var characterSetGroups: [(id: String, title: String, rows: [SidebarRow])] {
-        func row(_ set: CharacterSetDefinition) -> SidebarRow {
-            SidebarRow(key: "charset.\(set.id)", title: set.name, icon: set.isCustom ? "character.cursor.ibeam" : "textformat.abc", item: .characterSet(set.id))
-        }
-        var groups = characterSetCatalog.groups.map { (id: $0.id, title: $0.name, rows: $0.sets.map(row)) }
+        var groups = characterSetCatalog.groups.map { (id: $0.id, title: $0.name, rows: $0.sets.map(characterSetRow)) }
         if !data.customCharacterSets.isEmpty {
-            groups.append((id: CharacterSetDefinition.customGroupID, title: String(localized: "Your Coverage Sets"), rows: customCharacterSets.map(row)))
+            groups.append((id: CharacterSetDefinition.customGroupID, title: String(localized: "Your Coverage Sets"), rows: customCharacterSets.map(characterSetRow)))
         }
         let ordered = groups.map { (id: $0.id, title: $0.title, rows: data.sidebar.ordered($0.rows, in: "charsetgroup.\($0.id)", key: \.key)) }
         return data.sidebar.ordered(ordered, in: SidebarSection.characterSets.rawValue) { "charsetgroup.\($0.id)" }
@@ -2526,7 +2518,7 @@ extension AppModel {
     func apply(_ fix: ProblemFix, family: String? = nil) {
         switch fix {
         case .reveal(let paths):
-            NSWorkspace.shared.activateFileViewerSelecting(paths.map { URL(fileURLWithPath: $0) })
+            reveal(paths: paths)
         case .deactivate(let ids):
             let ids = Set(ids)
             let faces = library.families.flatMap(\.faces).flatMap { face -> [LibraryFace] in

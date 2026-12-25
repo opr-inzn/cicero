@@ -449,11 +449,7 @@ private struct LanguagesTab: View {
         if let cached = languageCache.key, cached.search == query, cached.sortByName == sortByName, cached.count == all.count {
             return languageCache.languages
         }
-        let found = query.isEmpty ? all : all.filter { language in
-            language.name.localizedCaseInsensitiveContains(query)
-                || (language.autonym?.localizedCaseInsensitiveContains(query) ?? false)
-                || language.scripts.contains { $0.localizedCaseInsensitiveContains(query) }
-        }
+        let found = query.isEmpty ? all : all.filter { $0.matches(query, includingScripts: true) }
         languageCache.key = (query, sortByName, all.count)
         languageCache.languages = found
         return found
