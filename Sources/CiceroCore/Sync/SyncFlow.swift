@@ -109,7 +109,7 @@ extension UserData {
     @ObservationIgnored private var upload = UploadWait()
     @ObservationIgnored public private(set) var service: LibrarySync?
     @ObservationIgnored private var edited: Date?
-    @ObservationIgnored private var incoming: UserData?
+    @ObservationIgnored private var incoming: (base: UserData, result: UserData)?
     @ObservationIgnored private var departure: URL?
     @ObservationIgnored private var pending = false
     @ObservationIgnored private var deletion: Question?
@@ -267,7 +267,7 @@ extension UserData {
         guard synced != old else { return false }
         if let incoming {
             var expected = old
-            expected.takeSyncedFields(from: incoming)
+            expected.takeSyncedFields(from: incoming.result)
             if synced == expected { return false }
         }
         revision &+= 1
@@ -302,8 +302,15 @@ extension UserData {
         return true
     }
 
-    private func apply(_ data: UserData, to host: any SyncHost, revision: Int, service: LibrarySync) async -> Bool {
-        incoming = data
+    public func canReceive(into current: UserData, revision: Int) -> Bool {
+        guard self.revision == revision, let incoming else { return false }
+        var expected = current
+        expected.takeSyncedFields(from: incoming.base)
+        return expected == current
+    }
+
+    private func apply(_ data: UserData, basedOn base: UserData, to host: any SyncHost, revision: Int, service: LibrarySync) async -> Bool {
+        incoming = (base, data)
         defer { incoming = nil }
         guard ready, await host.receiveSync(data, revision: revision) else {
             await service.discard()
@@ -471,7 +478,7 @@ extension UserData {
                     Signposts.sync.notice("Incoming changes deferred for editor or busy library")
                     blocked = true
                     await service.discard()
-                } else if !(await apply(data, to: host, revision: version, service: service)) { return }
+                } else if !(await apply(data, basedOn: current, to: host, revision: version, service: service)) { return }
             }
             if [.problem(.folderMissing), .problem(.notDownloaded), .problem(.noAccess), .problem(.otherLibrary)].contains(next), next != status {
                 if firstFailure?.0 != next { firstFailure = (next, Date()) }
@@ -548,7 +555,7 @@ extension UserData {
         case .failed(let issue): question = nil; status = .problem(issue)
         case .joined(let joined):
             if let joining, let old = current.fontLibrary?.url, old.path != joining.path { departure = old }
-            guard await apply(joined, to: host, revision: version, service: service) else {
+            guard await apply(joined, basedOn: current, to: host, revision: version, service: service) else {
                 if !pending { departure = nil }
                 blocked = !pending && !host.canApplySync
                 return

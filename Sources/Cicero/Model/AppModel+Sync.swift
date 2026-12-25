@@ -349,7 +349,7 @@ extension AppModel: SyncHost {
         guard !Task.isCancelled else { return false }
         await enqueued { model in
             guard model.waitingForLibrary == waiting, model.data.fontLibrary?.url == former else { return }
-            guard model.canApplySync, model.sync.revision == revision else { return }
+            guard model.canApplySync, model.sync.canReceive(into: model.data, revision: revision) else { return }
             var changed = model.data
             if let target = model.sync.joining {
                 if let former, switching {
