@@ -12,8 +12,8 @@ Please [open an issue](https://github.com/opr-inzn/cicero/issues/new) before you
 
 ## Versions
 
-- A release is `<major>.<minor>.<patch>`, for example `0.13.0`.
-- The build number (`CFBundleVersion`) counts on in whole numbers: 80, 81, 82. Updates go by the build number.
+- A release is `<major>.<minor>.<patch>`, for example `0.13.0`, and a nightly adds `-nightly.<YYYYMMDD>.<HHMM>` (UTC), for example `0.14.1-nightly.20261210.1832`.
+- The build number (`CFBundleVersion`) is the UTC date and time the build was made, `<YYYYMMDD>.<HHMM>` (for example `20261210.1832`), matching a nightly’s suffix. Updates go by the build number.
 
 ## Building
 

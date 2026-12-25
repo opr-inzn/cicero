@@ -18,7 +18,7 @@ A font manager for macOS. Browse every font on your Mac and in your font folders
 - **Dock.** Click Cicero’s icon in the Dock to reopen the Library window. Right-click it to add fonts.
 - **Customizable sidebar.** Click **Edit** next to Library and every item and group gets a checkbox; uncheck what you don’t want and click **Done**. The same list is in **Preferences → Sidebar**, and right-clicking a row offers *Hide from Sidebar*. Drag items into the order you like within their section, as in the Finder, and ⌘- or ⇧-click several items in a section to drag them together or see all their fonts at once. A click anywhere on a section’s title opens or closes it, and View → Hide Sidebar (⌃⌘S) puts it away.
 - **Folders and smart folders.** Group fonts by hand, whole families or single styles, or with rules that keep a folder current: name, foundry, designer, classification, tag, rating, note or whether there is one, folder, location, status, kind, format, number of styles, OpenType feature, embedding, language, coverage or date added. Put folders and smart folders inside folders: a folder holds the fonts of the folders inside it too. Turn every font in a folder on or off from its sidebar menu. Browse by foundry or by classification, which Cicero reads from the fonts themselves and the shapes of their letters (with Apple Intelligence on macOS 26, it recognizes the rest from their names, on your Mac), or make classifications of your own.
-- **Tags.** Give a family as many tags as you like, from its right-click menu (on its font page too), the Info panel, or by dropping it on a tag in the sidebar. Cicero comes with tags for license statuses (Licensed, Unlicensed, Open Source and Trial) that you can rename or delete, and you can make your own. Tags show as colored dots next to a family’s name, and every tag has its own sidebar item.
+- **Tags.** Give a family as many tags as you like, from its right-click menu (on its font page too), the Info panel, or by dropping it on a tag in the sidebar. Make your own tags under Tags in the sidebar. Tags show as colored dots next to a family’s name, and every tag has its own sidebar item.
 - **Ratings.** Give a family one to five stars from its right-click menu (on its font page too) or the Info panel, see them in the list’s Rating column, and keep your favorites together with a smart folder.
 - **Notes.** Write a note on a family in the Info panel, like where its license is or which client it’s for, find it by searching, and keep families with notes together with a smart folder.
 - **Coverage.** See which fonts have every character of Latin S–XL, Adobe Latin 1–5, Google Fonts’ Latin, Cyrillic and Greek sets, a Unicode block (Latin-1 Supplement, Latin Extended-A and -B, Greek, Cyrillic and more), or a coverage set you define yourself.
@@ -48,7 +48,7 @@ A font manager for macOS. Browse every font on your Mac and in your font folders
 
 ## Help wanted: fonts beyond Latin
 
-Cicero has mostly been tried with Latin fonts, and a lot of it still assumes them. Family names in your Mac’s language, the Cyrillic and Greek coverage sets and the 780 languages of the Character Toolbox reach further. But the samples the previews start with are Latin, the glyph map puts the letters of every other script into one group, and the classifications Cicero reads from the shapes of letters only measure Latin ones. Cicero doesn’t support vertical writing yet: text is always set horizontally, so the Features panel leaves out vertical features, like the vertical forms of Japanese and Chinese fonts.
+Cicero has mostly been tried with Latin fonts, and a lot of it still assumes them. Family names in your Mac’s language, the Cyrillic and Greek coverage sets and the 780 languages of the Character Toolbox reach further. But the samples the previews start with are Latin, and the classifications Cicero reads from the shapes of letters only measure Latin ones. Cicero doesn’t support vertical writing yet: text is always set horizontally, so the Features panel leaves out vertical features, like the vertical forms of Japanese and Chinese fonts.
 
 If you work with Arabic, Hebrew, Devanagari, Thai, Chinese, Japanese, Korean or any other script, your help would be very welcome. Try Cicero with your fonts and [open an issue](https://github.com/opr-inzn/cicero/issues/new) for anything that looks wrong or is missing: a preview that shows the wrong script, text that runs the wrong way, glyphs grouped in a way that makes no sense for your script, or a coverage set you’d need. Sample fonts, sample texts and pull requests are welcome too: see [Contributing](CONTRIBUTING.md).
 
@@ -62,14 +62,15 @@ Bug reports, sample fonts, sample texts, ideas and pull requests are all welcome
 
 ## Roadmap
 
-Coming next: a search field that **searches licenses and descriptions**, and a **Vault** for your licenses and the files Cicero can’t use, like web fonts, with a license for each client. How they could work, and what’s still open, is in the [roadmap](docs/ROADMAP.md).
+Coming next: a **Vault** for your licenses and the files Cicero can’t use, like web fonts, with a license for each client. How it could work, and what’s still open, is in the [roadmap](docs/ROADMAP.md).
 
 ## Privacy
 
-Cicero has no accounts and no ads, and everything it knows about your fonts stays in local files on your Mac. It goes online for two things, and you can turn them off in Preferences → General:
+Cicero has no accounts and no ads, and everything it knows about your fonts stays in local files on your Mac. It goes online on its own for two things, and you can turn them off in Preferences → General:
 
-- **Usage statistics.** Each time Cicero opens, it sends [TelemetryDeck](https://telemetrydeck.com) its version, the macOS version, your Mac’s first two languages and a hashed random number that stands for your Mac, to count how many people use Cicero; the first time, it also says your Mac is new. That’s all it sends; the code is in [UsageStatistics.swift](Sources/Cicero/App/UsageStatistics.swift). Turn it off with Share usage statistics.
-- **Updates.** Each time Cicero opens, and once a day while it stays open, it checks GitHub for a new version. Turn it off with Check for updates automatically.
+- **Usage statistics.** Each time Cicero opens, it sends [TelemetryDeck](https://telemetrydeck.com) its version, the macOS version, your Mac’s first two languages and a hashed random number that stands for your Mac, to count how many people use Cicero; the first time, it also says your Mac is new. While it’s on, Cicero also sends a short note when it crashes or freezes (its build, the crash or freeze kind, freeze duration, and offsets in Cicero’s binary), whether or not you email a problem report. That’s all it sends; the code is in [UsageStatistics.swift](Sources/Cicero/App/UsageStatistics.swift) and [ProblemReports.swift](Sources/Cicero/App/ProblemReports.swift). Turn it off with Share usage statistics.
+- **Updates.** Each time Cicero opens, and every 4 hours while it stays open, it checks GitHub for a new version. Turn it off with Check for updates automatically.
+- **Wikipedia sample texts.** Only when you choose **Wikipedia** for a random preview text (or `cicero compare --sample wikipedia`), Cicero fetches a random article’s opening from Wikipedia.
 
 Classifications Cicero recognizes, from the shapes of the letters or, on macOS 26, with Apple Intelligence from the names, are worked out on your Mac too. The Help menu opens web pages in your browser.
 

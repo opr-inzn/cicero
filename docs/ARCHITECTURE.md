@@ -199,7 +199,7 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
 - `Updates` (`App/`) owns Sparkle's `SPUStandardUpdaterController` for Check for Updates and the
   automatic-check switch. It starts the updater only when Cicero runs from an .app bundle: a `swift run`
   binary has no Info.plist with the feed. With the switch on, it checks right after starting the updater,
-  before Sparkle's first scheduling pass, so Sparkle counts its day from that check.
+  before Sparkle’s first scheduling pass, so Sparkle counts its 4-hour check interval (`SUScheduledCheckInterval`, 14,400 s) from that check.
 - `ApplicationsFolder` (`App/`) asks at launch to move Cicero into the Applications folder, and again
   instead of registering a login item from elsewhere (`LoginItem.set`). It finds disk images with
   DiskArbitration, moves through `AppLocation`, and relaunches the copy from a shell script that waits
@@ -228,7 +228,7 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   Everything else (selection, moves, menus, headers) stays SwiftUI's.
 - The deployment target is macOS 15. What Cicero uses of macOS 26 (glass, bars over scroll views, exact line
   heights, drop sessions and configurations, the on-device language model) is behind `#available(macOS 26, *)`,
-  mostly in small modifiers in `Components/Compatibility.swift` (`glass(in:)`, `topBar`, `drops(of:)`, …) that
+  mostly in small modifiers in `Components/Compatibility.swift` (`glass(in:)`, `topBar`, `outsideFileDrops(isOver:perform:)`, …) that
   give macOS 15 what it has instead, so call sites read the same for both. The SPEC's "macOS 15" lists them.
 - A soft top scroll edge on macOS 26 (AppKit's private `NSScrollPocket`, which samples the brightness under it)
   makes the toolbar's glass over it light or dark from what it sees. After a switch to Dark, AppKit set the
@@ -252,7 +252,7 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   from what it has; when that swings (a lazy grid of one row next to one of hundreds), every correction
   moves the content and changes what's placed, and the page can lay itself out again and again at full
   CPU. The font page's glyph blocks did that as `LazyVGrid`s in the page's `LazyVStack`; they're now rows
-  of fixed-size cells in the page's own stack, so every row is one height, with one popover per row.
+  of fixed-size cells in the page’s own stack, so every row is one height, sharing one AppKit popover (`CellPopover`).
   Only rows of about one height go in a lazy stack: the page's header, type tester and styles sit in a
   plain stack above the lazy one, since a family's fifty styles, one 2,000 pt row of it, made the guesses
   swing the same way whenever the page was scrolled to its end.
@@ -262,17 +262,15 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   stuttered. `GlyphGridRow` draws a row's cells in one `Canvas`, about 2 ms, characters on the pixels
   `Text` put them on (ascent and descent to the nearest point, no leading, the advance to the pixel above,
   cells shared out as a stack does); an AppKit view over the row tells clicks, drags, right-clicks and
-  tooltips apart by where they are, and gives VoiceOver a button per cell.
+  tooltips apart by where they are.
 - No SwiftUI accessibility elements per cell in a lazy stack's rows. The glyph rows' cells were a SwiftUI
   `Button` each in the row's `accessibilityRepresentation`; SwiftUI built them, some 600 elements a row,
   whenever an accessibility client (VoiceOver, a window manager, an automation tool) read the page, and
   kept them for every row the stack had made: Arial Unicode MS's page went from 245 MB to 1.4 GB, each
-  jump down it 1.3 s. `GridRowEventView` gives an `NSAccessibilityElement` per cell instead, made when
-  a client asks, kept until the cells change, asking the row for its frame: 419 MB, 0.3 s
-  (Tests/E2E/glyph-accessibility).
+  jump down it 1.3 s. Per-cell accessibility elements were later removed from `GridRowEventView`.
 - No GeometryReader over the rows of a lazy stack. One over each glyph row, measuring it for the popover's
   anchor, left rows in the middle of the font page undrawn on macOS 15 (on screen, with nothing in them);
-  the click gives the clicked cell's frame instead, from the row's AppKit view (`cellPopover`).
+  the click gives the clicked cell’s frame instead, from the row’s AppKit view (`CellPopover`).
 - A row of a lazy stack doesn't hold the whole list it's in. SwiftUI compares every row's inputs whenever
   it updates, and arrays of families compare every family in them unless they're the same array: the
   browser's tiles and rows hold a `FamilyOrder`, equal only to itself, for selecting ranges.
@@ -287,8 +285,8 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   with an `@AppStorage` again whenever anything is saved there, whatever the key: the browser behind a
   font page, Settings and the Compare window. The type tester's text is kept in memory and saved a second
   after typing stops, and at quit (`TesterTextStore`), with the glyphs pasted into it (`SampleGlyph`).
-- The network access is Sparkle's (the appcast on GitHub and an update the user accepts) and the usage
-  statistics (`UsageStatistics`, a TelemetryDeck signal at launch, see help/privacy.md). Nothing about the user's
+- The network access is Sparkle’s (the appcast on GitHub and an update the user accepts), the usage
+  statistics (`UsageStatistics`, TelemetryDeck launch signals and, from `ProblemReports`, crash and freeze signals while statistics are on, see help/privacy.md), and on-demand Wikipedia requests when the user picks a random Wikipedia sample (`SampleTexts.swift` / `SampleSources.swift`). Nothing about the user’s
   fonts is uploaded. Files Cicero removes go to the Trash; it never deletes a user's only copy of a font. Everything that trashes takes the trash as a parameter (`trash` on the
   engine, exporter and backup, `using:` for app caches), so tests remove temporary files instead and
   never touch the user's Trash.
@@ -299,7 +297,7 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   compiled icon, and Sparkle.framework in Contents/Frameworks (the binary's rpath
   `@executable_path/../Frameworks` comes from Package.swift). Sparkle's XPC services are removed: they're
   for sandboxed apps, and Cicero isn't. Code is signed inside out, never with `--deep`: Sparkle's
-  Autoupdate and Updater.app, the framework, then the app. Dev builds are signed ad hoc; with
+  Autoupdate and Updater.app, the framework, then the app. Dev builds are signed with an Apple Development certificate when one can sign without a prompt, else ad hoc; with
   `SIGN_IDENTITY` (a Developer ID) every piece gets the hardened runtime and a secure timestamp.
   It hands the SDK to the link step as well (`-Xclang-linker -isysroot`): SwiftPM's build system leaves it
   out, so the binary would record the deployment target's SDK (15) and a newer macOS would treat Cicero as
