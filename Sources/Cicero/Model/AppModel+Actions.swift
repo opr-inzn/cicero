@@ -895,7 +895,7 @@ extension AppModel {
     }
 
     func moveToTrash(_ plan: TrashPlan) {
-        guard !refusesWhileReading() else { return }
+        guard !store.isReadOnly, !refusesWhileReading() else { return }
         let shared = syncOn ? data.fontLibrary?.path : nil
         enqueue { model in
             guard shared == (model.syncOn ? model.data.fontLibrary?.path : nil) else { return }
@@ -905,9 +905,9 @@ extension AppModel {
                       shared == (model.syncOn ? model.data.fontLibrary?.path : nil) else { return }
             }
             let before = TrashUndo(plan: plan, data: model.data, library: model.library, shared: shared)
-            let result = await model.engine.moveToTrash(plan, records: model.data.records)
-            model.data.records = result.records
-            if result.failed.isEmpty {
+            let result = await ActivationRunner.moveToTrash(plan, store: model.store, engine: model.engine,
+                                                             current: { model.data }, publish: model.publishActivation)
+            if result.failed.isEmpty && !model.store.isReadOnly {
                 model.data.forgetTrashed(before.removedFamilies, keeping: before.keeping)
                 model.selectedIDs.subtract(plan.removedFamilies)
                 if let open = model.openFamilyID, plan.removedFamilies.contains(open) { model.openFamilyID = nil }

@@ -575,23 +575,28 @@ final class AppModel {
             let support = model.locations.support, locs = model.locations
             var repairedLegacy = false
             @MainActor func runLegacyRepair(_ apply: @escaping @Sendable (ActivationRecords) -> (records: ActivationRecords, present: Bool),
-                                            remove: @escaping @Sendable () -> Void) async {
+                                            remove: @escaping @Sendable () -> Void) async -> Bool {
                 let before = model.data.records
                 let (after, present) = await Task.detached(priority: .utility) { apply(before) }.value
-                guard present else { return }
+                guard present else { return true }
                 if after != before {
                     model.data.records = after; repairedLegacy = true
-                    guard await model.store.flushDurably() else { return }
+                    guard await model.store.flushDurably() else {
+                        model.store.markReadOnly(String(localized: "Cicero couldn’t confirm the save. Check the disk and reopen Cicero before making more changes."))
+                        model.showToast(model.store.readOnlyMessage)
+                        return false
+                    }
                 }
                 await Task.detached(priority: .utility) { remove() }.value
+                return true
             }
-            await runLegacyRepair({ before in
+            guard await runLegacyRepair({ before in
                 guard let journal = ActivationJournal.read(support: support) else { return (before, false) }
                 return (journal.repair(before, registrar: CoreTextRegistrar(), locations: locs), true)
-            }, remove: { ActivationJournal.remove(support: support) })
-            await runLegacyRepair({ before in
+            }, remove: { ActivationJournal.remove(support: support) }) else { return }
+            guard await runLegacyRepair({ before in
                 AppFolderMoves.exists(support: support) ? (AppFolderMoves.recover(before, support: support), true) : (before, false)
-            }, remove: { AppFolderMoves.remove(support: support) })
+            }, remove: { AppFolderMoves.remove(support: support) }) else { return }
             if !(await model.engine.finishTransfer(records: model.data.records)) {
                 model.showToast(String(localized: "Some fonts couldn’t be moved. Reconnect both folders and reopen Cicero."))
             } else { model.engine.clearTransfer(&model.data.records) }

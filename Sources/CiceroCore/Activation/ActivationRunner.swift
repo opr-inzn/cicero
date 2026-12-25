@@ -16,6 +16,59 @@ public struct ActivationOutcome: Sendable {
 
 public enum ActivationRunner {
     @MainActor
+    private static func persist(_ snapshot: UserData, store: UserDataStore, current: () -> UserData, publish: (UserData) -> Void,
+                                previous: ActivationRecords? = nil, wishes: [String: UnsettledEntry] = [:]) async -> Bool {
+        let count = store.publicationCount
+        publish(snapshot)
+        store.save(snapshot)
+        guard await store.flushDurably() else {
+            if let previous, store.publicationCount == count {
+                var data = current()
+                for path in wishes.keys where data.records.unsettled[path] == snapshot.records.unsettled[path] {
+                    data.records.unsettled[path] = previous.unsettled[path]
+                }
+                data.records.pendingOffice = previous.pendingOffice
+                publish(data)
+            }
+            store.markReadOnly(String(localized: "Cicero couldn’t confirm the save. Check the disk and reopen Cicero before making more changes."))
+            return false
+        }
+        return true
+    }
+
+    @MainActor
+    public static func moveToTrash(_ plan: TrashPlan, store: UserDataStore, engine: ActivationEngine,
+                                   current: () -> UserData, publish: (UserData) -> Void) async -> ActivationResult {
+        func failure() -> ActivationResult {
+            ActivationResult(records: current().records, succeeded: 0, failed: plan.paths,
+                             message: store.isReadOnly ? store.readOnlyMessage : String(localized: "Couldn’t back up the setup. Check disk space and permissions."))
+        }
+        guard await store.prepareForActivation() else { return failure() }
+        // If interrupted after unregistering, restore the active originals that still exist.
+        let before = current().records
+        let rollback = await engine.trashRollback(plan.paths, records: before)
+        var snapshot = current()
+        snapshot.records.unsettled.merge(rollback) { _, latest in latest }
+        guard await persist(snapshot, store: store, current: current, publish: publish, previous: before, wishes: rollback) else { return failure() }
+        var result = await engine.moveToTrash(plan, records: snapshot.records)
+        var latest = current()
+        let failed = Set(result.failed)
+        for path in plan.paths where latest.records.unsettled[path] == snapshot.records.unsettled[path] {
+            latest.records.unsettled[path] = failed.contains(path) ? before.unsettled[path] : nil
+            latest.records.installedCopies[path] = result.records.installedCopies[path]
+            latest.records.appFolderOrigins[path] = result.records.appFolderOrigins[path]
+            latest.records.temporary[path] = result.records.temporary[path]
+            latest.records.office[path] = result.records.office[path]
+            if !result.records.inPlace.contains(path) { latest.records.inPlace.remove(path) }
+        }
+        result.records = latest.records
+        if !(await persist(latest, store: store, current: current, publish: publish)) {
+            result.message = store.readOnlyMessage
+        }
+        return result
+    }
+
+    @MainActor
     public static func run(_ wishes: [String: UnsettledEntry], store: UserDataStore, engine: ActivationEngine,
                            current: () -> UserData, publish: (UserData) -> Void,
                            office: Bool? = nil, cleanup: [ActivationCleanup] = [],
@@ -28,22 +81,9 @@ public enum ActivationRunner {
             return ActivationOutcome(result: SettleResult(records: data.records, failed: paths, message: message), saved: false)
         }
         func save(_ snapshot: UserData, previous: ActivationRecords? = nil) async -> Bool {
-            let count = store.publicationCount
-            publish(snapshot)
-            store.save(snapshot)
-            guard await store.flushDurably() else {
-                if let previous, store.publicationCount == count {
-                    data = current()
-                    for path in wishes.keys where data.records.unsettled[path] == snapshot.records.unsettled[path] {
-                        data.records.unsettled[path] = previous.unsettled[path]
-                    }
-                    data.records.pendingOffice = previous.pendingOffice
-                    publish(data)
-                }
-                store.markReadOnly(String(localized: "Cicero couldn’t confirm the save. Check the disk and reopen Cicero before making more changes."))
-                return false
-            }
-            return true
+            let saved = await persist(snapshot, store: store, current: current, publish: publish, previous: previous, wishes: wishes)
+            if !saved { data = current() }
+            return saved
         }
         guard !store.isReadOnly else { return failure() }
         if let preference = data.records.officePreference, let defaults {
@@ -105,6 +145,15 @@ public enum ActivationRunner {
 }
 
 extension ActivationEngine {
+    @concurrent
+    fileprivate func trashRollback(_ paths: [String], records: ActivationRecords) async -> [String: UnsettledEntry] {
+        let active = paths.filter { records.temporary[$0] == nil && (records.inPlace.contains($0)
+            || isInsideUserFonts($0) && registrar.isActive(Self.url($0), scope: .persistent)) }
+        var wishes = await UnsettledEntry.capture(Set(active), wantOn: true)
+        for path in active { wishes[path]?.useCopy = records.office[path] != nil }
+        return wishes
+    }
+
     @concurrent
     func cleanConfirmed(_ cleanup: [ActivationCleanup], result: SettleResult, pending: [String: UnsettledEntry]) async -> Set<ActivationCleanup> {
         var done = Set<ActivationCleanup>()
