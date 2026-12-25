@@ -173,9 +173,13 @@ struct SyncSettings: View {
                         : "Something is still open or running in the main window. Finish it, then try again.")
                 }
             }
-            if problem == nil, model.syncIndicator == .fonts {
+            if problem == nil, model.syncIndicator == .fonts || model.data.pendingShare?.waiting == true {
                 LabeledContent("Fonts not downloaded") {
-                    Button("Download") { model.downloadOnlineOnlyFonts(in: DownloadScope(folder: WatchedFolder.fontLibraryID)) }
+                    Button("Download") {
+                        if let pending = model.data.pendingShare, pending.waiting {
+                            model.fetchSharedFonts(manual: Array(pending.needed))
+                        } else { model.downloadOnlineOnlyFonts(in: DownloadScope(folder: WatchedFolder.fontLibraryID)) }
+                    }
                 }
             }
             if problem != .folderMissing { LibrarySettingsRow() }

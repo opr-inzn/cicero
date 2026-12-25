@@ -123,13 +123,25 @@ extension AppModel {
                         syncOptions.message = String(localized: "Some shared fonts couldn’t be read. Check the folder and resume sharing.")
                         return
                     }
-                    fetchSharedFonts(manual: Array(needed))
+                    if pending != check {
+                        check.limitTrash(to: pending)
+                        pending = check
+                        data.pendingShare = pending
+                    }
+                    if sharedDownloads.stopped {
+                        pauseSharingFonts()
+                        return
+                    }
+                    fetchSharedFonts()
+                    var deadline = SuspendingClock.now + .seconds(30)
                     var scan = sharedScan
                     while !Task.isCancelled, syncOn, data.pendingShare == pending {
                         try? await Task.sleep(for: .seconds(2))
-                        guard sharedScan != scan else { continue }
+                        if sharedTask != nil && SuspendingClock.now < deadline { continue }
+                        guard sharedScan != scan || SuspendingClock.now >= deadline else { continue }
                         scan = sharedScan
                         if await check.downloadsChanged() { break }
+                        deadline = SuspendingClock.now + .seconds(30)
                     }
                     continue
                 }
@@ -174,7 +186,7 @@ extension AppModel {
         data.pendingShare?.paused = true
         syncOptions.sharing?.cancel()
         if transferProgress != nil { cancelTransfer() }
-        if sharingDownload { cancelSharedDownload() }
+        if sharingDownload { pendingDownload = nil; cancelSharedDownload() }
     }
 
     func finishShare(stopping: Bool = false) async -> Bool {
