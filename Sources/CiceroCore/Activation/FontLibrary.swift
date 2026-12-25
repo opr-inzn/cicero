@@ -64,7 +64,7 @@ extension ActivationEngine {
     public static func hasFontFiles(in folder: URL) -> Bool {
         return Reachability.listing {
             guard let enumerator = FileManager.default.enumerator(
-                at: folder, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles, .skipsPackageDescendants]
+                at: folder.resolvingSymlinksInPath(), includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles, .skipsPackageDescendants]
             ) else { return false }
             while let next = enumerator.nextObject() {
                 guard let url = next as? URL, FontFormat.fileExtensions.contains(url.pathExtension.lowercased()) else { continue }
