@@ -1073,6 +1073,7 @@ extension AppModel {
                         return
                     }
                     model.data = next
+                    model.data.pendingShare = nil
                     model.finish(result)
                     await model.sync.service?.finishLeaving(retire: !turnOff)
                     engine.forgetLibraryMove()

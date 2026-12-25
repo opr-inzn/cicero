@@ -59,6 +59,7 @@ extension AppModel: SyncHost {
             if syncOn { sync.lastExchange = UserDefaults.standard.object(forKey: "sync.lastExchange") as? Date }
             if let message = syncMessage { showToast(message) }
             watchSync()
+            resumeShare()
             if syncOn { updateProblems() }
             if syncOn { checkForSyncChanges() } else { scheduleSync() }
             let monitor = NWPathMonitor()
@@ -420,9 +421,18 @@ extension AppModel: SyncHost {
             openSync(modified: nil, whole: false)
             await syncOpening?.value
         }
+        if case .join(let root, _) = action, !syncOn {
+            guard await prepareShare(in: root, joining: true) else {
+                if waitingForLibrary != nil { stopWaitingForLibrary() }
+                return
+            }
+        }
         let former = data.fontLibrary?.path
         let wasOn = syncOn, previous = syncStatus
         await sync.run(action, on: self, quiet: quiet)
+        if sync.question == nil { syncOptions.offer = nil }
+        if wasOn && !syncOn { data.pendingShare = nil }
+        if syncOn { resumeShare() }
         if action == .exchange, syncOn, !syncBusy, !sync.retry, !sync.blocked, syncStatus == .on {
             lastSyncCheck = .now
         }
@@ -460,6 +470,9 @@ extension AppModel: SyncHost {
                     let active = changed.records.inPlace.union(changed.records.temporary.keys)
                     changed.keepFontLibraryAsLocation(hasFonts: keepFormer || active.contains { $0.hasPrefix(former.path + "/") })
                 }
+                let offer = model.syncOptions.offer
+                changed.shareLocation = changed.folders.first { $0.path == offer?.former }?.id
+                changed.pendingShare = offer?.root.path == target.path && offer?.approved == true ? offer : nil
                 changed.fontLibraryPath = target.path
                 changed.takeBackFontLibrary()
                 changed.installsIntoFontLibrary = true

@@ -13,7 +13,7 @@ extension AppModel {
         }.value
     }
 
-    func transfer(_ paths: Set<String>, intoLibrary: Bool, destination: URL? = nil, approvedRoot: String? = nil, returning: [String: String] = [:]) async -> Bool {
+    func transfer(_ paths: Set<String>, intoLibrary: Bool, destination: URL? = nil, approvedRoot: String? = nil, returning: [String: String] = [:], offer: JoinOffer? = nil) async -> Bool {
         guard syncReady, !syncBusy, !isWorking, startJob(.movingFonts) else { return false }
         let root = data.fontLibrary?.url
         let firstMove = intoLibrary && root == nil && destination == nil
@@ -35,9 +35,12 @@ extension AppModel {
             guard !model.transferCancelled, await model.prepareActivation() else { return }
             if destination == nil, !(await model.sharingStillMatches(approvedRoot)) { return model.sharingChanged() }
             guard model.data.fontLibrary?.url == root else { return model.sharingChanged() }
+            if offer != nil {
+                guard model.syncOn, model.data.pendingShare?.paused == false, !Task.isCancelled else { return }
+            }
             var engine = model.engine
             var records = model.data.records
-            let active = model.library.activePaths.union(records.inPlace)
+            let active = model.library.activePaths.union(records.inPlace).union(records.temporary.keys)
             do {
                 if let destination = target {
                     if root == nil {
@@ -60,7 +63,7 @@ extension AppModel {
                 var placed: [String: String] = [:]
                 if !paths.isEmpty {
                     let task = Task { [engine, records] in
-                        try await engine.transferFonts(paths, intoLibrary: intoLibrary, active: active, office: true, records: records, returning: returning) { done, total in
+                        try await engine.transferFonts(paths, intoLibrary: intoLibrary, active: active, office: true, records: records, returning: returning, offer: offer) { done, total in
                             Task { @MainActor in
                                 if model.transferProgress != nil { model.transferProgress = WorkProgress(done: done, total: total) }
                             }
@@ -80,6 +83,7 @@ extension AppModel {
                     changed.installsIntoFontLibrary = true
                 }
                 changed.records = records
+                if offer != nil { changed.pendingShare = nil }
                 changed.fontFiles = changed.fontFiles.map { placed[$0] ?? $0 }
                 model.data = changed
                 guard await model.saveSync(), await engine.finishTransfer(records: records) else {
@@ -89,6 +93,13 @@ extension AppModel {
                 engine.clearTransfer(&model.data.records)
                 if destination != nil {
                     engine.forgetLibraryMove()
+                } else if let offer {
+                    if let former = offer.former, let id = changed.shareLocation,
+                       await Task.detached(operation: { !ActivationEngine.hasFontFiles(in: URL(fileURLWithPath: former)) }).value {
+                        model.data.folders.removeAll { $0.id == id && $0.path == former }
+                        model.data.shareLocation = nil
+                    }
+                    model.showToast(String(localized: "Finished sharing this Mac’s fonts."))
                 } else if returning.isEmpty {
                     let back = Dictionary(uniqueKeysWithValues: placed.map { ($0.value, $0.key) })
                     model.showToast(intoLibrary ? String(localized: "Moved to Cicero’s Library") : String(localized: "Moved to Fonts Folder")) { [weak model] in

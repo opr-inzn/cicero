@@ -181,6 +181,22 @@ struct SyncSettings: View {
             if problem != .folderMissing { LibrarySettingsRow() }
         }
         if let problem { issue(problem) }
+        Section {
+            if let offer = model.data.pendingShare, !offer.paused {
+                LabeledContent {
+                    Button("Stop Sharing") { model.stopSharingFonts() }
+                } label: {
+                    if let progress = model.transferProgress {
+                        Text("Sharing fonts: \(progress.done.plain) of \(progress.total.plain)")
+                    } else { Text("Waiting for fonts to download before sharing.") }
+                }
+            } else {
+                Button(model.data.pendingShare == nil ? String(localized: "Share This Mac’s Fonts…") : String(localized: "Resume Sharing…")) {
+                    guard let root = model.data.fontLibrary?.url else { return }
+                    Task { _ = await model.prepareShare(in: root, joining: false) }
+                }.disabled(waiting)
+            }
+        }
         Section("Macs") {
             LabeledContent(SCDynamicStoreCopyComputerName(nil, nil) as String? ?? ProcessInfo.processInfo.hostName) { Text("This Mac") }
             ForEach(flow.macs) { mac in
@@ -339,6 +355,7 @@ struct SyncChoice: View {
             if model.sync.blocked { Text("Something is still open or running in the main window. Finish it, then try again.") }
             HStack {
                 Button("Cancel") {
+                    model.syncOptions.offer = nil
                     model.sync.question = nil
                     model.scheduleSync()
                 }.keyboardShortcut(.cancelAction)

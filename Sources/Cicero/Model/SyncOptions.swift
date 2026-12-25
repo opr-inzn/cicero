@@ -17,6 +17,9 @@ import CiceroCore
     var rows = [Row]()
     var selected: Row?
     private(set) var manual: SyncPlace?
+    var offer: JoinOffer?
+    var preparingShare = false
+    var sharing: Task<Void, Never>?
     var share = true
     var fonts = Set<String>()
     var counted = false
@@ -330,6 +333,6 @@ import CiceroCore
 
 extension AppModel {
     var canStartSync: Bool {
-        syncReady && !syncBusy && job == nil && !isWorking && trashPlan == nil && waitingForLibrary == nil && sync.question == nil
+        syncReady && !syncOptions.preparingShare && !syncBusy && job == nil && !isWorking && trashPlan == nil && waitingForLibrary == nil && sync.question == nil
     }
 }
