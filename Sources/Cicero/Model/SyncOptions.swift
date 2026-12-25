@@ -29,7 +29,6 @@ import CiceroCore
     var fonts = Set<String>()
     var counted = false
     var unreadable = false
-    var formerCount = 0
     @ObservationIgnored var emptyShare: (root: URL, former: String?, fingerprint: Int, id: UUID?)?
     var delayedBlock = false
     var pendingClick = false
@@ -85,7 +84,6 @@ import CiceroCore
                 path.hasPrefix(prefix) || former.map { path.hasPrefix($0 + "/") } == true
             }
             emptyShare = !unreadable && paths.isEmpty ? (root, earlier, fingerprint, id) : nil
-            formerCount = former.map { folder in paths.count { $0.hasPrefix(folder + "/") } } ?? 0
             fonts = paths
         } else {
             let paths = await model.personalFonts()

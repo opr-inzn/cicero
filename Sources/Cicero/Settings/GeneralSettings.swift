@@ -297,24 +297,13 @@ private struct OfficeAvailabilityRow: View {
 
 struct LibrarySettingsRow: View {
     @Environment(AppModel.self) private var model
-    @State private var changingLibrary = false
 
     var body: some View {
         LabeledContent {
-            if model.syncOn, let url = model.data.fontLibrary?.url {
-                Button(String(localized: "Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-            }
             Button(String(localized: "Change")) {
-                model.afterExchange { if model.syncOn { changingLibrary = true } else { model.changeFontLibrary() } }
+                model.afterExchange { if !model.syncOn { model.changeFontLibrary() } }
             }
             .disabled(!model.syncControlsAvailable || !model.librarySettingsAvailable)
-            .alert(String(localized: "Change Cicero’s Library?"), isPresented: $changingLibrary) {
-                Button(String(localized: "Move for All Macs")) { model.afterExchange { model.changeFontLibrary(sharedMove: true) } }
-                Button(String(localized: "Leave Sync on This Mac")) { model.afterExchange { model.changeFontLibrary(copy: true) } }
-                Button(String(localized: "Cancel"), role: .cancel) {}
-            } message: {
-                Text(String(localized: "Move for All Macs moves Cicero’s Library. Choose its new folder on your other Macs.\n\nLeave Sync on This Mac copies the fonts here and stops syncing. Your other Macs stay as they are."))
-            }
         } label: {
             Text(String(localized: "Cicero’s Library"))
             if let library = model.data.fontLibrary {

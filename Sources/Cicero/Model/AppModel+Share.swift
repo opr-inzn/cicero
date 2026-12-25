@@ -98,7 +98,6 @@ extension AppModel {
         guard var offer = result, !offer.paths.isEmpty else {
             if !joining {
                 syncOptions.fonts = []
-                syncOptions.formerCount = 0
                 syncOptions.unreadable = failed
                 syncOptions.emptyShare = failed ? nil : (root, old, current, id)
             }
