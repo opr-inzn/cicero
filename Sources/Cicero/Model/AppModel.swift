@@ -697,7 +697,6 @@ final class AppModel {
         sharedPaused = true
         cancelSharedDownload()
         libraryWait?.cancel()
-        sync.quit(support: locations.support, data: syncReady ? data : nil)
         network?.cancel()
         syncDelay?.cancel()
         syncCheck?.cancel()
@@ -717,6 +716,7 @@ final class AppModel {
         Measurements.flush()
         #endif
         store.flush()
+        sync.quit(support: locations.support, data: syncReady ? data : nil)
         scanner.flush()
         coverage.flush()
         measurements.flush()
