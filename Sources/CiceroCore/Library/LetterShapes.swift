@@ -170,13 +170,9 @@ enum LetterShapes {
                     contours += 1
                 case .addLineToPoint:
                     line(to: element.points[0])
-                case .addQuadCurveToPoint:
-                    line(to: element.points[1])
-                case .addCurveToPoint:
-                    line(to: element.points[2])
                 case .closeSubpath:
                     line(to: start)
-                @unknown default:
+                default:
                     break
                 }
             }

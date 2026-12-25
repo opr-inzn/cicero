@@ -263,8 +263,7 @@ public final class MeasurementIndex: Sendable {
                     tagNames = binary.tagNames
                     needsUpgrade = binary.needsUpgrade
                 } else if let cache = try? PropertyListDecoder().decode(CacheFile.self, from: data),
-                          cache.version == Self.version || cache.version == Self.previousVersion {
-                    let dropEmpty = cache.version == Self.previousVersion
+                          cache.version == Self.previousVersion {
                     let count = LetterMeasurements.Measure.allCases.count
                     decoded.reserveCapacity(cache.entries.count)
                     tagNames = cache.tagNames
@@ -272,12 +271,11 @@ public final class MeasurementIndex: Sendable {
                         let values = entry.values.array(of: Float.self), embedding = entry.embedding.array(of: Float.self)
                         let classification = entry.classification.array(of: Float.self)
                         let tags = (entry.tags ?? Data()).array(of: Float.self)
-                        guard values.isEmpty || values.count == count, embedding.isEmpty || embedding.count == LetterEmbedding.dimensions,
+                        guard values.count == count, embedding.isEmpty || embedding.count == LetterEmbedding.dimensions,
                               classification.isEmpty || classification.count == LetterEmbedding.classifications.count else { continue }
-                        if dropEmpty, values.isEmpty { continue }
                         decoded[FaceID(path: entry.path, index: entry.index)] = Entry(
                             stamp: CoverageStamp(modified: entry.modified, size: entry.size),
-                            measurements: values.isEmpty ? nil : LetterMeasurements(values: values),
+                            measurements: LetterMeasurements(values: values),
                             embedding: embedding.isEmpty ? nil : embedding,
                             classification: classification.isEmpty ? nil : classification,
                             tags: tags.isEmpty ? nil : tags,

@@ -237,8 +237,7 @@ public enum DocumentFonts {
             let raw = String(decoding: data, as: UTF8.self)
             // unzip -p concatenates multiple XML files, so parse each document on its own so one bad file doesn't stop the rest.
             let parts = raw.split(separator: "<?xml", omittingEmptySubsequences: true)
-            let documents = parts.isEmpty ? [Substring(raw)] : parts
-            for part in documents {
+            for part in parts {
                 let stripped = String(part).replacing(#/^[^>]*\?>/#, with: "").replacing(#/<\?[^?]*\?>/#, with: "")
                 let wrapped = "<idml-root>\(stripped)</idml-root>"
                 reader.stack.removeAll()

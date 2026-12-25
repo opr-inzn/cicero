@@ -288,7 +288,7 @@ private struct Reader {
                                   from: "fonts")
         let classificationRows = try select(["fontClassificationID", "isCustom", "title"], from: "fontClassifications")
         let custom = Dictionary(classificationRows.compactMap { row -> (Int, String)? in
-            guard row.int("isCustom") != 0, let title = row.text("title")?.trimmingCharacters(in: .whitespaces), !title.isEmpty else { return nil }
+            guard row.int("isCustom") != 0, let title = row.text("title") else { return nil }
             return (row.int("fontClassificationID"), title)
         }, uniquingKeysWith: { first, _ in first })
         let items = try select(["serialID", "type", "title", "parentSerialID", "specialFlag"], from: "sourceItems", orderedBy: "rowid")

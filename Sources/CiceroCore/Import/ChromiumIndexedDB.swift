@@ -182,8 +182,6 @@ struct IndexedDBBytes {
         return Int(result)
     }
 
-    mutating func uint32() throws -> UInt32 { UInt32(try littleEndian(4)) }
-
     mutating func stringWithLength() throws -> String {
         let count = try varint()
         guard count <= (bytes.count - offset) / 2 else { throw Failure.truncated }
@@ -282,8 +280,8 @@ enum LevelDB {
     static func readLog(_ bytes: [UInt8], _ keep: ([UInt8], UInt64, [UInt8]?) -> Void) {
         readLogRecords(bytes) { record in
             var reader = IndexedDBBytes(record)
-            guard let sequence = try? reader.littleEndian(8), let count = try? reader.uint32() else { return }
-            for index in 0..<Int(count) {
+            guard let sequence = try? reader.littleEndian(8), let count = try? reader.littleEndian(4) else { return }
+            for index in 0..<count {
                 guard let kind = try? reader.byte(), let keyLength = try? reader.varint(), let key = try? reader.take(keyLength) else { return }
                 switch kind {
                 case 1:
@@ -377,7 +375,7 @@ enum LevelDB {
     private static func entries(_ block: [UInt8], _ body: ([UInt8], [UInt8]) throws -> Void) throws {
         guard block.count >= 4 else { throw IndexedDBBytes.Failure.truncated }
         var tail = IndexedDBBytes(Array(block.suffix(4)))
-        let restarts = Int(try tail.uint32())
+        let restarts = try tail.littleEndian(4)
         guard restarts <= (block.count - 4) / 4 else { throw IndexedDBBytes.Failure.malformed }
         let end = block.count - 4 - restarts * 4
         var reader = IndexedDBBytes(Array(block[..<end]))

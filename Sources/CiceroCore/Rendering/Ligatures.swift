@@ -786,13 +786,13 @@ public struct FeatureGlyph: Hashable, Sendable {
             if group == .tabularFigures || group == .caseSensitiveForms { return setTags.union(positionTags) }
             return setTags
         }
-        var candidates: [GlyphGroup: [(glyph: FeatureGlyph, of: CGGlyph?, closeness: Closeness)]] = [:]
-        var closest: [CGGlyph: (closeness: Closeness, index: Int)] = [:]
+        var candidates: [GlyphGroup: [(glyph: FeatureGlyph, of: CGGlyph?, closeness: Int)]] = [:]
+        var closest: [CGGlyph: (closeness: Int, index: Int)] = [:]
         for (index, group) in order.enumerated() {
             let own = ownOf[group] ?? []
             let isSet = setGroups.contains(group)
             let byGlyph = group == .localizedForms ? Dictionary(own.map { ($0.glyph, $0) }, uniquingKeysWith: { first, _ in first }) : [:]
-            var list: [(glyph: FeatureGlyph, of: CGGlyph?, closeness: Closeness)] = []
+            var list: [(glyph: FeatureGlyph, of: CGGlyph?, closeness: Int)] = []
             for (alternate, of, closeness) in groupAlternates(of: group, tags: tags(of: group), in: found,
                                                               ways: ways, characters: characters, listed: own, names: names,
                                                               avoiding: avoided(by: group))
@@ -913,12 +913,6 @@ public struct FeatureGlyph: Hashable, Sendable {
         }
     }
 
-    struct Closeness: Comparable {
-        let features: Int
-
-        static func < (a: Closeness, b: Closeness) -> Bool { a.features < b.features }
-    }
-
     // Fonts like ABC Repro draw these together anyway, like zero.subs.numr and zero.numr.dnom, as each feature takes every glyph.
     static let exclusiveKinds: [[GlyphGroup]] = [
         [.superscripts, .subscripts, .numerators, .denominators, .ordinals],
@@ -944,7 +938,7 @@ public struct FeatureGlyph: Hashable, Sendable {
 
     static func groupAlternates(of group: GlyphGroup, tags groupTags: Set<String>, in found: [String: [GSUBSubstitutions.Entry]],
                                 ways: Ways, characters: [CGGlyph: UInt32], listed own: [FeatureGlyph],
-                                names: [String: String], avoiding: Set<String>) -> [(FeatureGlyph, of: CGGlyph?, closeness: Closeness)] {
+                                names: [String: String], avoiding: Set<String>) -> [(FeatureGlyph, of: CGGlyph?, closeness: Int)] {
         guard !own.isEmpty || groupTags.contains(where: { found[$0] != nil }) else { return [] }
         guard !ways.next.isEmpty else { return [] }
         func next(_ glyph: CGGlyph) -> [(glyph: CGGlyph, tag: String)] {
@@ -1026,7 +1020,7 @@ public struct FeatureGlyph: Hashable, Sendable {
             let lowercase = Unicode.Scalar(character).map { Array(String(Character($0)).lowercased().unicodeScalars) } ?? []
             return lowercase.count == 1 ? ownGlyphs[lowercase[0].value] : nil
         }
-        let alternates = reached.map { step -> (FeatureGlyph, of: CGGlyph?, closeness: Closeness) in
+        let alternates = reached.map { step -> (FeatureGlyph, of: CGGlyph?, closeness: Int) in
             let path = paths[step]!
             var others: [String] = []
             for tag in path.tags where !groupTags.contains(tag) && !others.contains(tag) { others.append(tag) }
@@ -1037,7 +1031,7 @@ public struct FeatureGlyph: Hashable, Sendable {
                                      alongWith: others, alongWithNames: others.map { FeatureAlternates.name(of: $0, in: names) },
                                      isAlternate: true)
             return (glyph, path.through ?? ownGlyph(of: path.character),
-                    Closeness(features: path.tags.count))
+                    path.tags.count)
         }
         var ranks: [String: Int] = [:]
         let ordered = alternates.map { alternate in
@@ -1154,7 +1148,7 @@ public enum PageSubstitutions {
                           privateUse: GlyphSection.resolvePrivateUse(pua, characters: characters))
         }
         let (characters, shared) = LigatureGroup.characterMaps(of: ownFont, firstNeeded: gsub.needed.union(pua.needed), allNeeded: gsub.sharedNeeded)
-        let names = gsub.features.isEmpty && gsub.alternates.isEmpty ? [:] : FeatureAlternates.names(in: ownFont)
+        let names = gsub.features.isEmpty ? [:] : FeatureAlternates.names(in: ownFont)
         let features = gsub.features.isEmpty ? [] : FeatureGlyph.resolve(
             gsub.features, characters: characters, names: names, localized: gsub.localized, shared: shared,
             sets: FeatureGlyph.featureSets(in: gsub.features, names: names)

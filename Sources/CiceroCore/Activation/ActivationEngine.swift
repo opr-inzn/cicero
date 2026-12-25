@@ -266,20 +266,9 @@ public struct TrashPlan: Sendable, Identifiable {
     public var otherFamilies: [String]
     public var protectedCount: Int
     public var removedFamilies: [String]
-    public var includesCopies: Bool
+    public var includesCopies = true
     public var spareCopiesOf: Library?
     public var leavesOnlyAdobeFonts = false
-
-    public init(title: String, paths: [String], otherFamilies: [String], protectedCount: Int, removedFamilies: [String],
-                includesCopies: Bool = true, spareCopiesOf: Library? = nil) {
-        self.title = title
-        self.paths = paths
-        self.otherFamilies = otherFamilies
-        self.protectedCount = protectedCount
-        self.removedFamilies = removedFamilies
-        self.includesCopies = includesCopies
-        self.spareCopiesOf = spareCopiesOf
-    }
 }
 
 public struct ActivationEngine: Sendable {

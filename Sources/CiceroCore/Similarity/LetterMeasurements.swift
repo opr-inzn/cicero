@@ -142,7 +142,6 @@ public struct LetterMeasurements: Equatable, Sendable {
         return LetterMeasurements(values: values)
     }
 
-    // Symmetric letters have zero x-y covariance when upright, so cov(x,y)/var(y) equals tan(slant) even on curved scripts.
     private static func covarianceSlant(_ font: CTFont, lookup: (Character) -> CGGlyph?) -> CGFloat? {
         var leans: [CGFloat] = []
         let size = 48
@@ -202,7 +201,6 @@ public struct LetterMeasurements: Equatable, Sendable {
         return CGFloat(matched) / CGFloat(tested) >= 0.66 ? 1 : 0
     }
 
-    // Rasterized connected components merge variable fonts' overlapping contours while catching stencil gaps and hollow outline stems.
     private static func detectTopology(_ font: CTFont, lookup: (Character) -> CGGlyph?) -> (stencil: CGFloat?, outline: CGFloat?) {
         let size = 64
         var rasters: [Character: [UInt8]] = [:]
@@ -617,16 +615,10 @@ private struct Letter {
             case .addLineToPoint:
                 edges.append((current, element.points[0]))
                 current = element.points[0]
-            case .addQuadCurveToPoint:
-                edges.append((current, element.points[1]))
-                current = element.points[1]
-            case .addCurveToPoint:
-                edges.append((current, element.points[2]))
-                current = element.points[2]
             case .closeSubpath:
                 if current != start { edges.append((current, start)) }
                 current = start
-            @unknown default:
+            default:
                 break
             }
         }

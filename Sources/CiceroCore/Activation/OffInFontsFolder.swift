@@ -26,7 +26,6 @@ extension ActivationEngine {
         keptOff.withLock { $0[path] != nil }
     }
 
-    // One for each call: an import, a Replace and a Put Back can move files in at the same time.
     private func newTurningOffList() -> URL {
         locations.support.appendingPathComponent("turning-off-\(UUID().uuidString).json", isDirectory: false)
     }
@@ -550,7 +549,6 @@ extension ActivationEngine {
             guard error == EXDEV, !isFolder(from.path) else { throw POSIXError(POSIXErrorCode(rawValue: error) ?? .EIO) }
             // Under a hidden name until it's whole, so a copy that stops halfway is never taken for a font.
             let copy = to.deletingLastPathComponent().appendingPathComponent(movingPrefix + UUID().uuidString)
-            // Noted, so a half copy left by a Cicero that stopped is taken away at its next launch.
             let note = notes?.appendingPathComponent(UUID().uuidString + ".txt", isDirectory: false)
             if let notes, let note {
                 try? fm.createDirectory(at: notes, withIntermediateDirectories: true)

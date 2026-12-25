@@ -27,7 +27,6 @@ struct ItemReplacement {
     init(for destination: URL, keeping kept: [String], appFolders: [WatchedFolder]) throws {
         try Self.check(destination, keeping: kept, appFolders: appFolders)
         let fm = FileManager.default
-        // On the destination's disk, so moving the finished item there is instant and all at once.
         let folder = (try? fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: destination.deletingLastPathComponent(), create: true))
             ?? fm.temporaryDirectory.appendingPathComponent("Cicero \(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)

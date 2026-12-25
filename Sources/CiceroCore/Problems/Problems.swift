@@ -328,7 +328,6 @@ public enum ProblemDetector {
                 if let id = deactivatable[path] {
                     fixes.append(.deactivate([id]))
                 } else if ActiveSource.isAdobeFonts(path) {
-                    // Creative Cloud's copy goes when the font is removed from Adobe Fonts, never by Cicero.
                     fixes.append(.removeFromAdobeFonts([path]))
                 } else if !ActivationEngine.isProtected(path), context.copies.areSpare([path]) {
                     // Not when the file also holds styles, or other families, that are nowhere else.
@@ -525,7 +524,6 @@ public enum ProblemDetector {
                 let inactive = allPaths.filter { path in
                     !context.library.activePaths.contains(path) && context.isInWatchedFolder(path) && !(fontLibrary.map(path.hasPrefix) ?? false)
                 }
-                // Copies in different places, like each client's folder, are for Use Copy From to choose between, not spares.
                 let spares = Dictionary(grouping: inactive) { place[$0] ?? ($0 as NSString).deletingLastPathComponent }.values
                     .flatMap { identicalGroups($0, using: context.identical) }.filter { $0.count >= 2 }
 

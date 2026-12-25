@@ -209,20 +209,18 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
     }
 
     public var localizedTitle: String {
-        func weight(_ weight: Int, _ key: String?) -> String { Self.weightOption(weight, value: key)?.title ?? String(weight) }
-        func width(_ width: Int, _ key: String?) -> String { Self.widthOption(width, value: key)?.title ?? String(width) }
         return switch self {
         case .italic: String(localized: "Italic")
-        case .weight(let value): weight(value, nil)
-        case .weightNamed(let key, let value): weight(value, key)
-        case .weightLighterThan(let value, let key): String(localized: "Lighter than \(weight(value, key))")
-        case .weightHeavierThan(let value, let key): String(localized: "Heavier than \(weight(value, key))")
-        case .width(let value): width(value, nil)
-        case .widthNamed(let key, let value): width(value, key)
+        case .weight(let value): Self.weightTitle(value)
+        case .weightNamed(let key, let value): Self.weightTitle(value, value: key)
+        case .weightLighterThan(let value, let key): String(localized: "Lighter than \(Self.weightTitle(value, value: key))")
+        case .weightHeavierThan(let value, let key): String(localized: "Heavier than \(Self.weightTitle(value, value: key))")
+        case .width(let value): Self.widthTitle(value)
+        case .widthNamed(let key, let value): Self.widthTitle(value, value: key)
         case .widthNarrowerThan(5, nil), .widthNarrowerThan(5, "5"): String(localized: "Condensed")
-        case .widthNarrowerThan(let value, let key): String(localized: "Narrower than \(width(value, key))")
+        case .widthNarrowerThan(let value, let key): String(localized: "Narrower than \(Self.widthTitle(value, value: key))")
         case .widthWiderThan(5, nil), .widthWiderThan(5, "5"): String(localized: "Extended")
-        case .widthWiderThan(let value, let key): String(localized: "Wider than \(width(value, key))")
+        case .widthWiderThan(let value, let key): String(localized: "Wider than \(Self.widthTitle(value, value: key))")
         case .tabularFigures: String(localized: "Tabular Figures")
         case .proportionalFigures: String(localized: "Proportional Figures")
         case .liningFigures: String(localized: "Lining Figures")

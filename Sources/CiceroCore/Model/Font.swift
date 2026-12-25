@@ -749,7 +749,6 @@ public struct Family: Identifiable, Hashable, Sendable {
     public var features: OpenTypeFeatures { faces.reduce([]) { $0.union($1.face.features) } }
 
     public init(name: String, faces: [LibraryFace], state: FamilyState, folderIDs: Set<UUID>, manufacturer: String?) {
-        precondition(!faces.isEmpty, "A family has at least one face")
         let picks = faces.map { StylePick($0.face) }
         let regularIndex = Family.nearestIndex(400, in: faces, picks: picks)
         let rangeLabel = Family.rangeLabel(of: faces.map(\.face))
@@ -1033,10 +1032,7 @@ struct StyleName {
     ]
 
     static func familyWidthWord(of name: String) -> String? {
-        for word in words(name) where familyWidthWords.contains(word) {
-            if widths[word] != nil { return word }
-        }
-        return nil
+        words(name).first(where: familyWidthWords.contains)
     }
 
     static func familyWidth(of name: String) -> Int? {

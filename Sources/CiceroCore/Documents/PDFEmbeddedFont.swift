@@ -131,7 +131,7 @@ private enum EmbeddedCollector {
             } else {
                 gidWidths = [:]
             }
-            guard var wrapped = SFNTWrapper.wrapCFF(fontData, numGlyphs: info.numGlyphs, widths: gidWidths) else { return nil }
+            var wrapped = SFNTWrapper.wrapCFF(fontData, numGlyphs: info.numGlyphs, widths: gidWidths)
             if !isCID, !widths.isEmpty,
                let provider = CGDataProvider(data: wrapped as CFData),
                let cgFont = CGFont(provider) {
@@ -144,8 +144,8 @@ private enum EmbeddedCollector {
                         if gid != 0 { remapped[Int(gid)] = width }
                     }
                 }
-                if !remapped.isEmpty, let rewrapped = SFNTWrapper.wrapCFF(fontData, numGlyphs: info.numGlyphs, widths: remapped) {
-                    wrapped = rewrapped
+                if !remapped.isEmpty {
+                    wrapped = SFNTWrapper.wrapCFF(fontData, numGlyphs: info.numGlyphs, widths: remapped)
                 }
             }
             fontData = wrapped
@@ -382,8 +382,8 @@ private enum EmbeddedCollector {
             if CGPDFArrayGetArray(wArray, i + 1, &nested), let nested {
                 if startCID >= 0, startCID <= 65535 {
                     for j in 0..<CGPDFArrayGetCount(nested) {
-                        let (cid, overflow) = Int(startCID).addingReportingOverflow(j)
-                        guard !overflow, cid <= 65535 else { break }
+                        let cid = Int(startCID) + j
+                        guard cid <= 65535 else { break }
                         var w: CGPDFReal = 0
                         if CGPDFArrayGetNumber(nested, j, &w), let clamped = clampedWidth(w) {
                             widths[cid] = clamped
@@ -411,8 +411,8 @@ private enum EmbeddedCollector {
               firstChar >= 0, firstChar <= 65535,
               CGPDFDictionaryGetArray(font, "Widths", &wArray), let wArray else { return widths }
         for j in 0..<CGPDFArrayGetCount(wArray) {
-            let (code, overflow) = Int(firstChar).addingReportingOverflow(j)
-            guard !overflow, code <= 65535 else { break }
+            let code = Int(firstChar) + j
+            guard code <= 65535 else { break }
             var w: CGPDFReal = 0
             if CGPDFArrayGetNumber(wArray, j, &w), let clamped = clampedWidth(w) {
                 widths[code] = clamped
@@ -429,8 +429,7 @@ private enum SFNTWrapper {
     }
 
     // CoreGraphics CGFont requires an OpenType SFNT container around bare PDF FontFile3 CFF streams.
-    static func wrapCFF(_ cff: Data, numGlyphs: Int, widths: [Int: UInt16]) -> Data? {
-        guard numGlyphs > 0, numGlyphs <= Int(UInt16.max) else { return nil }
+    static func wrapCFF(_ cff: Data, numGlyphs: Int, widths: [Int: UInt16]) -> Data {
         var head = Data(repeating: 0, count: 54)
         writeU32(&head, 0, 0x0001_0000)
         writeU32(&head, 12, 0x5F0F_3CF5)
