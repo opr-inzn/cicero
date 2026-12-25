@@ -591,6 +591,7 @@ struct ImportSheet: View {
         if summary.notedFamilies > 0 {
             lines.append(summary.notedFamilies == 1 ? String(localized: "1 family with a note from its comments.") : String(localized: "\(summary.notedFamilies.plain) families with notes from their comments."))
         }
+        if summary.historyChanged { lines.append(String(localized: "Activation history updated.")) }
         if lines.isEmpty { lines.append(String(localized: "Nothing new: Cicero has all of it from before.")) }
         if summary.notFound > 0 {
             let n = summary.notFound
