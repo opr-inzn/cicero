@@ -250,21 +250,24 @@ struct SyncSettings: View {
     @ViewBuilder private var libraryMenu: some View {
         if let library = model.data.fontLibrary {
             LabeledContent {
-                Menu {
-                    Toggle(SyncPlace.displayPath(library.path), isOn: .constant(true))
-                    ForEach(alternatives) { row in
-                        Button { join(row) } label: {
-                            Text(SyncPlace.displayPath(row.id))
-                            if !row.macs.isEmpty { Text(row.macs.listed()) }
-                        }.disabled(waiting)
+                let rows = alternatives
+                let name = SyncPlace.providerName(for: library.path) ?? library.url.lastPathComponent
+                let current = PullDownButton.Item(title: SyncPlace.displayPath(library.path), checked: true)
+                let others = rows.map { row in
+                    PullDownButton.Item(title: SyncPlace.displayPath(row.id), subtitle: row.macs.isEmpty ? nil : row.macs.listed(), enabled: !waiting)
+                }
+                let change = PullDownButton.Item(title: String(localized: "Another Folder"), enabled: !waiting && model.librarySettingsAvailable && problem != .folderMissing)
+                let reveal = PullDownButton.Item(title: String(localized: "Show in Finder"))
+                PullDownButton(title: name, items: [current] + others + [.divider, change, .divider, reveal]) { index in
+                    guard model.data.fontLibrary == library else { return }
+                    if rows.indices.contains(index - 1), !waiting {
+                        let row = rows[index - 1]
+                        if alternatives.contains(where: { $0.id == row.id }) { join(row) }
+                    } else if index == rows.count + 2, !waiting, problem != .folderMissing {
+                        model.afterExchange { changingLibrary = true }
+                    } else if index == rows.count + 4 {
+                        NSWorkspace.shared.activateFileViewerSelecting([library.url])
                     }
-                    Divider()
-                    Button("Another Folder") { model.afterExchange { changingLibrary = true } }
-                        .disabled(waiting || !model.librarySettingsAvailable || problem == .folderMissing)
-                    Divider()
-                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([library.url]) }
-                } label: {
-                    Text(SyncPlace.providerName(for: library.path) ?? setup.rows.first { $0.id == library.path }?.place.name ?? library.url.lastPathComponent)
                 }
                 .fixedSize()
                 .alert("Change Cicero’s Library?", isPresented: $changingLibrary) {
@@ -314,9 +317,6 @@ struct SyncSettings: View {
                 }
             }
             if let failure = model.sharedFailure { Section { Text(failure) } }
-        }
-        if model.data.smartSets.contains(where: { $0.leafRules.contains(where: { $0.field == .folder }) }) {
-            Section { Text("Smart Folder location rules may only work on the Mac that created them.") }
         }
         if flow.blocked, model.data.pendingShare?.paused != false {
             Section {
@@ -371,6 +371,11 @@ struct SyncSettings: View {
                 Text("Sync active fonts")
                 Text("Turn fonts on and off on this Mac when you change them on another Mac.")
             }.disabled(waiting)
+        } footer: {
+            if model.data.smartSets.contains(where: { $0.leafRules.contains(where: { $0.field == .folder }) }) {
+                Text("Smart Folder location rules may only work on the Mac that created them.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
         }
         Section("Macs") {
             LabeledContent {} label: {
