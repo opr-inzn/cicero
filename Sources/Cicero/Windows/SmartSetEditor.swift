@@ -241,10 +241,6 @@ private struct RuleRow: View {
         }
     }
 
-    private var folderOptions: [(id: String, title: String)] {
-        model.folderRuleOptions(including: rule.value)
-    }
-
     private var fields: [SmartRule.Field] {
         SmartRule.Field.offered.contains(rule.field) ? SmartRule.Field.offered : SmartRule.Field.offered + [rule.field]
     }
@@ -296,7 +292,7 @@ private struct RuleRow: View {
         case .set:
             options(setOptions, empty: String(localized: "No folders yet"))
         case .folder:
-            options(folderOptions, empty: String(localized: "No locations yet"))
+            options(model.folderRuleOptions(including: rule.value), empty: String(localized: "No locations yet"))
         case .status:
             options(SmartRuleValue.statuses.map { ($0, Self.statusTitle($0)) })
         case .kind:

@@ -206,7 +206,7 @@ final class SampleWidths {
     nonisolated private static func listRatio(_ samples: [Sample], known: [String: CGFloat], scriptSamples: ScriptSamples) async -> Measured? {
         let lanes = ProcessInfo.processInfo.activeProcessorCount
         let share = max(1, (samples.count + lanes - 1) / lanes)
-        let measured = await withTaskGroup(of: Lane?.self) { group -> Measured? in
+        return await withTaskGroup(of: Lane?.self) { group -> Measured? in
             for start in stride(from: 0, to: samples.count, by: share) {
                 let part = samples[start..<min(start + share, samples.count)]
                 group.addTask { widths(of: part, known: known, scriptSamples: scriptSamples) }
@@ -224,7 +224,6 @@ final class SampleWidths {
             }
             return Measured(ratio: widest(all), used: used, new: new)
         }
-        return measured
     }
 
     nonisolated private struct Lane: Sendable {

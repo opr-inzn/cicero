@@ -26,7 +26,7 @@ struct MainWindow: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { fitSidebar(width: $0) }
         .onChange(of: model.isInfoPresented) { fitSidebar(width: autoHide.windowWidth) }
         .onChange(of: SidebarRoom.shared.isCollapsed) { growWindow(sidebarCollapsed: $1) }
-        .searchable(text: searchText, tokens: searchTokens, placement: .toolbar, prompt: "Search", token: tokenLabel)
+        .searchable(text: searchText, tokens: searchTokens, placement: .toolbar, prompt: "Search", token: { Text($0.title) })
         .searchSuggestions { SearchSuggestions() }
         .searchFocused($isSearchFocused)
         .onSubmit(of: .search) {
@@ -163,10 +163,6 @@ struct MainWindow: View {
             case nil: break
             }
         }
-    }
-
-    private func tokenLabel(_ item: SearchItem) -> Text {
-        Text(item.title)
     }
 
     static func trashMessage(_ plan: TrashPlan) -> String {

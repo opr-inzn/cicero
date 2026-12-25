@@ -9,9 +9,7 @@ final class CommandRequests {
     private let support: URL
     private weak var model: AppModel?
     private var source: DispatchSourceFileSystemObject?
-    private var working = false
-
-    var isAnswering: Bool { working }
+    private(set) var isAnswering = false
 
     init(model: AppModel) {
         self.model = model
@@ -39,8 +37,8 @@ final class CommandRequests {
     }
 
     private func look() {
-        guard source != nil, !working, let taken = Requests.take(support: support) else { return }
-        working = true
+        guard source != nil, !isAnswering, let taken = Requests.take(support: support) else { return }
+        isAnswering = true
         let support = support
         let answering = Task { await answer(taken) }
         // On the main actor, so a Cicero that hangs stops telling the command it's still at work.
@@ -55,7 +53,7 @@ final class CommandRequests {
         Task {
             await answering.value
             beat.cancel()
-            working = false
+            isAnswering = false
             look()
         }
     }

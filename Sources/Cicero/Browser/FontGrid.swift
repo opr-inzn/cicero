@@ -89,7 +89,7 @@ struct FontGrid: View {
             : nil
         let fit = measure.fit(size: preview.size, ratio: ratio, restingTile: restingTile,
                               drawn: factor.map { GridScale.drawn(preview.size, factor: $0) } ?? preview.size)
-        let inputs = sampleInputs
+        let inputs = Self.sampleInputs(model: model, preview: preview)
         let pinned = model.similarFamilyID.flatMap { id in families.first?.id == id ? families.first : nil }
         let rowWidth = CGFloat(count) * (tile + Self.spacing) - Self.spacing
         let groups = FamilyGroup.groups(pinned == nil ? families[...] : families.dropFirst(), sort: model.shownSort)
@@ -145,8 +145,6 @@ struct FontGrid: View {
             .modifier(FamilyKeys(order: FamilyOrder(families), anchor: $anchor, proxy: proxy, layout: .grid(columns: count, groups: FamilyGroup.starts(groups)), pinned: pinned?.id))
         }
     }
-
-    private var sampleInputs: Int { Self.sampleInputs(model: model, preview: preview) }
 
     private var sampleText: String { Self.sampleText(preview) }
 

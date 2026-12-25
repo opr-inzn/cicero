@@ -324,7 +324,7 @@ private struct PreviewPaneItem: View {
             model.openFamilyID = family.id
             model.pageStyleID = style.id
         }
-        .contextMenu { StyleMenu(family: family, face: style, model: model) }
+        .contextMenu { StyleMenu(family: family, faces: [style], model: model) }
     }
 }
 

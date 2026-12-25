@@ -11,10 +11,6 @@ final class PromptWatcher {
         self.model = model
     }
 
-    func connect(openWindow: OpenWindowAction) {
-        self.openWindow = openWindow
-    }
-
     func start() {
         guard !isStarted else { return }
         isStarted = true

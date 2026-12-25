@@ -1310,14 +1310,10 @@ private final class PreviewFieldController {
         closeObserver = nil
     }
 
-    func resetCursor() {
-        lastSelection = nil
-    }
-
     func replace(_ text: Binding<String>, with sample: String) {
         if let field, field.currentEditor() != nil { field.window?.makeFirstResponder(nil) }
         let old = text.wrappedValue
-        resetCursor()
+        lastSelection = nil
         text.wrappedValue = sample
         // A popover window that lost its parent has an undo manager of its own, which would hide the steps left on the parent's.
         guard isOpen, let window = field?.window, window.parent != nil, let manager = window.undoManager else { return }

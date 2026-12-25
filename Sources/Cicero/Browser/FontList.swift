@@ -574,7 +574,7 @@ struct FontList: View {
                                         if targets.count > 1 {
                                             StyleMenu(styles: targets, model: model)
                                         } else {
-                                            StyleMenu(family: row.family, face: style, model: model)
+                                            StyleMenu(family: row.family, faces: [style], model: model)
                                         }
                                     }
                                     .styleDrag(grabbing: style, { selectedStyleTargets(including: SelectedStyle(familyID: row.id, faceID: style.id), in: families, or: (row.family, style)) }) { family, style in

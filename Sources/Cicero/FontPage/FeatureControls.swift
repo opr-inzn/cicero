@@ -75,10 +75,6 @@ private struct FeatureChoices {
         saved + search.filter { feature in !saved.contains { $0.feature == feature.feature } }
     }
 
-    private func chooseOverSearch(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) {
-        change(to: choosingOverSearch(choice, in: control, over: search))
-    }
-
     func hasEffect(in groups: [FontFeatureGroup]) -> Bool {
         let controls = groups.flatMap(\.controls)
         let search = self.search
@@ -96,7 +92,7 @@ private struct FeatureChoices {
     }
 
     func set(_ control: FontFeatureGroup.Control, on: Bool) {
-        if on { chooseOverSearch(control.choices[1], in: control) } else { toDefault(control) }
+        if on { change(to: choosingOverSearch(control.choices[1], in: control, over: search)) } else { toDefault(control) }
     }
 
     func chosen(_ control: FontFeatureGroup.Control) -> String { control.chosen(in: settings).id }

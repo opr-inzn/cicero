@@ -2380,10 +2380,6 @@ extension AppModel {
         data.sidebar.hidden.removeAll()
     }
 
-    func moveSidebarItems(_ source: IndexSet, to destination: Int, shown: [String], all: [String], in list: String) {
-        data.sidebar.move(source, to: destination, shown: shown, all: all, in: list)
-    }
-
     var hasSidebarOrder: Bool { !data.sidebar.order.isEmpty }
 
     func resetSidebarOrder() {

@@ -210,7 +210,7 @@ struct GeneralSettings: View {
     }
 
     private var updateStatus: String? {
-        if let switching = updates.switching { return switching.full }
+        if let switching = updates.switching { return switching }
         if let newer = updates.newer { return String(localized: "Cicero \(newer.version) is available.") }
         if let version = updates.readyVersion { return String(localized: "Cicero \(version) is ready to install.") }
         switch updates.status {

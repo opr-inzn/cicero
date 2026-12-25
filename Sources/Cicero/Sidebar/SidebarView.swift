@@ -327,7 +327,7 @@ private struct SidebarContent: View {
                     case .folders:
                         model.moveLocationRows(source, to: destination, shown: shownRows)
                     default:
-                        model.moveSidebarItems(source, to: destination, shown: shownRows.map(\.key), all: rows.map(\.key), in: list)
+                        model.data.sidebar.move(source, to: destination, shown: shownRows.map(\.key), all: rows.map(\.key), in: list)
                     }
                 }
             }
@@ -339,8 +339,8 @@ private struct SidebarContent: View {
         func move(_ dragged: String, onto target: String) {
             let keys = shownGroups.map { key($0.id) }
             guard let from = keys.firstIndex(of: key(dragged)), let to = keys.firstIndex(of: key(target)), from != to else { return }
-            model.moveSidebarItems([from], to: from < to ? to + 1 : to, shown: keys, all: groups.map { key($0.id) },
-                                   in: SidebarSection.characterSets.rawValue)
+            model.data.sidebar.move([from], to: from < to ? to + 1 : to, shown: keys, all: groups.map { key($0.id) },
+                                    in: SidebarSection.characterSets.rawValue)
         }
         return ForEach(shownGroups, id: \.id) { group in
             DisclosureGroup(isExpanded: Binding(
@@ -1572,11 +1572,6 @@ final class SidebarDrag {
 
     var draggedItems: [SidebarItem] { session == nil ? [] : rows.map(\.item) }
 
-    func afterDrop(_ change: @escaping ([SidebarItem]) -> Void) {
-        let items = draggedItems
-        afterDrag { change(items) }
-    }
-
     func afterDrag(_ change: @escaping () -> Void) {
         guard session != nil else { return change() }
         dropped = change
@@ -1641,7 +1636,8 @@ final class SidebarDrag {
         guard let proposal else { return false }
         let parent = proposal.parent
         let change = reparent
-        afterDrop { change($0, parent) }
+        let items = draggedItems
+        afterDrag { change(items, parent) }
         endReparent()
         return true
     }

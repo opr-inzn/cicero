@@ -115,7 +115,7 @@ struct CiceroCommands: Commands {
 
     var body: some Commands {
         // The menu bar's commands are made at launch and have these even while no window is open.
-        let _ = promptWatcher.connect(openWindow: openWindow)
+        let _ = promptWatcher.openWindow = openWindow
         let _ = updates.connect { openSettings() }
         // The actions read these, not the focused values of this copy of the menu, because SwiftUI can keep an earlier closure when a menu item's title and disabled state do not change.
         let _ = MenuTargets.shared.keep(focusSearch: focusSearch, fitColumns: fitColumnsToWindow, expandFamilies: expandFamilies, previewPane: previewPane, compareSize: compareSize, glyphTileSize: glyphTileSize, deselectOnPage: deselectOnPage)
