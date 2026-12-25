@@ -286,7 +286,7 @@ extension AppModel {
 }
 
 private extension LibrarySync.DiscardFailure {
-    var message: String {
+    nonisolated var message: String {
         switch self {
         case .choice, .eligibility: String(localized: "The choices changed. Check the versions again.")
         case .exchange, .revision: String(localized: "Wait for Cicero to sync and try again.")
