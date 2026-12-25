@@ -187,7 +187,13 @@ extension ActivationEngine {
         }
         guard let fontLibrary, fm.fileExists(atPath: fontLibrary.path) else {
             if shared { return ActivationResult(records: records, succeeded: 0, failed: [destination.path], message: String(localized: "Cicero’s Library is missing. Find it and try again.")) }
-            return ActivationResult(records: records, succeeded: 0, failed: [], message: String(localized: "Cicero’s Library moved to \(place)"))
+            if self.fontLibrary != nil { return ActivationResult(records: records, succeeded: 0, failed: [], message: "") }
+            guard Self.canStartLibrary(at: destination, folders: [], locations: locations),
+                  (try? fm.createDirectory(at: destination, withIntermediateDirectories: true)) != nil else {
+                return ActivationResult(records: records, succeeded: 0, failed: [destination.path],
+                                        message: String(localized: "Couldn’t move Cicero’s Library to \(place)"))
+            }
+            return ActivationResult(records: records, succeeded: 0, failed: [], message: "")
         }
         let copy = copy || (!shared && SyncPlace.isShared(fontLibrary, ownFile: ownSyncFile))
         let old = fontLibrary.path, new = destination.path
