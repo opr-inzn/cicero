@@ -3,7 +3,7 @@
 #   --install      also copies it to /Applications
 #   --debug        a debug build, for a quick look at a change: it compiles with less CPU and memory, but the app runs slower and
 #                  there are no debug symbols in build/dSYMs. Not for measuring speed, and never signed with SIGN_IDENTITY
-#   --no-cli       leaves out the cicero command and the packages only it needs, to compile less. Never with SIGN_IDENTITY
+#   --no-cli       leaves out the cicero command and the packages only it needs, to compile less. Never with SIGN_IDENTITY or --install
 #   SIGN_IDENTITY  codesigning identity (default: ad-hoc "-"). A real identity also enables the hardened runtime
 #                  and a secure timestamp, as notarization needs. An ad-hoc build is a dev build (-D CICERO_DEV):
 #                  there the Delete key neither deactivates nor moves fonts to the Trash. A dev build is signed with the
@@ -33,6 +33,11 @@ if [[ $CONFIGURATION == debug && ( "${SIGN_IDENTITY:--}" != "-" || "${MEASURE:-}
 fi
 if [[ -z "$CLI" && "${SIGN_IDENTITY:--}" != "-" ]]; then
     echo "A build for users has the cicero command: no --no-cli with SIGN_IDENTITY" >&2
+    exit 64
+fi
+
+if [[ -z "$CLI" && -n "$INSTALL" ]]; then
+    echo "The installed app needs the cicero command, which Terminal and agent apps start from it: no --no-cli with --install" >&2
     exit 64
 fi
 
