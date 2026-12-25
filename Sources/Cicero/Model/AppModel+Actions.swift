@@ -720,6 +720,27 @@ extension AppModel {
         var first: String?
     }
 
+    func firstLibraryFolder(_ proposed: URL, folders: [WatchedFolder]) async -> URL? {
+        let locations = locations
+        if await Task.detached(operation: {
+            ActivationEngine.canStartLibrary(at: proposed, folders: folders, locations: locations)
+        }).value { return proposed }
+        guard !Task.isCancelled else { return nil }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = String(localized: "Choose")
+        panel.message = String(localized: "Choose an empty folder for Cicero’s Library. Your existing folders will stay as they are.")
+        let checker = FontLibraryFolderCheck { url in
+            ActivationEngine.canStartLibrary(at: url, folders: folders, locations: locations) ? nil
+                : String(localized: "Choose an empty folder outside your locations.")
+        }
+        panel.delegate = checker
+        defer { withExtendedLifetime(checker) {} }
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
     func prepareLibraryForImport(_ files: [String], bulk: Bool = false, plan: ActivationEngine.CopyPlan? = nil,
                                  proposedFolder: URL? = nil) async -> ImportStart? {
         var start = ImportStart(engine: incomingEngine, plan: plan)
@@ -728,26 +749,8 @@ extension AppModel {
         }
         guard data.fontLibrary == nil, !files.isEmpty else { return start }
         let folders = data.scannedFolders(), locations = locations
-        let proposed = proposedFolder ?? URL(fileURLWithPath: data.fontLibraryPath, isDirectory: true)
-        var destination = proposed
-        if !(await Task.detached(operation: {
-            ActivationEngine.canStartLibrary(at: proposed, folders: folders, locations: locations)
-        }).value) {
-            let panel = NSOpenPanel()
-            panel.canChooseDirectories = true
-            panel.canChooseFiles = false
-            panel.canCreateDirectories = true
-            panel.prompt = String(localized: "Choose")
-            panel.message = String(localized: "Choose an empty folder for Cicero’s Library. Your existing folders will stay as they are.")
-            let checker = FontLibraryFolderCheck { url in
-                ActivationEngine.canStartLibrary(at: url, folders: folders, locations: locations) ? nil
-                    : String(localized: "Choose an empty folder outside your locations.")
-            }
-            panel.delegate = checker
-            defer { withExtendedLifetime(checker) {} }
-            guard panel.runModal() == .OK, let url = panel.url else { return nil }
-            destination = url
-        }
+        let proposed = proposedFolder ?? incomingEngine.fontLibrary ?? locations.defaultFontLibrary
+        guard let destination = await firstLibraryFolder(proposed, folders: folders) else { return nil }
         func canContinue() -> Bool {
             guard !Task.isCancelled else { return false }
             guard !syncBusy, data.fontLibrary == nil else {

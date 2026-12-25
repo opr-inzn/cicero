@@ -15,7 +15,8 @@ extension AppModel {
 
     func transfer(_ paths: Set<String>, intoLibrary: Bool, destination: URL? = nil, approvedRoot: String? = nil, returning: [String: String] = [:]) async -> Bool {
         guard syncReady, !syncBusy, !isWorking, startJob(.movingFonts) else { return false }
-        let root = data.fontLibraryPath
+        let root = data.fontLibrary?.url
+        let firstMove = intoLibrary && root == nil && destination == nil
         var succeeded = false
         transferProgress = WorkProgress(done: 0, total: 1)
         transferCancelled = false
@@ -25,16 +26,28 @@ extension AppModel {
             endJob(.movingFonts)
         }
         await enqueued { model in
-            guard await model.prepareActivation() else { return }
+            var target = destination
+            if firstMove {
+                let proposed = model.incomingEngine.fontLibrary ?? model.locations.defaultFontLibrary
+                guard let folder = await model.firstLibraryFolder(proposed, folders: model.data.scannedFolders()) else { return }
+                target = folder
+            }
+            guard !model.transferCancelled, await model.prepareActivation() else { return }
             if destination == nil, !(await model.sharingStillMatches(approvedRoot)) { return model.sharingChanged() }
+            guard model.data.fontLibrary?.url == root else { return model.sharingChanged() }
             var engine = model.engine
             var records = model.data.records
             let active = model.library.activePaths.union(records.inPlace)
             do {
-                if let destination {
-                    let old = root.isEmpty ? model.locations.defaultFontLibrary : URL(fileURLWithPath: root, isDirectory: true)
-                    engine.fontLibrary = old
-                    if old.path != destination.path {
+                if let destination = target {
+                    if root == nil {
+                        let folders = model.data.scannedFolders(), locations = model.locations
+                        guard await Task.detached(operation: {
+                            ActivationEngine.canStartLibrary(at: destination, folders: folders, locations: locations)
+                        }).value, model.data.fontLibrary == nil, model.data.scannedFolders() == folders else {
+                            return model.showToast(String(localized: "Choose an empty folder outside your locations."))
+                        }
+                    } else if let old = root, old.path != destination.path {
                         engine.ownSyncFile = await model.sync.service?.ownFile(in: old)
                         let moved = await engine.moveFontLibrary(to: destination, records: records)
                         guard moved.failed.isEmpty else { throw CocoaError(.fileWriteUnknown) }
@@ -62,8 +75,7 @@ extension AppModel {
                 model.transferTask = nil
                 model.transferProgress = nil
                 var changed = model.data
-                if let destination {
-                    if let location = changed.takeBackFontLibrary() { model.deselect { $0 == .folder(location.id) } }
+                if let destination = target {
                     changed.fontLibraryPath = destination.path
                     changed.installsIntoFontLibrary = true
                 }
@@ -91,8 +103,8 @@ extension AppModel {
                 }
                 succeeded = true
             } catch {
-                if await engine.finishTransfer(records: model.data.records), destination != nil, engine.hasLibraryMove {
-                    _ = await engine.finishLibraryMove(libraryPath: root, records: model.data.records)
+                if await engine.finishTransfer(records: model.data.records), destination != nil, let root, engine.hasLibraryMove {
+                    _ = await engine.finishLibraryMove(libraryPath: root.path, records: model.data.records)
                 }
                 if (error as? CocoaError)?.code == .fileWriteNoPermission,
                    let path = (error as NSError).userInfo[NSFilePathErrorKey] as? String, paths.contains(path) {
