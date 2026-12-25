@@ -11,6 +11,7 @@ struct SidebarView: View {
     @State private var highlight = SidebarHighlight()
     @State private var drag = SidebarDrag()
     @State private var fit = SidebarFit()
+    @State private var moreBelow = false
 
     var body: some View {
         let indicator = model.syncIndicator
@@ -38,7 +39,19 @@ struct SidebarView: View {
         }
         VStack(spacing: 0) {
             if let indicator {
-                rows.clipped()
+                rows
+                    .onScrollGeometryChange(for: Bool.self) {
+                        $0.contentSize.height + $0.contentInsets.bottom > $0.contentOffset.y + $0.containerSize.height + 0.5
+                    } action: { moreBelow = $1 }
+                    .mask {
+                        VStack(spacing: 0) {
+                            Color.black
+                            if moreBelow {
+                                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                                    .frame(height: 14)
+                            }
+                        }
+                    }
                 ZStack(alignment: .bottom) {
                     SidebarSyncButton(state: indicator)
                         .padding(.vertical, 8)
