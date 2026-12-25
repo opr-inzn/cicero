@@ -655,6 +655,7 @@ final class AppModel {
             } else { model.engine.clearTransfer(&model.data.records) }
             if reassembling { await model.engine.finishLibraryMove(libraryPath: model.data.fontLibraryPath, records: model.data.records) }
             model.data.records = await model.engine.reconcileTemporary(model.data.records)
+            model.engine.clearTemporaryCopies(model.data)
             if renaming { await model.moveFormerInactiveFolders() }
             await model.engine.finishInterruptedImports()
             var settled = false
@@ -745,6 +746,7 @@ final class AppModel {
         if !store.isReadOnly {
             if let departure = data.departure { engine.endDepartingFonts(departure) }
             data.records = engine.endUntilQuit(data.records)
+            engine.clearTemporaryCopies(data)
         }
         #if CICERO_MEASURE
         measuring.end(detail: "\(untilQuit) files")

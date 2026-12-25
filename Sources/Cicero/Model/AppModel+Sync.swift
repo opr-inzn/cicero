@@ -440,9 +440,11 @@ extension AppModel: SyncHost {
         catch { return }
         guard saved.records == data.records, saved.fontLibraryPath == data.fontLibraryPath,
               saved.departure == data.departure, officeAvailable else { return }
+        appSets.relocate(saved.departure, to: next.records)
         data.applyRemoval(next)
         guard await saveSync(), next.departure?.finished == true, await sync.finishRemoval(root) else { return }
         data.departure = nil
+        engine.clearTemporaryCopies(data)
         UserDefaults.standard.removeObject(forKey: "sync.hasRecord")
         UserDefaults.standard.removeObject(forKey: "sync.lastExchange")
         if let offer = next.departure?.offer {

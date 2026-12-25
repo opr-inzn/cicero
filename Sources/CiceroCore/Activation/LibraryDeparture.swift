@@ -9,6 +9,9 @@ public struct LibraryDeparture: Codable, Equatable, Sendable {
     let roots: Set<String>
     let records: ActivationRecords
     var destinations: [String: URL]
+    public var linkedPaths: [String: String] {
+        destinations.compactMapValues { $0.path }.filter { records.temporary[$0.key]?.scope == .whileAppsRun }
+    }
     public let offer: JoinOffer?
     public fileprivate(set) var finished = false
 }
@@ -124,6 +127,22 @@ extension ActivationEngine {
         }
         guard Self.isIdenticalCopy(source.path, of: target.path), UserDataStore.syncDirectory(folder) else {
             throw CocoaError(.fileWriteUnknown)
+        }
+    }
+
+    public func isTemporaryCopy(_ path: String) -> Bool {
+        Self.url(path).deletingLastPathComponent().path == locations.support.appendingPathComponent("Temporary Fonts").path
+    }
+
+    public func clearTemporaryCopies(_ data: UserData) {
+        let folder = locations.support.appendingPathComponent("Temporary Fonts")
+        guard data.departure == nil, (try? folder.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
+              let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
+        for name in names {
+            let path = folder.appendingPathComponent(name).path
+            guard data.records.temporary[path] == nil, !data.records.inPlace.contains(path),
+                  SharedFontStamp.Attributes(path) != nil, !isOn(path) else { continue }
+            try? FileManager.default.removeItem(atPath: path)
         }
     }
 
