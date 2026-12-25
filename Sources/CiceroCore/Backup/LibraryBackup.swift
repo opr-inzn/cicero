@@ -578,11 +578,14 @@ enum Archive {
     }
 }
 
-private extension UserData {
+extension UserData {
     var forBackup: Self {
         var copy = self
         copy.pendingShare = nil
         copy.shareLocation = nil
+        copy.syncCommit = nil
+        copy.tagRenames = nil
+        copy.records.sharedActivations = [:]
         copy.records.copiedSources = records.inPlace.intersection(records.office.keys)
         copy.records.office = [:]
         copy.records.transfer = nil
