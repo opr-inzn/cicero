@@ -652,20 +652,15 @@ extension ActivationEngine {
             }
         }
         guard !stages.isEmpty else { return }
-        let sizes = Set(stages.keys.compactMap { SharedFontStamp.Attributes($0.path)?.size })
-        var visible = [Data: String]()
-        for root in roots {
-            guard let files = fm.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { continue }
-            for case let file as URL in files where FontFormat.isFontFile(file.path) {
-                guard let attributes = SharedFontStamp.Attributes(file.path), sizes.contains(attributes.size),
-                      let stamp = SharedFontStamp(file.path) else { continue }
-                visible[stamp.digest] = file.path
-            }
-        }
+        let shared = fontLibrary.flatMap { SyncPlace.isShared($0, ownFile: nil) ? $0 : nil }
+        let cutoff = Int64(Date().addingTimeInterval(-86400).timeIntervalSince1970) * 1_000_000_000
         for (stage, ext) in stages {
-            guard let stamp = SharedFontStamp(stage.path), !hasTransfer else { continue }
-            if let source = visible[stamp.digest], Self.isIdenticalCopy(source, of: stage.path),
-               SharedFontStamp.Attributes(stage.path) == stamp.attributes {
+            guard let attributes = SharedFontStamp.Attributes(stage.path),
+                  shared?.path != stage.deletingLastPathComponent().path || attributes.changed < cutoff,
+                  let stamp = SharedFontStamp(stage.path), stamp.attributes == attributes, !hasTransfer else { continue }
+            if let source = OfficeCopy.recover(stage.path, support: locations.support)?.origin?.path,
+               roots.contains(where: { source.hasPrefix($0.path + "/") && LibraryScanner.isListed(source, in: $0, includingHidden: false) }),
+               Self.isIdenticalCopy(source, of: stage.path), SharedFontStamp.Attributes(stage.path) == stamp.attributes {
                 try? fm.removeItem(at: stage)
             } else {
                 let title = (FontFileReader.faces(atPath: stage.path).first?.postScriptName ?? "Font").replacingOccurrences(of: "/", with: "-")
