@@ -44,6 +44,24 @@ struct GeneralSettings: View {
                 }
                 .pickerStyle(.segmented)
                 .formRowCentered()
+                LabeledContent {
+                    PopUpPicker(options: [(title: String(localized: "Hide Menu Bar Icon"), value: "dock"), (title: String(localized: "Hide Dock Icon"), value: "menuBar"), (title: String(localized: "Show Both"), value: "both")], selection: Binding(
+                        get: { !showsDockIcon ? "menuBar" : showsMenuBarIcon ? "both" : "dock" },
+                        set: { showsDockIcon = $0 != "menuBar"; showsMenuBarIcon = $0 == "both" }
+                    ))
+                } label: {
+                    Text("Dock and menu bar")
+                }
+                .formRowCentered()
+                Toggle(isOn: Binding(
+                    get: { opensAtLogin },
+                    set: { loginItem = LoginItem.set($0, model: model) }
+                )) {
+                    Text("Open at login")
+                    Text(loginItem == .requiresApproval
+                        ? "Allow Cicero in System Settings → General → Login Items & Extensions."
+                        : "App folders activate fonts only while Cicero is open.")
+                }
             }
             Section("Installation") {
                 Toggle(isOn: Binding(get: { model.data.installsIntoFontLibrary }, set: { model.setInstallsIntoFontLibrary($0) })) {
@@ -87,24 +105,6 @@ struct GeneralSettings: View {
                 .formRowCentered()
             }
             Section("Activation") {
-                Toggle(isOn: Binding(
-                    get: { opensAtLogin },
-                    set: { loginItem = LoginItem.set($0, model: model) }
-                )) {
-                    Text("Open at login")
-                    Text(loginItem == .requiresApproval
-                        ? "Allow Cicero in System Settings → General → Login Items & Extensions."
-                        : "App folders activate fonts only while Cicero is open.")
-                }
-                LabeledContent {
-                    PopUpPicker(options: [(title: String(localized: "Hide Menu Bar Icon"), value: "dock"), (title: String(localized: "Hide Dock Icon"), value: "menuBar"), (title: String(localized: "Show Both"), value: "both")], selection: Binding(
-                        get: { !showsDockIcon ? "menuBar" : showsMenuBarIcon ? "both" : "dock" },
-                        set: { showsDockIcon = $0 != "menuBar"; showsMenuBarIcon = $0 == "both" }
-                    ))
-                } label: {
-                    Text("Dock and menu bar")
-                }
-                .formRowCentered()
                 LabeledContent {
                     PopUpPicker(options: [(title: String(localized: "Permanent"), value: false), (title: String(localized: "Temporary Activation", defaultValue: "Temporary"), value: true)],
                                 selection: $model.data.activatesTemporarily)
