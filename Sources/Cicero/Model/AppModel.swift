@@ -90,7 +90,9 @@ final class AppModel {
     var activeSync = true
     var activePrompt = [ActiveFont]()
     @ObservationIgnored var heldActive = Set<ActiveFont>()
-    @ObservationIgnored var checkingActive = false
+    @ObservationIgnored var activeChecks = 0
+    @ObservationIgnored var activeCheckAgain = false
+    @ObservationIgnored var activeRetryOff = false
     @ObservationIgnored var hasActiveChanges = false
     @ObservationIgnored var blockedActiveOff = false
     @ObservationIgnored var pendingOffStyles = Set<String>()

@@ -11,12 +11,14 @@ struct SyncSettings: View {
         let root: String?
         let sharing: Bool
         let on: Bool
+        let frozen: Bool
         let ready: Bool
     }
 
     private struct Search: Equatable {
         let picks: Int
         let on: Bool
+        let frozen: Bool
         let ready: Bool
     }
 
@@ -54,6 +56,21 @@ struct SyncSettings: View {
                         else { Text("You can close this window and keep working.") }
                     }
                     if let p = model.transferProgress { ProgressView(value: Double(p.done), total: Double(max(1, p.total))) }
+                }
+            } else if model.libraryCopy != nil {
+                Section {
+                    LabeledContent {
+                        Button("Cancel") { model.cancelLibraryCopy() }
+                    } label: {
+                        Text("Sync across Macs")
+                        if let p = model.copyProgress {
+                            if p.total > 0 {
+                                if model.copyingFonts { Text("Copying fonts: \(p.done.plain) of \(p.total.plain)") }
+                                else { Text("Downloading fonts: \(p.done.plain) of \(p.total.plain)") }
+                                ProgressView(value: Double(p.done), total: Double(p.total))
+                            } else { ProgressView().controlSize(.small) }
+                        }
+                    }
                 }
             } else if flow.frozen {
                 Section {
@@ -99,10 +116,10 @@ struct SyncSettings: View {
                 .id(question.id)
                 .interactiveDismissDisabled()
         }
-        .task(id: Count(fingerprint: model.library.fingerprint, root: model.sharedRoot, sharing: model.data.pendingShare != nil, on: flow.on, ready: model.syncReady && model.hasScanned)) {
+        .task(id: Count(fingerprint: model.library.fingerprint, root: model.sharedRoot, sharing: model.data.pendingShare != nil, on: flow.on, frozen: flow.frozen, ready: model.syncReady && model.hasScanned)) {
             if !flow.frozen && model.syncReady && model.hasScanned && model.data.pendingShare == nil { await setup.countFonts(model) }
         }
-        .task(id: Search(picks: setup.picks, on: flow.on, ready: model.syncReady && setup.working == nil && model.waitingForLibrary == nil)) {
+        .task(id: Search(picks: setup.picks, on: flow.on, frozen: flow.frozen, ready: model.syncReady && setup.working == nil && model.waitingForLibrary == nil)) {
             guard model.syncReady, setup.working == nil, model.waitingForLibrary == nil else { return }
             var quick = false
             while !Task.isCancelled {
@@ -229,20 +246,10 @@ struct SyncSettings: View {
     @ViewBuilder private var connected: some View {
         Section {
             LabeledContent {
-                if model.libraryCopy != nil {
-                    Button("Cancel") { model.cancelLibraryCopy() }
-                } else {
-                    Button("Turn Off") { model.afterExchange { model.turnOffSync() } }.disabled(waiting)
-                }
+                Button("Turn Off") { model.afterExchange { model.turnOffSync() } }.disabled(waiting)
             } label: {
                 Text("Sync across Macs")
-                if let p = model.copyProgress {
-                    if p.total > 0 {
-                        if model.copyingFonts { Text("Copying fonts: \(p.done.plain) of \(p.total.plain)") }
-                        else { Text("Downloading fonts: \(p.done.plain) of \(p.total.plain)") }
-                        ProgressView(value: Double(p.done), total: Double(p.total))
-                    } else { ProgressView().controlSize(.small) }
-                } else if problem == nil {
+                if problem == nil {
                     let state = model.syncIndicator ?? .waiting
                     Text(state == .synced ? model.syncDetail ?? state.title(in: model.data.fontLibraryPath) : state.title(in: model.data.fontLibraryPath))
                     if !model.failedRegistrations.isEmpty {
@@ -291,7 +298,10 @@ struct SyncSettings: View {
                     Button { model.followActive(dismiss: true) } label: { Image(systemName: "xmark") }
                 } label: {
                     Text("New active fonts")
-                    Text("\(ActiveFont.families(model.activePrompt).plain) fonts were turned on on \(model.activeSender(model.activePrompt)).")
+                    let count = ActiveFont.families(model.activePrompt)
+                    let sender = model.activeSender(model.activePrompt)
+                    if count == 1 { Text("1 font was turned on on \(sender).") }
+                    else { Text("\(count.plain) fonts were turned on on \(sender).") }
                 }.disabled(waiting)
             }
         }

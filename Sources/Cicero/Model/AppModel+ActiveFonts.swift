@@ -40,10 +40,23 @@ extension AppModel {
     }
 
     func followActive(approved: Bool = false, dismiss: Bool = false, retryOff: Bool = false) {
-        guard syncOn, activeSync, scannedShared, !checkingActive || dismiss || approved, let root = sharedRoot, let service = sync.service else { return }
+        guard syncOn, activeSync, scannedShared, let root = sharedRoot, let service = sync.service else { return }
+        if activeChecks > 0 && !dismiss && !approved {
+            activeCheckAgain = true
+            activeRetryOff = activeRetryOff || retryOff
+            return
+        }
         let answer = activePrompt
-        checkingActive = enqueue { model in
-            defer { model.checkingActive = false }
+        let queued = enqueue { model in
+            defer {
+                model.activeChecks -= 1
+                if model.activeChecks == 0 && model.activeCheckAgain {
+                    let retry = model.activeRetryOff
+                    model.activeCheckAgain = false
+                    model.activeRetryOff = false
+                    model.followActive(retryOff: retry)
+                }
+            }
             let changes = await service.activeChanges
             guard model.syncOn, model.activeSync, model.sharedRoot == root else { return }
             if dismiss {
@@ -104,17 +117,20 @@ extension AppModel {
                         continue
                     }
                     let before = model.data.records
-                    model.heldActive.formUnion(item.edits)
                     let result = await model.engine.releaseActive(item.path, records: before)
-                    guard model.data.records == before else { break }
+                    guard model.data.records == before else {
+                        model.checkedActive = []
+                        model.activeCheckAgain = true
+                        break
+                    }
+                    model.heldActive.formUnion(item.edits)
                     model.data.records = result.records
                     if result.records != before, !(await model.saveSync()) { return }
                     if result.confirmedOff.contains(item.path) { applied.append(item) }
-                    else { model.heldActive.subtract(item.edits) }
                 }
             }
             model.activeScan = scan
-            model.checkedActive = Set(pending)
+            model.checkedActive = model.activeCheckAgain ? [] : Set(pending)
             if !applied.isEmpty {
                 done += applied.flatMap(\.edits)
                 model.rescanQuietly()
@@ -139,5 +155,6 @@ extension AppModel {
                 else { model.heldActive.formUnion(done) }
             }
         }
+        if queued { activeChecks += 1 }
     }
 }
