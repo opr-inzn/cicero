@@ -46,6 +46,7 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         }
     }
     public var leftOut: Set<String> { skipped ?? [] }
+    public var unmatched: Set<String> { paths.subtracting(matches.keys) }
     public var matchedPaths: Set<String> { Set(matches.values) }
     public var needed: Set<String> { downloads ?? [] }
     public var maximumTrash: Int { paths.subtracting(active).count }

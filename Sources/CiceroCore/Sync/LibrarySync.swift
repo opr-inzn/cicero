@@ -251,7 +251,7 @@ public actor LibrarySync {
         switch SyncStore.load(for: data, support: support) {
         case .none:
             if isWhole { returning = SyncStore.history(support) }
-            _ = returning?.session.checkHardware(hardware)
+            if returning?.session.checkHardware(hardware) == true { returning?.released = nil }
             unreadableHistory = returning == nil && SyncStore.hasHistory(support)
             (stored, status) = (nil, expectsRecord ? .problem(.needsJoin) : .off)
         case .damaged:
@@ -261,7 +261,7 @@ public actor LibrarySync {
         case .session(_, var stored):
             if let notice = stored.removalNotice {
                 if isWhole && stored.needsJoin {
-                    _ = stored.session.checkHardware(hardware)
+                    if stored.session.checkHardware(hardware) { stored.released = nil }
                     returning = stored
                 }
                 missingOnRemoval = stored.missingOnRemoval ?? 0
@@ -269,7 +269,7 @@ public actor LibrarySync {
                 (self.stored, status) = (nil, .off)
                 return
             }
-            if stored.session.checkHardware(hardware) { isSaved = false }
+            if stored.session.checkHardware(hardware) { stored.released = nil; isSaved = false }
             if !isWhole { (stored.needsJoin, isSaved) = (true, false) }
             self.stored = stored
             if !stored.needsJoin {
@@ -1136,7 +1136,16 @@ extension LibrarySync {
         return isSaved ? removalRoot : nil
     }
 
-    public func finishRemoval(_ root: String, missing: Int = 0) -> Bool {
+    public var released: [OfficeCopy]? { enabled && before == nil ? stored?.released : nil }
+
+    public func reclaimed(_ copies: [OfficeCopy], root: String) {
+        guard released == copies, stored?.lastFolder == root else { return }
+        stored?.released = nil
+        isSaved = false
+        save()
+    }
+
+    public func finishRemoval(_ root: String, missing: Int = 0, released: [OfficeCopy]? = nil) -> Bool {
         guard root == removalRoot, isSaved, before == nil, let stored = self.stored else { return false }
         var history = StoredSync(library: stored.library, session: stored.session)
         history.session.leave()
@@ -1144,6 +1153,7 @@ extension LibrarySync {
         history.isOn = false
         history.needsJoin = true
         history.removalNotice = true
+        history.released = released
         history.missingOnRemoval = missing
         missingOnRemoval = missing
         guard SyncStore.save(history, support: support) else { return false }

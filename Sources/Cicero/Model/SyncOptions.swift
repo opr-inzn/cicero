@@ -77,7 +77,7 @@ import CiceroCore
             let (offer, failed) = await model.shareOffer(root: root, old: earlier, id: id)
             let support = model.locations.support
             if let offer { Task.detached { offer.forgetCache(in: support) } }
-            let paths = offer?.paths ?? [], former = offer?.former
+            let paths = offer?.unmatched ?? [], former = offer?.former
             guard !Task.isCancelled, model.syncOn, model.data.fontLibrary?.url == root,
                   model.earlierLibrary == earlier, model.library.fingerprint == fingerprint else { return }
             let prefix = model.locations.userFonts.path + "/"

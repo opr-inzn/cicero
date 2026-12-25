@@ -286,6 +286,7 @@ extension UserData {
 
     private func recordExchange() {
         let date = Date()
+        if let lastExchange, Calendar.current.isDate(lastExchange, equalTo: date, toGranularity: .minute) { return }
         lastExchange = date
         didUpload?(date)
     }
@@ -421,8 +422,8 @@ extension UserData {
     public private(set) var removalNotice = false
     public private(set) var missingOnRemoval = 0
 
-    public func finishRemoval(_ root: String, missing: Int = 0) async -> Bool {
-        guard removing, await service?.finishRemoval(root, missing: missing) == true else { return false }
+    public func finishRemoval(_ root: String, missing: Int = 0, released: [OfficeCopy]? = nil) async -> Bool {
+        guard removing, await service?.finishRemoval(root, missing: missing, released: released) == true else { return false }
         missingOnRemoval = missing
         removing = false
         removalNotice = true
@@ -626,7 +627,10 @@ extension UserData {
                     blocked = true
                     await service.discard()
                 } else if !(await apply(data, basedOn: current, to: host, revision: version, service: service)) { return }
-                else if !exchange.recovered && next == .on { recordExchange() }
+            }
+            if next == .on, !exchange.recovered, !exchange.deferred, exchange.damaged.isEmpty, !blocked,
+               exchange.data != nil {
+                recordExchange()
             }
             if checking {
                 checked = next == .on && exchange.damaged.isEmpty && !exchange.deferred && !exchange.recovered && !blocked
@@ -642,7 +646,12 @@ extension UserData {
                 if exchange.recovered { retry = true }
                 else if let file = await service.uploadFile(in: url), version == revision {
                     let id = await service.pendingUpload
-                    if version == revision { checkUpload(file, host: host, library: url, version: version, wrote: exchange.wrote, uploadID: id) }
+                    if version == revision {
+                        if !exchange.wrote, !exchange.deferred, !blocked, exchange.damaged.isEmpty, id == nil || id == acceptedUpload {
+                            recordExchange()
+                        }
+                        checkUpload(file, host: host, library: url, version: version, wrote: exchange.wrote, uploadID: id)
+                    }
                 }
                 if revision == version { edited = nil }
                 deletion = nil

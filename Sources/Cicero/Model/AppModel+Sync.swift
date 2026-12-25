@@ -457,7 +457,7 @@ extension AppModel: SyncHost {
               officeAvailable else { return }
         appSets.relocate(data.departure, to: next.records)
         data.applyRemoval(next)
-        guard await saveSync(), next.departure?.finished == true, await sync.finishRemoval(root, missing: next.departure?.missing ?? 0) else { return }
+        guard await saveSync(), next.departure?.finished == true, await sync.finishRemoval(root, missing: next.departure?.missing ?? 0, released: next.departure?.released) else { return }
         data.departure = nil
         engine.clearTemporaryCopies(data)
         UserDefaults.standard.removeObject(forKey: "sync.hasRecord")
@@ -638,6 +638,20 @@ extension AppModel: SyncHost {
         if action != .exchange, sync.question == nil { discardShareOffer() }
         if sync.removing { scheduleRemoval() }
         else if wasOn && !syncOn { data.pendingShare = nil }
+        if syncOn, let service = sync.service, let root = data.fontLibrary?.url, let copies = await service.released {
+            await enqueued { model in
+                guard model.syncOn, !model.sync.removing, model.data.fontLibrary?.url == root,
+                      await service.released == copies else { return }
+                let records = model.data.records
+                let next = await model.engine.reclaim(copies, in: root, records: records)
+                guard model.syncOn, !model.sync.removing, model.data.fontLibrary?.url == root, model.data.records == records else { return }
+                if next != records {
+                    model.data.records = next
+                    model.rescanQuietly()
+                }
+                if await model.saveSync() { await service.reclaimed(copies, root: root.path) }
+            }
+        }
         if syncOn { resumeShare() }
         if action == .exchange, syncOn, !syncBusy, !sync.retry, !sync.blocked, syncStatus == .on {
             lastSyncCheck = .now

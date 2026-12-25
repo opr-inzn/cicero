@@ -9,6 +9,7 @@ public struct LibraryDeparture: Codable, Equatable, Sendable {
     let roots: Set<String>
     let records: ActivationRecords
     var destinations: [String: URL]
+    public fileprivate(set) var released: [OfficeCopy]?
     var expected: [String: Data]?
     var verified: [String: OfficeCopy]?
     public fileprivate(set) var missing: Int?
@@ -54,6 +55,11 @@ extension ActivationEngine {
             (pending.office[path]?.digest ?? SharedFontStamp(path)?.digest).map { (path, $0) }
         })
         result.departure = LibraryDeparture(roots: roots, records: pending, destinations: destinations, expected: expected, offer: data.pendingShare)
+        let released = pending.office.compactMap { path, copy -> OfficeCopy? in
+            guard shared(path), copy.origin != nil, copy.owns(copy.path, in: locations.userFonts) else { return nil }
+            return copy
+        }
+        if !released.isEmpty { result.departure?.released = released }
         records.transfer = nil
         records.office = records.office.filter { !shared($0.key) }
         records.inPlace = records.inPlace.filter { !shared($0) }
@@ -147,6 +153,25 @@ extension ActivationEngine {
         guard pending.isEmpty else { throw LibraryDeparture.Incomplete(data: result) }
         result.departure?.finished = true
         return result
+    }
+
+    @concurrent public func reclaim(_ released: [OfficeCopy], in root: URL, records: ActivationRecords) async -> ActivationRecords {
+        var next = records
+        let paths = Set(released.map(\.path))
+        guard let offer = try? JoinOffer(paths: paths, former: nil, root: root, active: paths) else { return records }
+        var taken = Set(records.office.values.map(\.path))
+        for copy in released {
+            let path = copy.path
+            guard let source = offer.matches[path], next.office[source] == nil, !taken.contains(path),
+                  !next.temporary.keys.contains(source), !next.temporary.keys.contains(path),
+                  registrar.isActive(Self.url(path), scope: .persistent),
+                  let restored = copy.reclaim(source: source, locations: locations) else { continue }
+            taken.insert(path)
+            next.inPlace.remove(path)
+            next.inPlace.insert(source)
+            next.office[source] = restored
+        }
+        return next
     }
 
     private func keepCopy(_ source: URL, at target: URL) throws {
