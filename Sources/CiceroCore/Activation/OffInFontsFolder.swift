@@ -542,12 +542,39 @@ extension ActivationEngine {
         recoverStagingLeftovers()
     }
 
+    private func turningOffEntries(in list: URL) -> [TurningOffEntry]? {
+        guard let data = try? Data(contentsOf: list) else { return nil }
+        if let entries = try? JSONDecoder().decode([TurningOffEntry].self, from: data) { return entries }
+        guard let paths = try? JSONDecoder().decode([String].self, from: data) else { return nil }
+        var entries = [TurningOffEntry]()
+        for path in Set(paths) where isInsideFontsFolder(path) {
+            var info = stat()
+            if lstat(path, &info) != 0 && errno == ENOENT { continue }
+            guard let entry = TurningOffEntry.capture(path) else { return nil }
+            entries.append(entry)
+        }
+        guard (try? noteTurningOff(entries, in: list)) != nil else { return nil }
+        return entries
+    }
+
+    func pendingTurnOffs(_ paths: Set<String>) async -> Set<String> {
+        var pending = Set<String>()
+        for list in turningOffLists {
+            guard let entries = turningOffEntries(in: list) else { continue }
+            for entry in entries where paths.contains(entry.path) && isInsideFontsFolder(entry.path) {
+                if entry.diskMatch() == .matches { pending.insert(entry.path) }
+            }
+        }
+        let done = listedOff(Array(pending)).filter { !registrar.isActive(Self.url($0)) }
+        if !done.isEmpty { await cancelTurningOff(done) }
+        return pending
+    }
+
     public func finishTurningOff() async {
         let fm = FileManager.default
         let prefix = locations.userFonts.path + "/", aliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
         for list in turningOffLists {
-            guard let data = try? Data(contentsOf: list) else { continue }
-            if let entries = try? JSONDecoder().decode([TurningOffEntry].self, from: data) {
+            if let entries = turningOffEntries(in: list) {
                 let offBefore = registrar.offFontPaths()
                 var unreadable: [TurningOffEntry] = [], active: [TurningOffEntry] = [], unregistered: [TurningOffEntry] = []
                 func partition(_ items: [TurningOffEntry]) -> [TurningOffEntry] {
@@ -585,11 +612,6 @@ extension ActivationEngine {
                     || !isListedOff(entry.path, in: offAfter, prefix: prefix, aliases: aliases) { remaining.append(entry) }
                 if remaining.isEmpty { try? fm.removeItem(at: list); _ = UserDataStore.syncDirectory(locations.support) }
                 else { try? noteTurningOff(remaining, in: list) }
-            } else if let paths = try? JSONDecoder().decode([String].self, from: data) {
-                let on = paths.filter { isInsideFontsFolder($0) && fm.fileExists(atPath: $0) && registrar.isActive(Self.url($0)) }
-                if !on.isEmpty { _ = await registrar.setEnabled(on.map(Self.url), false) }
-                try? fm.removeItem(at: list)
-                _ = UserDataStore.syncDirectory(locations.support)
             }
         }
     }

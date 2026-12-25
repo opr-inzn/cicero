@@ -199,12 +199,14 @@ extension ActivationEngine {
             if let copy = records.office[source] { wantedPersistent.insert(copy.path) }
         }
         let timedOut = (registrar as? CoreTextRegistrar)?.finishWaiting(paths, fallback: activeInFonts) ?? activeInFonts.intersection(paths)
+        let pendingOff = await pendingTurnOffs(paths)
         let owned = Set(records.office.values.map(\.path))
         wantedPersistent.formUnion(timedOut.filter { isInsideFontsFolder($0) && !owned.contains($0) && records.unsettled[$0] == nil && records.temporary[$0] == nil })
+        wantedPersistent.subtract(pendingOff)
         let missing = paths.intersection(wantedPersistent).filter { !registrar.isActive(Self.url($0), scope: .persistent) && Self.exists($0) }
         var failed = await registerAndConfirm(Array(missing), scope: .persistent)
         // A late permanent registration may be hidden by a newer session. Unregister only the permanent scope.
-        let unwanted = paths.subtracting(wantedPersistent).filter { registrar.isActive(Self.url($0)) }
+        let unwanted = paths.subtracting(wantedPersistent).subtracting(pendingOff).filter { registrar.isActive(Self.url($0)) }
         let disable = unwanted.filter {
             isInsideFontsFolder($0) && records.temporary[$0] == nil && !registrar.isActive(Self.url($0), scope: .session)
         }
