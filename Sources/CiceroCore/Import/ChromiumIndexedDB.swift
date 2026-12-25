@@ -5,8 +5,8 @@ enum ChromiumIndexedDB {
         case notFound
     }
 
-    static func values(in leveldb: URL, database: String, store: String) throws -> [String: JSValue] {
-        let entries = try LevelDB.read(leveldb)
+    static func values(in leveldb: URL, database: String, store: String, unreadable: (String?) -> Void) throws -> [String: JSValue] {
+        let entries = try LevelDB.read(leveldb) { unreadable(nil) }
         var databaseID: Int?
         for (key, value) in entries {
             var reader = IndexedDBBytes(key)
@@ -44,6 +44,7 @@ enum ChromiumIndexedDB {
             .appendingPathComponent(String(databaseID, radix: 16))
         var values: [String: JSValue] = [:]
         for (name, record) in records {
+            defer { if values[name] == nil { unreadable(name) } }
             var reader = IndexedDBBytes(record)
             guard (try? reader.varint()) != nil else { continue }
             var bytes = Array(record[reader.offset...])
@@ -214,10 +215,11 @@ struct IndexedDBBytes {
 // MARK: LevelDB
 
 enum LevelDB {
-    static func read(_ folder: URL) throws -> [[UInt8]: [UInt8]] {
+    static func read(_ folder: URL, unreadable: () -> Void) throws -> [[UInt8]: [UInt8]] {
         let fm = FileManager.default
         guard let names = try? Reachability.listing({ try fm.contentsOfDirectory(atPath: folder.path) }) else { throw ChromiumIndexedDB.Failure.notFound }
         let live = liveFiles(folder, names: names)
+        if live == nil { unreadable() }
         var newest: [[UInt8]: (sequence: UInt64, value: [UInt8]?)] = [:]
         func keep(_ key: [UInt8], _ sequence: UInt64, _ value: [UInt8]?) {
             if let existing = newest[key], existing.sequence > sequence { return }
@@ -229,14 +231,14 @@ enum LevelDB {
             let url = folder.appendingPathComponent(name)
             if name.hasSuffix(".log") {
                 if let live, number < live.log { continue }
-                guard let data = try? Data(contentsOf: url) else { continue }
+                guard let data = try? Data(contentsOf: url) else { unreadable(); continue }
                 found = true
-                readLog(Array(data), keep)
+                readLog(Array(data), unreadable: unreadable, keep)
             } else if name.hasSuffix(".ldb") || name.hasSuffix(".sst") {
                 if let live, !live.tables.contains(number) { continue }
-                guard let data = try? Data(contentsOf: url) else { continue }
+                guard let data = try? Data(contentsOf: url) else { unreadable(); continue }
                 found = true
-                try? readTable(Array(data), keep)
+                do { try readTable(Array(data), unreadable: unreadable, keep) } catch { unreadable() }
             }
         }
         guard found else { throw ChromiumIndexedDB.Failure.notFound }
@@ -259,7 +261,7 @@ enum LevelDB {
         var previousLog = 0
         var readAny = false
         var failed = false
-        readLogRecords(Array(data)) { record in
+        readLogRecords(Array(data), unreadable: { failed = true }) { record in
             var reader = IndexedDBBytes(record)
             do {
                 while !reader.isAtEnd {
@@ -291,8 +293,10 @@ enum LevelDB {
         return (tables, previousLog > 0 ? min(log, previousLog) : log)
     }
 
-    static func readLog(_ bytes: [UInt8], _ keep: ([UInt8], UInt64, [UInt8]?) -> Void) {
-        readLogRecords(bytes) { record in
+    static func readLog(_ bytes: [UInt8], unreadable: () -> Void, _ keep: ([UInt8], UInt64, [UInt8]?) -> Void) {
+        readLogRecords(bytes, unreadable: unreadable) { record in
+            var complete = false
+            defer { if !complete { unreadable() } }
             var reader = IndexedDBBytes(record)
             guard let sequence = try? reader.littleEndian(8), let count = try? reader.uint32() else { return }
             for index in 0..<Int(count) {
@@ -307,10 +311,11 @@ enum LevelDB {
                     return
                 }
             }
+            complete = true
         }
     }
 
-    static func readLogRecords(_ bytes: [UInt8], _ body: ([UInt8]) -> Void) {
+    static func readLogRecords(_ bytes: [UInt8], unreadable: () -> Void, _ body: ([UInt8]) -> Void) {
         let blockSize = 32768
         var offset = 0
         var pending: [UInt8]?
@@ -325,6 +330,7 @@ enum LevelDB {
             let kind = bytes[offset + 6]
             let start = offset + 7
             guard kind != 0, start + length <= bytes.count, length <= left - 7 else {
+                if kind != 0 { unreadable() }
                 // Padding, or a fragment written only in part: go on with the next block.
                 offset += left
                 pending = nil
@@ -332,6 +338,7 @@ enum LevelDB {
             }
             offset = start + length
             guard CRC32C.masked(bytes[(start - 1)..<(start + length)]) == checksum else {
+                unreadable()
                 pending = nil
                 continue
             }
@@ -339,19 +346,22 @@ enum LevelDB {
             switch kind {
             case 1: pending = nil; body(Array(fragment))
             case 2: pending = Array(fragment)
-            case 3: pending?.append(contentsOf: fragment)
+            case 3:
+                if pending == nil { unreadable() }
+                pending?.append(contentsOf: fragment)
             case 4:
                 if var whole = pending {
                     whole.append(contentsOf: fragment)
                     body(whole)
-                }
+                } else { unreadable() }
                 pending = nil
-            default: pending = nil
+            default: unreadable(); pending = nil
             }
         }
+        if pending != nil || offset < bytes.count && bytes[offset...].contains(where: { $0 != 0 }) { unreadable() }
     }
 
-    static func readTable(_ bytes: [UInt8], _ keep: ([UInt8], UInt64, [UInt8]?) -> Void) throws {
+    static func readTable(_ bytes: [UInt8], unreadable: () -> Void, _ keep: ([UInt8], UInt64, [UInt8]?) -> Void) throws {
         guard bytes.count >= 48 else { throw IndexedDBBytes.Failure.truncated }
         var footer = IndexedDBBytes(Array(bytes[(bytes.count - 48)...]))
         _ = try footer.varint(); _ = try footer.varint()
@@ -362,9 +372,9 @@ enum LevelDB {
             var reader = IndexedDBBytes(handle)
             guard let offset = try? reader.varint(), let size = try? reader.varint(),
                   let data = try? block(bytes, offset: offset, size: size)
-            else { return }
-            try? entries(data) { key, value in
-                guard key.count >= 8 else { return }
+            else { unreadable(); return }
+            let parsed: Void? = try? entries(data) { key, value in
+                guard key.count >= 8 else { unreadable(); return }
                 let tag = key.suffix(8).enumerated().reduce(UInt64(0)) { $0 | UInt64($1.element) << (8 * UInt64($1.offset)) }
                 let userKey = Array(key.dropLast(8))
                 switch tag & 0xFF {
@@ -373,6 +383,7 @@ enum LevelDB {
                 default: break
                 }
             }
+            if parsed == nil { unreadable() }
         }
     }
 

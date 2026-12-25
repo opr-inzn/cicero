@@ -28,13 +28,22 @@ public enum FontBaseImport {
     public static func read(_ url: URL, home: URL = FileManager.default.homeDirectoryForCurrentUser) throws -> ImportedLibrary {
         guard let leveldb = leveldb(in: url) else { throw Failure.notALibrary }
         let values: [String: JSValue]
+        var incomplete = false
         do {
-            values = try ChromiumIndexedDB.values(in: leveldb, database: "fontbase", store: "fontbase_db")
+            values = try ChromiumIndexedDB.values(in: leveldb, database: "fontbase", store: "fontbase_db") { key in
+                switch key {
+                case nil, "fontbase_settings", "fontbase_pathsAll", "fontbase_fontsAll", "fontbase_collectionsAll",
+                     "fontbase_fontsTagsUser", "fontbase_fontsStatus": incomplete = true
+                default: break
+                }
+            }
         } catch {
             throw Failure.notALibrary
         }
         guard values["fontbase_pathsAll"] != nil || values["fontbase_settings"] != nil else { throw Failure.notALibrary }
-        return Reader(values: values, home: home.path).library(copies: isThisMacs(url, home: home) ? copiesFolder(home: home) : nil)
+        var library = Reader(values: values, home: home.path).library(copies: isThisMacs(url, home: home) ? copiesFolder(home: home) : nil)
+        if incomplete { library.notes.append(String(localized: "parts of FontBase’s library that Cicero couldn’t read")) }
+        return library
     }
 
     public static func isThisMacs(_ url: URL, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> Bool {
