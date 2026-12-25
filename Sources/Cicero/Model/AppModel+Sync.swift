@@ -414,7 +414,7 @@ extension AppModel: SyncHost {
         let former = data.fontLibrary?.path
         let wasOn = syncOn, previous = syncStatus
         await sync.run(action, on: self, quiet: quiet)
-        if action != .exchange, sync.question == nil { syncOptions.offer = nil }
+        if action != .exchange, sync.question == nil { discardShareOffer() }
         if wasOn && !syncOn { data.pendingShare = nil }
         if syncOn { resumeShare() }
         if action == .exchange, syncOn, !syncBusy, !sync.retry, !sync.blocked, syncStatus == .on {

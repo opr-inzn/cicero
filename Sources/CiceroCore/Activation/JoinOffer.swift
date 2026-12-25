@@ -11,7 +11,7 @@ public struct JoinOffer: Codable, Equatable, Sendable {
     private var downloads: Set<String>?
     private var completed: Int?
     private var trashed: Int?
-    private var cacheID: UUID?
+    public private(set) var cacheID: UUID?
     private(set) var shareID: UUID?
     public var ending: Bool?
     public var done: Int { sharedCount + movedToTrash + leftOut.count }

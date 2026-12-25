@@ -6,12 +6,21 @@ extension AppModel {
         library.activePaths.union(data.records.inPlace).union(data.records.temporary.keys)
     }
 
+    func discardShareOffer() {
+        guard let offer = syncOptions.offer else { return }
+        syncOptions.offer = nil
+        if data.pendingShare?.cacheID != offer.cacheID {
+            let support = locations.support
+            Task.detached { offer.forgetCache(in: support) }
+        }
+    }
+
     func prepareShare(in root: URL, joining: Bool) async -> Bool {
         guard !syncOptions.preparingShare, syncReady else { return false }
         syncOptions.preparingShare = true
         defer { syncOptions.preparingShare = false }
         syncOptions.message = nil
-        syncOptions.offer = nil
+        discardShareOffer()
         let previous = data.fontLibrary?.path
         let old = joining ? (syncOn ? nil : previous) : data.shareLocation.flatMap { id in data.folders.first { $0.id == id }?.path }
         let active = shareActive, locations = locations, engine = engine, current = library
@@ -37,12 +46,15 @@ extension AppModel {
             let on = active.union(paths.filter { engine.isOn($0) })
             return try? JoinOffer(paths: paths, former: former, root: root, active: on, library: current, support: locations.support, libraryID: id)
         }.value
+        var keepCache = false
+        defer {
+            if !keepCache, let result { Task.detached { result.forgetCache(in: locations.support) } }
+        }
         guard !Task.isCancelled, previous == data.fontLibrary?.path, syncReady, !syncBusy else { return false }
         guard var offer = result else {
             if !joining { syncOptions.message = String(localized: "No local fonts are ready to share. Check that they’re downloaded.") }
             return true
         }
-        guard !Task.isCancelled, previous == data.fontLibrary?.path, !syncBusy else { return false }
         let returning = joining ? known != nil && (id == nil || known == id) : old != nil
         offer.libraryID = id
         let alert = NSAlert()
@@ -70,7 +82,7 @@ extension AppModel {
         guard alert.runModal() == .alertFirstButtonReturn else { return false }
         offer.approved = alert.suppressionButton?.state == .on
         if offer.approved { offer.beginSharing() }
-        else { await Task.detached { [offer] in offer.forgetCache(in: locations.support) }.value }
+        keepCache = offer.approved && (joining || known == id && id != nil)
         if joining { syncOptions.offer = offer }
         else if offer.approved, known == id, id != nil {
             data.pendingShare = offer
@@ -185,7 +197,7 @@ extension AppModel {
         guard data.pendingShare != nil, !syncOptions.finishingShare else { return }
         data.pendingShare?.paused = true
         syncOptions.sharing?.cancel()
-        if transferProgress != nil { cancelTransfer() }
+        if syncOptions.transferringShare { cancelTransfer() }
         if sharingDownload { pendingDownload = nil; cancelSharedDownload() }
     }
 
