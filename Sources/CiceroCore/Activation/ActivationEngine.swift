@@ -1192,15 +1192,7 @@ public struct ActivationEngine: Sendable {
         var plan: [(origin: String, destination: URL)] = []
         for path in paths {
             let name = Self.url(path).lastPathComponent
-            var destination = Self.uniqueURL(for: name, in: inactive)
-            let stem = (name as NSString).deletingPathExtension
-            let ext = (name as NSString).pathExtension
-            var number = 2
-            while reserved.contains(destination.path.lowercased()) {
-                let next = ext.isEmpty ? "\(stem) \(number)" : "\(stem) \(number).\(ext)"
-                destination = Self.uniqueURL(for: next, in: inactive)
-                number += 1
-            }
+            let destination = Self.uniqueURL(for: name, in: inactive, taken: reserved)
             reserved.insert(destination.path.lowercased())
             plan.append((origin: path, destination: destination))
         }
