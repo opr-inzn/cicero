@@ -477,7 +477,12 @@ extension UserData {
         defer { joining = nil }
         guard let url = joining ?? current.fontLibrary?.url else { status = .problem(.needsJoin); return }
         automatic = request == .exchange
-        if action != .start && !host.canApplySync {
+        let startsLibrary: Bool
+        switch action {
+        case .start, .newLibrary: startsLibrary = true
+        default: startsLibrary = false
+        }
+        if !startsLibrary && !host.canApplySync {
             guard automatic, host.canSendSync else {
                 blocked = true
                 if !host.canSendSync { Signposts.sync.notice("Exchange deferred for library job or startup") }

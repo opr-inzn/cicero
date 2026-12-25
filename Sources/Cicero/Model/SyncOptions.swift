@@ -288,7 +288,12 @@ import CiceroCore
                         message = String(localized: "Couldn’t turn on sync. Try again.")
                         return
                     }
-                    let paths: Set<String> = share ? fonts.intersection(await model.personalFonts()) : []
+                    let paths: Set<String> = share ? await model.personalFonts() : []
+                    if share, paths != fonts {
+                        fonts = paths
+                        message = String(localized: "The fonts in your Fonts folder changed. Check the count and try again.")
+                        return
+                    }
                     let verified: ([SyncPlace], URL)? = await check {
                         guard SyncPlace.directory(place.url.resolvingSymlinksInPath()) else { return nil }
                         return (SyncPlace.libraries(in: [place], limit: 600), place.library(current: old, service: row.service))
@@ -303,7 +308,7 @@ import CiceroCore
                     guard let writable: Bool = await check({
                         SyncStore.prepareSyncFolder(root, support: locations.support, data: data)
                     }) else { return }
-                    guard writable, model.canStartSync, model.data == data, !model.syncOn else {
+                    guard writable, model.canStartSync, model.canApplySync, model.data == data, !model.syncOn else {
                         message = model.syncMessage(for: .cantWrite)
                         return
                     }
