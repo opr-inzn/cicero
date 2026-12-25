@@ -493,6 +493,8 @@ public final class LibraryScanner: Sendable {
             async let active = Self.activeFontURLs(registrar)
             let replaying = changes == nil && kept != nil && !rereadAll && last?.input.folders == input.folders && last?.input.files == input.files ? last?.walks : nil
             var (found, reach, walks, replayed) = enumerateFolders(input, replaying: replaying, except: kept ?? [])
+            // Here, before anything keeps what was found: a canceled walk of a server ends early, without most of its files.
+            try Task.checkCancellation()
             #if CICERO_MEASURE
             if kept != nil { detail = "fontd, \(replayed) of \(walks.count) folders replayed" }
             #endif
@@ -1157,7 +1159,7 @@ public final class LibraryScanner: Sendable {
         if let onlineOnly { for path in rootOnline { onlineOnly(path) } }
         guard !rootSubdirs.isEmpty else { return }
         if !Reachability.isOnLocalDisk(folder.path) {
-            let walked = walkServer(rootSubdirs) { next, buffer in
+            var walked = walkServer(rootSubdirs, on: resolved) { next, buffer in
                 var folder = ServerFolder()
                 folder.isSupported = scanDirectoryBulk(
                     dirPath: next.resolved, chosenDirPath: next.chosen, sameRoot: sameRoot,
@@ -1169,7 +1171,7 @@ public final class LibraryScanner: Sendable {
             // In the same order each time: two libraries whose online-only files come in another order count as different.
             var stack = rootSubdirs, fallback: [(resolved: String, chosen: String)] = [], online: [String] = []
             while let next = stack.popLast() {
-                guard let folder = walked[next.resolved] else { continue }
+                guard let folder = walked.removeValue(forKey: Array(next.resolved.utf8)) else { continue }
                 if !folder.isSupported { fallback.append(next) }
                 for file in folder.files { body(file.0, file.1, file.2) }
                 online += folder.onlineOnly
@@ -1231,16 +1233,27 @@ public final class LibraryScanner: Sendable {
         var isSupported = true
     }
 
-    private static func walkServer(_ roots: [(resolved: String, chosen: String)],
-                                   _ read: @escaping @Sendable ((resolved: String, chosen: String), inout [UInt8]) -> ServerFolder) -> [String: ServerFolder] {
+    private static let serverSlots = Mutex<[String: DispatchSemaphore]>([:])
+
+    private static func walkServer(_ roots: [(resolved: String, chosen: String)], on root: String,
+                                   _ read: @escaping @Sendable ((resolved: String, chosen: String), inout [UInt8]) -> ServerFolder) -> [[UInt8]: ServerFolder] {
         final class Shared: @unchecked Sendable {
             let condition = NSCondition()
             var waiting: [(resolved: String, chosen: String)] = []
             var reading = 0
-            var walked: [String: ServerFolder] = [:]
+            // By its bytes: a server may have two folders named é, written in two ways, that are one String.
+            var walked: [[UInt8]: ServerFolder] = [:]
+            var isCanceled = false
         }
         let shared = Shared(), lanes = DispatchGroup()
         shared.waiting = roots
+        // For each volume, not for all: one that stopped answering would keep the slots from the others.
+        let volume = root.split(separator: "/").prefix(2).joined(separator: "/")
+        let slots = serverSlots.withLock { slots in
+            let own = slots[volume] ?? DispatchSemaphore(value: 16)
+            slots[volume] = own
+            return own
+        }
         for _ in 0..<16 {
             lanes.enter()
             // Threads of their own: they only wait for the server, and Swift and Dispatch have few to give away.
@@ -1251,7 +1264,7 @@ public final class LibraryScanner: Sendable {
                     var buffer = [UInt8](repeating: 0, count: 65_536)
                     shared.condition.lock()
                     defer { shared.condition.unlock() }
-                    while true {
+                    while !shared.isCanceled {
                         guard let next = shared.waiting.popLast() else {
                             if shared.reading == 0 { return }
                             shared.condition.wait()
@@ -1259,10 +1272,13 @@ public final class LibraryScanner: Sendable {
                         }
                         shared.reading += 1
                         shared.condition.unlock()
-                        let folder = autoreleasepool { read(next, &buffer) }
+                        var hasSlot = false
+                        while !hasSlot, !shared.condition.withLock({ shared.isCanceled }) { hasSlot = slots.wait(timeout: .now() + .milliseconds(200)) == .success }
+                        let folder = hasSlot ? autoreleasepool { read(next, &buffer) } : ServerFolder()
+                        if hasSlot { slots.signal() }
                         shared.condition.lock()
                         shared.reading -= 1
-                        shared.walked[next.resolved] = folder
+                        shared.walked[Array(next.resolved.utf8)] = folder
                         shared.waiting += folder.subdirs
                         if !folder.subdirs.isEmpty || shared.reading == 0 { shared.condition.broadcast() }
                     }
@@ -1271,7 +1287,14 @@ public final class LibraryScanner: Sendable {
             lane.qualityOfService = .userInitiated
             lane.start()
         }
-        lanes.wait()
+        while lanes.wait(timeout: .now() + .milliseconds(200)) == .timedOut {
+            guard Task.isCancelled else { continue }
+            shared.condition.withLock {
+                shared.isCanceled = true
+                shared.condition.broadcast()
+            }
+            return [:]
+        }
         return shared.walked
     }
 

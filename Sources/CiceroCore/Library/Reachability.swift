@@ -175,7 +175,7 @@ public enum Reachability {
         let all = mounts()
         guard all.contains(where: { !$0.isLocal }) else { return true }
         func local(_ candidate: String) -> Bool {
-            let withSlash = candidate.hasSuffix("/") ? candidate : candidate + "/"
+            let withSlash = (candidate.hasSuffix("/") ? candidate : candidate + "/").lowercased()
             var closest = (length: 0, isLocal: true)
             for mount in all where mount.prefix.count > closest.length && withSlash.hasPrefix(mount.prefix) {
                 closest = (mount.prefix.count, mount.isLocal)
@@ -222,7 +222,8 @@ public enum Reachability {
         let mounts = entries.prefix(Int(listed)).map { entry in
             var entry = entry
             let point = withUnsafeBytes(of: &entry.f_mntonname) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
-            return (prefix: point.hasSuffix("/") ? point : point + "/", isLocal: entry.f_flags & UInt32(MNT_LOCAL) != 0)
+            // In small letters: /Volumes/server is /Volumes/Server too, as a typed path may have it.
+            return (prefix: (point.hasSuffix("/") ? point : point + "/").lowercased(), isLocal: entry.f_flags & UInt32(MNT_LOCAL) != 0)
         }
         mountList.withLock { $0 = (now, mounts) }
         return mounts
