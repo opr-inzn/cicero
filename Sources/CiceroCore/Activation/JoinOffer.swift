@@ -7,6 +7,7 @@ public struct JoinOffer: Codable, Equatable, Sendable {
     public let root: URL
     public let former: String?
     public private(set) var paths: Set<String>
+    public private(set) var readFailure: Bool?
     private var skipped: Set<String>?
     private var downloads: Set<String>?
     private var completed: Int?
@@ -119,13 +120,13 @@ public struct JoinOffer: Codable, Equatable, Sendable {
                   lstat(path, &info) == 0, info.st_flags & UInt32(UF_IMMUTABLE | UF_APPEND | SF_IMMUTABLE | SF_APPEND) == 0,
                   access(path, R_OK) == 0, access((path as NSString).deletingLastPathComponent, W_OK) == 0,
                   let attributes = SharedFontStamp.Attributes(path),
-                  previous == nil || previous?.sources[path]?.inode == attributes.inode else { excluded.insert(path); continue }
+                  previous == nil || previous?.sources[path]?.inode == attributes.inode else { readFailure = true; excluded.insert(path); continue }
             let cached = library?.sharedStamps[path]
             let stamp: SharedFontStamp
             if let digest = cachedHashes[path], digest.count == 32, previous?.sources[path] == attributes {
                 stamp = SharedFontStamp(attributes: attributes, digest: digest)
             } else {
-                guard let current = SharedFontStamp(path, previous: cached) else { excluded.insert(path); continue }
+                guard let current = SharedFontStamp(path, previous: cached) else { readFailure = true; excluded.insert(path); continue }
                 if let previous, previous.sources[path] != attributes {
                     guard cachedHashes[path] == current.digest || previous.sources[path]?.modified == attributes.modified &&
                             previous.sources[path]?.size == attributes.size && cachedHashes[path] == nil else { excluded.insert(path); continue }

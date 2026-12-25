@@ -7,6 +7,8 @@ struct SyncSettings: View {
 
     private struct Count: Equatable {
         let fingerprint: Int
+        let root: String?
+        let sharing: Bool
         let on: Bool
         let ready: Bool
     }
@@ -64,8 +66,8 @@ struct SyncSettings: View {
                 .id(question.id)
                 .interactiveDismissDisabled()
         }
-        .task(id: Count(fingerprint: model.library.fingerprint, on: flow.on, ready: model.syncReady && model.hasScanned)) {
-            if model.syncReady && model.hasScanned { await setup.countFonts(model) }
+        .task(id: Count(fingerprint: model.library.fingerprint, root: model.sharedRoot, sharing: model.data.pendingShare != nil, on: flow.on, ready: model.syncReady && model.hasScanned)) {
+            if model.syncReady && model.hasScanned && model.data.pendingShare == nil { await setup.countFonts(model) }
         }
         .task(id: Search(picks: setup.picks, on: flow.on, ready: model.syncReady && setup.working == nil && model.waitingForLibrary == nil)) {
             guard model.syncReady, setup.working == nil, model.waitingForLibrary == nil else { return }
@@ -126,6 +128,7 @@ struct SyncSettings: View {
                     Text("Already syncing on another Mac? Its library shows up here once it has arrived.")
                 }
             }
+            .disabled(setup.pendingClick)
             if let problem { issue(problem) }
         }
     }

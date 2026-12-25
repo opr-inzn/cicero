@@ -30,6 +30,7 @@ import CiceroCore
     var counted = false
     var unreadable = false
     var formerCount = 0
+    @ObservationIgnored var emptyShare: (root: URL, former: String?, fingerprint: Int, id: UUID?)?
     var delayedBlock = false
     var pendingClick = false
     @ObservationIgnored private var search: Task<Void, Never>?
@@ -66,15 +67,24 @@ import CiceroCore
     }
 
     func countFonts(_ model: AppModel) async {
-        if !model.syncOn { counted = false }
+        if !model.syncOn { counted = false; emptyShare = nil }
         guard model.hasScanned else { return }
         if model.syncOn, let root = model.data.fontLibrary?.url {
-            let (paths, former, failed) = await model.shareSources(root: root, old: model.earlierLibrary)
-            guard !Task.isCancelled, model.syncOn, model.data.fontLibrary?.url == root else { return }
+            let id = await JoinOffer.identity(in: root)
+            let earlier = model.earlierLibrary, fingerprint = model.library.fingerprint
+            if let emptyShare, emptyShare.root == root, emptyShare.former == earlier,
+               emptyShare.fingerprint == fingerprint, emptyShare.id == id, fonts.isEmpty { return }
+            let (offer, failed) = await model.shareOffer(root: root, old: earlier, id: id)
+            let support = model.locations.support
+            if let offer { Task.detached { offer.forgetCache(in: support) } }
+            let paths = offer?.paths ?? [], former = offer?.former
+            guard !Task.isCancelled, model.syncOn, model.data.fontLibrary?.url == root,
+                  model.earlierLibrary == earlier, model.library.fingerprint == fingerprint else { return }
             let prefix = model.locations.userFonts.path + "/"
             unreadable = failed || model.library.unreadableFiles.contains { path in
                 path.hasPrefix(prefix) || former.map { path.hasPrefix($0 + "/") } == true
             }
+            emptyShare = !unreadable && paths.isEmpty ? (root, earlier, fingerprint, id) : nil
             formerCount = former.map { folder in paths.count { $0.hasPrefix(folder + "/") } } ?? 0
             fonts = paths
         } else {
@@ -369,6 +379,7 @@ extension AppModel {
         guard !syncOptions.pendingClick, syncControlsAvailable else { return }
         guard transientSyncBlock else { action(); return }
         let current = data.fontLibrary, on = syncOn, status = syncStatus
+        let destination = syncOptions.selected?.folder, share = syncOptions.share, selected = syncOptions.selected?.id
         syncOptions.pendingClick = true
         Task {
             defer { syncOptions.pendingClick = false }
@@ -377,7 +388,8 @@ extension AppModel {
                 if syncBusy && !sync.controlsBusy { await sync.waitForExchange() }
                 else { try? await Task.sleep(for: .milliseconds(40)) }
             }
-            guard current == data.fontLibrary, on == syncOn, syncStatus == status, canStartSync, syncOptions.working == nil else { return }
+            guard destination == syncOptions.selected?.folder, selected == syncOptions.selected?.id, share == syncOptions.share,
+                  current == data.fontLibrary, on == syncOn, syncStatus == status, canStartSync, syncOptions.working == nil else { return }
             action()
         }
     }

@@ -42,6 +42,18 @@ extension AppModel {
         }.value
     }
 
+    func shareOffer(root: URL, old: String?, id: UUID?) async -> (JoinOffer?, Bool) {
+        let active = shareActive, locations = locations, engine = engine, current = library
+        let sources = await shareSources(root: root, old: old)
+        let result = await Task.detached(priority: .utility) { () -> JoinOffer? in
+            let (paths, former, _) = sources
+            guard !paths.isEmpty else { return nil }
+            let on = active.union(paths.filter { engine.isOn($0) })
+            return try? JoinOffer(paths: paths, former: former, root: root, active: on, library: current, support: locations.support, libraryID: id)
+        }.value
+        return (result, sources.2 || result?.readFailure == true || !sources.0.isEmpty && result == nil)
+    }
+
     func prepareShare(in root: URL, joining: Bool) async -> Bool {
         guard !syncOptions.preparingShare, syncReady else { return false }
         syncOptions.preparingShare = true
@@ -49,41 +61,33 @@ extension AppModel {
         syncOptions.shareSummary = nil
         syncOptions.message = nil
         discardShareOffer()
-        let previous = data.fontLibrary?.path
+        let previous = data.fontLibrary?.path, current = library.fingerprint
         let old = joining ? (syncOn ? nil : previous) : earlierLibrary
-        let active = shareActive, locations = locations, engine = engine, current = library
-        let sources = await shareSources(root: root, old: old)
+        let locations = locations
         let known = await sync.service?.libraryID
         let id = await JoinOffer.identity(in: root)
-        let result = await Task.detached(priority: .utility) { () -> JoinOffer? in
-            let (paths, former, _) = sources
-            guard !paths.isEmpty else { return nil }
-            let on = active.union(paths.filter { engine.isOn($0) })
-            return try? JoinOffer(paths: paths, former: former, root: root, active: on, library: current, support: locations.support, libraryID: id)
-        }.value
+        let (result, failed) = await shareOffer(root: root, old: old, id: id)
         var keepCache = false
         defer {
             if !keepCache, let result { Task.detached { result.forgetCache(in: locations.support) } }
         }
         guard !Task.isCancelled, previous == data.fontLibrary?.path, syncReady, !syncBusy else { return false }
-        guard var offer = result else {
+        guard var offer = result, !offer.paths.isEmpty else {
             if !joining {
-                await syncOptions.countFonts(self)
-                if !syncOptions.fonts.isEmpty { syncOptions.unreadable = true }
+                syncOptions.fonts = []
+                syncOptions.formerCount = 0
+                syncOptions.unreadable = failed
+                syncOptions.emptyShare = failed ? nil : (root, old, current, id)
             }
-            return true
-        }
-        if !joining, offer.paths.isEmpty {
-            syncOptions.unreadable = true
             return true
         }
         let returning = joining ? known != nil && (id == nil || known == id) : old != nil
         offer.libraryID = id
         let alert = NSAlert()
         alert.messageText = joining ? String(localized: "Share this Mac’s fonts too?") : String(localized: "Share this Mac’s fonts?")
-        let count = offer.paths.count + offer.leftOut.count
-        let personal = offer.paths.union(offer.leftOut).contains { $0.hasPrefix(locations.userFonts.path + "/") }
-        let own = offer.former.map { path in offer.paths.union(offer.leftOut).contains { $0.hasPrefix(path + "/") } } ?? false
+        let count = offer.paths.count
+        let personal = offer.paths.contains { $0.hasPrefix(locations.userFonts.path + "/") }
+        let own = offer.former.map { path in offer.paths.contains { $0.hasPrefix(path + "/") } } ?? false
         let place = own && personal ? String(localized: "your Fonts folder and this Mac’s Cicero Library") : own ? String(localized: "this Mac’s Cicero Library") : String(localized: "your Fonts folder")
         alert.showsSuppressionButton = true
         alert.suppressionButton?.title = count == 1 ? String(localized: "Sync the font in \(place)") : String(localized: "Sync the \(count.plain) fonts in \(place)")
