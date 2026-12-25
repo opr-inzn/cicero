@@ -125,9 +125,10 @@ final class AppRequestWriter: Writer {
     func deleteSmartFolders(_ ids: Set<UUID>) { model.deleteSmartSets(ids) }
     func moveFolder(_ item: SidebarItem, to parent: UUID?) { model.moveFolderItems([item], to: parent) }
 
-    func addLocation(_ url: URL) async throws {
+    func addLocation(_ url: URL) async throws -> [JSON] {
         model.addFolders([url])
         await waitForScan(model.scanCount)
+        return []
     }
 
     func askToTrash(_ families: [Family]) throws {

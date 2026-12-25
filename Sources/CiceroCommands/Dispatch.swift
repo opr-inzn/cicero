@@ -192,16 +192,32 @@ final class ClosedAppWriter: Writer {
         return result
     }
 
-    func addLocation(_ url: URL) async throws {
+    func addLocation(_ url: URL) async throws -> [JSON] {
         let folder = WatchedFolder(path: url.standardizedFileURL.path)
-        let known = Set(((try? await LibraryContext.load(environment, savesScan: false))?.library.families ?? []).flatMap(\.faces).flatMap { [$0.face.path] + $0.otherCopies })
+        var known = Set<String>()
+        if data.activatesLocationFonts {
+            let previous: Library
+            do { previous = try await LibraryContext.load(environment, savesScan: false).library }
+            catch { previous = try await LibraryContext.load(environment, rescan: true, savesScan: false).library }
+            known = Set(previous.families.flatMap(\.faces).flatMap { [$0.face.path] + $0.otherCopies })
+        }
         update { data in
             data.folders.append(folder)
             data.absorbNestedFolders()
             data.sidebar.hidden.remove("section.folders")
             data.sidebar.expanded.insert("folder.\(folder.id)")
         }
-        guard !saveFailed, let library = await rescan(shown: ShownFonts()), data.activatesLocationFonts else { return }
+        func failure(_ path: String, _ reason: String) -> JSON {
+            var object = JSONObject()
+            object.set("path", path)
+            object.set("reason", reason)
+            return object.json
+        }
+        guard !saveFailed else { return [] }
+        guard let library = await rescan(shown: ShownFonts()) else {
+            return [failure(folder.path, "Cicero couldn’t scan the location.")]
+        }
+        guard data.activatesLocationFonts else { return [] }
         let prefixes = FolderPath.prefixes(of: folder)
         let linked = data.folders.filter { $0.appName != nil || !$0.apps.isEmpty }.flatMap { FolderPath.prefixes(of: $0) }
         let faces = library.families.flatMap(\.faces).filter { face in
@@ -209,7 +225,9 @@ final class ClosedAppWriter: Writer {
             return face.canActivate && !known.contains(path) && prefixes.contains(where: path.hasPrefix) && !linked.contains(where: path.hasPrefix)
                 && WatchedFolder.detectAppName(forPath: path) == nil
         }
-        if !faces.isEmpty { _ = try await activate(faces, untilQuit: false) }
+        guard !faces.isEmpty else { return [] }
+        let result = try await activate(faces, untilQuit: false)
+        return result.failed.map { failure($0, "macOS didn’t turn it on.") }
     }
 
     @discardableResult func rescan(shown: ShownFonts) async -> Library? {

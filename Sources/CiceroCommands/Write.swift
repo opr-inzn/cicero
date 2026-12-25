@@ -87,7 +87,7 @@ public protocol Writer: AnyObject {
     func deleteFolders(_ ids: Set<UUID>)
     func deleteSmartFolders(_ ids: Set<UUID>)
     func moveFolder(_ item: SidebarItem, to parent: UUID?)
-    func addLocation(_ url: URL) async throws
+    func addLocation(_ url: URL) async throws -> [JSON]
     func askToTrash(_ families: [Family]) throws
     func showConflicts() throws
     func startImport(from app: ImportApp) throws
@@ -247,8 +247,8 @@ public enum WriteRunner {
             }) {
                 return changes(changed: [], unchanged: [existing.path])
             }
-            try await writer.addLocation(url)
-            return changes(changed: [path], unchanged: [])
+            let failed = try await writer.addLocation(url)
+            return changes(changed: [path], unchanged: [], failed: failed)
         case .trash(let families):
             let ids = try familyIDs(families, in: context)
             try writer.askToTrash(ids.compactMap { id in context.listedFamilies.first { $0.id == id } })
