@@ -471,9 +471,13 @@ public struct LibraryBackup: Sendable {
             (isFont(copy, in: locations.userFonts) || fontLibrary.map { isFont(copy, in: $0) } == true) && isFont(origin)
         }
         let added = Set(data.fontFiles)
+        let copied = data.records.office.isEmpty ? data.records.copiedSources : Set(data.records.office.keys)
+        let sources = copied?.intersection(data.records.inPlace)
+        data.records.office = [:]
         data.records.inPlace = Set(data.records.inPlace.map(map).filter { path in
             isFont(path) || added.contains(path) && Self.isPlainPath(path) && FontFormat.isFontFile(path) && !ActivationEngine.isProtected(path)
         })
+        data.records.copiedSources = sources.map { Set($0.map(map)).intersection(data.records.inPlace) }
         data.records.temporary = [:]
         data.records.appFolderOrigins = map(data.records.appFolderOrigins).filter { isFont($0.key, in: locations.inactiveFolder) && isFont($0.value) }
         return data
@@ -569,6 +573,7 @@ enum Archive {
 private extension UserData {
     var forBackup: Self {
         var copy = self
+        copy.records.copiedSources = records.inPlace.intersection(records.office.keys)
         copy.records.office = [:]
         copy.records.transfer = nil
         return copy

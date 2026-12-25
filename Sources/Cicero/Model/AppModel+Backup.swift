@@ -215,6 +215,7 @@ extension AppModel {
         if let moved = fontResult?.fallbackPaths, !moved.isEmpty {
             restored.fontFiles = restored.fontFiles.map { moved[$0] ?? $0 }
             restored.records.inPlace = Set(restored.records.inPlace.map { moved[$0] ?? $0 })
+            restored.records.copiedSources = restored.records.copiedSources.map { Set($0.map { moved[$0] ?? $0 }) }
         }
         let formerLibrary = current.fontLibraryPath
         let places = setup == .merge ? restored.folders.map(\.path) + restored.fontFiles : []

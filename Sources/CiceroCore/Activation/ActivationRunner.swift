@@ -278,7 +278,7 @@ extension UnsettledEntry {
             if wantOn, let earlier {
                 let records = current.flatMap { $0.inPlace.contains(path) ? $0 : nil } ?? earlier
                 if records.inPlace.contains(path) || records.office[path] != nil {
-                    entry.useCopy = records.office[path] != nil
+                    entry.useCopy = records.office[path] != nil || records.copiedSources?.contains(path) == true
                 }
             }
             return (path, entry)
