@@ -683,7 +683,7 @@ public final class LibraryScanner: Sendable {
             library.unreadShared = unreadShared
             guard input.syncing, let root = input.folders.first(where: { $0.id == WatchedFolder.fontLibraryID })?.path else { return }
             library.unreadShared.formUnion(library.unreadableFiles.filter { $0.hasPrefix(root + "/") })
-            for (path, file) in files where (reach.onlineOnlyPaths.contains(path) || file.faces.count > 1 && found[path] != nil) && path.hasPrefix(root + "/") {
+            for (path, file) in files where (reach.onlineOnlyPaths.contains(path) || library.unreadShared.contains(path)) && path.hasPrefix(root + "/") {
                 for face in file.faces { library.unavailableStyles[SharedActivation.key(face), default: []].insert(path) }
             }
         }
