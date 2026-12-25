@@ -13,6 +13,21 @@ public struct StoredSync: Codable, Sendable {
     var heldRemovals: Set<String>?
     var leavingFrom: String?
     var lastFolder: String?
+    var pendingIdentity: String?
+
+    static func identity(_ path: String) -> String? {
+        var info = stat()
+        guard stat(path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return nil }
+        return "\(info.st_dev):\(info.st_ino)"
+    }
+
+    func matches(_ data: UserData) -> Bool {
+        guard !session.changes(in: data).hasChanges else { return false }
+        guard let lastFolder else { return false }
+        guard let root = data.fontLibrary?.url else { return false }
+        if let pendingIdentity, let current = Self.identity(root.path) { return pendingIdentity == current }
+        return SyncPlace.sameFolder(root, URL(fileURLWithPath: lastFolder, isDirectory: true))
+    }
     var session: SyncSession
 
     func ownFile(in folder: URL) -> String? {
@@ -73,16 +88,20 @@ public enum SyncStore {
             save(record, support: support)
         }
         if case .none = pending { return saved }
-        guard case .session(let session, let stored) = pending, !session.changes(in: data).hasChanges else {
+        guard case .session(let session, var stored) = pending, stored.matches(data) else {
             removePending(support: support)
             return saved
         }
+        stored.pendingIdentity = nil
+        stored.lastFolder = data.fontLibrary?.path
         save(stored, support: support)
-        return pending
+        return .session(session, stored)
     }
 
     @discardableResult
     static func save(_ stored: StoredSync, support: URL, pending: Bool = false) -> Bool {
+        var stored = stored
+        stored.pendingIdentity = pending ? stored.lastFolder.flatMap(StoredSync.identity) : nil
         let file = url(pending ? pendingName : fileName, support)
         guard let text = try? JSONEncoder().encode(stored), let packed = try? SyncFile.packed(text),
               (try? packed.write(to: file, options: .atomic)) != nil, UserDataStore.syncToDisk(file) else { return false }
@@ -124,8 +143,8 @@ public enum SyncStore {
         let next = read(pendingName, support: support)
         if case .newer = saved { return false }
         if case .newer = next { return false }
-        if case .session(let session, let pending) = next,
-           data.map({ !session.changes(in: $0).hasChanges }) ?? true { return pending.isOn }
+        if case .session(_, let pending) = next,
+           data.map(pending.matches) ?? false { return pending.isOn }
         guard case .session(_, let record) = saved else { return false }
         if let old = record.leavingFrom { return data == nil || data?.fontLibrary?.path == old }
         return record.isOn
