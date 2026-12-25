@@ -573,6 +573,7 @@ struct ImportSheet: View {
                     : String(localized: "When FontBase opens, it activates them again from its own copies, so they’re active twice. Deactivate them in FontBase to prevent this."))
             }
         }
+        lines += summary.activationWarnings
         if summary.removedCopies > 0 {
             lines.append(summary.removedCopies == 1 ? String(localized: "1 copy \(appName) left in your Fonts folder moved to the Trash.")
                 : String(localized: "\(summary.removedCopies.plain) copies \(appName) left in your Fonts folder moved to the Trash."))

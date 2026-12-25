@@ -223,7 +223,12 @@ extension AppModel {
             if !stale.isEmpty { model.data.records = await model.engine.forgetInPlace(stale, records: model.data.records) }
             let copiedFrom = Set(files.map(\.source).filter { installed.placed[$0] != nil })
             let onFromApp = choices.activate ? model.library.faces(inFiles: copiedFrom).filter { $0.state.source == .otherApp } : []
-            if !onFromApp.isEmpty { model.data.records = await model.engine.deactivate(onFromApp, records: model.data.records).records }
+            var warnings: [String] = []
+            if !onFromApp.isEmpty {
+                let off = await model.engine.deactivate(onFromApp, records: model.data.records)
+                model.data.records = off.records
+                if !off.failed.isEmpty { warnings.append(off.message) }
+            }
             let input = model.scanInput
             let scanned = try? await model.scanner.scan(input) { progress in
                 switch progress {
@@ -265,8 +270,6 @@ extension AppModel {
             let takingOver = Set(stale.compactMap { installed.placed[$0] }).subtracting(faces.map(\.face.path))
             let more = takingOver.isEmpty ? []
                 : found.families.flatMap(\.faces).filter { takingOver.contains($0.face.path) && $0.canActivate }
-            if !faces.isEmpty || !more.isEmpty { model.performActivation(faces + more, named: turnedOn + more) }
-            result.activated = turnedOn.count
             if choices.removeCopies {
                 let placed = installed.placed
                 result.removedCopies = await Task.detached(priority: .userInitiated) {
@@ -282,6 +285,23 @@ extension AppModel {
                     }
                 }.value
             }
+            let targets = faces + more
+            if !targets.isEmpty {
+                if await model.downloadFirst(targets.map(\.face.path), to: .turnOn) {
+                    let operation = model.expect(targets, at: .on)
+                    let records = model.data.records
+                    var on = await model.engine.activate(targets, method: .inPlace, records: records)
+                    let failed = FailedFiles(on, faces: targets, records: records)
+                    result.activated = turnedOn.count { failed.paths(of: $0).isEmpty }
+                    let named = turnedOn + more
+                    if on.failed.isEmpty { on.message = FontNames.describe(named).map { String(localized: "\($0) activated") } ?? "" }
+                    else { warnings.append(on.message) }
+                    model.finish(on, operation: operation, undo: model.undo(restoring: named, result: on, records: records))
+                } else {
+                    warnings.append(String(localized: "Couldn’t download the fonts to activate them"))
+                }
+            }
+            result.activationWarnings = warnings
             summary = result
         }
         return summary

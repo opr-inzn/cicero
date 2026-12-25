@@ -32,6 +32,7 @@ public struct ImportSummary: Equatable, Sendable {
     public var classifications = 0
     public var notedFamilies = 0
     public var activated = 0
+    public var activationWarnings: [String] = []
     public var removedCopies = 0
     public var notFound = 0
     public var emptySets: [String] = []
