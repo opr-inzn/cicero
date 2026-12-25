@@ -38,17 +38,18 @@ final class PreviewSettings {
     init() {
         sampleText = defaults.string(forKey: Keys.sampleText) ?? ""
         savedPresets = defaults.stringArray(forKey: Keys.savedPresets) ?? []
-        let size = min(max(defaults.object(forKey: Keys.size) as? Double ?? 32, Self.sizes.lowerBound), Self.sizes.upperBound)
-        let gridLineSpacing = min(max(defaults.object(forKey: Keys.gridLineSpacing) as? Double ?? 120, Self.lineSpacings.lowerBound),
-                                  Self.lineSpacings.upperBound)
+        let defaults = defaults
+        func value(_ key: String, _ fallback: Double, in range: ClosedRange<Double>) -> Double {
+            min(max(defaults.object(forKey: key) as? Double ?? fallback, range.lowerBound), range.upperBound)
+        }
+        let size = value(Keys.size, 32, in: Self.sizes)
+        let gridLineSpacing = value(Keys.gridLineSpacing, 120, in: Self.lineSpacings)
         self.size = size
-        lineSpacing = min(max(defaults.object(forKey: Keys.lineSpacing) as? Double ?? 120, Self.lineSpacings.lowerBound),
-                          Self.lineSpacings.upperBound)
+        lineSpacing = value(Keys.lineSpacing, 120, in: Self.lineSpacings)
         self.gridLineSpacing = gridLineSpacing
-        listSize = min(max(defaults.object(forKey: Keys.listSize) as? Double ?? 17, Self.listSizes.lowerBound), Self.listSizes.upperBound)
-        paneSize = min(max(defaults.object(forKey: Keys.paneSize) as? Double ?? size, Self.sizes.lowerBound), Self.sizes.upperBound)
-        paneLineSpacing = min(max(defaults.object(forKey: Keys.paneLineSpacing) as? Double ?? gridLineSpacing, Self.lineSpacings.lowerBound),
-                              Self.lineSpacings.upperBound)
+        listSize = value(Keys.listSize, 17, in: Self.listSizes)
+        paneSize = value(Keys.paneSize, size, in: Self.sizes)
+        paneLineSpacing = value(Keys.paneLineSpacing, gridLineSpacing, in: Self.lineSpacings)
         paneSingleLine = defaults.object(forKey: Keys.paneSingleLine) as? Bool ?? true
         if defaults.object(forKey: Keys.paneSize) == nil { defaults.set(paneSize, forKey: Keys.paneSize) }
         if defaults.object(forKey: Keys.paneLineSpacing) == nil { defaults.set(paneLineSpacing, forKey: Keys.paneLineSpacing) }
@@ -111,7 +112,6 @@ nonisolated enum PreviewVariable: String, CaseIterable {
 }
 
 enum SavedSoon {
-    // Only in memory until saved: read a value from where it's kept (`PreviewSettings`, `SavedSoon.Value`), never from the defaults.
     private static var pending: [String: Any?] = [:]
     private static var save: Timer?
     private static var observesQuit = false
@@ -194,7 +194,6 @@ enum Appearance: String, CaseIterable, Identifiable {
     }
 
     func apply() {
-        // On NSApp, so every window, sheet and popover follows.
         NSApp.appearance = switch self {
         case .system: nil
         case .light: NSAppearance(named: .aqua)

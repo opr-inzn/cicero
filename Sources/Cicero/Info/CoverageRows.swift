@@ -70,6 +70,13 @@ struct LanguagesRow: View {
     }
 }
 
+extension Language {
+    func matches(_ query: String, includingScripts: Bool) -> Bool {
+        name.localizedCaseInsensitiveContains(query) || (autonym?.localizedCaseInsensitiveContains(query) ?? false)
+            || (includingScripts && scripts.contains { $0.localizedCaseInsensitiveContains(query) })
+    }
+}
+
 private struct LanguageList: View {
     @Environment(AppModel.self) private var model
     let languages: [Language]
@@ -179,7 +186,7 @@ private struct LanguageList: View {
             cache.scalars = coverage.scalars
         }
         if cache.query == query, let results = cache.results { return results }
-        let shown = query.isEmpty ? languages : languages.filter(matches)
+        let shown = query.isEmpty ? languages : languages.filter { $0.matches(query, includingScripts: true) }
         let grouped = Dictionary(grouping: shown) { $0.scripts.first ?? String(localized: "Other") }
         let scripts = grouped.keys.sorted { (grouped[$0]?.count ?? 0) > (grouped[$1]?.count ?? 0) }.map {
             (name: $0, languages: grouped[$0] ?? [])
@@ -193,7 +200,7 @@ private struct LanguageList: View {
                 cache.unsupportedBySpeakers = list
                 return list
             }()
-            unsupported = candidates.filter(matches).map { language in
+            unsupported = candidates.filter { $0.matches(query, includingScripts: true) }.map { language in
                 let missing = cache.missingCounts[language.id] ?? {
                     let count = model.languages.missingCount(language.id, in: coverage.scalars)
                     cache.missingCounts[language.id] = count
@@ -206,11 +213,6 @@ private struct LanguageList: View {
         cache.query = query
         cache.results = results
         return results
-    }
-
-    private func matches(_ language: Language) -> Bool {
-        language.name.localizedCaseInsensitiveContains(query) || (language.autonym?.localizedCaseInsensitiveContains(query) ?? false)
-            || language.scripts.contains { $0.localizedCaseInsensitiveContains(query) }
     }
 
     private func names(_ language: Language) -> some View {
@@ -236,19 +238,9 @@ private struct LanguageList: View {
     }
 
     private func gapRow(_ language: Language, help: String, missing: @escaping () -> [UInt32], @ViewBuilder trailing: () -> some View) -> some View {
-        let shows = Binding(get: { showsMissing == language.id }, set: { if !$0, showsMissing == language.id { showsMissing = nil } })
-        return Button { showsMissing = language.id } label: {
-            HStack {
-                names(language)
-                trailing()
-                MissingArrow()
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(StillButtonStyle())
-        .help(help)
-        .popover(isPresented: shows, arrowEdge: .trailing) {
-            MissingCharacterList(missing: missing())
+        missingRow(language.id, selection: $showsMissing, missing: missing, help: Text(help)) {
+            names(language)
+            trailing()
         }
     }
 }
@@ -373,20 +365,10 @@ private struct MissingSetList: View {
     }
 
     private func row(_ set: CharacterSetDefinition, missing: Int) -> some View {
-        let shows = Binding(get: { showsMissing == set.id }, set: { if !$0, showsMissing == set.id { showsMissing = nil } })
-        return Button { showsMissing = set.id } label: {
-            HStack {
-                Text(set.name).lineLimit(1)
-                Spacer(minLength: 0)
-                Text("\(missing.plain) missing").foregroundStyle(.secondary).fixedSize()
-                MissingArrow()
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(StillButtonStyle())
-        .help("Show the characters \(set.name) needs")
-        .popover(isPresented: shows, arrowEdge: .trailing) {
-            MissingCharacterList(missing: ranges.missing(sorted: set.scalars))
+        missingRow(set.id, selection: $showsMissing, missing: { ranges.missing(sorted: set.scalars) }, help: Text("Show the characters \(set.name) needs")) {
+            Text(set.name).lineLimit(1)
+            Spacer(minLength: 0)
+            Text("\(missing.plain) missing").foregroundStyle(.secondary).fixedSize()
         }
     }
 }
@@ -397,6 +379,23 @@ private struct PopoverSectionHeader: View {
 
     var body: some View {
         Text(title).padding(.top, isFirst ? 0 : 12)
+    }
+}
+
+private func missingRow(_ id: String, selection: Binding<String?>, missing: @escaping () -> [UInt32],
+                        help: Text, @ViewBuilder label: () -> some View) -> some View {
+    let shows = Binding(get: { selection.wrappedValue == id }, set: { if !$0, selection.wrappedValue == id { selection.wrappedValue = nil } })
+    return Button { selection.wrappedValue = id } label: {
+        HStack {
+            label()
+            MissingArrow()
+        }
+        .contentShape(.rect)
+    }
+    .buttonStyle(StillButtonStyle())
+    .help(help)
+    .popover(isPresented: shows, arrowEdge: .trailing) {
+        MissingCharacterList(missing: missing())
     }
 }
 
@@ -574,7 +573,7 @@ private struct BlockList: View {
 }
 
 private extension View {
-    func popoverListInsets(top: CGFloat = 5, bottom: CGFloat = 5) -> some View {
+    func popoverListInsets(top: CGFloat, bottom: CGFloat = 5) -> some View {
         safeAreaPadding(.top, top).safeAreaPadding(.bottom, bottom)
     }
 }

@@ -1,6 +1,19 @@
 import CiceroCore
 import SwiftUI
 
+@ViewBuilder
+private func familyColumns(_ family: Family, sample: String, variations: [String: Double]) -> some View {
+    HStack(spacing: 6) {
+        Text(family.name).lineLimit(1).truncationMode(.middle)
+        StatusTag(family: family)
+    }
+    .frame(width: 220, alignment: .leading)
+    FontText(text: sample, face: family.regular.face, size: 17, variations: variations)
+        .foregroundStyle(Color.ink)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: 22)
+}
+
 enum ToolboxTab: String, CaseIterable {
     case text, languages
 
@@ -317,18 +330,7 @@ private struct TextTab: View {
         let missing = results.missing
         return FamilyRowList(sections: [FamilyRowSection(id: "matches", families: families)], ids: families.ids, selection: $selection) { family in
                 HStack(spacing: 12) {
-                    HStack(spacing: 6) {
-                        Text(family.name).lineLimit(1).truncationMode(.middle)
-                        StatusTag(family: family)
-                    }
-                    .frame(width: 220, alignment: .leading)
-                    FontText(
-                        text: sample, face: family.regular.face, size: 17,
-                        variations: model.variations(for: family)
-                    )
-                    .foregroundStyle(Color.ink)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .frame(height: 22)
+                    familyColumns(family, sample: sample, variations: model.variations(for: family))
                     Text(Self.characters(missing[family.id] ?? [])).foregroundStyle(.secondary).lineLimit(1)
                         .frame(width: 160, alignment: .leading)
                 }
@@ -447,11 +449,7 @@ private struct LanguagesTab: View {
         if let cached = languageCache.key, cached.search == query, cached.sortByName == sortByName, cached.count == all.count {
             return languageCache.languages
         }
-        let found = query.isEmpty ? all : all.filter { language in
-            language.name.localizedCaseInsensitiveContains(query)
-                || (language.autonym?.localizedCaseInsensitiveContains(query) ?? false)
-                || language.scripts.contains { $0.localizedCaseInsensitiveContains(query) }
-        }
+        let found = query.isEmpty ? all : all.filter { $0.matches(query, includingScripts: true) }
         languageCache.key = (query, sortByName, all.count)
         languageCache.languages = found
         return found
@@ -511,15 +509,7 @@ private struct LanguagesTab: View {
                 FamilyRowSection(id: "base", title: String(localized: "Base Characters Only (\(shown.base.rows.count.plain))"), families: shown.base, emptyText: String(localized: "None")),
             ] : [], ids: ready ? shown.ids : [], selection: $selection) { family in
                 HStack(spacing: 12) {
-                    HStack(spacing: 6) {
-                        Text(family.name).lineLimit(1).truncationMode(.middle)
-                        StatusTag(family: family)
-                    }
-                    .frame(width: 220, alignment: .leading)
-                    FontText(text: language.sampleCharacters, face: family.regular.face, size: 17)
-                        .foregroundStyle(Color.ink)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .frame(height: 22)
+                    familyColumns(family, sample: language.sampleCharacters, variations: [:])
                 }
             }
             .topBar {

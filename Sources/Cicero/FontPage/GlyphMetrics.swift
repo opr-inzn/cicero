@@ -4,8 +4,8 @@ import SwiftUI
 struct GlyphMetrics: View {
     let face: FontFace
     let glyph: CGGlyph
-    var weight: Double = 400
-    var variations: [String: Double] = [:]
+    var weight: Double
+    var variations: [String: Double]
     var behind: [CGGlyph] = []
     var showsSides = true
 

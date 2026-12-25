@@ -31,19 +31,22 @@ struct PaneStyle {
 }
 
 extension AppModel {
+    func selectedStyles(in families: [Family]) -> [(family: Family, face: LibraryFace)] {
+        let chosen = Set(selectedStyles)
+        return families.flatMap { family in
+            family.faces.filter { chosen.contains(SelectedStyle(familyID: family.id, faceID: $0.id)) }.map { (family, $0) }
+        }
+    }
+
     func previewPaneStyles(in families: [Family]) -> [PaneStyle] {
         if !selectedStyles.isEmpty {
-            let chosen = Set(selectedStyles)
-            return families.flatMap { family in
-                family.faces.filter { chosen.contains(SelectedStyle(familyID: family.id, faceID: $0.id)) }.map { PaneStyle(family: family, face: $0) }
-            }
+            return selectedStyles(in: families).map { PaneStyle(family: $0.family, face: $0.face) }
         }
         let shown = shownSelection
         guard !shown.isEmpty else { return [] }
         return families.filter { shown.contains($0.id) }.flatMap { family in family.faces.map { PaneStyle(family: family, face: $0) } }
     }
 
-    @discardableResult
     func select(_ drags: [FontDrag]) -> Bool {
         let shown = Set(visibleFamilies.map(\.id))
         var styles: [SelectedStyle] = []
@@ -123,7 +126,6 @@ struct PaneDropArea: View {
 }
 
 struct PreviewPane: View {
-    @Environment(AppModel.self) private var model
     @AppStorage(PreviewPaneSettings.isShownKey) private var isShown = false
     @AppStorage(PreviewPaneSettings.heightKey) private var savedHeight = PreviewPaneSettings.defaultHeight
     @Environment(PaneDrag.self) private var paneDrag: PaneDrag?
@@ -326,7 +328,7 @@ private struct PreviewPaneItem: View {
             model.openFamilyID = family.id
             model.pageStyleID = style.id
         }
-        .contextMenu { StyleMenu(family: family, face: style, model: model) }
+        .contextMenu { StyleMenu(family: family, faces: [style], model: model) }
     }
 }
 

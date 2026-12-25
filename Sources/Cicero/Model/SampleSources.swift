@@ -50,7 +50,7 @@ final class SampleSources {
     func article(in language: String) async throws -> WikipediaArticle {
         let article = try await Wikipedia.randomArticle(in: language)
         if !macLanguages.contains(language) {
-            recent = Array(([language] + recent.filter { $0 != language && !macLanguages.contains($0) }).prefix(3))
+            recent = Array(([language] + recent.filter { $0 != language }).prefix(3))
         }
         fetched = Array(([(article, article.opening)] + fetched).prefix(16))
         return article
@@ -60,15 +60,18 @@ final class SampleSources {
         fetched.first { text == $0.article.text || text == $0.opening }?.article
     }
 
+    static func englishName(of language: String) -> String {
+        Locale(identifier: "en").localizedString(forLanguageCode: language) ?? language
+    }
+
     static func name(of language: String) -> String {
-        let english = Locale(identifier: "en").localizedString(forLanguageCode: language) ?? language
+        let english = englishName(of: language)
         guard let own = Locale(identifier: language).localizedString(forLanguageCode: language), !own.isEmpty else { return english }
         let capitalized = own.prefix(1).uppercased(with: Locale(identifier: language)) + own.dropFirst()
         return capitalized.localizedCaseInsensitiveCompare(english) == .orderedSame ? english : "\(capitalized) (\(english))"
     }
 
     static let byName: [String] = Wikipedia.languages.sorted {
-        (Locale(identifier: "en").localizedString(forLanguageCode: $0) ?? $0)
-            .localizedStandardCompare(Locale(identifier: "en").localizedString(forLanguageCode: $1) ?? $1) == .orderedAscending
+        englishName(of: $0).localizedStandardCompare(englishName(of: $1)) == .orderedAscending
     }
 }

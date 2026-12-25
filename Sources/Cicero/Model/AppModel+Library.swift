@@ -51,6 +51,10 @@ struct SidebarRow: Identifiable, Hashable {
     var parentKey: String?
 
     var id: String { key }
+    var setID: UUID? { if case .set(let id) = item { id } else { nil } }
+    var smartSetID: UUID? { if case .smartSet(let id) = item { id } else { nil } }
+    var folderID: UUID? { if case .folder(let id) = item { id } else { nil } }
+    var tagName: String? { if case .tag(let name) = item { name } else { nil } }
 
     static let alwaysShown: Set<String> = ["library.all", "library.active", "library.inactive"]
 
@@ -179,10 +183,6 @@ extension AppModel {
         return { copy in matchers.contains { $0(copy) } }
     }
 
-    func onlyIn(_ place: SidebarItem) -> [String: Family] {
-        onlyIn([place])
-    }
-
     func onlyIn(_ places: Set<SidebarItem>) -> [String: Family] {
         guard !places.isEmpty else { return [:] }
         let fingerprint = shownLibrary.fingerprint, revision = locationRevision
@@ -243,14 +243,12 @@ extension AppModel {
     }
 
     func foundryName(of family: Family) -> String? {
-        foundryNamer()(family)
+        data.foundryNamer()(family)
     }
 
     func foundryName(of face: FontFace, in family: Family) -> String? {
         data.foundryName(of: face, in: family)
     }
-
-    func foundryNamer() -> (Family) -> String? { data.foundryNamer() }
 
     func features(for family: Family, face: FontFace, former: Bool = false) -> [FeatureSetting] {
         let flashed = former ? featureFlash.flatMap { $0.family == family.id ? $0.former : nil } : nil
@@ -470,14 +468,12 @@ extension AppModel {
         #else
         var families = computeVisibleFamilies()
         #endif
+        var ids: Set<String>?
         if let former = visibleCache, Family.areIdentical(former.families, families) {
             families = former.families
-            let entry = (key, families, former.ids)
-            visibleCache = entry
-            if key.search.isEmpty, key.rules.isEmpty, !selectionDependsOnTime { unfilteredVisibleCache = entry }
-            return families
+            ids = former.ids
         }
-        let entry: (key: VisibleKey, families: [Family], ids: Set<String>?) = (key, families, nil)
+        let entry = (key, families, ids)
         visibleCache = entry
         if key.search.isEmpty, key.rules.isEmpty, !selectionDependsOnTime { unfilteredVisibleCache = entry }
         return families
@@ -607,14 +603,12 @@ extension AppModel {
         let key = baseListedKey()
         if !selectionDependsOnTime, let cached = baseListedCache, cached.key == key { return cached.families }
         let base: [Family]
-        if let list = documentList {
-            base = list.families.compactMap { shownLibrary.family($0) }.filter(data.lists)
-        } else if let list = externalSimilar {
+        if let list = documentList ?? externalSimilar {
             base = list.families.compactMap { shownLibrary.family($0) }.filter(data.lists)
         } else if let id = similarFamilyID {
             if let family = shownLibrary.family(id), data.lists(family) {
                 let kind = similarStyle.map(family.kind(of:))
-                base = [family] + similarFamilies(to: family, kind: kind, limit: SimilarFonts.longestList)
+                base = [family] + similarFamilies(to: family, kind: kind)
             } else {
                 base = []
             }
@@ -633,7 +627,7 @@ extension AppModel {
     }
 
     private func finishListed(_ base: [Family], matching query: SearchQuery = SearchQuery(""), rules: ((Family) -> Bool)? = nil) -> [Family] {
-        let search = query.isEmpty ? nil : searchMatcher(query)
+        let search = query.isEmpty ? nil : familyFilters.searchMatcher(query)
         let afterSearch = search.map { base.concurrentFilter($0) } ?? base
         let listed = rules.map { afterSearch.filter($0) } ?? afterSearch
         guard documentList == nil, externalSimilar == nil, similarFamilyID == nil else { return listed }
@@ -643,10 +637,6 @@ extension AppModel {
             return listed.map { only[$0.id] ?? $0 }
         }
         return selectedItems == [.recent] ? Family.latestFirst(listed) : listed
-    }
-
-    private func listedFamilies(matching query: SearchQuery = SearchQuery(""), rules: ((Family) -> Bool)? = nil) -> [Family] {
-        finishListed(baseListedFamilies(), matching: query, rules: rules)
     }
 
     var hasOwnOrder: Bool { similarFamilyID != nil || externalSimilar != nil || selectedItems == [.recent] }
@@ -659,7 +649,7 @@ extension AppModel {
         key.rules = []
         key.matchAll = true
         if suggestedFamiliesCache?.key != key {
-            let listed = listedFamilies()
+            let listed = finishListed(baseListedFamilies())
             suggestedFamiliesCache = (key, listed, listed.map { $0.name.lowercased() })
         }
         guard let (_, candidates, names) = suggestedFamiliesCache else { return [] }
@@ -695,8 +685,8 @@ extension AppModel {
         let query = SearchQuery(typed)
         let listed = shownLibrary.families.filter(data.lists)
         guard !query.isEmpty else { return listed }
-        var found = listed.concurrentFilter(searchMatcher(query))
-        if found.isEmpty { found = listed.concurrentFilter(searchMatcher(query.anywhereInNames)) }
+        var found = listed.concurrentFilter(familyFilters.searchMatcher(query))
+        if found.isEmpty { found = listed.concurrentFilter(familyFilters.searchMatcher(query.anywhereInNames)) }
         let ranks = found.map { query.suggestionRank(of: $0.name.lowercased()) ?? 3 }
         return (0...3).flatMap { rank in zip(found, ranks).filter { $0.1 == rank }.map(\.0) }
     }
@@ -719,10 +709,6 @@ extension AppModel {
                 supports: { family, id in snapshot.coverage(of: family.regular.id).map { $0.support(for: id) != nil } }
             )
         )
-    }
-
-    private func searchMatcher(_ search: SearchQuery) -> @Sendable (Family) -> Bool {
-        familyFilters.searchMatcher(search)
     }
 
     func filter(for item: SidebarItem) -> (Family) -> Bool {
@@ -773,7 +759,7 @@ extension AppModel {
     func coverageSource(of column: FontListColumn) -> CoverageSource? {
         switch column {
         case .series(let id): characterSetSeries(id).map(CoverageSource.series)
-        case .characterSet(let id): (customCharacterSets.first { $0.id == id } ?? characterSetCatalog.definition(id)).map(CoverageSource.set)
+        case .characterSet(let id): characterSet(id).map(CoverageSource.set)
         default: nil
         }
     }

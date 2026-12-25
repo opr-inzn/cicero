@@ -1,6 +1,11 @@
 import CiceroCore
 import SwiftUI
 
+private func listedStyles(_ styles: [String]) -> String {
+    let shown = styles.count > 6 ? Array(styles.prefix(5)) + [String(localized: "\((styles.count - 5).plain) more")] : styles
+    return shown.listed()
+}
+
 struct MainWindow: View {
     @Environment(AppModel.self) private var model
     @Environment(Updates.self) private var updates
@@ -26,7 +31,7 @@ struct MainWindow: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { fitSidebar(width: $0) }
         .onChange(of: model.isInfoPresented) { fitSidebar(width: autoHide.windowWidth) }
         .onChange(of: SidebarRoom.shared.isCollapsed) { growWindow(sidebarCollapsed: $1) }
-        .searchable(text: searchText, tokens: searchTokens, placement: .toolbar, prompt: "Search", token: tokenLabel)
+        .searchable(text: searchText, tokens: searchTokens, placement: .toolbar, prompt: "Search", token: { Text($0.title) })
         .searchSuggestions { SearchSuggestions() }
         .searchFocused($isSearchFocused)
         .onSubmit(of: .search) {
@@ -55,7 +60,6 @@ struct MainWindow: View {
         }
         .confirmsManyActivations(when: model.documentFonts == nil)
         .sheet(item: $model.documentFonts) { DocumentFontsSheet(report: $0) }
-        // A sheet of its own for each library, rather than the last one's with its choices.
         .sheet(item: $model.importing) { ImportSheet(prompt: $0).id($0.id) }
         .sheet(item: $model.earlierImportPrompt) { EarlierImportSheet(prompt: $0) }
         .sheet(item: $model.duplicatePrompt) { DuplicatesSheet(prompt: $0) }
@@ -69,8 +73,8 @@ struct MainWindow: View {
         .sheet(isPresented: Binding(get: { model.editingApps != nil }, set: { if !$0 { model.editingApps = nil } })) {
             if let id = model.editingApps { AppSetEditor(id: id) }
         }
-        .backupSheet(isPresented: $model.showsBackupSheet)
-        .restoreSheet(contents: $model.restorePrompt)
+        .sheet(isPresented: $model.showsBackupSheet) { BackupSheet() }
+        .sheet(item: $model.restorePrompt) { RestoreSheet(contents: $0) }
         .alert(
             "Deactivate Other Styles Too?",
             isPresented: Binding(get: { model.copySwitchPrompt != nil }, set: { if !$0 { model.copySwitchPrompt = nil } }),
@@ -80,8 +84,7 @@ struct MainWindow: View {
             Button("Cancel", role: .cancel) {}
         } message: { request in
             let styles = request.plan.alsoTurnsOff
-            let shown = styles.count > 6 ? Array(styles.prefix(5)) + [String(localized: "\((styles.count - 5).plain) more")] : styles
-            let named = shown.listed()
+            let named = listedStyles(styles)
             if styles.count == 1 {
                 Text("The file being deactivated also contains \(named). It will be deactivated too.")
             } else {
@@ -116,7 +119,6 @@ struct MainWindow: View {
             TextField("Name", text: $promptText)
                 .noAutoFill()
             Button(prompt.confirmTitle) { prompt.action(promptText) }
-                .disabled(prompt.requiresText && promptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Cancel", role: .cancel) {}
         }
         .onChange(of: model.textPrompt?.id) { promptText = model.textPrompt?.initialText ?? "" }
@@ -164,10 +166,6 @@ struct MainWindow: View {
             case nil: break
             }
         }
-    }
-
-    private func tokenLabel(_ item: SearchItem) -> Text {
-        Text(item.title)
     }
 
     static func trashMessage(_ plan: TrashPlan) -> String {
@@ -307,6 +305,13 @@ struct TakesStartFocus: ViewModifier {
             }
     }
 
+    private func claim(_ startFocus: StartFocus?) {
+        startFocus?.isPending = false
+        startFocus?.owner = id
+        startFocus?.ownerIsEmpty = isEmptyState
+        focused.wrappedValue = true
+    }
+
     private func take(onlyIfNothingFocused: Bool = false) {
         guard LibraryFocus.shared.isKey, !isSearchFocused, !isCovered, !ignoresStartFocus, let startFocus, startFocus.isPending else { return }
         // A turn later: as the window becomes key, the sidebar's outline takes the cursor.
@@ -318,10 +323,7 @@ struct TakesStartFocus: ViewModifier {
                 return
             }
             guard !onlyIfNothingFocused || responder === window else { return }
-            startFocus.isPending = false
-            startFocus.owner = id
-            startFocus.ownerIsEmpty = isEmptyState
-            focused.wrappedValue = true
+            claim(startFocus)
         }
     }
 
@@ -335,10 +337,7 @@ struct TakesStartFocus: ViewModifier {
                   let window = TextEditingKeys.mainWindow, window.isKeyWindow else { return }
             let responder = window.firstResponder
             guard !(responder is NSText), !(responder is NSOutlineView) else { return }
-            startFocus.isPending = false
-            startFocus.owner = id
-            startFocus.ownerIsEmpty = isEmptyState
-            focused.wrappedValue = true
+            claim(startFocus)
         }
     }
 
@@ -359,10 +358,7 @@ struct TakesStartFocus: ViewModifier {
             guard window?.isKeyWindow == true, !(responder is NSText) else { return }
             // SwiftUI leaves the window's hosting view first responder when the focused font page goes away.
             guard responder === window || afterPage && responder === window?.contentView else { return }
-            startFocus?.isPending = false
-            startFocus?.owner = id
-            startFocus?.ownerIsEmpty = isEmptyState
-            focused.wrappedValue = true
+            claim(startFocus)
         }
     }
 }
@@ -407,7 +403,7 @@ private struct LocationSwitchAlert: ViewModifier {
         var parts = [first]
         if !request.plan.alsoTurnsOff.isEmpty {
             let styles = request.plan.alsoTurnsOff
-            let shown = (styles.count > 6 ? Array(styles.prefix(5)) + [String(localized: "\((styles.count - 5).plain) more")] : styles).listed()
+            let shown = listedStyles(styles)
             let shared = request.plan.others.filter { request.plan.sharedFiles.contains($0.face.path) }
             let files = Set(shared.map(\.face.path)).count
             let places = model.activeCopyPlaces(shared.map(FaceCopy.init))
@@ -596,7 +592,6 @@ private struct DetailColumn: View {
                 .allowsHitTesting(!isPageOpen)
                 .disabled(isPageOpen)
             if let familyID = model.openFamilyID {
-                // A page of its own for each family, so one opened from another's starts at the top rather than scrolled where the other was.
                 FontPage(familyID: familyID)
                     .id(familyID)
                     .modifier(DetailPage())
@@ -687,8 +682,15 @@ extension EnvironmentValues {
     @Entry var isCovered = false
 }
 
+var fileDropFrame: some View {
+    RoundedRectangle(cornerRadius: 12)
+        .strokeBorder(Color.accentColor, lineWidth: 3)
+        .padding(4)
+        .allowsHitTesting(false)
+}
+
 private struct FileDrop: ViewModifier {
-    var isCovered = false
+    var isCovered: Bool
     @Environment(AppModel.self) private var model
     @AppStorage(PreviewPaneSettings.isShownKey) private var showsPreviewPane = false
     @State private var isTargeted = false
@@ -696,7 +698,7 @@ private struct FileDrop: ViewModifier {
 
     func body(content: Content) -> some View {
         let zone = PaneDropZone.shared
-        let takesPaneDrops = !isCovered && model.openFamilyID == nil && zone.rect != nil
+        let takesPaneDrops = model.openFamilyID == nil && zone.rect != nil
         content
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
             .overlay {
@@ -718,15 +720,22 @@ private struct FileDrop: ViewModifier {
             .onPasteCommand(of: [.fileURL]) { _ in model.pasteFiles() }
             .overlay {
                 if isTargeted, !isCovered {
-                    RoundedRectangle(cornerRadius: 12)
-                        .strokeBorder(Color.accentColor, lineWidth: 3)
-                        .padding(4)
-                        .allowsHitTesting(false)
+                    fileDropFrame
                 }
             }
     }
 }
 
+
+extension DownloadProgress {
+    @ViewBuilder var bar: some View {
+        if totalBytes > 0 {
+            ProgressView(value: Double(bytes), total: Double(totalBytes))
+        } else {
+            ProgressView(value: Double(files), total: Double(max(totalFiles, 1)))
+        }
+    }
+}
 
 private struct DownloadBar: View {
     @Environment(AppModel.self) private var model
@@ -744,11 +753,7 @@ private struct DownloadBar: View {
                     Text(total == 1 ? "Downloading 1 file…" : "Downloading \(done.plain) of \(total.plain) files…")
                     Spacer()
                     Group {
-                        if totalBytes > 0 {
-                            ProgressView(value: Double(bytes), total: Double(totalBytes))
-                        } else {
-                            ProgressView(value: Double(done), total: Double(max(total, 1)))
-                        }
+                        DownloadProgress(files: done, totalFiles: total, bytes: bytes, totalBytes: totalBytes).bar
                     }
                     .frame(width: 120)
                     Button("Stop") { model.stopFileDownloads() }

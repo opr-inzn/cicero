@@ -49,7 +49,6 @@ final class GlyphSelection {
             return toggle(item, withOpen: isOpen)
         }
         clicks += 1
-        if !base.isSubset(of: items) { base = [] }
         items = base.union(order[min(start, end)...max(start, end)])
     }
 

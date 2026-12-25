@@ -72,11 +72,8 @@ enum GlyphVectors {
     }
 
     static func dragItem(_ outline: GlyphOutline?, style: String, fallback: String) -> NSItemProvider {
-        dragFile(outline, style: style, fallback: fallback).map { NSItemProvider(object: $0 as NSURL) } ?? NSItemProvider()
-    }
-
-    static func dragFile(_ outline: GlyphOutline?, style: String, fallback: String) -> URL? {
-        outline.flatMap { temporaryFile($0.fileName(style: style, fallback: fallback), Data($0.svg.utf8)) }
+        guard let outline, let file = temporaryFile(outline.fileName(style: style, fallback: fallback), Data(outline.svg.utf8)) else { return NSItemProvider() }
+        return NSItemProvider(object: file as NSURL)
     }
 
     static func isDragFile(_ url: URL) -> Bool {

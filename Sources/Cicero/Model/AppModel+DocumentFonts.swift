@@ -13,12 +13,6 @@ struct DocumentFontsReport: Identifiable {
     let fonts: [DocumentFont]
     let embedded: [String: PDFEmbeddedFont]
 
-    init(url: URL, fonts: [DocumentFont], embedded: [String: PDFEmbeddedFont] = [:]) {
-        self.url = url
-        self.fonts = fonts
-        self.embedded = embedded
-    }
-
     var name: String { url.lastPathComponent }
 }
 

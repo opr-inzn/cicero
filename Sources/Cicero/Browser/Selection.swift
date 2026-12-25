@@ -93,7 +93,7 @@ enum FamilySelection {
 
 enum FamilyLayout {
     case list
-    case grid(columns: Int, groups: [Int] = [])
+    case grid(columns: Int, groups: [Int])
 }
 
 struct DeselectsOnEmptyClick: ViewModifier {
@@ -294,7 +294,6 @@ struct FamilyKeys: ViewModifier {
                 return .handled
             }
             .onChange(of: model.appliedSearch) { _, search in
-                // Show in Library clears the search and jumps in one update, in either order: that jump must stay.
                 guard search.isEmpty, model.jumpTargets == nil, let jump = lastJump, Date.now.timeIntervalSince(jump.date) > 0.1 else { return }
                 lastJump = nil
                 Self.lastJumpDate = .distantPast
@@ -521,7 +520,6 @@ final class ReadAhead {
     }
 
     private static func place(of id: String, in families: [Family], from start: Int) -> Int? {
-        guard !families.isEmpty, start >= 0 else { return nil }
         var step = 0
         while start - step >= 0 || start + step < families.count {
             if start + step < families.count, families[start + step].id == id { return start + step }

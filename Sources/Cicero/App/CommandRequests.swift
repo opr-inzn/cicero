@@ -9,9 +9,7 @@ final class CommandRequests {
     private let support: URL
     private weak var model: AppModel?
     private var source: DispatchSourceFileSystemObject?
-    private var working = false
-
-    var isAnswering: Bool { working }
+    private(set) var isAnswering = false
 
     init(model: AppModel) {
         self.model = model
@@ -39,11 +37,10 @@ final class CommandRequests {
     }
 
     private func look() {
-        guard source != nil, !working, let taken = Requests.take(support: support) else { return }
-        working = true
+        guard source != nil, !isAnswering, let taken = Requests.take(support: support) else { return }
+        isAnswering = true
         let support = support
         let answering = Task { await answer(taken) }
-        // On the main actor, so a Cicero that hangs stops telling the command it's still at work.
         let beat = Task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: Requests.beat)
@@ -55,7 +52,7 @@ final class CommandRequests {
         Task {
             await answering.value
             beat.cancel()
-            working = false
+            isAnswering = false
             look()
         }
     }
@@ -231,10 +228,7 @@ final class AppRequestWriter: Writer {
     }
 
     private func waitForScan(_ id: Int) async {
-        let deadline = ContinuousClock.now + .seconds(30)
-        while model.lastEndedScan < id, ContinuousClock.now < deadline, !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(50))
-        }
+        _ = await model.waitForScan(id, timeout: .seconds(30))
         let scanner = model.scanner
         await Task.detached(priority: .utility) { scanner.flush() }.value
     }

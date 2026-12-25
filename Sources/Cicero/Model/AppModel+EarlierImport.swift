@@ -124,13 +124,7 @@ extension AppModel {
                 model.data.records = result.records
             }
             model.forgetFolders([folder.id])
-            let input = model.scanInput
-            let scanned = try? await model.scanner.scan(input) { progress in
-                switch progress {
-                case .identifying(let done, let total), .updating(let done, let total): stage(.reading(done: done, total: total))
-                case .finding: break
-                }
-            }
+            let scanned = await model.scanImport(stage: stage)
             let wanted = Set(on.compactMap { installed.placed[$0.face.path] })
             let copies = (scanned ?? model.library).faces(inFiles: wanted).filter(\.canActivate)
             if !copies.isEmpty {

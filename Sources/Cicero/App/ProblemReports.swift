@@ -45,21 +45,23 @@ final class ProblemReports: NSObject, MXMetricManagerSubscriber, NSSharingServic
         }
     }
 
-    static var versionLine: String {
+    private static var version: String {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "?"
         let build = info?["CFBundleVersion"] as? String ?? "?"
-        return "Cicero \(version) (\(build)), \(macOSVersion)"
+        return "\(version) (\(build))"
     }
 
-    static var macOSVersion: String {
+    static var versionLine: String {
+        "Cicero \(version), \(macOSVersion)"
+    }
+
+    nonisolated static var macOSVersion: String {
         let system = ProcessInfo.processInfo.operatingSystemVersion
         return "macOS \(system.majorVersion).\(system.minorVersion).\(system.patchVersion)"
     }
 
     static var issueURL: URL {
-        let info = Bundle.main.infoDictionary
-        let version = "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
         return URL(string: "https://github.com/opr-inzn/cicero/issues/new?template=bug.yml&version=\(encoded(version))&macos=\(encoded(macOSVersion))")!
     }
 

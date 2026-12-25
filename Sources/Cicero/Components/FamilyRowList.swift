@@ -51,7 +51,7 @@ struct FamilyRowList<Row: View>: View {
                             let families = section.families.rows
                             ForEach(families) { entry in
                                 let index = entry.index
-                                item(entry.family, isStriped: !index.isMultiple(of: 2), ids: ids,
+                                item(entry.family, isStriped: !index.isMultiple(of: 2),
                                      previous: index > 0 ? families[index - 1].id : nil,
                                      next: index + 1 < families.count ? families[index + 1].id : nil)
                             }
@@ -95,7 +95,7 @@ struct FamilyRowList<Row: View>: View {
         (toolboxWatcher?.openWindow ?? openWindow)(id: WindowID.main)
     }
 
-    private func item(_ family: Family, isStriped: Bool, ids: [String], previous: String?, next: String?) -> some View {
+    private func item(_ family: Family, isStriped: Bool, previous: String?, next: String?) -> some View {
         let isSelected = selection.contains(family.id)
         return row(family)
             .padding(.horizontal, ListRowBackground.contentInset)
@@ -112,11 +112,11 @@ struct FamilyRowList<Row: View>: View {
                 focused = true
                 FamilySelection.click(family.id, in: ids, selection: &selection, anchor: &anchor)
             })
-            .contextMenu { FamilyMenu(families: targets(for: family.id, in: ids).compactMap(model.library.family), model: model, inShownLocation: false) }
-            .familyDrag(in: [], grabbing: family.id) { targets(for: family.id, in: ids).compactMap(model.library.family) }
+            .contextMenu { FamilyMenu(families: targets(for: family.id).compactMap(model.library.family), model: model, inShownLocation: false) }
+            .familyDrag(in: [], grabbing: family.id) { targets(for: family.id).compactMap(model.library.family) }
     }
 
-    private func targets(for id: String, in ids: [String]) -> [String] {
+    private func targets(for id: String) -> [String] {
         selection.contains(id) && selection.count > 1 ? ids.filter(selection.contains) : [id]
     }
 }

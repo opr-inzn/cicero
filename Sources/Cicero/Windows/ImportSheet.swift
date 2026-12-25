@@ -72,7 +72,7 @@ struct ImportSheet: View {
     // MARK: Waiting for the other app
 
     private var waitsForBundleID: String? {
-        prompt.waitsForQuit && prompt.source == .fontBase ? FontBaseImport.bundleIdentifier : nil
+        prompt.waitsForQuit ? FontBaseImport.bundleIdentifier : nil
     }
 
     private var isAppRunning: Bool {
@@ -238,7 +238,7 @@ struct ImportSheet: View {
                     checkbox(String(localized: "Activate previously active fonts"), detail: activateDetail, isOn: $choices.activate)
                 }
                 if !library.leftoverCopies.isEmpty, !isWaiting {
-                    let folder = commonFolder(library.leftoverCopies)
+                    let folder = ((library.leftoverCopies[0] as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath
                     checkbox(String(localized: "Remove \(appName)’s copies"), detail: library.leftoverCopies.count == 1
                         ? String(localized: "Moves 1 copy left in \(folder) to the Trash so those fonts aren’t active twice.")
                         : String(localized: "Moves \(library.leftoverCopies.count.plain) copies left in \(folder) to the Trash so those fonts aren’t active twice."),
@@ -402,11 +402,6 @@ struct ImportSheet: View {
             ? String(localized: "1 classified style. A family goes in the classification most of its styles have, unless you’ve chosen one for it.")
             : String(localized: "\(count.plain) classified styles. A family goes in the classification most of its styles have, unless you’ve chosen one for it.")
         return own.isEmpty ? first : first + " " + String(localized: "Your own, \(own.map { String(localized: "“\($0)”") }.listed()), come along.")
-    }
-
-    private func commonFolder(_ paths: [String]) -> String {
-        let folders = paths.map { ($0 as NSString).deletingLastPathComponent }
-        return ((folders.first ?? "") as NSString).abbreviatingWithTildeInPath
     }
 
     private var toCopy: Set<String> {

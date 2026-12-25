@@ -89,7 +89,7 @@ struct FontGrid: View {
             : nil
         let fit = measure.fit(size: preview.size, ratio: ratio, restingTile: restingTile,
                               drawn: factor.map { GridScale.drawn(preview.size, factor: $0) } ?? preview.size)
-        let inputs = sampleInputs
+        let inputs = Self.sampleInputs(model: model, preview: preview)
         let pinned = model.similarFamilyID.flatMap { id in families.first?.id == id ? families.first : nil }
         let rowWidth = CGFloat(count) * (tile + Self.spacing) - Self.spacing
         let groups = FamilyGroup.groups(pinned == nil ? families[...] : families.dropFirst(), sort: model.shownSort)
@@ -117,7 +117,8 @@ struct FontGrid: View {
                 .onGeometryChange(for: GridRoom.self) { [infoShown] in GridRoom(width: $0.size.width, infoShown: infoShown) } action: { room in
                     if room.width > 0, room != gridRoom { gridRoom = room }
                 }
-                .cardsPadding(infoShown: infoShown, scale: scale, top: pinned == nil)
+                .padding(pinned == nil ? [.leading, .vertical] : [.leading, .bottom], InfoPanelOverlay.top)
+                .padding(.trailing, FontGrid.cardsTrailing(infoShown: infoShown, scale: scale))
                 .scrollTopAnchor()
                 .modifier(DeselectsOnEmptyClick(model: model, height: visibleHeight) { focused = true })
             }
@@ -144,8 +145,6 @@ struct FontGrid: View {
             .modifier(FamilyKeys(order: FamilyOrder(families), anchor: $anchor, proxy: proxy, layout: .grid(columns: count, groups: FamilyGroup.starts(groups)), pinned: pinned?.id))
         }
     }
-
-    private var sampleInputs: Int { Self.sampleInputs(model: model, preview: preview) }
 
     private var sampleText: String { Self.sampleText(preview) }
 
@@ -556,12 +555,5 @@ struct FamilyCard: ViewModifier {
             .overlay {
                 if isSelected { RoundedRectangle(cornerRadius: 14).strokeBorder(Color.accentColor, lineWidth: 2) }
             }
-    }
-}
-
-extension View {
-    func cardsPadding(infoShown: CGFloat, scale: CGFloat, top: Bool = true) -> some View {
-        padding(top ? [.leading, .vertical] : [.leading, .bottom], InfoPanelOverlay.top)
-            .padding(.trailing, FontGrid.cardsTrailing(infoShown: infoShown, scale: scale))
     }
 }

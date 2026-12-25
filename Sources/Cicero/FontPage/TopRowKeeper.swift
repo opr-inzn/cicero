@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-@MainActor
 final class TopRowKeeper {
     nonisolated static let space = "fontPageContent"
     var scrollTo: ((CGFloat) -> Void)?
@@ -139,7 +138,6 @@ final class TopRowKeeper {
         }
     }
 
-    // A Cmd+ and Cmd- before the page lays out again leave the columns, and every row, as they were.
     private func backIfUnmoved() {
         if !hasMoved, let last = rows.values.map(\.epoch).max() { epoch = last }
     }

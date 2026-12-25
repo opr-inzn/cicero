@@ -27,15 +27,11 @@ struct AxisControls: View {
                 Spacer()
                 resetAllButton(disabled: moved.isEmpty)
             }
-            list(shown + hidden) { row($0, axes: axes, style: style, weight: weight, drawn: drawn) }
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(shown + hidden) { row($0, axes: axes, style: style, weight: weight, drawn: drawn) }
+            }
         }
         .padding(12)
-    }
-
-    private func list(_ axes: [AxisRange], row: @escaping (AxisRange) -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(axes) { row($0) }
-        }
     }
 
     private func resetAllButton(disabled: Bool) -> some View {
@@ -50,7 +46,6 @@ struct AxisControls: View {
         let low = min(axis.minimum, axis.maximum)
         let high = max(axis.minimum, axis.maximum)
         let range = low...high
-        let family = family
         let value = Binding {
             model.variations(for: family, face: style.id)[axis.tag] ?? drawn[axis.tag] ?? axis.defaultValue
         } set: {

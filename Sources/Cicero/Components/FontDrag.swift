@@ -110,7 +110,7 @@ private struct Flock {
 
     func gatherState(for flight: Flight, elapsed: CFTimeInterval) -> (progress: CGFloat, alpha: CGFloat, scale: CGFloat) {
         let delay = min(Double(flight.order) * 0.011, 0.055)
-        let span = max(Self.liftDuration - delay, 0.01)
+        let span = Self.liftDuration - delay
         let raw = CGFloat(min(max((elapsed - delay) / span, 0), 1))
         let eased = Self.springEase(raw)
         let fadeIn = Self.smoothstep(raw / 0.22)
@@ -223,6 +223,7 @@ final class FontDragSource: NSObject, NSDraggingSource {
         var flock: Flock
         var pointer: CGPoint
         var window: NSWindow
+        var shiftX: CGFloat
         var from: [(progress: CGFloat, alpha: CGFloat)]
         var duration: CFTimeInterval
         var fadeStart: CGFloat
@@ -245,12 +246,11 @@ final class FontDragSource: NSObject, NSDraggingSource {
         draggedPaths.contains(url.path)
     }
 
-    func begin(_ entries: [Entry], front: Int = 0, from start: CGPoint, leftOut: (() -> Int)? = nil, report: @escaping (Int) -> Void = { _ in }) {
+    func begin(_ entries: [Entry], front: Int, from start: CGPoint, leftOut: (() -> Int)? = nil, report: @escaping (Int) -> Void = { _ in }) {
         guard start != started, !entries.isEmpty, let event = NSApp.currentEvent, event.type == .leftMouseDragged,
               let window = event.window, let view = window.contentView else { return }
         let isDark = view.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let point = event.locationInWindow
-        let front = entries.indices.contains(front) ? front : 0
         guard let flock = flock(entries, front: front, grabbedAt: start, pointer: point, in: window, dark: isDark),
               let rest = flock.rest() else { return }
         let corner = view.convert(NSRect(x: point.x + flock.frontSize.width / 2 - 1, y: point.y + flock.frontSize.height / 2 - 1, width: 1, height: 1), from: nil)
@@ -456,7 +456,7 @@ final class FontDragSource: NSObject, NSDraggingSource {
         }
         let short = maxTravel < 8
         let link = Self.displayLink(for: current.window, target: self, selector: #selector(fly))
-        back = Return(stage: stage, flock: current.flock, pointer: pointer, window: current.window, from: from,
+        back = Return(stage: stage, flock: current.flock, pointer: pointer, window: current.window, shiftX: shiftX, from: from,
                       duration: short ? Flock.settleDuration : Flock.returnDuration, fadeStart: short ? 0 : 0.35,
                       start: CACurrentMediaTime(), link: link)
         updateReturn(at: 0)
@@ -476,20 +476,18 @@ final class FontDragSource: NSObject, NSDraggingSource {
         CATransaction.setDisableActions(true)
         back.stage.shadow.isHidden = false
         back.stage.shadow.shadowOpacity = Float(0.2 * max(1 - elapsed / (back.duration * 0.65), 0))
-        let landingBaseX = back.flock.rowXRange.map { min(max(back.pointer.x, $0.lowerBound), $0.upperBound) } ?? back.pointer.x
-        let shiftX = landingBaseX - back.flock.homeX
         for (item, start) in zip(back.stage.layers, back.from) {
             item.container.isHidden = false
             let delay = item.flight.isFront ? 0 : min(Double(item.flight.order + 1) * 0.009, 0.045)
-            let span = max(back.duration - delay, 0.01)
+            let span = back.duration - delay
             let raw = CGFloat(min(max((elapsed - delay) / span, 0), 1))
             let eased = Flock.springEase(raw)
             let p = start.progress * (1 - eased)
             let target = CGPoint(x: item.flight.slot.midX + back.pointer.x, y: item.flight.slot.midY + back.pointer.y)
-            let landX = item.flight.row.midX + shiftX
+            let landX = item.flight.row.midX + back.shiftX
             let center = CGPoint(x: landX + (target.x - landX) * p,
                                  y: item.flight.row.midY + (target.y - item.flight.row.midY) * p)
-            let fadeT = Flock.smoothstep((raw - back.fadeStart) / max(1 - back.fadeStart, 0.01))
+            let fadeT = Flock.smoothstep((raw - back.fadeStart) / (1 - back.fadeStart))
             let settleAlpha = 1 - fadeT
             let settleScale = 1 - 0.04 * fadeT
             item.container.position = back.stage.position(of: center, in: back.window)
@@ -606,16 +604,17 @@ extension View {
         modifier(DragWindowRoot())
     }
 
-    func styleDrag(of family: Family, grabbing grabbed: LibraryFace, _ faces: @escaping () -> [LibraryFace], @ViewBuilder preview: @escaping (LibraryFace) -> some View) -> some View {
-        styleDrag(grabbing: grabbed, { faces().map { (family, $0) } }, preview: { preview($1) })
-    }
-
-    func styleDrag(grabbing grabbed: LibraryFace, _ styles: @escaping () -> [(family: Family, face: LibraryFace)], @ViewBuilder preview: @escaping (Family, LibraryFace) -> some View) -> some View {
+    func styleDrag(grabbing grabbed: LibraryFace, _ styles: @escaping () -> [(family: Family, face: LibraryFace)]) -> some View {
         modifier(DragRow(key: grabbed.id)).simultaneousGesture(DragGesture(minimumDistance: 3, coordinateSpace: .global).onChanged { value in
             let styles = styles()
             let entries = styles.map { family, face in
                 FontDragSource.Entry(key: face.id, drag: FontDrag(family: family.id, style: face.face.postScriptName),
-                                     paths: { FontDragSource.paths(of: family) { $0.id == face.id } }, preview: { AnyView(preview(family, face)) })
+                                     paths: { FontDragSource.paths(of: family) { $0.id == face.id } }, preview: {
+                                         AnyView(FontText(text: "\(family.name) \(face.face.styleName)", face: face.face, size: 20, weight: face.face.styleWeight)
+                                             .padding(.horizontal, 12)
+                                             .padding(.vertical, 6)
+                                             .background(.background, in: .rect(cornerRadius: 8)))
+                                     })
             }
             FontDragSource.shared.begin(entries, front: styles.firstIndex { $0.face.id == grabbed.id } ?? 0, from: value.startLocation)
         })
@@ -651,7 +650,7 @@ private struct FamilyDrag: ViewModifier {
 struct FontDropTarget: NSViewRepresentable {
     var isOver: ((Bool) -> Void)?
     var files: FileDrops?
-    var perform: (([FontDrag]) -> Void)?
+    var perform: ([FontDrag]) -> Void
     var accepts: ((CGPoint, CGSize) -> Bool)?
 
     init(isOver: ((Bool) -> Void)? = nil, files: FileDrops? = nil, accepts: ((CGPoint, CGSize) -> Bool)? = nil, perform: @escaping ([FontDrag]) -> Void) {
@@ -659,10 +658,6 @@ struct FontDropTarget: NSViewRepresentable {
         self.files = files
         self.accepts = accepts
         self.perform = perform
-    }
-
-    init(files: FileDrops) {
-        self.files = files
     }
 
     struct FileDrops {

@@ -37,7 +37,7 @@ extension TagColor {
 
     private static let menuImages: [TagColor: NSImage] = Dictionary(uniqueKeysWithValues: allCases.map { ($0, .menuDot(NSColor($0.color))) })
 
-    var menuImage: NSImage { Self.menuImages[self] ?? .menuDot(NSColor(color)) }
+    var menuImage: NSImage { Self.menuImages[self]! }
 }
 
 extension NSImage {
@@ -71,10 +71,10 @@ struct TagDots: View {
         if !dots.isEmpty {
             let colors = dots.compactMap(\.color)
             let marks: [TagColor?] = colors + Array(repeating: nil, count: dots.count - colors.count)
-            let starts = marks.indices.map { index in
-                (0..<index).reduce(CGFloat(0)) { x, previous in
-                    x + (marks[previous + 1] != nil ? Self.step : marks[previous] != nil ? Self.dotToIconStep : Self.iconStep)
-                }
+            let starts = marks.indices.reduce(into: [CGFloat]()) { starts, index in
+                guard index > 0 else { return starts.append(0) }
+                let step = marks[index] != nil ? Self.step : marks[index - 1] != nil ? Self.dotToIconStep : Self.iconStep
+                starts.append(starts[index - 1] + step)
             }
             ZStack(alignment: .leading) {
                 ForEach(marks.indices.reversed(), id: \.self) { index in

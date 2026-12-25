@@ -101,7 +101,7 @@ struct DuplicatesSheet: View {
 
     private func detail(_ duplicate: AddedDuplicate) -> String {
         let styles = duplicate.styles.count == 1 ? String(localized: "1 style") : String(localized: "\(duplicate.styles.count.plain) styles")
-        let places = duplicate.styles.map(place).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        let places = duplicate.styles.map(place).uniqueNames
         let library = String(localized: "In your library: \(Self.versions(duplicate.libraryVersions)), \(places.joined(separator: "; "))")
         return [styles, library, String(localized: "Added: \(Self.versions(duplicate.addedVersions))")].joined(separator: " · ")
     }

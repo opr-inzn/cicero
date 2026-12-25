@@ -4,7 +4,7 @@ import SwiftUI
 struct CharacterSetsSettings: View {
     @Environment(AppModel.self) private var model
     @State private var editing: CustomCharacterSet?
-    @State private var deleting: CustomCharacterSet?
+    @State private var deleting: [CustomCharacterSet] = []
 
     var body: some View {
         Form {
@@ -64,7 +64,7 @@ struct CharacterSetsSettings: View {
                 .contextMenu {
                     Button("Edit Coverage Set", systemImage: "pencil") { editing = set }
                     Divider()
-                    Button("Delete Coverage Set", systemImage: "trash") { deleting = set }
+                    Button("Delete Coverage Set", systemImage: "trash") { deleting = [set] }
                 }
             }
             if model.data.customCharacterSets.isEmpty {

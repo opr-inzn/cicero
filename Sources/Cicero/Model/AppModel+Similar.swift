@@ -29,20 +29,20 @@ extension AppModel {
 
     private func similarClassifier() -> (Family) -> String? {
         let classification = classificationNamer()
-        let unclassified = data.classificationRenames[Classification.unclassified.rawValue] ?? Classification.unclassified.rawValue
+        let unclassified = data.name(of: .unclassified)
         return { family in
             let name = classification(family)
             return name == unclassified ? nil : name
         }
     }
 
-    func similarFamilies(to family: Family, kind: SearchQuery.Style?, limit: Int) -> [Family] {
+    func similarFamilies(to family: Family, kind: SearchQuery.Style?) -> [Family] {
         var table = similarFonts
         if !table.contains(family.id, kind: kind), covers(family, kind: kind) {
             similarCache = nil
             table = similarFonts
         }
-        return table.nearest(to: family.id, kind: kind, limit: limit).compactMap(library.family)
+        return table.nearest(to: family.id, kind: kind, limit: SimilarFonts.longestList).compactMap(library.family)
     }
 
     func canShowSimilar(_ family: Family, style: LibraryFace?) -> Bool {
@@ -121,7 +121,6 @@ extension AppModel {
         listReturn = nil
         listReturnPage = nil
         selectSidebarItems(items.isEmpty ? [.all] : items)
-        if selection == nil { selection = .all }
         similarFamilyID = nil
         documentList = nil
         externalSimilar = nil

@@ -8,7 +8,7 @@ struct ActivationTitles {
     let deactivate: String
     let activateInAppOnly: String?
 
-    init(_ families: [Family], canActivateMore: Bool = true, temporarily: Bool = false) {
+    init(_ families: [Family], canActivateMore: Bool = true, temporarily: Bool) {
         let apps = Set(families.compactMap(\.app))
         app = families.allSatisfy { $0.app != nil } && apps.count == 1 ? apps.first : nil
         let temporary = !temporarily && families.allSatisfy { $0.temporaryScope != nil }
@@ -95,7 +95,7 @@ struct FamilyMenu: View {
             }
         } else {
             Button("Add to Compare", systemImage: "rectangle.split.1x2") {
-                _ = model.addToCompare(families.map(\.id))
+                model.addToCompare(families.map(\.id))
                 (toolboxWatcher?.openWindow ?? openWindow)(id: WindowID.compare)
             }
         }
@@ -168,7 +168,7 @@ private struct FolderMembershipMenuItems: View {
 
     var body: some View {
         ForEach(model.orderedSetRows(parentID: parentID), id: \.set.id) { entry in
-            if entry.children.isEmpty {
+            if !entry.hasChildren {
                 Toggle(entry.set.name, isOn: isMember(entry.set.id))
             } else {
                 Menu(entry.set.name) {
@@ -181,29 +181,20 @@ private struct FolderMembershipMenuItems: View {
     }
 }
 
+extension StyleMenu {
+    init(family: Family, faces: [LibraryFace], model: AppModel) {
+        self.init(styles: faces.map { (family, $0) }, model: model)
+    }
+}
+
 struct StyleMenu: View {
     let styles: [(family: Family, face: LibraryFace)]
     let model: AppModel
 
-    init(family: Family, face: LibraryFace, model: AppModel) {
-        self.init(family: family, faces: [face], model: model)
-    }
-
-    init(family: Family, faces: [LibraryFace], model: AppModel) {
-        self.init(styles: faces.map { (family, $0) }, model: model)
-    }
-
-    init(styles: [(family: Family, face: LibraryFace)], model: AppModel) {
-        self.styles = styles
-        self.model = model
-    }
-
     var body: some View {
         let faces = styles.map(\.face)
         let one = styles.count == 1 ? styles[0] : nil
-        let families = styles.reduce(into: [Family]()) { list, style in
-            if !list.contains(where: { $0.id == style.family.id }) { list.append(style.family) }
-        }
+        let families = model.families(of: styles)
         let family = families.count == 1 ? families[0] : nil
         let names = faces.map(\.face.postScriptName)
         let present = styles.filter { !$0.face.isMissingFile }
@@ -257,13 +248,11 @@ struct StyleMenu: View {
         Button("Reveal in Finder", systemImage: "finder") { model.reveal(paths: present.map(\.face.face.path)) }
             .disabled(present.isEmpty)
         Button(one == nil ? "Export Styles" : "Export Style", systemImage: "square.and.arrow.up") {
-            let chosen = Set(styles.map { SelectedStyle(familyID: $0.family.id, faceID: $0.face.id) })
-            model.exportFonts(families, named: title, including: { chosen.contains(SelectedStyle(familyID: $0.id, faceID: $1.id)) })
+            model.exportStyles(styles, families: families, named: title)
         }
         .disabled(present.isEmpty)
         Button(one == nil ? "Copy PostScript Names" : "Copy PostScript Name", systemImage: "doc.on.doc") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(names.joined(separator: "\n"), forType: .string)
+            GlyphsSection.copy(names.joined(separator: "\n"))
         }
         Divider()
         if let family {

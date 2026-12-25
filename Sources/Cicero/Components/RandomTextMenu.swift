@@ -30,9 +30,7 @@ struct RandomTextMenu: View {
     }
 
     private func fetch(_ language: String) {
-        let place = place, wholeParagraph = wholeParagraph, current = current, apply = apply, showMessage = showMessage
         guard let asked = current() else { return }
-        let sources = SampleSources.shared
         sources.start(at: place) {
             do {
                 let article = try await sources.article(in: language)
@@ -70,7 +68,7 @@ struct WikipediaCredit: View {
     let article: WikipediaArticle
 
     var body: some View {
-        let language = Locale(identifier: "en").localizedString(forLanguageCode: article.language) ?? article.language
+        let language = SampleSources.englishName(of: article.language)
         // In an isolate, so the arrow stays after a title in Arabic or Hebrew.
         var title = AttributedString("\u{2068}\(article.title)\u{2069} ↗")
         title.link = article.url

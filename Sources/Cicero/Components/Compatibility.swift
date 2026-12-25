@@ -33,7 +33,7 @@ extension View {
         if #available(macOS 26, *) { scrollEdgeEffectStyle(isHard ? .hard : nil, for: .top) } else { self }
     }
 
-    @ViewBuilder func softBottomScrollEdge(_ isSoft: Bool = true) -> some View {
+    @ViewBuilder func softBottomScrollEdge(_ isSoft: Bool) -> some View {
         if #available(macOS 26, *) {
             modifier(FreshScrollEdges(edges: .bottom, rest: isSoft ? .soft : nil, refreshes: isSoft))
         } else {

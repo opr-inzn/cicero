@@ -1,5 +1,11 @@
 import AppKit
 
+func replace(_ type: AnyClass, _ selector: Selector, method: Method, with implementation: IMP) {
+    if !class_addMethod(type, selector, implementation, method_getTypeEncoding(method)) {
+        method_setImplementation(method, implementation)
+    }
+}
+
 enum PlainTyping {
     private typealias Become = @convention(c) (NSResponder, Selector) -> Bool
     private typealias ContentType = @convention(c) (NSObject, Selector) -> NSString?
@@ -33,9 +39,7 @@ enum PlainTyping {
         }
         let imp = imp_implementationWithBlock(become)
         // Added on the class itself, so the hook on NSTextView doesn't also run for NSResponder's other subclasses.
-        if !class_addMethod(type, selector, imp, method_getTypeEncoding(method)) {
-            method_setImplementation(method, imp)
-        }
+        replace(type, selector, method: method, with: imp)
     }
 
     private static func noneByDefault(_ type: AnyClass) {
@@ -46,9 +50,7 @@ enum PlainTyping {
             appKit(object, selector) ?? none.rawValue as NSString
         }
         let imp = imp_implementationWithBlock(contentType)
-        if !class_addMethod(type, selector, imp, method_getTypeEncoding(method)) {
-            method_setImplementation(method, imp)
-        }
+        replace(type, selector, method: method, with: imp)
     }
 
     private static func turnOff(in textView: NSTextView) {

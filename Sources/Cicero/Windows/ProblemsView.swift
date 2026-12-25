@@ -65,11 +65,7 @@ struct ProblemsView: View {
                 }
                 .onScrollGeometryChange(for: Bool.self) { [headerTop] in $0.contentOffset.y + $0.contentInsets.top >= headerTop } action: { solidTop = $1 }
                 .hardTopScrollEdge(!isCovered && solidTop)
-                .overlay(alignment: .top) {
-                    if solidTop {
-                        Color.canvas.frame(height: 2).background(Color.canvas.ignoresSafeArea(edges: .top))
-                    }
-                }
+                .toolbarCover(solidTop)
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if !trashing.isEmpty {
                         TrashBar(problems: trashing, marked: marked, marks: $marks)
@@ -141,7 +137,7 @@ struct ProblemsView: View {
 
     private func widths(natural: [ConflictColumn: CGFloat]) -> [ConflictColumn: CGFloat] {
         var widths: [ConflictColumn: CGFloat] = [:]
-        for column in ConflictColumn.resizable { widths[column] = natural[column].map { min(column.widestNatural, $0) } ?? column.defaultWidth }
+        for column in ConflictColumn.resizable { widths[column] = min(column.widestNatural, natural[column]!) }
         for (column, width) in saved { widths[column] = width }
         for (column, width) in dragWidths ?? [:] where ConflictColumn.resizable.contains(column) { widths[column] = max(column.minimumWidth, width) }
         return widths
@@ -257,16 +253,6 @@ private enum ConflictColumn: String, Hashable {
         case .modified: String(localized: "Modified")
         case .details: String(localized: "Details")
         case .actions: ""
-        }
-    }
-
-    var defaultWidth: CGFloat {
-        switch self {
-        case .name, .actions: 0
-        case .folder: 280
-        case .version: 70
-        case .modified: 100
-        case .details: 240
         }
     }
 
@@ -426,7 +412,7 @@ private struct GroupHeading: View {
             Text(kind.groupExplanation)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: Self.balancedWidth(of: kind.groupExplanation, upTo: 720), alignment: .leading)
+                .frame(maxWidth: Self.balancedWidth(of: kind.groupExplanation), alignment: .leading)
         }
         .padding(.horizontal, ConflictColumn.inset)
         .padding(.top, isFirst ? 24 : 56)
@@ -435,7 +421,8 @@ private struct GroupHeading: View {
 }
 
 private extension GroupHeading {
-    static func balancedWidth(of text: String, upTo widest: CGFloat) -> CGFloat {
+    static func balancedWidth(of text: String) -> CGFloat {
+        let widest: CGFloat = 720
         let font = NSFont.preferredFont(forTextStyle: .body)
         let attributed = NSAttributedString(string: text, attributes: [.font: font])
         let lineHeight = NSLayoutManager().defaultLineHeight(for: font)
