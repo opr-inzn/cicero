@@ -27,8 +27,11 @@ extension ActivationEngine {
                 }
                 var info = stat()
                 guard lstat(file.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
-                      !onlineOnly(file.path), info.st_size <= 256 << 20,
-                      let bytes = try? Data(contentsOf: file) else { return .problem(.noAccess) }
+                      info.st_size <= 256 << 20 else { return .problem(.noAccess) }
+                if onlineOnly(file.path) { return .problem(.notDownloaded) }
+                let bytes: Data
+                do { bytes = try Reachability.listing { try Data(contentsOf: file) } }
+                catch { return .problem(onlineOnly(file.path) ? .notDownloaded : .noAccess) }
                 do {
                     _ = try SyncFile(bytes)
                     valid = true
