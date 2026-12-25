@@ -253,7 +253,7 @@ extension UserData {
         if request == .exchange && question != nil && !pending { retry = false; return }
         busy = true
         retry = false
-        blocked = false
+        if request != .exchange || on { blocked = false }
         defer { busy = false }
         guard await finish(host, service) else { return }
         if request == .stop || request == .leave || request == .replace {
