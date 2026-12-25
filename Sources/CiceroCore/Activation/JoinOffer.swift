@@ -135,6 +135,10 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         skipped = excluded.union(previous?.leftOut ?? [])
         self.paths.subtract(excluded)
         self.active.subtract(excluded)
+        if let previous {
+            let changed = self.active.symmetricDifference(previous.active.intersection(self.paths))
+            if !changed.isEmpty { throw CocoaError(.fileReadUnknown) }
+        }
         sources = sources.filter { self.paths.contains($0.key) }
         digests = hashes
         completed = previous?.completed
@@ -164,6 +168,15 @@ public struct JoinOffer: Codable, Equatable, Sendable {
               let saved = try? JSONDecoder().decode(OriginalFiles.self, from: bytes),
               saved.folder == StoredSync.identity(former), saved.root == root.path else { return nil }
         return saved.hashes
+    }
+
+    public mutating func limitTrash(to approved: Self) {
+        guard !approved.waiting else { return }
+        let allowed = Set(approved.matches.keys).union(approved.aliases.keys).subtracting(approved.active)
+        let extra = Set(matches.keys).union(aliases.keys).subtracting(active).subtracting(allowed)
+        guard !extra.isEmpty else { return }
+        skipped = leftOut.union(extra)
+        restrict(to: paths.subtracting(extra))
     }
 
     public func batch() -> Self {
@@ -207,6 +220,16 @@ public struct JoinOffer: Codable, Equatable, Sendable {
             if let result = await folder.read(name), case .file(let file) = result.contents { return file.library }
         }
         return nil
+    }
+
+    @concurrent public func downloadsChanged() async -> Bool {
+        for file in needed {
+            if SharedFontStamp.Attributes(file) != nil { return true }
+            let url = URL(fileURLWithPath: file)
+            let placeholder = url.deletingLastPathComponent().appendingPathComponent("." + url.lastPathComponent + ".icloud")
+            if !FileManager.default.fileExists(atPath: file), !FileManager.default.fileExists(atPath: placeholder.path) { return true }
+        }
+        return false
     }
 
     public var sameFolder: Bool { folderID == StoredSync.identity(root.path) }

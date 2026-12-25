@@ -48,8 +48,8 @@ extension AppModel {
         let alert = NSAlert()
         alert.messageText = joining ? String(localized: "Share this Mac’s fonts too?") : String(localized: "Share this Mac’s fonts?")
         let count = offer.paths.count + offer.leftOut.count
-        let personal = offer.paths.contains { $0.hasPrefix(locations.userFonts.path + "/") }
-        let own = offer.former.map { path in offer.paths.contains { $0.hasPrefix(path + "/") } } ?? false
+        let personal = offer.paths.union(offer.leftOut).contains { $0.hasPrefix(locations.userFonts.path + "/") }
+        let own = offer.former.map { path in offer.paths.union(offer.leftOut).contains { $0.hasPrefix(path + "/") } } ?? false
         let place = own && personal ? String(localized: "your Fonts folder and this Mac’s Cicero Library") : own ? String(localized: "this Mac’s Cicero Library") : String(localized: "your Fonts folder")
         alert.showsSuppressionButton = true
         alert.suppressionButton?.title = count == 1 ? String(localized: "Sync the font in \(place)") : String(localized: "Sync the \(count.plain) fonts in \(place)")
@@ -115,12 +115,16 @@ extension AppModel {
                         return
                     }
                     fetchSharedFonts(manual: Array(needed))
-                    let scan = sharedScan
-                    while !Task.isCancelled, sharedScan == scan, syncOn, data.pendingShare == pending {
+                    var scan = sharedScan
+                    while !Task.isCancelled, syncOn, data.pendingShare == pending {
                         try? await Task.sleep(for: .seconds(2))
+                        guard sharedScan != scan else { continue }
+                        scan = sharedScan
+                        if await check.downloadsChanged() { break }
                     }
                     continue
                 }
+                check.limitTrash(to: pending)
                 pending = check
                 data.pendingShare = pending
                 break

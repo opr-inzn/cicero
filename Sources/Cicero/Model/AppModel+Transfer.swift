@@ -80,7 +80,7 @@ extension AppModel {
                     records = result.records
                     placed = result.placed
                 }
-                guard !model.transferCancelled else { throw CancellationError() }
+                guard !model.transferCancelled, sharing == nil || model.data.pendingShare == sharing else { throw CancellationError() }
                 model.transferTask = nil
                 model.transferProgress = nil
                 var changed = model.data
@@ -89,7 +89,11 @@ extension AppModel {
                     changed.installsIntoFontLibrary = true
                 }
                 changed.records = records
-                if let sharing, let offer { changed.pendingShare = sharing.remaining(after: offer, placed: placed) }
+                if let sharing, let offer {
+                    var next = sharing.remaining(after: offer, placed: placed)
+                    next.paused = changed.pendingShare?.paused == true
+                    changed.pendingShare = next
+                }
                 var seen = Set<String>()
                 changed.fontFiles = changed.fontFiles.map { placed[$0] ?? $0 }.filter { seen.insert($0).inserted }
                 let before = model.data
