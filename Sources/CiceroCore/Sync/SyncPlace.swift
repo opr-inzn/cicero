@@ -177,8 +177,11 @@ public struct SyncPlace: Hashable, Sendable {
             }
         }
         let macs = peers.values.flatMap { group in
-            let removed = SyncState.removedDevices(group.map(\.state))
-            return group.filter { !removed.contains($0.device) }.map(\.name)
+            let removed = SyncState.acceptedRemovals(group.map { ($0.device, $0.state) })
+            return Dictionary(grouping: group, by: \.device).compactMap { device, files -> String? in
+                guard removed[device] == nil else { return nil }
+                return files.max { ($0.checkedIn ?? .distantPast) < ($1.checkedIn ?? .distantPast) }?.name
+            }
         }
         let files = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants])
         var count = 0

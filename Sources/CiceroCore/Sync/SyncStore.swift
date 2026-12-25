@@ -247,3 +247,19 @@ public enum ThisMac {
         return IORegistryEntryCreateCFProperty(service, "IOPlatformUUID" as CFString, nil, 0)?.takeRetainedValue() as? String ?? ""
     }
 }
+
+extension SyncStore {
+    static func history(_ support: URL) -> StoredSync? {
+        guard case .session(_, let record) = read("sync-return", support: support), record.removalNotice == true else { return nil }
+        return record
+    }
+
+    static func archive(_ support: URL) -> Bool {
+        removePending(support: support)
+        return rename(url(fileName, support).path, url("sync-return", support).path) == 0
+    }
+
+    static func forgetHistory(_ support: URL) {
+        try? FileManager.default.removeItem(at: url("sync-return", support))
+    }
+}

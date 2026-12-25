@@ -432,3 +432,16 @@ extension SyncSession {
         }
     }
 }
+
+extension SyncSession {
+    mutating func leave() {
+        device = UUID().uuidString
+        state.entries = state.entries.filter { $0.key.kind != nil }
+    }
+
+    mutating func acceptRemovals(_ accepted: [String: SyncEntry]) -> Bool {
+        let previous = state
+        state.setRemovals(accepted)
+        return state.entries != previous.entries
+    }
+}

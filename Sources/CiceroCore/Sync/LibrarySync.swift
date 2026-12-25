@@ -67,7 +67,16 @@ public actor LibrarySync {
         var library: UUID? { file?.library }
         var unreadable: (SyncFolder.Header, SyncFile.Failure)?
         var ignored = false
-        var state: SyncState? { ignored ? nil : file?.state }
+        var accepted: [String: SyncEntry]?
+        var state: SyncState? {
+            guard !ignored, var state = file?.state else { return nil }
+            if let accepted {
+                for (key, entry) in state.entries where key.text.hasPrefix("removed/") && accepted[String(key.text.dropFirst(8))] != entry {
+                    state.entries[key] = nil
+                }
+            }
+            return state
+        }
 
         func needsCheckIn(at date: Date?) -> Bool {
             guard let date, let file, !stamp.onlineOnly else { return false }
@@ -91,13 +100,18 @@ public actor LibrarySync {
         public let id: String
         public let name: String
         public let changed: Date?
+        public let device: String
     }
 
     var computers: [Mac] {
-        return seen.compactMap { key, item -> Mac? in
-            guard item.file?.device != stored?.session.device, !item.ignored, item.library == stored?.library, let name = item.name else { return nil }
-            return Mac(id: key, name: name, changed: item.changed)
-        }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+        var newest = [String: Mac]()
+        for (key, item) in seen {
+            guard let device = item.file?.device, device != stored?.session.device, !item.ignored,
+                  item.library == stored?.library, let name = item.name else { continue }
+            if let old = newest[device], (old.changed ?? .distantPast, old.id) >= (item.changed ?? .distantPast, key) { continue }
+            newest[device] = Mac(id: key, name: name, changed: item.changed, device: device)
+        }
+        return newest.values.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
     }
 
     public var otherMacs: [String] { computers.map(\.name) }
@@ -136,7 +150,8 @@ public actor LibrarySync {
 
     public var hasRecord: Bool { stored != nil }
     public var deviceID: String? { stored?.session.device }
-    public var libraryID: UUID? { stored?.library }
+    private var returning: StoredSync?
+    public var libraryID: UUID? { stored?.library ?? returning?.library }
     public var removalRoot: String? { stored?.removedHere == true ? stored?.lastFolder : nil }
     public private(set) var removalNotice = false
     private var freshActive = false
@@ -222,8 +237,10 @@ public actor LibrarySync {
         (before, recorded, isSaved) = (nil, nil, true)
         heldDate = nil
         removalNotice = false
+        returning = nil
         switch SyncStore.load(for: data, support: support) {
         case .none:
+            if isWhole { returning = SyncStore.history(support) }
             (stored, status) = (nil, expectsRecord ? .problem(.needsJoin) : .off)
         case .damaged:
             (stored, status) = (nil, .problem(.needsJoin))
@@ -231,6 +248,7 @@ public actor LibrarySync {
             (stored, status) = (nil, .problem(.newerVersion))
         case .session(_, var stored):
             if let notice = stored.removalNotice {
+                if isWhole && stored.needsJoin { returning = stored }
                 removalNotice = notice
                 (self.stored, status) = (nil, .off)
                 return
@@ -464,7 +482,7 @@ public actor LibrarySync {
         }
         guard read.notHere.isEmpty else { return .failed(.notDownloaded) }
         if read.library.isEmpty && !read.damaged.isEmpty { return .failed(.damagedFile) }
-        if replacingLibrary, let stored, !stored.needsJoin, read.library.contains(stored.library),
+        if let stored = stored ?? returning, (replacingLibrary && !stored.needsJoin || returning != nil), read.library.contains(stored.library),
            selected.map({ $0 == stored.library }) ?? (read.library.count == 1) {
             return .joins(SyncSession.Differences())
         }
@@ -530,7 +548,9 @@ public actor LibrarySync {
         if !replacingLibrary, let stored, !stored.needsJoin, stored.library != id { return .failed(.otherLibrary) }
         if let expected, expected != review(data) { return .changed }
         let state = selected == nil ? there : combined(id)
-        if replacingLibrary, var previous = stored, !previous.needsJoin, previous.library == id {
+        if var previous = stored ?? returning, (replacingLibrary && !previous.needsJoin || returning != nil), previous.library == id {
+            previous.needsJoin = false
+            previous.removalNotice = nil
             previous.lastFolder = library.path
             if !previous.isOn { previous.resetActive() }
             previous.isOn = true
@@ -741,7 +761,11 @@ public actor LibrarySync {
         generation &+= 1
         save()
         guard isSaved else { return false }
-        if enabled { removalNotice = false }
+        if enabled {
+            removalNotice = false
+            returning = nil
+            SyncStore.forgetHistory(support)
+        }
         if let leaving, let old = before?.stored, old.removedHere != true, old.library != stored?.library {
             SyncFolder(library: leaving).retire(old)
         }
@@ -875,9 +899,14 @@ public actor LibrarySync {
             let libraries = Dictionary(grouping: current.values.compactMap(\.file), by: \.library)
             var removedByLibrary = [UUID: Set<String>]()
             for (id, peers) in libraries {
-                var states = peers.map(\.state)
-                if let stored, stored.library == id, stored.removedHere != true { states.append(stored.session.state) }
-                let removed = SyncState.removedDevices(states)
+                var states = peers.map { ($0.device, $0.state) }
+                if let stored, stored.library == id, stored.removedHere != true { states.append((stored.session.device, stored.session.state)) }
+                let accepted = SyncState.acceptedRemovals(states)
+                let removed = Set(accepted.keys)
+                if var next = stored, next.library == id, next.session.acceptRemovals(accepted) {
+                    self.stored = next
+                    isSaved = false
+                }
                 removedByLibrary[id] = removed
                 if var next = stored, next.library == id, next.removedHere != true, removed.contains(next.session.device) {
                     next.removedHere = true
@@ -894,6 +923,7 @@ public actor LibrarySync {
                 }
                 for (name, item) in current where item.library == id {
                     guard let file = item.file else { continue }
+                    current[name]?.accepted = accepted.isEmpty ? nil : accepted
                     current[name]?.ignored = removed.contains(file.device)
                     current[name]?.name = removed.contains(file.device) ? nil : file.name
                 }
@@ -906,12 +936,7 @@ public actor LibrarySync {
             }
             var merged = SyncState()
             for item in current.values {
-                guard let id = item.library, read.library == [id], var state = item.state else { continue }
-                if let removed = removedByLibrary[id], !removed.isEmpty {
-                    for key in state.entries.keys where key.text.hasPrefix("removed/") && !removed.contains(String(key.text.dropFirst(8))) {
-                        state.entries[key] = nil
-                    }
-                }
+                guard let id = item.library, read.library == [id], let state = item.state else { continue }
                 merged.merge(state)
             }
             there = merged
@@ -1086,25 +1111,26 @@ extension LibrarySync {
     }
 
     public func finishRemoval(_ root: String) -> Bool {
-        guard root == removalRoot, isSaved, before == nil, saveNotice(true) else { return false }
+        guard root == removalRoot, isSaved, before == nil, let stored = self.stored else { return false }
+        var history = StoredSync(library: stored.library, session: stored.session)
+        history.session.leave()
+        history.isOn = false
+        history.needsJoin = true
+        history.removalNotice = true
+        guard SyncStore.save(history, support: support) else { return false }
+        returning = history
+        removalNotice = true
         generation &+= 1
         forgetFolder()
-        (stored, recorded, heldDate, status, isSaved) = (nil, nil, nil, .off, true)
+        (self.stored, recorded, heldDate, status, isSaved) = (nil, nil, nil, .off, true)
         SyncStore.forgetEdit(support)
         return true
     }
 
     public func dismissRemoval() -> Bool {
         guard removalNotice, stored == nil, before == nil else { return false }
-        return saveNotice(false)
-    }
-
-    private func saveNotice(_ show: Bool) -> Bool {
-        var empty = StoredSync(library: UUID(), session: SyncSession(hardware: hardware))
-        empty.isOn = false
-        empty.removalNotice = show
-        guard SyncStore.save(empty, support: support) else { return false }
-        removalNotice = show
+        guard SyncStore.archive(support) else { return false }
+        removalNotice = false
         return true
     }
 
@@ -1116,7 +1142,9 @@ extension LibrarySync {
               !item.stamp.onlineOnly, folder?.stamp(fileName) == item.stamp,
               !next.session.state.removed(file.device), !filesChanged() else { return false }
         var merged = next.session.state
-        guard !merged.merge(file.state) else { return false }
+        for peer in seen.values where peer.library == next.library && peer.file?.device == file.device {
+            guard let state = peer.state, !merged.merge(state) else { return false }
+        }
         next.session.removeMac(file.device)
         guard SyncStore.save(next, support: support) else { return false }
         generation &+= 1
@@ -1128,20 +1156,29 @@ extension LibrarySync {
 }
 
 extension SyncState {
-    static func removedDevices(_ states: [SyncState]) -> Set<String> {
-        var markers = [(String, SyncStamp)]()
-        for state in states {
+    static func acceptedRemovals(_ states: [(String, SyncState)]) -> [String: SyncEntry] {
+        var votes = [(carrier: String, target: String, entry: SyncEntry)]()
+        for (carrier, state) in states {
             for (key, entry) in state.entries where key.text.hasPrefix("removed/") && entry.shown == "1" {
                 let target = String(key.text.dropFirst(8))
-                guard target != entry.stamp.device, UUID(uuidString: target) != nil else { continue }
-                markers.append((target, entry.stamp))
+                guard target != entry.stamp.device, target != carrier, UUID(uuidString: target) != nil else { continue }
+                votes.append((carrier, target, entry))
             }
         }
-        var removed = Set<String>()
-        for (target, stamp) in markers.sorted(by: { $0.1 < $1.1 }) where !removed.contains(stamp.device) {
-            removed.insert(target)
+        votes.sort { ($0.entry.stamp, $0.target, $0.carrier) < ($1.entry.stamp, $1.target, $1.carrier) }
+        var accepted = [String: SyncEntry]()
+        while let first = votes.first {
+            let targets = Set(votes.map(\.target))
+            let vote = votes.first { !targets.contains($0.carrier) } ?? first
+            accepted[vote.target] = vote.entry
+            votes.removeAll { $0.carrier == vote.target || $0.target == vote.target || $0.target == vote.carrier }
         }
-        return removed
+        return accepted
+    }
+
+    mutating func setRemovals(_ accepted: [String: SyncEntry]) {
+        for key in entries.keys where key.text.hasPrefix("removed/") { entries[key] = nil }
+        for (target, entry) in accepted { entries[SyncKey(text: "removed/" + target)] = entry }
     }
 
     func removed(_ device: String) -> Bool {
