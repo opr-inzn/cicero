@@ -49,9 +49,9 @@ public struct CopyTimeEstimate: Sendable {
         var minutes = Int((seconds / 60).rounded(.up))
         if minutes > 10 { minutes = (minutes + 4) / 5 * 5 }
         if minutes > 60 { minutes = (minutes + 9) / 10 * 10 }
-        guard minutes >= 60 else { return minutes == 1 ? String(localized: "1 minute") : String(localized: "\(minutes) minutes") }
+        guard minutes >= 60 else { return minutes == 1 ? String(localized: "1 minute") : String(localized: "\(minutes.plain) minutes") }
         let hours = minutes / 60, rest = minutes % 60
-        let hourText = hours == 1 ? String(localized: "1 hour") : String(localized: "\(hours) hours")
-        return rest == 0 ? hourText : String(localized: "\(hourText) \(rest) minutes")
+        let hourText = hours == 1 ? String(localized: "1 hour") : String(localized: "\(hours.plain) hours")
+        return rest == 0 ? hourText : String(localized: "\(hourText) \(rest.plain) minutes")
     }
 }

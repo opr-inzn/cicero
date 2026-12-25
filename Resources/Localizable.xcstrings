@@ -61,12 +61,12 @@
         }
       }
     },
-    "%@ %lld minutes": {
+    "%@ %@ minutes": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ %lld Minuten"
+            "value": "%@ %@ Minuten"
           }
         }
       }
@@ -81,12 +81,12 @@
         }
       }
     },
-    "%@ (ID %lld)": {
+    "%@ (ID %@)": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ (ID %lld)"
+            "value": "%@ (ID %@)"
           }
         }
       }
@@ -1843,102 +1843,72 @@
         }
       }
     },
-    "%lld Styles": {
+    "%@ Weights": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Schnitte"
+            "value": "%@ Strichstärken"
           }
         }
       }
     },
-    "%lld Weights": {
+    "%@ Widths": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Strichstärken"
+            "value": "%@ Breiten"
           }
         }
       }
     },
-    "%lld Widths": {
+    "%@ hours": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Breiten"
+            "value": "%@ Stunden"
           }
         }
       }
     },
-    "%lld collections": {
+    "%@ minutes": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Sammlungen"
+            "value": "%@ Minuten"
           }
         }
       }
     },
-    "%lld hours": {
+    "%@ stars": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Stunden"
+            "value": "%@ Sterne"
           }
         }
       }
     },
-    "%lld minutes": {
+    "%@ styles active from %@ files.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Minuten"
+            "value": "%@ Schnitte aus %@ Dateien aktiv."
           }
         }
       }
     },
-    "%lld stars": {
+    "%@ styles in %@ files.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Sterne"
-          }
-        }
-      }
-    },
-    "%lld styles": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Schnitte"
-          }
-        }
-      }
-    },
-    "%lld styles active from %lld files.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Schnitte aus %lld Dateien aktiv."
-          }
-        }
-      }
-    },
-    "%lld styles in %lld files.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Schnitte in %lld Dateien."
+            "value": "%@ Schnitte in %@ Dateien."
           }
         }
       }
@@ -3313,12 +3283,12 @@
         }
       }
     },
-    "Active from %lld files.": {
+    "Active from %@ files.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aus %lld Dateien aktiv."
+            "value": "Aus %@ Dateien aktiv."
           }
         }
       }
@@ -4721,12 +4691,12 @@
         }
       }
     },
-    "Character Variant %lld": {
+    "Character Variant %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zeichenvariante %lld"
+            "value": "Zeichenvariante %@"
           }
         }
       }
@@ -10357,22 +10327,22 @@
         }
       }
     },
-    "Identical copies, %lld styles": {
+    "Identical copies, %@ styles": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Identische Kopien, %lld Schnitte"
+            "value": "Identische Kopien, %@ Schnitte"
           }
         }
       }
     },
-    "Identical copies, %lld styles.": {
+    "Identical copies, %@ styles.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Identische Kopien, %lld Schnitte."
+            "value": "Identische Kopien, %@ Schnitte."
           }
         }
       }
@@ -10519,12 +10489,12 @@
         }
       }
     },
-    "In %lld files.": {
+    "In %@ files.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "In %lld Dateien."
+            "value": "In %@ Dateien."
           }
         }
       }
@@ -13795,12 +13765,12 @@
         }
       }
     },
-    "Plus %lld more changes.": {
+    "Plus %@ more changes.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sowie %lld weitere Änderungen."
+            "value": "Sowie %@ weitere Änderungen."
           }
         }
       }
@@ -16101,12 +16071,12 @@
         }
       }
     },
-    "Stylistic Set %lld": {
+    "Stylistic Set %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stilset %lld"
+            "value": "Stilset %@"
           }
         }
       }
@@ -16917,12 +16887,12 @@
         }
       }
     },
-    "The size the grid shows now. With the sidebar shown and the Info panel closed, it’s %lld pt.": {
+    "The size the grid shows now. With the sidebar shown and the Info panel closed, it’s %@ pt.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die aktuell im Raster angezeigte Größe. Bei geöffneter Seitenleiste und geschlossenen Informationen sind es %lld pt."
+            "value": "Die aktuell im Raster angezeigte Größe. Bei geöffneter Seitenleiste und geschlossenen Informationen sind es %@ pt."
           }
         }
       }

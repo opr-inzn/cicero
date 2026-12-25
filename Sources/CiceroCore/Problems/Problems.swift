@@ -348,7 +348,7 @@ public enum ProblemDetector {
             }
             problems.append(Problem(
                 id: "installedTwice.\(family.id)", kind: .installedTwice, title: family.name, family: family.id,
-                summary: copies.count == 1 ? String(localized: "Active from \(paths.count) files.") : String(localized: "\(copies.count) styles active from \(paths.count) files."),
+                summary: copies.count == 1 ? String(localized: "Active from \(paths.count.plain) files.") : String(localized: "\(copies.count.plain) styles active from \(paths.count.plain) files."),
                 files: files, fixes: [], fileFixes: fileFixes,
                 copyGroups: copies.map { $0.sorted() }, trashable: Set(trashable + leavesAdobeFonts), newest: context.newest(of: paths),
                 leavesAdobeFonts: Set(leavesAdobeFonts)
@@ -596,10 +596,10 @@ public enum ProblemDetector {
             let summary: String
             if hasCrossPlace {
                 summary = allIdentical
-                    ? (styles == 1 ? String(localized: "Identical copies.") : String(localized: "Identical copies, \(styles) styles."))
-                    : (styles == 1 ? String(localized: "In \(paths.count) files.") : String(localized: "\(styles) styles in \(paths.count) files."))
+                    ? (styles == 1 ? String(localized: "Identical copies.") : String(localized: "Identical copies, \(styles.plain) styles."))
+                    : (styles == 1 ? String(localized: "In \(paths.count.plain) files.") : String(localized: "\(styles.plain) styles in \(paths.count.plain) files."))
             } else {
-                let base = styles == 1 ? String(localized: "Identical copies") : String(localized: "Identical copies, \(styles) styles")
+                let base = styles == 1 ? String(localized: "Identical copies") : String(localized: "Identical copies, \(styles.plain) styles")
                 summary = (states.count == 1 ? "\(base) · \(states.first!)" : base) + "."
             }
             problems.append(Problem(

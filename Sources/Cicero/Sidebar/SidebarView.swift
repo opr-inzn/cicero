@@ -224,7 +224,7 @@ struct UpdateNotesCard: View {
                     }
                     let extra = notes.items.count - Self.maxItems
                     if extra > 0 {
-                        Text(extra == 1 ? "Plus 1 more change." : "Plus \(extra) more changes.")
+                        Text(extra == 1 ? "Plus 1 more change." : "Plus \(extra.plain) more changes.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
