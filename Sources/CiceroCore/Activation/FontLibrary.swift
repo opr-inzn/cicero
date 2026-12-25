@@ -123,31 +123,93 @@ extension ActivationEngine {
         }
     }
 
+    static func copyShortfall(bytes: Int64, online: Int64, available: Int64, clones: Bool) -> Int64 {
+        max(0, (clones ? online : bytes) - available)
+    }
+
+    public static func canCopyToDefault(folders: [WatchedFolder], locations: Locations) -> Bool {
+        let target = locations.defaultFontLibrary
+        guard canStartLibrary(at: target, folders: folders, locations: locations),
+              isAbsent(target.path) || (try? FileManager.default.contentsOfDirectory(atPath: target.path))?.isEmpty == true else { return false }
+        var parent = target.deletingLastPathComponent()
+        while isAbsent(parent.path), parent.path != "/" { parent.deleteLastPathComponent() }
+        return isFolder(parent.path) && FileManager.default.isWritableFile(atPath: parent.path)
+    }
+
+    public static func missingCopySpace(_ files: [String], from source: URL, to destination: URL) -> Int64 {
+        var parent = destination.deletingLastPathComponent()
+        while !exists(parent.path), parent.path != "/" { parent.deleteLastPathComponent() }
+        var here = stat(), there = stat()
+        guard stat(source.path, &here) == 0, stat(parent.path, &there) == 0,
+              let volume = try? parent.resourceValues(forKeys: [.volumeSupportsFileCloningKey, .volumeAvailableCapacityKey]),
+              let free = volume.volumeAvailableCapacity else { return 0 }
+        let clones = here.st_dev == there.st_dev && volume.volumeSupportsFileCloning == true
+        var bytes: Int64 = 0, online: Int64 = 0
+        for path in files {
+            var info = stat()
+            guard lstat(path, &info) == 0 else { continue }
+            bytes += info.st_size
+            if info.st_flags & UInt32(SF_DATALESS) != 0 { online += info.st_size }
+        }
+        let missing = copyShortfall(bytes: bytes, online: online, available: Int64(free), clones: clones)
+        if here.st_dev != there.st_dev, let local = try? source.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity {
+            return max(missing, online - Int64(local))
+        }
+        return missing
+    }
+
     @concurrent
-    public func copyLibraryFonts(to destination: URL, stagingID: UUID = UUID()) async throws -> Int {
+    public func copyLibraryFonts(to destination: URL, stagingID: UUID = UUID(), progress: Progress? = nil,
+                                 staged: (@Sendable (UInt64) throws -> Void)? = nil,
+                                 report: (@Sendable (Int, Int) -> Void)? = nil) async throws -> Int {
         let fm = FileManager.default
-        guard let fontLibrary, Self.isFolder(fontLibrary.path), !destination.path.hasPrefix(fontLibrary.path + "/") else { throw POSIXError(.EINVAL) }
-        let staging = destination.deletingLastPathComponent().appendingPathComponent(".library-" + stagingID.uuidString)
+        guard let fontLibrary, Self.isFolder(fontLibrary.path),
+              !destination.resolvingSymlinksInPath().path.hasPrefix(fontLibrary.resolvingSymlinksInPath().path + "/") else { throw POSIXError(.EINVAL) }
+        let parent = destination.deletingLastPathComponent()
+        try fm.createDirectory(at: parent, withIntermediateDirectories: true)
+        let staging = parent.appendingPathComponent(".library-" + stagingID.uuidString)
         try fm.createDirectory(at: staging, withIntermediateDirectories: false)
         defer { Self.clearStaging(staging) }
+        func check() throws {
+            if progress?.isCancelled == true { throw CancellationError() }
+            try Task.checkCancellation()
+        }
+        func names() throws -> [String] {
+            let sync = SyncFolder(library: fontLibrary).url.path
+            return try Reachability.listing { try fm.subpathsOfDirectory(atPath: fontLibrary.path) }.filter { name in
+                try check()
+                let file = fontLibrary.appendingPathComponent(name)
+                guard file.path != sync, !file.path.hasPrefix(sync + "/"), !isInInactiveFolder(file.path) else { return false }
+                let font = FontFormat.fileExtensions.contains(file.pathExtension.lowercased())
+                guard font || Self.isFolder(file.path) else { return false }
+                if Reachability.isOnlineOnly(file.path) { throw POSIXError(.EAGAIN) }
+                return try font && file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
+            }
+        }
+        let files = try names()
         var originals: [String: SharedFontStamp] = [:]
-        let sync = SyncFolder(library: fontLibrary).url.path + "/"
-        for name in try Reachability.listing({ try fm.subpathsOfDirectory(atPath: fontLibrary.path) }) {
+        for name in files {
+            try check()
             let file = fontLibrary.appendingPathComponent(name)
-            guard !file.path.hasPrefix(sync), !isInInactiveFolder(file.path) else { continue }
-            let font = FontFormat.fileExtensions.contains(file.pathExtension.lowercased())
-            guard font || Self.isFolder(file.path) else { continue }
-            if Reachability.isOnlineOnly(file.path) { throw POSIXError(.EAGAIN) }
-            guard font, try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
             guard let original = SharedFontStamp(file.path) else { throw POSIXError(.ESTALE) }
             let copy = staging.appendingPathComponent(name)
             try fm.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
             try fm.copyItem(at: file, to: copy)
             originals[file.path] = original
+            if originals.count % 50 == 0 || originals.count == files.count { report?(originals.count, files.count) }
         }
-        guard Self.isFolder(fontLibrary.path), originals.allSatisfy({ SharedFontStamp($0.key, previous: $0.value) == $0.value }) else { throw POSIXError(.ESTALE) }
+        try check()
+        guard Self.isFolder(fontLibrary.path), try Set(names()) == Set(files) else { throw POSIXError(.ESTALE) }
+        for (path, stamp) in originals {
+            try check()
+            guard SharedFontStamp(path, previous: stamp) == stamp else { throw POSIXError(.ESTALE) }
+        }
+        var info = stat()
+        guard lstat(staging.path, &info) == 0 else { throw POSIXError(.ESTALE) }
+        try staged?(info.st_ino)
+        try check()
         let existed = Self.exists(destination.path)
-        if existed && !Self.removeIfEmpty(destination.path) { throw POSIXError(.EEXIST) }
+        if existed && rmdir(destination.path) != 0 { throw POSIXError(.EEXIST) }
         guard Self.renameExclusively(staging.path, to: destination.path) else {
             if existed { try? fm.createDirectory(at: destination, withIntermediateDirectories: false) }
             throw POSIXError(.EIO)
@@ -172,7 +234,8 @@ extension ActivationEngine {
     }
 
     @concurrent
-    public func moveFontLibrary(to destination: URL, records: ActivationRecords, copy: Bool = false, shared: Bool = false) async -> ActivationResult {
+    public func moveFontLibrary(to destination: URL, records: ActivationRecords, copy: Bool = false, shared: Bool = false,
+                                progress: Progress? = nil, report: (@Sendable (Int, Int) -> Void)? = nil) async -> ActivationResult {
         let fm = FileManager.default
         var records = records
         let place = (destination.path as NSString).abbreviatingWithTildeInPath
@@ -218,14 +281,26 @@ extension ActivationEngine {
             return failure
         }
         if copy {
-            do { _ = try await copyLibraryFonts(to: destination, stagingID: stagingID) }
+            do {
+                _ = try await copyLibraryFonts(to: destination, stagingID: stagingID, progress: progress, staged: { inode in
+                    var staged = move
+                    staged.copyInode = inode
+                    try noteLibraryMove(staged)
+                }, report: report)
+            }
             catch {
                 forgetLibraryMove()
                 return ActivationResult(records: records, succeeded: 0, failed: [old], message: String(localized: "Couldn’t copy Cicero’s Library. Nothing was changed."))
             }
         } else if newWasThere && !Self.removeIfEmpty(new) { return await failed() }
-        if !persistent.isEmpty { _ = await registrar.unregister(persistent.map(Self.url), scope: .persistent) }
-        if !session.isEmpty { _ = await registrar.unregister(session.map(Self.url), scope: .session) }
+        if !persistent.isEmpty {
+            let stuck = await registrar.unregister(persistent.map(Self.url), scope: .persistent)
+            if copy, stuck.contains(where: { registrar.isActive(Self.url($0)) }) { return await failed() }
+        }
+        if !session.isEmpty {
+            let stuck = await registrar.unregister(session.map(Self.url), scope: .session)
+            if copy, stuck.contains(where: { registrar.isActive(Self.url($0)) }) { return await failed() }
+        }
         var whole = copy
         if !copy && held.isEmpty {
             do {
@@ -264,7 +339,7 @@ extension ActivationEngine {
             _ = Self.removeIfEmpty(fontLibrary.deletingLastPathComponent().path)
         }
         if copy {
-            if !failedRegistration.isEmpty { return await failed() }
+            if !failedRegistration.isEmpty || progress?.isCancelled == true { return await failed() }
             return ActivationResult(records: records, succeeded: 1, failed: [], message: String(localized: "Copied Cicero’s Library to \(place)"))
         }
         let message = failedRegistration.isEmpty
@@ -359,12 +434,23 @@ extension ActivationEngine {
         func moved(_ path: String) -> String { new + path.dropFirst(old.count) }
         func isOn(_ path: String) -> Bool { Self.exists(path) && registrar.isActive(Self.url(path)) }
         var complete = Self.diskIsThere(new)
-        if complete {
+        var ownsDestination = complete
+        if complete, move.copy == true {
+            var info = stat()
+            // A folder created by somebody else before the exclusive rename is never ours to undo.
+            ownsDestination = lstat(new, &info) == 0 && info.st_ino == move.copyInode && info.st_mode & S_IFMT == S_IFDIR
+            if move.copyInode != nil {
+                for (path, office) in records.office where path.hasPrefix(old + "/") {
+                    _ = office.relocatingSource(to: path, in: locations.userFonts)
+                }
+            }
+        }
+        if ownsDestination {
             let persistent = move.persistent.map(moved).filter(isOn), session = move.session.map(moved).filter(isOn)
             if !persistent.isEmpty { _ = await registrar.unregister(persistent.map(Self.url), scope: .persistent) }
             if !session.isEmpty { _ = await registrar.unregister(session.map(Self.url), scope: .session) }
         }
-        if complete, move.copy == true, Self.isFolder(new) {
+        if ownsDestination, move.copy == true, Self.isFolder(new) {
             for (file, source) in Self.fileMoves(Self.url(new), to: Self.url(old)) {
                 guard FontFormat.fileExtensions.contains(file.pathExtension.lowercased()),
                       ActivationEngine.isIdenticalCopy(file.path, of: source.path) else { continue }
@@ -569,4 +655,5 @@ struct LibraryMove: Codable, Equatable, Sendable {
     var session: [String]
     var copy: Bool?
     var staging: UUID?
+    var copyInode: UInt64?
 }
