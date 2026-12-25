@@ -915,6 +915,7 @@ extension AppModel {
             await sharedTask?.value
             defer {
                 sync.busy = false
+                if sync.retry { scheduleSync() }
                 if let waiting, waitingForLibrary == waiting { waitForLibrary(URL(fileURLWithPath: waiting)) }
             }
             if (sharedMove || copy), !(await Reachability.waitForReads()) {

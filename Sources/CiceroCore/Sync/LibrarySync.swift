@@ -90,6 +90,7 @@ public actor LibrarySync {
     private let hardware: String
     private let name: String
     private var stored: StoredSync?
+    private var leavingStatus: Status?
     private var before: (stored: StoredSync?, status: Status)?
     private var recorded: UserData?
     public private(set) var heldDate: Date?
@@ -139,6 +140,7 @@ public actor LibrarySync {
     public func open(_ data: UserData, modified: Date, isWhole: Bool, expectsRecord: Bool = false, now: Date = Date()) {
         forgetFolder()
         generation &+= 1
+        leavingStatus = nil
         (before, recorded, isSaved) = (nil, nil, true)
         heldDate = nil
         switch SyncStore.load(for: data, support: support) {
@@ -212,19 +214,28 @@ public actor LibrarySync {
         generation &+= 1
         guard before == nil else { return false }
         guard let old = stored, old.isOn || replacing else { return true }
-        if replacing {
-            stored?.needsJoin = true
+        if let leavingFrom {
+            var next = old
+            next.isOn = false
+            next.leavingFrom = leavingFrom
+            guard SyncStore.save(next, support: support) else { return false }
+            leavingStatus = status
+            stored = next
+            isSaved = true
+            status = .off
+            return true
         }
-        stored?.lastFolder = leavingFrom ?? folder ?? old.lastFolder ?? recorded?.fontLibrary?.path
-        if old.heldRemovals != nil { recorded = nil }
+        if replacing { stored?.needsJoin = true }
+        stored?.lastFolder = folder ?? old.lastFolder ?? recorded?.fontLibrary?.path
         stored?.heldRemovals = nil
         stored?.isOn = false
-        stored?.leavingFrom = leavingFrom
+        stored?.leavingFrom = nil
         isSaved = false
         save()
         guard isSaved else { stored = old; return false }
-        status = .off
+        if old.heldRemovals != nil { recorded = nil }
         forgetFolder()
+        status = .off
         return true
     }
 
@@ -232,13 +243,19 @@ public actor LibrarySync {
         guard stored?.leavingFrom != nil else { return }
         stored?.leavingFrom = nil
         stored?.isOn = true
-        status = .on
+        status = leavingStatus ?? .on
+        leavingStatus = nil
         isSaved = false
         save()
     }
 
     public func finishLeaving(retire: Bool = true) {
         guard let old = stored, let path = old.leavingFrom else { return }
+        leavingStatus = nil
+        forgetFolder()
+        if old.heldRemovals != nil { recorded = nil }
+        stored?.heldRemovals = nil
+        stored?.lastFolder = path
         stored?.leavingFrom = nil
         isSaved = false
         save()

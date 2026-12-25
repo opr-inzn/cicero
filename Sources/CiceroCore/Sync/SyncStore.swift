@@ -64,6 +64,10 @@ public enum SyncStore {
         if case .newer = pending { return pending }
         if case .session(let session, var record) = saved, let old = record.leavingFrom {
             record.isOn = data.fontLibrary?.path == old
+            if !record.isOn {
+                record.lastFolder = old
+                record.heldRemovals = nil
+            }
             record.leavingFrom = nil
             saved = .session(session, record)
             save(record, support: support)
