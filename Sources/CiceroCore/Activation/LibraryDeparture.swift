@@ -64,6 +64,11 @@ extension ActivationEngine {
         let expected = Dictionary(uniqueKeysWithValues: destinations.keys.compactMap { path in
             (pending.office[path]?.digest ?? SharedFontStamp(path)?.digest).map { (path, $0) }
         })
+        for (path, record) in pending.temporary where record.session == Self.currentSession() {
+            if let digest = expected[path], let folder = destinations[path]?.deletingLastPathComponent() {
+                destinations[path] = folder.appendingPathComponent(Self.temporaryName(digest, for: Self.url(path)))
+            }
+        }
         result.departure = LibraryDeparture(roots: roots, records: pending, destinations: destinations, expected: expected, offer: data.pendingShare)
         let released = pending.office.compactMap { path, copy -> OfficeCopy? in
             guard shared(path), copy.made == true, copy.origin != nil, copy.owns(copy.path, in: locations.userFonts) else { return nil }
