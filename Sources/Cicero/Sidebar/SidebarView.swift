@@ -11,6 +11,7 @@ struct SidebarView: View {
     @State private var highlight = SidebarHighlight()
     @State private var drag = SidebarDrag()
     @State private var fit = SidebarFit()
+    @State private var syncHeight: CGFloat = 0
 
     var body: some View {
         let indicator = model.syncIndicator
@@ -30,18 +31,23 @@ struct SidebarView: View {
                     RoundedRectangle(cornerRadius: 12)
                         .strokeBorder(Color.accentColor, lineWidth: 3)
                         .padding(4)
+                        .padding(.bottom, indicator == nil ? 0 : syncHeight)
                         .allowsHitTesting(false)
                 }
             }
-            .softBottomScrollEdge(updates.offeredVersion != nil && indicator == nil)
+            .softBottomScrollEdge(updates.offeredVersion != nil || indicator != nil)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if indicator == nil { SidebarUpdateButton() }
             }
-            if let indicator {
-                ZStack(alignment: .bottom) {
-                    SidebarSyncButton(state: indicator)
-                        .padding(.vertical, 8)
-                    SidebarUpdateButton()
+            .bottomBar {
+                if let indicator {
+                    ZStack(alignment: .bottom) {
+                        SidebarSyncButton(state: indicator)
+                            .padding(.vertical, 8)
+                        SidebarUpdateButton()
+                    }
+                    .contentShape(Rectangle())
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { syncHeight = $0 }
                 }
             }
         }
@@ -1311,6 +1317,20 @@ private extension UTType {
     nonisolated static let ciceroSidebarGroup = UTType(exportedAs: "com.maximilianinzinger.cicero.sidebar-group")
 }
 
+private extension NSView {
+    func containsSidebarPoint(_ point: NSPoint) -> Bool {
+        guard let clip = enclosingScrollView?.contentView else { return true }
+        let insets = clip.contentInsets
+        let visible = NSRect(
+            x: clip.bounds.minX + insets.left,
+            y: clip.bounds.minY + (clip.isFlipped ? insets.top : insets.bottom),
+            width: max(0, clip.bounds.width - insets.left - insets.right),
+            height: max(0, clip.bounds.height - insets.top - insets.bottom)
+        )
+        return visible.contains(clip.convert(point, from: nil))
+    }
+}
+
 private struct SidebarChevronHitTarget: NSViewRepresentable {
     var toggle: () -> Void
 
@@ -1346,16 +1366,7 @@ private struct SidebarChevronHitTarget: NSViewRepresentable {
                 guard let window = event.window, window.attachedSheet == nil else { return event }
                 for view in targets.allObjects {
                     guard view.window === window, !view.isHiddenOrHasHiddenAncestor else { continue }
-                    if let clip = view.enclosingScrollView?.contentView {
-                        let insets = clip.contentInsets
-                        let visible = NSRect(
-                            x: clip.bounds.minX + insets.left,
-                            y: clip.bounds.minY + (clip.isFlipped ? insets.top : insets.bottom),
-                            width: max(0, clip.bounds.width - insets.left - insets.right),
-                            height: max(0, clip.bounds.height - insets.top - insets.bottom)
-                        )
-                        if !visible.contains(clip.convert(event.locationInWindow, from: nil)) { continue }
-                    }
+                    guard view.containsSidebarPoint(event.locationInWindow) else { continue }
                     if view.bounds.contains(view.convert(event.locationInWindow, from: nil)) {
                         view.toggle()
                         return nil
@@ -1541,7 +1552,8 @@ private final class SidebarDoubleClick {
     }
 
     private func handle(_ event: NSEvent) {
-        guard event.clickCount >= 2, let outline, let window = outline.window, event.window === window else { return }
+        guard event.clickCount >= 2, let outline, let window = outline.window, event.window === window,
+              outline.containsSidebarPoint(event.locationInWindow) else { return }
         onSecondClick()
         guard event.clickCount == 2, !isEditing(), window.isKeyWindow,
               event.modifierFlags.isDisjoint(with: [.command, .shift, .control, .option]) else { return }
