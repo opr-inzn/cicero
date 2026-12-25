@@ -108,7 +108,7 @@ public enum ActivationRunner {
                 let wantsCopy = engine.forcedOffice ?? (copied || (new && engine.isInFontLibrary(path)))
                 let useCopy = wishes[path]?.useCopy ?? office ?? wantsCopy
                 data.records.unsettled[path]?.useCopy = useCopy
-                if new, useCopy, office == nil, engine.forcedOffice == nil, previous.temporary[path] == nil {
+                if new, useCopy, office == nil, engine.forcedOffice == nil {
                     data.records.unsettled[path]?.allowInPlace = true
                 }
             }
@@ -163,7 +163,6 @@ extension ActivationEngine {
     public func putBackWishes(on: Set<String>, off: Set<String>, earlier: ActivationRecords, current: ActivationRecords) async -> [String: UnsettledEntry] {
         let returning = on.filter { earlier.inPlace.contains($0) || earlier.office[$0] != nil || isInsideFontsFolder($0) || !isOn($0) }
         var wishes = await UnsettledEntry.capture(returning, wantOn: true, restoring: earlier, current: current)
-        for path in returning where wishes[path]?.useCopy == nil { wishes[path]?.useCopy = false }
         wishes.merge(await UnsettledEntry.capture(off.subtracting(on), wantOn: false)) { first, _ in first }
         return wishes
     }
@@ -286,9 +285,7 @@ extension UnsettledEntry {
             var entry = capture(path, wantOn: wantOn)
             if wantOn, let earlier {
                 let records = current.flatMap { $0.inPlace.contains(path) ? $0 : nil } ?? earlier
-                if records.inPlace.contains(path) || records.office[path] != nil {
-                    entry.useCopy = records.office[path] != nil || records.copiedSources?.contains(path) == true
-                }
+                entry.useCopy = records.office[path] != nil || records.copiedSources?.contains(path) == true
             }
             return (path, entry)
         })

@@ -198,9 +198,10 @@ extension ActivationEngine {
         try await takeOfficeCopy(copy, original: source)
     }
 
-    func completingOffice(_ change: ActivationResult, only: Set<String>, deferred: Set<String> = [], replacedOriginals: [String: String] = [:]) async -> ActivationResult {
-        guard !only.isEmpty, officeEnabled || !change.records.office.isEmpty else { return change }
-        let updated = (try? await updateOfficeThrowing(officeEnabled, records: change.records, only: only, replacedOriginals: replacedOriginals) { _, _ in })
+    func completingOffice(_ change: ActivationResult, only: Set<String>, deferred: Set<String> = [], keepingCopies: Bool = false, replacedOriginals: [String: String] = [:]) async -> ActivationResult {
+        guard !only.isEmpty, keepingCopies || officeEnabled || !change.records.office.isEmpty else { return change }
+        let updated = (try? await updateOfficeThrowing(keepingCopies || officeEnabled, records: change.records, only: only,
+                                                      anyLocation: keepingCopies, replacedOriginals: replacedOriginals) { _, _ in })
             ?? ActivationResult(records: change.records, succeeded: 0, failed: Array(only), message: "")
         var result = change
         result.records = updated.records

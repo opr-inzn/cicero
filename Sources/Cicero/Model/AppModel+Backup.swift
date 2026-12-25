@@ -211,12 +211,8 @@ extension AppModel {
             return showToast(String(localized: "Restore canceled"))
         }
 
-        var restored = backup.userData(from: contents, fontLibrary: setup == .merge && fontResult == nil ? nil : fontLibrary)
-        if let moved = fontResult?.fallbackPaths, !moved.isEmpty {
-            restored.fontFiles = restored.fontFiles.map { moved[$0] ?? $0 }
-            restored.records.inPlace = Set(restored.records.inPlace.map { moved[$0] ?? $0 })
-            restored.records.copiedSources = restored.records.copiedSources.map { Set($0.map { moved[$0] ?? $0 }) }
-        }
+        let restored = backup.userData(from: contents, fontLibrary: setup == .merge && fontResult == nil ? nil : fontLibrary,
+                                       fallbackPaths: fontResult?.fallbackPaths ?? [:])
         let formerLibrary = current.fontLibraryPath
         let places = setup == .merge ? restored.folders.map(\.path) + restored.fontFiles : []
         let present = await Task.detached(priority: .userInitiated) { Set(places.filter { FileManager.default.fileExists(atPath: $0) }) }.value

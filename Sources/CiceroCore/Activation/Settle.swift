@@ -342,18 +342,22 @@ extension ActivationEngine {
             var stagedRecords = records
             for item in ready {
                 stagedRecords.inPlace.insert(item.path)
-                stagedRecords.temporary[item.path] = nil
+                if stagedRecords.temporary.removeValue(forKey: item.path) != nil {
+                    stagedRecords.unsettled[item.path]?.allowInPlace = nil
+                }
             }
             let officeResult = try await updateOfficeThrowing(useCopy, records: stagedRecords, only: Set(ready.map(\.path)), anyLocation: true) { _, _ in }
             let officeFailed = Set(officeResult.failed), userFonts = locations.userFonts
             let retry = ready.filter {
                 $0.entry.allowInPlace == true && officeFailed.contains($0.path) && officeResult.records.office[$0.path] == nil
-                    && records.office[$0.path] == nil && records.temporary[$0.path] == nil
+                    && records.office[$0.path] == nil
                     && Self.matchesUnsettledSource($0.path, entry: $0.entry)
             }
             if !retry.isEmpty, !Task.isCancelled {
-                let refused = await registerAndConfirm(retry.map(\.path), scope: .persistent, originals: true)
-                for item in retry where !refused.contains(item.path) && Self.matchesUnsettledSource(item.path, entry: item.entry) {
+                let stuck = await endSessionRegistrations(for: retry.map(\.path), records: &records, failed: &failed)
+                let candidates = retry.filter { !stuck.contains($0.path) && Self.matchesUnsettledSource($0.path, entry: $0.entry) }
+                let refused = await registerAndConfirm(candidates.map(\.path), scope: .persistent, originals: true)
+                for item in candidates where !refused.contains(item.path) && Self.matchesUnsettledSource(item.path, entry: item.entry) {
                     records.inPlace.insert(item.path)
                     confirmedOn.insert(item.path)
                     fallback.insert(item.path)
@@ -496,7 +500,9 @@ extension ActivationEngine {
             let sessions = records.temporary.isEmpty ? Set<String>() : await endSessionRegistrations(for: toUnregister, records: &records, failed: &failed)
             for path in toUnregister {
                 if stuck.contains(path) || sessions.contains(path) {
-                    if records.unsettled[path]?.retry == true { waiting.insert(path) }
+                    if records.unsettled[path]?.retry == true, registrar.isActive(Self.url(path), scope: .persistent) {
+                        records.inPlace.insert(path)
+                    }
                     failed.insert(path)
                 } else if !isOn(path) {
                     records.inPlace.remove(path)

@@ -447,7 +447,7 @@ public struct LibraryBackup: Sendable {
         try fm.copyItem(at: source, to: target)
     }
 
-    public func userData(from contents: BackupContents, fontLibrary: String? = nil) -> UserData {
+    public func userData(from contents: BackupContents, fontLibrary: String? = nil, fallbackPaths: [String: String] = [:]) -> UserData {
         let oldHome = contents.manifest.home
         let libraries = fontLibraries(of: contents, restoringInto: fontLibrary)
         func map(_ path: String) -> String {
@@ -481,6 +481,11 @@ public struct LibraryBackup: Sendable {
             isFont(path) || added.contains(path) && Self.isPlainPath(path) && FontFormat.isFontFile(path) && !ActivationEngine.isProtected(path)
         })
         data.records.copiedSources = sources.map { Set($0.map(map)).intersection(data.records.inPlace) }
+        if !fallbackPaths.isEmpty {
+            data.fontFiles = data.fontFiles.map { fallbackPaths[$0] ?? $0 }
+            data.records.inPlace = Set(data.records.inPlace.map { fallbackPaths[$0] ?? $0 })
+            data.records.copiedSources?.subtract(fallbackPaths.keys)
+        }
         data.records.temporary = [:]
         data.records.appFolderOrigins = map(data.records.appFolderOrigins).filter { isFont($0.key, in: locations.inactiveFolder) && isFont($0.value) }
         return data
@@ -579,6 +584,9 @@ private extension UserData {
         copy.records.copiedSources = records.inPlace.intersection(records.office.keys)
         copy.records.office = [:]
         copy.records.transfer = nil
+        copy.records.unsettled = [:]
+        copy.records.pendingOffice = nil
+        copy.records.officePreference = nil
         return copy
     }
 }
