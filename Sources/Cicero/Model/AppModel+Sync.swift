@@ -304,11 +304,6 @@ extension AppModel: SyncHost {
         let former = data.fontLibrary?.path
         let wasOn = syncOn, previous = syncStatus
         await sync.run(action, on: self)
-        if !wasOn && syncOn && UserDefaults.standard.object(forKey: "office.enabled") == nil {
-            officeEnabled = Self.officeInstalled
-            UserDefaults.standard.set(officeEnabled, forKey: "office.enabled")
-        }
-        if syncOn && (!wasOn || former != data.fontLibrary?.path) { enqueue { await $0.reconcileOffice() } }
         if wasOn != syncOn || syncOn && former != data.fontLibrary?.path {
             watchSync()
             if syncOn || former != data.fontLibrary?.path { rescanQuietly() }

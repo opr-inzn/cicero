@@ -807,7 +807,6 @@ extension AppModel {
         }
         changed.installsIntoFontLibrary = on
         data = changed
-        enqueue { await $0.reconcileOffice() }
         rescan()
     }
 
@@ -934,7 +933,6 @@ extension AppModel {
                     if reconnect, await model.sync.service?.rememberFolder(shared) != true { model.showToast(model.syncMessage(for: .cantWrite)) }
                     model.watchSync()
                     model.scheduleSync()
-                    await model.reconcileOffice()
                     model.rescanQuietly()
                 }
                 return
@@ -973,7 +971,6 @@ extension AppModel {
                     model.scheduleSync()
                 }
                 model.finish(result)
-                if moved { await model.reconcileOffice() }
                 // What the move wrote down goes only once the new path is on the disk, so a stop in between still has it.
                 if moved {
                     let store = model.store

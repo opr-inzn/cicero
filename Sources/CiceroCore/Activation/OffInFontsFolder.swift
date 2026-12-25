@@ -600,54 +600,6 @@ extension ActivationEngine {
         }
     }
 
-    public func emptyInactiveFolder(_ records: ActivationRecords) async -> (records: ActivationRecords, moved: Int) {
-        let fm = FileManager.default
-        var records = records
-        for path in records.appFolderOrigins.keys where isInInactiveFolder(path) && hasGoneAppFolder(path, records: records) {
-            records.appFolderOrigins[path] = nil
-        }
-        let all = locations.inactiveFolders.flatMap { folder in
-            ((try? Reachability.listing({ try fm.contentsOfDirectory(atPath: folder.path) })) ?? []).sorted().map { folder.appendingPathComponent($0, isDirectory: false).path }
-        }
-        let files = all.filter { path in
-            var info = stat()
-            return !(path as NSString).lastPathComponent.hasPrefix(".")
-                && FontFormat.isFontFile(path)
-                && lstat(path, &info) == 0 && info.st_mode & S_IFMT == S_IFREG
-                && records.appFolderOrigins[path] == nil && records.temporary[path] == nil
-                && !registrar.isActive(Self.url(path)) && !FontFileReader.faces(atPath: path).isEmpty
-        }
-        guard !files.isEmpty else { return (records, 0) }
-        var placed: [String: String] = [:]
-        var intoFontsFolder: [String: String] = [:]
-        for path in files {
-            let destination = installFolder(for: path, family: nil)
-            let same = destination.appendingPathComponent((path as NSString).lastPathComponent, isDirectory: false).path
-            if Self.isIdenticalCopy(same, of: path) {
-                // To the Trash, as the user may have put it there. One the Trash won't take stays, rather than going in twice.
-                if didTrash(Self.url(path)) { placed[path] = same }
-                continue
-            }
-            if destination == locations.userFonts {
-                intoFontsFolder[path] = destination.appendingPathComponent((path as NSString).lastPathComponent, isDirectory: false).path
-                continue
-            }
-            let target = Self.uniqueURL(for: (path as NSString).lastPathComponent, in: destination)
-            do {
-                try fm.createDirectory(at: destination, withIntermediateDirectories: true)
-                try move(Self.url(path), to: target)
-                placed[path] = target.path
-            } catch {
-                continue
-            }
-        }
-        placed.merge(await moveIntoFontsFolderOff(intoFontsFolder).placed) { first, _ in first }
-        for (copy, original) in records.installedCopies {
-            if let moved = placed[original] { records.installedCopies[copy] = moved == copy ? nil : moved }
-        }
-        return (records, placed.count)
-    }
-
     var inactiveFolderMovesList: URL { locations.support.appendingPathComponent("moving-inactive.json", isDirectory: false) }
 
     public var hasInactiveFolderMoves: Bool { Self.exists(inactiveFolderMovesList.path) }

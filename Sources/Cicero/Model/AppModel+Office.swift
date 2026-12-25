@@ -72,11 +72,9 @@ extension AppModel {
         officeTask?.cancel()
     }
 
-    @discardableResult func reconcileOffice(only: Set<String>? = nil) async -> Set<String> {
-        guard officeAvailable else { return only ?? [] }
-        let prefix = data.fontLibraryPath + "/"
-        let candidates = only ?? data.records.inPlace.filter { $0.hasPrefix(prefix) && data.records.temporary[$0] == nil }
-            .union(data.records.office.keys)
+    func reconcileOffice(only paths: Set<String>) async -> Set<String> {
+        guard officeAvailable else { return paths }
+        let candidates = paths.intersection(data.records.office.keys)
         let wishes = await officeWishes(candidates)
         guard !wishes.isEmpty else { return [] }
         guard let outcome = await applyWanted(wishes) else { return candidates }
