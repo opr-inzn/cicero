@@ -357,6 +357,10 @@ public actor LibrarySync {
         }
         guard read.notHere.isEmpty else { return .failed(.notDownloaded) }
         if read.library.isEmpty && !read.damaged.isEmpty { return .failed(.damagedFile) }
+        if replacingLibrary, let stored, !stored.needsJoin, read.library.contains(stored.library),
+           selected.map({ $0 == stored.library }) ?? (read.library.count == 1) {
+            return .joins(SyncSession.Differences())
+        }
         if let selected, replacingLibrary {
             guard read.library.contains(selected) else { return .failed(.otherLibrary) }
             return .joins(SyncSession.differences(joining: combined(selected), data: data))
@@ -412,7 +416,16 @@ public actor LibrarySync {
         guard read.notHere.isEmpty else { return .failed(.notDownloaded) }
         guard let id = selected ?? read.library.first, read.library.contains(id), read.library.count == 1 || selected != nil else { return .failed(.otherLibrary) }
         if !replacingLibrary, let stored, !stored.needsJoin, stored.library != id { return .failed(.otherLibrary) }
-        return stage(data, in: library, id: id, state: selected == nil ? there : combined(id), prefersOwn: prefersOwn, written: true, date: date, appPath: appPath)
+        let state = selected == nil ? there : combined(id)
+        if replacingLibrary, var previous = stored, !previous.needsJoin, previous.library == id {
+            previous.lastFolder = library.path
+            previous.isOn = true
+            previous.chosenLibrary = groups.count > 1 ? id : nil
+            let wait = previous.heldRemovals != nil || previous.session.changes(in: data).isLargeDeletion
+            let resumed = wait ? data : previous.session.sync(data, with: [state], at: date, appPath: appPath)
+            return stage(data, joining: previous, joined: resumed, date: date)
+        }
+        return stage(data, in: library, id: id, state: state, prefersOwn: prefersOwn, written: true, date: date, appPath: appPath)
     }
 
     private func combined(_ id: UUID) -> SyncState {
