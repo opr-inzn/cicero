@@ -13,17 +13,23 @@ public struct JoinOffer: Codable, Equatable, Sendable {
     private var trashed: Int?
     public private(set) var cacheID: UUID?
     private(set) var shareID: UUID?
+    private var groupDay: String?
     public var ending: Bool?
     public var shouldResume: Bool { ending == true || !paused }
     public var done: Int { sharedCount + movedToTrash + leftOut.count }
     public var total: Int { done + paths.count }
 
     func group(in support: URL) -> URL? {
-        shareID.map { support.appendingPathComponent("Cicero Duplicates " + $0.uuidString, isDirectory: true) }
+        guard let shareID else { return nil }
+        let parent = support.appendingPathComponent("Cicero Duplicates " + shareID.uuidString, isDirectory: true)
+        guard let groupDay, groupDay.count == 10, groupDay.allSatisfy({ $0.isNumber || $0 == "-" }) else { return parent }
+        return parent.appendingPathComponent("Cicero Duplicates " + groupDay, isDirectory: true)
     }
 
     public mutating func beginSharing() {
-        if shareID == nil { shareID = UUID() }
+        guard shareID == nil else { return }
+        shareID = UUID()
+        groupDay = Date().formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
     }
 
     private static func cache(_ support: URL, id: UUID) -> URL {
@@ -32,7 +38,11 @@ public struct JoinOffer: Codable, Equatable, Sendable {
 
     public func forgetCache(in support: URL) {
         if let cacheID { try? FileManager.default.removeItem(at: Self.cache(support, id: cacheID)) }
-        if let group = group(in: support) { try? FileManager.default.removeItem(at: group.appendingPathExtension("count")) }
+        if let group = group(in: support) {
+            try? FileManager.default.removeItem(at: group.appendingPathExtension("count"))
+            let parent = group.deletingLastPathComponent()
+            if parent.deletingLastPathComponent().path == support.path { rmdir(parent.path) }
+        }
     }
     public var leftOut: Set<String> { skipped ?? [] }
     public var matchedPaths: Set<String> { Set(matches.values) }
@@ -96,6 +106,7 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         var sizes = Set<Int64>(), names = Set<String>()
         var excluded = Set<String>(), hashes = [String: Data]()
         shareID = previous?.shareID
+        groupDay = previous?.groupDay
         cacheID = previous?.cacheID ?? UUID()
         let cache = support.flatMap { directory in cacheID.map { Self.cache(directory, id: $0) } }
         let cachedHashes = cache.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode([String: Data].self, from: $0) } ?? [:]

@@ -395,7 +395,10 @@ extension ActivationEngine {
                        (try? Self.url(file.holding).resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString) != nil,
                        Self.isIdenticalCopy(file.holding, of: target) {
                         if let group = plan.group, file.shared == true, !file.active, file.temporary != true {
+                            let parent = group.deletingLastPathComponent()
+                            if Self.exists(parent.path), try parent.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == true { return false }
                             try fm.createDirectory(at: group, withIntermediateDirectories: true)
+                            guard try group.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else { return false }
                             let item = Self.uniqueURL(for: Self.url(path).lastPathComponent, in: group)
                             try fm.moveItem(atPath: file.holding, toPath: item.path)
                             try JoinOffer.checkpoint("grouped")
@@ -474,12 +477,18 @@ extension ActivationEngine {
         let receipt = group.appendingPathExtension("count")
         let fm = FileManager.default
         do {
+            let parent = group.deletingLastPathComponent()
+            if Self.exists(parent.path), try parent.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == true { return nil }
             if Self.exists(group.path) {
                 guard try group.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else { return nil }
                 let count = try fm.contentsOfDirectory(at: group, includingPropertiesForKeys: nil, options: .skipsHiddenFiles).count
                 try JSONEncoder().encode(count).write(to: receipt, options: .atomic)
                 guard UserDataStore.syncToDisk(receipt) else { return nil }
-                _ = try trash(group)
+                if let moved = try trash(group), moved.lastPathComponent != group.lastPathComponent,
+                   moved.lastPathComponent.hasPrefix(group.lastPathComponent) {
+                    let numbered = Self.uniqueURL(for: group.lastPathComponent, in: moved.deletingLastPathComponent())
+                    try? fm.moveItem(at: moved, to: numbered)
+                }
                 return count
             }
             if Self.exists(receipt.path) { return try JSONDecoder().decode(Int.self, from: Data(contentsOf: receipt)) }
