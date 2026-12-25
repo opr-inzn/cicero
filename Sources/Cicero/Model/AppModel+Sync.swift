@@ -147,7 +147,7 @@ extension AppModel: SyncHost {
         let index = await SharedActivation.index(new, under: root)
         let counts = Dictionary(grouping: waiting.values, by: \.faces)
         for (old, item) in waiting {
-            guard counts[item.faces]?.count == 1, let path = item.matching(index[item.faces] ?? [:], at: Date()) else { continue }
+            guard counts[item.faces]?.count == 1, let path = item.matching(index[item.faces] ?? [:], replacing: old, at: Date()) else { continue }
             let faces = await item.verified(path, in: new)
             guard !faces.isEmpty, sharedScan == scan, syncOn, data.fontLibrary?.path == root,
                   data.records.sharedActivations[old] == item else { continue }
