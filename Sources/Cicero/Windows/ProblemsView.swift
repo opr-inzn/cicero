@@ -408,7 +408,10 @@ private final class KeptGroups {
     func groups(of shown: [Problem], from problems: [Problem], query: String) -> [ConflictGroup] {
         var key = Key(problems: problems, query: query)
         if self.key?.adobeFonts != nil { key.adobeFonts = CreativeCloud.pages }
-        if key == self.key { return groups }
+        if key == self.key {
+            self.key = key
+            return groups
+        }
         key.adobeFonts = shown.contains(where: \.managesAdobeFonts) ? CreativeCloud.pages : nil
         groups = ProblemKind.allCases.compactMap { kind in
             guard kind != .duplicates else { return nil }
