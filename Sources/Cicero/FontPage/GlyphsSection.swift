@@ -532,7 +532,7 @@ struct GlyphsSection: View {
 
     private func copyVector(_ cell: Cell, style: Style) {
         guard let outline = outline(cell, style: style) else { return NSSound.beep() }
-        GlyphVectors.copy(outline, style: style.face.fullName, fallback: Self.fileFallback(cell), clip: sampleClip(cell, style: style))
+        guard GlyphVectors.copy(outline, style: style.face.fullName, fallback: Self.fileFallback(cell), clip: sampleClip(cell, style: style)) else { return NSSound.beep() }
         CellPopover.shared.close()
         model.showToast(String(localized: "\(Self.shown(cell)) copied to clipboard as a vector"))
     }
