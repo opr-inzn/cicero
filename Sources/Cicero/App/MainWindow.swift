@@ -96,7 +96,7 @@ struct MainWindow: View {
             Button("Move to Trash", role: .destructive) { model.moveToTrash(plan) }
             Button("Cancel", role: .cancel) {}
         } message: { plan in
-            Text(Self.trashMessage(plan, library: model.library, shared: model.syncOn ? model.data.fontLibrary?.path : nil))
+            Text(Self.trashMessage(plan, library: model.library, shared: model.trashSharedRoot, syncing: model.syncOn))
         }
         .alert("Classify Your Fonts Automatically?", isPresented: Binding(get: { model.showsGuessingQuestion }, set: { _ in })) {
             // Side by side only with short titles: a longer one, like Don't Classify, makes the alert stack the buttons.
@@ -170,7 +170,7 @@ struct MainWindow: View {
         Text(item.title)
     }
 
-    static func trashMessage(_ plan: TrashPlan, library: Library, shared: String? = nil) -> String {
+    static func trashMessage(_ plan: TrashPlan, library: Library, shared: String? = nil, syncing: Bool = true) -> String {
         let count = plan.paths.count.plain
         var parts = [plan.paths.count == 1
             ? String(localized: "1 font file will be moved to the Trash and deactivated in every app.")
@@ -189,7 +189,9 @@ struct MainWindow: View {
             }
             if plan.includesCopies { parts.append(String(localized: "This includes copies in other folders.")) }
             let removed = plan.sharedRemovals(in: library, root: shared)
-            if removed.isEmpty {
+            if !syncing {
+                if everywhere > 0 { parts.append(String(localized: "Sync is off on this Mac, but removing files from this folder affects every Mac that uses it.")) }
+            } else if removed.isEmpty {
                 parts.append(everywhere == 0 ? String(localized: "Tags, notes, ratings and places in folders stay on your other Macs.") : String(localized: "You’ll keep the tags, notes, ratings and places in folders."))
             } else if local == 0 && removed.count == 1 && plan.otherFamilies.isEmpty {
                 parts.append(String(localized: "The family’s tags, notes, ratings and places in folders go with it."))
@@ -505,6 +507,9 @@ private struct ReplaceAlerts: ViewModifier {
     private func replaceMessage(_ prompt: DuplicatePrompt) -> String {
         let several = prompt.duplicates.filter(model.warnsBeforeReplacing)
         var lines = several.prefix(3).map { String(localized: "\($0.family) is \(model.replacedPlaces($0)).") }
+        if several.contains(where: model.replacesSharedFile) {
+            lines.append(String(localized: "Replacing files in Cicero’s Library affects every Mac using this folder."))
+        }
         if several.count > 3 { lines.append(String(localized: "And \((several.count - 3).plain) more.")) }
         let spare = several.map { ($0.family, model.spareCopies($0).count) }.filter { $0.1 > 0 }
         guard !spare.isEmpty else {

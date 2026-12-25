@@ -373,7 +373,7 @@ extension AppModel {
             }.value
             guard !duplicates.isEmpty else { return addFontFiles(paths, method: method, into: location, then: then) }
             let prompt = DuplicatePrompt(paths: paths, duplicates: duplicates, handling: data.duplicateHandling, method: method,
-                                         location: location, then: then)
+                                         location: location, then: then, sharedRoot: sharedRoot)
             let handling = data.duplicateHandling
             let chosen = duplicates.map { $0.choice(for: handling) }
             guard !chosen.contains(nil) else {
@@ -396,20 +396,20 @@ extension AppModel {
     func replaceEverywhere(_ prompt: DuplicatePrompt) {
         let choices = Dictionary(prompt.duplicates.map { ($0.id, $0.choice(for: .replace) ?? $0.suggestion) }, uniquingKeysWith: { first, _ in first })
         addFontFiles(prompt.paths, resolving: prompt.duplicates, choices: choices, method: prompt.method, into: prompt.location,
-                     then: prompt.then)
+                     then: prompt.then, approvedRoot: prompt.sharedRoot)
     }
 
     var installsAddedFiles: Bool { data.installMethod == .copy || data.installMethod == .move }
 
     func addFontFiles(_ paths: [String], resolving duplicates: [AddedDuplicate] = [], choices: [String: DuplicateChoice] = [:],
                       method: InstallMethod? = nil, into location: DropLocation? = nil, then: ((AppModel, Set<String>, AddNote) -> Void)? = nil,
-                      askedAboutOpenApps: Bool = false) {
+                      approvedRoot: String? = nil, askedAboutOpenApps: Bool = false) {
         let skipped = duplicates.filter { choices[$0.id] == .skip }
         let replacements = duplicates.filter { choices[$0.id] == .replace && $0.canReplace }.flatMap(\.replacements)
         if !replacements.isEmpty, !askedAboutOpenApps, case let apps = openAppsKeepingFonts, !apps.isEmpty {
             let prompt = OpenAppsReplacePrompt(apps: apps) { model in
                 model.addFontFiles(paths, resolving: duplicates, choices: choices, method: method, into: location, then: then,
-                                   askedAboutOpenApps: true)
+                                   approvedRoot: approvedRoot, askedAboutOpenApps: true)
             }
             return ask(next: true) { $0.openAppsReplacePrompt = prompt }
         }
@@ -421,7 +421,7 @@ extension AppModel {
            case let asked = paths.filter({ !left.contains($0) && (!lookup.isListed($0) || offAdded.contains($0)) }), !asked.isEmpty {
             let prompt = InstallPrompt(files: asked, offersMove: asked.contains { !lookup.isInReadFolder($0) }, location: location) { model, method in
                 model.addFontFiles(paths, resolving: duplicates, choices: choices, method: method, into: location, then: then,
-                                   askedAboutOpenApps: true)
+                                   approvedRoot: approvedRoot, askedAboutOpenApps: true)
             }
             return offerInstall(prompt)
         }
@@ -452,15 +452,23 @@ extension AppModel {
                          otherwise: { [self] in if !new.isEmpty { rescan() } }) { [self] in
             let shown = Set(paths).subtracting(installing)
             enqueue { model in
+                let sources = installing + replacements.map(\.added)
+                let takesOriginal = moving && sources.contains(where: model.engine.isInFontLibrary)
+                if replacements.contains(where: { model.engine.isInFontLibrary($0.old) }),
+                   !(await model.sharingStillMatches(approvedRoot)) { return model.sharingChanged() }
+                var moveFiles = moving
+                if takesOriginal {
+                    moveFiles = await model.sharingStillMatches(nil)
+                }
                 var messages: [String] = []
                 var failed = false
                 var replaced = replacements.map(\.old)
                 var copies: [String: String] = [:]
                 if !installing.isEmpty {
                     let result = if let location {
-                        await model.engine.place(installing, into: location.folder, named: location.name, moving: moving, records: model.data.records)
+                        await model.engine.place(installing, into: location.folder, named: location.name, moving: moveFiles, records: model.data.records)
                     } else {
-                        await model.engine.install(installing, moving: moving, records: model.data.records)
+                        await model.engine.install(installing, moving: moveFiles, records: model.data.records)
                     }
                     model.data.records = result.records
                     messages.append(result.message)
@@ -469,7 +477,7 @@ extension AppModel {
                     model.updateOfficeConflicts(result, only: Set(copies.values))
                 }
                 if !replacements.isEmpty {
-                    let result = await model.engine.replace(replacements, moving: moving, records: model.data.records)
+                    let result = await model.engine.replace(replacements, moving: moveFiles, records: model.data.records)
                     model.data.records = result.records
                     messages.append(result.message)
                     model.updateOfficeConflicts(result, only: Set(replaced).union(result.placed.values))

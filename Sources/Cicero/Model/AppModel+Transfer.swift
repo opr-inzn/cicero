@@ -17,7 +17,7 @@ extension AppModel {
         UserDefaults.standard.object(forKey: "office.enabled") as? Bool ?? Self.officeInstalled
     }
 
-    func transfer(_ paths: Set<String>, intoLibrary: Bool, destination: URL? = nil, returning: [String: String] = [:]) async -> Bool {
+    func transfer(_ paths: Set<String>, intoLibrary: Bool, destination: URL? = nil, approvedRoot: String? = nil, returning: [String: String] = [:]) async -> Bool {
         guard syncReady, !syncBusy, !isWorking, startJob(.movingFonts) else { return false }
         let root = data.fontLibraryPath
         let setting = destination == nil ? officeEnabled : setupOffice
@@ -35,6 +35,7 @@ extension AppModel {
             endJob(.movingFonts)
         }
         await enqueued { model in
+            if destination == nil, !(await model.sharingStillMatches(approvedRoot)) { return model.sharingChanged() }
             var engine = model.engine
             var records = model.data.records
             let active = model.library.activePaths.union(records.inPlace)
@@ -43,7 +44,8 @@ extension AppModel {
                     let old = root.isEmpty ? model.locations.defaultFontLibrary : URL(fileURLWithPath: root, isDirectory: true)
                     engine.fontLibrary = old
                     if old.path != destination.path {
-                        let shared = await Task.detached { SyncPlace.hasMarker(old) }.value
+                        let marker = await Task.detached { SyncPlace.hasMarker(old) }.value
+                        let shared = model.libraryShared || marker
                         let moved = await engine.moveFontLibrary(to: destination, records: records, copy: shared)
                         guard moved.failed.isEmpty else { throw CocoaError(.fileWriteUnknown) }
                         records = moved.records
@@ -91,7 +93,13 @@ extension AppModel {
                 } else if returning.isEmpty {
                     let back = Dictionary(uniqueKeysWithValues: placed.map { ($0.value, $0.key) })
                     model.showToast(intoLibrary ? String(localized: "Moved to Cicero’s Library") : String(localized: "Moved to Fonts Folder")) { [weak model] in
-                        Task { _ = await model?.transfer(Set(back.keys), intoLibrary: !intoLibrary, returning: back) }
+                        guard let model else { return }
+                        if model.libraryShared {
+                            let title = back.count == 1 ? String(localized: "this font") : String(localized: "these fonts")
+                            model.requestTransfer(Set(back.keys), title: title, intoLibrary: !intoLibrary, returning: back)
+                        } else {
+                            Task { _ = await model.transfer(Set(back.keys), intoLibrary: !intoLibrary, returning: back) }
+                        }
                     }
                 }
                 succeeded = true
@@ -117,12 +125,18 @@ extension AppModel {
         transferTask?.cancel()
     }
 
-    func requestTransfer(_ paths: Set<String>, title: String, intoLibrary: Bool) {
+    func requestTransfer(_ paths: Set<String>, title: String, intoLibrary: Bool, returning: [String: String] = [:]) {
         guard !refusesWhileReading() else { return }
         let alert = NSAlert()
-        if syncOn {
+        let approvedRoot = sharedRoot
+        let shared = approvedRoot != nil
+        if shared {
             alert.messageText = intoLibrary ? String(localized: "Share \(title) with your other Macs?") : String(localized: "Keep \(title) on this Mac only?")
-            if intoLibrary {
+            if !syncOn {
+                alert.informativeText = intoLibrary
+                    ? String(localized: "Sync is off on this Mac. Other Macs using this folder will still get the files.")
+                    : String(localized: "Sync is off on this Mac. Other Macs using this folder will lose the files.")
+            } else if intoLibrary {
                 alert.informativeText = paths.count == 1 ? String(localized: "It moves to Cicero’s Library and is off on your other Macs at first.") : String(localized: "They move to Cicero’s Library and are off on your other Macs at first.")
             } else {
                 alert.informativeText = paths.count == 1 ? String(localized: "Your other Macs won’t have it anymore. Nothing changes on this Mac. Its tags and notes stay on all Macs.") : String(localized: "Your other Macs won’t have them anymore. Nothing changes on this Mac. Their tags and notes stay on all Macs.")
@@ -132,16 +146,16 @@ extension AppModel {
         }
         let active = !library.activePaths.isDisjoint(with: paths)
         if intoLibrary {
-            let note = OfficeCopy.transferMessage(single: paths.count == 1, active: active, installed: Self.officeInstalled, enabled: officeEnabled, synced: syncOn)
+            let note = OfficeCopy.transferMessage(single: paths.count == 1, active: active, installed: Self.officeInstalled, enabled: officeEnabled, synced: shared)
             alert.informativeText = [alert.informativeText, note].filter { !$0.isEmpty }.joined(separator: " ")
-        } else if !syncOn && active && Self.officeInstalled && !officeEnabled {
+        } else if !shared && active && Self.officeInstalled && !officeEnabled {
             alert.informativeText = paths.count == 1 ? String(localized: "Microsoft Office on this Mac can use it in your Fonts folder.") : String(localized: "Microsoft Office on this Mac can use them in your Fonts folder.")
         }
         let button = intoLibrary ? String(localized: "Share") : String(localized: "Move to Fonts Folder")
-        alert.addButton(withTitle: syncOn ? button : String(localized: "Move"))
+        alert.addButton(withTitle: shared ? button : String(localized: "Move"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         if alert.runModal() == .alertFirstButtonReturn {
-            Task { _ = await transfer(paths, intoLibrary: intoLibrary) }
+            Task { _ = await transfer(paths, intoLibrary: intoLibrary, approvedRoot: approvedRoot, returning: returning) }
         }
     }
 }

@@ -612,11 +612,17 @@ extension AppModel {
             let path = replacement.old
             let isCiceros = path.hasPrefix(locations.userFonts.path + "/") || locations.isInInactiveFolder(path)
                 || data.fontLibrary.map { path.hasPrefix($0.path + "/") } == true
-            return !isCiceros
+            return !isCiceros || sharedRoot.map { path.hasPrefix($0 + "/") } == true
         }
     }
 
+    func replacesSharedFile(_ duplicate: AddedDuplicate) -> Bool {
+        guard let sharedRoot else { return false }
+        return duplicate.replacements.contains { $0.old.hasPrefix(sharedRoot + "/") }
+    }
+
     func replaceWarning(_ duplicate: AddedDuplicate) -> String {
+        if replacesSharedFile(duplicate) { return String(localized: "Replacing files in Cicero’s Library affects every Mac using this folder.") }
         let spare = spareCopies(duplicate)
         let replaced = duplicate.replacements.map(\.old).filter { !spare.contains($0) }
         let files = places(of: replaced), count = replaced.count.plain
@@ -773,7 +779,8 @@ extension AppModel {
             guard !reconnect else { return showToast(String(localized: "Choose the folder that contains “Cicero Sync”.")) }
             let destination = await Task.detached { ActivationEngine.fontLibraryFolder(in: url) }.value
             let files = await Task.detached(priority: .userInitiated) { current.map { ActivationEngine.filesToMove(in: $0, locations: locations) } ?? [] }.value
-            let needed = copy ? files.filter { FontFormat.fileExtensions.contains(($0 as NSString).pathExtension.lowercased()) } : files
+            let copying = copy || (!sharing && libraryShared)
+            let needed = copying ? files.filter { FontFormat.fileExtensions.contains(($0 as NSString).pathExtension.lowercased()) } : files
             guard await downloadFirst(needed, files: .files, to: .move) else { return }
             await enqueued { model in
                 guard model.job == nil, model.data.fontLibrary?.url == current else { return }
@@ -783,7 +790,7 @@ extension AppModel {
                     if let message = model.syncMessage { model.showToast(message) }
                     return
                 }
-                let result = await model.engine.moveFontLibrary(to: destination, records: model.data.records, copy: copy, shared: sharing)
+                let result = await model.engine.moveFontLibrary(to: destination, records: model.data.records, copy: copying, shared: sharing)
                 let moved = result.succeeded > 0 || result.failed.isEmpty
                 if moved {
                     if copy {
@@ -849,14 +856,14 @@ extension AppModel {
 
     func moveToTrash(_ plan: TrashPlan) {
         guard !refusesWhileReading() else { return }
-        let shared = syncOn ? data.fontLibrary?.path : nil
+        let shared = trashSharedRoot
         enqueue { model in
-            guard shared == (model.syncOn ? model.data.fontLibrary?.path : nil) else { return }
+            guard shared == model.sharedRoot else { return model.sharingChanged() }
             let required = Set(plan.sharedPlaceholders).union(plan.officeSources.keys)
             if !required.isEmpty {
-                guard await model.downloadFirst(Array(required), to: .trash),
-                      shared == (model.syncOn ? model.data.fontLibrary?.path : nil) else { return }
+                guard await model.downloadFirst(Array(required), to: .trash) else { return }
             }
+            guard await model.sharingStillMatches(shared) else { return model.sharingChanged() }
             let before = TrashUndo(plan: plan, data: model.data, library: model.library, shared: shared)
             let result = await model.engine.moveToTrash(plan, records: model.data.records)
             model.data.records = result.records
