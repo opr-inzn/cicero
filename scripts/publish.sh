@@ -59,6 +59,8 @@ fi
 ./scripts/make-appcast.sh "$DMG"
 
 ASSET_DIR=$(mktemp -d)
+trap 'rm -rf "${ASSET_DIR:?}"' EXIT
+trap 'exit 1' INT TERM
 BUILD=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' Resources/Info.plist)
 cp "$DMG" "$ASSET_DIR/Cicero.dmg"
 cp "$DMG" "$ASSET_DIR/Cicero-$VERSION-$BUILD.dmg"
@@ -70,11 +72,13 @@ save_counts() {
     for rows in "$@"; do [[ -z "$rows" ]] || printf '%s\n' "$rows" >> "$COUNTS"; done
 }
 upload_feed() {
+    local try kept="$HOME/Library/Application Support/Cicero Releases/appcast.xml"
     for try in 1 2 3 4 5; do
         gh release upload "$LATEST" "$ASSET_DIR/appcast.xml" --clobber && return
-        sleep $(( try * 10 ))
+        (( try == 5 )) || sleep $(( try * 10 ))
     done
-    echo "Couldn't upload the feed, so nobody is offered v$VERSION and $LATEST may have no feed. Run: gh release upload $LATEST build/appcast.xml --clobber" >&2
+    mkdir -p "${kept%/*}" && cp "$ASSET_DIR/appcast.xml" "$kept"
+    echo "Couldn't upload the feed, so nobody is offered v$VERSION and $LATEST may have no feed. On this Mac, run: gh release upload $LATEST \"$kept\" --clobber -R opr-inzn/cicero" >&2
     return 1
 }
 if [[ -n "$NIGHTLY" ]]; then
@@ -87,8 +91,9 @@ if [[ -n "$NIGHTLY" ]]; then
         REPLACED=$(gh release view "v$VERSION" --json assets --jq '.assets[] | [.name, .downloadCount] | @tsv' |
             awk -F '\t' -v saved="$SAVED" -v release="v$VERSION" -v build="$BUILD" -v version="$VERSION" \
                 '$1 == "Cicero.dmg" || $1 == "Cicero-" version "-" build ".dmg" { print saved "\t" release "\t" $1 "\t" $2 }')
-        save_counts "$REPLACED" "$REPLACED_FEED"
+        save_counts "$REPLACED"
         gh release upload "v$VERSION" "${NIGHTLY_ASSETS[@]}" --clobber
+        save_counts "$REPLACED_FEED"
         upload_feed
         echo "Replaced nightly v$VERSION in place and updated $LATEST's feed. The old download counts are in $COUNTS."
     else
@@ -115,4 +120,3 @@ else
             --title "Cicero $VERSION" --notes "$NOTES" --target "$(git rev-parse HEAD)" --latest
     fi
 fi
-rm -rf "$ASSET_DIR"

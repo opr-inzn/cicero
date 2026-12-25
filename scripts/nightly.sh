@@ -50,9 +50,11 @@ if [[ -n "$LAST_NIGHTLY" ]]; then
     fi
 fi
 LAST=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD)
-without_version() { git show "$1:Resources/Info.plist" | awk '/<key>CFBundle(ShortVersionString|Version)<\/key>/ { getline; next } { print }'; }
+without_version() { git show "$1:Resources/Info.plist" | plutil -convert xml1 -o - - | awk '/<key>CFBundle(ShortVersionString|Version)<\/key>/ { getline; next } { print }'; }
+PLIST_BEFORE=$(without_version "$LAST")
+PLIST_NOW=$(without_version HEAD)
 if git diff --quiet "$LAST" HEAD -- . ':!Resources/Info.plist' ':!CHANGELOG.md' ':!help/version-history.md' &&
-    [[ "$(without_version "$LAST")" == "$(without_version HEAD)" ]]; then
+    [[ "$PLIST_BEFORE" == "$PLIST_NOW" ]]; then
     echo "No nightly: since $LAST, only the version, the notes or the version history changed."
     exit 0
 fi

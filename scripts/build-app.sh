@@ -127,9 +127,10 @@ codesign --verify --deep --strict "$APP"
 if [[ -n "$INSTALL" ]]; then
     NEW=$(mktemp -d /Applications/.Cicero.XXXXXX)
     trap 'rm -rf "${NEW:?}"' EXIT
+    trap 'exit 1' INT TERM
     cp -R "$APP" "$NEW/Cicero.app"
-    rm -rf /Applications/Cicero.app
-    mv "$NEW/Cicero.app" /Applications/Cicero.app
+    if [[ -e /Applications/Cicero.app ]]; then mv /Applications/Cicero.app "$NEW/old.app"; fi
+    mv "$NEW/Cicero.app" /Applications/Cicero.app || { [[ ! -e "$NEW/old.app" ]] || mv "$NEW/old.app" /Applications/Cicero.app; exit 1; }
     echo "Installed /Applications/Cicero.app"
 else
     echo "Built $APP"
