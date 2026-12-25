@@ -994,10 +994,8 @@ extension AppModel {
                     return model.showToast(String(localized: "Files were put back, but their font states couldn’t be checked."))
                 }
                 let faces = library.families.flatMap(\.faces).flatMap { [$0] + $0.copies.map(\.libraryFace) }.filter { back.contains($0.face.path) }
-                let on = back.intersection(before.on)
-                let off = back.intersection(before.off).subtracting(on)
-                var wishes = await UnsettledEntry.capture(on, wantOn: true, restoring: before.data.records, current: model.data.records)
-                wishes.merge(await UnsettledEntry.capture(off, wantOn: false)) { first, _ in first }
+                let wishes = await model.engine.putBackWishes(on: back.intersection(before.on), off: back.intersection(before.off),
+                                                              earlier: before.data.records, current: model.data.records)
                 if !wishes.isEmpty {
                     guard let change = await model.applyWanted(wishes), change.result.failed.isEmpty else {
                         model.rescan()

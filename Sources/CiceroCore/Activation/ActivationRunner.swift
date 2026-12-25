@@ -160,6 +160,15 @@ public enum ActivationRunner {
 
 extension ActivationEngine {
     @concurrent
+    public func putBackWishes(on: Set<String>, off: Set<String>, earlier: ActivationRecords, current: ActivationRecords) async -> [String: UnsettledEntry] {
+        let returning = on.filter { earlier.inPlace.contains($0) || earlier.office[$0] != nil || isInsideFontsFolder($0) || !isOn($0) }
+        var wishes = await UnsettledEntry.capture(returning, wantOn: true, restoring: earlier, current: current)
+        for path in returning where wishes[path]?.useCopy == nil { wishes[path]?.useCopy = false }
+        wishes.merge(await UnsettledEntry.capture(off.subtracting(on), wantOn: false)) { first, _ in first }
+        return wishes
+    }
+
+    @concurrent
     fileprivate func trashRollback(_ paths: [String], records: ActivationRecords) async -> [String: UnsettledEntry] {
         let active = paths.filter { records.temporary[$0] == nil && (records.inPlace.contains($0)
             || isInsideUserFonts($0) && registrar.isActive(Self.url($0), scope: .persistent)) }

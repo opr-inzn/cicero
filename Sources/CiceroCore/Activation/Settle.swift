@@ -319,10 +319,10 @@ extension ActivationEngine {
             }
             let ready = validated.filter { !failed.contains($0.path) }
             let toRegister = ready.map(\.path).filter { !registrar.isActive(Self.url($0), scope: .persistent) }
-            let stuck = toRegister.isEmpty ? Set<String>() : await registerAndConfirm(toRegister, scope: .persistent)
+            let stuck = toRegister.isEmpty ? Set<String>() : await registerAndConfirm(toRegister, scope: .persistent, originals: true)
             for item in ready {
                 if !stuck.contains(item.path), Self.matchesUnsettledSource(item.path, entry: item.entry),
-                   registrar.isActive(Self.url(item.path), scope: .persistent) {
+                   isOn(item.path) {
                     records.inPlace.insert(item.path); confirmedOn.insert(item.path)
                 } else {
                     failed.insert(item.path)
@@ -352,7 +352,7 @@ extension ActivationEngine {
                     && Self.matchesUnsettledSource($0.path, entry: $0.entry)
             }
             if !retry.isEmpty, !Task.isCancelled {
-                let refused = await registerAndConfirm(retry.map(\.path), scope: .persistent)
+                let refused = await registerAndConfirm(retry.map(\.path), scope: .persistent, originals: true)
                 for item in retry where !refused.contains(item.path) && Self.matchesUnsettledSource(item.path, entry: item.entry) {
                     records.inPlace.insert(item.path)
                     confirmedOn.insert(item.path)

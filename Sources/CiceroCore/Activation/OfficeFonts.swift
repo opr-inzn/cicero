@@ -414,7 +414,8 @@ extension ActivationEngine {
             let copy = officeSnapshot[source]
             let stamp = SharedFontStamp(source)
             let owns = copy.map { $0.owns($0.path, in: userFonts) } ?? false
-            let originalActive = registrar.isActive(Self.url(source), scope: .persistent)
+            let originalActive = records.unsettled[source]?.allowInPlace == true
+                ? isOn(source) : registrar.isActive(Self.url(source), scope: .persistent)
             let copyActive = copy.map { registrar.isActive(Self.url($0.path), scope: .persistent) } ?? false
             return InspectedOfficeSource(source: source, stamp: stamp, copy: copy, ownsCopy: owns,
                                          originalActive: originalActive, copyActive: copyActive)
@@ -432,6 +433,11 @@ extension ActivationEngine {
         for info in inspected {
             bySource[info.source] = info
             let active = records.inPlace.contains(info.source), isWanted = wanted.contains(info.source)
+            if info.originalActive, isWanted, records.unsettled[info.source]?.allowInPlace == true,
+               registrar.isActive(Self.url(info.source), scope: .session) {
+                fail(info.source)
+                continue
+            }
             if let copy = info.copy {
                 let destination = Self.url(copy.path)
                 guard destination.standardizedFileURL.deletingLastPathComponent().path == userFonts.standardizedFileURL.path else { fail(info.source); continue }
