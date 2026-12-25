@@ -132,7 +132,10 @@ extension ActivationEngine {
             guard info.st_mode & S_IFMT == S_IFREG else { return .replaced }
             guard let stamp = SharedFontStamp(path) else { return .unreadable }
             guard stamp.digest == digest else { return .replaced }
-            if crossVolume { return volumeUUID != nil && Self.volumeUUID(for: path) == volumeUUID ? .matches : .unreadable }
+            if crossVolume {
+                guard let volumeUUID else { return volume == stamp.attributes.volume ? .matches : .replaced }
+                return Self.volumeUUID(for: path) == volumeUUID ? .matches : .unreadable
+            }
             if let volumeUUID {
                 guard let currentUUID = Self.volumeUUID(for: path) else { return .unreadable }
                 return (currentUUID == volumeUUID && inode == stamp.attributes.inode) ? .matches : .replaced
@@ -171,7 +174,8 @@ extension ActivationEngine {
                     guard let stamp = SharedFontStamp(from) else { failed.append(from); continue }
                     let fromUUID = TurningOffEntry.volumeUUID(for: from), destUUID = TurningOffEntry.volumeUUID(for: parent.path)
                     let crosses = fromUUID != nil && destUUID != nil ? fromUUID != destUUID : Self.disk(of: from) != Self.disk(of: parent.path)
-                    entry = TurningOffEntry(path: destination.path, inode: stamp.attributes.inode, volume: stamp.attributes.volume,
+                    guard let destinationDisk = Self.disk(of: parent.path) else { failed.append(from); continue }
+                    entry = TurningOffEntry(path: destination.path, inode: stamp.attributes.inode, volume: Int64(destinationDisk),
                                             volumeUUID: crosses ? destUUID : fromUUID, digest: stamp.digest, crossVolume: crosses)
                 } else { entry = nil }
                 reserved.insert(destination.path.lowercased())
@@ -1110,14 +1114,12 @@ extension ActivationEngine {
                 guard renameExclusively(copy.path, to: to.path) else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
                 removexattr(to.path, stagingSourceAttribute, XATTR_NOFOLLOW)
             } catch {
-                if isIdenticalCopy(copy.path, of: from.path) { try? fm.removeItem(at: copy) }
+                _ = removeVerifiedDuplicate(copy.path, keeping: from.path)
                 throw error
             }
-            do {
-                try fm.removeItem(at: from)
-            } catch {
-                if isIdenticalCopy(to.path, of: from.path) { try? fm.removeItem(at: to) }
-                throw error
+            guard removeVerifiedDuplicate(from.path, keeping: to.path) else {
+                _ = removeVerifiedDuplicate(to.path, keeping: from.path)
+                throw CocoaError(.fileWriteUnknown)
             }
         }
         if let added { setDateAdded(added, of: to) }
