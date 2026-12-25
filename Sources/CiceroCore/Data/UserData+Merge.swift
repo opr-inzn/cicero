@@ -188,7 +188,7 @@ extension UserData {
             for step in other.ancestorIDs(ofSet: set.id).compactMap({ theirs[$0] }) + [set] where ids[step.id] == nil {
                 let parent = step.parentID.flatMap { ids[$0] }
                 let index = sets.firstIndex { $0.id == step.id } ?? sets.firstIndex {
-                    !taken.contains($0.id) && $0.parentID == parent && $0.name == step.name && $0.apps.isEmpty == step.apps.isEmpty
+                    !taken.contains($0.id) && $0.parentID == parent && $0.name == step.name && Set($0.apps.map(\.bundleID)) == Set(step.apps.map(\.bundleID))
                 }
                 guard let index else {
                     var new = step
