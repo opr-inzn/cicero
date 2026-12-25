@@ -30,6 +30,12 @@ public enum ExportCommand {
         try refuseOwnFolders(folder, in: context)
         let destination = folder.appendingPathComponent(ActivationEngine.folderName(forFamily: name) + (options.zip ? ".zip" : ""), isDirectory: !options.zip)
         if !ActivationEngine.exists(destination.path) { try refuseOwnFolders(destination, in: context) }
+        let kept = FontExporter.keptPaths(in: context.library, data: context.data, locations: context.environment.locations)
+        do {
+            try FontExporter.checkReplacing(destination, with: plan, keeping: kept, appFolders: context.environment.appFontFolders)
+        } catch let refusal as KeptItemError {
+            throw CommandError(.failed, refusal.message)
+        }
         let online = Reachability.onlineOnly(among: plan.items.flatMap(\.paths))
         if !confirmed {
             let replaces = ActivationEngine.exists(destination.path)
@@ -52,7 +58,6 @@ public enum ExportCommand {
         }
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let kept = FontExporter.keptPaths(in: context.library, data: context.data, locations: context.environment.locations)
             _ = try await FontExporter().export(plan, to: destination, format: options.zip ? .zip : .folder, keeping: kept,
                                                 appFolders: context.environment.appFontFolders)
         } catch let refusal as KeptItemError {
