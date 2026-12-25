@@ -94,6 +94,9 @@ extension UserData {
     @ObservationIgnored private var progressTask: Task<Void, Never>?
     @ObservationIgnored private var hideAfter: ContinuousClock.Instant?
     private var sending = false
+    private var providerStalled = false
+    @ObservationIgnored private var sendingTimeout: Task<Void, Never>?
+    @ObservationIgnored var providerDelay: Duration = .seconds(60)
     @ObservationIgnored private var showUntil: SuspendingClock.Instant?
     @ObservationIgnored private(set) var uploadTask: Task<Void, Never>?
     @ObservationIgnored var uploadNow: () -> SuspendingClock.Instant = { .now }
@@ -125,7 +128,7 @@ extension UserData {
         if case .problem = status { return .problem }
         guard on else { return nil }
         if blocked || question != nil { return .waiting }
-        if waitingForUpload { return .upload }
+        if providerStalled || waitingForUpload { return .upload }
         if sending || showingProgress { return .syncing }
         if checking { return macs.isEmpty ? .waiting : .checking }
         return hasExchanged ? .synced : .waiting
@@ -171,6 +174,8 @@ extension UserData {
         uploadTask = nil
         showUntil = nil
         sending = false
+        sendingTimeout?.cancel()
+        sendingTimeout = nil
         upload = UploadWait()
         if waitingForUpload { waitingForUpload = false }
         checking = false
@@ -181,6 +186,13 @@ extension UserData {
     private func showSending() {
         sending = true
         showUntil = uploadNow() + .seconds(1)
+        guard sendingTimeout == nil else { return }
+        let deadline = SuspendingClock.now + providerDelay
+        sendingTimeout = Task { [weak self] in
+            do { try await Task.sleep(until: deadline, clock: .suspending) } catch { return }
+            guard let self, ready, on, sending else { return }
+            waitingForUpload = true
+        }
     }
 
     private func checkUpload(_ file: URL, host: any SyncHost, library: URL, version: Int) async {
@@ -189,7 +201,7 @@ extension UserData {
         let first = await uploadAnswer(file)
         guard ready, on, revision == version, host.data.fontLibrary?.url == library else { return }
         if first == false && !sending { showSending() }
-        waitingForUpload = upload.observe(file, uploaded: first, at: uploadNow())
+        if upload.observe(file, uploaded: first, at: uploadNow()) { waitingForUpload = true }
         if first != false {
             uploaded()
             if !sending { return }
@@ -215,13 +227,16 @@ extension UserData {
                 guard !Task.isCancelled, ready, on, version == revision, host?.data.fontLibrary?.url == library else { return }
                 polls += 1
                 let waiting = upload.observe(file, uploaded: answer, at: uploadNow())
-                if waiting != waitingForUpload { waitingForUpload = waiting }
+                if waiting { waitingForUpload = true }
                 if answer != false { uploaded() }
             }
         }
     }
 
     private func uploaded() {
+        sendingTimeout?.cancel()
+        sendingTimeout = nil
+        if waitingForUpload { waitingForUpload = false }
         let date = Date()
         lastExchange = date
         didUpload?(date)
@@ -257,7 +272,6 @@ extension UserData {
         revision &+= 1
         if on {
             uploadTask?.cancel()
-            waitingForUpload = false
             showSending()
         }
         edited = date
@@ -266,6 +280,7 @@ extension UserData {
 
     public func quit(support: URL) {
         ready = false
+        sendingTimeout?.cancel()
         progressTask?.cancel()
         uploadTask?.cancel()
         if service != nil, let edited { SyncStore.rememberEdit(edited, support: support) }
@@ -345,6 +360,27 @@ extension UserData {
     }
 
     public func run(_ request: Action, on host: any SyncHost, quiet: Bool = false) async {
+        guard request == .exchange, ready, on, !busy else {
+            await perform(request, on: host, quiet: quiet)
+            return
+        }
+        let initial = revision
+        let deadline = SuspendingClock.now + providerDelay
+        let timeout = Task { [weak self] in
+            do { try await Task.sleep(until: deadline, clock: .suspending) } catch { return }
+            guard let self, ready, on, busy else { return }
+            providerStalled = true
+        }
+        await perform(request, on: host, quiet: quiet)
+        timeout.cancel()
+        guard providerStalled else { return }
+        providerStalled = false
+        if initial != revision, ready, on, question == nil, host.canSendSync {
+            await run(.exchange, on: host)
+        }
+    }
+
+    private func perform(_ request: Action, on host: any SyncHost, quiet: Bool) async {
         guard ready, let service, !busy else { retry = true; return }
         if blocked && host.canApplySync { blocked = false }
         if blocked && !automatic && request == .exchange && on { retry = false; return }
