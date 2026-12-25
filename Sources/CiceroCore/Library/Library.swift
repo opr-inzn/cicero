@@ -1156,6 +1156,32 @@ public final class LibraryScanner: Sendable {
         for file in rootFiles { body(file.0, file.1, file.2) }
         if let onlineOnly { for path in rootOnline { onlineOnly(path) } }
         guard !rootSubdirs.isEmpty else { return }
+        if !Reachability.isOnLocalDisk(folder.path) {
+            let walked = walkServer(rootSubdirs) { next, buffer in
+                var folder = ServerFolder()
+                folder.isSupported = scanDirectoryBulk(
+                    dirPath: next.resolved, chosenDirPath: next.chosen, sameRoot: sameRoot,
+                    includingHidden: includingHidden, skipping: skipping, checkOnlineOnly: checkOnline,
+                    buffer: &buffer, subdirs: &folder.subdirs, files: &folder.files, onlineOnly: &folder.onlineOnly
+                )
+                return folder
+            }
+            // In the same order each time: two libraries whose online-only files come in another order count as different.
+            var stack = rootSubdirs, fallback: [(resolved: String, chosen: String)] = [], online: [String] = []
+            while let next = stack.popLast() {
+                guard let folder = walked[next.resolved] else { continue }
+                if !folder.isSupported { fallback.append(next) }
+                for file in folder.files { body(file.0, file.1, file.2) }
+                online += folder.onlineOnly
+                stack += folder.subdirs
+            }
+            if let onlineOnly { online.forEach(onlineOnly) }
+            for sub in fallback {
+                enumerateWithFileManager(chosen: sub.chosen, resolved: sub.resolved, includingHidden: includingHidden,
+                                         skipping: skipping, onlineOnly: onlineOnly, body)
+            }
+            return
+        }
         struct LaneResult: Sendable {
             var files: [(String, FaceStamp, Double)] = []
             var onlineOnly: [String] = []
@@ -1196,6 +1222,57 @@ public final class LibraryScanner: Sendable {
                                          skipping: skipping, onlineOnly: onlineOnly, body)
             }
         }
+    }
+
+    private struct ServerFolder: Sendable {
+        var files: [(String, FaceStamp, Double)] = []
+        var onlineOnly: [String] = []
+        var subdirs: [(resolved: String, chosen: String)] = []
+        var isSupported = true
+    }
+
+    private static func walkServer(_ roots: [(resolved: String, chosen: String)],
+                                   _ read: @escaping @Sendable ((resolved: String, chosen: String), inout [UInt8]) -> ServerFolder) -> [String: ServerFolder] {
+        final class Shared: @unchecked Sendable {
+            let condition = NSCondition()
+            var waiting: [(resolved: String, chosen: String)] = []
+            var reading = 0
+            var walked: [String: ServerFolder] = [:]
+        }
+        let shared = Shared(), lanes = DispatchGroup()
+        shared.waiting = roots
+        for _ in 0..<16 {
+            lanes.enter()
+            // Threads of their own: they only wait for the server, and Swift and Dispatch have few to give away.
+            let lane = Thread {
+                defer { lanes.leave() }
+                // Downloads are on in here for listing, so nothing in it may read a file, only names and stamps.
+                Reachability.listing {
+                    var buffer = [UInt8](repeating: 0, count: 65_536)
+                    shared.condition.lock()
+                    defer { shared.condition.unlock() }
+                    while true {
+                        guard let next = shared.waiting.popLast() else {
+                            if shared.reading == 0 { return }
+                            shared.condition.wait()
+                            continue
+                        }
+                        shared.reading += 1
+                        shared.condition.unlock()
+                        let folder = autoreleasepool { read(next, &buffer) }
+                        shared.condition.lock()
+                        shared.reading -= 1
+                        shared.walked[next.resolved] = folder
+                        shared.waiting += folder.subdirs
+                        if !folder.subdirs.isEmpty || shared.reading == 0 { shared.condition.broadcast() }
+                    }
+                }
+            }
+            lane.qualityOfService = .userInitiated
+            lane.start()
+        }
+        lanes.wait()
+        return shared.walked
     }
 
     private static func hasFontExtension(_ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
