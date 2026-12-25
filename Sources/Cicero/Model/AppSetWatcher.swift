@@ -78,7 +78,7 @@ final class AppSetWatcher {
             if !model.versionBlocks.isEmpty { model.rescanQuietly() }
             if model.blockedActiveOff { model.followActive(retryOff: true) }
         }
-        let linked = Set((model.data.sets.flatMap(\.apps) + model.data.folders.flatMap(\.apps)).map(\.bundleID)).union(requested.keys)
+        let linked = Set((model.data.sets.flatMap(\.apps) + model.data.folders.flatMap(\.apps)).map(\.bundleID)).union(requested.keys).union(model.data.records.temporaryApps)
         requested = requested.filter { now.contains($0.key) }
         if !opened.isDisjoint(with: linked) { untoldOnlineOnly.formUnion(onlineOnlyPaths(for: opened)) }
         if !changed.isDisjoint(with: linked) { scheduleSync(after: .zero) }

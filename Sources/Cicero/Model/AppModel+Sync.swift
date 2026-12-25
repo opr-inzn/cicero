@@ -370,6 +370,7 @@ extension AppModel: SyncHost {
             defer { syncOptions.pendingClick = false }
             await runSync(.exchange)
             guard canStartSync, syncOn, syncStatus == .on, root == sharedRoot, !sync.retry, !sync.blocked else {
+                guard !sync.removing, !sync.removalNotice else { return }
                 return showToast(String(localized: "Cicero couldn’t sync first. Try again when sync is up to date."))
             }
             guard let current = sync.macs.first(where: { $0.device == mac.device }) else { return }
@@ -412,7 +413,7 @@ extension AppModel: SyncHost {
         return String(localized: "This Mac was removed from sync. \(count.plain) fonts couldn’t be kept because their files are gone.")
     }
 
-    func scheduleRemoval() {
+    func scheduleRemoval(retry: Bool = false) {
         if !sync.removing { sync.beginRemoval() }
         sync.status = .problem(.removed)
         stopWaitingForLibrary()
@@ -420,13 +421,13 @@ extension AppModel: SyncHost {
         if syncOptions.transferringShare { cancelTransfer() }
         cancelSharedDownload()
         watchSync()
-        guard officeAvailable, enqueue({ await $0.completeRemoval() }) else {
+        guard officeAvailable, enqueue({ await $0.completeRemoval(retry: retry) }) else {
             sync.status = .problem(.cantWrite)
             return
         }
     }
 
-    func completeRemoval() async {
+    func completeRemoval(retry: Bool = false) async {
         guard sync.removing else { return }
         defer {
             if sync.removing {
@@ -444,7 +445,7 @@ extension AppModel: SyncHost {
         let saved = data
         let next: UserData
         do {
-            next = try await engine.detaching(saved, from: root) { [self] plan in
+            next = try await engine.detaching(saved, from: root, retry: retry) { [self] plan in
                 guard saved.records == data.records, saved.fontLibraryPath == data.fontLibraryPath,
                       saved.departure == data.departure, officeAvailable else { return false }
                 data.departure = plan

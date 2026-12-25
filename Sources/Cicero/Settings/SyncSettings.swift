@@ -40,7 +40,7 @@ struct SyncSettings: View {
                 Section {
                     if problem == .cantWrite {
                         LabeledContent("Cicero couldn’t finish leaving sync. Check your Fonts folder and the free space on this Mac.") {
-                            Button("Try Again") { model.scheduleRemoval() }
+                            Button("Try Again") { model.scheduleRemoval(retry: true) }
                         }
                     } else { LabeledContent("Leaving sync…") { ProgressView().controlSize(.small) } }
                 }

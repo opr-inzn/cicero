@@ -20,7 +20,17 @@ public struct LibraryDeparture: Codable, Equatable, Sendable {
     public fileprivate(set) var finished = false
 }
 
+extension ActivationRecords {
+    public var temporaryApps: Set<String> {
+        Set(temporary.values.filter { $0.scope == .whileAppsRun }.flatMap { $0.apps ?? [] })
+    }
+}
+
 extension ActivationEngine {
+    private static func temporaryName(_ digest: Data, for file: URL) -> String {
+        digest.map { String(format: "%02x", $0) }.joined() + "." + file.pathExtension
+    }
+
     @concurrent public func beginDeparture(_ data: UserData, from root: String) async throws -> UserData {
         guard data.departure == nil else { return data }
         let paths = [root, data.fontLibraryPath].filter { !$0.isEmpty }
@@ -78,7 +88,7 @@ extension ActivationEngine {
         return result
     }
 
-    @concurrent public func detaching(_ data: UserData, from root: String,
+    @concurrent public func detaching(_ data: UserData, from root: String, retry: Bool = false,
                                        saveCopies: @MainActor @Sendable (LibraryDeparture) async -> Bool = { _ in true }) async throws -> UserData {
         var result = try await beginDeparture(data, from: root)
         guard var plan = result.departure, !plan.finished else { return result }
@@ -101,29 +111,43 @@ extension ActivationEngine {
                 plan.destinations[path] = nil
                 continue
             }
-            if let copy = plan.verified?[path], copy.owns(copy.path) {
-                verified[path] = copy
-                continue
+            if let copy = plan.verified?[path] {
+                if copy.owns(copy.path) || !Self.isAbsent(copy.path) && SharedFontStamp(copy.path) == nil {
+                    verified[path] = copy
+                    continue
+                }
             }
+            let source = Self.url(path)
+            let current = SharedFontStamp(path)
+            let expected = current?.digest ?? plan.expected?[path]
             var local = target
-            if temporary == nil, let copy = plan.records.office[path], isInsideUserFonts(copy.path), copy.matchesContents(copy.path) {
+            if let temporaryDigest = expected, temporary != nil {
+                local = target.deletingLastPathComponent().appendingPathComponent(Self.temporaryName(temporaryDigest, for: source))
+                plan.destinations[path] = local
+            }
+            if temporary == nil, let copy = plan.records.office[path], isInsideUserFonts(copy.path),
+               copy.digest == expected, copy.matchesContents(copy.path) {
                 local = Self.url(copy.path)
-            } else if let digest = plan.expected?[path], SharedFontStamp(target.path)?.digest == digest {
-                local = target
+            } else if let expected, SharedFontStamp(local.path)?.digest == expected {
+                plan.destinations[path] = local
             } else if Self.diskIsThere(path), Self.isAbsent(path),
-                      plan.roots.contains(where: { path.hasPrefix($0 + "/") && (Self.isAbsent($0) || FileManager.default.isReadableFile(atPath: $0)) }) {
+                      Self.isAbsent(source.deletingLastPathComponent().appendingPathComponent(".\(source.lastPathComponent).icloud").path),
+                      plan.roots.contains(where: { path.hasPrefix($0 + "/") && (retry && Self.isAbsent($0) || FileManager.default.isReadableFile(atPath: $0)) }) {
                 plan.destinations[path] = nil
                 plan.missing = (plan.missing ?? 0) + 1
                 continue
             } else {
-                if Self.exists(target.path) {
+                guard let current else { continue }
+                if Self.exists(local.path) {
+                    guard temporary == nil else { continue }
                     local = Self.uniqueURL(for: target.lastPathComponent, in: target.deletingLastPathComponent())
                     plan.destinations[path] = local
                 }
-                do { try keepCopy(Self.url(path), at: local) } catch { continue }
+                do { try keepCopy(source, at: local, digest: current.digest) } catch { continue }
             }
-            guard let stamp = SharedFontStamp(local.path), UserDataStore.syncToDisk(local),
-                  UserDataStore.syncDirectory(local.deletingLastPathComponent()) else { continue }
+            guard let stamp = SharedFontStamp(local.path), stamp.digest == expected,
+                  current == nil || SharedFontStamp.Attributes(path) == current?.attributes,
+                  UserDataStore.syncToDisk(local), UserDataStore.syncDirectory(local.deletingLastPathComponent()) else { continue }
             verified[path] = OfficeCopy(path: local.path, stamp: stamp)
         }
         plan.verified = verified
@@ -174,7 +198,7 @@ extension ActivationEngine {
         return next
     }
 
-    private func keepCopy(_ source: URL, at target: URL) throws {
+    private func keepCopy(_ source: URL, at target: URL, digest: Data) throws {
         let fm = FileManager.default
         let folder = target.deletingLastPathComponent()
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -183,7 +207,7 @@ extension ActivationEngine {
             let stage = folder.appendingPathComponent(".\(UUID().uuidString)")
             try fm.copyItem(at: source, to: stage)
             defer { try? fm.removeItem(at: stage) }
-            guard Self.isIdenticalCopy(source.path, of: stage.path), UserDataStore.syncToDisk(stage),
+            guard SharedFontStamp(stage.path)?.digest == digest, Self.isIdenticalCopy(source.path, of: stage.path), UserDataStore.syncToDisk(stage),
                   Self.renameExclusively(stage.path, to: target.path) else { throw CocoaError(.fileWriteUnknown) }
         }
         guard Self.isIdenticalCopy(source.path, of: target.path), UserDataStore.syncDirectory(folder) else {
@@ -202,7 +226,8 @@ extension ActivationEngine {
         for name in names {
             let path = folder.appendingPathComponent(name).path
             guard data.records.temporary[path] == nil, !data.records.inPlace.contains(path),
-                  SharedFontStamp.Attributes(path) != nil, !isOn(path) else { continue }
+                  let stamp = SharedFontStamp(path), Self.temporaryName(stamp.digest, for: Self.url(path)) == name,
+                  !isOn(path), SharedFontStamp.Attributes(path) == stamp.attributes else { continue }
             try? FileManager.default.removeItem(atPath: path)
         }
     }
