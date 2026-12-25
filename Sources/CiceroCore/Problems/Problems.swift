@@ -460,7 +460,7 @@ public enum ProblemDetector {
             }
             return Problem(
                 id: "sharedNames.\(families.joined(separator: "|"))", kind: .sharedNames,
-                title: (families.count > 4 ? Array(families.prefix(3)) + [String(localized: "\(families.count - 3) more")] : families).listed(),
+                title: (families.count > 4 ? Array(families.prefix(3)) + [String(localized: "\((families.count - 3).plain) more")] : families).listed(),
                 summary: summary, files: problemFiles, fixes: [],
                 fileFixes: Dictionary(uniqueKeysWithValues: problemFiles.map { file in
                     (file.path, [ProblemFix.reveal([file.path])] + (files[file.path]!.id.map { [.deactivate([$0])] } ?? []))
@@ -470,7 +470,7 @@ public enum ProblemDetector {
     }
 
     private static func abridged(_ items: [String]) -> [String] {
-        items.count > 7 ? Array(items.prefix(6)) + [String(localized: "\(items.count - 6) more")] : items
+        items.count > 7 ? Array(items.prefix(6)) + [String(localized: "\((items.count - 6).plain) more")] : items
     }
 
     private static func sorted(_ names: [String]) -> [String] {
