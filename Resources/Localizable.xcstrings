@@ -273,6 +273,22 @@
         }
       }
     },
+    "%@ font files missing from the backup": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriftdateien, die in der Sicherung fehlen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ fichiers de police absents de la sauvegarde"
+          }
+        }
+      }
+    },
     "%@ Fonts": {
       "localizations": {
         "de": {
@@ -3323,6 +3339,22 @@
         }
       }
     },
+    "1 font file missing from the backup": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schriftdatei, die in der Sicherung fehlt"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 fichier de police absent de la sauvegarde"
+          }
+        }
+      }
+    },
     "1 PostScript Type 1 font or font suitcase, which Cicero can’t use": {
       "localizations": {
         "de": {
@@ -5237,6 +5269,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Historique d’activation"
+          }
+        }
+      }
+    },
+    "Activation history updated.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktivierungsverlauf aktualisiert."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historique d’activation mis à jour."
           }
         }
       }
@@ -10805,6 +10853,22 @@
         }
       }
     },
+    "Couldn’t check which fonts were active": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es konnte nicht geprüft werden, welche Schriften aktiv waren"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de vérifier quelles polices étaient actives"
+          }
+        }
+      }
+    },
     "Couldn’t Install the Cicero CLI": {
       "localizations": {
         "de": {
@@ -10833,6 +10897,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Impossible de déplacer Cicero vers le dossier Applications"
+          }
+        }
+      }
+    },
+    "Couldn’t read FontBase’s library again. Try importing it again": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Bibliothek von FontBase konnte nicht erneut gelesen werden. Versuchen Sie, sie erneut zu importieren"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de relire la bibliothèque de FontBase. Essayez de l’importer de nouveau"
           }
         }
       }
@@ -21265,6 +21345,22 @@
         }
       }
     },
+    "Open each FontExplorer X library or backup separately": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnen Sie jede Bibliothek oder Sicherung von FontExplorer X einzeln"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrez chaque bibliothèque ou sauvegarde de FontExplorer X séparément"
+          }
+        }
+      }
+    },
     "Open Privacy & Security": {
       "localizations": {
         "de": {
@@ -21683,6 +21779,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Partiellement active"
+          }
+        }
+      }
+    },
+    "parts of FontBase’s library that Cicero couldn’t read": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teile der Bibliothek von FontBase, die Cicero nicht lesen konnte"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "des parties de la bibliothèque de FontBase que Cicero n’a pas pu lire"
           }
         }
       }
@@ -24997,6 +25109,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Certains fichiers contiennent aussi %@, qui seront également retirées."
+          }
+        }
+      }
+    },
+    "Some files were missing. Backed up your library and %@ of %@ font files": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Dateien fehlten. Ihre Bibliothek und %@ von %@ Schriftdateien wurden gesichert"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certains fichiers manquaient. Votre bibliothèque et %@ fichiers de police sur %@ ont été sauvegardés"
           }
         }
       }
