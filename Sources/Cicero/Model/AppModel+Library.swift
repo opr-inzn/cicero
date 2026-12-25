@@ -287,8 +287,9 @@ extension AppModel {
     func unchosenStyle(of family: Family) -> (face: LibraryFace, weight: Double) {
         if let style = similarStyle, let source = similarFamilyID.flatMap(library.family), appliedSearch.isEmpty, searchTokens.isEmpty {
             if family.id == source.id { return (style, style.face.styleWeight) }
-            let face = family.face(for: source.kind(of: style), weight: style.face.styleWeight)
-            return (face, face.face.drawnWeight(style.face.styleWeight))
+            let weight = style.face.commonWeight
+            let face = family.face(for: source.kind(of: style), weight: weight)
+            return (face, face.face.drawnWeight(weight))
         }
         return automaticStyle(of: family)
     }

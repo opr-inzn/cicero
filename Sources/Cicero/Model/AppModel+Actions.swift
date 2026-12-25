@@ -2509,7 +2509,7 @@ extension AppModel {
     private func addToCompare(_ wanted: [(family: String, style: FaceID?)]) -> Bool {
         let before = compareEntries.count
         for (name, style) in wanted {
-            guard let family = family(name) else { continue }
+            guard let family = shownLibrary.family(name) else { continue }
             let shown = { (style: FaceID?) in (style.flatMap(family.face(matching:)) ?? family.regular).id }
             guard !compareEntries.contains(where: { $0.familyID == name && (style == nil || shown($0.style) == shown(style)) }) else { continue }
             guard !isCompareFull else {
