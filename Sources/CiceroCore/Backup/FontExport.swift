@@ -145,3 +145,27 @@ public struct FontExporter: Sendable {
         ActivationEngine.folderName(forFamily: name)
     }
 }
+
+extension Family {
+    public static func mergedForExport(_ families: [Family]) -> [Family] {
+        var order: [String] = []
+        var parts: [String: [Family]] = [:]
+        for family in families {
+            if parts[family.id] == nil { order.append(family.id) }
+            parts[family.id, default: []].append(family)
+        }
+        return order.compactMap { id in
+            guard let same = parts[id], let first = same.first, same.count > 1 else { return parts[id]?.first }
+            let all = same.flatMap(\.faces)
+            let canExport = { (face: LibraryFace) in !face.isMissingFile && !ActivationEngine.isProtected(face.face.path) }
+            var claimed = Set<FaceID>()
+            let faces = (all.filter(canExport) + all.filter { !canExport($0) }).filter { face in
+                let copies = [face.id] + face.copies.map(\.face.id)
+                guard claimed.isDisjoint(with: copies) else { return false }
+                claimed.formUnion(copies)
+                return true
+            }
+            return Family(name: id, faces: faces, state: LibraryScanner.familyState(of: faces), folderIDs: first.folderIDs, manufacturer: first.manufacturer)
+        }
+    }
+}

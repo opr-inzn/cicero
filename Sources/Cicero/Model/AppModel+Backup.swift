@@ -59,7 +59,7 @@ extension AppModel {
         let items = rows.map(\.item)
         afterDownloadingMembers(of: items, to: .export) { [self] in
             let faces = Set(faces(in: items).map(\.id))
-            let families = Family.merged(items.flatMap { families(in: $0) })
+            let families = Family.mergedForExport(items.flatMap { families(in: $0) })
             exportFonts(families, named: rows.count == 1 ? rows[0].title : nil, including: { faces.contains($1.id) }, folders: exportFolders(for: items))
         }
     }
