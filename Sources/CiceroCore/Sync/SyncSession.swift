@@ -203,8 +203,9 @@ public struct SyncSession: Sendable {
     private static func mergeForJoin(_ joined: inout UserData, _ local: UserData, _ prefersOwn: Bool) {
         if prefersOwn {
             let apps = Dictionary(local.sets.map { ($0.id, $0.apps) }, uniquingKeysWith: { first, _ in first })
-            for i in joined.sets.indices where joined.sets[i].apps.isEmpty {
-                joined.sets[i].apps = apps[joined.sets[i].id] ?? []
+            for i in joined.sets.indices {
+                guard let own = apps[joined.sets[i].id], own.isEmpty || joined.sets[i].apps.isEmpty else { continue }
+                joined.sets[i].apps = own
             }
         }
         joined.merge(local, prefersOther: prefersOwn, joining: true, exists: { _ in false })
