@@ -329,7 +329,10 @@ extension UserData {
         return true
     }
 
-    public func versionEdited() { if edited == nil { edited = Date() } }
+    public func versionEdited() {
+        revision &+= 1
+        if edited == nil { edited = Date() }
+    }
 
     public func quit(support: URL, data: UserData? = nil) {
         ready = false

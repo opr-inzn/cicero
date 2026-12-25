@@ -336,9 +336,10 @@ public actor LibrarySync {
         if !seen.isEmpty {
             guard (try? folder.names()) == seen.keys.sorted(), seen.allSatisfy({ folder.stamp($0.key) == $0.value.stamp }) else { return .failed(.notDownloaded) }
             let file = SyncFile(library: fresh.library, device: fresh.session.device, name: name, state: fresh.session.state)
+            fresh.pendingUpload = UUID()
+            guard SyncStore.save(fresh, support: support, pending: true) else { return .failed(.cantWrite) }
             guard await folder.replace(file, as: fresh.session.device + ".cicerosync", expected: nil, create: false) != nil, generation == token else { return .failed(.cantWrite) }
             fresh.hasWritten = true
-            fresh.pendingUpload = UUID()
         }
         guard SyncStore.save(fresh, support: support) else { return .failed(.cantWrite) }
         forgetFolder()
@@ -600,6 +601,16 @@ public actor LibrarySync {
             exchange.deferred = true
             arrived = data
         }
+        let publish = there != next.session.state || seen[fileName]?.library != next.library
+        if publish, var saved = self.stored {
+            let id = UUID()
+            saved.pendingUpload = id
+            saved.needsUploadConfirmation = nil
+            guard SyncStore.save(saved, support: support) else { return failed(.cantWrite) }
+            self.stored = saved
+            next.pendingUpload = id
+            next.needsUploadConfirmation = nil
+        }
         if arrived != data {
             if self.stored!.session.changes(in: arrived).isLargeDeletion, !saveSnapshot(data, at: date) { return failed(.cantWrite) }
             next.syncCommit = UUID()
@@ -608,7 +619,7 @@ public actor LibrarySync {
             before = (self.stored, status)
             exchange.data = arrived
         }
-        if there != next.session.state || seen[fileName]?.library != next.library, let folder {
+        if publish, let folder {
             let file = SyncFile(library: next.library, device: next.session.device, name: name, state: next.session.state)
             let started = ContinuousClock.now
             let written = await folder.replace(file, as: fileName, expected: seen[fileName]?.stamp, create: !next.hasWritten)
@@ -618,10 +629,8 @@ public actor LibrarySync {
                 Signposts.sync.notice("Sync file written in \(elapsed, privacy: .public)")
                 exchange.wrote = true
                 next.hasWritten = true
-                next.pendingUpload = UUID()
                 if before != nil {
                     before?.stored?.hasWritten = true
-                    before?.stored?.pendingUpload = next.pendingUpload
                     before?.stored?.session.receiveLater(there)
                 }
                 there = next.session.state
@@ -748,7 +757,7 @@ public actor LibrarySync {
                 case .file(let file):
                     let latest = file.state.entries.values.lazy.map(\.stamp).filter { $0.device == file.device }.map(\.time).max()
                     files[name] = Seen(stamp: stamp, library: file.library, name: file.name, state: file.state,
-                                       changed: latest.map { Date(timeIntervalSince1970: Double($0) / 1000) })
+                                       changed: latest.map { Date(timeIntervalSince1970: Double($0) / 1000) } ?? Date(timeIntervalSince1970: stamp.modified))
                 case .damaged: files[name] = Seen(stamp: stamp, name: files[name]?.name)
                 case .newer: return .failure(.newerVersion)
                 }
