@@ -97,6 +97,14 @@ public struct SyncPlace: Hashable, Sendable {
         return answer
     }
 
+    public static func libraryTitle(_ path: String) -> String {
+        if let service = providerName(for: path) { return service }
+        let folder = URL(fileURLWithPath: path, isDirectory: true)
+        let parent = folder.deletingLastPathComponent()
+        if folder.lastPathComponent == "Cicero Library", parent.path != "/" { return parent.lastPathComponent }
+        return folder.lastPathComponent
+    }
+
     public static func providerName(for path: String) -> String? {
         if ActivationEngine.cloudService(ofPath: path) == .iCloudDrive { return String(localized: "iCloud Drive") }
         if path.hasPrefix(NSHomeDirectory() + "/Dropbox/") { return "Dropbox" }

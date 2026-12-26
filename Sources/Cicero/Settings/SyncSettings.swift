@@ -298,7 +298,7 @@ struct SyncSettings: View {
         if let library = model.data.fontLibrary {
             LabeledContent {
                 let rows = alternatives
-                let name = SyncPlace.providerName(for: library.path) ?? library.url.lastPathComponent
+                let name = SyncPlace.libraryTitle(library.path)
                 let paths = [library.path] + rows.map(\.id)
                 let current = PullDownButton.Item(title: SyncPlace.displayPath(library.path), subtitle: SyncPlace.account(for: library.path, among: paths), checked: true)
                 let others = rows.map { row in
