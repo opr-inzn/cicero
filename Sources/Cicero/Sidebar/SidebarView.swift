@@ -33,26 +33,9 @@ struct SidebarView: View {
                     .allowsHitTesting(false)
             }
         }
-        .softBottomScrollEdge(updates.offeredVersion != nil && indicator == nil)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if indicator == nil { SidebarUpdateButton() }
-        }
         VStack(spacing: 0) {
             if let indicator {
-                rows
-                    .onScrollGeometryChange(for: Bool.self) {
-                        $0.contentSize.height + $0.contentInsets.bottom > $0.contentOffset.y + $0.containerSize.height + 0.5
-                    } action: { moreBelow = $1 }
-                    .mask {
-                        VStack(spacing: 0) {
-                            Color.black.ignoresSafeArea(edges: .top)
-                            if moreBelow {
-                                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                                    .frame(height: 14)
-                            }
-                        }
-                    }
-                ZStack(alignment: .bottom) {
+                let bar = ZStack(alignment: .bottom) {
                     SidebarSyncButton(state: indicator)
                         .padding(.vertical, 8)
                     SidebarUpdateButton()
@@ -60,8 +43,28 @@ struct SidebarView: View {
                 .contentShape(Rectangle())
                 .background { Color.clear.contentShape(Rectangle()).onTapGesture {} }
                 .contextMenu { EditSidebarButton(model: model) }
+                if #available(macOS 26, *) {
+                    rows.softBottomScrollEdge().bottomBar { bar }
+                } else {
+                    rows
+                        .onScrollGeometryChange(for: Bool.self) {
+                            $0.contentSize.height + $0.contentInsets.bottom > $0.contentOffset.y + $0.containerSize.height + 0.5
+                        } action: { moreBelow = $1 }
+                        .mask {
+                            VStack(spacing: 0) {
+                                Color.black.ignoresSafeArea(edges: .top)
+                                if moreBelow {
+                                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                                        .frame(height: 14)
+                                }
+                            }
+                        }
+                    bar
+                }
             } else {
                 rows
+                    .softBottomScrollEdge(updates.offeredVersion != nil)
+                    .safeAreaInset(edge: .bottom, spacing: 0) { SidebarUpdateButton() }
             }
         }
         .background { SidebarSnapReader(fit: fit) }
