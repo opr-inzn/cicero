@@ -939,6 +939,10 @@ struct PullDownButton: NSViewRepresentable {
 }
 
 private final class SteadyPopUpCell: NSPopUpButtonCell {
+    override func attachPopUp(withFrame cellFrame: NSRect, in controlView: NSView) {
+        super.attachPopUp(withFrame: cellFrame.insetBy(dx: 0, dy: -10), in: controlView)
+    }
+
     override var isHighlighted: Bool {
         get { false }
         set {}
