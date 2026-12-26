@@ -214,6 +214,8 @@ extension ActivationEngine {
         }
     }
 
+    private static let replacementPrefix = ".cicero-replacing-"
+
     private var replacingNotes: URL { locations.support.appendingPathComponent("Replacing", isDirectory: true) }
 
     func replaceInPlace(_ old: URL, with added: URL, expected: SharedFontStamp? = nil,
@@ -225,7 +227,7 @@ extension ActivationEngine {
         let source = Self.realFile(added)
         guard let original = SharedFontStamp(old.path), expected == nil || original == expected,
               let incoming = SharedFontStamp(source.path) else { return nil }
-        let staged = old.deletingLastPathComponent().appendingPathComponent(Self.movingPrefix + UUID().uuidString, isDirectory: false)
+        let staged = old.deletingLastPathComponent().appendingPathComponent(Self.replacementPrefix + UUID().uuidString, isDirectory: false)
         let note = replacingNotes.appendingPathComponent(UUID().uuidString + ".json", isDirectory: false)
         var change = Replacing(staged: staged.path, old: old.path, new: new.path, original: original.digest)
         do {
@@ -251,7 +253,7 @@ extension ActivationEngine {
         } catch is Trash.Interruption {
             return nil
         } catch {
-            if change.ready == nil || SharedFontStamp(old.path) == original || (Self.exists(staged.path) && change.rollback()) {
+            if change.ready == nil || SharedFontStamp(old.path) == original || (Self.exists(staged.path) && (new == old || Self.isAbsent(new.path)) && change.rollback()) {
                 change.complete(note)
             } else if let saved = change.trashed, SharedFontStamp(saved) == original {
                 leftInTrash()
@@ -282,7 +284,9 @@ extension ActivationEngine {
                 }
                 continue
             }
-            guard (change.staged as NSString).lastPathComponent.hasPrefix(Self.movingPrefix) else { continue }
+            let prefix = change.original == nil ? Self.movingPrefix : Self.replacementPrefix
+            guard (change.staged as NSString).lastPathComponent.hasPrefix(prefix),
+                  (change.staged as NSString).deletingLastPathComponent == (change.old as NSString).deletingLastPathComponent else { continue }
             let target = change.new ?? change.old
             if let original = change.original {
                 if change.ready == nil || SharedFontStamp(change.old)?.digest == original ||
@@ -301,7 +305,7 @@ extension ActivationEngine {
                     changed = true
                     try? fm.removeItem(at: note)
                 }
-            } else if change.rollback() {
+            } else if (target == change.old || Self.isAbsent(target)), change.rollback() {
                 changed = true
                 change.complete(note)
             }

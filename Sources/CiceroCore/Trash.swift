@@ -109,6 +109,7 @@ public enum Trash {
               saved == original, saved.attributes.inode == actual.st_ino, saved.attributes.volume == Int64(actual.st_dev),
               actual.st_dev != info.st_dev || actual.st_ino == info.st_ino,
               writable(url), SharedFontStamp.Attributes(url.path) == original.attributes else { throw CocoaError(.fileWriteUnknown) }
+        _ = UserDataStore.syncDirectory(location.deletingLastPathComponent())
         let receipt = HeldFile(original: url.path)
         let note = try receipt.save(in: support ?? folder)
         defer { close(note.fd) }
