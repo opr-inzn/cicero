@@ -189,7 +189,7 @@ struct MainWindow: View {
             if !syncing {
                 parts.append(everywhere == 1 ? String(localized: "1 font file moves to the Trash from Cicero’s Library.") : String(localized: "\(everywhere.plain) font files move to the Trash from Cicero’s Library."))
             } else if everywhere > 0 {
-                parts.append(everywhere == 1 ? String(localized: "1 font file moves to the Trash on all your Macs.") : String(localized: "\(everywhere.plain) font files move to the Trash on all your Macs."))
+                parts.append(everywhere == 1 ? String(localized: "1 font file will be removed from Cicero’s Library on all your Macs.") : String(localized: "\(everywhere.plain) font files will be removed from Cicero’s Library on all your Macs."))
             }
             if local > 0 {
                 parts.append(local == 1 ? String(localized: "1 font file moves to the Trash on this Mac.") : String(localized: "\(local.plain) font files move to the Trash on this Mac."))
@@ -223,7 +223,7 @@ struct MainWindow: View {
         }
         if plan.leavesOnlyAdobeFonts { parts.append(String(localized: "Only the copy from Adobe Fonts will be left. Creative Cloud can remove it at any time.")) }
         if plan.protectedCount > 0 { parts.append(String(localized: "Files that come with macOS or an app stay where they are.")) }
-        parts.append(plan.paths.count == 1 ? String(localized: "You can put it back from the Trash.") : String(localized: "You can put them back from the Trash."))
+        parts.append(plan.paths.count == 1 ? String(localized: "You can drag it back from the Trash.") : String(localized: "You can drag them back from the Trash."))
         return parts.joined(separator: " ")
     }
 }
@@ -474,6 +474,15 @@ private struct ReplaceAlerts: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .alert(
+                "Couldn’t replace all the fonts",
+                isPresented: Binding(get: { model.replacementFailure != nil }, set: { if !$0 { model.replacementFailure = nil } }),
+                presenting: model.replacementFailure
+            ) { _ in
+                Button("OK") {}
+            } message: { detail in
+                Text(detail)
+            }
             .alert(
                 model.replacePrompt.map(replaceTitle) ?? "",
                 isPresented: Binding(get: { model.replacePrompt != nil }, set: { if !$0 { model.replacePrompt = nil } }),

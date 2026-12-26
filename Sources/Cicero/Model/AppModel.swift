@@ -431,6 +431,7 @@ final class AppModel {
     var copySwitchPrompt: CopySwitchRequest?
     var locationSwitchPrompt: LocationSwitchRequest?
     var duplicatePrompt: DuplicatePrompt?
+    var replacementFailure: String?
     var replacePrompt: DuplicatePrompt?
     var openAppsReplacePrompt: OpenAppsReplacePrompt?
     var trashSharedRoot: String?
@@ -2095,6 +2096,7 @@ final class AppModel {
         _ = copySwitchPrompt != nil
         _ = locationSwitchPrompt != nil
         _ = duplicatePrompt != nil
+        _ = replacementFailure != nil
         _ = replacePrompt != nil
         _ = openAppsReplacePrompt != nil
         _ = trashPlan != nil
@@ -2117,7 +2119,7 @@ final class AppModel {
     private func isAsking(overActivationSheets: Bool) -> Bool {
         let hosts = overActivationSheets ? false : installPrompt != nil || documentFonts != nil
         return hosts || manyActivationPrompt != nil || copySwitchPrompt != nil || locationSwitchPrompt != nil || duplicatePrompt != nil
-            || replacePrompt != nil || openAppsReplacePrompt != nil || trashPlan != nil || textPrompt != nil || newTagRequest != nil
+            || replacementFailure != nil || replacePrompt != nil || openAppsReplacePrompt != nil || trashPlan != nil || textPrompt != nil || newTagRequest != nil
             || editingSmartSet != nil || editingApps != nil || editingCharacterSet != nil || !deletingCharacterSets.isEmpty
             || isClearingCaches || importing != nil || earlierImportPrompt != nil || showsGuessingQuestion || showsBackupSheet
             || restorePrompt != nil

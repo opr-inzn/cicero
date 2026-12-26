@@ -509,7 +509,11 @@ extension AppModel {
                     let result = await model.engine.replace(replacements, moving: moveFiles, records: model.data.records)
                     model.addingFiles = .finishing
                     model.data.records = result.records
-                    messages.append(result.message)
+                    if result.failed.isEmpty {
+                        messages.append(result.message)
+                    } else {
+                        model.ask { $0.replacementFailure = result.message }
+                    }
                     if model.syncOn {
                         let done = Set(replaced).subtracting(result.failed)
                         await model.noteOrigins(Set(done.map { result.placed[$0] ?? $0 }))
