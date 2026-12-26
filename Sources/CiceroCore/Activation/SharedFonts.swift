@@ -33,7 +33,7 @@ struct SharedFontStamp: Hashable, Sendable {
 
         init?(_ path: String, online: Bool = false) {
             var info = stat()
-            guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, (info.st_flags & UInt32(SF_DATALESS) != 0) == online else { return nil }
+            guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, Reachability.dataless(path, flags: info.st_flags) == online else { return nil }
             volume = Int64(info.st_dev)
             modified = Int64(info.st_mtimespec.tv_sec) &* 1_000_000_000 &+ Int64(info.st_mtimespec.tv_nsec)
             inode = info.st_ino

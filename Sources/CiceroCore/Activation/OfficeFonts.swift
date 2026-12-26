@@ -126,6 +126,15 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
         return (markInode, String(parts[3]))
     }
 
+    func canActivateOffline(_ source: String, in folder: URL) -> Bool {
+        guard WatchedFolder.detectAppName(forPath: source) == nil,
+              let attributes = SharedFontStamp.Attributes(source, online: true),
+              sourceInode == attributes.inode, sourceVolume == attributes.volume,
+              sourceModified == attributes.modified, size == attributes.size,
+              sourceDigest == digest, sourceVolumeUUID == nil || sourceVolumeUUID == Self.volumeUUID(for: source) else { return false }
+        return owns(path, in: folder)
+    }
+
     func owns(_ file: String, in folder: URL? = nil, onRelocated: () -> Void = {}) -> Bool {
         if let folder {
             let fileFolder = URL(fileURLWithPath: file, isDirectory: false).standardizedFileURL.deletingLastPathComponent().path
@@ -549,6 +558,11 @@ extension ActivationEngine {
         }
 
         if !enableExisting.isEmpty, !Task.isCancelled {
+            enableExisting = enableExisting.filter { item in
+                guard Reachability.isOnlineOnly(item.source), !item.copy.canActivateOffline(item.source, in: userFonts) else { return true }
+                fail(item.source)
+                return false
+            }
             let stuck = await registerAndConfirm(enableExisting.map(\.copy.path), scope: .persistent)
             for item in enableExisting {
                 if stuck.contains(item.copy.path) || !item.copy.owns(item.copy.path, in: userFonts) {

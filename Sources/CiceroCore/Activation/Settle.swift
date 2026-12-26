@@ -236,9 +236,12 @@ extension ActivationEngine {
         return wishes
     }
 
-    static func matchesUnsettledSource(_ path: String, entry: UnsettledEntry) -> Bool {
+    static func matchesUnsettledSource(_ path: String, entry: UnsettledEntry, offlineCopy: OfficeCopy? = nil, in folder: URL? = nil) -> Bool {
         var info = stat()
-        guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_flags & UInt32(SF_DATALESS) == 0 else { return false }
+        guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return false }
+        if Reachability.dataless(path, flags: info.st_flags) {
+            guard let folder, offlineCopy?.canActivateOffline(path, in: folder) == true else { return false }
+        }
         guard entry.inode == UInt64(info.st_ino), entry.size != nil, entry.modified != nil else { return false }
         if let size = entry.size, Int64(info.st_size) != size { return false }
         if let modified = entry.modified {
@@ -334,7 +337,11 @@ extension ActivationEngine {
                 records.office[item.path] = nil
                 continue
             }
-            guard Self.matchesUnsettledSource(item.path, entry: item.entry) else { failed.insert(item.path); continue }
+            let useCopy = item.entry.useCopy ?? (officeEnabled && installsIntoFontLibrary)
+            guard Self.matchesUnsettledSource(item.path, entry: item.entry, offlineCopy: useCopy ? records.office[item.path] : nil, in: locations.userFonts) else {
+                failed.insert(item.path)
+                continue
+            }
             if isInsideFontsFolder(item.path) {
                 if records.temporary[item.path] == nil && registrar.isActive(Self.url(item.path), scope: .session) {
                     failed.insert(item.path)
@@ -433,7 +440,7 @@ extension ActivationEngine {
                 if useCopy && WatchedFolder.detectAppName(forPath: path) == nil {
                     if !officeFailed.contains(path), let copy = newCopy, copy.owns(copy.path, in: userFonts),
                        registrar.isActive(Self.url(copy.path), scope: .persistent), !registrar.isActive(Self.url(path), scope: .persistent),
-                       Self.matchesUnsettledSource(path, entry: item.entry) {
+                       Self.matchesUnsettledSource(path, entry: item.entry, offlineCopy: copy, in: userFonts) {
                         records.office[path] = copy; records.inPlace.insert(path); confirmedOn.insert(path)
                     } else {
                         if let copy = newCopy, copy.owns(copy.path, in: userFonts), registrar.isActive(Self.url(copy.path), scope: .persistent) {

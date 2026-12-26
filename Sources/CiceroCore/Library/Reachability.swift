@@ -243,16 +243,27 @@ public enum Reachability {
 
     private static let mountList = Mutex<(at: ContinuousClock.Instant, mounts: [Mount])?>(nil)
 
-    public static func isOnlineOnly(_ path: String) -> Bool {
-        var info = stat()
-        return stat(path, &info) == 0 && info.st_flags & UInt32(SF_DATALESS) != 0
+    @TaskLocal static var evictedPaths: Set<String> = []
+
+    static func dataless(_ path: String, flags: UInt32) -> Bool {
+        flags & UInt32(SF_DATALESS) != 0 || evictedPaths.contains(path)
     }
 
-    public static func onlineOnly(among paths: some Sequence<String>) -> (paths: [String], bytes: Int64) {
+    @concurrent public static func evicted(_ paths: Set<String>, known: Set<String>) async -> Set<String> {
+        paths.subtracting(known).filter(isOnlineOnly)
+    }
+
+    public static func isOnlineOnly(_ path: String) -> Bool {
+        var info = stat()
+        return stat(path, &info) == 0 && dataless(path, flags: info.st_flags)
+    }
+
+    public static func onlineOnly(among paths: some Sequence<String>, copies: [String: OfficeCopy] = [:], in folder: URL? = nil) -> (paths: [String], bytes: Int64) {
         var found: [String] = []
         var bytes: Int64 = 0
         var info = stat()
-        for path in Set(paths) where stat(path, &info) == 0 && info.st_mode & S_IFMT == S_IFREG && info.st_flags & UInt32(SF_DATALESS) != 0 {
+        for path in Set(paths) where stat(path, &info) == 0 && info.st_mode & S_IFMT == S_IFREG && dataless(path, flags: info.st_flags) {
+            if let folder, let copy = copies[path], copy.canActivateOffline(path, in: folder) { continue }
             found.append(path)
             bytes += Int64(info.st_size)
         }

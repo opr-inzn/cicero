@@ -51,7 +51,7 @@ extension AppModel {
             return
         }
         let intent = activeIntent
-        afterDownloadingOnlineStyles(of: families, in: places, to: .turnOn) { [self] families in
+        afterDownloadingOnlineStyles(of: families, in: places, to: .turnOn, usingCopies: true) { [self] families in
             activate(families.flatMap(\.faces), title: Self.title(for: families), confirmed: confirmed, inShownLocation: inLocation, source: source, intent: intent)
         }
     }
@@ -89,18 +89,19 @@ extension AppModel {
         !onlineOnlyStylePaths(of: families, in: places).isEmpty
     }
 
-    func afterDownloadingOnlineStyles(of families: [Family], in places: Set<SidebarItem>? = nil, to reason: DownloadReason, then work: @escaping ([Family]) -> Void) {
+    func afterDownloadingOnlineStyles(of families: [Family], in places: Set<SidebarItem>? = nil, to reason: DownloadReason, usingCopies: Bool = false, then work: @escaping ([Family]) -> Void) {
         if reason == .export, refusesWhileReading() { return }
         let ids = families.map(\.id), places = places ?? shownPlaces
         var unlisted = onlineOnlyStylePaths(of: families, in: places)
-        if reason == .turnOn { unlisted.subtract(data.records.office.keys) }
+        guard !unlisted.isEmpty else { return work(families) }
+        let listed = families.flatMap(\.faces).filter { !$0.isMissingFile }.map(\.face.path)
+        if usingCopies { unlisted.subtract(listed) }
         guard !unlisted.isEmpty else { return work(families) }
         let keys = Set(ids.map { "family." + $0 })
         guard fetchingStyles.isDisjoint(with: keys) else { return showToast(String(localized: "Wait for the download to finish first")) }
         fetchingStyles.formUnion(keys)
-        let listed = families.flatMap(\.faces).filter { !$0.isMissingFile }.map(\.face.path)
-        let needed = reason == .turnOn ? listed.filter { data.records.office[$0] == nil } : listed
-        afterDownloading(Array(unlisted) + needed, to: reason, otherwise: { [weak self] in self?.fetchingStyles.subtract(keys) }) { [weak self] in
+        let copies = usingCopies ? data.records.office.filter { !unlisted.contains($0.key) } : [:]
+        afterDownloading(Array(unlisted) + listed, to: reason, copies: copies, otherwise: { [weak self] in self?.fetchingStyles.subtract(keys) }) { [weak self] in
             guard let self else { return }
             Task {
                 defer { self.fetchingStyles.subtract(keys) }
@@ -192,7 +193,7 @@ extension AppModel {
     func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil, automatic: Bool = false, reserved: ActiveIntent? = nil, added: AddedLocations? = nil) {
         let folders = automatic ? data.folders : []
         let intent = automatic ? nil : (reserved ?? activeIntent)?.including(faces)
-        afterDownloading(faces.map(\.face.path).filter { data.records.office[$0] == nil }, to: .turnOn) { [self] in
+        afterDownloading(faces.map(\.face.path), to: .turnOn, copies: data.records.office) { [self] in
             let faces = automatic ? stillKept(faces, since: folders, records: data.records) : faces
             guard !faces.isEmpty else { return }
             let operation = expect(faces, at: .on)
@@ -449,7 +450,7 @@ extension AppModel {
         except.formUnion(locations.allInactiveFolders.map(\.path))
         if hadMoves { except.formUnion(data.scannedFolders().filter { $0.appName != nil }.map(\.path)) }
         if let libraryFolder = data.fontLibrary?.path { except.insert(libraryFolder) }
-        let scan = rescanFontd(except: except)
+        let scan = result.failed.isEmpty ? rescanFontd(except: except) : rescanQuietly()
         for operation in [operation].compactMap(\.self) + operations { settle(operation, after: scan) }
         return scan
     }
@@ -1646,14 +1647,17 @@ extension AppModel {
     }
 
     func afterDownloading(_ paths: some Sequence<String>, files kind: DownloadedFiles = .fontFiles, to reason: DownloadReason,
-                          otherwise: (() -> Void)? = nil, then work: @escaping () -> Void) {
+                          copies: [String: OfficeCopy] = [:], otherwise: (() -> Void)? = nil, then work: @escaping () -> Void) {
         let paths = Array(paths)
         func go(_ online: (paths: [String], bytes: Int64)) {
             guard !online.paths.isEmpty else { return work() }
             Task { if await download(online, files: kind, to: reason) { work() } else { otherwise?() } }
         }
-        guard paths.count > 20 else { return go(Reachability.onlineOnly(among: paths)) }
-        Task { go(await Task.detached { Reachability.onlineOnly(among: paths) }.value) }
+        guard paths.count > 20 || paths.contains(where: { copies[$0] != nil && Reachability.isOnlineOnly($0) }) else {
+            return go(Reachability.onlineOnly(among: paths))
+        }
+        let folder = locations.userFonts
+        Task { go(await Task.detached { Reachability.onlineOnly(among: paths, copies: copies, in: folder) }.value) }
     }
 
     func downloadFirst(_ paths: [String], files kind: DownloadedFiles = .fontFiles, to reason: DownloadReason, settingsRevision: Int? = nil, asking: () -> Void = {},
