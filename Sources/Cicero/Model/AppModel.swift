@@ -167,14 +167,14 @@ final class AppModel {
     var syncEditors = Set<UUID>() { didSet { resumeSync() } }
     private var unavailableOfficeSources = Set<String>()
     var officeProgress: WorkProgress?
-    enum Addition {
-        case preparing, copying(Int, Int), activating, replacing, finishing
+    enum FileStage {
+        case preparing, copying(Int, Int), activating, replacing, finishing, trashing, puttingBack
     }
 
     var checkingAdditions = 0
-    var addingFiles: Addition?
-    var additionStage: Addition? {
-        if let addingFiles { return addingFiles }
+    var fileStage: FileStage?
+    var currentFileStage: FileStage? {
+        if let fileStage { return fileStage }
         if checkingAdditions > 0 { return .preparing }
         return awaitingScan.contains { $0.scan > lastEndedScan } ? .finishing : nil
     }

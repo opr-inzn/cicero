@@ -2201,6 +2201,16 @@
         }
       }
     },
+    ". Cicero stopped after repeated errors. Check the disk and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ". Cicero hat nach wiederholten Fehlern abgebrochen. Prüfen Sie das Volume und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
     ". Couldn’t replace %@": {
       "localizations": {
         "de": {
@@ -13523,6 +13533,22 @@
         }
       }
     },
+    "Moving fonts to the Trash…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften werden in den Papierkorb bewegt…"
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moving fonts to the Bin…"
+          }
+        }
+      }
+    },
     "Moving your fonts to %@": {
       "localizations": {
         "de": {
@@ -17219,6 +17245,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Put back from the Bin"
+          }
+        }
+      }
+    },
+    "Putting fonts back…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften werden zurückgelegt…"
           }
         }
       }

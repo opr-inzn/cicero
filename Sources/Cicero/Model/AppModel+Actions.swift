@@ -189,7 +189,7 @@ extension AppModel {
     func runWantedInstall(_ paths: [String], moving: Bool, first: String?, intent: ActiveIntent?) async -> ActivationResult {
         await ActivationRunner.install(paths, moving: moving, first: first, intent: intent, store: store, engine: engine,
                                        progress: { done, total in
-            self.addingFiles = done == total ? .activating : .copying(done, total)
+            self.fileStage = done == total ? .activating : .copying(done, total)
         }, current: { self.data }, publish: publishActivation)
     }
 
@@ -1261,6 +1261,8 @@ extension AppModel {
                 guard await model.downloadFirst(Array(required), to: .trash) else { return }
             }
             if touchesLibrary, !(await model.sharingStillMatches(shared)) { return model.sharingChanged() }
+            model.fileStage = .trashing
+            defer { model.fileStage = nil }
             let before = TrashUndo(plan: plan, data: model.data, library: model.library, shared: model.syncOn ? shared : nil)
             let paths = Set(plan.paths)
             model.pageContents.forget(paths: paths)
@@ -1295,6 +1297,8 @@ extension AppModel {
             }
             guard !model.awaitingPrivateLibrary else { return model.sharingChanged() }
             guard await model.prepareActivation() else { return }
+            model.fileStage = .puttingBack
+            defer { model.fileStage = nil }
             let outcome = await model.engine.putBack(trashed, off: before.off.union(before.onForNow))
             var note = ""
             let back = Set(outcome.back)

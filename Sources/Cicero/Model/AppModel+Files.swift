@@ -470,8 +470,8 @@ extension AppModel {
             let queued = enqueue { model in
                 model.checkingAdditions -= 1
                 guard !model.awaitingPrivateLibrary, originalRoot == model.data.fontLibrary?.path else { return model.sharingChanged() }
-                model.addingFiles = .preparing
-                defer { model.addingFiles = nil }
+                model.fileStage = .preparing
+                defer { model.fileStage = nil }
                 var first: String?
                 if !installing.isEmpty, location == nil {
                     guard let start = await model.prepareLibraryForImport(installing) else { return }
@@ -490,13 +490,13 @@ extension AppModel {
                 var replaced = replacements.map(\.old)
                 var copies: [String: String] = [:]
                 if !installing.isEmpty {
-                    model.addingFiles = .copying(0, location == nil ? Set(installing).count : 0)
+                    model.fileStage = .copying(0, location == nil ? Set(installing).count : 0)
                     let result = if let location {
                         await model.engine.place(installing, into: location.folder, named: location.name, moving: moveFiles, records: model.data.records)
                     } else {
                         await model.runWantedInstall(installing, moving: moveFiles, first: first, intent: intent)
                     }
-                    model.addingFiles = .finishing
+                    model.fileStage = .finishing
                     if location != nil { model.data.records = result.records }
                     messages.append(result.message)
                     failed = Set(result.failed).union(result.retainedSources)
@@ -505,9 +505,9 @@ extension AppModel {
                 }
                 if !replacements.isEmpty {
                     guard await model.prepareActivation() else { return }
-                    model.addingFiles = .replacing
+                    model.fileStage = .replacing
                     let result = await model.engine.replace(replacements, moving: moveFiles, records: model.data.records)
-                    model.addingFiles = .finishing
+                    model.fileStage = .finishing
                     model.data.records = result.records
                     if result.failed.isEmpty {
                         messages.append(result.message)

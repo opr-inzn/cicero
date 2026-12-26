@@ -26,7 +26,7 @@ extension AppModel: SyncHost {
         if syncOn, !failedRegistrations.isEmpty { return .problem }
         if syncOn, state != .problem, let root = data.fontLibrary?.path,
            unmountedLibrary == root || library.unavailableFolders[WatchedFolder.fontLibraryID] != nil { return .waiting }
-        if syncOn, state == .synced, additionStage != nil || job == .importing { return .syncing }
+        if syncOn, state == .synced, currentFileStage != nil || job == .importing { return .syncing }
         if syncOn, state != .problem, syncOptions.transferringShare { return .syncing }
         if syncOn, state == .synced || state == .waiting, let pending = data.pendingShare { return pending.paused ? .waiting : .syncing }
         if syncOn, state == .synced, !scannedShared || isShowingPart || !deferredReplacements.isEmpty { return .syncing }
