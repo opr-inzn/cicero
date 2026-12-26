@@ -1448,6 +1448,10 @@ final class AppModel {
 
     static let undoTime = Duration.seconds(6)
 
+    static func readingTime(_ message: String) -> Duration {
+        .seconds(min(Double(message.count) / 20, 15))
+    }
+
     func showToast(_ message: String, undo: (() -> Void)? = nil) {
         let message = message.withFullStop
         if importing != nil || earlierImportPrompt != nil {
@@ -1458,7 +1462,7 @@ final class AppModel {
         toastUndo = undo
         toastTask?.cancel()
         toastTask = Task { [weak self] in
-            try? await Task.sleep(for: undo == nil ? .seconds(3) : Self.undoTime)
+            try? await Task.sleep(for: max(undo == nil ? .seconds(3) : Self.undoTime, Self.readingTime(message)))
             guard !Task.isCancelled, let self else { return }
             self.toast = nil
             self.toastUndo = nil
