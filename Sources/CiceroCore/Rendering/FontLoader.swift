@@ -280,18 +280,19 @@ public final class FontLoader: Sendable, Observable {
         }
     }
 
-    private static func readAhead(_ path: String) {
+    private static func readAhead(_ path: String) -> Bool {
         let fd = open(path, O_RDONLY | O_CLOEXEC)
-        guard fd >= 0 else { return }
+        guard fd >= 0 else { return false }
         defer { close(fd) }
         var info = stat()
-        guard fstat(fd, &info) == 0, info.st_size > 0 else { return }
+        guard fstat(fd, &info) == 0, info.st_size > 0 else { return true }
         let count = min(info.st_size, Self.mostReadAhead)
         var advice = radvisory(ra_offset: 0, ra_count: Int32(count))
         _ = fcntl(fd, F_RDADVISE, &advice)
         #if CICERO_MEASURE
         Measurements.record("readAhead.mb", ms: Double(count) / 1_048_576, detail: path)
         #endif
+        return true
     }
 
     private static let mostReadAhead: Int64 = 32 << 20
@@ -429,10 +430,10 @@ public final class FontLoader: Sendable, Observable {
         defer { measuring?.end(detail: path) }
         #endif
         didRead?(source)
-        if ahead { Self.readAhead(source) }
-        let descriptors = FileDescriptors(FontFiles.descriptors(at: source))
+        let opened = !ahead || Self.readAhead(source)
+        let descriptors = FileDescriptors(opened ? FontFiles.descriptors(at: source) : [])
         // A file a cloud service took off the Mac reads as empty, which kept would stay after the file comes back.
-        let keeps = !descriptors.list.isEmpty || Reachability.canReadFile(source)
+        let keeps = opened && (!descriptors.list.isEmpty || Reachability.canReadFile(source))
         state.withLock { state in
             if let count = state.loading[path] {
                 if count <= 1 { state.loading[path] = nil } else { state.loading[path] = count - 1 }
