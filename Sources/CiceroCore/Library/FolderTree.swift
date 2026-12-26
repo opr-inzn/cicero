@@ -180,20 +180,29 @@ public enum FolderPath {
 
     public static func relativePath(of item: URL, inside directory: URL) -> String? {
         guard relationship(between: directory, and: item) == .contains else { return nil }
-        let dirPath = directory.standardizedFileURL.path
-        let itemPath = item.standardizedFileURL.path
-        if itemPath.hasPrefix(dirPath + "/") {
-            return String(itemPath.dropFirst(dirPath.count + 1))
+        return relativePath(of: Place(item), ifInside: Place(directory))
+    }
+
+    final class Place {
+        private let url: URL
+        private(set) lazy var path = url.standardizedFileURL.path
+        private(set) lazy var realPath = LibraryScanner.realPath(path)
+        private(set) lazy var parts = path.split(separator: "/").map(String.init)
+
+        init(_ url: URL) {
+            self.url = url
         }
-        let realDir = LibraryScanner.realPath(dirPath)
-        let realItem = LibraryScanner.realPath(itemPath)
-        if realItem.hasPrefix(realDir + "/") {
-            return String(realItem.dropFirst(realDir.count + 1))
+    }
+
+    static func relativePath(of item: Place, ifInside directory: Place) -> String? {
+        if item.path.hasPrefix(directory.path + "/") {
+            return String(item.path.dropFirst(directory.path.count + 1))
         }
-        let dirParts = dirPath.split(separator: "/")
-        let itemParts = itemPath.split(separator: "/")
-        guard itemParts.count > dirParts.count else { return nil }
-        let matches = zip(dirParts, itemParts).allSatisfy { String($0).caseInsensitiveCompare(String($1)) == .orderedSame }
-        return matches ? itemParts.dropFirst(dirParts.count).joined(separator: "/") : nil
+        if item.realPath.hasPrefix(directory.realPath + "/") {
+            return String(item.realPath.dropFirst(directory.realPath.count + 1))
+        }
+        guard item.parts.count > directory.parts.count else { return nil }
+        let matches = zip(directory.parts, item.parts).allSatisfy { $0.caseInsensitiveCompare($1) == .orderedSame }
+        return matches ? item.parts.dropFirst(directory.parts.count).joined(separator: "/") : nil
     }
 }
