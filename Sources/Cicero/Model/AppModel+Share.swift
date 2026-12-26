@@ -274,6 +274,7 @@ extension AppModel {
                     var scan = sharedScan
                     while !Task.isCancelled, syncOn, data.pendingShare == pending {
                         try? await Task.sleep(for: .seconds(2))
+                        guard !Task.isCancelled else { break }
                         if sharedTask != nil && SuspendingClock.now < deadline { continue }
                         guard sharedScan != scan || SuspendingClock.now >= deadline else { continue }
                         scan = sharedScan

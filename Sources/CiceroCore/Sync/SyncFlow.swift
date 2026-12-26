@@ -120,6 +120,7 @@ extension UserData {
     private var sending = false
     private var providerStalled = false
     @ObservationIgnored private var sendingTimeout: Task<Void, Never>?
+    @ObservationIgnored var providerSleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0, clock: .suspending) }
     @ObservationIgnored var providerDelay: Duration = .seconds(60)
     @ObservationIgnored private var showUntil: SuspendingClock.Instant?
     @ObservationIgnored private(set) var uploadTask: Task<Void, Never>?
@@ -218,16 +219,16 @@ extension UserData {
         let deadline = SuspendingClock.now + providerDelay
         sendingTimeout = Task { [weak self] in
             do { try await Task.sleep(until: deadline, clock: .suspending) } catch { return }
-            guard let self, ready, on, sending, !blocked, question == nil, status == .on else { return }
+            guard !Task.isCancelled, let self, ready, on, sending, !blocked, question == nil, status == .on else { return }
             waitingForUpload = true
         }
     }
 
     private func askUpload(_ file: URL, version: Int) async -> Bool? {
-        let delay = providerDelay
+        let delay = providerDelay, sleep = providerSleep
         let timeout = Task { [weak self] in
-            do { try await Task.sleep(for: delay, clock: .suspending) } catch { return }
-            guard let self, ready, on, revision == version, !blocked, question == nil, status == .on else { return }
+            do { try await sleep(delay) } catch { return }
+            guard !Task.isCancelled, let self, ready, on, revision == version, !blocked, question == nil, status == .on else { return }
             waitingForUpload = true
         }
         defer { timeout.cancel() }
@@ -495,7 +496,7 @@ extension UserData {
         let deadline = SuspendingClock.now + providerDelay
         let timeout = Task { [weak self] in
             do { try await Task.sleep(until: deadline, clock: .suspending) } catch { return }
-            guard let self, ready, on, busy else { return }
+            guard !Task.isCancelled, let self, ready, on, busy else { return }
             providerStalled = true
         }
         await perform(request, on: host, quiet: quiet)

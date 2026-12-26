@@ -102,6 +102,7 @@ extension AppModel: SyncHost {
             syncTimer = Task { [weak self] in
                 while !Task.isCancelled {
                     do { try await Task.sleep(for: .seconds(180)) } catch { return }
+                    guard !Task.isCancelled else { return }
                     self?.scheduleSync()
                     self?.fetchSharedFonts(retry: true)
                 }
@@ -350,7 +351,7 @@ extension AppModel: SyncHost {
                 if !returning {
                     do { try await Task.sleep(for: .seconds(10)) } catch { return }
                 }
-                guard let self, syncOn, NSApp.isActive else { return }
+                guard !Task.isCancelled, let self, syncOn, NSApp.isActive else { return }
                 let overdue = returning && lastSyncCheck.map { $0.duration(to: .now) > .seconds(10) } != false
                 returning = false
                 guard !syncBusy else { continue }
@@ -758,6 +759,7 @@ extension AppModel: SyncHost {
             if Task.isCancelled { return false }
             try? await Task.sleep(for: .milliseconds(100))
         }
+        guard !Task.isCancelled else { return false }
         await runSync(.replace)
         return syncStatus == .off
     }
