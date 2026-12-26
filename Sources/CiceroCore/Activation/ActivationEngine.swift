@@ -1290,6 +1290,13 @@ public struct ActivationEngine: Sendable {
         return candidate
     }
 
+    public static func activatedMessage(for faces: [LibraryFace], failed: (LibraryFace) -> Bool) -> String {
+        guard !faces.isEmpty else { return "" }
+        let paths = Set(faces.map(\.face.path)), undone = Set(faces.filter(failed).map(\.face.path))
+        let done = paths.subtracting(undone)
+        return message("Activated", "activate", succeeded: done.count, failed: undone.count, done: names(of: faces, in: done), undone: names(of: faces, in: undone))
+    }
+
     static func message(_ past: String, _ verb: String, succeeded: Int, failed: Int,
                         done: @autoclosure () -> String? = nil, undone: @autoclosure () -> String? = nil) -> String {
         let total = succeeded + failed

@@ -92,6 +92,7 @@ final class AppModel {
     @ObservationIgnored var turningOnFolders: Set<UUID> = []
     @ObservationIgnored var isDownloadingMembers = false
     @ObservationIgnored var fetchingStyles: Set<String> = []
+    @ObservationIgnored var filesGoingOff: [Int: Set<String>] = [:]
     @ObservationIgnored var readingKnown: Set<String> = []
     @ObservationIgnored var afterManyConfirmed: [UUID: () -> Void] = [:]
     var downloadingPaths: [UUID: Set<String>] = [:]
