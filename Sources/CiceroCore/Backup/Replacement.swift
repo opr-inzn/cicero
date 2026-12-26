@@ -20,6 +20,7 @@ public struct KeptItemError: Error, Sendable {
 }
 
 struct ItemReplacement {
+    @TaskLocal static var stagingFolder: URL?
     let destination: URL
     let staged: URL
     private let folder: URL
@@ -29,8 +30,7 @@ struct ItemReplacement {
     init(for destination: URL, keeping kept: [String], appFolders: [WatchedFolder]) throws {
         try Self.check(destination, keeping: kept, appFolders: appFolders)
         let fm = FileManager.default
-        // On the destination's disk, so moving the finished item there is instant and all at once.
-        let folder = (try? fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: destination.deletingLastPathComponent(), create: true))
+        let folder = Self.stagingFolder ?? (try? fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: destination.deletingLastPathComponent(), create: true))
             ?? fm.temporaryDirectory.appendingPathComponent("Cicero \(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         self.destination = destination
@@ -64,7 +64,7 @@ struct ItemReplacement {
         do {
             if let recovery {
                 try recovery.save(note, holding: &lock)
-                try Trash.exclusive(staged, destination)
+                try publish()
                 try? fm.removeItem(at: note)
             } else {
                 try fm.moveItem(at: staged, to: destination)
@@ -79,6 +79,23 @@ struct ItemReplacement {
             } else if let trashed { try? Trash.restore(trashed, to: destination) }
             throw error
         }
+    }
+
+    private func publish() throws {
+        let parent = destination.deletingLastPathComponent()
+        guard ActivationEngine.isFolder(staged.path),
+              ActivationEngine.disk(of: staged.path) != ActivationEngine.disk(of: parent.path) else {
+            return try Trash.restore(staged, to: destination)
+        }
+        let fm = FileManager.default
+        let folder = parent.appendingPathComponent(".cicero-export-" + UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: folder) }
+        let copy = folder.appendingPathComponent(staged.lastPathComponent, isDirectory: true)
+        try fm.copyItem(at: staged, to: copy)
+        guard fm.contentsEqual(atPath: staged.path, andPath: copy.path) else { throw CocoaError(.fileWriteUnknown) }
+        try Trash.exclusive(copy, destination)
+        guard fm.contentsEqual(atPath: staged.path, andPath: destination.path) else { throw CocoaError(.fileWriteUnknown) }
     }
 
     private func replaceWithoutTrash() throws {
