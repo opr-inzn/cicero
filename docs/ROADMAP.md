@@ -96,6 +96,20 @@ in a folder you added as a location are turned on where they are, and Office doe
 - Folders on a server or another disk: copying takes time and space, and the copy may outlive the folder.
 - Whether it's for all locations, or a choice for each.
 
+### Copy a location to Cicero's Library
+
+**What.** Locations stay on each Mac and don't sync, only the fonts in Cicero's Library do. Bringing a whole location
+over means adding its files by hand today.
+
+**How.** "Copy to Cicero's Library" in a location's right-click menu. It works like adding the files: Cicero shows how
+many fonts and how much space it takes, asks about fonts the library already has, and shows the progress. The originals
+stay where they are, and fonts that are on stay on.
+
+**Open.**
+- Which copy is on afterwards when a font was on in the location: the library's copy, or the original as before.
+- Whether the location stays in the sidebar, or Cicero offers to take it out so its fonts aren't listed twice.
+- Whether its subfolders become folders in Cicero.
+
 ### Sync fonts from your own folders
 
 **What.** Include selected fonts from a location without having to manage a separate Library copy by hand.
