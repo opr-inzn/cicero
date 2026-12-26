@@ -49,7 +49,7 @@ public enum FontBaseImport {
         }
         guard values["fontbase_pathsAll"] != nil || values["fontbase_settings"] != nil else { throw Failure.notALibrary }
         var library = Reader(values: values, home: home.path).library(copies: isThisMacs(url, home: home) ? copiesFolder(home: home) : nil)
-        if incomplete { library.notes.append(String(localized: "parts of FontBase’s library that Cicero couldn’t read")) }
+        if incomplete { library.noteUnread(String(localized: "parts of FontBase’s library that Cicero couldn’t read")) }
         return library
     }
 
@@ -196,7 +196,7 @@ public enum FontBaseImport {
             }
             library.notes.append(String(localized: "sample texts and preview settings"))
             for kind in FontExplorerImport.UnreadableKind.allCases {
-                if let count = unreadable[kind] { library.notes.append(kind.describe(count)) }
+                if let count = unreadable[kind] { library.noteUnread(kind.describe(count)) }
             }
             let total = notDownloaded.values.reduce(0, +)
             if total > 0 {
@@ -206,7 +206,7 @@ public enum FontBaseImport {
                     : String(localized: "\(total.plain) \(providers) fonts you haven’t downloaded"))
             }
             if missing > 0 {
-                library.notes.append(missing == 1
+                library.noteUnread(missing == 1
                     ? String(localized: "1 font file that isn’t on this Mac")
                     : String(localized: "\(missing.plain) font files that aren’t on this Mac"))
             }

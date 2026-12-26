@@ -193,17 +193,24 @@ extension AppModel {
         let folders = automatic ? data.folders : []
         let intent = automatic ? nil : (reserved ?? activeIntent)?.including(faces)
         afterDownloading(faces.map(\.face.path).filter { data.records.office[$0] == nil }, to: .turnOn) { [self] in
-            var faces = faces
-            if automatic, folders != data.folders {
-                let staying = data.folders.flatMap { FolderPath.prefixes(of: $0) }
-                faces = faces.filter { data.records.inPlace.contains($0.face.path) || staying.contains(where: $0.face.path.hasPrefix) }
-                guard !faces.isEmpty else { return }
-            }
+            let faces = automatic ? stillKept(faces, since: folders, records: data.records) : faces
+            guard !faces.isEmpty else { return }
             let operation = expect(faces, at: .on)
             enqueue { model in
                 let records = model.data.records
+                let faces = automatic ? model.stillKept(faces, since: folders, records: records) : faces
+                guard !faces.isEmpty else {
+                    model.finish(ActivationResult(records: records, succeeded: 0, failed: [], message: ""), operation: operation)
+                    return
+                }
                 var result = await model.runWantedActivation(faces, intent: intent, named: named, note: note)
-                var undo = model.undo(restoring: named ?? faces, result: result, records: records, syncActive: !automatic)
+                let goingOff = automatic ? model.filesGoingOff.values.reduce(into: Set<String>()) { $0.formUnion($1) } : []
+                let shown = faces.filter { !goingOff.contains($0.face.path) || result.switched[$0.id] != nil }
+                if shown.count < faces.count {
+                    let failed = FailedFiles(result, faces: faces, records: records)
+                    result.message = ActivationEngine.activatedMessage(for: shown) { !failed.paths(of: $0).isEmpty }
+                }
+                var undo = model.undo(restoring: named ?? shown, result: result, records: records, syncActive: !automatic)
                 if let added, !result.message.isEmpty, added.folders.allSatisfy({ folder in model.data.folders.contains { $0.id == folder.id } }) {
                     result.message = added.message.withFullStop + " " + result.message
                     undo = added.undo
@@ -211,6 +218,12 @@ extension AppModel {
                 model.finish(result, operation: operation, undo: undo)
             }
         }
+    }
+
+    private func stillKept(_ faces: [LibraryFace], since folders: [WatchedFolder], records: ActivationRecords) -> [LibraryFace] {
+        guard folders != data.folders else { return faces }
+        let staying = data.folders.flatMap { FolderPath.prefixes(of: $0) }
+        return faces.filter { records.inPlace.contains($0.face.path) || staying.contains(where: $0.face.path.hasPrefix) }
     }
 
     func activateTemporarily(_ families: [Family], confirmed: Bool = false, inShownLocation: Bool? = nil) {
@@ -1826,11 +1839,14 @@ extension AppModel {
                 goingOff.contains(row.id) && !row.everyCopy.contains { $0.state != .inactive && !goingOff.contains($0.id) }
             }
             let operation = expect(rowsOff, at: .off)
-            enqueue { model in
+            if enqueue({ model in
+                model.filesGoingOff[operation] = nil
                 let targets = targets.filter { model.data.records.inPlace.contains($0.face.path) }
                 var result = await model.runWantedDeactivation(targets, intent: nil)
                 if result.failed.isEmpty { result.message = "" }
                 model.finish(result, operation: operation)
+            }) {
+                filesGoingOff[operation] = Set(targets.map(\.face.path))
             }
         }
         return targets
