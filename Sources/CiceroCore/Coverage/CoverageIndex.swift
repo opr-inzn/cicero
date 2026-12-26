@@ -146,13 +146,15 @@ public final class CoverageIndex: Sendable {
     public func coverage(computing face: FontFace) async -> FaceCoverage {
         _ = loadIfNeeded()
         let stamp = CoverageStamp.of(path: face.path)
-        if let entry = state.withLock({ $0.entries[face.id] }), entry.stamp == stamp {
+        let (entry, generation) = state.withLock { ($0.entries[face.id], $0.generation) }
+        if let entry, entry.stamp == stamp {
             return entry.coverage
         }
         let wasOnlineOnly = Reachability.isOnlineOnly(face.path)
         let coverage = await Task.detached(priority: .userInitiated) { self.compute(face) }.value
         if wasOnlineOnly || !Self.canKeep(coverage, at: face.path) { return coverage }
         state.withLock {
+            guard $0.generation == generation else { return }
             $0.entries[face.id] = Entry(stamp: stamp, coverage: coverage)
             $0.dirty = true
         }
@@ -162,6 +164,15 @@ public final class CoverageIndex: Sendable {
     @discardableResult
     public func loadSaved(removingOldFile: Bool = false) -> Bool {
         loadIfNeeded(removingOldFile: removingOldFile)
+    }
+
+    public func forget(paths: Set<String>) {
+        guard !paths.isEmpty else { return }
+        state.withLock { state in
+            state.generation += 1
+            state.entries = state.entries.filter { !paths.contains($0.key.path) }
+            state.dirty = true
+        }
     }
 
     public func clearCache() {

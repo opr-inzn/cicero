@@ -1,9 +1,24 @@
 import CoreText
 import Foundation
+import Synchronization
 
 enum FontFiles {
+    private static let remounted = Mutex(Set<String>())
+
+    static func volumeReturned(_ paths: Set<String>) {
+        remounted.withLock { $0.formUnion(paths) }
+    }
+
     static func descriptors(at path: String) -> [CTFontDescriptor] {
-        CTFontManagerCreateFontDescriptorsFromURL(URL(fileURLWithPath: path, isDirectory: false) as CFURL) as? [CTFontDescriptor] ?? []
+        let url = URL(fileURLWithPath: path, isDirectory: false)
+        let list = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor] ?? []
+        guard remounted.withLock({ $0.contains(path) }) else { return list }
+        // After a forced unmount Core Text can return a descriptor for the old file with no readable glyphs.
+        if let first = list.first, CTFontCopyTable(CTFontCreateWithFontDescriptor(first, 12, nil), CTFontTableTag(kCTFontTableCmap), []) != nil {
+            return list
+        }
+        guard Reachability.canReadFile(path), let data = try? Data(contentsOf: url) else { return [] }
+        return CTFontManagerCreateFontDescriptorsFromData(data as CFData) as? [CTFontDescriptor] ?? []
     }
 
     static func descriptor(for face: FontFace, in descriptors: [CTFontDescriptor]) -> CTFontDescriptor? {

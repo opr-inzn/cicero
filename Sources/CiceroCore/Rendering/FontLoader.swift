@@ -319,12 +319,25 @@ public final class FontLoader: Sendable, Observable {
         }
     }
 
-    public func invalidate(paths: Set<String>) {
+    public func paths(under prefixes: Set<String>, including known: some Sequence<String>) -> Set<String> {
+        let snapshot = state.withLock { $0 }
+        var paths = Set(known)
+        paths.formUnion(snapshot.descriptors.keys)
+        paths.formUnion(snapshot.drawn)
+        paths.formUnion(snapshot.loading.keys)
+        paths.formUnion(snapshot.pending)
+        paths.formUnion(snapshot.failed)
+        paths.formUnion(snapshot.generations.keys)
+        return paths.filter { path in prefixes.contains { path.hasPrefix($0) } }
+    }
+
+    public func invalidate(paths: Set<String>, redraw: Bool? = nil) {
         guard !paths.isEmpty else { return }
+        if redraw == true { FontFiles.volumeReturned(paths) }
         let retry = state.withLock { state -> Bool in
             let failed = state.failed.intersection(paths)
             state.failed.subtract(failed)
-            for path in failed { state.drawn.insert(path) }
+            state.drawn.formUnion(redraw == nil ? failed : paths)
             let knownCount = state.descriptors.count + state.pending.count + state.drawn.count + state.loading.count
             if paths.count <= knownCount {
                 for path in paths {
@@ -347,7 +360,7 @@ public final class FontLoader: Sendable, Observable {
             }
             return !failed.isEmpty
         }
-        if retry { recovery.withMutation(of: self, keyPath: \.failedPaths) {} }
+        if redraw ?? retry { recovery.withMutation(of: self, keyPath: \.failedPaths) {} }
     }
 
     private func fileDescriptors(at path: String) -> FileDescriptors {

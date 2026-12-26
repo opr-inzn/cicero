@@ -27,8 +27,13 @@ public final class FolderWatcher {
         stop()
     }
 
-    public func restartOnNextWatch() {
-        watched = []
+    public func prefixes(on volume: String) -> Set<String> {
+        let prefix = volume + "/"
+        var paths: Set<String> = [prefix]
+        for alias in aliases where alias.resolved.hasPrefix(prefix) && !alias.given.hasPrefix(prefix) {
+            paths.insert(alias.given)
+        }
+        return paths
     }
 
     public func watch(_ paths: [String], files: [String] = [], hidden: [String] = [], sharedLibrary: String? = nil) {

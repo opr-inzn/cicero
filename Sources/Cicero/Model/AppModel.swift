@@ -212,7 +212,6 @@ final class AppModel {
     @ObservationIgnored var syncDelay: Task<Void, Never>?
     @ObservationIgnored var syncCheck: Task<Void, Never>?
     @ObservationIgnored private var checkingPreviews = false
-    @ObservationIgnored private var previewVolumes = Set<String>()
     @ObservationIgnored var syncPoll: Task<Void, Never>?
     @ObservationIgnored var lastSyncCheck: ContinuousClock.Instant?
     @ObservationIgnored var syncTimer: Task<Void, Never>?
@@ -623,7 +622,7 @@ final class AppModel {
                 guard let volume = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    if name == NSWorkspace.didMountNotification { self.retryPreviews(mounted: volume.path) }
+                    self.volumeChanged(volume.path, mounted: name == NSWorkspace.didMountNotification)
                     guard self.syncOn, let root = self.data.fontLibrary?.path,
                           SyncPlace.isOnVolume(volume.path, library: root, resolved: self.resolvedLibrary) else { return }
                     if name == NSWorkspace.didUnmountNotification {
@@ -631,8 +630,6 @@ final class AppModel {
                     } else {
                         self.unmountedLibrary = nil
                         self.scannedShared = false
-                        self.folderWatcher.restartOnNextWatch()
-                        self.watchSync()
                         self.rescanQuietly()
                         self.scheduleSync()
                     }
@@ -1356,10 +1353,7 @@ final class AppModel {
         if let open = openFamilyID, new.family(open) == nil { openFamilyID = nil }
         if compareEntries.contains(where: { new.family($0.familyID) == nil }) { compareEntries.removeAll { new.family($0.familyID) == nil } }
         if let similar = similarFamilyID, new.family(similar) == nil { endSimilar() }
-        FontLoader.shared.invalidate(paths: new.changedPaths)
-        pageContents.forget(paths: new.changedPaths)
-        pageFeatures.forget(paths: new.changedPaths)
-        FeatureSampleStore.shared.forget(paths: new.changedPaths)
+        forgetPreviews(new.changedPaths)
         scanner.tookChanges(new.changedPaths)
         FontLoader.shared.prefetch(visibleFamilies.prefix(Self.readAheadFirst).map(\.regular.face))
         if !first, !rebuilding, let batch = sharedBatch, batch.paths.count >= 100 {
@@ -1475,29 +1469,34 @@ final class AppModel {
         updateCoverage()
     }
 
-    func retryPreviews(mounted volume: String? = nil) {
-        let loader = FontLoader.shared
-        guard !loader.failedPaths.isEmpty else {
-            previewVolumes.removeAll()
-            return
+    private func volumeChanged(_ volume: String, mounted: Bool) {
+        var prefixes = folderWatcher.prefixes(on: volume)
+        if let resolvedLibrary, resolvedLibrary.hasPrefix(volume + "/"), let root = data.fontLibrary?.path {
+            prefixes.insert(root + "/")
         }
-        if let volume { previewVolumes.insert(volume) }
-        guard !checkingPreviews else { return }
-        let mounted = previewVolumes.popFirst()
-        guard let root = mounted ?? sharedRoot,
-              mounted != nil || (unmountedLibrary == nil && !loader.failedPaths.isSubset(of: unreadFonts)) else { return }
+        let paths = FontLoader.shared.paths(under: prefixes, including: scanner.knownStamps().keys)
+        guard !paths.isEmpty else { return }
+        coverage.forget(paths: paths)
+        forgetPreviews(paths, redraw: mounted)
+        if mounted { updateCoverage() }
+    }
+
+    private func forgetPreviews(_ paths: Set<String>, redraw: Bool? = nil) {
+        FontLoader.shared.invalidate(paths: paths, redraw: redraw)
+        pageContents.forget(paths: paths)
+        pageFeatures.forget(paths: paths)
+        FeatureSampleStore.shared.forget(paths: paths)
+    }
+
+    func retryPreviews() {
+        let loader = FontLoader.shared
+        guard !checkingPreviews, let root = sharedRoot, unmountedLibrary == nil, !loader.failedPaths.isSubset(of: unreadFonts) else { return }
         checkingPreviews = true
         Task {
-            defer {
-                checkingPreviews = false
-                if !previewVolumes.isEmpty { retryPreviews() }
-            }
+            defer { checkingPreviews = false }
             let paths = await loader.returnedFiles(in: root).intersection(loader.failedPaths)
-            guard !paths.isEmpty, mounted != nil || (syncOn && sharedRoot == root && unmountedLibrary == nil) else { return }
-            loader.invalidate(paths: paths)
-            pageContents.forget(paths: paths)
-            pageFeatures.forget(paths: paths)
-            FeatureSampleStore.shared.forget(paths: paths)
+            guard syncOn, sharedRoot == root, unmountedLibrary == nil, !paths.isEmpty else { return }
+            forgetPreviews(paths)
             updateCoverage()
         }
     }
