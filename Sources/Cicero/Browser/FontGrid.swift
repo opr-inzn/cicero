@@ -114,7 +114,9 @@ struct FontGrid: View {
                 .frame(width: rowWidth)
                 // As wide as the scroll view leaves, never the tiles': measured from the tiles, a grid as wide as before the Info panel opened kept its columns and pushed the window's panes aside.
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                .onGeometryChange(for: GridRoom.self) { [infoShown] in GridRoom(width: $0.size.width, infoShown: infoShown) } action: { room in
+                .onGeometryChange(for: GridRoom.self) { [infoShown, padding = InfoPanelOverlay.top] in
+                    GridRoom(width: $0.size.width, infoShown: infoShown, start: $0.frame(in: .global).minX - padding)
+                } action: { room in
                     if room.width > 0, room != gridRoom { gridRoom = room }
                 }
                 .cardsPadding(infoShown: infoShown, scale: scale, top: pinned == nil)
@@ -206,7 +208,7 @@ struct FontGrid: View {
     private func layout(minimum: CGFloat) -> (columns: Int, width: CGFloat, restingWidth: CGFloat) {
         let gridWidth = gridRoom.width
         _ = uncoverings
-        let current = SidebarRoom.shared.hiddenWidth
+        let current = gridRoom.start.map(SidebarRoom.shared.hiddenWidth) ?? 0
         let hidden = covered.hidden ?? current
         let resting = gridWidth + Self.infoPanelNarrowing(shown: gridRoom.infoShown, scale: scale) - hidden
         guard gridWidth > 0, resting > 0 else { return (1, minimum, minimum) }
@@ -218,6 +220,7 @@ struct FontGrid: View {
     nonisolated struct GridRoom: Equatable {
         var width: CGFloat
         var infoShown: CGFloat
+        var start: CGFloat?
     }
 
     struct Shown {
@@ -272,17 +275,21 @@ final class SidebarRoom {
     }
     // Set from AppKit the moment the sidebar starts to slide: SwiftUI's column visibility changes only once it has, and on macOS 15 SwiftUI's sidebar stays put while AppKit's view around it narrows.
     private(set) var isCollapsed = false
+    @ObservationIgnored private(set) var changedByHand = false
+    @ObservationIgnored private var isSetting = false
     private var isShowing = false
     private var beside: CGFloat?
     private var inset: CGFloat = 0
     @ObservationIgnored private var observation: NSKeyValueObservation?
     @ObservationIgnored private weak var item: NSSplitViewItem?
-    @ObservationIgnored private weak var controller: NSSplitViewController?
     @ObservationIgnored private var settling: Task<Void, Never>?
 
-    var hiddenWidth: CGFloat {
-        guard isCollapsed || isShowing, let room, let detailStart else { return 0 }
-        let hidden = room - detailStart
+    var hiddenWidth: CGFloat { detailStart.map(hiddenWidth) ?? 0 }
+
+    // With the start measured together with a view's width: detailStart can come a frame before or after it, and the count of columns would flicker.
+    func hiddenWidth(from start: CGFloat) -> CGFloat {
+        guard let room else { return 0 }
+        let hidden = room - start
         return hidden >= 1 ? hidden : 0
     }
 
@@ -297,12 +304,18 @@ final class SidebarRoom {
 
     func setCollapsed(_ collapsed: Bool) {
         guard let item, item.isCollapsed != collapsed else { return }
-        controller?.toggleSidebar(nil)
+        let window = item.viewController.view.window ?? TextEditingKeys.mainWindow, frame = window?.frame
+        isSetting = true
+        // Not toggleSidebar: SwiftUI hears of that only after the slide, and a resize meanwhile puts its old state back, which leaves the content wider than the window.
+        item.isCollapsed = collapsed
+        isSetting = false
+        // AppKit widens the window by the sidebar's width in there, whatever the item's collapseBehavior says.
+        if let window, let frame, window.frame != frame { window.setFrame(frame, display: true) }
     }
 
-    func watch(_ item: NSSplitViewItem, in controller: NSSplitViewController) {
+    func watch(_ item: NSSplitViewItem) {
         self.item = item
-        self.controller = controller
+        changedByHand = false
         isCollapsed = item.isCollapsed
         observation = item.observe(\.isCollapsed, options: [.new]) { [weak self] _, change in
             guard let collapsed = change.newValue else { return }
@@ -313,6 +326,7 @@ final class SidebarRoom {
     private func collapsedChanged(_ collapsed: Bool) {
         guard collapsed != isCollapsed else { return }
         if collapsed, !isShowing { measureBeside() }
+        changedByHand = !isSetting
         isCollapsed = collapsed
         isShowing = !collapsed
         if isShowing { settleSoon() }
@@ -353,7 +367,7 @@ struct SidebarItemReader: NSViewRepresentable {
             while let current = view, !(current is NSSplitView) { view = current.superview }
             guard let controller = (view as? NSSplitView)?.delegate as? NSSplitViewController,
                   let item = controller.splitViewItems.first(where: { $0.behavior == .sidebar }) else { return }
-            SidebarRoom.shared.watch(item, in: controller)
+            SidebarRoom.shared.watch(item)
         }
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
