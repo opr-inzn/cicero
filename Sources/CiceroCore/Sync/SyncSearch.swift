@@ -1,33 +1,41 @@
 import Foundation
 
-public actor SyncSearch {
-    private var running = Set<String>()
+public actor SyncSearch<Value: Sendable> {
+    private var running = [String: [UUID: AsyncStream<Value>.Continuation]]()
 
     public init() {}
 
-    public func read<Value: Sendable>(_ path: String, timeout: Duration = .seconds(5),
-                                      _ work: @escaping @Sendable () throws -> Value) async -> Value? {
-        guard !Task.isCancelled, running.insert(path).inserted else { return nil }
+    public func read(_ path: String, timeout: Duration = .seconds(5),
+                     _ work: @escaping @Sendable () throws -> Value) async -> Value? {
+        guard !Task.isCancelled else { return nil }
         let (stream, continuation) = AsyncStream<Value>.makeStream()
-        DispatchQueue.global(qos: .utility).async {
-            let result = try? work()
-            Task {
-                await self.finished(path)
-                if let result { continuation.yield(result) }
-                continuation.finish()
+        let id = UUID()
+        let start = running[path] == nil
+        running[path, default: [:]][id] = continuation
+        if start {
+            DispatchQueue.global(qos: .utility).async {
+                let result = try? work()
+                Task { await self.finished(path, result) }
             }
         }
         let timer = Task {
             try? await Task.sleep(for: timeout)
             continuation.finish()
         }
-        defer { timer.cancel() }
+        defer {
+            timer.cancel()
+            running[path]?[id] = nil
+        }
         for await value in stream { return value }
         return nil
     }
 
-    private func finished(_ path: String) {
-        running.remove(path)
+    private func finished(_ path: String, _ result: Value?) {
+        guard let readers = running.removeValue(forKey: path) else { return }
+        for reader in readers.values {
+            if let result { reader.yield(result) }
+            reader.finish()
+        }
     }
 }
 

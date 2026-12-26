@@ -181,11 +181,25 @@ import CiceroCore
         await withTaskCancellationHandler { await next.value } onCancel: { next.cancel() }
     }
 
-    private let discovery = SyncSearch()
+    private let discovery = SyncSearch<[Row]>()
+    private let providers = SyncSearch<[SyncPlace]>()
+    private let previews = SyncSearch<SyncPlace.Details>()
+    @ObservationIgnored private var details: Task<Void, Never>?
+    private(set) var searching = false
+    private var missingStorage = false
+
+    var unanswered: [String] {
+        var names = rows.filter(\.unavailable).map(\.place.name)
+        if missingStorage { names.append("CloudStorage") }
+        return names
+    }
 
     private func find(_ model: AppModel) async {
+        details?.cancel()
         generation += 1
         let ticket = generation
+        searching = true
+        defer { searching = false }
         let on = model.syncOn
         if on {
             chosen = false
@@ -197,9 +211,10 @@ import CiceroCore
         let manual = manual, selected = chosen ? selected : nil
         let previous = rows
         let home = NSHomeDirectory()
-        let services = await discovery.read("services", timeout: .seconds(2)) {
+        let available = await providers.read(on ? base.path : "services", timeout: .seconds(2)) {
             SyncPlace.serviceRoots(containing: on ? base : nil)
-        } ?? SyncPlace.serviceRoots(containing: on ? base : nil, includeStorage: false)
+        }
+        let services = available ?? SyncPlace.serviceRoots(containing: on ? base : nil, includeStorage: false)
         var roots = services
         func include(_ place: SyncPlace) {
             if !roots.contains(where: { $0.url.path == place.url.path }) { roots.append(place) }
@@ -213,7 +228,7 @@ import CiceroCore
             }
         }
 
-        let results = await withTaskGroup(of: (Int, [Row]).self) { group in
+        let scanned = await withTaskGroup(of: (Int, [Row]).self) { group in
             for (index, root) in roots.enumerated() {
                 let service = index < services.count
                 let explicit = manual?.url.path == root.url.path || selected?.id == root.url.path
@@ -238,7 +253,7 @@ import CiceroCore
                                 let same = library.url.path == current?.path
                                 if same && on { return nil }
                                 if same && recorded { return Row(place: library, library: false, service: false, resuming: true) }
-                                let info = local ? library.localDetails(reusing: previous.first { $0.id == library.url.path }?.info, countFonts: !on) : nil
+                                let info = previous.first { $0.id == library.url.path && $0.library }?.info
                                 return Row(place: library, library: true, service: service, info: info)
                             }
                         }
@@ -247,6 +262,8 @@ import CiceroCore
                         return [Row(place: place, library: false, service: service, target: target)]
                     }
                     if let rows { return (index, rows) }
+                    let known = previous.filter { $0.library && (!on || $0.id != current?.path) && ($0.id == root.url.path || $0.id.hasPrefix(root.url.path + "/")) }
+                    if !known.isEmpty { return (index, known) }
                     guard !on, service || explicit || recorded && current == root.url else { return (index, []) }
                     return (index, [Row(place: root, library: false, service: service, unavailable: true)])
                 }
@@ -256,6 +273,10 @@ import CiceroCore
             return ordered.sorted { $0.0 < $1.0 }.flatMap { $0.1 }
         }
         guard !Task.isCancelled, generation == ticket, current == model.data.fontLibrary?.url, on == model.syncOn else { return }
+        missingStorage = available == nil && !on
+        let storage = home + "/Library/CloudStorage/"
+        let retained = missingStorage ? previous.filter { $0.library && $0.id.hasPrefix(storage) } : []
+        let results = scanned + retained
         let wanted = selected?.id
         let hasLibrary = results.contains(where: \.library)
         let resumes = results.contains(where: \.resuming)
@@ -278,6 +299,48 @@ import CiceroCore
         rows = list
         self.selected = match ?? list.first
         loaded = true
+        let libraries = list.filter(\.library)
+        details = Task { [weak self, previews] in
+            await withTaskGroup(of: (String, SyncPlace.Details?).self) { group in
+                for row in libraries {
+                    group.addTask {
+                        let info = await previews.read(row.id, timeout: .seconds(60)) {
+                            guard Reachability.isOnLocalDisk(row.id) else { throw CocoaError(.fileReadUnknown) }
+                            return row.place.localDetails(reusing: row.info, countFonts: !on)
+                        }
+                        return (row.id, info)
+                    }
+                }
+                for await (id, info) in group {
+                    guard !Task.isCancelled, let self, self.generation == ticket,
+                          let index = self.rows.firstIndex(where: { $0.id == id }) else { continue }
+                    self.rows[index].info = info
+                    if self.selected?.id == id { self.selected = self.rows[index] }
+                }
+            }
+        }
+    }
+
+    private func confirmNewLibrary(_ model: AppModel, revision: Int) async -> Bool {
+        guard !unanswered.isEmpty else { return true }
+        let before = generation
+        await find(model)
+        guard generation == before + 1, !Task.isCancelled, model.canStartSync, !model.syncOn else { return false }
+        if let library = rows.first(where: { $0.library || $0.resuming }) {
+            select(library)
+            if library.library { message = String(localized: "Cicero found a library here. Click Join to use it.") }
+            return false
+        }
+        for name in unanswered {
+            guard model.canAskAboutSync(revision) else { return false }
+            let alert = NSAlert()
+            alert.messageText = String(localized: "Is your library in \(name)?")
+            alert.informativeText = String(localized: "\(name) isn’t ready yet. If your library is there, wait for it. Otherwise you’d have two.")
+            alert.addButton(withTitle: String(localized: "Wait"))
+            alert.addButton(withTitle: String(localized: "Turn On"))
+            guard click.confirm({ alert.runModal() }) == .alertSecondButtonReturn else { return false }
+        }
+        return true
     }
 
     private func offer(_ shared: URL, name: String) {
@@ -291,7 +354,7 @@ import CiceroCore
     }
 
     func begin(_ row: Row, on model: AppModel) {
-        guard !row.unavailable, rows.contains(where: { $0.id == row.id && !$0.unavailable && $0.library == row.library }), working == nil, model.canStartSync, row.library || counted else { return }
+        guard !searching, !row.unavailable, rows.contains(where: { $0.id == row.id && !$0.unavailable && $0.library == row.library }), working == nil, model.canStartSync, row.library || counted else { return }
         search?.cancel()
         generation += 1
         message = nil
@@ -353,6 +416,8 @@ import CiceroCore
                         message = String(localized: "The fonts in your Fonts folder changed. Check the count and try again.")
                         return
                     }
+                    guard await confirmNewLibrary(model, revision: revision),
+                          selected?.id == row.id, selected?.unavailable == false else { return }
                     let verified: ([SyncPlace], URL)? = await check {
                         guard SyncPlace.directory(place.url.resolvingSymlinksInPath()) else { return nil }
                         return (SyncPlace.libraries(in: [place], limit: 600), place.library(current: old, service: row.service))

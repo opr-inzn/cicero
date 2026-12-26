@@ -125,6 +125,9 @@ struct SyncSettings: View {
         }
         .onChange(of: model.data.fontLibraryPath) { discovered = nil }
         .onChange(of: flow.on) { discovered = nil }
+        .onChange(of: alternatives.filter { !$0.macs.isEmpty }.map(\.id)) { _, ids in
+            if flow.on && discovered?.isEmpty != false { discovered = ids }
+        }
         .sheet(isPresented: $sharingDetails) { ShareFontsSheet() }
         .sheet(item: Binding(get: { flow.question }, set: { _ in })) { question in
             SyncChoice(question: question)
@@ -138,12 +141,13 @@ struct SyncSettings: View {
             }
         }
         .task(id: Search(root: model.data.fontLibraryPath, picks: setup.picks, on: flow.on, ready: model.syncReady && setup.working == nil && model.waitingForLibrary == nil)) {
+            foundPlaces = false
             guard model.syncReady, setup.working == nil, model.waitingForLibrary == nil else { return }
             while !Task.isCancelled {
                 if model.syncReady && setup.working == nil && flow.question == nil && model.waitingForLibrary == nil {
                     await setup.refresh(model)
                     if !Task.isCancelled && setup.loaded { foundPlaces = true }
-                    if !Task.isCancelled, flow.on, discovered == nil {
+                    if !Task.isCancelled, flow.on, discovered == nil, !alternatives.isEmpty {
                         discovered = alternatives.filter { !$0.macs.isEmpty }.map(\.id)
                     }
                 }
@@ -161,7 +165,7 @@ struct SyncSettings: View {
                     Button(setup.selected?.library == true ? String(localized: "Join") : String(localized: "Turn On")) {
                         if let row = setup.selected { model.afterExchange { setup.begin(row, on: model) } }
                     }
-                    .disabled(waiting || !setup.loaded || setup.selected?.unavailable != false || setup.selected?.library != true && !setup.counted)
+                    .disabled(waiting || !foundPlaces || setup.searching || !setup.loaded || setup.selected?.unavailable != false || setup.selected?.library != true && !setup.counted)
                 } label: {
                     Text("Sync across Macs")
                     if let row = setup.selected, row.library {
@@ -190,13 +194,15 @@ struct SyncSettings: View {
                                 if let row = setup.rows.first(where: { $0.id == rows[index].id }) { setup.select(row) }
                             }
                         }
+                        .disabled(setup.searching)
                     } label: {
                         Text("Cicero’s Library")
                         if let row = setup.selected {
                             Text(SyncPlace.displayPath((row.library ? row.place.url : row.folder).path))
-                            if row.unavailable {
-                                Text("\(row.place.name) isn’t ready yet. Open it in Finder, then try again.").foregroundStyle(.orange)
-                            }
+                        }
+                        let pending = setup.rows.contains(where: \.library) && setup.selected?.unavailable != true ? [] : setup.unanswered
+                        ForEach(Array(Set(pending)).sorted(), id: \.self) { name in
+                            Text("\(name) isn’t ready yet. Open it in Finder, then try again.").foregroundStyle(.orange)
                         }
                     }
                     if setup.selected?.library != true, !setup.fonts.isEmpty, !resuming {
@@ -309,7 +315,7 @@ struct SyncSettings: View {
                 let paths = [library.path] + rows.map(\.id)
                 let current = PullDownButton.Item(title: SyncPlace.displayPath(library.path), subtitle: SyncPlace.account(for: library.path, among: paths), checked: true)
                 let others = rows.map { row in
-                    return PullDownButton.Item(title: SyncPlace.displayPath(row.id), subtitle: row.subtitle(among: paths, namesOnly: true), enabled: !waiting)
+                    return PullDownButton.Item(title: SyncPlace.displayPath(row.id), subtitle: row.subtitle(among: paths, namesOnly: true), enabled: !waiting && foundPlaces && !setup.searching)
                 }
                 let change = PullDownButton.Item(title: String(localized: "Another Folder"), enabled: !waiting && model.librarySettingsAvailable && problem != .folderMissing)
                 let reveal = PullDownButton.Item(title: String(localized: "Show in Finder"))
@@ -345,7 +351,7 @@ struct SyncSettings: View {
             if peers.count == 1, let row = peers.first {
                 Section {
                     LabeledContent {
-                        Button("Join") { join(row) }.disabled(waiting)
+                        Button("Join") { join(row) }.disabled(waiting || !foundPlaces || setup.searching)
                     } label: {
                         Text("Your other Mac uses a different library")
                         Text(row.macs.listed() + " · " + SyncPlace.displayPath(row.id))
