@@ -1243,9 +1243,14 @@ final class AppModel {
         })
     }
 
+    private var unavailableForIndexing: Set<String> {
+        library.offlinePaths.union(unavailableOfficeSources).union(FontLoader.shared.failedPaths)
+    }
+
     private func loadCoverage(of faces: [FontFace]) {
+        let unavailable = unavailableForIndexing
         let stamps = scanner.knownStamps()
-        let missing = faces.filter { !loadingCoverage.contains($0.id) && coverage.coverage(of: $0.id, stamp: stamps[$0.id.path]) == nil }
+        let missing = faces.filter { !unavailable.contains($0.path) && !loadingCoverage.contains($0.id) && coverage.coverage(of: $0.id, stamp: stamps[$0.id.path]) == nil }
         guard !missing.isEmpty else { return }
         let index = coverage, clears = coverageClears
         loadingCoverage.formUnion(missing.map(\.id))
@@ -1556,8 +1561,9 @@ final class AppModel {
                 if done == total || done % 200 == 0 { self.coverageRevision &+= 1 }
             }
         }
+        let unavailable = unavailableForIndexing
         coverageTask = Task { [weak self] in
-            await coverage.update(families, keepingPaths: onlineOnly, stamps: stamps, progress: report)
+            await coverage.update(families, unavailable: unavailable, keepingPaths: onlineOnly, stamps: stamps, progress: report)
             guard !Task.isCancelled, let self else { return }
             self.coverageProgress = nil
             self.coverageRevision &+= 1
@@ -1612,8 +1618,9 @@ final class AppModel {
                 }
             }
         }
+        let unavailable = unavailableForIndexing
         measurementTask = Task { [weak self] in
-            await measurements.update(families, keepingPaths: onlineOnly, stamps: stamps, progress: report)
+            await measurements.update(families, unavailable: unavailable, keepingPaths: onlineOnly, stamps: stamps, progress: report)
             guard !Task.isCancelled, let self else { return }
             self.measurementProgress = nil
             self.measurementRevision &+= 1

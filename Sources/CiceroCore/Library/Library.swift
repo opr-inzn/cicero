@@ -1784,9 +1784,7 @@ public final class LibraryScanner: Sendable {
             func addNext() {
                 guard let (path, stamp, shared, officePath) = pending.popFirst() else { return }
                 group.addTask {
-                    // Fonts FontLoader made from this path before are out of date: a file moved away and back would still draw from no file, which macOS answers with its "?" font.
                     let faces = officePath.map { local in FontFileReader.faces(atPath: local).map { $0.at(path) } } ?? FontFileReader.faces(atPath: path)
-                    FontLoader.shared.invalidate(paths: [path])
                     // Nothing read from a file whose disk went away meanwhile, that changed while read or that is online only: kept as unreadable, it would never be read again.
                     if faces.isEmpty, !Self.isStill(path, stamp: stamp, shared: shared) || Reachability.isOnlineOnly(path) { return (path, nil) }
                     return (path, CachedFile(stamp: stamp, dateAdded: FontFileReader.dateAdded(atPath: officePath ?? path), faces: faces))
@@ -1809,6 +1807,8 @@ public final class LibraryScanner: Sendable {
                 if !Task.isCancelled { addNext() }
             }
         }
+        // Fonts FontLoader made from this path before are out of date: a file moved away and back would still draw from no file, which macOS answers with its "?" font.
+        FontLoader.shared.invalidate(paths: Set(results.keys.filter { files[$0]?.officePath == nil }))
         return results
     }
 

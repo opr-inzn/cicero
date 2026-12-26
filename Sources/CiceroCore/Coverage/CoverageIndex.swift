@@ -73,7 +73,7 @@ public final class CoverageIndex: Sendable {
         self.languages = languages
     }
 
-    public func update(_ families: [Family], keepingPaths kept: Set<String> = [], stamps: [String: CoverageStamp] = [:],
+    public func update(_ families: [Family], unavailable: Set<String> = [], keepingPaths kept: Set<String> = [], stamps: [String: CoverageStamp] = [:],
                        saves: Bool = true, progress: @escaping @Sendable (Int, Int) -> Void) async {
         let signpost = Signposts.library.beginInterval("Coverage")
         defer { Signposts.library.endInterval("Coverage", signpost) }
@@ -82,8 +82,9 @@ public final class CoverageIndex: Sendable {
             state.generation += 1
             return state.generation
         }
-        let stamped = families.map { family -> (FontFace, CoverageStamp) in
+        let stamped = families.compactMap { family -> (FontFace, CoverageStamp)? in
             let face = family.regular.face
+            guard !unavailable.contains(face.path) else { return nil }
             return (face, stamps[face.path] ?? CoverageStamp.of(path: face.path))
         }
         let work = state.withLock { state in
