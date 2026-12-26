@@ -26,7 +26,7 @@ struct SyncSettings: View {
 
     private var flow: SyncFlow { model.sync }
     private var setup: SyncOptions { model.syncOptions }
-    private var waiting: Bool { setup.working != nil || !model.syncControlsAvailable }
+    private var waiting: Bool { !model.syncControlsAvailable }
     private var problem: LibrarySync.Problem? {
         if case .problem(let issue) = flow.status { return issue }
         return nil
@@ -59,7 +59,7 @@ struct SyncSettings: View {
                         Text("Waiting for your library to arrive in \(name). You can close this window and keep working.")
                     }
                 }
-            } else if let working = setup.working {
+            } else if let working = setup.working, waiting {
                 Section {
                     LabeledContent {
                         if model.transferProgress != nil {
@@ -124,7 +124,6 @@ struct SyncSettings: View {
     }
 
     @ViewBuilder private var destinations: some View {
-        @Bindable var setup = setup
         if !model.syncReady && !model.officeAvailable {
             Text("Sync needs a writable library. Close any other copy of Cicero and reopen this one.")
         } else {
@@ -157,6 +156,7 @@ struct SyncSettings: View {
                         let another = String(localized: "Another Folder")
                         let label = setup.selected.map { accounts ? $0.place.name : title($0) } ?? another
                         PullDownButton(title: label, items: items + [.divider, .init(title: another)]) { index in
+                            guard model.acceptsSyncClick else { return }
                             if rows.indices.contains(index) { setup.select(rows[index]) } else { setup.choose() }
                         }
                     } label: {
@@ -165,7 +165,9 @@ struct SyncSettings: View {
                     }
                     if setup.selected?.library != true, !setup.fonts.isEmpty, !resuming {
                         let count = setup.fonts.count
-                        Toggle(isOn: $setup.share) {
+                        Toggle(isOn: Binding(get: { setup.share }, set: { value in
+                            if model.acceptsSyncClick { setup.share = value }
+                        })) {
                             Text(count == 1 ? String(localized: "Also sync the font in your Fonts folder") : String(localized: "Also sync the \(count.plain) fonts in your Fonts folder"))
                             Text(count == 1 ? "It moves to the library and stays active on this Mac." : "They move to the library and stay active on this Mac.")
                         }
@@ -176,7 +178,7 @@ struct SyncSettings: View {
                     Text("Already syncing on another Mac? Its library shows up here once it has arrived.")
                 }
             }
-            .disabled(setup.pendingClick)
+            .disabled(waiting)
             if let problem { issue(problem) }
         }
     }
@@ -322,6 +324,7 @@ struct SyncSettings: View {
                 Section {
                     LabeledContent("Some synced fonts couldn’t be reactivated.") {
                         Button("Try Again") {
+                            guard model.acceptsSyncClick else { return }
                             for path in model.failedRegistrations { model.versionRetries[path] = nil }
                             model.failedRegistrations.removeAll()
                             model.rescanQuietly()
@@ -340,8 +343,8 @@ struct SyncSettings: View {
         if !model.activePrompt.isEmpty {
             Section {
                 LabeledContent {
-                    Button("Turn On") { model.followActive(approved: true) }
-                    Button { model.followActive(dismiss: true) } label: { Image(systemName: "xmark") }
+                    Button("Turn On") { if model.acceptsSyncClick { model.followActive(approved: true) } }
+                    Button { if model.acceptsSyncClick { model.followActive(dismiss: true) } } label: { Image(systemName: "xmark") }
                 } label: {
                     Text("New active fonts")
                     let count = ActiveFont.families(model.activePrompt)
@@ -382,7 +385,9 @@ struct SyncSettings: View {
                 } else if let date = flow.lastExchange { Text("Last synced: \(AppModel.syncTime(date))") }
             }
             libraryMenu
-            Toggle(isOn: Binding(get: { model.activeSync }, set: { model.changeActiveSync($0) })) {
+            Toggle(isOn: Binding(get: { model.activeSync }, set: { enabled in
+                model.afterExchange { model.changeActiveSync(enabled) }
+            })) {
                 Text("Sync activation")
                 Text("Turn fonts on and off on this Mac when you change them on another Mac.")
             }.disabled(waiting)
@@ -469,7 +474,7 @@ struct SyncSettings: View {
 
     private func run(_ action: SyncFlow.Action) {
         guard !waiting else { return }
-        model.afterExchange { Task { await model.runSync(action) } }
+        model.afterExchange { model.startSettingsSync(action) }
     }
 
     @ViewBuilder private var damage: some View {
@@ -511,18 +516,12 @@ struct SyncDestructiveButtonStyle: ButtonStyle {
         let button = Button {} label: { configuration.label }
             .buttonStyle(.bordered)
             .allowsHitTesting(false)
-        if isEnabled {
-            let red = Color(nsColor: .systemRed)
-            button.hidden()
-                .background {
-                    let fill = red.opacity(configuration.isPressed ? 0.4 : 0.28)
-                    RoundedRectangle(cornerRadius: 6).fill(fill)
-                }
-                .overlay { configuration.label.foregroundStyle(red) }
-                .contentShape(.rect)
-        } else {
-            button
-        }
+        let color = isEnabled ? Color(nsColor: .systemRed) : Color.secondary
+        let opacity = isEnabled ? (configuration.isPressed ? 0.4 : 0.28) : 0.12
+        button.hidden()
+            .background { RoundedRectangle(cornerRadius: 6).fill(color.opacity(opacity)) }
+            .overlay { configuration.label.foregroundStyle(color) }
+            .contentShape(.rect)
     }
 }
 

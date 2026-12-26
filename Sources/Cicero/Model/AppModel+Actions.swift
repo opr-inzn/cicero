@@ -876,7 +876,9 @@ extension AppModel {
             }
             alert.addButton(withTitle: String(localized: "Turn Off"))
             alert.addButton(withTitle: String(localized: "Cancel"))
+            syncOptions.confirming = true
             let response = if let window = NSApp.keyWindow { await alert.beginSheetModal(for: window) } else { alert.runModal() }
+            syncOptions.confirming = false
             sync.busy = false
             if sync.retry { scheduleSync() }
             guard response == .alertFirstButtonReturn, syncOn, current == data.fontLibrary?.url else { return }
@@ -910,7 +912,9 @@ extension AppModel {
         }
         panel.delegate = checker
         sync.busy = true
+        syncOptions.confirming = true
         let response = panel.runModal()
+        syncOptions.confirming = false
         sync.busy = false
         if sync.retry { scheduleSync() }
         withExtendedLifetime(checker) {}

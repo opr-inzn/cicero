@@ -21,11 +21,11 @@ struct SettingsWindow: View {
             showGeneralIfAsked()
             showSyncIfAsked()
         }
-        .task(id: model.transientSyncBlock) {
-            if model.transientSyncBlock {
+        .task(id: model.syncSettingsBlocked) {
+            if model.syncSettingsBlocked {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
             }
-            model.syncOptions.delayedBlock = model.transientSyncBlock
+            model.syncOptions.delayedBlock = model.syncSettingsBlocked
         }
         .onDisappear { model.syncOptions.shareFailures = []; model.syncOptions.delayedBlock = false }
         .onChange(of: model.showsSyncSettings, showSyncIfAsked)

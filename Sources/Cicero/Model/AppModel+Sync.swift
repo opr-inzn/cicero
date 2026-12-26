@@ -411,7 +411,10 @@ extension AppModel: SyncHost {
         alert.informativeText = String(localized: "Your fonts, tags and notes stay. If \(mac.name) opens Cicero again, fonts that are on there stay on, and it has to join again. \(access)")
         alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\u{1b}"
         alert.addButton(withTitle: String(localized: "Remove")).hasDestructiveAction = true
-        guard alert.runModal() == .alertSecondButtonReturn else { return }
+        syncOptions.confirming = true
+        let answer = alert.runModal()
+        syncOptions.confirming = false
+        guard answer == .alertSecondButtonReturn else { return }
         guard let current = await removalTarget(mac, root: root), sync.service === service else { return }
         sync.busy = true
         let removed = await service.removeMac(current.id, root: root)
@@ -776,6 +779,14 @@ extension AppModel {
     }
 
     func retrySync() {
-        Task { await runSync(!syncOn || syncStatus == .problem(.needsJoin) ? .start : .exchange) }
+        startSettingsSync(!syncOn || syncStatus == .problem(.needsJoin) ? .start : .exchange)
+    }
+
+    func startSettingsSync(_ action: SyncFlow.Action) {
+        syncOptions.pendingClick = true
+        Task {
+            defer { syncOptions.pendingClick = false }
+            await runSync(action)
+        }
     }
 }

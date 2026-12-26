@@ -32,6 +32,7 @@ import CiceroCore
     var unreadable = false
     @ObservationIgnored var emptyShare: (root: URL, former: String?, fingerprint: Int, id: UUID?)?
     var delayedBlock = false
+    var confirming = false
     var pendingClick = false
     @ObservationIgnored private var search: Task<Void, Never>?
     private var remote: Row?
@@ -379,8 +380,18 @@ extension AppModel {
         !syncReady || syncBusy || job != nil || isWorking || trashPlan != nil
     }
 
+    var syncSettingsBlocked: Bool {
+        !syncOptions.confirming && sync.question == nil &&
+            (transientSyncBlock || syncOptions.working != nil || syncOptions.preparingShare)
+    }
+
     var syncControlsAvailable: Bool {
-        !syncOptions.delayedBlock && !syncOptions.preparingShare && syncOptions.working == nil &&
+        !syncOptions.delayedBlock || !syncSettingsBlocked
+    }
+
+    var acceptsSyncClick: Bool {
+        !syncOptions.pendingClick && !syncOptions.confirming &&
+            syncControlsAvailable && !syncOptions.preparingShare && syncOptions.working == nil &&
             sync.question == nil && waitingForLibrary == nil && !sync.controlsBusy
     }
 
@@ -389,7 +400,7 @@ extension AppModel {
     }
 
     func afterExchange(_ action: @escaping @MainActor () -> Void) {
-        guard !syncOptions.pendingClick, syncControlsAvailable else { return }
+        guard acceptsSyncClick else { return }
         guard transientSyncBlock else { action(); return }
         let current = data.fontLibrary, on = syncOn, status = syncStatus
         let destination = syncOptions.selected?.folder, share = syncOptions.share, selected = syncOptions.selected?.id
