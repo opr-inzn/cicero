@@ -1181,28 +1181,37 @@ private struct GlyphColumnsReader: ViewModifier {
     let zooming: () -> Void
     @Environment(\.infoPanelShown) private var infoShown
     @Environment(\.displayScale) private var scale
-    @State private var width: CGFloat?
+    @State private var room: Room?
+
+    private nonisolated struct Room: Equatable {
+        var width: CGFloat
+        var start: CGFloat
+    }
 
     func body(content: Content) -> some View {
         let isSliding = (infoShown > 0 && infoShown < 1) || SidebarRoom.shared.isSliding
         content
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                self.width = width
+            .onGeometryChange(for: Room.self) { Room(width: $0.size.width, start: $0.frame(in: .global).minX) } action: { room in
+                self.room = room
                 // Not while a panel slides: the room it takes is measured a frame apart from the page's width, and in between the count would flicker.
-                if !isSliding || columns == nil { columns = resting(width) }
+                if !isSliding || columns == nil { columns = resting(room) }
             }
             .onChange(of: isSliding) { _, sliding in
-                if !sliding, let width { columns = resting(width) }
+                if !sliding, let room { columns = resting(room) }
+            }
+            // The page can be measured before the sidebar's edge that was dragged.
+            .onChange(of: SidebarRoom.shared.detailStart) {
+                if !isSliding, let room { columns = resting(room) }
             }
             .onChange(of: tile) {
-                guard let width, resting(width) != columns else { return }
+                guard let room, resting(room) != columns else { return }
                 zooming()
-                columns = resting(width)
+                columns = resting(room)
             }
     }
 
-    private func resting(_ width: CGFloat) -> Int {
-        GlyphsSection.columns(fitting: width + InfoPanelOverlay.room(shown: infoShown, scale: scale) - SidebarRoom.shared.hiddenWidth, tile: tile)
+    private func resting(_ room: Room) -> Int {
+        GlyphsSection.columns(fitting: room.width + InfoPanelOverlay.room(shown: infoShown, scale: scale) - SidebarRoom.shared.hiddenWidth(from: room.start), tile: tile)
     }
 }
 
