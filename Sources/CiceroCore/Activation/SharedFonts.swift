@@ -188,7 +188,9 @@ extension ActivationEngine {
         let absent = gone.intersection(records.office.keys)
         if !absent.isEmpty {
             let byInode = Dictionary(grouping: absent, by: { records.office[$0]?.origin?.inode })
-            for file in LibraryScanner.fontFiles(in: fontLibrary) where isInFontLibrary(file) && !file.hasPrefix(folder.url.path + "/") && updated.office[file] == nil {
+            let files = LibraryScanner.fontFiles(in: fontLibrary)
+            guard !Task.isCancelled else { return (records, [], paths) }
+            for file in files where isInFontLibrary(file) && !file.hasPrefix(folder.url.path + "/") && updated.office[file] == nil {
                 var info = stat()
                 guard lstat(file, &info) == 0, let paths = byInode[info.st_ino] else { continue }
                 let stamp = SharedFontStamp(file)
