@@ -40,7 +40,7 @@ public enum Trash {
             return false
         }
 
-        private static func diskError(_ error: NSError) -> Int? {
+        private static func diskError(_ error: NSError, depth: Int = 0) -> Int? {
             if error.domain == NSPOSIXErrorDomain {
                 switch Int32(truncatingIfNeeded: error.code) {
                 case ENOTSUP, ENOTCONN, ENETDOWN, ENETUNREACH, EHOSTUNREACH, ECONNRESET, ETIMEDOUT, ENXIO, ENODEV, EROFS, ENOSPC, EDQUOT:
@@ -56,8 +56,8 @@ public enum Trash {
                 default: break
                 }
             }
-            guard let cause = error.userInfo[NSUnderlyingErrorKey] as? NSError, cause.domain == NSPOSIXErrorDomain else { return nil }
-            return diskError(cause)
+            guard depth < 8, let cause = error.userInfo[NSUnderlyingErrorKey] as? NSError else { return nil }
+            return diskError(cause, depth: depth + 1)
         }
     }
 
