@@ -124,8 +124,20 @@ public final class FontLoader: Sendable, Observable {
             return paths
         }
         guard !changed.isEmpty else { return [] }
-        recovery.withMutation(of: self, keyPath: \.failedPaths) {}
+        notifyRecovery()
         return changed
+    }
+
+    private func notifyRecovery() {
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { signalRecovery() }
+        } else {
+            Task { @MainActor in signalRecovery() }
+        }
+    }
+
+    @MainActor private func signalRecovery() {
+        recovery.withMutation(of: self, keyPath: \.failedPaths) {}
     }
 
     func previewPath(_ path: String) -> String {
@@ -387,7 +399,7 @@ public final class FontLoader: Sendable, Observable {
         guard !paths.isEmpty else { return }
         if redraw == true { FontFiles.volumeReturned(paths) }
         let retry = state.withLock { Self.invalidate(paths, in: &$0, redraw: redraw) }
-        if redraw ?? retry { recovery.withMutation(of: self, keyPath: \.failedPaths) {} }
+        if redraw ?? retry { notifyRecovery() }
     }
 
     private static func invalidate(_ paths: Set<String>, in state: inout State, redraw: Bool?) -> Bool {
