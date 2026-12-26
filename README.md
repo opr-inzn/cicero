@@ -69,7 +69,7 @@ Coming next: a search field that **searches licenses and descriptions**, and a *
 
 Cicero has no accounts, ads or sync server. If you turn on [Sync across Macs](help/activating.md#sync-across-macs), Cicero puts your fonts and sync files in the folder you choose. Its cloud service transfers them between your Macs. Anyone with access to the folder can read them.
 
-You can turn off both of these in **Preferences → General**.
+You can turn off usage statistics and automatic update checks in **Preferences → General**.
 
 - **Usage statistics.** Each time Cicero opens, it sends [TelemetryDeck](https://telemetrydeck.com) its version, the macOS version, your Mac’s first two languages and a hashed random number that stands for your Mac, to count how many people use Cicero; the first time, it also says your Mac is new. That’s all it sends; the code is in [UsageStatistics.swift](Sources/Cicero/App/UsageStatistics.swift). Turn it off with Share usage statistics.
 - **Updates.** Each time Cicero opens, and once a day while it stays open, it checks GitHub for a new version. Turn it off with Check for updates automatically.

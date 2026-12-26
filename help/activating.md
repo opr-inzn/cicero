@@ -83,48 +83,47 @@ New imports go into Cicero’s Library, initially `~/Cicero/Library`. Each famil
 - **Removing Cicero** leaves active copies in your Fonts folder so your apps can still use them. The original files, including inactive fonts, remain in Cicero’s Library. Files you left in place stay in their own folders.
 - See [Fonts in Microsoft Office](#fonts-in-microsoft-office) for active fonts from earlier versions.
 
-With sync off, click **Change** next to **Cicero’s Library** in **Preferences → General** to choose a new folder. With sync on, use **Another Folder** in **Preferences → Sync**. Choose **Move for All Macs** and select the new folder on your other Macs, or **Leave Sync on This Mac** to make a local copy and stop syncing here. An empty folder becomes the library; in a folder with other things in it, such as Downloads, Cicero makes a new folder named **Cicero Library**. A few places can’t work, and Cicero says why before the window closes, so you can choose another: your Fonts folder or the one for all users (macOS would turn on everything in it), Cicero’s own folders, and a folder in one of your locations. A folder managed by a cloud service gets a warning first, since the service can take files off your Mac to make room, and fonts it takes can stop working in your apps; click **Use Anyway** to keep the library there. When some of its fonts are online only, **All Fonts** and **Preferences → General** say how many; click **Download** to bring them down. To keep its fonts on your Mac, right-click the library in the Finder and use your cloud service’s option to keep it downloaded. Your Desktop and Documents folders may also sync through a cloud service. On an external disk, the library’s fonts are off while the disk isn’t connected. In your Documents, Desktop or Downloads folder, macOS asks the first time whether Cicero may use the folder; see [Privacy](privacy.md#when-macos-asks-for-permission).
+With sync off, click **Change** next to **Cicero’s Library** in **Preferences → General** to choose a new folder. With sync on, open **Preferences → Sync** and choose **Another Folder** from the menu next to **Cicero’s Library**. Choose **Move for All Macs** and select the new folder on your other Macs, or **Leave Sync on This Mac** to make a local copy and stop syncing here. An empty folder becomes the library; in a folder with other things in it, such as Downloads, Cicero makes a new folder named **Cicero Library**. A few places can’t work, and Cicero says why before the window closes, so you can choose another: your Fonts folder or the one for all users (macOS would turn on everything in it), Cicero’s own folders, and a folder in one of your locations. A folder managed by a cloud service gets a warning first, since the service can take files off your Mac to make room, and fonts it takes can stop working in your apps; click **Use Anyway** to keep the library there. When some of its fonts are online only, **All Fonts** and **Preferences → General** say how many; click **Download** to bring them down. To keep its fonts on your Mac, right-click the library in the Finder and use your cloud service’s option to keep it downloaded. Your Desktop and Documents folders may also sync through a cloud service. On an external disk, the library’s fonts are off while the disk isn’t connected. In your Documents, Desktop or Downloads folder, macOS asks the first time whether Cicero may use the folder; see [Privacy](privacy.md#when-macos-asks-for-permission).
 
 ## Sync across Macs
 
-Use one library on your Macs. Choose a folder that a cloud service keeps up to date on each Mac. Anyone with access to it can read the fonts and notes you put there.
-
 ### Turn on sync
 
-1. On the Mac with your fonts, open **Preferences → Sync**.
-2. Next to **Cicero’s Library**, choose the service or click **Another Folder** and choose the folder yourself.
-3. Check which fonts to include and click **Turn On**. Wait for the service to upload the library.
+1. Sign in to the same account with the same cloud service on both Macs.
+2. On the Mac with your fonts, open **Preferences → Sync**. In the menu next to **Cicero’s Library**, choose your service or **Another Folder** to pick a synced folder. Anyone with access can read your fonts and notes.
+3. If Cicero offers to sync fonts in your Fonts folder, leave the switch on to move them into the shared library too. Fonts in your locations stay here.
+4. Click **Turn On** and wait for the service to upload the library.
 
 ### Add another Mac
 
-Open the same folder in Finder on the other Mac. In **Preferences → Sync**, choose the library and click **Join**. If it isn’t listed, choose **Another Folder** and select the folder that contains **Cicero Sync**.
-
-Cicero keeps what only one Mac has. If the same item differs, choose **This Mac** or **Other Mac** (or **Other Macs**) for all the differences and click **Join**. Cicero backs up this Mac’s setup first.
-
-If Cicero asks whether to share this Mac’s fonts too, clear the checkbox to leave them here. Later, click **Details** next to the fonts only on this Mac to choose which to share.
+1. On the other Mac, open **Preferences → Sync**. Choose the shared library in the menu next to **Cicero’s Library**. If it isn’t listed, choose **Another Folder** and select the folder containing **Cicero Sync**. Click **Join**.
+2. If asked, clear the checkbox to keep this Mac’s own fonts here. To share them later, open **Preferences → Sync** and click **Details** next to the fonts only on this Mac.
+3. Cicero backs up this Mac’s setup and keeps what only one Mac has. If anything differs, choose **This Mac** or **Other Mac** (or **Other Macs**) for all the differences and click **Join**.
 
 ### What changes on your other Macs
 
 Cicero shares the files in its Library, folders and the apps linked to them, smart folders, tags, ratings, notes, coverage sets and the names you give foundries and classifications. Your locations, preferences and files left in your own folders stay on this Mac. A smart folder that uses a location may give different results elsewhere.
 
-Joining leaves activation as it is. With **Sync activation** on, turning a shared font on or off also changes it on your other Macs. Turn that switch off here to choose separately. If **New active fonts** appears, click **Turn On** to use those fonts here.
+Joining leaves activation as it is. With **Sync activation** on, your Macs follow permanent changes to which shared fonts are on. Temporary activation and activation by app folders stay local. Turning a font off can wait until you close an app using it.
 
-If two Macs have different versions, open **Conflicts** and look under **Different Versions**. Each Mac keeps using its own until you choose. Click **Use** beside the version you want on all your Macs, or **Keep Both**. An update may wait for you to close an app that uses the font.
+If another Mac turns on more than 100 families and the warning is enabled, look for **New active fonts** in the sidebar. Open **Preferences → Sync** and click **Turn On** to use them here.
+
+In **Conflicts → Different Versions**, click **Use** beside the version you want on all your Macs, or **Keep Both**. If you choose one, the other stays under **Unused Versions** until you remove it. For **Waiting to Update**, close the apps shown.
 
 ### Remove a font or a Mac
 
-**Move to Trash** removes a shared file on every Mac. When you remove the last copy of a shared family, its tags, notes, rating and places in folders go too. To stop using a font and keep it in the library, turn it off. To keep it just here, right-click it and choose **Keep on This Mac Only…**.
-
-- To stop syncing here, click **Turn Off** in **Preferences → Sync**. Cicero copies the library to this Mac if it can reach the shared folder. If it can’t, reconnect first if you want a copy. The other Macs keep syncing.
-- To disconnect another Mac, click **Remove** next to its name under **Macs**. When that Mac gets the change, Cicero keeps the active fonts it can still read. Inactive fonts stay in the shared library. It must join again to sync. To stop access to the files, also remove that Mac’s access through the service.
+- **Move to Trash** removes a shared file on every Mac. Removing the last copy of a shared family also removes its tags, notes, rating and places in folders. To keep the font but stop using it, turn it off.
+- **Keep on This Mac Only…** moves the font out of the shared library into this Mac’s Fonts folder. Your other Macs lose the font. Its tags and notes stay on all Macs.
+- **Turn Off** in **Preferences → Sync** copies the library here and stops syncing. Choose a folder if asked. If Cicero can’t reach the shared folder, click **Cancel**, reconnect and try again. Otherwise Cicero keeps using the shared folder without copying it. Moving or deleting files there still affects your other Macs.
+- **Remove** next to a Mac under **Macs** disconnects it when it next syncs. It starts with an empty local library and keeps its folders, tags, ratings and notes. Permanently active fonts it can read stay in its Fonts folder. Inactive fonts stay in the shared library. To revoke access, stop sharing the folder through your service. To sync again, [add that Mac again](#add-another-mac).
 
 ### When you’re waiting for fonts
 
 **Waiting for …** with the name of your cloud service means the service hasn’t finished uploading changes. On a Mac you’re adding, Cicero may be waiting for the library to arrive. Check that the service is running and signed in to the same account. You can close Preferences.
 
-**Online only** means you can see a file in Finder but its contents haven’t downloaded. Click **Download** in **Preferences → Sync** to bring down the fonts. If Cicero asks for **Cicero Sync**, download that folder in Finder too.
+**Fonts not downloaded** (or **Online only** in the library) means Finder shows the files but their contents haven’t downloaded. Click **Download** in **Preferences → Sync** to bring down the fonts. If Cicero asks for **Cicero Sync**, download that folder in Finder too.
 
-If the folder is missing, reconnect its disk or open the service. If you moved it, click **Choose Folder** and choose the library containing **Cicero Sync**. Use **Start Fresh** only if you want the other Macs to join this Mac’s library again.
+If the folder is missing, reconnect its disk or open the service. If you moved it, click **Choose Folder** and choose the library containing **Cicero Sync**. If the library is there but its sync files are missing or damaged, **Start Fresh** lets you start over. Your other Macs will need to join again.
 
 ## Use another copy of a font
 
