@@ -224,6 +224,7 @@ extension ActivationEngine {
                     guard SharedFontStamp.Attributes(staged) == stage.attributes, unlink(staged) == 0 else { return false }
                 } else if digest == stage.digest || original == nil {
                     let current = SharedFontStamp(old)
+                    guard current != nil || ActivationEngine.isAbsent(old) else { return false }
                     let duplicate = current == stage || [source, new].compactMap { $0 }.contains { $0 != staged && SharedFontStamp($0) == stage }
                     let unchanged = original != nil && current?.digest == original
                     if unchanged && !duplicate {
