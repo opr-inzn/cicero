@@ -186,7 +186,7 @@ import CiceroCore
     private func find(_ model: AppModel, quick: Bool) async {
         generation += 1
         let ticket = generation
-        if model.syncOn { manual = nil; remote = nil; chosen = false }
+        if model.syncOn { chosen = false }
         let current = model.data.fontLibrary?.url
         let recorded = !model.syncOn && UserDefaults.standard.bool(forKey: "sync.hasRecord")
         let manual = manual, on = model.syncOn, selected = chosen ? selected : nil
@@ -205,13 +205,14 @@ import CiceroCore
             let server = !localBase && recorded ? current : nil
             let current = localBase ? current : nil
             let resume = recorded && current.map(SyncPlace.hasMarker) == true
-            let services = SyncPlace.services()
+            let services = SyncPlace.services(containing: on ? base : nil)
             var roots = services
             if let manual, remote == nil, Reachability.isOnLocalDisk(manual.url.path) { roots.insert(manual, at: 0) }
             if let selected, selected.library, remote == nil { roots.insert(selected.place, at: 0) }
             if let current {
                 let parent = current.deletingLastPathComponent()
-                if on, parent.path != NSHomeDirectory(), parent.path != "/", parent.path != "/Volumes" {
+                let home = NSHomeDirectory()
+                if on, !["/", "/Volumes", home, home + "/Library", home + "/Library/CloudStorage", home + "/Library/Mobile Documents"].contains(parent.path) {
                     roots.append(SyncPlace(name: SyncPlace.providerName(for: parent.path) ?? parent.lastPathComponent, url: parent))
                 }
                 if !on && !resume { roots.append(SyncPlace(name: SyncPlace.providerName(for: current.path) ?? current.lastPathComponent, url: current)) }
@@ -232,6 +233,9 @@ import CiceroCore
             if resume, let current { add(SyncPlace(name: SyncPlace.providerName(for: current.path) ?? current.lastPathComponent, url: current), library: false) }
             for place in found where place.url.resolvingSymlinksInPath().path != currentPath || !on && !resume {
                 add(place, library: true)
+            }
+            if on, let remote, remote.library, remote.id != base.path, !list.contains(where: { $0.id == remote.id }) {
+                list.append(remote)
             }
             if !on {
                 if list.isEmpty || resume {

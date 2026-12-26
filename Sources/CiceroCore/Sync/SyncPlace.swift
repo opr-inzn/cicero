@@ -107,11 +107,22 @@ public struct SyncPlace: Hashable, Sendable {
         }
     }
 
-    public static func services(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [Self] {
+    public static func services(home: URL = FileManager.default.homeDirectoryForCurrentUser, containing library: URL? = nil) -> [Self] {
+        let drive = home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true)
+        let storage = home.appendingPathComponent("Library/CloudStorage", isDirectory: true)
+        let dropbox = home.appendingPathComponent("Dropbox", isDirectory: true)
+        let providers: [URL]
+        if let library {
+            let path = library.standardizedFileURL.path + "/"
+            if path.hasPrefix(storage.path + "/"), let account = accountFolder(path) {
+                providers = [storage.appendingPathComponent(account, isDirectory: true)]
+            } else {
+                providers = [drive, dropbox].filter { path.hasPrefix($0.path + "/") }
+            }
+        } else {
+            providers = [drive] + directories(storage) + [dropbox]
+        }
         var places: [Self] = []
-        let drive = home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
-        if directory(drive) { places.append(Self(name: String(localized: "iCloud Drive"), url: drive)) }
-        let providers = directories(home.appendingPathComponent("Library/CloudStorage")) + [home.appendingPathComponent("Dropbox")]
         for url in providers where directory(url) {
             let folder = url.lastPathComponent
             let name = providerName(for: url.path) ?? folder
