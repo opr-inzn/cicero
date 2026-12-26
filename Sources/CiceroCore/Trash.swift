@@ -27,7 +27,7 @@ public enum Trash {
                   ActivationEngine.cloudService(syncing: url.deletingLastPathComponent()) == nil,
                   SyncPlace.providerName(for: url.path) == nil else { throw error }
             guard lacksTrash(url), (try? fm.temporaryDirectory.resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal) == true else { throw error }
-            do { return try localCopy(url, in: fm.temporaryDirectory, trash: nativeMove) }
+            do { return try localCopy(url, in: fm.temporaryDirectory, support: Locations.standard.support, trash: nativeMove) }
             catch { throw CocoaError(.fileWriteUnknown, userInfo: [NSUnderlyingErrorKey: error]) }
         }
     }
@@ -38,7 +38,7 @@ public enum Trash {
             return false
         } catch let error as CocoaError where error.code == .featureUnsupported {
             guard let cause = error.userInfo[NSUnderlyingErrorKey] as? NSError else { return true }
-            return cause.domain == NSPOSIXErrorDomain && cause.code == ENOENT
+            return cause.domain == NSPOSIXErrorDomain && cause.code == ENOENT || cause.domain == NSOSStatusErrorDomain && cause.code == -120
         } catch { return false }
     }
 
@@ -57,13 +57,28 @@ public enum Trash {
     private static func writable(_ url: URL) -> Bool {
         let parent = url.deletingLastPathComponent().path
         var file = stat(), folder = stat()
-        return lstat(url.path, &file) == 0 && file.st_mode & S_IFMT == S_IFREG && file.st_mode & 0o222 != 0
-            && file.st_flags & UInt32(UF_IMMUTABLE | SF_IMMUTABLE | UF_APPEND | SF_APPEND | SF_DATALESS) == 0
-            && stat(parent, &folder) == 0 && folder.st_mode & 0o222 != 0
-            && access(url.path, R_OK | W_OK) == 0 && access(parent, W_OK | X_OK) == 0
+        let locked = UInt32(UF_IMMUTABLE | SF_IMMUTABLE | UF_APPEND | SF_APPEND)
+        return lstat(url.path, &file) == 0 && file.st_mode & S_IFMT == S_IFREG
+            && file.st_flags & (locked | UInt32(SF_DATALESS)) == 0
+            && stat(parent, &folder) == 0 && folder.st_mode & 0o222 != 0 && folder.st_flags & locked == 0
+            && access(url.path, R_OK) == 0 && access(parent, W_OK | X_OK) == 0
     }
 
-    static func localCopy(_ url: URL, in temporary: URL, copy: (URL, URL) throws -> Void = FileManager.default.copyItem(at:to:),
+    enum Step: String {
+        case staging, ready, copied, trashed, noted, hidden, verified, removed, published
+    }
+
+    struct Interruption: Error {}
+
+    static func exclusive(_ source: URL, _ destination: URL) throws {
+        guard renamex_np(source.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+    }
+
+    static func localCopy(_ url: URL, in temporary: URL, support: URL? = nil,
+                          checkpoint: (Step) throws -> Void = { _ in },
+                          copy: (URL, URL) throws -> Void = FileManager.default.copyItem(at:to:),
                           trash: (URL) throws -> URL?) throws -> URL {
         let fm = FileManager.default
         guard writable(url), let original = SharedFontStamp(url.path) else { throw CocoaError(.fileReadUnknown) }
@@ -71,24 +86,98 @@ public enum Trash {
         try fm.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? fm.removeItem(at: folder) }
         let staged = folder.appendingPathComponent(url.lastPathComponent, isDirectory: false)
+        var source = stat()
+        guard lstat(url.path, &source) == 0 else { throw CocoaError(.fileReadUnknown) }
         try copy(url, staged)
+        try checkpoint(.copied)
         let fd = open(staged.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
         guard fd >= 0 else { throw CocoaError(.fileReadUnknown) }
         defer { close(fd) }
         var info = stat()
         guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1,
-              fchflags(fd, info.st_flags & ~UInt32(UF_IMMUTABLE | UF_APPEND)) == 0, fchmod(fd, 0o600) == 0, fsync(fd) == 0,
+              fchflags(fd, info.st_flags & ~UInt32(UF_IMMUTABLE | UF_APPEND)) == 0, fchmod(fd, source.st_mode & 0o777) == 0, fsync(fd) == 0,
               SharedFontStamp(staged.path) == original, SharedFontStamp.Attributes(url.path) == original.attributes,
               writable(url) else { throw CocoaError(.fileWriteUnknown) }
-        // Never unlink the shared file without a verified copy at the actual name returned by the Trash.
-        guard let location = try trash(staged), let saved = SharedFontStamp(location.path),
-              saved == original, saved.size == original.size,
-              saved.attributes.volume != Int64(info.st_dev) || saved.attributes.inode == info.st_ino,
-              let current = SharedFontStamp(url.path), current == original, current.attributes == original.attributes,
-              writable(url), SharedFontStamp.Attributes(location.path) == saved.attributes,
-              SharedFontStamp.Attributes(url.path) == original.attributes else { throw CocoaError(.fileWriteUnknown) }
-        guard unlink(url.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        return location
+        guard let location = try trash(staged) else { throw CocoaError(.fileWriteUnknown) }
+        try checkpoint(.trashed)
+        let savedFD = open(location.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard savedFD >= 0 else { throw CocoaError(.fileReadUnknown) }
+        defer { close(savedFD) }
+        var actual = stat()
+        guard fstat(savedFD, &actual) == 0, actual.st_mode & S_IFMT == S_IFREG,
+              fcntl(savedFD, F_FULLFSYNC) == 0, let saved = SharedFontStamp(location.path),
+              saved == original, saved.attributes.inode == actual.st_ino, saved.attributes.volume == Int64(actual.st_dev),
+              actual.st_dev != info.st_dev || actual.st_ino == info.st_ino,
+              writable(url), SharedFontStamp.Attributes(url.path) == original.attributes else { throw CocoaError(.fileWriteUnknown) }
+        let receipt = HeldFile(original: url.path)
+        let note = try receipt.save(in: support ?? folder)
+        defer { close(note.fd) }
+        do {
+            try checkpoint(.noted)
+            try exclusive(url, receipt.hidden)
+            try checkpoint(.hidden)
+            // A different Mac can replace the visible name even between the last check and the rename.
+            guard let held = SharedFontStamp(receipt.hidden.path), held == original,
+                  held.attributes.volume == original.attributes.volume, held.attributes.inode == original.attributes.inode,
+                  held.attributes.modified == original.attributes.modified else { throw CocoaError(.fileWriteUnknown) }
+            try checkpoint(.verified)
+            guard SharedFontStamp.Attributes(location.path) == saved.attributes,
+                  SharedFontStamp.Attributes(receipt.hidden.path) == held.attributes,
+                  unlink(receipt.hidden.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+            try checkpoint(.removed)
+            try? fm.removeItem(at: note.url)
+            return location
+        } catch {
+            if !(error is Interruption) { receipt.recover(note.url, allowAnotherName: false) }
+            throw error
+        }
+    }
+
+    private struct HeldFile: Codable {
+        var original: String
+        var token = UUID()
+
+        var hidden: URL {
+            URL(fileURLWithPath: original).deletingLastPathComponent().appendingPathComponent(".cicero-held-" + token.uuidString)
+        }
+
+        func save(in support: URL) throws -> (url: URL, fd: Int32) {
+            let folder = support.appendingPathComponent("Held Fonts", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let note = folder.appendingPathComponent(token.uuidString + ".json")
+            let fd = open(note.path, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC | O_EXLOCK, 0o600)
+            guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
+            guard let data = try? JSONEncoder().encode(self), UserDataStore.writeAll(data, to: fd),
+                  UserDataStore.syncDescriptor(fd), UserDataStore.syncDirectory(folder) else {
+                close(fd)
+                try? FileManager.default.removeItem(at: note)
+                throw CocoaError(.fileWriteUnknown)
+            }
+            return (note, fd)
+        }
+
+        func recover(_ note: URL, allowAnotherName: Bool) {
+            let parent = hidden.deletingLastPathComponent()
+            guard ActivationEngine.diskIsThere(original), FolderAvailability.of(parent.path) == nil else { return }
+            if !ActivationEngine.isAbsent(hidden.path) {
+                let target = allowAnotherName ? ActivationEngine.uniqueURL(for: (original as NSString).lastPathComponent, in: parent)
+                    : URL(fileURLWithPath: original)
+                guard (try? Trash.exclusive(hidden, target)) != nil else { return }
+            }
+            try? FileManager.default.removeItem(at: note)
+        }
+    }
+
+    static func recover(in support: URL) {
+        let folder = support.appendingPathComponent("Held Fonts", isDirectory: true)
+        for note in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
+            let fd = open(note.path, O_RDONLY | O_NOFOLLOW | O_EXLOCK | O_NONBLOCK | O_CLOEXEC)
+            guard fd >= 0 else { continue }
+            defer { close(fd) }
+            guard let data = try? Data(contentsOf: note), let receipt = try? JSONDecoder().decode(HeldFile.self, from: data),
+                  note.lastPathComponent == receipt.token.uuidString + ".json" else { continue }
+            receipt.recover(note, allowAnotherName: true)
+        }
     }
 
     public static func isCloudItem(_ url: URL) -> Bool {

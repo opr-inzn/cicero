@@ -694,6 +694,7 @@ extension ActivationEngine {
 
     public func recoverStagingLeftovers() {
         recoverTransferStages()
+        Trash.recover(in: locations.support)
         finishReplacing()
         removeHalfCopiesOfMoves()
         let fm = FileManager.default
