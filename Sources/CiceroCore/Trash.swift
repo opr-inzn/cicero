@@ -180,6 +180,37 @@ public enum Trash {
         }
     }
 
+    static func restore(_ source: URL, to destination: URL) throws {
+        var file = stat(), parent = stat()
+        guard lstat(source.path, &file) == 0, stat(destination.deletingLastPathComponent().path, &parent) == 0 else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        if file.st_dev == parent.st_dev {
+            try exclusive(source, destination)
+        } else {
+            try copyBack(source, to: destination)
+        }
+    }
+
+    static func copyBack(_ source: URL, to destination: URL,
+                         copy: (URL, URL) throws -> Void = FileManager.default.copyItem(at:to:),
+                         checkpoint: (Step) throws -> Void = { _ in }) throws {
+        guard let original = SharedFontStamp(source.path) else { throw CocoaError(.fileReadUnknown) }
+        let parent = destination.deletingLastPathComponent()
+        let stage = parent.appendingPathComponent(".cicero-return-" + UUID().uuidString)
+        defer { unlink(stage.path) }
+        try copy(source, stage)
+        try checkpoint(.copied)
+        guard UserDataStore.syncToDisk(stage), let staged = SharedFontStamp(stage.path), staged == original,
+              SharedFontStamp.Attributes(source.path) == original.attributes else { throw CocoaError(.fileWriteUnknown) }
+        try checkpoint(.verified)
+        guard SharedFontStamp.Attributes(stage.path) == staged.attributes else { throw CocoaError(.fileWriteUnknown) }
+        try exclusive(stage, destination)
+        try checkpoint(.published)
+        guard SharedFontStamp(destination.path) == original else { throw CocoaError(.fileWriteUnknown) }
+        if SharedFontStamp.Attributes(source.path) == original.attributes { unlink(source.path) }
+    }
+
     public static func isCloudItem(_ url: URL) -> Bool {
         let standardized = url.standardizedFileURL
         // trashItem moves a link itself, not its target, so only the folders above the item are resolved.

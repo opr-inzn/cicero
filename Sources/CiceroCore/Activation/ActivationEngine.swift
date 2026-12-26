@@ -1196,7 +1196,7 @@ public struct ActivationEngine: Sendable {
             }
             do {
                 try fm.createDirectory(at: Self.url(path).deletingLastPathComponent(), withIntermediateDirectories: true)
-                try fm.moveItem(at: Self.url(location), to: Self.url(path))
+                try Trash.restore(Self.url(location), to: Self.url(path))
                 back.append(path)
             } catch {
                 problems[path] = .failed
