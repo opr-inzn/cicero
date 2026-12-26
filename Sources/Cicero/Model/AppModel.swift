@@ -1822,6 +1822,10 @@ final class AppModel {
 
     static let undoTime = Duration.seconds(6)
 
+    static func readingTime(_ message: String) -> Duration {
+        .seconds(min(Double(message.count) / 20, 15))
+    }
+
     func reportActive(_ changes: [ActiveFont.Match], root: String, library: UUID) {
         if remoteLibrary != library || remoteRoot != root { remoteChanges.removeAll() }
         remoteRoot = root
@@ -1897,15 +1901,17 @@ final class AppModel {
         toastUndo = undo
         toastTask?.cancel()
         toastTask = Task { [weak self] in
+            let reading = Self.readingTime(message)
             if remote {
-                try? await Task.sleep(for: .seconds(3))
+                let protectedTime = max(Duration.seconds(3), reading)
+                try? await Task.sleep(for: protectedTime)
                 guard !Task.isCancelled, let self else { return }
                 self.protectingToast = false
-                if self.heldToasts.isEmpty && (self.remoteChanges.isEmpty || !NSApp.isActive) {
-                    try? await Task.sleep(for: .seconds(3))
+                if protectedTime < Self.undoTime, self.heldToasts.isEmpty && (self.remoteChanges.isEmpty || !NSApp.isActive) {
+                    try? await Task.sleep(for: Self.undoTime - protectedTime)
                 }
             } else {
-                try? await Task.sleep(for: undo == nil ? .seconds(3) : Self.undoTime)
+                try? await Task.sleep(for: max(undo == nil ? .seconds(3) : Self.undoTime, reading))
             }
             guard !Task.isCancelled, let self else { return }
             self.toast = nil
