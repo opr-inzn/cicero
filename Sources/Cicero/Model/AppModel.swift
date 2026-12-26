@@ -1319,6 +1319,12 @@ final class AppModel {
         }
         let returned = unavailableOfficeSources.subtracting(new.unavailableOfficeSources)
         unavailableOfficeSources = new.unavailableOfficeSources
+        var previews = [String: String]()
+        for path in unavailableOfficeSources where new.activePaths.contains(path) {
+            previews[path] = data.records.office[path]?.path
+        }
+        let switched = FontLoader.shared.setOfficePreviews(previews)
+        forgetPageContents(switched)
         if !sync.removing, !store.isReadOnly, !data.records.office.isEmpty {
             let returnedOff = returned.filter { data.records.office[$0] != nil && !data.records.inPlace.contains($0) }
             let refreshActive: Set<String> = libraryShared ? [] : new.copiesToRefresh(records: data.records, returned: returned)
@@ -1333,7 +1339,7 @@ final class AppModel {
                 }
             }
         }
-        guard first || rebuilding || new.fingerprint != library.fingerprint else { return endScan(id) }
+        guard first || rebuilding || !switched.isEmpty || new.fingerprint != library.fingerprint else { return endScan(id) }
         if first, !rebuilding, new.hasSameSnapshot(as: library) {
             library = new
             endScan(id)
@@ -1375,7 +1381,7 @@ final class AppModel {
         FontLoader.shared.prefetch(visibleFamilies.prefix(Self.readAheadFirst).map(\.regular.face))
         if !first, !rebuilding, let batch = sharedBatch, batch.paths.count >= 100 {
             measurementsDeferred = true
-        } else if first || rebuilding || !new.changedPaths.isEmpty
+        } else if first || rebuilding || !switched.isEmpty || !new.changedPaths.isEmpty
             || !previous.families.elementsEqual(new.families, by: { $0.isIdentical(to: $1) || $0.regular.face.id == $1.regular.face.id }) {
             updateCoverage()
         } else {
@@ -1500,6 +1506,11 @@ final class AppModel {
 
     private func forgetPreviews(_ paths: Set<String>, redraw: Bool? = nil) {
         FontLoader.shared.invalidate(paths: paths, redraw: redraw)
+        forgetPageContents(paths)
+    }
+
+    private func forgetPageContents(_ paths: Set<String>) {
+        guard !paths.isEmpty else { return }
         pageContents.forget(paths: paths)
         pageFeatures.forget(paths: paths)
         FeatureSampleStore.shared.forget(paths: paths)

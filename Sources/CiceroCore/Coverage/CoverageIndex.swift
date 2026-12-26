@@ -145,6 +145,10 @@ public final class CoverageIndex: Sendable {
 
     public func coverage(computing face: FontFace) async -> FaceCoverage {
         _ = loadIfNeeded()
+        let source = FontLoader.shared.previewPath(face.path)
+        if source != face.path {
+            return await Task.detached(priority: .userInitiated) { self.compute(face.at(source)) }.value
+        }
         let stamp = CoverageStamp.of(path: face.path)
         let (entry, generation) = state.withLock { ($0.entries[face.id], $0.generation) }
         if let entry, entry.stamp == stamp {

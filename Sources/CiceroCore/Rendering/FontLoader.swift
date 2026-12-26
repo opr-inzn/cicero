@@ -43,6 +43,7 @@ public final class FontLoader: Sendable, Observable {
         var descriptors: [String: FileDescriptors] = [:]
         var lastUse: [String: Int] = [:]
         var clock = 0
+        var office: [String: String] = [:]
         var failed: Set<String> = []
         var pending: Set<String> = []
         var queue: [String] = []
@@ -81,6 +82,23 @@ public final class FontLoader: Sendable, Observable {
     }
 
     public init() {}
+
+    @discardableResult
+    public func setOfficePreviews(_ copies: [String: String]) -> Set<String> {
+        let changed = state.withLock { state in
+            let paths = Set(state.office.keys).union(copies.keys).filter { state.office[$0] != copies[$0] }
+            state.office = copies
+            return paths
+        }
+        guard !changed.isEmpty else { return [] }
+        invalidate(paths: changed, redraw: false)
+        recovery.withMutation(of: self, keyPath: \.failedPaths) {}
+        return changed
+    }
+
+    func previewPath(_ path: String) -> String {
+        state.withLock { $0.office[path] ?? path }
+    }
 
     public func font(_ face: FontFace, size: CGFloat, weight: Double? = nil, variations: [String: Double] = [:],
                      features: [FeatureSetting] = [], cached: Bool = true) -> CTFont {
@@ -225,9 +243,9 @@ public final class FontLoader: Sendable, Observable {
             return path
         }) {
             guard let generation = state.withLock({ $0.pending.contains(path) ? $0.generations[path] ?? 0 : nil }) else { continue }
-            Self.readAhead(path)
-            let descriptors = FileDescriptors(FontFiles.descriptors(at: path))
-            let keeps = !descriptors.list.isEmpty || Reachability.canReadFile(path)
+            Self.readAhead(previewPath(path))
+            let descriptors = FileDescriptors(FontFiles.descriptors(at: previewPath(path)))
+            let keeps = !descriptors.list.isEmpty || Reachability.canReadFile(previewPath(path))
             state.withLock { state in
                 guard state.generations[path] ?? 0 == generation, state.pending.remove(path) != nil else { return }
                 if keeps { state.keep(descriptors, for: path) }
@@ -253,7 +271,7 @@ public final class FontLoader: Sendable, Observable {
     private static let mostReadAhead: Int64 = 32 << 20
 
     func descriptors(at path: String) -> [CTFontDescriptor] {
-        state.withLock { $0.descriptors[path] }?.list ?? FontFiles.descriptors(at: path)
+        state.withLock { $0.descriptors[path] }?.list ?? FontFiles.descriptors(at: previewPath(path))
     }
 
     public var failedPaths: Set<String> { state.withLock { $0.failed } }
@@ -291,14 +309,16 @@ public final class FontLoader: Sendable, Observable {
     }
 
     public func wouldWait(for path: String) -> Bool {
-        !hasDescriptors(for: path) && (failedPaths.contains(path) || !Reachability.isOnLocalDisk(path) || Reachability.isOnlineOnly(path))
+        if hasDescriptors(for: path) { return false }
+        let source = previewPath(path)
+        return failedPaths.contains(path) || !Reachability.isOnLocalDisk(source) || Reachability.isOnlineOnly(source)
     }
 
     public func read(_ path: String) async {
         guard !hasDescriptors(for: path) else { return }
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async { [self] in
-                Self.readAhead(path)
+                Self.readAhead(previewPath(path))
                 _ = fileDescriptors(at: path)
                 continuation.resume()
             }
@@ -379,9 +399,9 @@ public final class FontLoader: Sendable, Observable {
             state.loading[path, default: 0] += 1
             return state.generations[path] ?? 0
         }
-        let descriptors = FileDescriptors(FontFiles.descriptors(at: path))
+        let descriptors = FileDescriptors(FontFiles.descriptors(at: previewPath(path)))
         // A file a cloud service took off the Mac reads as empty, which kept would stay after the file comes back.
-        let keeps = !descriptors.list.isEmpty || Reachability.canReadFile(path)
+        let keeps = !descriptors.list.isEmpty || Reachability.canReadFile(previewPath(path))
         state.withLock { state in
             if let count = state.loading[path] {
                 if count <= 1 { state.loading[path] = nil } else { state.loading[path] = count - 1 }
