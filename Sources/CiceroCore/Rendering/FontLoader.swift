@@ -258,14 +258,32 @@ public final class FontLoader: Sendable, Observable {
 
     public var failedPaths: Set<String> { state.withLock { $0.failed } }
 
+    private let previewSearch = SyncSearch<Set<String>>()
+
     public func returnedFiles(in root: String) async -> Set<String> {
         let paths = failedPaths
         guard !paths.isEmpty else { return [] }
-        return await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .utility).async {
-                continuation.resume(returning: paths.filter { $0.hasPrefix(root + "/") && Reachability.canReadFile($0) })
+        return await previewSearch.read(root) {
+            let prefix = root == "/" ? root : root + "/"
+            let candidates = paths.filter { $0.hasPrefix(prefix) && !$0.contains("/../") }
+            let deadline = ContinuousClock.now + .seconds(4)
+            guard !candidates.isEmpty, FolderAvailability.of(root) == nil else { return [] }
+            return Self.probe(candidates, until: deadline, status: Reachability.fileStatus)
+        } ?? []
+    }
+
+    static func probe(_ paths: some Sequence<String>, until deadline: ContinuousClock.Instant,
+                      status: (String) -> Reachability.FileStatus) -> Set<String> {
+        var recovered = Set<String>()
+        for path in paths {
+            guard ContinuousClock.now < deadline else { break }
+            switch status(path) {
+            case .readable: recovered.insert(path)
+            case .missing: continue
+            case .unavailable: return recovered
             }
         }
+        return recovered
     }
 
     public func hasDescriptors(for path: String) -> Bool {

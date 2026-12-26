@@ -250,13 +250,27 @@ public enum Reachability {
     }
 
     static func canReadFile(_ path: String) -> Bool {
+        fileStatus(path) == .readable
+    }
+
+    enum FileStatus {
+        case readable, missing, unavailable
+    }
+
+    static func fileStatus(_ path: String) -> FileStatus {
+        func failure(_ code: Int32) -> FileStatus {
+            code == ENOENT || code == ENOTDIR ? .missing : .unavailable
+        }
         var info = stat()
-        guard stat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, !dataless(path, flags: info.st_flags) else { return false }
+        guard stat(path, &info) == 0 else { return failure(errno) }
+        guard info.st_mode & S_IFMT == S_IFREG, !dataless(path, flags: info.st_flags) else { return .missing }
         let fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
-        guard fd >= 0 else { return false }
+        guard fd >= 0 else { return failure(errno) }
         defer { close(fd) }
         var byte: UInt8 = 0
-        return pread(fd, &byte, 1, 0) == (info.st_size == 0 ? 0 : 1)
+        let count = pread(fd, &byte, 1, 0)
+        guard count >= 0 else { return failure(errno) }
+        return count == (info.st_size == 0 ? 0 : 1) ? .readable : .missing
     }
 
     public static func isOnlineOnly(_ path: String) -> Bool {
