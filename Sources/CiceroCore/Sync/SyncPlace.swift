@@ -97,6 +97,10 @@ public struct SyncPlace: Hashable, Sendable {
         return answer
     }
 
+    public static func isOnVolume(_ volume: String, library: String) -> Bool {
+        library == volume || library.hasPrefix(volume + "/")
+    }
+
     public static func libraryTitle(_ path: String) -> String {
         if let service = providerName(for: path) { return service }
         let folder = URL(fileURLWithPath: path, isDirectory: true)

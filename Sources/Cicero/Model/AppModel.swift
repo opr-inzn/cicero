@@ -178,6 +178,7 @@ final class AppModel {
     var librarySettingsAvailable: Bool { !store.isReadOnly && (appLock == nil || syncReady) }
     var awaitingPrivateLibrary: Bool { sync.removing && data.departure == nil }
     var syncReady: Bool { appLock != nil && !store.isReadOnly && !sync.removing && (sync.ready || syncOpening == nil) }
+    var unmountedLibrary: String?
     var syncOn: Bool { sync.on }
     var libraryShared: Bool { !sync.removing && data.fontLibrary != nil && sync.libraryShared }
     var sharedRoot: String? { libraryShared ? data.fontLibrary?.path : nil }
@@ -598,6 +599,23 @@ final class AppModel {
             Task { @MainActor in
                 guard let self, self.waitingForWindow else { return }
                 self.fetchSharedFonts()
+            }
+        }
+        for name in [NSWorkspace.didUnmountNotification, NSWorkspace.didMountNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                guard let volume = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
+                MainActor.assumeIsolated {
+                    guard let self, self.syncOn, let root = self.data.fontLibrary?.path,
+                          SyncPlace.isOnVolume(volume.path, library: root) else { return }
+                    if name == NSWorkspace.didUnmountNotification {
+                        self.unmountedLibrary = root
+                    } else {
+                        self.unmountedLibrary = nil
+                        self.scannedShared = false
+                        self.rescanQuietly()
+                        self.scheduleSync()
+                    }
+                }
             }
         }
         center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in

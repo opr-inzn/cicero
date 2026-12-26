@@ -13,7 +13,7 @@ extension SyncFlow.Indicator {
         case .waiting: String(localized: "Waiting to sync")
         case .upload:
             if let name = SyncPlace.providerName(for: path) { String(localized: "Waiting for \(name)") }
-            else { String(localized: "Waiting for upload") }
+            else { String(localized: "Waiting to sync") }
         case .problem: String(localized: "Check Sync")
         }
     }
@@ -24,6 +24,8 @@ extension AppModel: SyncHost {
         if sync.removalNotice { return .waiting }
         let state = sync.indicator(waiting: waitingForLibrary != nil)
         if syncOn, !failedRegistrations.isEmpty { return .problem }
+        if syncOn, state != .problem, let root = data.fontLibrary?.path,
+           unmountedLibrary == root || library.unavailableFolders[WatchedFolder.fontLibraryID] != nil { return .waiting }
         if syncOn, state != .problem, syncOptions.transferringShare { return .syncing }
         if syncOn, state == .synced || state == .waiting, let pending = data.pendingShare { return pending.paused ? .waiting : .syncing }
         if syncOn, state == .synced, !scannedShared || isShowingPart || !deferredReplacements.isEmpty { return .syncing }
@@ -503,6 +505,7 @@ extension AppModel: SyncHost {
         }
         defaults.set(root, forKey: "sync.downloadRoot")
         if recheckRoot != root {
+            unmountedLibrary = nil
             scannedShared = false
             pendingDownload = nil
             cancelSharedDownload()
