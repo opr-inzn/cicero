@@ -853,15 +853,9 @@ private struct SidebarRowMenu: View {
         return model.data.sets.first { $0.id == id }
     }
 
-    private func folderDestinations(_ rows: [SidebarRow]) -> [FontSet] {
-        let items = rows.map(\.item)
-        return model.allRows(for: .sets).compactMap { candidate -> FontSet? in
-            guard case .set(let id) = candidate.item,
-                  let set = model.data.sets.first(where: { $0.id == id }),
-                  model.canDropFolderItems(items, onto: .set(id))
-            else { return nil }
-            return set
-        }
+    private func folderDestinations(_ rows: [SidebarRow]) -> [(id: UUID, path: String)] {
+        let folders = model.allRows(for: .sets).compactMap { if case .set(let id) = $0.item { id } else { nil } }
+        return model.data.folderDestinations(for: rows.map(\.item), among: folders)
     }
 
     private func canMoveFolders(_ rows: [SidebarRow]) -> Bool {
@@ -879,8 +873,8 @@ private struct SidebarRowMenu: View {
                     Button("Top Level") { model.moveFolderItems(items, to: nil) }
                     if !destinations.isEmpty { Divider() }
                 }
-                ForEach(destinations) { dest in
-                    Button(model.data.path(ofSet: dest.id)) { model.moveFolderItems(items, to: dest.id) }
+                ForEach(destinations, id: \.id) { dest in
+                    Button(dest.path) { model.moveFolderItems(items, to: dest.id) }
                 }
             }
         }

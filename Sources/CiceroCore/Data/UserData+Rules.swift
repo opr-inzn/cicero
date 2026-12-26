@@ -206,6 +206,10 @@ extension UserData {
     public func ancestorIDs(ofSet id: UUID) -> [UUID] {
         var byID: [UUID: FontSet] = [:]
         for set in sets { byID[set.id] = set }
+        return Self.ancestorIDs(ofSet: id, in: byID)
+    }
+
+    private static func ancestorIDs(ofSet id: UUID, in byID: [UUID: FontSet]) -> [UUID] {
         var chain: [UUID] = []
         var seen: Set<UUID> = [id]
         var current = byID[id]?.parentID
@@ -255,6 +259,31 @@ extension UserData {
               sets.first(where: { $0.id == parentID })?.apps.isEmpty == true else { return false }
         let above = ancestorIDs(ofSet: parentID)
         return !above.contains(id) && above.count + 1 + levels(inSet: id) <= Self.folderLevels
+    }
+
+    public func folderDestinations(for items: [SidebarItem], among folders: [UUID]) -> [(id: UUID, path: String)] {
+        let byID = Dictionary(sets.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var moving = Set<UUID>(), parents = Set<UUID?>(), levels = 1
+        for item in items {
+            switch item {
+            case .set(let id):
+                guard let set = byID[id], set.apps.isEmpty else { return [] }
+                moving.insert(id)
+                parents.insert(set.parentID)
+                levels = max(levels, self.levels(inSet: id))
+            case .smartSet(let id):
+                guard let smart = smartSets.first(where: { $0.id == id }) else { return [] }
+                parents.insert(smart.parentID)
+            default:
+                return []
+            }
+        }
+        return folders.compactMap { id in
+            guard let set = byID[id], set.apps.isEmpty, !moving.contains(id), parents.contains(where: { $0 != id }) else { return nil }
+            let above = Self.ancestorIDs(ofSet: id, in: byID)
+            guard moving.isDisjoint(with: above), above.count + 1 + levels <= Self.folderLevels else { return nil }
+            return (id, (above.compactMap { byID[$0]?.name } + [set.name]).joined(separator: " / "))
+        }
     }
 
     public mutating func moveSets(_ ids: Set<UUID>, to parentID: UUID?) {
