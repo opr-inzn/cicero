@@ -1630,6 +1630,12 @@ public struct ActivationEngine: Sendable {
         return message("Activated", "activate", succeeded: done.count, failed: undone.count, done: names(of: faces, in: done), undone: names(of: faces, in: undone))
     }
 
+    public static func undoMessage(activated: Bool, deactivated: Bool, name: String?) -> String {
+        if activated && deactivated { return String(localized: "Some fonts were activated and others deactivated.") }
+        return activated ? message("Activated", "activate", succeeded: 1, failed: 0, done: name)
+            : message("Deactivated", "deactivate", succeeded: 1, failed: 0, done: name)
+    }
+
     static func message(_ past: String, _ verb: String, succeeded: Int, failed: Int,
                         done: @autoclosure () -> String? = nil, undone: @autoclosure () -> String? = nil) -> String {
         let total = succeeded + failed

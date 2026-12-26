@@ -513,7 +513,10 @@ extension AppModel {
         afterDownloading((app + on + untilQuit).map(\.face.path), to: .turnOn) { [self] in
             let operations = (off.isEmpty ? [] : [expectDeactivated(off).operation])
                 + [(app, SwitchPosition.app), (on + untilQuit, .on)].filter { !$0.0.isEmpty }.map { expect($0.0, at: $0.1) }
-            let named = found.map(\.current)
+            let reactivating = forApps.union(untilQuit.map(\.face.postScriptName))
+            let activating = !on.isEmpty || !reactivating.isEmpty
+            let deactivating = (off + app).contains { !reactivating.contains($0.face.postScriptName) }
+            let named = found.filter { !EarlierState($0.old).matches($0.current) }.map(\.current)
             enqueue { model in
                 var failed: [String] = []
                 var failure: String?
@@ -571,7 +574,8 @@ extension AppModel {
                     model.data.records = res.records
                     take(res)
                 }
-                let message = failure ?? [FontNames.describe(named).map { String(localized: "\($0) restored") } ?? String(localized: "Fonts restored"), kept].compactMap { $0 }.joined(separator: ". ")
+                let change = ActivationEngine.undoMessage(activated: activating, deactivated: deactivating, name: FontNames.describe(named))
+                let message = failure ?? [change, kept].compactMap { $0 }.joined(separator: change.hasSuffix(".") ? " " : ". ")
                 model.finish(ActivationResult(records: model.data.records, succeeded: 0, failed: failed, message: message), operations: operations)
                 model.appSets.allow(forApps)
             }
