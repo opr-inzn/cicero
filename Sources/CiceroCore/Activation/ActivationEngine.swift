@@ -529,7 +529,7 @@ public struct TrashPlan: Sendable, Identifiable {
 public struct ActivationEngine: Sendable {
     let locations: Locations
     let registrar: any FontRegistrar
-    public var trash: @Sendable (URL) throws -> URL? = { try Trash.move($0) }
+    public var trash: @Sendable (URL) throws -> URL?
     public var trashAsAdministrator: @Sendable ([URL]) async -> Set<String> = { await AdministratorTrash.move($0) }
     public var fontLibrary: URL?
     public var syncing = false
@@ -557,6 +557,7 @@ public struct ActivationEngine: Sendable {
     var settleFileHook: (@Sendable (_ action: SettleFileAction, _ after: Bool) throws -> Void)?
 
     public init(locations: Locations, registrar: any FontRegistrar = CoreTextRegistrar()) {
+        trash = { try Trash.move($0, support: locations.support) }
         self.locations = locations
         self.registrar = registrar
     }

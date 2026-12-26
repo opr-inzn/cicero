@@ -192,11 +192,22 @@ extension ActivationEngine {
         var ready: Data?
         var trashed: String?
 
-        func save(_ note: URL) throws {
+        func save(_ note: URL, holding lock: inout Int32) throws {
             let data = try JSONEncoder().encode(self)
-            guard UserDataStore.writeAtomically(data, to: note, in: note.deletingLastPathComponent(), syncDirectory: true) else {
+            let folder = note.deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let temp = folder.appendingPathComponent("." + UUID().uuidString)
+            let fd = open(temp.path, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC | O_EXLOCK, 0o600)
+            guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
+            guard UserDataStore.writeAll(data, to: fd), UserDataStore.syncDescriptor(fd),
+                  rename(temp.path, note.path) == 0 else {
+                unlink(temp.path)
+                close(fd)
                 throw CocoaError(.fileWriteUnknown)
             }
+            if lock >= 0 { close(lock) }
+            lock = fd
+            guard UserDataStore.syncDirectory(folder) else { throw CocoaError(.fileWriteUnknown) }
         }
 
         func complete(_ note: URL) {
@@ -229,20 +240,22 @@ extension ActivationEngine {
               let incoming = SharedFontStamp(source.path) else { return nil }
         let staged = old.deletingLastPathComponent().appendingPathComponent(Self.replacementPrefix + UUID().uuidString, isDirectory: false)
         let note = replacingNotes.appendingPathComponent(UUID().uuidString + ".json", isDirectory: false)
+        var lock: Int32 = -1
+        defer { if lock >= 0 { close(lock) } }
         var change = Replacing(staged: staged.path, old: old.path, new: new.path, original: original.digest)
         do {
-            try change.save(note)
+            try change.save(note, holding: &lock)
             try checkpoint(.staging)
             try fm.copyItem(at: source, to: staged)
             Self.unlock(staged)
             guard UserDataStore.syncToDisk(staged), SharedFontStamp(staged.path) == incoming else { throw POSIXError(.EIO) }
             change.ready = incoming.digest
-            try change.save(note)
+            try change.save(note, holding: &lock)
             try checkpoint(.ready)
             guard SharedFontStamp.Attributes(old.path) == original.attributes else { throw POSIXError(.ESTALE) }
             let trashed = try trash(old)
             change.trashed = trashed?.path
-            try change.save(note)
+            try change.save(note, holding: &lock)
             try checkpoint(.trashed)
             guard Self.isAbsent(old.path), SharedFontStamp(staged.path) == incoming else { throw POSIXError(.ESTALE) }
             try Trash.exclusive(staged, new)
@@ -273,7 +286,13 @@ extension ActivationEngine {
         var changed = false
         for name in (try? fm.contentsOfDirectory(atPath: replacingNotes.path)) ?? [] where name.hasSuffix(".json") {
             let note = replacingNotes.appendingPathComponent(name, isDirectory: false)
-            guard let data = try? Data(contentsOf: note), let change = try? JSONDecoder().decode(Replacing.self, from: data),
+            let fd = open(note.path, O_RDONLY | O_NOFOLLOW | O_EXLOCK | O_NONBLOCK | O_CLOEXEC)
+            guard fd >= 0 else { continue }
+            defer { close(fd) }
+            var held = stat(), named = stat()
+            guard fstat(fd, &held) == 0, held.st_mode & S_IFMT == S_IFREG,
+                  lstat(note.path, &named) == 0, held.st_dev == named.st_dev, held.st_ino == named.st_ino,
+                  let data = try? Data(contentsOf: note), let change = try? JSONDecoder().decode(Replacing.self, from: data),
                   Self.diskIsThere(change.old), FolderAvailability.of((change.old as NSString).deletingLastPathComponent) == nil else { continue }
             if change.staged.isEmpty {
                 if change.rollback() {

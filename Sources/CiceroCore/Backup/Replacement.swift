@@ -40,7 +40,7 @@ struct ItemReplacement {
         staged = folder.appendingPathComponent(destination.lastPathComponent, isDirectory: false)
     }
 
-    func commit(trash: (URL) throws -> URL?) throws {
+    func commit(support: URL, trash: (URL) throws -> URL?) throws {
         // The replaced item goes to the Trash, never under the new one, and never when it is, or holds, something Cicero must keep.
         try Self.check(destination, keeping: kept, appFolders: appFolders)
         let fm = FileManager.default
@@ -58,10 +58,12 @@ struct ItemReplacement {
             guard font, let stamp = SharedFontStamp(saved.path) else { return nil }
             return ActivationEngine.Replacing(staged: "", old: destination.path, original: stamp.digest, trashed: saved.path)
         }
-        let note = Locations.standard.support.appendingPathComponent("Replacing/\(UUID().uuidString).json")
+        let note = support.appendingPathComponent("Replacing/\(UUID().uuidString).json")
+        var lock: Int32 = -1
+        defer { if lock >= 0 { close(lock) } }
         do {
             if let recovery {
-                try recovery.save(note)
+                try recovery.save(note, holding: &lock)
                 try Trash.exclusive(staged, destination)
                 try? fm.removeItem(at: note)
             } else {

@@ -111,11 +111,12 @@ public struct LibraryBackup: Sendable {
         }
     }
 
-    public var trash: @Sendable (URL) throws -> URL? = { try Trash.move($0) }
+    public var trash: @Sendable (URL) throws -> URL?
     private let locations: Locations
     private let home: URL
 
     public init(locations: Locations, home: URL = FileManager.default.homeDirectoryForCurrentUser) {
+        trash = { try Trash.move($0, support: locations.support) }
         self.locations = locations
         self.home = home
     }
@@ -234,7 +235,7 @@ public struct LibraryBackup: Sendable {
         progress(.compressing)
         try await Archive.zip(folder, to: replacement.staged)
         try Task.checkCancellation()
-        try replacement.commit(trash: trash)
+        try replacement.commit(support: locations.support, trash: trash)
         return manifest.fonts.count { $0.archivePath != nil }
     }
 

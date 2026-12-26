@@ -11,7 +11,7 @@ public enum Trash {
     }
 
     @discardableResult
-    public static func move(_ url: URL) throws -> URL? {
+    public static func move(_ url: URL, support: URL = Locations.standard.support) throws -> URL? {
         let cloud = isCloudItem(url)
         if cloud {
             // On macOS 26, trashItem asks fileproviderd, whose permission check fails and stays failed for the process unless a path check like this bookmark ran first.
@@ -28,7 +28,7 @@ public enum Trash {
                   ActivationEngine.cloudService(syncing: url.deletingLastPathComponent()) == nil,
                   SyncPlace.providerName(for: url.path) == nil else { throw error }
             guard lacksTrash(url), (try? fm.temporaryDirectory.resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal) == true else { throw error }
-            do { return try localCopy(url, in: fm.temporaryDirectory, support: Locations.standard.support, trash: nativeMove) }
+            do { return try localCopy(url, in: fm.temporaryDirectory, support: support, trash: nativeMove) }
             catch { throw CocoaError(.fileWriteUnknown, userInfo: [NSUnderlyingErrorKey: error]) }
         }
     }
