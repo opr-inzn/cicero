@@ -21,7 +21,7 @@ final class AppModel {
     @ObservationIgnored private var commandRequests: CommandRequests?
     @ObservationIgnored var showLibraryWindow: () -> Void = {}
     @ObservationIgnored var isStartingImport = false
-    @ObservationIgnored private(set) var lastEndedScan = 0
+    private(set) var lastEndedScan = 0
     @ObservationIgnored private var launchEngine: ActivationEngine
     @ObservationIgnored let languages: LanguageCatalog
     @ObservationIgnored let scriptSamples: ScriptSamples
@@ -166,6 +166,18 @@ final class AppModel {
     var syncEditors = Set<UUID>() { didSet { resumeSync() } }
     private var unavailableOfficeSources = Set<String>()
     var officeProgress: WorkProgress?
+    enum Addition {
+        case preparing, copying(Int, Int), activating, replacing, finishing
+    }
+
+    var checkingAdditions = 0
+    var addingFiles: Addition?
+    var additionStage: Addition? {
+        if let addingFiles { return addingFiles }
+        if checkingAdditions > 0 { return .preparing }
+        return awaitingScan.contains { $0.scan > lastEndedScan } ? .finishing : nil
+    }
+
     var copyProgress: WorkProgress?
     var copyingFonts = false
     var libraryCopy: Progress?
@@ -464,7 +476,7 @@ final class AppModel {
     // MARK: Opening files
 
     @ObservationIgnored var openQueue: (batches: [(urls: [URL], target: SidebarItem?)], task: Task<Void, Never>?) = ([], nil)
-    @ObservationIgnored var awaitingScan: [OpenedFiles] = []
+    var awaitingScan: [OpenedFiles] = []
 
     // MARK: Private
 

@@ -745,14 +745,16 @@ public struct ActivationEngine: Sendable {
                      undone: FontNames.describe(FontNames.fonts(inFiles: failed)))
     }
 
-    public func placeForInstall(_ paths: [String]) async -> (placed: [String: String], new: Set<String>, failed: [String]) {
+    public func placeForInstall(_ paths: [String], progress: (@MainActor @Sendable (Int, Int) -> Void)? = nil) async -> (placed: [String: String], new: Set<String>, failed: [String]) {
         var placed: [String: String] = [:], new = Set<String>(), failed: [String] = []
-        for path in Set(paths).sorted() {
+        let files = Set(paths).sorted()
+        for (index, path) in files.enumerated() {
             do {
                 let copy = try placeCopy(of: path, family: nil)
                 placed[path] = copy.destination
                 if copy.isNew { new.insert(copy.destination) }
             } catch { failed.append(path) }
+            await progress?(index + 1, files.count)
         }
         return (placed, new, failed)
     }

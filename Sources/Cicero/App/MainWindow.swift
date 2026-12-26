@@ -574,7 +574,7 @@ private struct ToastOverlay: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
                 .glass(in: .capsule)
-                .padding(.bottom, model.fileDownloads.isEmpty ? 24 : 64)
+                .padding(.bottom, model.fileDownloads.isEmpty && model.additionStage == nil ? 24 : 64)
                 .animation(nil, value: toast)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -782,8 +782,43 @@ private struct FileDrop: ViewModifier {
 private struct DownloadBar: View {
     @Environment(AppModel.self) private var model
 
+    @State private var showAddition = false
+
     var body: some View {
         let downloads = model.fileDownloads.filter { $0.key != model.quietDownload }.values
+        VStack(spacing: 0) {
+            if let stage = model.additionStage, showAddition {
+                VStack(spacing: 0) {
+                    Divider()
+                    HStack(spacing: 10) {
+                        switch stage {
+                        case .preparing: Text("Preparing fonts…")
+                        case .copying(let done, let total) where total > 1: Text("Copying \(done.plain) of \(total.plain) files…")
+                        case .copying: Text("Copying fonts…")
+                        case .activating: Text("Activating fonts…")
+                        case .replacing: Text("Replacing fonts…")
+                        case .finishing: Text("Finishing…")
+                        }
+                        Spacer()
+                        if case let .copying(done, total) = stage, total > 1 {
+                            ProgressView(value: Double(done), total: Double(total)).frame(width: 120)
+                        } else {
+                            ProgressView().controlSize(.small)
+                        }
+                    }
+                    .font(.callout)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                }
+                .background(.bar)
+            }
+        }
+        .task(id: model.additionStage != nil) {
+            showAddition = false
+            guard model.additionStage != nil else { return }
+            try? await Task.sleep(for: .milliseconds(350))
+            if !Task.isCancelled { showAddition = true }
+        }
         if !downloads.isEmpty {
             let done = downloads.reduce(0) { $0 + $1.files }, total = downloads.reduce(0) { $0 + $1.totalFiles }
             let bytes = downloads.reduce(0) { $0 + $1.bytes }, totalBytes = downloads.reduce(0) { $0 + $1.totalBytes }

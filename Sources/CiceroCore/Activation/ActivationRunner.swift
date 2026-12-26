@@ -544,11 +544,11 @@ extension ActivationRunner {
 
     @MainActor
     public static func install(_ paths: [String], moving: Bool, first: String? = nil, intent: ActiveIntent? = nil, store: UserDataStore, engine: ActivationEngine,
-                               current: () -> UserData, publish: (UserData) -> Void) async -> ActivationResult {
+                               progress: (@MainActor @Sendable (Int, Int) -> Void)? = nil, current: () -> UserData, publish: (UserData) -> Void) async -> ActivationResult {
         guard await store.prepareForActivation() else {
             return ActivationResult(records: current().records, succeeded: 0, failed: paths, message: String(localized: "Couldn’t back up the setup before installing fonts."))
         }
-        let placement = await engine.placeForInstall(paths)
+        let placement = await engine.placeForInstall(paths, progress: progress)
         let wishes = await UnsettledEntry.capture(Set(placement.placed.values), wantOn: true)
         var cleanup: [ActivationCleanup] = []
         for (source, path) in placement.placed {

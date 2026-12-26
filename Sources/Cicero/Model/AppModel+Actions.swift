@@ -187,7 +187,10 @@ extension AppModel {
     }
 
     func runWantedInstall(_ paths: [String], moving: Bool, first: String?, intent: ActiveIntent?) async -> ActivationResult {
-        await ActivationRunner.install(paths, moving: moving, first: first, intent: intent, store: store, engine: engine, current: { self.data }, publish: publishActivation)
+        await ActivationRunner.install(paths, moving: moving, first: first, intent: intent, store: store, engine: engine,
+                                       progress: { done, total in
+            self.addingFiles = done == total ? .activating : .copying(done, total)
+        }, current: { self.data }, publish: publishActivation)
     }
 
     func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil, automatic: Bool = false, reserved: ActiveIntent? = nil, added: AddedLocations? = nil) {

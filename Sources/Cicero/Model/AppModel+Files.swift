@@ -344,6 +344,8 @@ extension AppModel {
         // Duplicates are found by reading the files, and one online only reads as empty: it's down first unless it surely stays where it is.
         let reads = (method ?? data.installMethod) != .inPlace
         Task {
+            checkingAdditions += 1
+            defer { checkingAdditions -= 1 }
             if method == nil, data.installMethod == .ask, case let online = Set(await Task.detached { Reachability.onlineOnly(among: new) }.value.paths), !online.isEmpty {
                 let onDisk = new.filter { !online.contains($0) }, library = self.library
                 let found = onDisk.isEmpty ? [] : await Task.detached(priority: .userInitiated) {
@@ -458,11 +460,18 @@ extension AppModel {
             return
         }
         let intent = activeIntent
+        checkingAdditions += 1
         afterDownloading(installing + replacements.map(\.added), to: replacements.isEmpty ? .add : .replace,
-                         otherwise: { [self] in if !new.isEmpty { rescan() } }) { [self] in
+                         otherwise: { [self] in
+                             checkingAdditions -= 1
+                             if !new.isEmpty { rescan() }
+                         }) { [self] in
+            checkingAdditions -= 1
             let shown = Set(paths).subtracting(installing)
             enqueue { model in
                 guard !model.awaitingPrivateLibrary, originalRoot == model.data.fontLibrary?.path else { return model.sharingChanged() }
+                model.addingFiles = .preparing
+                defer { model.addingFiles = nil }
                 var first: String?
                 if !installing.isEmpty, location == nil {
                     guard let start = await model.prepareLibraryForImport(installing) else { return }
@@ -481,11 +490,13 @@ extension AppModel {
                 var replaced = replacements.map(\.old)
                 var copies: [String: String] = [:]
                 if !installing.isEmpty {
+                    model.addingFiles = .copying(0, location == nil ? Set(installing).count : 0)
                     let result = if let location {
                         await model.engine.place(installing, into: location.folder, named: location.name, moving: moveFiles, records: model.data.records)
                     } else {
                         await model.runWantedInstall(installing, moving: moveFiles, first: first, intent: intent)
                     }
+                    model.addingFiles = .finishing
                     if location != nil { model.data.records = result.records }
                     messages.append(result.message)
                     failed = Set(result.failed).union(result.retainedSources)
@@ -494,7 +505,9 @@ extension AppModel {
                 }
                 if !replacements.isEmpty {
                     guard await model.prepareActivation() else { return }
+                    model.addingFiles = .replacing
                     let result = await model.engine.replace(replacements, moving: moveFiles, records: model.data.records)
+                    model.addingFiles = .finishing
                     model.data.records = result.records
                     messages.append(result.message)
                     if model.syncOn {
