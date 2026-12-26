@@ -81,7 +81,7 @@ struct SyncSettings: View {
                         Text("Sync across Macs")
                         if let p = model.copyProgress {
                             if p.total > 0 {
-                                if model.copyingFonts { Text("Copying fonts: \(p.done.plain) of \(p.total.plain)") }
+                                if model.copyingFonts { Text("Copying fonts, \(p.done.plain) of \(p.total.plain)…") }
                                 else { Text("Downloading fonts: \(p.done.plain) of \(p.total.plain)") }
                                 ProgressView(value: Double(p.done), total: Double(p.total))
                             } else { ProgressView().controlSize(.small) }

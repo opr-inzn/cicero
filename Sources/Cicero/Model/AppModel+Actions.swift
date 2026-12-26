@@ -802,7 +802,7 @@ extension AppModel {
     func prepareLibraryForImport(_ files: [String], bulk: Bool = false, plan: ActivationEngine.CopyPlan? = nil,
                                  proposedFolder: URL? = nil) async -> ImportStart? {
         guard !awaitingPrivateLibrary else {
-            showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done"))
+            showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done."))
             return nil
         }
         var start = ImportStart(engine: incomingEngine, plan: plan)
@@ -816,7 +816,7 @@ extension AppModel {
         func canContinue() -> Bool {
             guard !Task.isCancelled else { return false }
             guard !syncBusy, data.fontLibrary == nil else {
-                showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done"))
+                showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done."))
                 return false
             }
             return true
@@ -899,7 +899,7 @@ extension AppModel {
         sync.busy = false
         if sync.retry { scheduleSync() }
         guard response == .alertFirstButtonReturn, syncOn, current == data.fontLibrary?.url else { return }
-        guard canStartSync else { return showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done")) }
+        guard canStartSync else { return showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done.")) }
         guard await finishShare(stopping: true) else { return }
         if !available { await runSync(.stop) }
         else if useDefault { await useLibraryFolder(destination, copy: true, turnOff: true, direct: true, settingsRevision: revision) }
@@ -937,7 +937,7 @@ extension AppModel {
             await enqueued { model in
                 guard await model.prepareActivation() else { return }
                 guard !model.syncOn, !model.syncBusy, model.job == nil, model.data.formerFontLibrary == former else {
-                    return model.showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done"))
+                    return model.showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done."))
                 }
                 let watched = model.data.scannedFolders().filter { $0.id != model.data.fontLibraryLocation?.id }
                 if let reason = ActivationEngine.refusal(forFontLibraryAt: url, current: nil, folders: watched, locations: locations) {

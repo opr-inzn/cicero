@@ -1710,7 +1710,7 @@ final class AppModel {
 
     var quitWaitMessage: String? {
         if let job { return job.waitMessage }
-        return isWorking ? String(localized: "Cicero is still changing fonts. Try again when it’s done") : nil
+        return isWorking ? String(localized: "Cicero is still changing fonts. Try again when it’s done.") : nil
     }
 
     func finishWork(within limit: Duration) async -> Bool {
