@@ -217,7 +217,7 @@ extension AppModel {
                 var undo = model.undo(restoring: named ?? shown, result: result, records: records, syncActive: !automatic)
                 if let added, !result.message.isEmpty, added.folders.allSatisfy({ folder in model.data.folders.contains { $0.id == folder.id } }) {
                     result.message = added.message.withFullStop + " " + result.message
-                    undo = added.undo
+                    undo = { _ in added.undo() }
                 }
                 model.finish(result, operation: operation, undo: undo)
             }
@@ -393,7 +393,7 @@ extension AppModel {
     }
 
     func toggle(_ family: Family) {
-        guard !isExpecting(family) else { return }
+        guard !supersedeUndo(family.faces), !isExpecting(family) else { return }
         let targets = targets(for: family).filter { !isExpecting($0) }
         if targets.count > 1 {
             return family.position == .on ? deactivate(targets) : activateByDefault(targets)
@@ -413,7 +413,7 @@ extension AppModel {
     }
 
     func toggle(_ face: LibraryFace, in family: Family) {
-        guard expectedFacePositions[face.id] == nil else { return }
+        guard !supersedeUndo([face]), expectedFacePositions[face.id] == nil else { return }
         let inShownLocation = !shownPlaces.isEmpty
         switch face.position {
         case .on: deactivate([face], inShownLocation: inShownLocation)
@@ -434,7 +434,7 @@ extension AppModel {
     }
 
     @discardableResult
-    func finish(_ result: ActivationResult, operation: Int? = nil, operations: [Int] = [], undo: (() -> Void)? = nil) -> Int {
+    func finish(_ result: ActivationResult, operation: Int? = nil, operations: [Int] = [], undo: ((Int) -> Void)? = nil) -> Int {
         var data = data
         let hadMoves = result.records.appFolderOrigins != data.records.appFolderOrigins
         data.records = result.records
@@ -448,13 +448,13 @@ extension AppModel {
                 if store.flush(durably: true) { AppFolderMoves.remove(recorded: recorded, support: support) }
             }
         }
-        if !result.message.isEmpty { showToast(result.message, undo: undo) }
         var except: Set<String> = [locations.userFonts.path, locations.allUsersFonts.path]
         except.formUnion(locations.allInactiveFolders.map(\.path))
         if hadMoves { except.formUnion(data.scannedFolders().filter { $0.appName != nil }.map(\.path)) }
         if let libraryFolder = data.fontLibrary?.path { except.insert(libraryFolder) }
         let scan = result.failed.isEmpty ? rescanFontd(except: except) : rescanQuietly()
         for operation in [operation].compactMap(\.self) + operations { settle(operation, after: scan) }
+        if !result.message.isEmpty { showToast(result.message, undo: undo.map { action in { action(scan) } }) }
         return scan
     }
 
@@ -480,16 +480,35 @@ extension AppModel {
         }
     }
 
-    func undo(restoring faces: [LibraryFace], result: ActivationResult, records: ActivationRecords, syncActive: Bool = false) -> (() -> Void)? {
+    func undo(restoring faces: [LibraryFace], result: ActivationResult, records: ActivationRecords, syncActive: Bool = false) -> ((Int) -> Void)? {
         let failedFiles = FailedFiles(result, faces: faces, records: records)
         let changed = faces.filter { failedFiles.paths(of: $0).isEmpty }
         guard !changed.isEmpty else { return nil }
-        return { [weak self] in self?.restore(changed, records: records, syncActive: syncActive) }
+        let root = data.fontLibrary?.path
+        return { [weak self] scan in
+            guard let self else { return }
+            guard !self.store.isReadOnly else { return self.showToast(self.store.readOnlyMessage) }
+            let intent = syncActive ? self.activeIntent : nil
+            let undo = ActivationUndo(changed, after: scan)
+            let operation = self.expect(changed, undo: undo) { $0.position }
+            Task {
+                guard await self.waitForUndo(operation), self.data.fontLibrary?.path == root, !self.awaitingPrivateLibrary else {
+                    guard self.waitingUndo(operation) != nil else { return }
+                    self.releaseUndo(operation)
+                    return self.showToast(String(localized: "Couldn’t undo. Check the library and try again."))
+                }
+                self.restore(operation, records: records, intent: intent, root: root)
+            }
+        }
     }
 
-    func restore(_ earlier: [LibraryFace], records: ActivationRecords, syncActive: Bool) {
+    private func restore(_ operation: Int, records: ActivationRecords, intent: ActiveIntent?, root: String?) {
+        guard let earlier = waitingUndo(operation)?.faces else { return }
         let found = findAgain(earlier)
-        guard !found.isEmpty else { return showToast(String(localized: "Couldn’t undo: these fonts are no longer in your library")) }
+        guard !found.isEmpty else {
+            releaseUndo(operation)
+            return showToast(String(localized: "Couldn’t undo: these fonts are no longer in your library"))
+        }
         var off: [LibraryFace] = [], app: [LibraryFace] = [], on: [LibraryFace] = [], untilQuit: [LibraryFace] = []
         var forApps = Set<String>()
         for (old, current) in found {
@@ -512,9 +531,19 @@ extension AppModel {
                 if state == .untilQuit { untilQuit.append(current) } else { forApps.insert(current.face.postScriptName) }
             }
         }
-        guard !off.isEmpty || !app.isEmpty || !on.isEmpty || !untilQuit.isEmpty || !forApps.isEmpty else { return }
-        let intent = syncActive ? activeIntent?.including(on + off) : nil
-        afterDownloading((app + on + untilQuit).map(\.face.path), to: .turnOn) { [self] in
+        guard !off.isEmpty || !app.isEmpty || !on.isEmpty || !untilQuit.isEmpty || !forApps.isEmpty else {
+            releaseUndo(operation)
+            return showToast(String(localized: "Nothing to undo"))
+        }
+        afterDownloading((app + on + untilQuit).map(\.face.path), to: .turnOn, otherwise: { [self] in releaseUndo(operation) }) { [self] in
+            guard let pending = waitingUndo(operation) else { return }
+            guard data.fontLibrary?.path == root, !awaitingPrivateLibrary else {
+                releaseUndo(operation)
+                return sharingChanged()
+            }
+            guard pending.faces.count == earlier.count else { return restore(operation, records: records, intent: intent, root: root) }
+            releaseUndo(operation)
+            let intent = intent?.including(on + off)
             let operations = (off.isEmpty ? [] : [expectDeactivated(off).operation])
                 + [(app, SwitchPosition.app), (on + untilQuit, .on)].filter { !$0.0.isEmpty }.map { expect($0.0, at: $0.1) }
             let reactivating = forApps.union(untilQuit.map(\.face.postScriptName))
@@ -523,6 +552,10 @@ extension AppModel {
             let returningToApp = app.filter { !reactivating.contains($0.face.postScriptName) }.map(\.position)
             let named = found.filter { !EarlierState($0.old).matches($0.current) }.map(\.current)
             enqueue { model in
+                guard !model.awaitingPrivateLibrary, model.data.fontLibrary?.path == root else {
+                    model.finish(model.removalInProgress(earlier), operations: operations)
+                    return
+                }
                 var failed: [String] = []
                 var failure: String?
                 var kept: String?
@@ -1582,10 +1615,10 @@ extension AppModel {
                 var result = on.isEmpty ? ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: "")
                     : await ActivationRunner.change(on, on: true, restoring: records, store: model.store, engine: model.engine, current: { model.data }, publish: model.publishActivation)
                 if isUndone(model) { result.message = "" }
-                var undo: (() -> Void)?
+                var undo: ((Int) -> Void)?
                 if let added, !result.message.isEmpty, added.folders.allSatisfy({ folder in model.data.folders.contains { $0.id == folder.id } }) {
                     result.message = added.message.withFullStop + " " + result.message
-                    undo = added.undo
+                    undo = { _ in added.undo() }
                 }
                 model.finish(result, operation: operation, undo: undo)
             }

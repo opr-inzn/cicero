@@ -22,6 +22,7 @@ final class AppModel {
     @ObservationIgnored var showLibraryWindow: () -> Void = {}
     @ObservationIgnored var isStartingImport = false
     private(set) var lastEndedScan = 0
+    @ObservationIgnored private var lastAppliedScan = 0
     @ObservationIgnored private var launchEngine: ActivationEngine
     @ObservationIgnored let languages: LanguageCatalog
     @ObservationIgnored let scriptSamples: ScriptSamples
@@ -1143,6 +1144,7 @@ final class AppModel {
         if applied, let scope { releaseDownloads(after: id, scope: scope) }
         quietLocations = quietLocations.filter { $0.value > id }
         if let quiet = quietEverywhere, quiet <= id { quietEverywhere = nil }
+        if applied { lastAppliedScan = max(lastAppliedScan, id) }
         lastEndedScan = max(lastEndedScan, id)
         if let added = addedLocations, added.scan <= id { addedLocations = nil }
         #if CICERO_MEASURE
@@ -1807,6 +1809,45 @@ final class AppModel {
         var faces: [FaceID: SwitchPosition]
         var families: Set<String>
         var scan: Int?
+        var undo: ActivationUndo?
+    }
+
+    func waitForUndo(_ operation: Int) async -> Bool {
+        let deadline = ContinuousClock.now + .seconds(180)
+        while let undo = waitingUndo(operation) {
+            if undo.ready(after: lastAppliedScan) { return true }
+            guard lastEndedScan < undo.scan || runningScan != nil, ContinuousClock.now < deadline, !Task.isCancelled else { break }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return false
+    }
+
+    func waitingUndo(_ operation: Int) -> ActivationUndo? {
+        expectations.first { $0.operation == operation }?.undo
+    }
+
+    func releaseUndo(_ operation: Int) {
+        expectations.removeAll { $0.operation == operation }
+        mergeExpectations()
+    }
+
+    @discardableResult
+    func supersedeUndo(_ faces: [LibraryFace]) -> Bool {
+        guard expectations.contains(where: { $0.undo != nil }) else { return false }
+        let styles = Set(faces.map { SharedActivation.key($0.face) })
+        var changed = false
+        for index in expectations.indices {
+            guard var undo = expectations[index].undo, undo.supersede(styles) else { continue }
+            changed = true
+            expectations[index].undo = undo
+            expectations[index].faces = Dictionary(undo.faces.map { ($0.id, $0.position) }, uniquingKeysWith: { first, _ in first })
+            expectations[index].families = Set(undo.faces.map(\.face.familyName))
+        }
+        if changed {
+            expectations.removeAll { $0.undo?.faces.isEmpty == true }
+            mergeExpectations()
+        }
+        return changed
     }
 
     func isExpected(_ face: LibraryFace, at position: SwitchPosition) -> Bool {
@@ -1818,12 +1859,13 @@ final class AppModel {
         expect(faces) { _ in position }
     }
 
-    func expect(_ faces: [LibraryFace], at position: (LibraryFace) -> SwitchPosition) -> Int {
+    func expect(_ faces: [LibraryFace], undo: ActivationUndo? = nil, at position: (LibraryFace) -> SwitchPosition) -> Int {
         operationCount += 1
         guard !store.isReadOnly else { return operationCount }
+        supersedeUndo(faces)
         expectations.append(Expectation(
             operation: operationCount, faces: Dictionary(faces.map { ($0.id, position($0)) }) { a, _ in a },
-            families: Set(faces.map(\.face.familyName))
+            families: Set(faces.map(\.face.familyName)), undo: undo
         ))
         mergeExpectations()
         return operationCount
