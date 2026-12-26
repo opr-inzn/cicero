@@ -136,21 +136,31 @@ extension AppModel {
     func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil, keepingOn: Bool = false, added: AddedLocations? = nil) {
         let folders = keepingOn ? data.folders : []
         afterDownloading(faces.map(\.face.path), to: .turnOn) { [self] in
-            var faces = faces
-            if keepingOn, folders != data.folders {
-                let staying = data.folders.flatMap { FolderPath.prefixes(of: $0) }
-                faces = faces.filter { data.records.inPlace.contains($0.face.path) || staying.contains(where: $0.face.path.hasPrefix) }
-                guard !faces.isEmpty else { return }
-            }
+            let faces = keepingOn ? stillKept(faces, since: folders, records: data.records) : faces
+            guard !faces.isEmpty else { return }
             let operation = expect(faces, at: .on)
             enqueue { model in
                 let records = model.data.records
+                let faces = keepingOn ? model.stillKept(faces, since: folders, records: records) : faces
+                guard !faces.isEmpty else {
+                    model.finish(ActivationResult(records: records, succeeded: 0, failed: [], message: ""), operation: operation)
+                    return
+                }
                 var result = await model.engine.activate(faces, method: .inPlace, records: records)
                 if let named, result.failed.isEmpty { result.message = FontNames.describe(named).map { String(localized: "\($0) activated") } ?? "" }
                 if let note, result.failed.isEmpty, !result.message.isEmpty {
                     result.message += ". " + note
                 }
-                var undo = model.undo(restoring: named ?? faces, result: result, records: records)
+                var shown = faces
+                if keepingOn {
+                    let kept = Set(model.stillKept(faces, since: folders, records: records).map(\.id))
+                    shown = faces.filter { kept.contains($0.id) || !model.isExpected($0, at: .off) }
+                    if shown.count < faces.count {
+                        let failed = FailedFiles(result, faces: faces, records: records)
+                        result.message = ActivationEngine.activatedMessage(for: shown) { !failed.paths(of: $0).isEmpty }
+                    }
+                }
+                var undo = model.undo(restoring: named ?? shown, result: result, records: records)
                 if let added, !result.message.isEmpty, added.folders.allSatisfy({ folder in model.data.folders.contains { $0.id == folder.id } }) {
                     result.message = added.message.withFullStop + " " + result.message
                     undo = added.undo
@@ -158,6 +168,12 @@ extension AppModel {
                 model.finish(result, operation: operation, undo: undo)
             }
         }
+    }
+
+    private func stillKept(_ faces: [LibraryFace], since folders: [WatchedFolder], records: ActivationRecords) -> [LibraryFace] {
+        guard folders != data.folders else { return faces }
+        let staying = data.folders.flatMap { FolderPath.prefixes(of: $0) }
+        return faces.filter { records.inPlace.contains($0.face.path) || staying.contains(where: $0.face.path.hasPrefix) }
     }
 
     func activateTemporarily(_ families: [Family], confirmed: Bool = false, inShownLocation: Bool? = nil) {
