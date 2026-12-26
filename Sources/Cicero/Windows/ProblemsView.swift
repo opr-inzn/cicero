@@ -697,6 +697,7 @@ private struct TrashBar: View {
                 model.trashExtraCopies(of: problems.filter { $0.files.contains { marked.contains($0.path) } }, paths: paths)
             }
             .buttonStyle(.borderedProminent)
+            .tint(.red)
             .disabled(paths.isEmpty)
         }
         .padding(.horizontal, 20)
