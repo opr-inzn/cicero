@@ -35,7 +35,10 @@ struct LastActiveVersions: @unchecked Sendable {
             guard saved != before else { return }
             if saved.isEmpty {
                 defaults.removeObject(forKey: Self.key)
-            } else if let data = try? PropertyListEncoder().encode(Array(saved.suffix(5000))) {
+            } else {
+                let encoder = PropertyListEncoder()
+                encoder.outputFormat = .binary
+                guard let data = try? encoder.encode(Array(saved.suffix(5000))) else { return }
                 defaults.set(data, forKey: Self.key)
             }
         }
@@ -51,14 +54,6 @@ struct LastActiveVersions: @unchecked Sendable {
         guard !paths.isEmpty, defaults.object(forKey: Self.key) != nil else { return }
         let keys = Set(paths.flatMap { FontFileReader.faces(atPath: $0).map(FaceKey.init) })
         update { $0.removeAll { keys.contains($0.key) } }
-    }
-}
-
-extension LibraryFace {
-    public func limitedVersions(where matches: (FaceCopy) -> Bool) -> LibraryFace {
-        guard !copies.isEmpty else { return self }
-        return LibraryFace(face: face, state: state, copies: copies.filter(matches), dateAdded: dateAdded,
-                           app: app, folderIDs: folderIDs, isMissingFile: isMissingFile)
     }
 }
 
@@ -85,6 +80,13 @@ extension ActivationEngine {
             }
             guard face.copies.contains(where: { (sources[$0.face.path] ?? $0.face.path) != path && attributes($0.face.path) != nil }),
                   let file = attributes(path), seen.insert(key).inserted else { continue }
+            if let office = records.office[path],
+               office.sourceInode.map({ $0 != file.inode }) == true ||
+               office.sourceVolume.map({ $0 != file.volume }) == true ||
+               office.sourceModified.map({ $0 != file.modified }) == true {
+                result.ambiguous.insert(key)
+                continue
+            }
             result.entries.append(.init(key: key, path: path, attributes: file))
         }
         return result
@@ -116,14 +118,15 @@ extension ActivationEngine {
                let digest = answer.split(separator: ",").first, digest != "both" {
                 let chosen = face.copy { copy in
                     let path = copy.face.path
-                    guard copy.libraryFace.canActivate, !copy.state.isActive, isInFontLibrary(path) else { return false }
+                    guard allowedVersionPaths?.contains(path) != false, copy.libraryFace.canActivate, !copy.state.isActive, isInFontLibrary(path) else { return false }
                     if digests[path] == nil { digests[path] = SharedVersions.Item.digest(path) ?? "" }
                     return digests[path] == String(digest)
                 }
                 if let chosen, chosen.canActivate { return chosen }
             }
             let key = FaceKey(face.face)
-            guard let entry = saved[key], let choice = face.copy(where: { $0.face.path == entry.path }),
+            guard let entry = saved[key], allowedVersionPaths?.contains(entry.path) != false,
+                  let choice = face.copy(where: { $0.face.path == entry.path }),
                   choice.canActivate, !choice.state.isActive else { return face }
             guard entry.matches(SharedFontStamp.Attributes(entry.path)) else {
                 invalid[key] = entry

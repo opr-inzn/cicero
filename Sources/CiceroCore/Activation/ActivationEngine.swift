@@ -557,6 +557,7 @@ public struct ActivationEngine: Sendable {
     var settleFileHook: (@Sendable (_ action: SettleFileAction, _ after: Bool) throws -> Void)?
 
     let lastActive: LastActiveVersions?
+    public var allowedVersionPaths: Set<String>?
     public var versionChoices = [String: String]()
 
     public init(locations: Locations, registrar: any FontRegistrar = CoreTextRegistrar(), versionDefaults: UserDefaults? = nil) {
