@@ -141,6 +141,20 @@ public final class LibraryContext: @unchecked Sendable {
 
     public lazy var listedFamilies: [Family] = library.families.filter(data.lists)
 
+    lazy var familiesByFoldedName: [String: [Family]] = {
+        var families: [String: [Family]] = [:]
+        families.reserveCapacity(library.families.count)
+        for family in library.families {
+            // By bytes: “↚” as one character or as “←” and a stroke is equal to Swift, but the two fold differently.
+            let id = Names.fold(family.id), name = family.name.utf8.elementsEqual(family.id.utf8) ? id : Names.fold(family.name)
+            families[id, default: []].append(family)
+            if name != id { families[name, default: []].append(family) }
+        }
+        return families
+    }()
+
+    lazy var onlineOnlyByFoldedName: [String: [String]] = Dictionary(grouping: library.onlineOnlyFamilies.keys, by: Names.fold)
+
     public lazy var filters = FamilyFilters(
         library: library, data: data, classificationGuess: classificationGuess,
         coverage: CoverageAnswers(
