@@ -804,6 +804,11 @@ private struct NoteRow: View {
                 .focused($isFocused)
                 .labelsHidden()
                 .onKeyPress(.return, action: newLine)
+                .onKeyPress(.escape) {
+                    guard isFocused, !isComposing else { return .ignored }
+                    isFocused = false
+                    return .handled
+                }
         }
         .onAppear(perform: load)
         .onChange(of: family.id) {
