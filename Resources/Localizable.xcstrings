@@ -12719,6 +12719,16 @@
         }
       }
     },
+    "No collections Cicero can import. Not imported: %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Sammlungen, die Cicero importieren kann. Nicht importiert: %@."
+          }
+        }
+      }
+    },
     "No coverage yet.": {
       "localizations": {
         "de": {

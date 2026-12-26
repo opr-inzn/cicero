@@ -101,12 +101,13 @@ extension AppModel {
                 showToast(job?.waitMessage ?? "")
             case .success(let library) where library.isEmpty:
                 library.discard()
+                let unread = library.unread.listed()
                 if source == .fontBook {
-                    showToast(String(localized: "No collections Cicero can import"))
-                } else if library.unread.isEmpty {
-                    showToast(String(localized: "Nothing found to import"))
+                    showToast(unread.isEmpty ? String(localized: "No collections Cicero can import")
+                        : String(localized: "No collections Cicero can import. Not imported: \(unread)."))
                 } else {
-                    showToast(String(localized: "Nothing found to import. Not imported: \(library.unread.listed())."))
+                    showToast(unread.isEmpty ? String(localized: "Nothing found to import")
+                        : String(localized: "Nothing found to import. Not imported: \(unread)."))
                 }
             case .success(let library):
                 let waits = source == .fontBase && urls.count == 1 && FontBaseImport.isThisMacs(urls[0])
