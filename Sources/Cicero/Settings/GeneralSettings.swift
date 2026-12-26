@@ -303,7 +303,7 @@ struct LibrarySettingsRow: View {
             Button(String(localized: "Change")) {
                 model.afterExchange { if !model.syncOn { model.changeFontLibrary() } }
             }
-            .disabled(!model.syncControlsAvailable || !model.librarySettingsAvailable)
+            .disabled(!model.syncControlsAvailable || model.waitingForLibrary != nil || !model.librarySettingsAvailable)
         } label: {
             Text(String(localized: "Cicero’s Library"))
             if let library = model.data.fontLibrary {
