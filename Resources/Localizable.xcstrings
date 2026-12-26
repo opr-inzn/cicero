@@ -1423,6 +1423,16 @@
         }
       }
     },
+    "%@ isn’t ready yet. If your library is there, wait for it. Otherwise you’d have two.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist noch nicht bereit. Wenn Ihre Bibliothek dort liegt, warten Sie darauf. Sonst hätten Sie zwei."
+          }
+        }
+      }
+    },
     "%@ isn’t ready yet. Open it in Finder, then try again.": {
       "localizations": {
         "de": {
@@ -5151,12 +5161,12 @@
         }
       }
     },
-    "Choose the folder that contains “Cicero Sync”.": {
+    "Choose the folder with your shared library.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wählen Sie den Ordner, der „Cicero Sync“ enthält."
+            "value": "Wählen Sie den Ordner mit Ihrer geteilten Bibliothek."
           }
         }
       }
@@ -11783,6 +11793,16 @@
         }
       }
     },
+    "Is your library in %@?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liegt Ihre Bibliothek in %@?"
+          }
+        }
+      }
+    },
     "Isolated Forms": {
       "localizations": {
         "de": {
@@ -15277,16 +15297,6 @@
         }
       }
     },
-    "Some files in “Cicero Sync” aren’t on this Mac yet. Download the folder in Finder, then try again.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Einige Dateien in „Cicero Sync“ sind noch nicht auf diesem Mac. Laden Sie den Ordner im Finder herunter und versuchen Sie es erneut."
-          }
-        }
-      }
-    },
     "Some fonts": {
       "localizations": {
         "de": {
@@ -15387,12 +15397,32 @@
         }
       }
     },
+    "Some fonts were activated and others deactivated.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Schriften wurden aktiviert und andere deaktiviert."
+          }
+        }
+      }
+    },
     "Some shared fonts couldn’t be read. Check the folder and resume sharing.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Einige geteilte Schriften konnten nicht gelesen werden. Prüfen Sie den Ordner und setzen Sie das Teilen fort."
+          }
+        }
+      }
+    },
+    "Some sync files aren’t on this Mac yet. Check that your cloud service is running, then try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Synchronisierungsdateien sind noch nicht auf diesem Mac. Prüfen Sie, ob Ihr Cloud-Dienst läuft, und versuchen Sie es erneut."
           }
         }
       }
@@ -16303,6 +16333,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Geteilte Bibliothek für die Schrift in Ciceros Bibliothek dieses Mac verwenden?"
+          }
+        }
+      }
+    },
+    "Wait": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warten"
           }
         }
       }
