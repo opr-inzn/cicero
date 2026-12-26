@@ -197,7 +197,7 @@ final class AppModel {
     var sharedRoot: String? { libraryShared ? data.fontLibrary?.path : nil }
     @ObservationIgnored var sharingPath: String?
     @ObservationIgnored var resolvedLibrary: String?
-    @ObservationIgnored private var libraryMount: Task<Void, Never>?
+    @ObservationIgnored private var mountTasks: [String: Task<Void, Never>] = [:]
     var ownSyncFile: String? { sync.ownSyncFile }
     @ObservationIgnored var sharingCheck: Task<Void, Never>?
     var syncBusy: Bool { sync.busy }
@@ -641,26 +641,7 @@ final class AppModel {
                             if await model.engine.recoverReplacements() { model.rescanQuietly() }
                         }
                     }
-                    guard let root = self.data.fontLibrary?.url,
-                          SyncPlace.isOnVolume(volume.path, library: root.path, resolved: self.resolvedLibrary) else { return }
-                    self.libraryMount?.cancel()
-                    if name == NSWorkspace.didUnmountNotification {
-                        if self.syncOn { self.unmountedLibrary = root.path }
-                    } else {
-                        self.libraryMount = Task { [weak self] in
-                            guard await FolderWatcher.waitForMount(volume.path), !Task.isCancelled, let self,
-                                  self.data.fontLibrary?.path == root.path else { return }
-                            self.folderWatcher.restartOnNextWatch()
-                            if self.syncWatcher != nil {
-                                self.syncWatcher?.restartOnNextWatch()
-                                self.watchSyncDirectory(root)
-                            }
-                            self.unmountedLibrary = nil
-                            self.scannedShared = false
-                            self.rescanQuietly()
-                            if self.syncOn { self.scheduleSync() }
-                        }
-                    }
+                    self.refreshWatchers(on: volume.path, mounted: name == NSWorkspace.didMountNotification)
                 }
             }
         }
@@ -811,7 +792,7 @@ final class AppModel {
         sharedPaused = true
         cancelSharedDownload()
         libraryWait?.cancel()
-        libraryMount?.cancel()
+        for task in mountTasks.values { task.cancel() }
         network?.cancel()
         syncDelay?.cancel()
         syncCheck?.cancel()
@@ -1509,6 +1490,39 @@ final class AppModel {
         guard measurementsDeferred else { return }
         measurementsDeferred = false
         updateCoverage()
+    }
+
+    private func library(on volume: String) -> URL? {
+        guard let root = data.fontLibrary?.url,
+              SyncPlace.isOnVolume(volume, library: root.path, resolved: resolvedLibrary) else { return nil }
+        return root
+    }
+
+    private func refreshWatchers(on volume: String, mounted: Bool) {
+        mountTasks.removeValue(forKey: volume)?.cancel()
+        if !mounted {
+            if syncOn, let root = library(on: volume) { unmountedLibrary = root.path }
+            return
+        }
+        guard folderWatcher.watches(volume: volume) || library(on: volume) != nil else { return }
+        mountTasks[volume] = Task { [weak self] in
+            let ready = await FolderWatcher.waitForMount(volume)
+            guard !Task.isCancelled, let self else { return }
+            self.mountTasks[volume] = nil
+            let root = self.library(on: volume)
+            guard ready, root != nil || self.folderWatcher.watches(volume: volume) else { return }
+            self.folderWatcher.restartOnNextWatch()
+            if let root {
+                if self.syncWatcher != nil {
+                    self.syncWatcher?.restartOnNextWatch()
+                    self.watchSyncDirectory(root)
+                }
+                self.unmountedLibrary = nil
+                self.scannedShared = false
+            }
+            self.rescanQuietly()
+            if root != nil, self.syncOn { self.scheduleSync() }
+        }
     }
 
     private func volumeChanged(_ volume: String, mounted: Bool) {

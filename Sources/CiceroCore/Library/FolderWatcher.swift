@@ -51,6 +51,11 @@ public final class FolderWatcher {
         hiddenFolders = []
     }
 
+    public func watches(volume: String) -> Bool {
+        let prefix = volume + "/"
+        return aliases.contains { $0.resolved.hasPrefix(prefix) || $0.given.hasPrefix(prefix) }
+    }
+
     public func prefixes(on volume: String) -> Set<String> {
         let prefix = volume + "/"
         var paths: Set<String> = [prefix]
