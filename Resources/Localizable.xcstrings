@@ -5086,7 +5086,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Änderungen werden geprüft…"
+            "value": "Auf Änderungen prüfen…"
           }
         }
       }
@@ -10614,7 +10614,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schriften nicht heruntergeladen"
+            "value": "Schriften nicht geladen"
           }
         }
       }
@@ -15082,7 +15082,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aus Synchronisierung entfernt"
+            "value": "Mac wurde entfernt"
           }
         }
       }
@@ -16402,7 +16402,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Warten auf das Hochladen"
+            "value": "Warten auf Hochladen"
           }
         }
       }
@@ -16432,7 +16432,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Warten auf Synchronisierung"
+            "value": "Synchronisierung wartet"
           }
         }
       }
