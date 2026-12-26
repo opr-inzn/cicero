@@ -1270,7 +1270,7 @@ extension AppModel {
                                                               earlier: before.data.records, current: model.data.records)
                 if !wishes.isEmpty {
                     let change = await model.applyWanted(wishes, summarizing: true)
-                    let fallback = String(localized: "Cicero put the files back but couldn’t turn some fonts back on or off.")
+                    let fallback = String(localized: "Cicero couldn’t turn some fonts back on or off.")
                     note = change?.result.restoreNote(wanted: [], fallback: fallback) ?? fallback
                 }
                 let forNow = faces.filter { before.onForNow.contains($0.face.path) && $0.canActivateTemporarily }
