@@ -218,31 +218,34 @@ public struct SyncPlace: Hashable, Sendable {
     }
 
     public struct Details: Sendable, Equatable {
-        public let count: Int?
+        public var count: Int? { total == 0 ? nil : total }
+        fileprivate let total: Int?
+        fileprivate let stable: Bool
         public let macs: [String]
         fileprivate let stamps: [String: SyncFolder.Stamp]
     }
 
     @concurrent
-    public func details(reusing previous: Details? = nil) async -> Details {
+    public func details(reusing previous: Details? = nil, countFonts: Bool = true) async -> Details {
         let folder = SyncFolder(library: url)
-        let empty = Details(count: nil, macs: [], stamps: [:])
+        let empty = Details(total: nil, stable: false, macs: [], stamps: [:])
         guard Self.directory(folder.url), !Reachability.isOnlineOnly(folder.url.path),
               let names = try? FileManager.default.contentsOfDirectory(atPath: folder.url.path) else { return empty }
         var stamps = [String: SyncFolder.Stamp]()
-        for name in names where !name.hasPrefix(".") && (name as NSString).pathExtension == SyncFolder.fileExtension {
-            guard let stamp = folder.stamp(name), !stamp.onlineOnly else { continue }
+        for name in names {
+            if name.hasSuffix(".cicerosync.icloud") { return empty }
+            guard !name.hasPrefix("."), (name as NSString).pathExtension == SyncFolder.fileExtension else { continue }
+            guard let stamp = folder.stamp(name), !stamp.onlineOnly,
+                  FileManager.default.isReadableFile(atPath: folder.path(name)) else { return empty }
             stamps[name] = stamp
         }
         guard !stamps.isEmpty, !Task.isCancelled else { return empty }
-        let macs: [String]
-        if let previous, previous.stamps == stamps {
-            macs = previous.macs
-        } else {
-            macs = Self.localMacs(in: folder, stamps: stamps)
-        }
+        let cached = previous?.stamps == stamps ? previous : nil
+        if countFonts, let cached, cached.stable { return cached }
+        let macs = cached?.macs ?? Self.localMacs(in: folder, stamps: stamps)
         guard !macs.isEmpty else { return empty }
-        return Details(count: fontCount(), macs: macs, stamps: stamps)
+        let total = countFonts ? fontCount() : nil
+        return Details(total: total, stable: total != nil && total == cached?.total, macs: macs, stamps: stamps)
     }
 
     private static func localMacs(in folder: SyncFolder, stamps: [String: SyncFolder.Stamp]) -> [String] {
@@ -252,7 +255,7 @@ public struct SyncPlace: Hashable, Sendable {
             var info = stat()
             guard lstat(folder.path(name), &info) == 0, info.st_mode & S_IFMT == S_IFREG,
                   let data = try? Data(contentsOf: folder.url.appendingPathComponent(name)),
-                  folder.stamp(name) == stamp, var file = try? SyncFile(data) else { continue }
+                  folder.stamp(name) == stamp, var file = try? SyncFile(data) else { return [] }
             file.state.entries = file.state.entries.filter { $0.key.text.hasPrefix("removed/") }
             peers[file.library, default: []].append(file)
         }

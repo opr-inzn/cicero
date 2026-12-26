@@ -272,7 +272,7 @@ struct SyncSettings: View {
                 let paths = [library.path] + rows.map(\.id)
                 let current = PullDownButton.Item(title: SyncPlace.displayPath(library.path), subtitle: SyncPlace.account(for: library.path, among: paths), checked: true)
                 let others = rows.map { row in
-                    return PullDownButton.Item(title: SyncPlace.displayPath(row.id), subtitle: row.subtitle(among: paths), enabled: !waiting)
+                    return PullDownButton.Item(title: SyncPlace.displayPath(row.id), subtitle: row.subtitle(among: paths, namesOnly: true), enabled: !waiting)
                 }
                 let change = PullDownButton.Item(title: String(localized: "Another Folder"), enabled: !waiting && model.librarySettingsAvailable && problem != .folderMissing)
                 let reveal = PullDownButton.Item(title: String(localized: "Show in Finder"))

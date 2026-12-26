@@ -15,8 +15,9 @@ import CiceroCore
             return String(localized: "\(count) from \(macs.listed())")
         }
 
-        func subtitle(among paths: [String]) -> String? {
-            let parts = [SyncPlace.account(for: id, among: paths), detail.isEmpty ? nil : detail].compactMap { $0 }
+        func subtitle(among paths: [String], namesOnly: Bool = false) -> String? {
+            let text = namesOnly || info?.count == nil ? macs.listed() : detail
+            let parts = [SyncPlace.account(for: id, among: paths), text.isEmpty ? nil : text].compactMap { $0 }
             return parts.isEmpty ? nil : parts.joined(separator: " · ")
         }
         var resuming = false
@@ -285,7 +286,7 @@ import CiceroCore
         self.selected = list.first { row in wanted.map { row.id == $0 || row.id.hasPrefix($0 + "/") } ?? false } ?? list.first
         loaded = true
         for row in list where row.library && row.id != remote?.id {
-            let info = await row.place.details(reusing: row.info)
+            let info = await row.place.details(reusing: row.info, countFonts: !on)
             guard !Task.isCancelled, generation == ticket, let i = rows.firstIndex(where: { $0.id == row.id }) else { return }
             rows[i].info = info
             if self.selected?.id == row.id { self.selected = rows[i] }
