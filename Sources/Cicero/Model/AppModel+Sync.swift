@@ -539,8 +539,8 @@ extension AppModel: SyncHost {
         watchSyncDirectory(url)
     }
 
-    func watchSyncDirectory(_ url: URL) {
-        let resolved = url.resolvingSymlinksInPath()
+    func watchSyncDirectory(_ url: URL, resolvedPath: String? = nil) {
+        let resolved = resolvedPath.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? url.resolvingSymlinksInPath()
         resolvedLibrary = resolved.path
         checkSharing()
         syncWatcher?.watch([resolved.appendingPathComponent("Cicero Sync").path])

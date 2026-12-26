@@ -308,6 +308,27 @@ extension ActivationEngine {
         }
     }
 
+    @concurrent public func replacementPaths() async -> Set<String> {
+        var paths = Set<String>()
+        for folder in [replacingNotes, locations.support.appendingPathComponent("Held Fonts", isDirectory: true)] {
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where name.hasSuffix(".json") {
+                let note = folder.appendingPathComponent(name, isDirectory: false)
+                let fd = open(note.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+                guard fd >= 0 else { continue }
+                defer { close(fd) }
+                var info = stat()
+                guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+                      let data = try? FileHandle(fileDescriptor: fd, closeOnDealloc: false).readToEnd() else { continue }
+                if folder == replacingNotes, let change = try? JSONDecoder().decode(Replacing.self, from: data) {
+                    paths.formUnion([change.old, change.source, change.trashed].compactMap { $0 })
+                } else if let held = try? JSONDecoder().decode(Trash.HeldFile.self, from: data), name == held.token.uuidString + ".json" {
+                    paths.insert(held.original)
+                }
+            }
+        }
+        return Set(paths.map { ($0 as NSString).deletingLastPathComponent })
+    }
+
     @concurrent public func recoverReplacements() async -> Bool {
         let recovered = Trash.recover(in: locations.support)
         return finishReplacing() || recovered

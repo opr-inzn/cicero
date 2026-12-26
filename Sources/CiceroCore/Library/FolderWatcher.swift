@@ -16,6 +16,7 @@ public final class FolderWatcher {
     private var hiddenFolders: [String] = []
     private var aliases: [(resolved: String, given: String)] = []
     private var generation = 0
+    private let mountSearch = SyncSearch<String>()
     private static let creating = DispatchQueue(label: "Cicero folder watching")
 
     public init(syncFiles: Bool = false, onChange: @escaping (Set<String>?) -> Void) {
@@ -53,8 +54,30 @@ public final class FolderWatcher {
 
     public func watches(volume: String) -> Bool {
         let prefix = volume + "/"
-        return aliases.contains { $0.resolved.hasPrefix(prefix) || $0.given.hasPrefix(prefix) } ||
-            aliases.contains { $0.resolved == $0.given && (LibraryScanner.realPath($0.given) + "/").hasPrefix(prefix) }
+        return aliases.contains { $0.resolved.hasPrefix(prefix) || $0.given.hasPrefix(prefix) }
+    }
+
+    public func resolveMount(_ volume: String, paths: Set<String>, timeout: Duration = .seconds(2),
+                             resolve: @escaping @Sendable (String) -> String = { URL(fileURLWithPath: $0, isDirectory: true).resolvingSymlinksInPath().path }) async -> [String: String] {
+        let candidates = paths.union(watched)
+        let search = mountSearch
+        var matches: [String: String] = [:]
+        await withTaskGroup(of: (String, String?).self) { group in
+            for path in candidates {
+                group.addTask {
+                    let result = await search.read(path, timeout: timeout) { resolve(path) }
+                    return (path, result)
+                }
+            }
+            for await (path, result) in group {
+                if let result, result == volume || result.hasPrefix(volume + "/") { matches[path] = result }
+            }
+        }
+        guard !Task.isCancelled else { return [:] }
+        for index in aliases.indices {
+            if let path = matches[String(aliases[index].given.dropLast())] { aliases[index].resolved = path + "/" }
+        }
+        return matches
     }
 
     public func prefixes(on volume: String) -> Set<String> {

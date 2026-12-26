@@ -250,7 +250,7 @@ public enum Trash {
         }
     }
 
-    private struct HeldFile: Codable {
+    struct HeldFile: Codable {
         var original: String
         var token = UUID()
 

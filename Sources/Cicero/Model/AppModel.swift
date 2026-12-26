@@ -1488,7 +1488,7 @@ final class AppModel {
 
     private func library(on volume: String) -> URL? {
         guard let root = data.fontLibrary?.url,
-              SyncPlace.isOnVolume(volume, library: root.path, resolved: resolvedLibrary) else { return nil }
+              SyncPlace.isOnVolume(volume, library: root.path, resolved: resolvedLibrary ?? root.path) else { return nil }
         return root
     }
 
@@ -1502,22 +1502,37 @@ final class AppModel {
         mountTasks[volume] = Task { [weak self] in
             let ready = await FolderWatcher.waitForMount(volume)
             guard !Task.isCancelled, let self else { return }
-            self.mountTasks[volume] = nil
+            defer { if !Task.isCancelled { self.mountTasks[volume] = nil } }
             guard ready else { return }
-            self.resolvedLibrary = self.data.fontLibrary?.url.resolvingSymlinksInPath().path
+            var pending = false
+            if self.library(on: volume) == nil, !self.folderWatcher.watches(volume: volume) {
+                let paths = self.officeAvailable ? await self.engine.replacementPaths() : []
+                guard !Task.isCancelled else { return }
+                pending = paths.contains { $0 == volume || $0.hasPrefix(volume + "/") }
+                if !pending {
+                    let library = self.data.fontLibrary?.path
+                    let matches = await self.folderWatcher.resolveMount(volume, paths: paths.union([library].compactMap { $0 }))
+                    guard !Task.isCancelled else { return }
+                    if let library, self.data.fontLibrary?.path == library, let resolved = matches[library] {
+                        self.resolvedLibrary = resolved
+                    }
+                    pending = !paths.isDisjoint(with: matches.keys)
+                }
+            }
+            let root = self.library(on: volume)
+            let watched = root != nil || self.folderWatcher.watches(volume: volume)
             self.volumeChanged(volume, mounted: true)
-            if self.officeAvailable {
+            if self.officeAvailable, watched || pending {
                 self.enqueue { model in
                     if await model.engine.recoverReplacements() { model.rescanQuietly() }
                 }
             }
-            let root = self.library(on: volume)
-            guard root != nil || self.folderWatcher.watches(volume: volume) else { return }
+            guard watched else { return }
             self.folderWatcher.restartOnNextWatch()
             if let root {
                 if self.syncWatcher != nil {
                     self.syncWatcher?.restartOnNextWatch()
-                    self.watchSyncDirectory(root)
+                    self.watchSyncDirectory(root, resolvedPath: self.resolvedLibrary ?? root.path)
                 }
                 self.unmountedLibrary = nil
                 self.scannedShared = false
