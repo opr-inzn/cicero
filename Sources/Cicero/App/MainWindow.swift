@@ -203,13 +203,11 @@ struct MainWindow: View {
             } else if local == 0 && removed.count == 1 && plan.otherFamilies.isEmpty {
                 parts.append(String(localized: "The family’s tags, notes, ratings and places in folders go with it."))
             } else {
-                parts.append(String(localized: "Tags, notes, ratings and places in folders go with \(removed.sorted().listed())."))
+                parts.append(String(localized: "Tags, notes, ratings and places in folders go with \(FontNames.trashList(removed.sorted()))."))
             }
         }
         if !plan.otherFamilies.isEmpty {
-            let names = plan.otherFamilies.count > 3
-                ? String(localized: "\(plan.otherFamilies.prefix(3).joined(separator: ", ")) and others")
-                : plan.otherFamilies.listed()
+            let names = FontNames.trashList(plan.otherFamilies)
             let oneFile = plan.paths.count == 1, oneFamily = plan.otherFamilies.count == 1
             let others = switch (plan.spareCopiesOf != nil, oneFile, oneFamily) {
             case (true, true, true): String(localized: "The file also contains \(names), which keeps its other copies.")
