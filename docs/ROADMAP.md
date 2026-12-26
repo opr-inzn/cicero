@@ -76,8 +76,8 @@ text tries only single characters and a short list of pairs. Contextual Alternat
 asks once which version wins for all of them. Choosing for each row would let you keep one Mac's rating and the other
 Mac's note.
 
-**How.** Each row of the list gets its own choice between This Mac and Synced. The two buttons that decide for all rows
-stay, so a long list needs no extra clicks.
+**How.** Give each row the same choices as the columns, This Mac and Other Mac (or Other Macs).
+Keep the column choices so a long list needs no extra clicks.
 
 **Open.**
 - Which version is chosen for each row at first.
@@ -96,10 +96,28 @@ in a folder you added as a location are turned on where they are, and Office doe
 - Folders on a server or another disk: copying takes time and space, and the copy may outlive the folder.
 - Whether it's for all locations, or a choice for each.
 
+### Sync fonts from your own folders
+
+**What.** Include selected fonts from a location without having to manage a separate Library copy by hand.
+
+**Open.**
+- Should each location be included separately, and should Cicero follow edits to the original?
+- If a disk goes away, how long should the other Macs keep a copy? How should a real deletion be distinguished
+  from an unavailable folder?
+
+### Cases to check
+
+- A temporary activation followed by a permanent one in Font Book. Ending the temporary activation should
+  respect the later choice.
+- Importing a single face from a collection can select the entire file. Decide how to represent that choice.
+- Check whether a scan can pick up registrations before launch recovery finishes.
+- Preserve unknown fields when reading and saving version 4 user data.
+- Undoing an addition can remove an item edited outside the undo stack. Check for newer edits first.
+
 ## Not planned
 
-Buying fonts inside Cicero, font subscription and rental services, and team servers with accounts: Cicero has no
-accounts and keeps what it knows about your fonts on your Mac.
+Buying fonts inside Cicero, font subscription and rental services, and team servers with accounts.
+Cicero has no accounts. Sync uses the folder and service you choose.
 
 A version for Windows, and a universal app for Macs with Intel processors: Cicero runs on macOS 15 or later on Apple
 silicon only.

@@ -83,7 +83,48 @@ New imports go into Cicero’s Library, initially `~/Cicero/Library`. Each famil
 - **Removing Cicero** leaves active copies in your Fonts folder so your apps can still use them. The original files, including inactive fonts, remain in Cicero’s Library. Files you left in place stay in their own folders.
 - See [Fonts in Microsoft Office](#fonts-in-microsoft-office) for active fonts from earlier versions.
 
-To keep the library somewhere else, click **Change** next to **Cicero’s Library** and choose a folder. Cicero moves the Library and its fonts there. An empty folder becomes the library; in a folder with other things in it, such as Downloads, Cicero makes a new folder named **Cicero Library**. A few places can’t work, and Cicero says why before the window closes, so you can choose another: your Fonts folder or the one for all users (macOS would turn on everything in it), Cicero’s own folders, and a folder in one of your locations. A folder in iCloud Drive or another cloud service’s folder gets a warning first, since the service can take files off your Mac to make room, and fonts it takes can stop working in your apps; click **Use Anyway** to keep the library there. When some of its fonts are online only, **All Fonts** and **Preferences → General** say how many; click **Download** to bring them down. To keep its fonts on your Mac, right-click the library in the Finder and choose **Keep Downloaded** (iCloud Drive) or make it available offline (Dropbox, Google Drive and other services). When **Desktop & Documents Folders** is on in iCloud settings, your Desktop and Documents folders are in iCloud Drive too. On an external disk, the library’s fonts are off while the disk isn’t connected. In your Documents, Desktop or Downloads folder, macOS asks the first time whether Cicero may use the folder; see [Privacy](privacy.md#when-macos-asks-for-permission).
+With sync off, click **Change** next to **Cicero’s Library** in **Preferences → General** to choose a new folder. With sync on, use **Another Folder** in **Preferences → Sync**. Choose **Move for All Macs** and select the new folder on your other Macs, or **Leave Sync on This Mac** to make a local copy and stop syncing here. An empty folder becomes the library; in a folder with other things in it, such as Downloads, Cicero makes a new folder named **Cicero Library**. A few places can’t work, and Cicero says why before the window closes, so you can choose another: your Fonts folder or the one for all users (macOS would turn on everything in it), Cicero’s own folders, and a folder in one of your locations. A folder managed by a cloud service gets a warning first, since the service can take files off your Mac to make room, and fonts it takes can stop working in your apps; click **Use Anyway** to keep the library there. When some of its fonts are online only, **All Fonts** and **Preferences → General** say how many; click **Download** to bring them down. To keep its fonts on your Mac, right-click the library in the Finder and use your cloud service’s option to keep it downloaded. Your Desktop and Documents folders may also sync through a cloud service. On an external disk, the library’s fonts are off while the disk isn’t connected. In your Documents, Desktop or Downloads folder, macOS asks the first time whether Cicero may use the folder; see [Privacy](privacy.md#when-macos-asks-for-permission).
+
+## Sync across Macs
+
+Use one library on your Macs. Choose a folder that a cloud service keeps up to date on each Mac. Anyone with access to it can read the fonts and notes you put there.
+
+### Turn on sync
+
+1. On the Mac with your fonts, open **Preferences → Sync**.
+2. Next to **Cicero’s Library**, choose the service or click **Another Folder** and choose the folder yourself.
+3. Check which fonts to include and click **Turn On**. Wait for the service to upload the library.
+
+### Add another Mac
+
+Open the same folder in Finder on the other Mac. In **Preferences → Sync**, choose the library and click **Join**. If it isn’t listed, choose **Another Folder** and select the folder that contains **Cicero Sync**.
+
+Cicero keeps what only one Mac has. If the same item differs, choose **This Mac** or **Other Mac** (or **Other Macs**) for all the differences and click **Join**. Cicero backs up this Mac’s setup first.
+
+If Cicero asks whether to share this Mac’s fonts too, clear the checkbox to leave them here. Later, click **Details** next to the fonts only on this Mac to choose which to share.
+
+### What changes on your other Macs
+
+Cicero shares the files in its Library, folders and the apps linked to them, smart folders, tags, ratings, notes, coverage sets and the names you give foundries and classifications. Your locations, preferences and files left in your own folders stay on this Mac. A smart folder that uses a location may give different results elsewhere.
+
+Joining leaves activation as it is. With **Sync activation** on, turning a shared font on or off also changes it on your other Macs. Turn that switch off here to choose separately. If **New active fonts** appears, click **Turn On** to use those fonts here.
+
+If two Macs have different versions, open **Conflicts** and look under **Different Versions**. Each Mac keeps using its own until you choose. Click **Use** beside the version you want on all your Macs, or **Keep Both**. An update may wait for you to close an app that uses the font.
+
+### Remove a font or a Mac
+
+**Move to Trash** removes a shared file on every Mac. When you remove the last copy of a shared family, its tags, notes, rating and places in folders go too. To stop using a font and keep it in the library, turn it off. To keep it just here, right-click it and choose **Keep on This Mac Only…**.
+
+- To stop syncing here, click **Turn Off** in **Preferences → Sync**. Cicero copies the library to this Mac if it can reach the shared folder. If it can’t, reconnect first if you want a copy. The other Macs keep syncing.
+- To disconnect another Mac, click **Remove** next to its name under **Macs**. When that Mac gets the change, Cicero keeps the active fonts it can still read. Inactive fonts stay in the shared library. It must join again to sync. To stop access to the files, also remove that Mac’s access through the service.
+
+### When you’re waiting for fonts
+
+**Waiting for …** with the name of your cloud service means the service hasn’t finished uploading changes. On a Mac you’re adding, Cicero may be waiting for the library to arrive. Check that the service is running and signed in to the same account. You can close Preferences.
+
+**Online only** means you can see a file in Finder but its contents haven’t downloaded. Click **Download** in **Preferences → Sync** to bring down the fonts. If Cicero asks for **Cicero Sync**, download that folder in Finder too.
+
+If the folder is missing, reconnect its disk or open the service. If you moved it, click **Choose Folder** and choose the library containing **Cicero Sync**. Use **Start Fresh** only if you want the other Macs to join this Mac’s library again.
 
 ## Use another copy of a font
 
@@ -213,7 +254,7 @@ To see which fonts a document needs, and turn on the ones you have:
    - **Missing** (an orange triangle): it isn’t in your library. To add it, find its file and [add it](organizing.md#add-font-files) as any font file; the font then shows as active or inactive.
 3. **Activate All** turns on every font of the document that’s in your library. **Show in Library** shows those fonts in the main window, with everything you can do there as with any list; **Done** in the bar above them takes you back.
 
-Cicero reads PDFs, IDML files, InDesign documents (`.indd`, `.indt`), Illustrator files (`.ai`) and Photoshop files (`.psd`, `.psb`), without opening them in the app that made them, and nothing leaves your Mac. It finds a font by its PostScript name, or by its family and style.
+Cicero reads PDFs, IDML files, InDesign documents (`.indd`, `.indt`), Illustrator files (`.ai`) and Photoshop files (`.psd`, `.psb`), without opening them in the app that made them. Cicero reads the document on this Mac and doesn’t put it in the shared library. It finds a font by its PostScript name, or by its family and style.
 
 - **PDFs** list the fonts their pages use. An **Embedded** tag marks the ones the PDF carries itself, so it shows as it should even where the font is missing.
 - **IDML files** list every style of each family they use; Cicero shows the styles the document’s text and styles apply, which can now and then include one it doesn’t use.
@@ -263,7 +304,7 @@ To delete fonts, not just turn them off:
 1. Select families and press ⌘⌫ (**Fonts → Move to Trash**), or right-click a family and choose **Move to Trash**. For one style, right-click it on the font page and choose **Move Style to Trash**
 2. Read the alert and click **Move to Trash**.
 
-Cicero turns the fonts off in every app and moves their files to the Trash, copies in other folders included. If a file also holds other families, as a font collection can, the alert names them. The family’s styles that are online only in a cloud folder go to the Trash too, without being downloaded. The families also leave the folders you put them in. When you move one style and the family has others left, also online only ones, the family keeps its folders, tags, rating and note.
+Cicero turns the fonts off in every app and moves their files to the Trash, copies in other folders included. If a file also holds other families, as a font collection can, the alert names them. The family’s online-only styles are included too. If Cicero needs to check a shared file first, it asks you to download it. See [Sync across Macs](#sync-across-macs) before removing a shared font. The families also leave the folders you put them in. When you move one style and the family has others left, also online only ones, the family keeps its folders, tags, rating and note.
 
 Files that come with macOS or an app always stay where they are.
 

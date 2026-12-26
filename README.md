@@ -34,6 +34,7 @@ A font manager for macOS. Browse every font on your Mac and in your font folders
 - **Temporary activation.** Turn a font on just until Cicero quits, from the Fonts menu (Activate Temporarily, ⌥⌘↩), a font’s right-click menu, or a single style. Nothing is copied, and Cicero turns the font off again on its way out.
 - **A question before many.** Every app lists the fonts that are on in its font menu, so turning on more than 100 families at once asks first (a switch in Preferences → General stops it).
 - **Cicero’s Library.** New imports go into `~/Cicero/Library`, with a folder for each family. Choose **Change** in Preferences → General to keep them somewhere else. Turn a Library font on and Cicero puts a copy in your Fonts folder so Microsoft Office can use it. Turn it off and the original stays in the Library. Updating leaves your fonts where they are, on or off as before.
+- **[Sync across Macs](help/activating.md#sync-across-macs).** Choose a shared folder in **Preferences → Sync** to use the same fonts, folders, tags, ratings and notes on your Macs. You can also have the other Macs follow when you turn a font on or off.
 - **Deactivating never moves a font.** A font in your Fonts folder is turned off where it is, as Font Book does it, and so are fonts used where they are and those in Cicero’s Library. Only a font in an app’s own folder, like Adobe’s, moves to Cicero’s Inactive folder, `~/Cicero/Inactive`, so the app stops loading it, and stays in your library. When that folder syncs with a cloud service or is on a server, Cicero asks first.
 - **Font cache tools.** Clear the macOS font caches for your account or for all users, plus the caches Adobe apps and Microsoft Office keep (they go to the Trash and are rebuilt on next launch; a restart may be needed), and rebuild Cicero’s font list, from the Fonts menu or Preferences → General.
 - **Move to Trash** removes a font’s files, including copies in other folders, with **Undo** right after, which puts them back, on as they were; fonts that come with macOS or an app are never touched. Turning fonts on or off has **Undo** too.
@@ -66,7 +67,9 @@ Coming next: a search field that **searches licenses and descriptions**, and a *
 
 ## Privacy
 
-Cicero has no accounts and no ads, and everything it knows about your fonts stays in local files on your Mac. It goes online for two things, and you can turn them off in Preferences → General:
+Cicero has no accounts, ads or sync server. If you turn on [Sync across Macs](help/activating.md#sync-across-macs), Cicero puts your fonts and sync files in the folder you choose. Its cloud service transfers them between your Macs. Anyone with access to the folder can read them.
+
+You can turn off both of these in **Preferences → General**.
 
 - **Usage statistics.** Each time Cicero opens, it sends [TelemetryDeck](https://telemetrydeck.com) its version, the macOS version, your Mac’s first two languages and a hashed random number that stands for your Mac, to count how many people use Cicero; the first time, it also says your Mac is new. That’s all it sends; the code is in [UsageStatistics.swift](Sources/Cicero/App/UsageStatistics.swift). Turn it off with Share usage statistics.
 - **Updates.** Each time Cicero opens, and once a day while it stays open, it checks GitHub for a new version. Turn it off with Check for updates automatically.
