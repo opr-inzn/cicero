@@ -464,7 +464,19 @@ final class AppModel {
     @ObservationIgnored var addedLocations: AddedLocations?
     @ObservationIgnored var documentMatchesCache: (report: UUID, fingerprint: Int, matches: [DocumentFontMatch])?
     private(set) var toast: String?
-    private(set) var toastUndo: (() -> Void)?
+    @MainActor final class ToastUndo {
+        private var action: (() -> Void)?
+
+        init(_ action: @escaping () -> Void) { self.action = action }
+
+        func callAsFunction() {
+            let undo = action
+            action = nil
+            undo?()
+        }
+    }
+
+    private(set) var toastUndo: ToastUndo?
     @ObservationIgnored private var heldToasts: [(message: String, undo: (() -> Void)?)] = []
     @ObservationIgnored private var remoteChanges = [String: ActiveFont.Match]()
     @ObservationIgnored private var remoteLibrary: UUID?
@@ -1950,7 +1962,7 @@ final class AppModel {
     }
 
     private func showRemoteChanges() {
-        guard NSApp.isActive, !protectingToast, !checkingRemote, importing == nil, earlierImportPrompt == nil,
+        guard NSApp.isActive, toastUndo == nil, !protectingToast, !checkingRemote, importing == nil, earlierImportPrompt == nil,
               let id = remoteLibrary, let root = remoteRoot, !remoteChanges.isEmpty else { return }
         guard syncOn, sharedRoot == root, let service = sync.service else { remoteChanges.removeAll(); return }
         let changes = Array(remoteChanges.values)
@@ -1959,7 +1971,7 @@ final class AppModel {
         Task {
             let wishes = await service.undoable(changes, library: id, root: root, records: records, engine: engine)
             checkingRemote = false
-            guard remoteLibrary == id, remoteRoot == root, remoteChanges.count == changes.count,
+            guard toastUndo == nil, remoteLibrary == id, remoteRoot == root, remoteChanges.count == changes.count,
                   changes.allSatisfy({ remoteChanges[$0.path]?.edits == $0.edits }), data.records == records,
                   NSApp.isActive, syncOn, sharedRoot == root, importing == nil, earlierImportPrompt == nil else {
                 showRemoteChanges()
@@ -2010,7 +2022,7 @@ final class AppModel {
     private func presentToast(_ message: String, remote: Bool, undo: (() -> Void)?) {
         protectingToast = remote
         toast = message
-        toastUndo = undo
+        toastUndo = undo.map(ToastUndo.init)
         toastTask?.cancel()
         toastTask = Task { [weak self] in
             let reading = Self.readingTime(message)
@@ -2040,7 +2052,8 @@ final class AppModel {
         showToast(held.message, undo: held.undo)
     }
 
-    func undoToast() {
+    func undoToast(_ selected: ToastUndo? = nil) {
+        if let selected, selected !== toastUndo { return selected() }
         let undo = toastUndo
         protectingToast = false
         toastTask?.cancel()

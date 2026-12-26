@@ -570,8 +570,9 @@ private struct ToastOverlay: View {
             if let toast = model.toast {
                 HStack(spacing: 12) {
                     Text(toast)
-                    if model.toastUndo != nil {
-                        Button("Undo") { model.undoToast() }
+                    if let undo = model.toastUndo {
+                        Button("Undo") { model.undoToast(undo) }
+                            .id(ObjectIdentifier(undo))
                             .buttonStyle(.plain)
                             .fontWeight(.semibold)
                             .foregroundStyle(.tint)

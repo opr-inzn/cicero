@@ -1288,6 +1288,7 @@ extension AppModel {
             if let root = before.data.fontLibrary?.path, root != model.data.fontLibrary?.path, trashed.keys.contains(where: { $0.hasPrefix(root + "/") }) {
                 return model.showToast(String(localized: "Cicero’s Library moved. Put the files back from the Trash in Finder."))
             }
+            guard !model.awaitingPrivateLibrary else { return model.sharingChanged() }
             guard await model.prepareActivation() else { return }
             let outcome = await model.engine.putBack(trashed, off: before.off.union(before.onForNow))
             var note = ""
