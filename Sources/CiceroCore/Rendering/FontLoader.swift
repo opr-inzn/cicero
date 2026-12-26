@@ -291,7 +291,7 @@ public final class FontLoader: Sendable, Observable {
     }
 
     public func wouldWait(for path: String) -> Bool {
-        !hasDescriptors(for: path) && (!Reachability.isOnLocalDisk(path) || Reachability.isOnlineOnly(path))
+        !hasDescriptors(for: path) && (failedPaths.contains(path) || !Reachability.isOnLocalDisk(path) || Reachability.isOnlineOnly(path))
     }
 
     public func read(_ path: String) async {
