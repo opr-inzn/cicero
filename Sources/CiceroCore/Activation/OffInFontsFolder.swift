@@ -855,11 +855,11 @@ extension ActivationEngine {
     }
 
     // Some disks (exFAT, FAT, some file servers) can't rename exclusively: there, a plain rename, once nothing is at the destination.
-    static func renameExclusively(_ from: String, to: String,
+    static func renameExclusively(_ from: String, to: String, allowInvalidArgument: Bool = true,
                                   attempt: (String, String) -> Int32 = { renamex_np($0, $1, UInt32(RENAME_EXCL)) }) -> Bool {
         if attempt(from, to) == 0 { return true }
         let error = errno
-        guard error == ENOTSUP || error == EINVAL else { return false }
+        guard error == ENOTSUP || allowInvalidArgument && error == EINVAL else { return false }
         var info = stat()
         if lstat(to, &info) == 0 {
             errno = EEXIST

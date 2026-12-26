@@ -28,8 +28,13 @@ public enum Trash {
                   ActivationEngine.cloudService(syncing: url.deletingLastPathComponent()) == nil,
                   SyncPlace.providerName(for: url.path) == nil else { throw error }
             guard lacksTrash(url), (try? fm.temporaryDirectory.resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal) == true else { throw error }
-            do { return try localCopy(url, in: fm.temporaryDirectory, support: support, trash: nativeMove) }
-            catch { throw CocoaError(.fileWriteUnknown, userInfo: [NSUnderlyingErrorKey: error]) }
+            do {
+                let key = URLResourceKey.volumeSupportsExclusiveRenamingKey
+                let exclusive = try? url.resourceValues(forKeys: [key]).allValues[key] as? Bool
+                return try localCopy(url, in: fm.temporaryDirectory, support: support, probe: { folder in
+                    if exclusive != true { try probeRename(in: folder) }
+                }, trash: nativeMove)
+            } catch { throw CocoaError(.fileWriteUnknown, userInfo: [NSUnderlyingErrorKey: error]) }
         }
     }
 
@@ -71,8 +76,10 @@ public enum Trash {
 
     struct Interruption: Error {}
 
+    @TaskLocal static var renameAttempt: @Sendable (String, String) -> Int32 = { renamex_np($0, $1, UInt32(RENAME_EXCL)) }
+
     static func exclusive(_ source: URL, _ destination: URL) throws {
-        guard ActivationEngine.renameExclusively(source.path, to: destination.path) else {
+        guard ActivationEngine.renameExclusively(source.path, to: destination.path, allowInvalidArgument: false, attempt: renameAttempt) else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
     }
