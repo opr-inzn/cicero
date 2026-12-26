@@ -315,7 +315,7 @@ import CiceroCore
                 if case .ready(let shared) = arrival { return (url, nil, arrival, recorded && old.map { SyncPlace.sameFolder(shared, $0) } == true) }
                 return (url, nil, arrival, recorded && same && row.resuming)
             }
-            guard revision == windowRevision, let (url, refusal, arrival, resume) = result else { return }
+            guard let (url, refusal, arrival, resume) = result else { return }
             if let refusal { message = refusal; return }
             guard model.canStartSync, model.syncOn == wasOn, current == model.data.fontLibrary else {
                 message = String(localized: "Couldn’t turn on sync. Try again.")
@@ -324,7 +324,7 @@ import CiceroCore
             switch arrival {
             case .ready(let shared):
                 if !row.library && !resume { return offer(shared, name: place.name) }
-                await model.runSync(resume ? .start : .join(shared))
+                await model.runSync(resume ? .start : .join(shared), settingsRevision: revision)
             case .downloadFolder, .waiting, .problem(.notDownloaded):
                 model.waitForLibrary(url, joining: true)
                 return
@@ -337,11 +337,13 @@ import CiceroCore
             case .ordinary, .possible:
                 if row.library { model.waitForLibrary(url, joining: true); return }
                 if resume {
-                    if arrival == .possible && !model.confirmLibraryDestination(url, starting: true) { return }
+                    if arrival == .possible {
+                        guard model.canAskAboutSync(revision), model.confirmLibraryDestination(url, starting: true) else { return }
+                    }
                 } else {
                     guard let root = row.target else { message = String(localized: "Couldn’t turn on sync. Try again."); return }
                     guard let files: [String] = await check({ old.map { ActivationEngine.filesToMove(in: $0, locations: locations) } ?? [] }) else { return }
-                    guard await model.downloadFirst(files, to: .move, settingsRevision: revision), revision == windowRevision else { return }
+                    guard await model.downloadFirst(files, to: .move, settingsRevision: revision) else { return }
                     guard current == model.data.fontLibrary, model.canStartSync, !model.syncOn else {
                         message = String(localized: "Couldn’t turn on sync. Try again.")
                         return
@@ -356,7 +358,7 @@ import CiceroCore
                         guard SyncPlace.directory(place.url.resolvingSymlinksInPath()) else { return nil }
                         return (SyncPlace.libraries(in: [place], limit: 600), place.library(current: old, service: row.service))
                     }
-                    guard revision == windowRevision, let (found, destination) = verified else { return }
+                    guard let (found, destination) = verified else { return }
                     if found.count == 1, let match = found.first { return offer(match.url, name: place.name) }
                     guard found.isEmpty, destination.path == root.path, model.canStartSync, current == model.data.fontLibrary, !model.syncOn else {
                         message = found.isEmpty ? String(localized: "Couldn’t turn on sync. Try again.") : String(localized: "Choose one of the libraries inside this folder.")
@@ -366,7 +368,6 @@ import CiceroCore
                     guard let writable: Bool = await check({
                         SyncStore.prepareSyncFolder(root, support: locations.support, data: data)
                     }) else { return }
-                    guard revision == windowRevision else { return }
                     guard writable, model.canStartSync, model.canApplySync, model.data == data, !model.syncOn else {
                         message = model.syncMessage(for: .cantWrite)
                         return

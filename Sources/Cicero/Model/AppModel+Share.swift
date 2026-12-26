@@ -67,9 +67,8 @@ extension AppModel {
         return (result, sources.2 || result?.readFailure == true || !sources.0.isEmpty && result == nil)
     }
 
-    func prepareJoinShare(in root: URL) async -> Bool {
+    func prepareJoinShare(in root: URL, settingsRevision: Int?) async -> Bool {
         guard !syncOptions.preparingShare, syncReady else { return false }
-        let revision = syncOptions.windowRevision
         syncOptions.preparingShare = true
         defer { syncOptions.preparingShare = false }
         syncOptions.shareFailures = []
@@ -81,8 +80,8 @@ extension AppModel {
         let known = await sync.service?.libraryID
         let id = await JoinOffer.identity(in: root)
         let damaged = await sync.service?.unreadableHistory == true
-        guard revision == syncOptions.windowRevision else { return false }
         if damaged {
+            guard canAskAboutSync(settingsRevision) else { return false }
             let alert = NSAlert()
             alert.messageText = String(localized: "Join without sharing personal fonts?")
             alert.informativeText = String(localized: "Cicero couldn’t read this Mac’s sync history. Fonts in your Fonts folder will stay on this Mac. Folders and tags deleted on your other Macs can come back.")
@@ -96,12 +95,13 @@ extension AppModel {
         defer {
             if !keepCache, let result { Task.detached { result.forgetCache(in: locations.support) } }
         }
-        guard revision == syncOptions.windowRevision, !Task.isCancelled, previous == data.fontLibrary?.path, syncReady, !syncBusy else { return false }
+        guard !Task.isCancelled, previous == data.fontLibrary?.path, syncReady, !syncBusy else { return false }
         guard var offer = result, !offer.paths.isEmpty else { return true }
         if returning {
             offer.keepIdentical()
             if offer.paths.isEmpty { return true }
         }
+        guard canAskAboutSync(settingsRevision) else { return false }
         offer.libraryID = id
         let alert = NSAlert()
         alert.messageText = String(localized: "Share this Mac’s fonts too?")

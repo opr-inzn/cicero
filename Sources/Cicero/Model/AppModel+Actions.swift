@@ -861,6 +861,12 @@ extension AppModel {
         libraryCopy = nil
     }
 
+    func canAskAboutSync(_ revision: Int?) -> Bool {
+        guard let revision, revision != syncOptions.windowRevision else { return true }
+        showToast(String(localized: "Open Sync settings to review the changes."))
+        return false
+    }
+
     func turnOffSync() async {
         guard canStartSync, syncOn else { return }
         let current = data.fontLibrary?.url, folders = data.scannedFolders(), locations = locations
@@ -874,7 +880,7 @@ extension AppModel {
             let files = ActivationEngine.filesToMove(in: current, locations: locations)
             return (usable, files.filter { FontFormat.fileExtensions.contains(($0 as NSString).pathExtension.lowercased()) }.count)
         }.value
-        guard current == data.fontLibrary?.url, syncOn, revision == syncOptions.windowRevision else { sync.busy = false; return }
+        guard current == data.fontLibrary?.url, syncOn, canAskAboutSync(revision) else { sync.busy = false; return }
         let alert = NSAlert()
         alert.messageText = String(localized: "Turn off sync on this Mac?")
         if !available {
@@ -896,8 +902,8 @@ extension AppModel {
         guard canStartSync else { return showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done")) }
         guard await finishShare(stopping: true) else { return }
         if !available { await runSync(.stop) }
-        else if useDefault { await useLibraryFolder(destination, copy: true, turnOff: true, direct: true) }
-        else { await changeFontLibrary(copy: true, turnOff: true) }
+        else if useDefault { await useLibraryFolder(destination, copy: true, turnOff: true, direct: true, settingsRevision: revision) }
+        else if canAskAboutSync(revision) { await changeFontLibrary(copy: true, turnOff: true) }
     }
 
     func changeFontLibrary(reconnect: Bool = false, sharedMove: Bool = false, copy: Bool = false, turnOff: Bool = false) async {
@@ -949,10 +955,10 @@ extension AppModel {
         await useLibraryFolder(url, reconnect: reconnect, sharedMove: sharedMove, copy: copy, turnOff: turnOff)
     }
 
-    func useLibraryFolder(_ url: URL, reconnect: Bool = false, sharedMove: Bool = false, copy: Bool = false, turnOff: Bool = false, direct: Bool = false, waiting: String? = nil) async {
+    func useLibraryFolder(_ url: URL, reconnect: Bool = false, sharedMove: Bool = false, copy: Bool = false, turnOff: Bool = false, direct: Bool = false, waiting: String? = nil, settingsRevision: Int? = nil) async {
         let sharing = reconnect || sharedMove || copy
         guard syncOn == sharing, !syncBusy, job == nil else { return }
-        let revision = syncOptions.windowRevision
+        let revision = waiting == nil ? settingsRevision ?? syncOptions.windowRevision : nil
         let current = data.fontLibrary?.url, folders = data.scannedFolders(), locations = locations
         sync.busy = true
         sharedPaused = true
@@ -991,7 +997,7 @@ extension AppModel {
                 }).value else { return showToast(String(localized: "This folder already contains Cicero’s Library. Choose another one.")) }
             }
             let arrival: LibraryArrival = direct ? .ordinary : await SyncPlace.arriving(in: url, search: false)
-            guard waiting != nil || revision == syncOptions.windowRevision, waitingForLibrary == waiting, data.fontLibrary?.url == current, job == nil else { return }
+            guard waitingForLibrary == waiting, data.fontLibrary?.url == current, job == nil else { return }
             let shared: URL?
             switch arrival {
             case .problem(let issue):
@@ -1010,6 +1016,7 @@ extension AppModel {
             case .possible, .ordinary:
                 if waiting != nil { return }
                 if arrival == .possible {
+                    if sharing || ownSyncFile != nil, !canAskAboutSync(revision) { return }
                     if sharing {
                         let alert = NSAlert()
                         alert.messageText = String(localized: "Is a library from another Mac still arriving?")
@@ -1648,9 +1655,9 @@ extension AppModel {
     func downloadFirst(_ paths: [String], files kind: DownloadedFiles = .fontFiles, to reason: DownloadReason, settingsRevision: Int? = nil, asking: () -> Void = {},
                        progress: (@MainActor (DownloadProgress) -> Void)? = nil) async -> Bool {
         let online = await Task.detached { Reachability.onlineOnly(among: paths) }.value
-        if let settingsRevision, settingsRevision != syncOptions.windowRevision { return false }
         guard !Task.isCancelled else { return false }
         guard !online.paths.isEmpty else { return true }
+        guard canAskAboutSync(settingsRevision) else { return false }
         asking()
         return await download(online, files: kind, to: reason, progress: progress)
     }

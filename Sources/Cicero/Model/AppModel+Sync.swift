@@ -367,15 +367,15 @@ extension AppModel: SyncHost {
         let revision = syncOptions.windowRevision
         guard syncOn, syncStatus == .on, let root = sharedRoot else { return }
         let idle = await sync.waitForFontWork { self.followingActiveOnly && self.syncOptions.windowRevision == revision }
-        guard revision == syncOptions.windowRevision else { return }
+        guard canAskAboutSync(revision) else { return }
         await sync.waitForExchange()
-        guard !Task.isCancelled, revision == syncOptions.windowRevision, syncOn, sharedRoot == root else { return }
+        guard !Task.isCancelled, syncOn, sharedRoot == root, canAskAboutSync(revision) else { return }
         guard idle, canStartSync else {
             if isWorking { showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done.")) }
             return
         }
         await runSync(.exchange)
-        guard let current = await removalTarget(mac, root: root), syncOptions.windowRevision == revision else { return }
+        guard let current = await removalTarget(mac, root: root), canAskAboutSync(revision) else { return }
         await confirmRemoval(current, root: root)
     }
 
@@ -628,14 +628,14 @@ extension AppModel: SyncHost {
         canSendSync && editingSmartSet == nil && editingApps == nil && editingCharacterSet == nil && textPrompt == nil && syncEditors.isEmpty
     }
 
-    func runSync(_ action: SyncFlow.Action, quiet: Bool = false) async {
+    func runSync(_ action: SyncFlow.Action, quiet: Bool = false, settingsRevision: Int? = nil) async {
         guard !sync.removing else { return }
         if quiet && (syncOptions.working != nil || syncOptions.preparingShare) {
             scheduleSync()
             return
         }
+        let revision = waitingForLibrary == nil ? settingsRevision ?? syncOptions.windowRevision : nil
         if syncOpening == nil {
-            let revision = syncOptions.windowRevision
             guard syncReady else { return }
             switch action {
             case .start, .join: break
@@ -643,10 +643,9 @@ extension AppModel: SyncHost {
             }
             openSync(modified: nil, whole: store.hasSavedData)
             await syncOpening?.value
-            if case .join = action, revision != syncOptions.windowRevision { return }
         }
         if case .join(let root, _) = action, !syncOn {
-            guard await prepareJoinShare(in: root) else {
+            guard await prepareJoinShare(in: root, settingsRevision: revision) else {
                 if waitingForLibrary != nil { stopWaitingForLibrary() }
                 return
             }
@@ -654,6 +653,9 @@ extension AppModel: SyncHost {
         let former = data.fontLibrary?.path
         let wasOn = syncOn, previous = syncStatus
         await sync.run(action, on: self, quiet: quiet)
+        if !quiet, sync.question != nil, let revision, revision != syncOptions.windowRevision {
+            showToast(String(localized: "Open Sync settings to review the changes."))
+        }
         if syncStatus != .on { sharedWait = SharedFileWait() }
         else if previous != .on, wasOn { rescanQuietly() }
         await loadDecisions()
