@@ -223,7 +223,7 @@ struct MainWindow: View {
         }
         if plan.leavesOnlyAdobeFonts { parts.append(String(localized: "Only the copy from Adobe Fonts will be left. Creative Cloud can remove it at any time.")) }
         if plan.protectedCount > 0 { parts.append(String(localized: "Files that come with macOS or an app stay where they are.")) }
-        parts.append(plan.paths.count == 1 ? String(localized: "You can drag it back from the Trash.") : String(localized: "You can drag them back from the Trash."))
+        parts.append(plan.paths.count == 1 ? String(localized: "You can put it back from the Trash.") : String(localized: "You can put them back from the Trash."))
         return parts.joined(separator: " ")
     }
 }

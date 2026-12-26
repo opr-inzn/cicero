@@ -16567,6 +16567,38 @@
         }
       }
     },
+    "You can put it back from the Trash.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie können sie aus dem Papierkorb zurücklegen."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can put it back from the Bin."
+          }
+        }
+      }
+    },
+    "You can put them back from the Trash.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie können sie aus dem Papierkorb zurücklegen."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can put them back from the Bin."
+          }
+        }
+      }
+    },
     "You chose another version of these fonts. They stay in the shared library until you move them to the Trash on all your Macs.": {
       "localizations": {
         "de": {
