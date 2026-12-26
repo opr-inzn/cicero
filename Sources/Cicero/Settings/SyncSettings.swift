@@ -7,6 +7,10 @@ struct SyncSettings: View {
 
     @State private var discovered: [String]?
     @State private var sharingDetails = false
+    @State private var foundPlaces = false
+    @State private var checkedFonts = false
+    @State private var showProgress = false
+    @State private var finishedOpening = false
 
     private struct Count: Equatable {
         let fingerprint: Int
@@ -31,6 +35,12 @@ struct SyncSettings: View {
         return nil
     }
 
+    private var opening: Bool {
+        !finishedOpening && (!foundPlaces || !checkedFonts && model.data.pendingShare == nil) &&
+            (model.syncReady || model.officeAvailable) && !flow.removing && !flow.removalNotice &&
+            model.waitingForLibrary == nil && setup.working == nil && model.libraryCopy == nil && flow.question == nil
+    }
+
     var body: some View {
         Form {
             if flow.removalNotice {
@@ -40,7 +50,13 @@ struct SyncSettings: View {
                     }
                 }
             }
-            if flow.removing {
+            if opening {
+                if showProgress {
+                    Section {
+                        ProgressView().controlSize(.small).frame(maxWidth: .infinity)
+                    }
+                }
+            } else if flow.removing {
                 Section {
                     if problem == .cantWrite {
                         LabeledContent("Cicero couldn’t finish leaving sync. Check your Fonts folder and the free space on this Mac.") {
@@ -95,6 +111,18 @@ struct SyncSettings: View {
             }
         }
         .formStyle(.grouped)
+        .onChange(of: opening, initial: true) {
+            if !opening { finishedOpening = true }
+        }
+        .task(id: opening) {
+            guard opening else { return }
+            do {
+                try await Task.sleep(for: .seconds(1))
+                showProgress = true
+                try await Task.sleep(for: .seconds(7))
+                finishedOpening = true
+            } catch {}
+        }
         .onChange(of: model.data.fontLibraryPath) { discovered = nil }
         .onChange(of: flow.on) { discovered = nil }
         .sheet(isPresented: $sharingDetails) { ShareFontsSheet() }
@@ -104,13 +132,17 @@ struct SyncSettings: View {
                 .interactiveDismissDisabled()
         }
         .task(id: Count(fingerprint: model.library.fingerprint, root: model.sharedRoot, sharing: model.data.pendingShare != nil, on: flow.on, ready: model.syncReady && model.hasScanned)) {
-            if model.syncReady && model.hasScanned && model.data.pendingShare == nil { await setup.countFonts(model) }
+            if model.syncReady && model.hasScanned && model.data.pendingShare == nil {
+                await setup.countFonts(model)
+                if !Task.isCancelled { checkedFonts = true }
+            }
         }
         .task(id: Search(root: model.data.fontLibraryPath, picks: setup.picks, on: flow.on, ready: model.syncReady && setup.working == nil && model.waitingForLibrary == nil)) {
             guard model.syncReady, setup.working == nil, model.waitingForLibrary == nil else { return }
             while !Task.isCancelled {
                 if model.syncReady && setup.working == nil && flow.question == nil && model.waitingForLibrary == nil {
                     await setup.refresh(model)
+                    if !Task.isCancelled && setup.loaded { foundPlaces = true }
                     if !Task.isCancelled, flow.on, discovered == nil {
                         discovered = alternatives.filter { !$0.macs.isEmpty }.map(\.id)
                     }
